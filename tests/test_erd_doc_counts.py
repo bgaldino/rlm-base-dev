@@ -129,7 +129,7 @@ WINDOW = 3
 # citation, row, headline or whole file leaving the audit shows up as a smaller
 # number instead of as "all checks passed" — the failure mode the per-site guards
 # above exist to prevent, and the reason `tests/test_branch_scope.py` pins its own.
-EXPECTED_CHECKS = 119
+EXPECTED_CHECKS = 121
 
 ERD_DATA = os.path.join(REPO_ROOT, "docs", "erds", "erd-data.json")
 CLM_ERD_DATA = os.path.join(REPO_ROOT, "docs", "erds", "contracts-erd-data.json")
@@ -793,6 +793,7 @@ def main():
         r"excluding those variants gives (\d+)": ("excluding_core_total", excluding_core),
         r"(\d+) raw labels": ("raw_label_count", raw_labels),
         r"covering ([\d,]+) objects": ("prose_object_total", len(erd["objects"])),
+        r"sum to the (\d+) above": ("domain_sum_total", len(erd["objects"])),
     }
     for pattern, (name, expected) in derived.items():
         hits = []

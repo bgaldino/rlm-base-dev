@@ -10,7 +10,7 @@
 |---|---|
 | [`help/`](help/) | Salesforce Help snapshot: 1,703 articles in 12 areas, recaptured 2026-11-23 (capture began 2026-09-04). Collections is captured (97 articles). The Contracts area (428 articles) is outside the per-area inventory. |
 | [`release-notes/`](release-notes/) | Winter '27 (264) Revenue release notes under `release-notes.rn_revenue.htm`, captured by `python -m scripts.doc_snapshot help --release 264 --area release_notes` and mapped in **Release-Note Cross-Reference**. The notes label no feature Beta or Pilot. Invoice Risk Scoring (Pilot) is labelled only in Help. |
-| *(not captured)* | Solution Overview decks, so features without Help or release-note coverage are unverified. |
+| *(not captured)* | Sources outside Help and the release notes, so features without Help or release-note coverage are unverified. |
 
 ## Change Summary
 
@@ -426,7 +426,6 @@ New and changed objects, Connect APIs, metadata types, invocable actions and Ape
 1. **Refresh the release notes** (`python -m scripts.doc_snapshot help --release 264 --area release_notes --mode refresh`) and re-map any new or retitled feature notes in **Release-Note Cross-Reference**. Update tiers if a note gains a Beta or Pilot label. Promote unmapped notes to index rows as the index is extended.
 2. **Check the v68.0 Metadata Coverage Report** (availability not yet checked): if it is available, verify object/field/API changes match it.
 3. **Refresh the Help snapshot** (`python -m scripts.doc_snapshot help --release 264 --area <area> --mode refresh`; options are in `scripts/doc_snapshot/README.md`). Collections is captured: re-diff its articles against 262 after each refresh, as the 2026-11-23 capture matched 262 text in 96 of 97 articles.
-4. **When Solution Overview decks publish:** Add to Sources table, reconcile descriptions.
 
 ### How this index was built
 

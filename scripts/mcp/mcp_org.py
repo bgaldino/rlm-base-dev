@@ -22,7 +22,7 @@ Emits `SF_INSTANCE` / `SF_CID` / `SF_USER_ID` for mcp_multiplex_proxy.py and mcp
 which read them — this is a resolver in front of them.
 
 USAGE
-    python3 mcp_org.py env  [alias]     # shell exports:  eval "$(mcp_org.py env sdb39-revmcp)"
+    python3 mcp_org.py env  [alias]     # shell exports:  eval "$(mcp_org.py env <sf-alias>)"
                                          # (never prints a consumer secret; needs `jq` if the
                                          #  secret lives only in the profile file)
     python3 mcp_org.py show [alias]     # human-readable, key fingerprinted not printed
@@ -60,8 +60,9 @@ GATEWAY   = "https://api.salesforce.com/platform/mcp/v1"
 HOSTED_SERVER = "industries/revenue-cloud"
 # The custom server is a single constant so renaming it later is a one-line change. It is
 # optional (RLM_MCP_CUSTOM_SERVER=0, matching the mcp_custom_server build flag): a stopgap
-# until the hosted server covers place and clone. Without it there is one server and no
-# multiplex proxy (write_connector_config.py connects the client to it directly).
+# for place and clone, which no hosted server is known to cover yet (revenue-cloud is
+# being withdrawn). Without it there is one server and no multiplex proxy
+# (write_connector_config.py connects the client to it directly).
 CUSTOM_SERVER = "custom/RLMSalesTransactions"
 CUSTOM_ENABLED = os.environ.get("RLM_MCP_CUSTOM_SERVER", "1").strip().lower() not in (
     "0", "false", "no", "off")

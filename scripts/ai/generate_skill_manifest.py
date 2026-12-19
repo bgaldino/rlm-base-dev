@@ -77,6 +77,12 @@ skill are left out. A skill missing
 missing or repeated is reported, and then nothing is written, so the indexes are never
 left half-regenerated.
 
+Each SKILL.md must also hold a `## Validation Checks` section and, exactly when its
+metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
+Headings in code fences and HTML comments do not count. A missing or misplaced section is
+reported with the metadata problems, and then nothing is written, the manifest included.
+`writes_org` is read and checked here but is not copied into the indexes or the manifest.
+
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
     python scripts/ai/generate_skill_manifest.py --check    # exit 1, with a diff, if any would change
@@ -748,7 +754,8 @@ def _metadata_scalar(value: str) -> str:
 def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
-    Only the keys the indexes and the manifest's `version` use are decoded; others must
+    Only the keys the indexes, the manifest's `version` and the section check
+    (`writes_org`, whose only value is "true") use are decoded; others must
     still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
@@ -779,17 +786,132 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note", "version"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])
             except ValueError as exc:
                 raise ValueError(f"metadata {key}: {exc}") from None
+    if "writes_org" in found and out.get("writes_org") != "true":
+        raise ValueError('metadata writes_org: the only value is "true"; omit the key '
+                         "for a skill that does not guide writes to an org")
     return out
 
 
+# A fence may sit in a list item: indented, or on the item's marker line.
+_FENCE = re.compile(r"^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})")
+_FENCE_CLOSE = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*$")
+_ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+_SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_CODE = re.compile(r"^(?: {4}|\t)")
+# A list item, block quote or table row. The lines after it continue it (unindented ones
+# only until a blank line), so an underline under them is a thematic break, not a setext
+# heading.
+_CONTAINER = re.compile(r"^ {0,3}(?:[-+*>|]|\d{1,9}[.)])(?:[ \t]|$)")
+
+
+def _blank_closed_comments(line: str) -> str:
+    """Blank each `<!-- ... -->` that opens and closes on this line, keeping columns.
+
+    A comment that is still open at the line's end is left for the caller, which opens
+    an HTML block only when the line starts with one (CommonMark type 2).
+    """
+    start = line.find("<!--")
+    while start != -1:
+        end = line.find("-->", start + 4)
+        if end == -1:
+            break
+        line = line[:start] + " " * (end + 3 - start) + line[end + 3:]
+        start = line.find("<!--", end + 3)
+    return line
+
+
+def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
+    """What a SKILL.md body lacks: a `## Validation Checks` section always, and an
+    `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
+
+    Headings inside fenced code blocks or HTML comments do not count, and a `#` or `##`
+    heading ends the section an `### Org read-back` must sit in. ATX headings may be
+    indented up to three spaces and carry closing hashes; setext (`===` / `---` under a
+    paragraph line) count as level 1 and 2. An underline under a list item, block quote
+    or table row, or with no paragraph above it, is not a heading. A backtick run with
+    another backtick after it on the line is a code span, not a fence; outside a list
+    item, a fence opener or closer indented four spaces is text, not a fence line.
+    """
+    lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
+    close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
+    fence, comment, paragraph, container, after_blank = None, False, None, False, False
+    fence_in_item = False
+    section, checks, read_back, stray_read_back = None, False, False, False
+    for line in lines[close + 1:]:
+        if comment:  # inside an HTML comment opened outside a fence
+            if "-->" not in line:
+                continue
+            comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
+        if fence:
+            match = _FENCE_CLOSE.match(line)
+            if match and not fence_in_item and _CODE.match(line):
+                match = None  # indented four spaces at top level: content, not a closer
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
+                fence = None
+            continue
+        match = _FENCE.match(line)
+        if match and match.group(1)[0] == "`" and "`" in line[match.end():]:
+            match = None  # a backtick after the opener makes a code span, not a fence
+        if match and not container and _CODE.match(line):
+            match = None  # indented four spaces outside a list item: code or paragraph text
+        if match:  # an indented fence stays inside its list item
+            fence, paragraph = match.group(1), None
+            container, after_blank = container and line[:1] in " \t", False
+            fence_in_item = container or line.lstrip()[:1] not in "`~"  # indented or on a marker line
+            continue
+        line = _blank_closed_comments(line)
+        if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
+            comment, line = True, ""
+        level, text = 0, ""
+        atx, setext = _ATX.match(line), _SETEXT.match(line)
+        if atx:
+            level, text = len(atx.group(1)), (atx.group(2) or "").strip()
+        elif setext and paragraph is not None:  # the paragraph line above is the heading
+            level, text = (1 if setext.group(1)[0] == "=" else 2), paragraph
+        blank = not line.strip()
+        if level or _BREAK.match(line):
+            paragraph, container = None, False
+        elif blank:
+            paragraph = None
+        elif _CONTAINER.match(line):
+            paragraph, container = None, True
+        elif container and (not after_blank or line[:1] in " \t"):
+            pass  # continues the list item, quote or table
+        elif paragraph is None and not _CODE.match(line):
+            paragraph, container = line.strip(), False  # other lines continue the paragraph
+        after_blank = blank
+        if level in (1, 2):
+            section = text
+            checks = checks or (level == 2 and text == "Validation Checks")
+        elif level == 3 and text == "Org read-back":
+            if section == "Validation Checks":
+                read_back = True
+            else:
+                stray_read_back = True
+    problems = []
+    if not checks:
+        problems.append("add a `## Validation Checks` section (see skill-authoring)")
+    if writes_org and checks and not read_back and not stray_read_back:
+        problems.append('its metadata sets writes_org: "true", so add an `### Org read-back` '
+                        "under `## Validation Checks` (query, what to wait for, comparison)")
+    if (read_back or stray_read_back) and not writes_org:
+        problems.append('it has an `### Org read-back`, so set writes_org: "true" in its '
+                        "front-matter `metadata:` map")
+    if stray_read_back:
+        problems.append("move its `### Org read-back` under `## Validation Checks`")
+    return problems
+
+
 def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill], list[str]]:
-    """Every skill with its index metadata, and a problem for each that lacks it."""
+    """Every skill with its index metadata, and a problem for each that lacks it or lacks
+    a required section (see section_problems)."""
     skills, problems = [], []
     for skill_id in _skill_ids(root, listed):
         rel = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
@@ -808,6 +930,8 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
             problems.append(f"{rel}: metadata area {meta['area']!r} is not one of "
                             f"{', '.join(AREAS)}")
             continue
+        problems += [f"{rel}: {p}" for p in
+                     section_problems(root / rel, meta.get("writes_org") == "true")]
         skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
                             meta.get("index_note", "")))
     return skills, problems

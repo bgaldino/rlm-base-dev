@@ -304,26 +304,26 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (String.isBlank(quoteId)) {
             return RLM_SetUpQuoteProductSets.PRODUCT_SET_QUANTUMBIT;
         }
-        Set<String> siemensIdentifiers = RLM_SetUpQuoteProductSets.siemensProductIdentifierSet();
+        Set<String> sampleIdentifiers = RLM_SetUpQuoteProductSets.sampleProductIdentifierSet();
         Integer totalLines = 0;
-        Integer siemensLines = 0;
+        Integer sampleLines = 0;
         try {
             Id qId = Id.valueOf(quoteId);
             // Aggregate counts avoid materializing every QLI (no 5000-row cap),
             // so detection stays accurate and cheap on large quotes.
             totalLines = [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :qId WITH USER_MODE];
-            siemensLines = [
+            sampleLines = [
                 SELECT COUNT()
                 FROM QuoteLineItem
                 WHERE QuoteId = :qId
-                  AND Product2.ProductCode IN :siemensIdentifiers
+                  AND Product2.ProductCode IN :sampleIdentifiers
                 WITH USER_MODE
             ];
         } catch (Exception e) {
             return RLM_SetUpQuoteProductSets.PRODUCT_SET_QUANTUMBIT;
         }
-        if (totalLines > 0 && totalLines == siemensLines) {
-            return RLM_SetUpQuoteProductSets.PRODUCT_SET_SIEMENS;
+        if (totalLines > 0 && totalLines == sampleLines) {
+            return RLM_SetUpQuoteProductSets.PRODUCT_SET_SAMPLE;
         }
         return RLM_SetUpQuoteProductSets.PRODUCT_SET_QUANTUMBIT;
     }
@@ -964,11 +964,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (!isCreate) applyGroupRenames(in0.quoteId, in0.groupRenamesJson);
         Map<String, Id> tempIdToNewGroupId = new Map<String, Id>();
         if (!isCreate && String.isNotBlank(in0.newSubgroupsJson)) tempIdToNewGroupId = createNewSubgroupsUnderExisting(in0.quoteId, in0.newSubgroupsJson);
-        Map<Id, Integer> siemensExistingGroupCounts = new Map<Id, Integer>();
+        Map<Id, Integer> sampleExistingGroupCounts = new Map<Id, Integer>();
         if (!isCreate && String.isNotBlank(in0.existingGroupCountsJson)) {
-            if (RLM_SetUpQuoteProductSets.isSiemens(productSetMode)) {
+            if (RLM_SetUpQuoteProductSets.isSampleCatalog(productSetMode)) {
                 // Ownership guard: only retain existing-group counts for groups on this quote
-                siemensExistingGroupCounts = filterGroupCountsToQuote(in0.quoteId, parseExistingGroupCounts(in0.existingGroupCountsJson, tempIdToNewGroupId));
+                sampleExistingGroupCounts = filterGroupCountsToQuote(in0.quoteId, parseExistingGroupCounts(in0.existingGroupCountsJson, tempIdToNewGroupId));
             } else {
                 appendExistingGroupCounts(in0.quoteId, in0.existingGroupCountsJson, tempIdToNewGroupId);
             }
@@ -983,7 +983,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         //   - Modify: CSV-only ungrouped import (runHierarchyEmptyCsvModifyQuote) or a no-op
         //     Large Deal flip. The modify+CSV case must be reachable, so don't require CSV
         //     to be blank for modify (only for create).
-        Boolean emptyHierarchyShell = parentsList.isEmpty() && !hasPositiveIdCount(siemensExistingGroupCounts) && ungroupedProductCount <= 0;
+        Boolean emptyHierarchyShell = parentsList.isEmpty() && !hasPositiveIdCount(sampleExistingGroupCounts) && ungroupedProductCount <= 0;
         if (emptyHierarchyShell && (String.isBlank(in0.csvImportLineItemsJson) || !isCreate)) {
             if (isCreate) {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
@@ -1056,7 +1056,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         String quoteIdRef = isCreate ? '@{refHeader.id}' : String.valueOf(in0.quoteId);
         List<PricebookEntry> pbes = new List<PricebookEntry>();
         Map<String, PricebookEntry> productSetPbeMap = new Map<String, PricebookEntry>();
-        Boolean hasProductSetGraphCounts = !useCsvImport && (hasPositivePathCount(countsMap) || hasPositiveIdCount(siemensExistingGroupCounts) || ungroupedProductCount > 0);
+        Boolean hasProductSetGraphCounts = !useCsvImport && (hasPositivePathCount(countsMap) || hasPositiveIdCount(sampleExistingGroupCounts) || ungroupedProductCount > 0);
         if (hasProductSetGraphCounts) {
             productSetPbeMap = loadProductSetPricebookEntryMap(productSetMode, pricebook2Id);
         } else if (!useCsvImport && !countsMap.isEmpty()) {
@@ -1069,7 +1069,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Integer refIdx = 0;
         List<Integer> lineIndexHolder = new List<Integer>{ 0 };
         Map<String, Integer> countsForGroups = useCsvImport ? new Map<String, Integer>() : countsMap;
-        addLineItemsForExistingGroups(siemensExistingGroupCounts, listOfRecords, productSetPbeMap, productSetMode, lineIndexHolder, quoteIdRef);
+        addLineItemsForExistingGroups(sampleExistingGroupCounts, listOfRecords, productSetPbeMap, productSetMode, lineIndexHolder, quoteIdRef);
         if (!isCreate && useCsvImport) {
             CsvMergeState mergeState = buildCsvMergeTargetsForModify(in0.quoteId, parentsList, listOfRecords, quoteIdRef, refIdx, sortOrder);
             pathToGroupRef.putAll(mergeState.pathToGroupTarget);
@@ -1116,7 +1116,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (!useCsvImport && ungroupedProductCount > 0) {
             addProductRequestsForCount(ungroupedProductCount, null, listOfRecords, pbes, productSetPbeMap, productSetMode, lineIndexHolder, quoteIdRef);
         }
-        Boolean hasLineItems = useCsvImport ? (linesAdded != null && linesAdded > 0) : (!countsMap.isEmpty() || hasPositiveIdCount(siemensExistingGroupCounts) || ungroupedProductCount > 0);
+        Boolean hasLineItems = useCsvImport ? (linesAdded != null && linesAdded > 0) : (!countsMap.isEmpty() || hasPositiveIdCount(sampleExistingGroupCounts) || ungroupedProductCount > 0);
         // Default (skipConfiguration not set): FORCE when line items present — same as before 2-step/skipConfiguration. CSV import path unchanged.
         RevSalesTrxn.ConfigurationExecutionEnum configEnum = (in0.skipConfiguration == true)
             ? RevSalesTrxn.ConfigurationExecutionEnum.SKIP
@@ -1396,7 +1396,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (count == null || count <= 0) return;
         Integer lineIndex = lineIndexHolder[0];
         if (productSetPbeMap != null && !productSetPbeMap.isEmpty()) {
-            String productSetLabel = RLM_SetUpQuoteProductSets.isSiemens(productSetMode) ? 'Siemens' : 'QuantumBit';
+            String productSetLabel = RLM_SetUpQuoteProductSets.isSampleCatalog(productSetMode) ? 'Sample catalog' : 'QuantumBit';
             for (RLM_SetUpQuoteProductSets.ProductRequest request : RLM_SetUpQuoteProductSets.allocateRequests(productSetMode, count)) {
                 PricebookEntry pbe = productSetPbeMap.get(request.productIdentifier);
                 if (pbe == null) {

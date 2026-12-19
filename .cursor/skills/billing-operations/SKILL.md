@@ -1,19 +1,21 @@
 ---
 name: billing-operations
 description: >-
-  Run and verify Revenue Cloud billing after setup: how billing schedules are created at
-  order activation, invoice generation (scheduled batch runs, on-demand, preview, catch-up, billing forecast,
-  draft vs posted), invoice documents, tax (tax policies and treatments, tax engines,
-  estimated vs actual tax), payments and payment application, refunds, credit and debit
-  memos, write-offs, legal entities, accounting periods and the
-  general ledger. Use when planning or reviewing the operate side of a billing build,
-  choosing between billing options with a customer, or reading back invoices, tax,
-  payments, credits or journals from an org. Collections and dunning: collections. Billing frequency, policies, treatments,
-  milestones and payment terms: billing-setup. Billing schema: revenue-cloud-data-model.
+  Run and verify billing after setup: invoices, tax, payments, refunds, credit and debit
+  memos, write-offs, accounting periods and the ledger in Revenue Cloud. Covers how
+  billing schedules are created at order activation, invoice runs (scheduled, on-demand,
+  preview, catch-up, forecast, draft vs posted), invoice documents, tax policies,
+  treatments and engines, estimated vs actual tax, applying payments, and legal
+  entities. Use when planning or running the operate side of billing, checking why an
+  account was not invoiced, or reading back invoices, tax, payments, credits or
+  journals. Dunning and overdue accounts: collections. Billing frequency, billing
+  policies and treatments, milestones and payment terms: billing-setup. Billing schema:
+  revenue-cloud-data-model.
 metadata:
   area: transactions
   title: "Billing Operations"
   router: "Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger"
+  writes_org: "true"
 ---
 
 # Billing Operations — Invoicing, Tax, Payments, Credits and Accounting
@@ -136,6 +138,10 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
   on-demand, preview, standalone ingestion), setting a run's dates, grouping or splitting
   invoices, suspending billing, generating invoice documents (including fetching an
   invoice PDF through the API), or running and reading back a Billing Forecast.
+- [scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md): read when scripting
+  invoice schedulers through the Connect API, holding or bill-through of schedules, exclude
+  holidays and weekends, custom group keys, invoicing on order activation, post-run hooks,
+  promotion values on an invoice, debit-memo ingestion, or scheduler permissions.
 - [tax.md](tax.md): read when choosing a tax engine, building tax policies and treatments,
   explaining estimated vs actual tax, or importing external tax.
 - [payments-and-credits.md](payments-and-credits.md): read when configuring payment
@@ -184,12 +190,12 @@ change behavior* in [payments-and-credits.md](payments-and-credits.md); *Fetchin
 Find what an org has before designing (`<sf-alias>` is the SF CLI alias):
 
 ```bash
-sf data query -o <sf-alias> -q "SELECT Id, Name, Status FROM LegalEntity"
-sf data query -o <sf-alias> -q "SELECT TaxEngineName, Status FROM TaxEngine"
-sf data query -o <sf-alias> -q "SELECT Name, Status FROM TaxPolicy"
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Status FROM LegalEntity"
+sf data query --target-org <sf_alias_or_username> -q "SELECT TaxEngineName, Status FROM TaxEngine"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status FROM TaxPolicy"
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT BillingSchedulerName, Status, JobType FROM BillingBatchScheduler"
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE Label LIKE '%Billing Schedule%'"
 ```
 
@@ -235,26 +241,96 @@ the other ([tax.md](tax.md)). Not measured here.
 
 ## Validation Checks
 
-Run per stage; each is a read-back, not a measurement of timing or volume:
+Run per stage; each is a read-back, not a measurement of timing or volume. Each query is capped
+at `LIMIT 20` (add a `WHERE` on the order or run you own, or use `SELECT COUNT()`, to prove a count):
 
 ```bash
 # schedules exist after activation (one flow active)
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule LIMIT 20"
 # invoices from a run
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice ORDER BY CreatedDate DESC LIMIT 20"
 # tax lines on those invoices
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax LIMIT 20"
 # journals, when ledger rules are on
-sf data query -o <sf-alias> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"
 ```
 
 - Each billing promise has an activated test order whose first invoice has the expected
-  period, amount, tax and due date (billing-setup's check, extended to tax and cash).
+  period, amount, tax and due date (billing-setup's check; tax and cash have no tested read-back, see *Org read-back*).
 - Posted and draft invoices carry the tax status the customer expects (estimated vs actual).
-- A payment or credit applied to an invoice changes its balance as measured at Line Level;
-  `cli verify` checks this by id at line level only, and skips the balance checks at
-  header level, which is unmeasured ([verification.md](verification.md)).
+- A payment or credit applied to an invoice changes its balance as measured;
+  `cli verify` checks this by id at either level (both measured on 264), and at Header Level
+  skips the invoice line balances, write-offs and credit-memo refunds, which are unmeasured there
+  (`scripts/txn_data_harness/verify.py` docstring).
 - `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+
+### Org read-back
+
+Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() FROM Invoice`,
+and the same for `BillingSchedule`, `Payment` or `CreditMemo` as the write needs) before the write.
+Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
+
+- **Invoice generation, scheduled batch.** Wait for: the run. Poll
+  `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
+  until the run you started (newer than `T0`) has `Status` `Completed`; any other final status is a failed run to
+  investigate, not to wait out; no new run after about two minutes, or a run not `Completed` after about 10 minutes,
+  is also a failure. Then query `Invoice`
+  (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`BillingScheduleId`, `ChargeAmount`,
+  `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with
+  that run's `InvoiceBatchRunId` number what the run's filters should select (none missing, none doubled; the total is
+  the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and each line's
+  `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`) rounded to the currency's
+  precision, so allow half a unit of it per line (JPY has no decimals: a 44,033.42 period bills 44,033;
+  [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)). That is measured only for
+  one full period per line; for a partial period or a run that bills several periods, record the lines without
+  comparing them (not measured). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
+  posting, not on a draft.
+- **Catch-up bill run.** It creates no invoices; it advances the schedules a legacy system already billed
+  ([invoicing.md](invoicing.md) → *Suspend, resume and catch-up*). Whether it writes an `InvoiceBatchRun` is not
+  measured: if one newer than `T0` appears, wait for it as above. Then, against the schedules you targeted, check
+  `SELECT COUNT() FROM InvoiceLine WHERE BillingScheduleId IN ('<id1>','<id2>') AND CreatedDate > <T0>` is 0, and that
+  each schedule's `NextBillingDate` is now after the target date and its `BilledAmount` rose. The exact amounts are not
+  measured. Schedules still unchanged after about two minutes are a failure to investigate.
+- **On-demand generation and draft-to-posted.** An on-demand run is not measured to create an `InvoiceBatchRun`
+  ([invoicing.md](invoicing.md) → *On demand* covers only the Generate Invoices action), and posting drafts later may run
+  as an `InvBatchDraftToPostedRun` record (named in the data-model billing domain; not measured here), so do not
+  poll `InvoiceBatchRun` for them. For on-demand generation, query
+  `SELECT Id, Status, Balance FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`, where `<acct>`
+  is the billing account whose due schedules you invoiced: the rows must number exactly the invoices those schedules
+  should add (only new invoices, so no prior count is added). Fewer rows after about two minutes is a failure to
+  investigate. The status the action gives a new invoice is not measured: record it, and fail only on an
+  `... In Progress` status still there at two minutes. Posting drafts creates no invoices, so for draft-to-posted skip
+  the count. Wait for: each invoice you posted to read `Posted`; poll by Id, and any not `Posted` after about two
+  minutes (still `Draft`, in an `... In Progress` status, or any other status) is a failure to investigate. For both,
+  read the `InvoiceLine` rows of those Ids (the new rows, or the ones you posted) and compare `ChargeAmount` with the
+  schedule's `BillingPeriodAmount` as above. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
+  ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
+- **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
+  (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
+  `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
+  schedule's `BillingPeriodAmount` within half a currency unit (rounding as above), and forecast schedules read `Forecasted`. Count the target schedules in `PendingForecast` before the
+  run: with any pending, a 0-line `Completed` run is not success; with none pending and `shouldRecalculateAllForecastLn`
+  false, 0 lines is the expected no-op ([invoicing.md](invoicing.md) → *Billing Forecast*).
+- **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
+  `Success` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`).
+  `Failure` or `Blocked` is a stop (264 picklist: `Blocked`, `Failure`, `InProgress`, `Success`, `Waiting`,
+  `scripts/erd/schema_diff/264-clm-schema.json`). Only `Waiting` or `InProgress` is waited out, and still
+  in progress after about 5 minutes is a failure to investigate. Then read
+  `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
+  [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
+- **Payment, credit, unapply and rule-based application** (the Connect calls in
+  [payments-and-credits.md](payments-and-credits.md)). Wait for: none (the measured calls are synchronous).
+  Run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
+  and read `checked` and `skipped`, not just the exit code. It compares `Balance` with the amounts and application
+  rows for the ids you pass and skips anything outside the measured cases (Line and Header Level, 264;
+  at Header Level the invoice line balances, write-offs and credit-memo refunds), so a skip is not a pass. It does not find rows you did not name, so also compare the junction row count at the
+  org's settlement level (Line Level: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`; Header Level:
+  `PaymentLineInvoice`, `CreditMemoInvApplication`) with the count before: prior plus the rows the call should
+  add, and the other level's junction empty. After an unapply, the original row stays Applied with its unapplied flag Yes
+  (`UnappliedStatus` on line rows, `HasBeenUnapplied` on header rows) and a new Unapplied row exists.
+- **Tax, write-offs, refunds, debit memos, accounting-period and ledger writes.** The skill gives no
+  tested read-back for these: label the result "unverified: human must read back" unless you query the stored
+  records (`InvoiceLineTax`, `TransactionJournal` and the like) and compare them with what you intended.

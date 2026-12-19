@@ -285,3 +285,13 @@ For pricing procedures, the removed step's context mapping also goes inert:
 - Worked overlay examples (all three scopes): `SKILL.md` → *Examples*.
 - The shipped overlays, which of them run in the build, and the file format:
   `datasets/expression_set_overlays/README.md`
+
+## UI builder notes
+
+`[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`
+
+- The expression set builder and constraint builder (`ruleBuilder.app`, `constraintBuilder.app`)
+  are standalone apps with no exit control; use browser Back or a new tab.
+- A version saved in the UI needs a Rank before it can be activated.
+- A procedure that writes a context attribute with no binding on the mapping in use fails the
+  whole pricing call; see [context-service](../context-service/authoring-and-lifecycle.md#measured-behaviors-from-voc-rounds-264).

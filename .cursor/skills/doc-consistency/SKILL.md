@@ -84,7 +84,6 @@ release is diffed against.
 | Frozen | Why |
 |---|---|
 | `docs/salesforce/**` | per-release Help/dev-guide snapshot corpora |
-| `docs/enablement/260/`, `docs/enablement/262/` | released per-release enablement extracts |
 | `postman/` | version-branded end to end; re-export from Postman, do not `sed` |
 
 **`.agents/context/**` — excluded, and nothing in it needs retargeting.** The agent
@@ -202,7 +201,9 @@ Understanding where truth lives prevents duplication drift.
 
 ---
 
-## Verification Commands
+## Validation Checks
+
+All checks are offline; this skill edits local docs and guides no org write, so it has no org read-back.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/<base>          # all of the below, selected by your diff

@@ -9,7 +9,9 @@ hand-written content or an undetected drift.
 The second half covers the skill indexes the same script generates: the AGENTS.md skill list
 and the router tables in .cursor/skills/README.md, rendered from each SKILL.md's front-matter
 `metadata:` map between marker lines. It pins the rendering, the refusals (which must write
-nothing), the bytes outside the markers, and the `--check` drift gate.
+nothing), the bytes outside the markers, and the `--check` drift gate. The section gate
+is pinned last: every SKILL.md needs `## Validation Checks`, and an `### Org read-back`
+inside it exactly when its metadata sets `writes_org: "true"`.
 
 Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no network)
 """
@@ -75,6 +77,8 @@ STALE = """    - id: stale
       consumed_by_pmos: []
 """
 
+CHECKS = "\n## Validation Checks\n\n- `python tests/x.py` passes.\n"
+
 
 def write(root, rel, text="x\n"):
     path = Path(root, rel)
@@ -87,17 +91,17 @@ def tree(root, entries, alpha_version='  version: "1.2.3"\n'):
     write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
     meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n'
     write(root, ".cursor/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha."
-          + meta.format("Alpha", "alpha") + alpha_version + "---\n")
+          + meta.format("Alpha", "alpha") + alpha_version + "---\n" + CHECKS)
     for name in ("zeta.md", "alpha-notes.md", "deep/nested.md"):
         write(root, f".cursor/skills/alpha/{name}")
     write(root, ".cursor/skills/beta/SKILL.md",
-          "---\nname: beta\ndescription: Beta." + meta.format("Beta", "beta") + "---\n")
+          "---\nname: beta\ndescription: Beta." + meta.format("Beta", "beta") + "---\n" + CHECKS)
     write(root, ".cursor/skills/beta/generated.md")
     write(root, ".cursor/skills/beta/guide.md")
     write(root, ".cursor/skills/delta/SKILL.md",
           "---\nname: delta\ndescription: >-\n  Delta does \"quoted\" things\n"
           "  across two lines. Use when testing." + meta.format("Delta", "delta")
-          + "---\n\n# Delta\n")
+          + "---\n\n# Delta\n" + CHECKS)
     write(root, ".cursor/skills/delta/ref/one.md")
     markers = f"{gen.BEGIN}\n{gen.END}\n"
     write(root, ".cursor/skills/README.md", "## Skill Router\n\n" + markers)
@@ -523,10 +527,10 @@ def links_tree(root, alpha_skill_md=None):
     meta = '\nmetadata:\n  area: "builds"\n  title: "{0}"\n  router: "Do {0}"\n'
     for name in ("gamma", "epsilon"):
         write(root, f".cursor/skills/{name}/SKILL.md",
-              f"---\nname: {name}\ndescription: {name}." + meta.format(name) + "---\n")
+              f"---\nname: {name}\ndescription: {name}." + meta.format(name) + "---\n" + CHECKS)
     write(root, ".cursor/skills/shared/notes.md")
     if alpha_skill_md is not None:
-        write(root, ".cursor/skills/alpha/SKILL.md", alpha_skill_md)
+        write(root, ".cursor/skills/alpha/SKILL.md", alpha_skill_md + CHECKS)
 
 
 def related(root, skill_id="alpha"):
@@ -585,7 +589,7 @@ def test_related_skills_field():
         check("a list written in another place goes back after sub_skills",
               gen.render(moved, Path(root)).text == out)
 
-        write(root, ".cursor/skills/alpha/SKILL.md", ALPHA_FRONT + "No links now.\n")
+        write(root, ".cursor/skills/alpha/SKILL.md", ALPHA_FRONT + "No links now.\n" + CHECKS)
         gone = gen.render(out, Path(root)).text
         check("a list that becomes empty is removed",
               not any("related_skills" in line for line in entry_of(gone, "alpha")),
@@ -652,10 +656,12 @@ def index_read(root, rel):
         return handle.read()
 
 
-def index_skill(root, skill_id, meta_lines):
+def index_skill(root, skill_id, meta_lines, body=None):
     meta = "".join(f"  {line}\n" for line in meta_lines)
+    body = CHECKS if body is None else body
     index_write(root, f".cursor/skills/{skill_id}/SKILL.md",
-          f"---\nname: {skill_id}\ndescription: The {skill_id} skill.\nmetadata:\n{meta}---\n\n# X\n")
+          f"---\nname: {skill_id}\ndescription: The {skill_id} skill.\nmetadata:\n{meta}---\n\n# X\n"
+          + body)
 
 
 def index_tree(root, skills=None, agents_region="", router_region=""):
@@ -859,6 +865,122 @@ def test_metadata_values():
                 check(f"metadata value refused: {raw}", False, raw)
 
 
+def test_section_gate():
+    base = ['area: "knowledge"', 'title: "T"', 'router: "R"']
+    writes = base + ['writes_org: "true"']
+    read_back = CHECKS + "\n### Org read-back\n\n- query, wait, compare\n"
+    fenced = "\n```markdown\n## Validation Checks\n\n### Org read-back\n```\n"
+    cases = {
+        # label: (metadata lines, body, expected problem fragment or None)
+        "a skill with Validation Checks passes": (base, CHECKS, None),
+        "a writing skill with an Org read-back passes": (writes, read_back, None),
+        "no Validation Checks": (base, "\n## Usage\n", "add a `## Validation Checks`"),
+        "headings inside a code fence do not count": (base, fenced, "add a `## Validation Checks`"),
+        "writes_org without an Org read-back": (writes, CHECKS, "add an `### Org read-back`"),
+        "an Org read-back without writes_org": (base, read_back, 'set writes_org: "true"'),
+        "an Org read-back outside Validation Checks":
+            (writes, "\n## Usage\n\n### Org read-back\n" + CHECKS, "move its `### Org read-back`"),
+        "a writing skill's read-back only inside a fence":
+            (writes, CHECKS + "\n~~~\n### Org read-back\n~~~\n", "add an `### Org read-back`"),
+        "a heading inside an HTML comment does not count":
+            (base, "\n<!--\n## Validation Checks\n-->\n", "add a `## Validation Checks`"),
+        "a read-back after a later ## section is outside Validation Checks":
+            (writes, CHECKS + "\n## Other\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after an H1 is outside Validation Checks":
+            (writes, CHECKS + "\n# Appendix\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after an indented ## section is outside Validation Checks":
+            (writes, CHECKS + "\n   ## Other\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after a setext H2 is outside Validation Checks":
+            (writes, CHECKS + "\nOther\n-----\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after a setext H1 is outside Validation Checks":
+            (writes, CHECKS + "\nAppendix\n========\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a setext Validation Checks heading counts":
+            (base, "\nValidation Checks\n-----------------\n\n- run it\n", None),
+        "an indented read-back with closing hashes counts":
+            (writes, CHECKS + "\n  ### Org read-back ###\n\n- query\n", None),
+        "a --- after a list item is a rule, not a heading":
+            (writes, CHECKS + "\n- item\n---\n\n### Org read-back\n", None),
+        "a --- after a blank line is a rule, not a heading":
+            (writes, CHECKS + "\n\n---\n\n### Org read-back\n", None),
+        "a --- under a list item's lazy continuation is a rule":
+            (writes, CHECKS + "\n- item\n  wrapped\n---\n\n### Org read-back\n", None),
+        "a --- under a block quote's lazy continuation is a rule":
+            (writes, CHECKS + "\n> quote\ncontinued\n---\n\n### Org read-back\n", None),
+        "a --- after a block quote is a rule":
+            (writes, CHECKS + "\n> quote\n---\n\n### Org read-back\n", None),
+        "a --- after a table is a rule":
+            (writes, CHECKS + "\n| a | b |\n|---|---|\n| 1 | 2 |\n---\n\n### Org read-back\n", None),
+        "a --- under an indented paragraph in a list item, past a blank line, is a rule":
+            (writes, CHECKS + "\n1. Step\n\n   More detail.\n---\n\n### Org read-back\n", None),
+        "a fence on a list item's marker line hides its content and closes":
+            (writes, CHECKS + "\n- ```bash\n  ## Other\n  ```\n\n### Org read-back\n", None),
+        "a fence indented four spaces in a list item hides its content and closes":
+            (writes, CHECKS + "\n1. Step\n\n    ```md\n    # Other\n    ```\n\n### Org read-back\n", None),
+        "a --- after a *** break is a rule":
+            (writes, CHECKS + "\n\n***\n---\n\n### Org read-back\n", None),
+        "a --- after a ___ break is a rule":
+            (writes, CHECKS + "\n\n___\n---\n\n### Org read-back\n", None),
+        "a paragraph after a list, past a blank line, can be a setext heading":
+            (writes, CHECKS + "\n- item\n\nOther\n---\n\n### Org read-back\n",
+             "move its `### Org read-back`"),
+        "a wrapped paragraph's setext heading still counts":
+            (writes, CHECKS + "\nOther\nwrapped\n---\n\n### Org read-back\n",
+             "move its `### Org read-back`"),
+        "four-space indented ## after a paragraph is code, not a heading":
+            (writes, CHECKS + "\nText.\n\n    ## Other\n\n### Org read-back\n", None),
+        "a heading indented four spaces in a list item is not seen":
+            (writes, CHECKS + "\n    ## Other\n\n### Org read-back\n", None),
+        "a one-line ```code span``` opens no fence":
+            (writes, CHECKS + "\nText.\n\n```literal```\n\n### Org read-back\n", None),
+        "a four-space ``` after a paragraph is indented code, not a fence":
+            (writes, CHECKS + "\nText.\n\n    ```\n\n### Org read-back\n", None),
+        "a four-space ``` continuing a paragraph opens no fence":
+            (writes, CHECKS + "\nText.\n    ```\n\n### Org read-back\n", None),
+        "a four-space ``` inside a top-level fence does not close it":
+            (writes, CHECKS + "\n```md\n    ```\n## Other\n```\n\n### Org read-back\n", None),
+        "an indented closer ends a fence opened on a nested item's marker line":
+            (writes, CHECKS + "\n- a\n  - ```bash\n    ```\n\n## Other\n\n### Org read-back\n",
+             "move its `### Org read-back`"),
+        "a tilde fence may carry backticks in its info string":
+            (writes, CHECKS + "\n~~~ `x`\n## Other\n~~~\n\n### Org read-back\n", None),
+        "a non-writing skill's stray read-back also asks for writes_org":
+            (base, "\n## Usage\n\n### Org read-back\n" + CHECKS, 'set writes_org: "true"'),
+        "an unclosed comment inside a fence hides nothing":
+            (base, "\n```html\n<!-- open\n```\n" + CHECKS + "\n<!-- note -->\n", None),
+        "a multi-line comment, then a real heading, counts":
+            (base, "\n<!--\n## X\n-->\n" + CHECKS, None),
+        "an inline <!-- in prose opens no comment":
+            (base, "\nSee `<!--` for comments.\n" + CHECKS, None),
+        "a heading after a closed comment counts":
+            (base, "\n<!-- note -->\n" + CHECKS, None),
+        "an opener indented up to three spaces still hides a heading":
+            (base, "\n   <!--\n## Validation Checks\n-->\n", "add a `## Validation Checks`"),
+        "an opener after a closed comment on the same line opens nothing":
+            (base, "\n<!-- a --> x <!-- b\n" + CHECKS, None),
+    }
+    for label, (meta, body, want) in cases.items():
+        with TemporaryDirectory() as root:
+            index_tree(root)
+            index_skill(root, "s", meta, body)
+            index_run("--root", root)
+            problems = gen.render_indexes(Path(root)).problems
+            if want is None:
+                check(f"section gate: {label}", problems == [], problems)
+            else:
+                check(f"section gate: {label}",
+                      any(p.startswith(".cursor/skills/s/SKILL.md: ") and want in p
+                          for p in problems), problems)
+    for raw in ('"false"', "true", '"yes"'):
+        with TemporaryDirectory() as root:
+            index_skill(root, "v", base + [f"writes_org: {raw}"])
+            try:
+                gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md"))
+            except ValueError:
+                check(f"writes_org value refused: {raw}", True)
+            else:
+                check(f"writes_org value refused: {raw}", False, raw)
+
+
 def test_parity_check_accepts_the_output():
     with TemporaryDirectory() as root:
         index_tree(root)
@@ -869,6 +991,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=155)
+    harness = Harness("generate_skill_manifest", expected=202)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

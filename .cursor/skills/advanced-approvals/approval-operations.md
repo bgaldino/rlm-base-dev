@@ -25,6 +25,7 @@ from fresh ent-sb0 harness builds on 264; the tag on each fact says which.
   `ActionInput__RequiredMultiMemberApprovalPercentage` 100 (a percentage, not a Boolean). A group step
   then produced three items (one for the group, one per member); one member approving left the step
   holding, and the second member's approval approved all three [Measured: same].
+  Unanimous results [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]: one parent item plus one child per member; the step holds until every child approves; one rejection rejects the step and withdraws the unreviewed siblings (a reject first or last behaves the same). Reassigning the parent or a child is refused ("You can't reassign work items for approval steps that require unanimous approval"). A Resource-type approver holding the group name works with unanimous. The flow input value must be the string "100"; a number is refused at deploy. Without unanimous, reassigning the group item works.
 - **Automated Process email:** on a fresh build Flow Builder warns that the Automated Process User has
   no valid email address, so the orchestration can't send step emails; set one under Process Automation
   Settings [Measured: same].
@@ -135,8 +136,10 @@ Each bullet carries its own source tag; an untagged-source bullet names the chec
   component's own properties: [Open: not run].
 - **Approval Trace, Work Guide and related lists:** Approval Trace shows a record's work items, Orchestration Work Guide
   shows pending items to assigned users, and Approval Workflow previews the process, each placeable on any record page
-  tied to an approval workflow [Help: `ind.approvals_lightning_components`]. The trace's limits and filtered
-  work-item related lists on Quote are [Open: open the Quote record page in App Builder on the target org].
+  tied to an approval workflow [Help: `ind.approvals_lightning_components`].
+- **Approval Trace (the product component) is fixed.** [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build, browser run] On the Quote Approvals tab it shows Name (the work item auto-number), Status, Reviewed By, Assigned To, Approval Chain Name, Comments and Reviewed Date, with no builder properties, no condition column, no grouping by chain and no submission column; rounds mix in one flat table. Rows are 30 px and the Comments column is 175 px with `nowrap` and clip, so a long comment shows one line (the work item page shows it in full). Column widths are not persisted and could not be dragged in an automated run. The step label lands in `ApprovalConditionName`, which the trace omits; naming chains is the only naming that reaches it. Another component called "Approval Trace" exists in the ITSM area; check the AG Grid trace with the Chain Name column is the one on the page before diagnosing.
+- **Custom replacement pattern** [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build, browser run]: an LWC that runs the trace's own GraphQL query (`uiapi`, `ApprovalWorkItem` where `ApprovalSubmission.RelatedRecordId` equals the record id), no Apex, and renders a `lightning-datatable`. Set `wrapText` on long columns for full comments. To keep user-resized widths, save them from the resize event only when `isUserTriggered` is true: the load-time fit event fires with false and must not overwrite the saved width. A per-chain progress view groups by `ApprovalChainName` over the InProgress submission; steps not yet reached have no work item, so a future-step view needs Preview or a design-time step list. Related lists on Quote: [actions-and-objects.md](actions-and-objects.md) → Preview and access notes.
+
 - **Alert templates:** a template is mapped to a notification reason through an approval alert content
   definition [Help: `ind.approvals_email_templates`]. The entity-match and one-template rules are in
   [limitations.md](limitations.md) → Email and alerts; a template with no step applies to every step that

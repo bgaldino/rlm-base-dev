@@ -9,6 +9,7 @@ metadata:
   area: configuration
   title: "Pricing Setup"
   router: "Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions"
+  writes_org: "true"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read
@@ -188,6 +189,50 @@ worktree, `.venv` lives in the main checkout):
 .venv/bin/python scripts/ai/analyze_agent_tooling.py check
 .venv/bin/python scripts/ai/skill_manifest.py --check
 ```
+
+### Org read-back
+
+A save, a load or a task that returns success is not the read-back. Each sub-file's **Verify**
+section holds the full queries; the bullets name the query and the comparison. Wait for: none
+unless a bullet says otherwise (the writes are synchronous), but the decision-table refresh that
+follows any of them is asynchronous and has its own read-back (`decision-tables`).
+
+- **Enablement and permissions** (Salesforce Pricing on, permission set and license assignment).
+  Query `PermissionSetAssignment` and `PermissionSetLicenseAssign` as in
+  [`org-enablement-and-permissions.md`](org-enablement-and-permissions.md#verify), and retrieve
+  `Settings:IndustriesPricing`. Expect one row per intended user and set, and
+  `enableSalesforcePricing` true. A user missing from the result is not assigned.
+- **Price books, cost books and entries** (Setup, bulk edit or load). Query `PricebookEntry`
+  (`CurrencyIsoCode` only in a multicurrency org) or `CostBookEntry` as in
+  [`price-books.md`](price-books.md) and [`cost-books.md`](cost-books.md). Compare with the source
+  rows: one row per product, selling model and currency, none duplicated, `UnitPrice` or `Cost`,
+  `IsActive` and the effective dates equal to the source. A `COUNT(Id)` alone does not show a
+  wrong price.
+- **Adjustment schedules, tiers and revision policies.** Query `PriceAdjustmentSchedule`,
+  `PriceAdjustmentTier`, `PriceRevisionPolicy` and `IndexRate` as in
+  [`price-adjustment-schedules.md`](price-adjustment-schedules.md#verify) and
+  [`price-revision-policies.md`](price-revision-policies.md). Compare `IsActive`, the effective
+  dates, bounds, `TierValue` and `Rate` with the source, one row per tier, none overlapping.
+- **Selling models and proration policies.** Query `ProductSellingModel`, `ProrationPolicy` and
+  `ProductSellingModelOption` as in [`proration-and-selling-models.md`](proration-and-selling-models.md);
+  the term, unit and policy equal what you set and the option row ties the product to its model.
+- **Recipe mapping and sync.** Query `PricingRecipe` and `PricingRecipeTableMapping` with
+  `--use-tooling-api` as in [`pricing-recipes.md`](pricing-recipes.md#verify): exactly one mapping
+  per needed component type. A Sync or schedule is asynchronous: wait for the table's
+  later sync stamp (the later of `LastSyncDate` and `LastIncrementalSyncDate`) to pass the time of the write and `RefreshStatus` to read `Completed`, up to about 10 minutes, as `decision-tables` -> **Org read-back** says. A `Failed` refresh, or one still running at the limit, is a failure; `CompletedWithWarnings` is not a pass (report its `RefreshFailureReason`).
+- **Attribute-based adjustments** (`AttributeBasedAdjustment` writes; sign and posted-value behavior in
+  [`price-adjustment-schedules.md`](price-adjustment-schedules.md)). Wait for: none; the DML is
+  synchronous, but the decision-table refresh that follows is not (`decision-tables`). Query
+  `SELECT Id, AdjustmentType, AdjustmentValue FROM AttributeBasedAdjustment WHERE Id = '<adjustment>'` and
+  compare the type and the signed value with what you intended (a positive Percentage is a discount, a
+  negative one a markup) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Then price a line
+  (Place POST, then read `QuoteLineItem.UnitPrice`, `NetUnitPrice` and `Discount`) and compare it with the hand-computed value.
+- **Pricing actions.** Query `PricingActionParameters` (Tooling) as in
+  [`pricing-actions.md`](pricing-actions.md#data-and-automation); the procedure and effective
+  dates equal what you set. Whether a button or LWC placement works is read by a person on the
+  record page: "unverified: human must read back".
+- **End to end.** Price one line (Simulate, then a real quote reprice) and compare it with the
+  source price; this is the only check that a stale table or a wrong mapping shows up in.
 
 ## Sub-files
 

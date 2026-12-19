@@ -194,16 +194,19 @@ the router above remains a plain-file entry point. The repository includes
 shared-content links under `.agents/skills/` and `.claude/skills/`; see
 [native discovery setup and verification](../../docs/guides/agent-skill-discovery.md).
 
-Each top-level skill should include the sections below. **Quick Rules** is
-present in every skill today and **DO NOT** in most; **Entry Conditions**,
-**Examples**, and **Validation Checks** are the target structure for new skills,
+Each top-level skill should include the sections below. **Quick Rules** and
+**Validation Checks** are required in every skill; a skill that guides writes
+to an org also needs an **Org read-back** under Validation Checks and sets
+`writes_org: "true"` in its `metadata`. **DO NOT** is present in most skills;
+**Entry Conditions** and **Examples** are the target structure for new skills,
 and existing skills are being migrated to add them incrementally:
 1. **Quick Rules** — 5-8 numbered rules at the top for fast reference
 2. **DO NOT** — explicit safety constraints for that topic
 3. **Entry Conditions** — when to read the skill and when to use adjacent guidance
 4. **Main content** — tables, code examples, decision guides
 5. **Examples** — concrete usage patterns
-6. **Validation Checks** — commands and review checks to run before commit/PR
+6. **Validation Checks** — commands and review checks to run before commit/PR, with
+   an **Org read-back** subsection when the skill guides writes to an org
 7. **Sub-files** — detailed reference split into separate files (read on demand)
 
 For the full lifecycle checklist, read `skill-authoring/SKILL.md`.

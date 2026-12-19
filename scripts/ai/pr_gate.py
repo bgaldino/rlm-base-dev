@@ -731,9 +731,11 @@ CHECKS = [
         # and the suite stubs it today, so a future test that reaches the real import needs it.
         # Declared here, not inherited from whichever other check a selection happens to
         # include. cumulusci.yml: the refresh flow and its when: gates are what the suite reads.
+        # The recipe mapping payloads: every table they map must be in a refresh list.
         triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/test_wait_for_org_readiness.py",
                   "tasks/rlm_rebuild_search_index.py", "tasks/soql_utils.py",
-                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml"],
+                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml",
+                  "datasets/tooling/PricingRecipeTableMappings/"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -841,6 +843,9 @@ CHECKS = [
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # pass it to `pipx runpip`, and the step-5 suite reads its package names.
+                  "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
@@ -1073,9 +1078,12 @@ CHECKS = [
         # tasks/rlm_quote_to_cash.py: the CCI wrapper of `cli quote-to-cash`, loaded by
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
+        # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
+        # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
-                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py"],
+                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
+                  "cumulusci.yml", "force-app/", "unpackaged/"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(
@@ -1234,6 +1242,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
+    "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
@@ -1243,6 +1252,7 @@ STDLIB_SUITES = [
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
     "tests/test_org_cleanup.py",
+    "tests/test_org_truth.py",
     "tests/test_patch_liable_summary_dpe.py",
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
@@ -1268,11 +1278,14 @@ STDLIB_SUITES = [
     "tests/test_snapshot_site_guide.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
+    "tests/test_update_toolchain_cci.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",
+    "tests/test_validate_setup_pipx.py",
     "tests/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
+    "tests/test_verify_org_state.py",
     "tests/test_workshop_lab_fixtures.py",
 ]
 
@@ -1342,6 +1355,7 @@ CLAIMED_SUITES = _claimed_suites()
 EXCLUDED_SUITES = {
     "tests/test-cleanup.sh": "integration script — requires a live org",
     "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
+    "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 
 

@@ -10,6 +10,7 @@ metadata:
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Pricing Procedures — Element Configuration and Ongoing Management
@@ -280,6 +281,47 @@ Checklist:
 - [ ] Decision tables used by the changed element are refreshed and mapped in the recipe.
 - [ ] New output tags are mapped in the context definition if they must persist.
 - [ ] A real quote re-priced as expected, checked by querying the persisted fields.
+
+### Org read-back
+
+A save, deploy or activation that returns success, and a Simulate result, are not the
+read-back. Simulate reads the procedure; only a priced record proves what was stored.
+
+- **Procedure or version created, cloned, overlaid, deployed or activated** (Builder,
+  `deploy_expression_sets`, `activate_and_deploy_expression_sets`, an overlay). Wait for: none for a
+  deploy or a record update (read back right after the call returned showed the intended
+  `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); a Builder clone was not measured, so read it back the same way
+  [inferred]; an overlay's or import's Connect reactivation is asynchronous, so use
+  `expression-sets` -> **Org read-back**. Run
+  `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
+  and `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
+  The version you meant exists and the one meant to run is Active, and its step order and
+  lookup parameters equal the clone, overlay or metadata you applied. A version you meant to run that
+  deployed but is not the executing one is a failure; an Inactive N+1 deploy or a Draft version is not
+  meant to execute yet, so expect it inactive and the current version still active.
+- **Decision matrix rows** (`CalculationMatrixRow` inserts, then `CalculationMatrixVersion.IsEnabled = true`).
+  Wait for: none; the DML is synchronous. Query
+  `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = '<matrix>')`
+  and `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
+  with `sf data query --target-org <sf_alias_or_username>`: the intended version is enabled at the intended
+  Rank and the rows equal what you wrote, value by value
+  ([`elements/decision-table-lookups.md`](elements/decision-table-lookups.md#writing-decision-matrix-rows)).
+- **Revenue Settings default procedure** (the Setup pill, `configure_revenue_settings`).
+  Wait for: none. No headless query reads this value (*Operations* section 1), so read the
+  Setup pill, or price one line and confirm the new step in its waterfall; otherwise label it
+  "unverified: human must read back".
+- **Procedure plan version cycled** (activate or deactivate). Wait for: none. Query
+  `SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
+  with `sf data query --target-org <sf_alias_or_username>`; `IsActive` must equal what you
+  intended (this repo leaves the plan inactive).
+- **A reprice after the change.** Refresh the decision tables the procedure reads first and
+  wait for them to settle (`decision-tables` -> **Org read-back**), then reprice a real quote
+  (pricing itself is synchronous). Query the persisted fields, for example
+  `SELECT Product2.StockKeepingUnit, UnitPrice, NetUnitPrice, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'`
+  (for an order reprice, the same fields from `OrderItem WHERE OrderId = '<order>'`),
+  plus the element's own fields from its file in `elements/`, and compare each with the
+  Simulate output and a hand-computed value. Check every line you meant to change and one
+  you did not.
 
 ## Sub-files
 

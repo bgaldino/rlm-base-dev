@@ -68,9 +68,13 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   version is kept only if its start/end dates cover the execution date (headless `effectiveDate`
   must be a full ISO datetime); the
   greater rank wins, whatever the version number. None kept: "Ensure that this procedure has at
-  least one active version." Enabling needs a rank unused by any other enabled version, even with
-  disjoint dates ("N rank is already in use"), and never null ("Enter a valid rank"), so Core's
-  tie and null-rank branches are unreachable [inferred]. A named version number or id is returned
+  least one active version." Enabling by record update needs a rank unused by any other enabled version,
+  even with disjoint dates ("N rank is already in use"), and not null ("Enter a valid rank"), so
+  the equal-Rank tie case is unreachable [inferred]. The null-rank branch is reachable: a Metadata deploy of
+  an Active version with no `<rank>` creates an active null-Rank version [Measured: 2026-12-18, 264.15.6
+  (USA1016), ent-r1 harness build], and among null Ranks the earliest created ran [Measured: 2026-11-25, 264,
+  QB scratch build, disposable sets]
+  ([`../expression-sets/multi-version-orgs.md`](../expression-sets/multi-version-orgs.md)). A named version number or id is returned
   if its dates match, regardless of rank [Core]. Help (discovery) [Help]: give the wanted version
   the larger rank. [Measured: 2026-11-30, 264, fresh scratch build] A describe of the
   `runSalesforceHeadlessPricing` invocable action has no separate version input (inputs:
@@ -80,9 +84,18 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   tested through it. [Open: whether `pricingProcedureId` accepts a version id; the Connect core-pricing
   endpoint was not checked.]
   An enabled version cannot be edited; deactivate, edit, re-enable.
-- If an active procedure plan version references the expression set, deploys are locked until
-  that plan version is deactivated ([`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md)
-  troubleshooting). [Repo]
+- **Plan lock (the one statement; other files point here).** An active procedure plan version that
+  references the expression set locks it from Metadata API updates: deactivate that plan version before
+  any deploy to the set, then reactivate it. The lock surfaces as a generic "unexpected error", distinct
+  from the expression set version lock [Repo: [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md),
+  deploy troubleshooting]. The deploy shapes in
+  [`../expression-sets/metadata-vs-connect.md`](../expression-sets/metadata-vs-connect.md) were measured on
+  sets no plan referenced, so the lock was not exercised there. A plan names the procedure, not a
+  version, so a cutover needs no plan edit [inferred]. `[Open: whether a deploy that adds only a new
+  higher-Rank Active version is refused while a plan version referencing the set is active; run it on a
+  plan-referenced set.]` Until that is run, deactivate the plan version for a cutover too [inferred]; while it is inactive, pricing
+  falls back to the Revenue Settings default procedure, so a plan-referenced set has a window, and the
+  plan version's reactivation and `IsActive` state are part of the read-back.
 
 ## 3. Procedure plans (summary only)
 
@@ -214,8 +227,8 @@ refresh limit exists; Help gives Manage Flow to create and activate the flow, Sa
 Pricing Design Time to enable data sync (measured on one 264 org, the Setup page also needed Customize Application; [pricing-setup](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)) and Assetize Order for a complete sync; the action
 itself is admin-only, with measured exceptions that include the repo's contract- and order-activation flows; the Connect refresh route has a different gate; see
 [decision-tables](../decision-tables/SKILL.md)).
-Verify with the Last Refreshed timestamp, or `cci task run
-check_decision_table_freshness --org <cci_alias>`. Authoring and refresh: [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md).
+Verify with the sync stamp and `RefreshStatus`; the Last Refreshed timestamp alone doesn't show a warned refresh ([the wait
+rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)). Authoring and refresh: [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md).
 
 ## 9. Troubleshooting (cross-element)
 

@@ -78,7 +78,7 @@ PY_YAML_HELP = (
     "The fallback supports baseline diagnostics only: file presence, high-level "
     "manifest keys, repo discovery, and simple skill path listing. For full YAML "
     "support, activate the project CumulusCI environment or install PyYAML with "
-    "`pipx inject cumulusci PyYAML`, `python -m pip install PyYAML`, or "
+    "`pipx runpip cumulusci install PyYAML`, `python -m pip install PyYAML`, or "
     "`python -m pip install cumulusci`."
 )
 
@@ -363,6 +363,39 @@ def _urls_equivalent(a: str, b: str) -> bool | None:
     return None if (_is_ssh_form(a) or _is_ssh_form(b)) else False
 
 
+def _declared_repo_url(repo_section: dict[str, Any]) -> str:
+    """The repo URL a section declares, or "" when it declares none.
+
+    A repo whose URL must not appear in this public manifest declares
+    ``repo_url_env`` instead of ``repo_url``: the name of an environment
+    variable holding the URL. A section may declare one or the other, not
+    both. An unset or blank variable leaves the URL undeclared, so matching
+    falls back to "unverified". A malformed declaration exits with a
+    diagnostic rather than a traceback, as ``load_manifest`` does.
+    """
+    name = repo_section.get("name", "?")
+    url = repo_section.get("repo_url")
+    env_name = repo_section.get("repo_url_env")
+    if url is not None and env_name is not None:
+        raise SystemExit(
+            f"skill_manifest.py: repo section {name!r} declares both repo_url "
+            f"and repo_url_env; declare one"
+        )
+    if env_name is not None:
+        if not isinstance(env_name, str) or not env_name.strip():
+            raise SystemExit(
+                f"skill_manifest.py: repo section {name!r}: repo_url_env must "
+                f"name an environment variable, got {env_name!r}"
+            )
+        return os.environ.get(env_name.strip(), "").strip()
+    if url is not None and not isinstance(url, str):
+        raise SystemExit(
+            f"skill_manifest.py: repo section {name!r}: repo_url must be a "
+            f"string, got {url!r}"
+        )
+    return (url or "").strip()
+
+
 def _discover_repo(
     repo_section: dict[str, Any], manifest_root: Path | None = None
 ) -> RepoLocation:
@@ -408,7 +441,7 @@ def _discover_repo(
     # the manifest declared its repo name, and we can sanity-check via a
     # well-known marker (.claude/ or .cursor/).
     repo_name = repo_section.get("name", "")
-    declared_url = repo_section.get("repo_url", "") or ""
+    declared_url = _declared_repo_url(repo_section)
     rejected: list[tuple[Path, str]] = []
 
     def _is_this_section(cand: Path) -> bool:
@@ -751,12 +784,19 @@ def _cli_check(manifest: dict[str, Any]) -> int:
             else:
                 print(
                     "          identity: UNVERIFIED — no remote/URL comparison "
-                    "was possible (unreadable git remote, undeclared repo_url, "
+                    "was possible (unreadable git remote, no repo_url or unset "
+                    "repo_url_env, "
                     "a remote form that does not normalize, e.g. a "
                     "local-path/file:// mirror, or an SSH host alias such as "
                     "git@github.com-work:owner/repo); structural match accepted. "
                     "Confirm this clone is the declared repo."
                 )
+                url_env = section.get("repo_url_env")
+                if isinstance(url_env, str) and not _declared_repo_url(section):
+                    print(
+                        f"          to verify it, set env var {url_env.strip()} "
+                        f"to the repo's remote URL"
+                    )
             if key == "pmos":
                 skills_dir = resolved.path / ".claude" / "skills"
                 if skills_dir.is_dir():

@@ -37,8 +37,10 @@ clone invocable needs a 264 org, and the validation commands.
 
 ## Without the custom server
 
-The custom `RLMSalesTransactions` server is a stopgap until the hosted `revenue-cloud`
-server covers place and clone, so it is optional at both ends. On the org, set the
+The custom `RLMSalesTransactions` server is a stopgap, so it is optional at both ends. The
+hosted `revenue-cloud` server it pairs with is a pilot being withdrawn in favour of the
+Salesforce MCP Server, which needs a registered agent rather than this ECA (see
+`.cursor/skills/mcp-integration/salesforce-mcp-server.md`). On the org, set the
 `mcp_custom_server` flag to `false` (only the ECA and hosted activations are built). On
 the workstation, export `RLM_MCP_CUSTOM_SERVER=0` before running
 `write_connector_config.py` or the proxy. With one server and PKCE, `.mcp.json` is an HTTP entry

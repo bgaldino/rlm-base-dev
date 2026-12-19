@@ -38,7 +38,7 @@ runs **deactivate → PATCH/POST → reactivate**, in a guarded `finally`:
    PATCH is non-atomic, so a half-applied mutation must not be re-enabled. Do
    reactivate the cascaded procedure plans: an inactive plan is silently skipped
    (pricing falls back to the Revenue Settings default procedure), while an active
-   plan over the inactive version fails loudly. Two exceptions leave the plans
+   plan over the inactive version fails loudly [inferred]. Two exceptions leave the plans
    off: `activate_after=false`, and a version that can't be confirmed off after
    the failure (the tool assumes a failed full-graph PATCH might leave it active,
    and an active plan would route pricing to a half-written version; both are
@@ -117,15 +117,67 @@ Characteristics:
   be empty"*, *"Select list filter as the first element in list group"*,
   *"Local variables aren't supported when a business element is used in a list
   group; specify a list variable"*. Each names exactly what to fix.
-- **No activation lifecycle** — no deactivate/reactivate, no version-id juggling,
+- **No deactivate/reactivate cycle in the tool** — no version-id juggling,
   no entity normalization (the XML parser decodes entities), no procedure-plan
-  cascade. Edit source XML and deploy.
+  cascade. Edit source XML and deploy. The platform still refuses a deploy that
+  changes an Active version (see *Activating a new version by deploy*), so a change to a
+  live version is a new version, not an edit.
 - **Source-controlled and diffable.**
 - **Shape parity with Connect:** the Metadata XML step/param/variable shapes are
   identical to the Connect JSON shapes (only diffs: XML adds `<label>`, uses the
   legacy-misspelled `<shouldExposExecPathMsgOnly>`, and omits empty
   `*MessageTokenMappings`). A step authored once maps cleanly between
   representations.
+
+### Activating a new version by deploy
+
+A deploy sets each version's `<status>` and `<rank>`. A deploy that changes an `Active` version, in content
+or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
+
+- The error depends on the package shape. On a throwaway set (V1 `Active`, deployed whole): a package that
+  carries V1 `Inactive` alone fails with `You can't update the expression set version ... because it's
+  active. Deactivate it and try again.`, and so does one that carries V1 with changed content. A package that
+  carries V1 `Inactive` together with a new V2 `Active` fails differently, with `LatestVersionSnapshotId not
+  found for expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. A package that
+  carries only a new V2 `Active` at a Rank already in use is refused with `Assign a unique rank to expression
+  set version ... and try again.`, and one that omits the `<usageSubtype>` line with `You can't update the
+  usageSubtype. Change the usageSubtype to RevenueCloud and try again.` Each failure read back with V1 still
+  `IsActive` true. These are shapes on one build, not a conflict between builds. The 12-16 record on
+  264.15.3 logged a "couldn't update the value in the Usage Subtype because the expression set has one or
+  more active versions" refusal for the edited-alone and Rank-in-use shapes; no 264.15.6 shape reproduced
+  it, so that wording is a build difference or a shape not rerun, and the cause is the active version or the
+  Rank, not the Usage Subtype (see [`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime
+  cutover*). A package that carries only a new `Active` version at a unique higher Rank, with the current
+  version untouched, succeeds. A new `Active` version with no `<rank>` also
+  succeeds and leaves `Rank` null, a state the record and Connect surfaces refuse to create (see
+  [`multi-version-orgs.md`](multi-version-orgs.md)); always set a unique `<rank>`.
+- **Cutover (preferred).** Deploy the new version `Active` with a Rank higher than every other version, and
+  carry the current active version unchanged. It takes over at deploy, with no window when no active plan version references the set
+  ([`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime cutover*). If one does, the plan lock
+  applies (section 2 of [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md), plan-lock bullet) and the plan-version deactivation opens a window in
+  which pricing falls back to the Revenue Settings default procedure [inferred]. Re-measured here: with V2
+  `Active` at Rank 2, one deploy of V3 `Active` at Rank 3 (V1 `Inactive` as before, V2 unchanged, V4 and V5
+  `Draft`) succeeded, and the read-back showed V2 and V3 both `IsActive` true, Ranks 2 and 3, with V3, the
+  highest Rank, executing by the Rank rule [inferred; no pricing call was made]. The measured set was
+  referenced by no procedure plan.
+- **Fallback when the version must be replaced in place.** (1) Deploy V1 `Active` with V2 `Draft`; (2) set
+  V1 inactive by record update (`ExpressionSetVersion.IsActive = false`; `CalculationProcedureVersion.IsEnabled`
+  follows); (3) deploy V1 `Inactive` with V2 `Active`. V2 reads `IsActive` true and its
+  `CalculationProcedureVersion` is enabled. Between steps 2 and 3 no version of the set is active. For a set a
+  procedure plan references, deactivate the plan version first; the lock is stated once in
+  [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)
+  section 2, plan-lock bullet [Repo], and the measured set had no plan. With the plan version deactivated no plan is active, so pricing falls back to the Revenue Settings
+  default procedure; when that default is this same set, pricing fails with "Ensure that this procedure
+  has at least one active version" in the window [inferred from the default-procedure rule in
+  [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md) section 1 (Revenue Settings default) and the section 2 plan-lock bullet (fallback)]. Run it on a set that serves no traffic. To
+  back out, redeploy the V1 file `Active` or reactivate V1 by record update [inferred].
+- **Read back after each write.** Wait for: none for a deploy or a record update. Reads made right after each
+  returned showed the intended `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only a Connect-driven reactivation is asynchronous
+  ([`SKILL.md`](SKILL.md) → **Org read-back**). Then query:
+  `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'`.
+  After the cutover expect the old and new versions `IsActive` true and the new Rank highest. After the
+  fallback's step 2 expect V1 `IsActive` false, and after step 3 V2 `IsActive` true. The procedure is in
+  [`SKILL.md`](SKILL.md) → **Org read-back**.
 
 ### Create-with-content (new-version semantics)
 

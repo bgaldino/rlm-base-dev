@@ -21,7 +21,7 @@ itself and what waits for a person), and to know which evidence separates "waiti
   scenarios and step definitions, and say which parts are configuration and which DRO
   generates at run time
 - tell a plan that is waiting for a person from one that has failed
-- diagnose a wrong price, a stuck plan and a "can't work" claim with reads first, and name
+- diagnose a wrong price, a stuck plan and a product that never reaches fulfilment with reads first, and name
   the smallest safe fix
 - say what an amendment does to a plan that is already in flight (the Lab 6 question)
 
@@ -166,15 +166,18 @@ used.
   `.cursor/skills/decision-tables/SKILL.md`.
 - **Verify:** Home → Decision Tables shows the table Stale, naming the object. The
   `DecisionTable.Status` field reads Active for every table, fresh or stale, so it cannot
-  show this: use the page for freshness and the query only for the sync dates.
-  Query: `SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName = 'Price_Book_Entry_Decision_Table_v2'`
+  show this: use the page for freshness and the query for the sync dates and `RefreshStatus`.
+  Query: `SELECT DeveloperName, Status, RefreshStatus, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName = 'Price_Book_Entry_Decision_Table_v2'`
 
   ![Decision tables in Setup](img/lab2-decision-tables-setup.png)
   *Setup → Decision Tables lists each table and its status.*
 - **Optional write path: fix, then restore.** Once your assistant has said what the refresh should change,
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
-  Reprice and confirm the new price. Restore the original entry price, refresh the
-  same table once, wait for Fresh, then reprice and confirm the baseline again.
+  Wait until the query above shows the later sync date after your refresh and `RefreshStatus` `Completed`
+  (Fresh alone doesn't show that). [The wait rule](../../../.cursor/skills/decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)
+  says when to stop instead: `Failed`, `CompletedWithWarnings`, or no result after about 10 minutes. Then reprice and
+  confirm the new price. Restore the original entry price, refresh the same table once, wait the same way,
+  then reprice and confirm the baseline again.
 - **What to notice:** only the one table the edit affects goes Stale. A refresh of
   everything would have fixed the price and taught you nothing about which table it was.
 
@@ -202,25 +205,34 @@ retry or edit any step. Mark which conclusions come from a measurement on one or
   a failed state), and which person or system the customer would need to
   assign to the manual task for the plan to move.
 
-### T3. "Tiers can't work, the schedule is inactive"
+### T3. "The add-on was sold but nothing was provisioned"
 
-**Why:** it is the same claim you tested in Lab 1.3, now with a number to measure.
+**Why:** a product that bills but never reaches a fulfilment step is a gap nobody notices
+until the customer asks where their service is. The cause is in the decomposition setup,
+not in the plan, so the plan's own records cannot tell you.
 
 ```text
-Use the pricing-setup and troubleshooting skills. A colleague says QB-MSG-STRT volume
-tiers cannot apply because the "Standard Price Adjustment Tier" schedule is inactive.
-Check the claim against the repo and tell me how to verify it on a quote. Read only.
-Cite the files.
+Use the dro-plans and troubleshooting skills. A customer bought Additional API Prod
+(QB-API-PROD) and Additional API (QB-API) on the same order. Additional API reaches a
+provisioning step; Additional API Prod does not. Tell me which configuration decides
+whether a product is decomposed, why the two differ, and the smallest change that would
+give QB-API-PROD the same steps. Read only: do not change the org or any file. Cite the
+files you used and mark anything inferred.
 ```
 
-- **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote, as a QB-COMPLETE Add-Ons
-  component (it has no standalone catalog entry). Compare
-  with `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. **Do not activate the schedule.**
-- **What to notice:** in Amsterdam, the same bundle showed USD 30,000, 27,000 and
-  25,500 net per unit at quantities 2, 8 and 13 respectively, with the schedule's
-  `IsActive = false`. Use the [schedule query](query-pack.md#catalog-and-price) as
-  separate evidence. Identify which part of the pricing procedure consumed the tier
-  before generalising this result to a different schedule or release.
+- **Paste (chat users):** `.cursor/skills/dro-plans/SKILL.md`, then
+  `ProductFulfillmentDecompRule.csv` from `datasets/sfdmu/qb/en-US/qb-dro/` and the
+  `QB-API` and `QB-API-PROD` rows of `datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv`.
+- **Verify in the org:** run the decomposition-rule query in the
+  [query pack](query-pack.md#fulfilment) for both SKUs. If you have an activated order
+  that holds either product (your Lab 6 source order, or one the facilitator prepared),
+  run the plan and step queries on it as well. **Do not create a rule.**
+- **Success:** you can say which rule matches QB-API, why none matches QB-API-PROD, and
+  whether the fix is a product rule or a classification on the product.
+- **What to notice:** rules match a source product *or* a source classification. In the
+  seed, QB-API has two product rules and QB-API-PROD has none, and QB-API-PROD has no
+  classification either. Ask the skill which of the two fixes would also cover the next
+  add-on the customer launches.
 
 ## Going further: fulfilment through the lifecycle
 

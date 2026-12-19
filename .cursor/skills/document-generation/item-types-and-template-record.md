@@ -2,7 +2,7 @@
 
 Read when authoring or reading ODT items field by field. Parent: [document-generation](SKILL.md).
 
-> Provenance: moved unchanged from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
+> Provenance: content without its own tag comes from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: that content is not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
 
 ## Extract ODT — Item Types
 
@@ -104,6 +104,18 @@ After a formula builds an array, map it to the template:
 
 ## DocumentTemplate Record
 
+**Supported types.** `DocumentTemplate.Type` is a restricted picklist: `Web`, `MicrosoftWord`,
+`MicrosoftPowerpoint`, `Microsoft365Word` (plus HTML archive per the dev guide); there is no
+spreadsheet value, so an Excel template or workbook output is not supported
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. Fallback for quote lines in a
+workbook: a report on the standard Quote with Quote Line Items and Quote PDFs type, filtered on Quote
+ID, exported through the Analytics API with `Accept: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
+Scope it per quote in the API by passing the quote filter in `reportMetadata.reportFilters` when
+executing the saved report [inferred]. A quote custom link `/lightning/r/Report/<reportId>/view?fv0={!Quote.Id}`
+(the `fv0` parameter overrides the first saved filter) filters the Lightning report page, and is not
+expected to filter an Analytics API export [inferred]. [Open: a per-quote filtered xlsx export was not measured.] `POST /analytics/reports` returns error 113
+("Parameter shouldn't be defined") on 264; deploy the Report as metadata instead.
+
 | Field | Value | Notes |
 |-------|-------|-------|
 | `Name` | Template name | No underscores in API Name |
@@ -113,5 +125,6 @@ After a formula builds an array, map it to the template:
 | `ExtractOmniDataTransformName` | Extract ODT name | Must match exactly |
 | `MapperOmniDataTransformName` | Transform ODT name | Must match exactly |
 | `UsageType` | `Invoice`, `Quote`, etc. | Object context |
-| `Status` | `Active` / `Draft` | Must be Draft to edit |
+| `Status` | `Active` / `Draft` / `Archived` | Must be Draft to edit. `Inactive` is not a value: deactivate with `IsActive=false`, `Status=Draft` [Repo: `scripts/docgen/docgen_template_manage.py` `cmd_deactivate`]; `Inactive` is absent from the picklist values in the org describe [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |
 | `IsActive` | `true` / `false` | Must be false to edit |
+| `TargetTokenObject` | `Contract`, `Opportunity`, `Order`, `Quote` | The object column; there is no `TargetObject` field [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |

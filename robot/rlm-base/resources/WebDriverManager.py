@@ -9,7 +9,7 @@ timeout value (Selenium 3.x passes ``socket._GLOBAL_DEFAULT_TIMEOUT``, a sentine
 ``object()``, which urllib3 2.x rejects).
 
 To install: pip install webdriver-manager
-  (or: pipx inject cumulusci webdriver-manager)
+  (or: pipx runpip cumulusci install webdriver-manager)
 """
 
 import logging

@@ -114,6 +114,27 @@ CCI alias `beta` maps to an SF CLI alias `rlm-base__beta`. Never mix them.
 In Python tasks: use `self.org_config.username` for CLI calls,
 `self.org_config.access_token` + `.instance_url` for REST API only.
 
+## Writes to an Org
+
+A write to an org is not done until it has been read back. This covers DML, `sf data`,
+deploys, SFDMU loads, Connect API calls, anonymous Apex, and CCI tasks or flows that do any
+of these. Wait for any asynchronous work the write starts (flows, queued jobs, decision
+table refreshes, context persists), then query the stored values and compare them with what
+you intended. The write's success response, and your own report of it, are not the check.
+When the read-back is field values on records found by equality filters and you know the
+values before the write, write them to an expected-state file first and, after the wait, run
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`;
+its exit code and receipt under `.readback/` are the check. The script reads with
+`sf data query` only. A read-back it cannot express (a Tooling API or `GET` read, a count across
+related records, a value computed from a file) stays a query plus a written comparison of what
+you intended against what it returned; that is still a read-back, not "unverified". If you
+cannot read it back at all, say so and label the result "unverified: human must read back".
+For a flow or batch of writes, one read-back of the end state after the last write is enough.
+When the owner says to skip read-back for a run (a dev org where speed matters), skip it,
+but report the result as "unverified: human must read back", never as done. There is no setting that turns the rule off.
+A skill that guides writes must name the query, what to wait for and the comparison under
+**Validation Checks → Org read-back** (see `skill-authoring`).
+
 ---
 
 ## SFDMU v5 — Critical Rules
@@ -299,10 +320,11 @@ top-level skill, by area:
 
 <!-- END GENERATED: skill index -->
 
-Each skill has **Quick Rules**; new ones also need **DO NOT**, **Entry Conditions**,
-**Examples** and **Validation Checks**, and `metadata` front matter from which
-`python scripts/ai/generate_skill_manifest.py` writes this list, the router and the manifest
-(see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
+Each skill needs **Quick Rules** and **Validation Checks**, with an **Org read-back** when
+it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); new ones
+also need **DO NOT**, **Entry Conditions** and **Examples**, and `metadata` front matter
+from which `python scripts/ai/generate_skill_manifest.py` writes this list, the router
+and the manifest (see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
 
 ### Script Reference
 
@@ -323,6 +345,7 @@ Read it rather than guessing flags:
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
+| `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

@@ -14,17 +14,17 @@ private class RLM_SetUpQuoteProductSetsTest {
             'Blank defaults to QuantumBit'
         );
         System.assertEquals(
-            RLM_SetUpQuoteProductSets.PRODUCT_SET_SIEMENS,
-            RLM_SetUpQuoteProductSets.normalizeProductSetMode('siemens'),
-            'Case-insensitive Siemens'
+            RLM_SetUpQuoteProductSets.PRODUCT_SET_SAMPLE,
+            RLM_SetUpQuoteProductSets.normalizeProductSetMode('sample'),
+            'Case-insensitive sample catalog'
         );
         System.assertEquals(
             RLM_SetUpQuoteProductSets.PRODUCT_SET_QUANTUMBIT,
             RLM_SetUpQuoteProductSets.normalizeProductSetMode('something-else'),
             'Unknown defaults to QuantumBit'
         );
-        System.assertEquals(true, RLM_SetUpQuoteProductSets.isSiemens('SIEMENS'));
-        System.assertEquals(false, RLM_SetUpQuoteProductSets.isSiemens('QUANTUMBIT'));
+        System.assertEquals(true, RLM_SetUpQuoteProductSets.isSampleCatalog('SAMPLE'));
+        System.assertEquals(false, RLM_SetUpQuoteProductSets.isSampleCatalog('QUANTUMBIT'));
     }
 
     @IsTest
@@ -33,19 +33,19 @@ private class RLM_SetUpQuoteProductSetsTest {
         System.assert(!qb.isEmpty(), 'QuantumBit identifiers must be non-empty');
         System.assert(qb.contains(RLM_DemoProductCodes.BULK_BUNDLE_PRODUCT_IDENTIFIER), 'Must include the bulk bundle');
 
-        List<String> siemens = RLM_SetUpQuoteProductSets.identifiersForResolution(RLM_SetUpQuoteProductSets.PRODUCT_SET_SIEMENS);
-        System.assert(siemens.contains(RLM_SetUpQuoteProductSets.SIEMENS_BUNDLE_IDENTIFIER), 'Must include the Siemens bundle');
+        List<String> sampleIds = RLM_SetUpQuoteProductSets.identifiersForResolution(RLM_SetUpQuoteProductSets.PRODUCT_SET_SAMPLE);
+        System.assert(sampleIds.contains(RLM_SetUpQuoteProductSets.SAMPLE_BUNDLE_IDENTIFIER), 'Must include the sample-catalog bundle');
 
-        Set<String> siemensSet = RLM_SetUpQuoteProductSets.siemensProductIdentifierSet();
-        System.assert(siemensSet.contains(RLM_SetUpQuoteProductSets.SIEMENS_BUNDLE_IDENTIFIER), 'Set includes bundle');
-        System.assert(siemensSet.size() > 1, 'Set includes simple identifiers');
+        Set<String> sampleSet = RLM_SetUpQuoteProductSets.sampleProductIdentifierSet();
+        System.assert(sampleSet.contains(RLM_SetUpQuoteProductSets.SAMPLE_BUNDLE_IDENTIFIER), 'Set includes bundle');
+        System.assert(sampleSet.size() > 1, 'Set includes simple identifiers');
     }
 
     @IsTest
     static void testAllocateRequests_NonPositiveReturnsEmpty() {
         System.assertEquals(0, RLM_SetUpQuoteProductSets.allocateRequests('QUANTUMBIT', 0).size());
         System.assertEquals(0, RLM_SetUpQuoteProductSets.allocateRequests('QUANTUMBIT', -3).size());
-        System.assertEquals(0, RLM_SetUpQuoteProductSets.allocateRequests('SIEMENS', null).size());
+        System.assertEquals(0, RLM_SetUpQuoteProductSets.allocateRequests('SAMPLE', null).size());
     }
 
     @IsTest
@@ -68,12 +68,12 @@ private class RLM_SetUpQuoteProductSetsTest {
     }
 
     @IsTest
-    static void testAllocateRequests_Siemens() {
-        List<RLM_SetUpQuoteProductSets.ProductRequest> small = RLM_SetUpQuoteProductSets.allocateRequests('SIEMENS', 5);
-        System.assertEquals(5, small.size(), 'Small Siemens count yields 5 simple requests');
+    static void testAllocateRequests_SampleCatalog() {
+        List<RLM_SetUpQuoteProductSets.ProductRequest> small = RLM_SetUpQuoteProductSets.allocateRequests('SAMPLE', 5);
+        System.assertEquals(5, small.size(), 'Small sample-catalog count yields 5 simple requests');
         System.assertEquals(5, sumExpected(small), 'Expected QLI total equals requested');
 
-        List<RLM_SetUpQuoteProductSets.ProductRequest> large = RLM_SetUpQuoteProductSets.allocateRequests('SIEMENS', 100);
+        List<RLM_SetUpQuoteProductSets.ProductRequest> large = RLM_SetUpQuoteProductSets.allocateRequests('SAMPLE', 100);
         System.assertEquals(100, sumExpected(large), 'Expected QLI total equals requested');
     }
 
@@ -81,7 +81,7 @@ private class RLM_SetUpQuoteProductSetsTest {
     static void testExpectedQliCountAndSum() {
         System.assertEquals(0, RLM_SetUpQuoteProductSets.expectedQliCountForRequestedCount('QUANTUMBIT', 0));
         System.assertEquals(7, RLM_SetUpQuoteProductSets.expectedQliCountForRequestedCount('QUANTUMBIT', 7));
-        System.assertEquals(7, RLM_SetUpQuoteProductSets.expectedQliCountForRequestedCount('SIEMENS', 7));
+        System.assertEquals(7, RLM_SetUpQuoteProductSets.expectedQliCountForRequestedCount('SAMPLE', 7));
 
         System.assertEquals(0, RLM_SetUpQuoteProductSets.sumExpectedQliCounts('QUANTUMBIT', null));
         System.assertEquals(0, RLM_SetUpQuoteProductSets.sumExpectedQliCounts('QUANTUMBIT', 'not-json'));

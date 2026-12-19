@@ -47,7 +47,7 @@ none of these, or with either admin permission alone, got 403 `FUNCTIONALITY_NOT
 resource, so use the action in build code, flows and tasks, and the route only for an ad-hoc API
 refresh by a designer or Design Time user without both admin permissions. A second request while a
 refresh of the same table was pending returned 201 with `status` `Failed` and no `errorMessage`
-[Measured: 2026-11-18, 264, scratch, one org]. Don't resend: poll freshness. Whether the hourly
+[Measured: 2026-11-18, 264, scratch, one org]. Don't resend: [wait for the pending refresh](SKILL.md#wait-for-fresh-tables-before-pricing). Whether the hourly
 refresh limit returns the same shape is not established. Refreshes queued through the route moved
 `LastIncrementalSyncDate`, not `LastSyncDate` [Measured: 2026-11-18, 264, scratch, one org]; the
 request had no refresh-type field, and the type is chosen by the platform (*Release 264 chooses the
@@ -105,7 +105,8 @@ the activating user, it runs in system context without sharing (*In a flow, run 
 above).
 *Asset Action Source Entries V2* still read Stale six minutes after one activation and an
 amendment priced in that window was wrong [Measured: 2026-11-16, 264, scratch, one org]: refresh once
-(SKILL.md → Refreshing), then poll until Fresh and don't re-trigger before the next change
+(SKILL.md → Refreshing), then wait as in SKILL.md → *Wait for fresh tables before pricing* and don't
+re-trigger before the next change
 (`asset-lifecycle-changes/verification.md` step 7). [Open: whether a busy refresh queue
 explains that delay] See
 `lifecycle-and-refresh.md` → *After editing setup data*.

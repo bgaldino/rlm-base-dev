@@ -7,7 +7,7 @@
   "scripts": {
     "test": "sfdx-lwc-jest",
     "test:watch": "sfdx-lwc-jest --watch",
-    "test:coverage": "sfdx-lwc-jest --coverage",
+    "test:coverage": "sfdx-lwc-jest --coverage -- --no-cache",
     "prettier": "prettier --write \"**/*.{cls,cmp,component,css,html,js,json,page,trigger,yaml,yml}\"",
     "prettier:verify": "prettier --check \"**/*.{cls,cmp,component,css,html,js,json,page,trigger,yaml,yml}\"",
     "lint": "eslint \"force-app/**/lwc/**/*.js\" \"unpackaged/**/lwc/**/*.js\"",
@@ -18,10 +18,10 @@
   },
   "devDependencies": {
     "@salesforce/eslint-config-lwc": "^4.1.2",
-    "@salesforce/sfdx-lwc-jest": "^7.1.2",
+    "@salesforce/sfdx-lwc-jest": "^8.0.2",
     "eslint": "^9.39.4",
-    "globals": "^17.14.0",
-    "prettier": "^3.10.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "prettier-plugin-apex": "^2.4.0"
   },
   "overrides": {

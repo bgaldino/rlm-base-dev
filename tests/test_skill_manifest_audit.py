@@ -62,7 +62,7 @@ for _var in [v for v in os.environ
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-harness = Harness("skill manifest audit", expected=43)
+harness = Harness("skill manifest audit", expected=51)
 check = harness.check
 
 
@@ -253,6 +253,63 @@ with TemporaryDirectory() as parent:
     check("a self root whose remote names another repo is rejected, not verified-self",
           found.path is None and [p for p, _ in found.rejected] == [grown],
           (found.path, found.identity, found.rejected))
+
+    # An internal repo keeps its URL out of the public manifest: repo_url_env names the
+    # variable that holds it. Set, it verifies or rejects like repo_url; unset, the
+    # clone is accepted unverified.
+    by_env = {"name": "pmos-revenue-cloud", "role": "test", "repo_url_env": "RLM_TEST_PMOS_URL",
+              "local_path_hints": ["../pmos-revenue-cloud"], "clone_markers": [".claude/skills"]}
+    saved = os.environ.pop("RLM_TEST_PMOS_URL", None)
+    try:
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env unset: the hinted clone is accepted unverified",
+              found.path == pmos and found.identity == "unverified", (found.path, found.identity))
+        # --check tells the maintainer which variable would verify the clone.
+        report = {"_manifest_path": "test",
+                  "foundations": dict(FOUNDATIONS, _resolved=skill_manifest._discover_repo(
+                      FOUNDATIONS, manifest_root=main)),
+                  "pmos": dict(by_env, _resolved=found)}
+        out = io.StringIO()
+        audits = ("_audit_foundations", "_audit_generated", "_audit_fields")
+        kept = {name: getattr(skill_manifest, name) for name in audits}
+        try:  # only the discovery report is under test here, not the file audits
+            for name in audits:
+                setattr(skill_manifest, name, lambda manifest: True)
+            with redirect_stdout(out):
+                skill_manifest._cli_check(report)
+        finally:
+            for name, fn in kept.items():
+                setattr(skill_manifest, name, fn)
+        check("--check names the unset repo_url_env variable in its UNVERIFIED hint",
+              "set env var RLM_TEST_PMOS_URL" in out.getvalue(), out.getvalue())
+        os.environ["RLM_TEST_PMOS_URL"] = PMOS_URL
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env set to the clone's remote: verified by remote",
+              found.path == pmos and found.identity == "verified-remote",
+              (found.path, found.identity))
+        os.environ["RLM_TEST_PMOS_URL"] = "https://git.example.com/someone/other-repo"
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env set to another repo: the clone is rejected",
+              found.path is None and [p for p, _ in found.rejected] == [pmos],
+              (found.path, found.identity, found.rejected))
+        os.environ["RLM_TEST_PMOS_URL"] = "   "
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env set blank: treated as unset, accepted unverified",
+              found.path == pmos and found.identity == "unverified", (found.path, found.identity))
+        for label, bad in (("both repo_url and repo_url_env", dict(by_env, repo_url=PMOS_URL)),
+                           ("a non-string repo_url_env", dict(by_env, repo_url_env=123)),
+                           ("an empty repo_url_env", dict(by_env, repo_url_env=" "))):
+            try:
+                skill_manifest._discover_repo(bad, manifest_root=main)
+                outcome = "no error"
+            except SystemExit as exc:
+                outcome = str(exc)
+            check(f"{label}: exits with a manifest diagnostic, not a traceback",
+                  outcome.startswith("skill_manifest.py: repo section"), outcome)
+    finally:
+        os.environ.pop("RLM_TEST_PMOS_URL", None)
+        if saved is not None:
+            os.environ["RLM_TEST_PMOS_URL"] = saved
 
 # ─── Hand-kept fields consumers read: visibility, home, ssot_domain, condensations ───
 
