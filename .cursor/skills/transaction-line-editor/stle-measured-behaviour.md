@@ -80,8 +80,9 @@
   `sObjectField` makes the attribute resolvable but leaves its value empty on Order output; see
   [context-service](../context-service/SKILL.md)). [Open: whether a quote-only save works without the Order
   half was not isolated.]
-  Unmapped fields are silently dropped by PST and not copied quote-to-order; a value set by DML survives
-  [T15] (`../context-service/SKILL.md`).
+  Unmapped line fields are silently dropped by PST and not copied quote-to-order; a value set by DML survives
+  [T15] (`../context-service/SKILL.md`). One unmapped Quote header field was kept by a Place PATCH
+  (`../rlm-business-apis/measured-api-recipes.md`).
 - A QuoteLineItem validation rule that reads the account must use `Quote.QuoteAccount` (`Quote.Account` does not
   compile). One failing line fails the whole Place call and, for the validation-rule failure measured, leaves a header with no lines [T15]; which refusals leave a header is in `../rlm-business-apis/measured-api-recipes.md`.
 - **Attribute as a column.** The prehook (primary) or an async flow copies an attribute to a custom line field

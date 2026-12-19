@@ -12,7 +12,7 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   `includeNestedLevels` (`JSON_PARSER_ERROR`). Assign a product to each level it must list under.
 - The list API is cursor-paged; there is no total. `POST /connect/cpq/products` and
   `/connect/cpq/products/search` refuse `pageSize` (`JSON_PARSER_ERROR`, `Unrecognized field "pageSize"`, with and without
-  `catalogId`); `pageSize` is documented only for `/connect/pcm/products`. A catalog-scoped list returns 10 results plus a
+  `catalogId`); the 264 dev-guide snapshot documents `limit` (default 10) for `/connect/cpq/products` and no `pageSize` there. A catalog-scoped list returns 10 results plus a
   `cursor`, sent back to page [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. The documented knob is `limit` (default 10)
   [Dev guide: connect-resources-products-list]; on the list endpoint `limit` 3 returned 3 products and `limit` 25 returned 25,
   each with a `cursor`; `limit` was not tried on `/search` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
@@ -66,7 +66,8 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
     `FIELD_INTEGRITY_EXCEPTION` or `INVALID_FIELD_FOR_INSERT_UPDATE` on a line returned an empty `salesTransactionId`, yet a
     header with no lines was stored (also for a second, valid line in the same graph: no line committed). An
     `INVALID_API_INPUT` refusal (a line field the user cannot write) and a wrong-id-type refusal on the quote record left no header. Name test quotes
-    with a prefix and find orphans by name and a zero line count; the response cannot be trusted to carry the id.
+    with a prefix and find orphans with `SELECT Id, Name, (SELECT Id FROM QuoteLineItems) FROM Quote WHERE Name LIKE '<prefix>%'`,
+    keeping the rows whose subquery is empty; the response cannot be trusted to carry the id.
 - **Unmapped line custom fields are dropped by Place; one unmapped Quote custom field was kept.** A text field on `QuoteLineItem` that is
   not in the sales transaction context definition was null after a POST and after a PATCH with Force pricing and Skip
   configuration (Quantity in the same PATCH applied), while a text field on `Quote` in the same PATCH, also not in the context definition (the only header field tried), was stored. A direct DML
