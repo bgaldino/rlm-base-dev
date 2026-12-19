@@ -11,9 +11,15 @@ metadata:
   title: "Promotions"
   router: "Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Promotions — Create, Apply and Verify a Unified Promotion (Post-Spin Runbook)
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to make a promotion real on an org: a `Promotion` whose rule is compiled into the promotions
 rule library, active, and applied to a quote line by the quote recommendation engine, with a query that
@@ -107,7 +113,7 @@ the engine evaluates the active promotions, applies the most favorable discount 
 `QuoteLineItemRecommendation` with `Category = 'Promotion'` and `Status = 'Applied'`.
 [Measured: 2026-09-08, 264, demo org, not a fresh build]
 The action's access check is org-level: Revenue Insights enabled and its rollout gate enabled, plus Core
-CPQ access for the calling user. [Core: InvocableRefreshQuoteRecommendations, 264]
+CPQ access for the calling user. [Platform behaviour, traced]
 
 ## Examples
 

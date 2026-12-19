@@ -15,7 +15,7 @@ Checks performed
 ----------------
 - JSON well-formedness of the manifest and every referenced plan file.
 - manifest -> plan-file resolution (``contexts[].planFile`` exists and parses).
-- Canonical ``dataType`` / ``fieldType`` enum values (Core UDD, API v67.0).
+- Canonical ``dataType`` / ``fieldType`` enum values (platform schema, API v67.0).
 - Required keys on attributes, nodes, mapping rules, and tags.
 - ``mappingType`` in {SOBJECT, CONTEXT} with the matching required keys.
 - SObject-mapped child nodes declare a ``ParentReference`` mapping so hydration
@@ -60,7 +60,7 @@ from typing import Any, Dict, List, Optional
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONTEXT_PLANS_DIR = REPO_ROOT / "datasets" / "context_plans"
 
-# Canonical Core enums (UDD, API v67.0). The file-based .contextDefinition format
+# Canonical platform enums (API v67.0). The file-based .contextDefinition format
 # / internal validator uses a slightly different allow-list (e.g. INTEGER,
 # lowercase intents); the Connect-API plan format uses the values below.
 VALID_DATA_TYPES = {

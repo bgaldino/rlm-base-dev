@@ -12,9 +12,15 @@ metadata:
   area: integrations
   title: "PMOS Integration"
   router: "Cross-repo skill manifest (PMOS ↔ Foundations)"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # PMOS ↔ Foundations Integration
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 A cross-repo skill manifest that lets agents in either repo discover and consume content from the other read-only. Both repos work standalone today; the manifest upgrades what each can do when the other is present.
 
@@ -46,7 +52,7 @@ contributions. The [skill catalog](../README.md) provides standalone starting po
 
 | Concern | Canonical source | Why |
 |---|---|---|
-| Object/field schema (what exists today) | **Foundations** (`docs/erds/erd-data.json`) | Verified against live orgs and Core UDD source |
+| Object/field schema (what exists today) | **Foundations** (`docs/erds/erd-data.json`) | Verified against live orgs and the platform schema definitions |
 | 935 Salesforce Help articles per release | **Foundations** (`docs/salesforce/{release}/help/`) | Mirrored from help.salesforce.com, diffable across releases |
 | QB scenario reference (real demo records) | **Foundations** (`docs/enablement/master/qb-scenario-reference.md`) | The records `prepare_rlm_org` actually loads |
 | RLM business APIs reference | **Foundations** (`.cursor/skills/rlm-business-apis/`) | API endpoints + working examples |
@@ -129,7 +135,7 @@ Foundations' `qb-demo-script` skill (shipped in Release 262) auto-generates the 
 ### Shipped (Foundations side)
 - ✅ `.claude/skill-manifest.yml` — Foundations declarations
 - ✅ `scripts/ai/skill_manifest.py` — resolver
-- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version, sub_skills and related_skills from the skill tree
+- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version, min_door, full_doors, sub_skills and related_skills from the skill tree, and each skill's Needs line
 - ✅ `qb-demo-script` skill — first proof-of-pattern consumer
 
 ### In progress

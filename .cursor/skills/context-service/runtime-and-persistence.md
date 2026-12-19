@@ -199,7 +199,7 @@ A `REQUEST`-scope context is never written to the shared cache, so its id resolv
 the request that built it; only `SESSION` contexts are stored. [Platform behaviour, traced]
 The supported way to hold a context across calls is the Place Sales Transaction input
 `contextDetails` (`{contextId, scope: "SESSION"}`), which the line editor sends when context
-reuse is enabled for the org (the reuse setting below, or a large deal). [Platform behaviour, traced in part] Whether a direct API call with SESSION scope needs a permission beyond the gate measured above is not established [Open: settle by locating the Session Scope permission check in core source].
+reuse is enabled for the org (the reuse setting below, or a large deal). [Platform behaviour, traced in part] Whether a direct API call with SESSION scope needs a permission beyond the gate measured above is not established [Open: settle by tracing the Session Scope permission check].
 A cached context also expires (`contextTtl`), so it is not durable. This is consistent with the
 rule to chain create, query and persist inside one Apex or Flow transaction otherwise.
 

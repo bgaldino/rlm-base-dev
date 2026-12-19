@@ -12,9 +12,15 @@ metadata:
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to produce renewal-ready Revenue Cloud **Assets** the realistic
 way — Quote → Order → Activation, so every lifecycle field (`LifecycleEndDate`,
@@ -84,6 +90,29 @@ skill), adapted to this repo's conventions
    consistent with the selling model's pricing term. A longer renewal therefore needs a renewal end date or a selling model whose
    pricing term matches, not a larger sale term [inferred]. How the line's pricing
    term is populated was not fully traced.
+   An order linked to a contract with `RenewalTerm2` 1 and unit Annual (set before activation) left the
+   asset's `RenewalTerm` and `RenewalTermUnit` null [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+   An asset takes both renewal fields or neither ("Provide values for both Renewal Term Unit and Renewal Term, or
+   neither."); `sf data update record` cannot null a numeric field, so clear one with Apex. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   **Renewal term error.** `initiateRenewal` on a Term Defined asset whose `RenewalTerm` is null, with a contract
+   that has no `RenewalTerm2`, returns `INVALID_API_INPUT`: "We couldn't renew the assets. All assets in a request
+   must have values for RenewalTermUnit and RenewalTerm." Two fixes cleared it on one asset (Additional API Flex,
+   selling model Term Annual, Term Defined): the contract with `RenewalTerm2` 1 and unit Annual set (the asset stayed
+   null and the renewal succeeded), and asset values 12 and Months. Other products, selling models and values were
+   not tested. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   By the traced check, it reads the term only, so the unit set alongside it in the run is not shown to
+   matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
+   behaviour, traced]. The date-format and amendment-window refusals for the same
+   calls, and the full error table, are in
+   [`asset-lifecycle-changes/amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md).
+   A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
+   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced]. [Open: reproduce the message
+   and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
+   (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
+   `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the
+   documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Called without `renewContractId`, the renewal quote started the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.

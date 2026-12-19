@@ -59,7 +59,7 @@ closing balances cannot be computed [Help: ind.billing_general_ledger_accounts_c
 
 Help's period-closure pages scope closure to billing documents, by license, and say nothing about
 quotes or orders [Help: ind.billing_legal_entity_accounting_period_closure_importance]
-[Help: ind.billing_legal_entity_accounting_periods_close]. A core code search of quote and order
+[Help: ind.billing_legal_entity_accounting_periods_close]. A trace of quote and order
 creation found no accounting-period check [Platform behaviour, traced]. A real period close was not
 run: the org lacked the closing Data Processing Engine definition
 [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build].
@@ -77,8 +77,8 @@ To block quote and order creation yourself
   user holding the bypass permission could create the closed-period order and run quote-to-order.
 - The platform refuses an order line that starts before its order, so on a new order the `Order`
   rule also covers backdated lines [inferred].
-- A Place whose only line failed still commits the header with no lines; see
-  [rlm-business-apis](../rlm-business-apis/SKILL.md) → Place failures and line dates.
+- A Place whose only line failed on a validation rule or an order-line refusal still commits the header with no lines (not every
+  refusal does); see [rlm-business-apis](../rlm-business-apis/SKILL.md) → Place failures and line dates.
 
 Not measured:
 

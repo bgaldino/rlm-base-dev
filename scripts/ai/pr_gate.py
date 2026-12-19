@@ -405,6 +405,20 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="mirror_safety",
+        cmd=["python", "scripts/ai/check_mirror_safety.py"],
+        # Every tracked file is published to a public mirror, so none may cite an internal source
+        # (core paths and branches, Java classes and lines, GUS ids, gate names, chat links,
+        # internal tool names; skill-authoring -> Source tags). A leak can arrive in any text
+        # file, so like private_refs it always runs; one pass over the tracked text takes
+        # about 16 seconds. The tree is clean, so a finding is always the change's own.
+        triggers=["scripts/ai/check_mirror_safety.py"], always=True,
+        deps=[], gating=True,
+        # Without the private denylist the check passes on the structural rules alone and says so
+        # on stderr; a passing check's output is dropped, so this line is surfaced as a notice.
+        pass_notice="private denylist not loaded",
+    ),
+    dict(
         name="do_not_rules",
         cmd=["python", "scripts/ai/check_do_not_rules.py"],
         # AGENTS.md's DO NOT items 2-7, checked as states of the tree (todo 532): no force-app
@@ -864,6 +878,9 @@ CHECKS = [
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # pass it to `pipx runpip`, and the step-5 suite reads its package names.
+                  "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
@@ -1247,6 +1264,7 @@ STDLIB_SUITES = [
     "tests/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
+    "tests/test_check_mirror_safety.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_staleness.py",
@@ -1268,6 +1286,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
+    "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
@@ -1277,11 +1296,13 @@ STDLIB_SUITES = [
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
     "tests/test_org_cleanup.py",
+    "tests/test_org_truth.py",
     "tests/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
+    "tests/test_propose_skill_doors.py",
     "tests/test_qb_multicurrency_data.py",
     "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
@@ -1303,9 +1324,11 @@ STDLIB_SUITES = [
     "tests/test_snapshot_site_guide.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
+    "tests/test_update_toolchain_cci.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",
+    "tests/test_validate_setup_pipx.py",
     "tests/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
     "tests/test_verify_org_state.py",
@@ -1377,6 +1400,7 @@ CLAIMED_SUITES = _claimed_suites()
 EXCLUDED_SUITES = {
     "tests/test-cleanup.sh": "integration script — requires a live org",
     "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
+    "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 
 
@@ -1611,6 +1635,13 @@ def run(cmd):
     return code, out, time.time() - started
 
 
+def pass_notice(check, out):
+    """A passing check's output is dropped, except the part a check names with `pass_notice`:
+    it passed, but something the reader should know came with the pass."""
+    marker = check.get("pass_notice")
+    return "\n".join(l for l in out.splitlines() if marker in l) if marker and marker in out else ""
+
+
 def run_cci_reference_drift():
     """Regenerate the CCI reference and require the tree to come back clean.
 
@@ -1807,7 +1838,7 @@ def main(reexec=False):
             continue
         code, out, secs = resolve(check)()
         if code == 0:
-            results.append((check, "PASS", "", secs))
+            results.append((check, "PASS", pass_notice(check, out), secs))
         elif code == 2:
             # No verdict, so not a failure. A gating check that could not run makes the whole gate a
             # tool error (exit 2); an *advisory* one does not, because an advisory check exists
@@ -1837,6 +1868,8 @@ def main(reexec=False):
     for check, status, out, _ in results:
         # Every non-passing check gets a section, including one that failed silently:
         # "[FAIL]" with no detail anywhere is indistinguishable from a reporting bug.
+        if status == "PASS" and out:
+            print(f"\n----- {check['name']} (PASS, notice) -----\n{out.rstrip()}")
         if status in ("FAIL", "ERROR", "MISSING-DEP", "ADVISORY", "ADVISORY-ERROR",
                       "ADVISORY-DEP"):
             body = out.rstrip() or "(the check produced no output)"

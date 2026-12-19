@@ -259,6 +259,16 @@ Follow `.cursor/skills/doc-consistency/SKILL.md` and its change-surface map.
 Update task names, feature flags, plan READMEs, generated references and skill
 indexes in the same change as their source.
 
+### Mirror safety (every tracked file)
+
+This repo is published to a public mirror. Do not cite internal sources by name in any file,
+PR body or commit message: core paths, repo or branch names, internal classes, methods and
+line numbers, gate names, GUS work items, chat links, internal tools. Keep the claim, tag it
+with the bare `[Platform behaviour, traced]`, and describe an internal gate by its effect
+(`.cursor/skills/skill-authoring/SKILL.md` → Source tags). The `mirror_safety` gate check
+(`scripts/ai/check_mirror_safety.py`) enforces the structural patterns and, where the maintainer has the private denylist, internal repo and tool names; class and method names it cannot
+tell from public ones remain your check; PR bodies and commit messages are not scanned.
+
 ### Merges and unintended diffs
 
 1. Before merging, run `python scripts/ai/check_branch_scope.py --pr <n>`.
@@ -361,6 +371,7 @@ Read it rather than guessing flags:
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `scripts/ai/build_skills_zip.py`, `check_skill_packaging.py` | `skill-authoring` |
+| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

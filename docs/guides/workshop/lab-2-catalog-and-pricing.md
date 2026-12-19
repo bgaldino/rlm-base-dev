@@ -60,9 +60,10 @@ effect. The ones this lab tests:
 The skill's rule of thumb: **a choice is an attribute unless something downstream needs it
 as its own record**. "Downstream" includes fulfilment, billing and the asset, not only the
 quote. A choice that looks harmless on a new sale can hurt on the first amendment: on 264
-the asset-lifecycle-changes skill records attribute and answer resets on amendments of
-configured bundles, which is a reason to keep commercially important choices out of
-attributes that a rep must re-enter.
+an amendment of a configured bundle can reset attributes and answers when the
+configurator node status is missing (asset-lifecycle-changes; the earlier reset was not
+reproduced on a current build with node status present), which is a reason to keep
+commercially important choices out of attributes that a rep must re-enter.
 
 **Pricing order.** You traced the procedure in Lab 1: attribute (steps 17–18), bundle (19),
 volume (20–21), manual (22–23). Each works on the running price the step before left. Two
@@ -106,12 +107,14 @@ Structure. Check the groups, their order and their min/max.
 **Success:** your groups match the org, and you have one downstream consequence per
 choice that you could defend to a customer.
 
-**What to notice:** Additional API's *API Type* is a price-impacting attribute, not a
-separate product per type. Ask what that means for an amendment that changes the type, and
+**What to notice:** Additional API's *Type* attribute (picklist *API Type Picklist*) is
+a price-impacting attribute, not a separate product per type. Ask what that means for an amendment that changes the type, and
 for a report of revenue by type.
 
-**Stretch:** compare with `QB-BDL-STND`, the skill's own worked example. Why is one static
-and the other configurable?
+**Stretch:** compare with `QB-BDL-STND`, the skill's own worked example. Both are
+configurable bundles. Why is `QB-BDL-STND` sold One-Time only, with two pick-one groups
+(Training and Maintenance, each min 1 / max 1 with a default), while QB-COMPLETE offers
+four selling models?
 
 ## 2.2 Predict, then measure, the adjustments (20 min)
 
@@ -143,13 +146,11 @@ after attribute, after bundle, after volume, predicted net.
    New Quote.
 2. Browse Catalogs → QB-COMPLETE on Term Annual → Configure. In Software, add *Additional
    API* and set Type to Gov.
-3. In Add-Ons, add *Additional Messages - QB Starter* at quantity 4. Save, reprice, then
+3. In Add-Ons, add *Additional Messages - QB Starter*. It defaults to quantity 5;
+   change it to 4. Save, reprice, then
    change it to 5, 8, 13 and 20, repricing each time. (It is loaded only as an Add-Ons
    component, so Browse Catalogs does not list it on its own.)
 4. Read List Price and Net Unit Price on each line, and the price waterfall if it is shown.
-
-![Quote line editor with QB-COMPLETE, Additional API and Additional Messages lines and the Net Unit Price column](img/lab2-quote-line-editor-qb-complete.png)
-*The line editor for a quote with QB-COMPLETE configured (Additional API Gov at 8,075; Additional Messages quantity 8 at 27,000 per unit).*
 
 **Success:** the measured numbers match your predictions, or you can name the record or
 step that explains every difference. Mark which part of your prediction was `[inferred]`
@@ -162,17 +163,32 @@ Checked-in USD tiers, not a live result: QB-MSG-STRT has 10% at 5–10, 15% at 1
 and 25% at 16+. The reference-org checks used 2, 8 and 13. Test 4/5 in the lab; use
 10/11 and 15/16 to verify the remaining edges when time allows.
 
+Expected USD Term Annual unit net prices from the seed (`qb-pricing`
+`PricebookEntry.csv`, `AttributeBasedAdjustment.csv`, `BundleBasedAdjustment.csv`,
+`PriceAdjustmentTier.csv`):
+
+| Line | List | After attribute | After bundle | After volume | Net |
+|---|---|---|---|---|---|
+| Additional API, Type = Gov | 15,000 | 8,500 (override) | 8,075 (5%) | n/a | **8,075** |
+| Additional Messages - QB Starter, qty 4 | 30,000 | n/a | none | none | **30,000** |
+| qty 5 | 30,000 | n/a | none | 10% | **27,000** |
+| qty 8 | 30,000 | n/a | none | 10% | **27,000** |
+| qty 13 | 30,000 | n/a | none | 15% | **25,500** |
+| qty 20 | 30,000 | n/a | none | 25% | **22,500** |
+
+Only one `BundleBasedAdjustment` row applies to Additional API: do not compound the two
+5% rows to 7,671.25. The bundle rows are for `QB-API` only, so Additional Messages takes
+no bundle adjustment.
+
+![Quote line editor with QB-COMPLETE, Additional API and Additional Messages lines and the Net Unit Price column](img/lab2-quote-line-editor-qb-complete.png)
+*The line editor for a quote with QB-COMPLETE configured (Additional API Gov at 8,075; Additional Messages quantity 8 at 27,000 per unit).*
+
 </details>
 
 **What to notice:** the tier edge. Quantity 4 and 5 sit either side of the first tier. A
 prediction that gets 5 wrong usually misread whether a tier's lower bound is inclusive,
 which is exactly the "bounds mistake" that breaks a customer's volume bands in Build from
 the plan.
-
-**Stretch:** Lab 1.3 left a question open: the volume tiers belong to a schedule that is
-loaded **inactive**. Did they apply? What does that tell you about the colleague's claim,
-and how would you write it up for a customer who "deactivated a schedule to stop a
-discount"?
 
 ## 2.3 Stale lookup or wrong setup? (8 min)
 

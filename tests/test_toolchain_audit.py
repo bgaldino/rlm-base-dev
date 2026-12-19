@@ -30,7 +30,7 @@ DOC = REPO / ".cursor" / "skills" / "toolchain" / "workstation-audit.md"
 MUTATING = re.compile(
     r"(?:^|[\s;&|(`])(?:"
     r"pyenv (?:install|uninstall|local|rehash)|pyenv global [^\s;|)]"
-    r"|pipx (?:inject|reinstall|install|uninstall|upgrade|upgrade-shared|runpip|ensurepath)"
+    r"|pipx (?:inject|uninject|reinstall|install|uninstall|upgrade|upgrade-shared|runpip|ensurepath)"
     r"|brew (?:upgrade|install|uninstall|reinstall|link|unlink|tab|tap|cleanup|update)"
     r"|pip3? install|-m pip install"
     r"|npm (?:install|i|update|uninstall|ci)\b|sf (?:update|plugins (?:install|update|uninstall))"
@@ -121,7 +121,7 @@ class ScriptChecks(unittest.TestCase):
         for text in ("pyenv uninstall", "pipx inject --force cumulusci -r x",
                      "brew upgrade", "rm -rf x", "pyenv global 3.13.1",
                      "cci task run validate_setup", "cci flow run prepare_rlm_org",
-                     "direnv allow"):
+                     "direnv allow", "pipx uninject cumulusci selenium"):
             self.assertIsNotNone(MUTATING.search(text), text)
         for text in ("pyenv global; x", '"$(pyenv global)"', "pipx environment --value X",
                      "git config --get user.signingkey",

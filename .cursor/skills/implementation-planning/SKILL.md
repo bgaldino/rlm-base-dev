@@ -15,9 +15,15 @@ metadata:
   area: enablement
   title: "Implementation Planning"
   router: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Implementation Planning — From a Commercial Source to a Revenue Cloud Build Plan
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when someone hands you a description of how they sell, such as a
 spreadsheet, a store, a price list or a requirements document, and wants it modeled
@@ -152,6 +158,8 @@ files can use it.
   gates and session briefs.
 - [`scripts/ledger.py`](scripts/ledger.py): the verification ledger
   ([step 9](#9-measure-the-build-against-the-plan)).
+- [`scripts/org_truth.py`](scripts/org_truth.py): the read-only org-truth probe
+  ([step 4](#4-decide-each-rules-knowledge-source)).
 
 ---
 
@@ -224,6 +232,21 @@ decision rule. The plan gets two records:
 Rules that need a live org become spikes, each with the source value it must hit. Run
 the knowledge-source checks in [prediction-checks.md](prediction-checks.md) (1–4)
 first: a measurement covers only the shape and route it measured.
+
+**Read the org first.** Before a plan relies on what an org has, read it:
+`python3 .cursor/skills/implementation-planning/scripts/org_truth.py --target-org <sf_alias_or_username>`
+(`--json` for a file, `--only org,procedures` for sections). It reports the org and API version,
+every permission set license with a total above zero and its used count, expression set counts by usage type
+and every active version with its parent expression set, usage type and rank, context definitions, decision table counts by status,
+product catalog, category and product counts, constraint models, the catalog search index
+snapshots and the last completed build among the index logs returned (up to 100 per index, flagged when capped) on any snapshot that is not expired, and MCP server definitions and access rows. Every call is
+`sf data query -q <soql> --target-org <org> --json` (optionally with `--use-tooling-api`) or
+`sf api request rest <path> --target-org <org>` (the default GET). It accepts only those flags and
+one path, and refuses every other flag, argument or command before `sf` starts. A section it cannot read, whose query came back truncated or whose response has the wrong shape or carries errors,
+prints `unreadable` with the reason, which is not "none" (a failed API-version read shows as `latestApiVersion: null` with `latestApiVersionUnreadable`); an unreadable org section or unreachable org exits 2, and exit 3 means the read-only guard refused a call the script built (a bug). It does not judge freshness or index readiness: run
+`check_decision_table_freshness` and `check_search_index_readiness` for those, and read an MCP
+row as configured, not served (`mcp-integration`; its `configure_mcp_servers -o operation list` is the fuller read-only MCP audit).
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build: all nine sections read; on a fresh build `ExpressionSet` has `ApiName`, not `DeveloperName`, and constraint models are the `ExpressionSet` rows with `UsageType = 'Constraint'` (see `constraint-models`).]
 
 ### 5. Golden tests
 

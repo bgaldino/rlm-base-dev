@@ -11,9 +11,15 @@ metadata:
   title: "Pricing Wiring"
   router: "Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Pricing Dependency and Layering Skill
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when adding or changing pricing behavior **in this repo's build** that spans:
 

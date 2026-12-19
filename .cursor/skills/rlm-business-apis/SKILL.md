@@ -12,9 +12,15 @@ metadata:
   router: "Use Revenue Cloud REST APIs"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Cloud Business APIs
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 API v68.0 (Winter '27 / Release 264). The per-domain reference docs under `docs/api/`
 span 9 domains; endpoint counts and which entries are retained or external rather than
@@ -140,10 +146,16 @@ UI-flow (`RLM_ARC_Assets`) behaviour, and invoice/credit-memo verification are i
 when the only line of a Place Sales Transaction fails (for example on a validation rule), the
 response reports `isSuccess` false at that line, but the quote or order header was still committed,
 with no lines (in both measured cases: a validation-rule failure on a quote line and a platform
-refusal on an order line) [Open: Place two lines with one failing and read which lines commit]. A
-direct order Place with a line starting before the order start is refused by the platform ("An order
-product's Start Date can't be earlier than Order Start Date"). Whether a quote line can start before
-its quote was not isolated [Open: with no validation rule, Place a quote line dated before its quote].
+refusal on an order line). A direct order Place with a line starting before the order start is refused by the platform ("An
+order product's Start Date can't be earlier than Order Start Date"). Whether a quote line can start before its quote was not
+isolated [Open: with no validation rule, Place a quote line dated before its quote].
+
+Not every refusal leaves a header [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]: through the in-process
+`PlaceSalesTransactionExecutor`, a place refused with `INVALID_API_INPUT` (a line field the user cannot write) or a wrong id
+type on the quote record left none, while `FIELD_INTEGRITY_EXCEPTION` and `INVALID_FIELD_FOR_INSERT_UPDATE` on a line left one
+with an empty `salesTransactionId` in the response. A two-line graph with one failing line (`FIELD_INTEGRITY_EXCEPTION`)
+committed neither line and still left the header (`measured-api-recipes.md`). [Open: the same header and two-line outcomes
+over REST]
 
 **Amend, renew and cancel inputs beyond the dev guide** [Measured: 2026-11-26, 264, ent-sb0 harness build]:
 `initiateAmendment` accepts `amendOpportunityId` (returns a linked, priced quote in one call) and `amendRecordId` as an
@@ -250,7 +262,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   no duplicate on a rerun,
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
-  only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
+  only here. When the response `salesTransactionId` is empty (`FIELD_INTEGRITY_EXCEPTION`, `INVALID_FIELD_FOR_INSERT_UPDATE`) a header may still be stored, so there is no quote id to query: read it back with the orphan query in `measured-api-recipes.md` (`SELECT Id, Name, (SELECT Id FROM QuoteLineItems) FROM Quote WHERE Name LIKE '<prefix>%'`, using the name prefix you sent). On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
   `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be

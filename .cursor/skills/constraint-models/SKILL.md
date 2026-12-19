@@ -10,9 +10,15 @@ metadata:
   title: "Constraint Models"
   router: "Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob`"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Constraint Models (CML)
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Revenue Cloud Constraint Modeling Language models: the rules that decide what a
 configurator lets a user select inside a bundle. Covers the file layout, the four records
@@ -181,14 +187,14 @@ with the queries above; the blob and flow inventories supersede this snapshot.
 ## The four records a bundle member needs
 
 Adding a product to a configurable bundle is not one change. Missing any of these fails
-differently, and only the first is obvious:
+differently; only #4 is an activation error, and the others surface elsewhere or not at all:
 
 | # | Record | Where | Symptom if missing |
 |---|--------|-------|--------------------|
 | 1 | `ProductRelatedComponent` | `datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv` | Product never appears in the bundle |
 | 2 | `type` + `relation` | the `.ffxblob` | Model has no concept of the product |
 | 3 | ESC association, `ConstraintModelTagType = Type` | `ExpressionSetConstraintObj.csv` | **Product appears, then fails Product Validation** |
-| 4 | ESC association, `ConstraintModelTagType = Port` | `ExpressionSetConstraintObj.csv` | Relation is not bound to the bundle component |
+| 4 | ESC association, `ConstraintModelTagType = Port`, for a product bundle member | `ExpressionSetConstraintObj.csv` | **Model refuses to activate**: `Missing association for product(s) [...] of relation ...` (below) |
 
 **#3 is the one that bites.** With #1 present and #3 missing, the configurator offers the
 product because the bundle says it is a component, then rejects it because the model has
@@ -196,6 +202,15 @@ no type for it. Nothing points at the constraint model.
 
 `Type` associations reference a **Product2** (`01t` prefix); `Port` associations reference
 a **ProductRelatedComponent** (`0dS` prefix).
+
+A model with a bundle `relation` and a `Type` association for the child but no `Port`
+refuses to activate with `Model '<ApiName>' is invalid: Missing association for product(s)
+[<ChildType>] of relation <relation> and parent type <ParentType>`. The `Port` row's
+`ConstraintModelTag` is the relation name exactly as written in the CML. Inserting it
+(`ConstraintModelTagType = Port`, `ReferenceObjectId` = the `0dS` PRC id) and pushing the
+same model again activated it
+`[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`
+[Platform behaviour, traced].
 
 ### Ports are per bundle relation, not per type
 

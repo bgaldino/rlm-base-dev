@@ -10,9 +10,15 @@ metadata:
   title: "Pricing Setup"
   router: "Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to **configure Salesforce Pricing in any org**, not only this repo's build:
 what has to be enabled and assigned, and the records a pricing procedure reads (price
@@ -35,7 +41,7 @@ The neighbouring skills own the rest:
 
 > **Pinned to Release 264 / API v68.0.** Claims are tagged [Help] (the 264 Help
 > snapshot, docs/salesforce/264/help/articles/ind.pricing_*), [Repo] (shipped data or
-> metadata), [Core] (Salesforce source behavior), [Dev guide], [Measured: date, release, org kind]
+> metadata), [Platform behaviour, traced], [Dev guide], [Measured: date, release, org kind]
 > for a live result, or [Open] for an unsettled claim with the check that would settle it. A live
 > org of the target release beats every other source. Treat "inferred" claims and
 > unconfirmed API names as hypotheses and describe the object before you rely on them.
@@ -220,6 +226,13 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
   `--use-tooling-api` as in [`pricing-recipes.md`](pricing-recipes.md#verify): exactly one mapping
   per needed component type. A Sync or schedule is asynchronous: wait for the table's
   later sync stamp (the later of `LastSyncDate` and `LastIncrementalSyncDate`) to pass the time of the write and `RefreshStatus` to read `Completed`, up to about 10 minutes, as `decision-tables` -> **Org read-back** says. A `Failed` refresh, or one still running at the limit, is a failure; `CompletedWithWarnings` is not a pass (report its `RefreshFailureReason`).
+- **Attribute-based adjustments** (`AttributeBasedAdjustment` writes; sign and posted-value behavior in
+  [`price-adjustment-schedules.md`](price-adjustment-schedules.md)). Wait for: none; the DML is
+  synchronous, but the decision-table refresh that follows is not (`decision-tables`). Query
+  `SELECT Id, AdjustmentType, AdjustmentValue FROM AttributeBasedAdjustment WHERE Id = '<adjustment>'` and
+  compare the type and the signed value with what you intended (a positive Percentage is a discount, a
+  negative one a markup) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Then price a line
+  (Place POST, then read `QuoteLineItem.UnitPrice`, `NetUnitPrice` and `Discount`) and compare it with the hand-computed value.
 - **Pricing actions.** Query `PricingActionParameters` (Tooling) as in
   [`pricing-actions.md`](pricing-actions.md#data-and-automation); the procedure and effective
   dates equal what you set. Whether a button or LWC placement works is read by a person on the

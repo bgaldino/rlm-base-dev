@@ -10,9 +10,15 @@ metadata:
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to build, verify, or report a **multi-year ramped** Revenue Cloud
 quote (one commitment segment per period) over the Connect API or in the quote UI, and to get the
@@ -66,7 +72,9 @@ quote UI (`ui-group-ramp.md`, measured on 264).
    segment's group.**
 4. **Between mutating calls, poll `Quote.CalculationStatus` to a settled state**
    before the next call. Treat an unrecognized status as *stop and look*, never
-   "assume done" (see [Status](verify-and-discover.md#status)).
+   "assume done" (see [Status](verify-and-discover.md#status)). For the in-org group actions
+   (`EditGroup`, `DeleteSegment`, `ConvertToNonRampedGroup`) status alone is not the outcome check (a refusal left `GroupRampConfigurationFailed` in every measured case, but an accepted call may already read settled): fail the call on a top-level `errorCode`, a non-empty `errorResponse` or `isSuccess` false, and use the record read-back as the outcome check
+   (see [segment-editing-and-recipes.md](segment-editing-and-recipes.md)).
 5. **Compound uplift is group + engine, not a line write.** Set the per-segment
    percentage in **`QuoteLineItem.UnitPriceUplift`** (writeable). Set the mode in
    **`RampUpliftType`** (`Standard`|`Compound`) on the ramp **group** — with
@@ -215,7 +223,7 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
 - [ ] `RampUpliftType='Compound'` on the ramp **group** (the top-level
       `RampScheduleGroup` in multi-schedule mode), never on the line; per-segment
       `UnitPriceUplift` set on lines, then repriced with `pricingPref:"Force"`.
-- [ ] `CalculationStatus` polled to a settled state between calls; unknown status
+- [ ] `CalculationStatus` polled to a settled state between calls (for in-org group actions status alone is not the outcome check: fail on a top-level `errorCode`, a non-empty `errorResponse` or `isSuccess` false on every response, and read the records back); unknown status
       halted, not assumed.
 - [ ] Group shape asserted before prices (*Read-back*): segment fields set, one segment per
       period, and in multi-schedule mode one `RampScheduleGroup` parent that every segment points
@@ -245,6 +253,9 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
   389.34) to within half a unit of the currency's precision, since the expected values are rounded and the
   engine's uplift is not; sum `NetTotalPrice`, not `TotalPrice`, for TCV.
+- **DeleteSegment:** before the call, capture the group Id and the Ids of its lines (`SELECT Id FROM QuoteLineItem WHERE QuoteLineGroupId = '<GroupId>'`). Do not count ungrouped ramp-stamped lines by date window: line-ramp lines are ungrouped and ramp-stamped by design, so on a quote that has them over the same dates they would read as orphans. Write the expected-state file before the call, one check per captured Id, each `count: 0` (a count-only check other than `count: 0` is refused as untrusted: name a field to check as well, as the Convert example below does) [Measured: 2026-12-19, 264, ent-r0 harness build, new quote]: `{"label": "skx-delete-segment", "checks": [{"sobject": "QuoteLineGroup", "match": {"Id": "<GroupId>"}, "count": 0}, {"sobject": "QuoteLineItem", "match": {"Id": "<LineId1>"}, "count": 0}, {"sobject": "QuoteLineItem", "match": {"Id": "<LineId2>"}, "count": 0}]}` (one `QuoteLineItem` check per captured line; substitute every placeholder before use). `Quote.CalculationStatus` is already terminal on the first read for an accepted call (a refused delete left `GroupRampConfigurationFailed`), so polling it is not the check. Run `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file> --receipt-dir <dir outside the repo>` (without `--receipt-dir` the receipt lands in the repo's `.readback/`); its exit code and the receipt in `--receipt-dir` are the check. A group-alone delete leaves its lines in the org with `QuoteLineGroupId` null, so a line check that fails is an orphaned line. Then `SELECT Name, StartDate, EndDate FROM QuoteLineGroup WHERE QuoteId = '<QuoteId>' AND IsRamped = true ORDER BY StartDate` (add `AND ParentQuoteLineGroupId = '<RampScheduleGroupId>'` for a multi-schedule quote, which has no schedule filter otherwise) is a query plus a written comparison: each `StartDate` is the previous `EndDate` plus one day (no gap).
+- **ConvertToNonRampedGroup:** `Quote.CalculationStatus` is already terminal on the first read for an accepted call, so it is not the check. Both reads are equality checks on known values, so write the expected-state file before the call (substitute `<GroupId>` and the line count for the `count` placeholder before use) and run `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file> --receipt-dir <dir outside the repo>`; its exit code and receipt are the check:
+  `{"label": "skx-convert", "checks": [{"sobject": "QuoteLineGroup", "match": {"Id": "<GroupId>"}, "fields": {"IsRamped": false, "SegmentType": null}}, {"sobject": "QuoteLineItem", "match": {"QuoteLineGroupId": "<GroupId>"}, "count": <number of lines in the group>, "fields": {"RampIdentifier": null, "SegmentIdentifier": null}}]}`.
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
   say "unverified: human must read back".
@@ -263,7 +274,7 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
 - `bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to
   segment 1, what a UI-built bundle ramp carries per segment, assetization shape, the amend/cancel 500 on API-built bundles, renewal rules and lifecycle-recipe prerequisites. Read it before
   amending, cancelling or renewing a ramped bundle.
-- `segment-editing-and-recipes.md` — Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
+- `segment-editing-and-recipes.md` — the six `groupRampAction` values (EditGroup, DeleteSegment and ConvertToNonRampedGroup measured from in-org Apex; the rest traced), in-org clone, and the Place graph rules for DeleteSegment and ConvertToNonRampedGroup, Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, the
   expected prices and assets, which lines the segment uplift reaches, and how to verify. Read it for
   a UI demo or a UI-built quote.

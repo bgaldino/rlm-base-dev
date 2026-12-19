@@ -78,7 +78,7 @@ PY_YAML_HELP = (
     "The fallback supports baseline diagnostics only: file presence, high-level "
     "manifest keys, repo discovery, and simple skill path listing. For full YAML "
     "support, activate the project CumulusCI environment or install PyYAML with "
-    "`pipx inject cumulusci PyYAML`, `python -m pip install PyYAML`, or "
+    "`pipx runpip cumulusci install PyYAML`, `python -m pip install PyYAML`, or "
     "`python -m pip install cumulusci`."
 )
 
@@ -893,10 +893,11 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
 
     The path audit proves every declared path exists; it cannot see what is missing from
     a list. Sixteen skills had sub-files their entry never named, and that passed the
-    audit for months. The generator derives ids, paths, versions, sub_skills and related_skills
-    from the skill tree, so comparing against its output catches an undeclared sub-file
-    or skill the moment it lands. It also generates the AGENTS.md skill list and the router from each
-    SKILL.md's metadata, so a skill missing from either, or stale in it, fails here too.
+    audit for months. The generator derives ids, paths, versions, min_door, full_doors,
+    mcp_measured, sub_skills and related_skills from the skill tree, plus each skill's Needs
+    line, so comparing against its output catches an undeclared sub-file or skill the moment
+    it lands. It also generates the AGENTS.md skill list and the router from each SKILL.md's
+    metadata, so a skill missing from either, or stale in it, fails here too.
     """
     section = manifest.get("foundations", {})
     resolved: RepoLocation | None = section.get("_resolved")

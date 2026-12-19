@@ -11,9 +11,15 @@ metadata:
   router: "Generate, inspect, continue, or verify transaction demo data"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "workstation"
+  full_doors: "workstation"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a user asks to plan, generate, inspect, continue, verify, or
 clean up Revenue Cloud transaction demo data with the Transaction Data Harness.

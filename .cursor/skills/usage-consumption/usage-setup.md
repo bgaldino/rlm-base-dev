@@ -86,9 +86,8 @@ weekly billing frequency itself shipped in 264 (see `billing-setup`), so what is
 usage rating or accumulation window (a weekly peak); usage invoices follow the liable summary period.
 
 No policy ratchets a commitment upward when actuals exceed it (high-water-mark true-up). It is
-designed and unscheduled: the "Usage Lotus | Usage True Up Automation" epic (story W-19147965, a
-forward ratchet via amendment of the committed quantity) and W-25023438 (postpaid commitments,
-under-use true-up at the committed rate) [Open: no build scheduled as of the 2026-12 GUS read].
+designed and unscheduled: a forward ratchet via amendment of the committed quantity, and postpaid
+commitments with an under-use true-up at the committed rate [Open: no build scheduled as of 2026-12].
 Do not promise it.
 
 What to ask the customer: when does the allowance reset (refresh), does unused allowance

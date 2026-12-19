@@ -11,9 +11,15 @@ metadata:
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
   version: "1.0.0"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Cloud Data Model
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,290 platform fields, 1,111 relationships** across 9 domains.
 `tests/test_erd_doc_counts.py` holds these totals to `docs/erds/erd-data.json`.
@@ -32,7 +38,7 @@ The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields
   that pass's delta was not confounded by shape differences. The committed diff now
   targets the 2026-11-29 tax-off build, so six of its removals are a feature artifact
   (see the tax caveat in `scripts/erd/schema_diff/262-vs-264-diff.md`).
-- Core UDD source and the 127-entity orphan classification carried forward from the
+- The platform schema definitions and the 127-entity orphan classification carried forward from the
   262 pass (`.agents/artifacts/topics/orphan-fields/`); not re-run for 264.
 
 **262 → 264 delta:** counts are in the generated
@@ -83,7 +89,7 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 </details>
 
 **Common misconceptions resolved (DO NOT propagate):**
-- The Revenue Cloud "PUG" entity is `ProductUsageGrant`, NOT `ProductUsageGroup` (which doesn't exist in core source)
+- The Revenue Cloud "PUG" entity is `ProductUsageGrant`, NOT `ProductUsageGroup` (which doesn't exist in the platform schema)
 - `RateCard.Status` does not exist in any Salesforce release. The Status field is on `RateCardEntry` (slot=10, identical across 260, 262 and 264)
 - The 262 `RateCardEntry` SOAP DML failure (#262-2) is a runtime platform regression, not a schema change
 - The 262 PUR overlap validation enforcement (#262-4) is runtime-gated, not a schema/validator code change

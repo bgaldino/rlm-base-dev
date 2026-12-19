@@ -9,9 +9,15 @@ metadata:
   title: "Context Service"
   router: "Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Context Service — Context Definitions, Mappings & Lifecycle
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when reading, extending, applying, deploying, or debugging a
 Salesforce Revenue Cloud **Context Definition** — the canonical data layer that
@@ -25,7 +31,7 @@ expression-set steps that consume it. This skill is consumable by any AI agent
 
 > **Pinned to Release 264 / API v68.0.** Enums, limits, and API behavior are
 > grounded in `tasks/rlm_context_service.py`, `tasks/rlm_extend_stdctx.py`, the
-> repo's context plans, `docs/references/context-service-utility.md`, Core UDD,
+> repo's context plans, `docs/references/context-service-utility.md`, the platform schema,
 > the Connect OAS, and Salesforce Help — re-verify edge behavior on the target
 > release at merge time. The detailed reference lives in three sub-files:
 > **`data-model-and-api.md`** (object model, enums, endpoints, plan format,

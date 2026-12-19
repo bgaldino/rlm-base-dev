@@ -11,9 +11,15 @@ metadata:
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when reading or mutating a BRE **Expression Set** (pricing
 procedure, constraint procedure, qualification/discovery/rating procedure, …)
@@ -227,7 +233,7 @@ it before reactivating. Verb-specific field rules (version `id` omit-on-create /
 keep-on-replace, `contextDefinitions[].id`, immutable `resourceInitializationType`,
 `usageType`), the GET serializer gotchas (alphabetical top-level order,
 per-parent `sequenceNumber`, HTML-escaped string leaves), and the **Metadata API**
-source-controlled path (nested graphs, no lifecycle, create-with-content) all live
+source-controlled path (nested graphs, no deactivate/reactivate cycle but no edit of an Active version, create-with-content) all live
 in **`metadata-vs-connect.md`** — read it before any Connect mutation or
 source-controlled edit.
 
@@ -334,6 +340,21 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   the version you edited is `IsActive=true`, and it is the executing (highest Rank) one
   (*Multi-version orgs*). For a formula or variable change, also price through the procedure
   (`run_headless_pricing.py`) and compare with the expected golden number.
+- **Deploy or record update of a version** (a Metadata deploy of `expressionSetDefinition`, or an
+  `ExpressionSetVersion` sObject update of `IsActive` or `Rank`). Wait for: none. A deploy and a record
+  update are synchronous: reads made right after each returned showed the intended `IsActive` and `Rank`
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only the Connect reactivation above is asynchronous. After a refused deploy, confirm the current version is still active and no new version was added (a failed
+  deploy left V1 `IsActive` true in every shape measured, [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); after a success, confirm the new version
+  exists: an Active cutover deploy reads `IsActive` true at the largest unique Rank, an Inactive N+1 deploy
+  reads `IsActive` false at its own unique Rank with the current version still active, and a Draft version
+  is not active and the set's executing version is unchanged. Then read
+  `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`
+  and compare each version's `IsActive` and `Rank` with what you intended: after an Active cutover deploy the old and new
+  versions are both active and the new Rank is the largest and unique; if you deactivated a plan version
+  for the deploy, also query `ProcedurePlanDefinitionVersion.IsActive` and expect it back at the state you
+  recorded before; after a refused deploy the existing
+  version is unchanged. For a record update, read the one field you wrote. Procedure and message table:
+  [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by deploy*.
 - **Delete** (`delete_expression_set`). Wait for: none (synchronous). `list_expression_sets.py` must
   no longer show the set, or that version, and no other set vanished
   (`list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <name> --versions`, plus an unfiltered

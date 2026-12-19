@@ -87,7 +87,7 @@ passed. Exit code is non-zero if any **ERROR** is found (or any warning under
 `--strict`). The 7 active plans are known-good (0 errors, 0 warnings).
 
 Checks: JSON well-formedness; manifest → plan-file resolution; canonical
-`dataType`/`fieldType` enums (Core UDD, v67.0); required keys on
+`dataType`/`fieldType` enums (platform schema, v67.0); required keys on
 attrs/nodes/rules/tags; `mappingType ∈ {SOBJECT, CONTEXT}` with matching keys;
 guardrail limits (nodes ≤30, attrs/node ≤50, total attrs ≤250, depth ≤5, and
 distinct referenced context definitions ≤2 — all ERROR); tag↔attribute
