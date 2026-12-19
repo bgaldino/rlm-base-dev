@@ -169,5 +169,23 @@ with tempfile.TemporaryDirectory() as d:
           and str(err).startswith("DocumentTemplate binaries not fixed or not verified for:")
           and "no latest ContentVersion found" in str(err), repr(err))
 
+print("\n[8] an absent, empty or template-less directory fails the run, naming the path")
+with tempfile.TemporaryDirectory() as d:
+    base = Path(d)
+    missing = base / "no-such-dir"
+    empty = base / "empty"
+    empty.mkdir()
+    only_temp = base / "temp-only"
+    only_temp.mkdir()
+    (only_temp / "~$A.dt").write_bytes(b"x")
+    (only_temp / "A.dt-meta.xml").write_text(META.format("TplA"))
+    for label, path in (("absent", missing), ("empty", empty), ("no usable .dt", only_temp)):
+        sf = FakeSf({}, {})
+        task = make_task(path, sf)
+        err = run(task)
+        check(f"{label}: raises", isinstance(err, mod.CumulusCIException), repr(err))
+        check(f"{label}: names the path", err is not None and str(path) in str(err), repr(err))
+        check(f"{label}: nothing uploaded", sf.created == [], sf.created)
+
 
 sys.exit(harness.finish())

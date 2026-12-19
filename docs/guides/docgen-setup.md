@@ -199,7 +199,7 @@ The earlier bug's platform cause was never isolated: the repo's own `RLM_QuotePr
 After `activate_docgen_templates`, this task:
 
 1. Finds the `DocgenDocumentTemplateLibrary` ContentWorkspace
-2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`):
+2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`). If that folder is missing, or holds no `.dt` file, the task fails before checking anything, naming the path, because nothing would have been verified:
    - Reads the template `<name>` from the corresponding `.dt-meta.xml`
    - Queries the most recently created ContentDocument in the library with that title
    - Queries the ContentDocument's latest `ContentVersion` and compares its `Checksum` with the MD5 of the `.dt` file
@@ -454,7 +454,7 @@ python scripts/docgen/docgen_template_generate.py \
 |---|---|
 | Template files are read as the generating user | A user who is not a library member, directly (as the admin who created the library is) or through a group such as `RLM_DocGen_Template_Users`, cannot read the template files, and their generation fails (see [Template Library Access](#template-library-access)). |
 | Library members need Access Libraries | A library member whose profile and permission sets lack the **Access Libraries** user permission (`ContentWorkspaces`), as on Minimum Access, did not read the `DefaultInvoiceTemplate` file, so its generation should fail the same way `[inferred: generation not run for such a user]`. `RLM_Billing_Admin` and `RLM_Billing_Operations` users get it from `RLM_BillingInvoiceDocuments`; see [Template Library Access](#template-library-access). |
-| Template binary guard | A Metadata API batch deploy seen in or before March 2026 [Repo: commit 4566619a7] left templates with the wrong binary (cause not isolated); a 264.15.6 four-template deploy keeps each binary. `fix_document_template_binaries` uploads a repo binary only when the latest checksum differs, and fails when a `.dt` cannot be matched to a template. |
+| Template binary guard | A Metadata API batch deploy seen in or before March 2026 [Repo: commit 4566619a7] left templates with the wrong binary (cause not isolated); a 264.15.6 four-template deploy keeps each binary. `fix_document_template_binaries` uploads a repo binary only when the latest checksum differs, and fails when no `.dt` file is found or a `.dt` cannot be matched to a template. |
 | Template versions accumulate | A deploy of a throwaway template adds a new DocumentTemplate version even when unchanged; the shipped `deploy_post_docgen` rerun added none [Open: redeploy an unchanged Active shipped-shape throwaway template and a shipped template on a scratch org to see which condition adds a version]. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
 | `enable_document_builder_toggle` | Uses Robot Framework; requires Robot deps. May fail if the Revenue Settings page is slow. Run `validate_setup` to check Robot deps. |
 | Template logo is static | Logo image bytes are embedded inside the DOCX binary and cannot be updated via metadata deploy. A `PatchDocumentTemplateLogos` CCI task is planned to automate this (see `tasks/rlm_docgen.py`). |

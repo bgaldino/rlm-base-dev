@@ -8,7 +8,7 @@ FixDocumentTemplateBinaries
     This task uploads the repo .dt binary as a new ContentVersion of each
     template's ContentDocument, unless the latest ContentVersion already has the
     same MD5 checksum. After an upload it reads the latest checksum back. It fails
-    when a .dt file cannot be matched to a template or an upload does not read back.
+    when no .dt file is found, or when a .dt file cannot be matched to a template or an upload does not read back.
 
     Run after deploy_post_docgen + activate_docgen_templates.
 """
@@ -48,9 +48,10 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     the DocGen library, unless that document's latest ContentVersion already has
     the .dt file's MD5 checksum (a rerun adds no version).
 
-    A .dt file with no readable .dt-meta.xml name, with no ContentDocument of
-    that title in the library, or whose upload does not read back with the file's
-    checksum, is not fixed. The task processes the remaining files, then raises
+    A templates_dir that is missing, empty, or holds no .dt file raises at once,
+    since nothing would be checked. A .dt file with no readable .dt-meta.xml name,
+    with no ContentDocument of that title in the library, or whose upload does not
+    read back with the file's checksum, is not fixed. The task processes the remaining files, then raises
     listing each one, so a build never reports success with a
     template left unchecked.
 
@@ -103,8 +104,11 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             if not os.path.basename(f).startswith("~")
         )
         if not dt_files:
-            self.logger.warning(f"No .dt files found in {templates_dir}")
-            return
+            raise TaskOptionsError(
+                f"No .dt files found in '{templates_dir}' (directory missing, empty, or "
+                f"holding only temp files); no template binary was checked. "
+                f"Check the templates_dir option and the package contents."
+            )
 
         uploaded = 0
         unchanged = 0

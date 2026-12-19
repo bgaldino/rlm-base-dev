@@ -1604,7 +1604,7 @@ tasks:
     description: >
       Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its
       ContentDocument, unless the latest ContentVersion already has the same MD5 checksum.
-      After an upload it reads the latest checksum back. Fails, after processing the rest, when a .dt
+      After an upload it reads the latest checksum back. Fails at once when the templates folder is missing or holds no .dt file; fails, after processing the rest, when a .dt
       has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose
       checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left
       templates with the wrong binary (cause not isolated; the repo's own
