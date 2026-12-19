@@ -9,10 +9,14 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .._output_root import output_root
 from .models import Manifest
 
 __all__ = [
     "MANIFEST_DIR",
+    "MANIFEST_DIR_ERROR",
+    "manifest_dir_problem",
+    "require_manifest_dir",
     "load_manifest",
     "list_manifests",
     "manifest_path",
@@ -24,7 +28,46 @@ __all__ = [
     "write_manifest",
 ]
 
-MANIFEST_DIR = Path(__file__).resolve().parent / "out"
+# Run manifests are also the resume state, so they must not land in a plugin install's cache.
+# The folder is fixed once, when this module is imported: from inside a clone it is
+# scripts/txn_data_harness/out as always; elsewhere the same relative path sits under the
+# current folder (or RLM_OUTPUT_ROOT). A later chdir does not move it, so the prune guard
+# below, which compares against this same constant, stays an exact-path check.
+#
+# If the rule cannot give a folder (an uncreatable RLM_OUTPUT_ROOT, a deleted current folder, a
+# run from inside a plugin cache copy) the import must still succeed, so every entry point can
+# stop with one line instead of a traceback. MANIFEST_DIR is then a path that cannot exist, so
+# nothing is read from or written to it and the prune guard can delete nothing; entry points call
+# manifest_dir_problem() first and stop on its message.
+_REPO = Path(__file__).resolve().parents[2]
+_UNUSABLE_DIR = Path(os.sep) / "rlm-output-root-unavailable" / "scripts" / "txn_data_harness" / "out"
+try:
+    MANIFEST_DIR = output_root(_REPO) / "scripts" / "txn_data_harness" / "out"
+    MANIFEST_DIR_ERROR: OSError | None = None
+except OSError as _exc:
+    MANIFEST_DIR = _UNUSABLE_DIR
+    MANIFEST_DIR_ERROR = _exc
+
+
+def manifest_dir_problem() -> str | None:
+    """One line saying why run files have nowhere to go, or None when MANIFEST_DIR is usable."""
+    if MANIFEST_DIR_ERROR is None:
+        return None
+    configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
+    tried = f"RLM_OUTPUT_ROOT={configured}" if configured else "the current folder"
+    reason = MANIFEST_DIR_ERROR.strerror or str(MANIFEST_DIR_ERROR)
+    return f"cannot choose a folder for run files (tried {tried}): {reason}"
+
+
+def require_manifest_dir(manifest_dir: Path) -> Path:
+    """Return manifest_dir, or raise ValueError with the one-line reason when it is the
+    stand-in for "no usable folder". Every read and write of the manifest folder goes through
+    here, so a path that merely happens to exist can never be read from or written to."""
+    if MANIFEST_DIR_ERROR is not None and manifest_dir == _UNUSABLE_DIR:
+        raise ValueError(manifest_dir_problem())
+    return manifest_dir
+
+
 _RETENTION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
 
 
@@ -67,7 +110,7 @@ def write_json(path: Path, payload: Any) -> Path:
 
 def manifest_path(run_id: str, manifest_dir: Path = MANIFEST_DIR) -> Path:
     """Return the canonical manifest path for a run id."""
-    return manifest_dir / f"{run_id}.json"
+    return require_manifest_dir(manifest_dir) / f"{run_id}.json"
 
 
 def write_manifest(m: Manifest, manifest_dir: Path = MANIFEST_DIR) -> Path:
@@ -115,6 +158,7 @@ def list_manifests(manifest_dir: Path = MANIFEST_DIR) -> list[Path]:
     share the directory but have a different schema and would crash
     ``Manifest.from_dict``.
     """
+    require_manifest_dir(manifest_dir)
     if not manifest_dir.exists():
         return []
     return sorted(
@@ -176,6 +220,8 @@ def prune_old_runs(
     """
     if retention <= dt.timedelta(0):
         raise ValueError("Retention must be greater than zero.")
+    if MANIFEST_DIR_ERROR is not None:
+        raise ValueError(manifest_dir_problem())
     if not _is_safe_manifest_dir(manifest_dir, safe_root):
         raise ValueError(
             f"Refusing to prune unexpected directory: {manifest_dir}. "

@@ -462,6 +462,49 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
 
 Verified by `tests/test_check_sfdmu_layering.py`.
 
+### `check_skill_packaging.py`
+
+Checks that the plugin manifests (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,
+`.codex-plugin/plugin.json`) and `skills.sh.json` all point at the one copy of the skills in
+`.cursor/skills/` and agree on the plugin name (the `skill_packaging` pr_gate check). It refuses
+a `version` in any manifest (a pinned version keeps installed users on the cached copy; with none
+the commit is the version), the keys `hooks`, `mcpServers`, `commands`, `agents`, `lspServers`
+and `outputStyles`, any path at the repository root that a plugin install activates by itself
+(`skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`,
+`workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
+builder's own refusal, a symlink or a listed-but-missing file in the skill tree. Exit 1 names each
+problem.
+
+```bash
+python scripts/ai/check_skill_packaging.py [--root <repo>]
+```
+
+Tested by `tests/test_check_skill_packaging.py`.
+
+### `build_skills_zip.py`
+
+Builds the skills-only zip, `rlm-base-skills-<version>.zip`: one folder per skill from
+`.cursor/skills/`, taken from git-tracked files only, with the executable bit taken from git's
+recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
+the same bytes for the same Python and zlib. A symlink or a missing file stops the build and
+nothing is written; that includes an untracked, non-ignored one, which would not ship but is
+refused on purpose.
+
+```bash
+python scripts/ai/build_skills_zip.py --out <dir> --version <version>
+```
+
+Cutting a release (a maintainer): merge to `main`, then push a tag `skills-v<version>` on the
+merged commit (for example `skills-v1.0.0`). The `Build skills zip` workflow
+(`.github/workflows/skills-zip.yml`) checks the tagged commit is on `main`, builds the zip and
+attaches it to a GitHub release of that tag. A manual run (Actions, Run workflow, with a version)
+keeps the zip as a workflow artifact for inspection and creates no release: a manually dispatched
+run's zip is not a release and is not what users download.
+
+Tested by `tests/test_build_skills_zip.py`, which also pins the workflow's name, job, triggers, its
+rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expression sits inside a
+`run:` block.
+
 ### `check_skill_staleness.py`
 
 Scans `.cursor/skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
@@ -788,7 +831,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
 `do_not_rules` under a second (measured 2026-11-29).
 
-Verified by `tests/test_pr_gate.py` (940 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (943 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

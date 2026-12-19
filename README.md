@@ -14,6 +14,38 @@ deployment automation and example datasets.
 **Which release this branch carries:** see [branch information](#branch-information) before
 choosing an org or release.
 
+## Install the skills
+
+You do not need to clone this repository to use the skills. Pick a route; the
+[install guide](docs/guides/agent-skill-discovery.md) has the details, the folders
+each client reads, and what has and has not been verified.
+
+Which route: in Claude Code, the plugin (the only route tried so far, and the one that
+brings the scripts). If you need the scripts on another client, clone. For skills only on any
+client, the zip, about 1.6 MB, or the installer.
+
+| Route | Command or step | Needs |
+|---|---|---|
+| Zip | Download `rlm-base-skills-<version>.zip` from a `skills-v<version>` release on the [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) (if none is listed yet, use another route) and unzip it into your client's skills folder | Nothing installed |
+| `npx skills add` | `npx skills add bgaldino/rlm-base-dev` | npm's `npx`, with the installer's minimum version in the [install guide](docs/guides/agent-skill-discovery.md) |
+| Plugin (Claude Code) | `claude plugin marketplace add bgaldino/rlm-base-dev`, then `claude plugin install revenue-cloud-foundations@rlm-base` (tried with a local folder as the marketplace source; the GitHub source has not been tried yet) | Claude Code; large, see the [guide](docs/guides/agent-skill-discovery.md#3-plugin) |
+| Clone | Follow [Start with a skill](#start-with-a-skill) | Git; a build also needs the toolchain |
+
+What your setup can do depends on which of four doors it has: `knowledge` (the
+skill files only: read and plan), `mcp` (a Salesforce MCP Server connector on a
+prepared org), `workstation` (the `sf` CLI, Python and this repository's files)
+and `build` (a full clone with the build toolchain). Each skill's "Needs" line
+says which it requires.
+
+Verified so far (2026-12-18, Claude Code 2.1.353, plugin installed at project scope with a
+local folder as the marketplace source): `claude plugin validate .` passes with warnings, the
+install succeeds and its version is the commit, a new session lists 52 skills under the
+plugin's name, none twice, and picks `odt-authoring` for a data-mapper question, the installed
+copy is about 155 MB, and the documented script commands run from your own folder. Not tried:
+installing from the GitHub source, the zip, the installer, Codex, Copilot, Cursor, Windows and
+the release workflow on GitHub. The Copilot plugin format cannot point at `.cursor/skills/`, so
+no Copilot plugin ships; Copilot users take the zip, the installer or a clone.
+
 ## Start with a skill
 
 1. **Clone or download this repository** and open it in your coding agent's workspace.

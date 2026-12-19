@@ -44,7 +44,8 @@ Expected-state file (JSON):
 - `org_id` (optional): the org the checks must run against. A different org (a clone with the
   same records, a wrong alias) is untrusted.
 
-The receipt goes to `.readback/<UTC time>-<label>.json` under the repo root (gitignored), or
+The receipt goes to `.readback/<UTC time>-<label>.json` under the output root (scripts/_output_root.py:
+the repo root when run from the repo, else the current folder; RLM_OUTPUT_ROOT overrides), or
 `--receipt-dir`. It records the expected file's sha256, the queries, the org Id the queries ran
 against, what each record held, each difference and the verdict. An untrusted run keeps the checks
 that finished before it stopped and `failed_check`, the number (from 1) of the one that did not.
@@ -69,6 +70,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -78,6 +80,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+from scripts._output_root import PluginCacheOutputError, output_root  # noqa: E402
 from scripts.soql_literal import soql_quote  # noqa: E402
 from scripts.sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
@@ -326,7 +329,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--target-org", required=True, help="sf CLI alias or username")
     ap.add_argument("--expect", required=True, type=Path, help="expected-state JSON file")
-    ap.add_argument("--receipt-dir", type=Path, default=REPO / ".readback")
+    ap.add_argument("--receipt-dir", type=Path, default=None,
+                    help="where receipts go (default: .readback under the output root: the current "
+                         "folder when it is outside this repository, else the repository root)")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):  # a value the console can't encode must not change the verdict
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -366,10 +371,21 @@ def main(argv=None) -> int:
         receipt.update(verdict=UNVERIFIED, reason=reason)
         print(f"UNTRUSTED  {reason}", file=sys.stderr)
     receipt.update(finished_at=_now(), exit_code=code)
+    receipt_dir = args.receipt_dir
     try:
-        path = write_receipt(args.receipt_dir, label, receipt)
+        if receipt_dir is None:
+            try:
+                receipt_dir = output_root(REPO) / ".readback"
+            except PluginCacheOutputError as exc:
+                # No folder was chosen at all: say that, not that a folder was unreadable.
+                print(f"no output folder chosen: {exc}", file=sys.stderr)
+                print(f"verdict: {UNVERIFIED} (no receipt)")
+                return 2
+        path = write_receipt(receipt_dir, label, receipt)
     except OSError as exc:
-        print(f"could not write the receipt: {exc}", file=sys.stderr)
+        where = receipt_dir if receipt_dir is not None else (
+            os.environ.get("RLM_OUTPUT_ROOT") or "the current folder (not accessible)")
+        print(f"could not write the receipt to {where}: {exc.strerror or exc}", file=sys.stderr)
         print(f"verdict: {UNVERIFIED} (no receipt)")
         return 2
     print(f"verdict: {receipt['verdict']}  receipt: {path}")
