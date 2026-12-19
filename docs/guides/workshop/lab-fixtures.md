@@ -158,14 +158,25 @@ seven in place, no invoice request, record counts unchanged), the approver task 
 username and with one, the refusal of an empty selection, the readiness check after staling (it
 fails on the stale table, as described above, while the index reads built), and
 `check_search_index_readiness -o strict true` after staling (Ready). All seven read in place
-then because that commit still recognised the default-named ramp by its shape; the current code
-does not. On an org seeded before the ramp was named, a rerun builds the named ramp, and the
-old default-named ramp stays as a second TEST-SUB ramp on the account. Not yet run live: a
-first build with the current code, more than one approver username, and the readiness check
-passing before staling.
+then because that commit still recognised the default-named ramp by its shape.
 
-[PLACEHOLDER: result of the live rerun of the current code on the scratch org, to be filled
-from that run's report.]
+At commit e59d3e384, on the same org, the single state check was run live [Measured:
+2026-12-19, 264, scratch, one org]. The dry run reported six fixtures in place and the ramp
+absent, with the builder command it would run, and exited 0 with no record changed. The write
+run built the named ramp, the first build with this code, and reported it only after its own
+state check; it exited 0 and sent no invoice request. The read-back matched: the named quote and
+opportunity exactly once and linked, the order Activated, its segments at 1, 2 and 3, and one
+asset linked to all three of its items. The record changes were exactly one ramp fixture (one
+quote, one opportunity, one order with three items, one asset and three billing schedules) and
+no invoice change. A second dry run and write run reported all seven in place with nothing
+further changed, and a dry run of `lab6-evergreen` alone found its Draft invoice without
+sending a request. The old default-named ramp stayed beside the new one. The later commits
+differ only by the removed quantity rule, the oldest-first ordering with its count in the report,
+and the output fixes; those were not rerun live.
+
+Not yet run live: a first build of the six line fixtures with the current code, the report of
+an invoice that is no longer a Draft, the unfinished paths, a second approver username, and the
+readiness check passing before staling.
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:

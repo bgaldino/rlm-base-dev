@@ -365,12 +365,15 @@ def find_draft_invoice(client, order_id: str) -> Tuple[bool, str]:
     for row in client.query("SELECT InvoiceId, Invoice.InvoiceNumber, Invoice.Status FROM InvoiceLine "
                             f"WHERE BillingScheduleId IN ({ids}) AND InvoiceId != null"):
         invoice = row.get("Invoice") or {}
-        invoices[row["InvoiceId"]] = (invoice.get("InvoiceNumber") or row["InvoiceId"], invoice.get("Status"))
-    drafts = sorted(number for number, status in invoices.values() if status in DRAFT_STATUSES)
+        invoices[row["InvoiceId"]] = (invoice.get("InvoiceNumber") or "", invoice.get("Status") or "no status")
+    # A Draft can have no number yet; the id is no help to a reader, so say so instead.
+    named = sorted(f"{number or 'with no number yet'} ({status})" for number, status in invoices.values())
+    drafts = sorted(f"{number or 'with no number yet'} ({status})"
+                    for number, status in invoices.values() if status in DRAFT_STATUSES)
     if drafts:
         return True, f"draft invoice {drafts[0]}"
     if invoices:
-        found = ", ".join(f"{number} ({status or 'no status'})" for number, status in sorted(invoices.values()))
+        found = ", ".join("invoice " + n for n in named)
         return False, (f"order {order_id}'s billing schedules are invoiced only by {found}, not a Draft. "
                        "The lab needs a Draft: make one for the fixture by hand, then rerun. A rerun "
                        "never sends a draft request.")
@@ -427,6 +430,7 @@ def require_assets(order_label: str, result, client=None, skus=()) -> int:
 def build_fixture(client, ctx, account, fixture: Fixture, org: str) -> None:
     """Create an absent fixture: the ramp through build_quote_to_asset.py, the rest through the harness."""
     if fixture.ramp:
+        sys.stdout.flush()  # so this script's lines come before the builder's in a captured log
         returncode = subprocess.run(ramp_command(sys.executable, org, dt.date.today()), cwd=REPO_ROOT).returncode
         if returncode:
             raise RuntimeError(f"build_quote_to_asset.py exited {returncode}; see its output above")
@@ -512,6 +516,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     failures = 0
     unfinished = 0
+    would_build = 0
     for fixture in fixtures:
         print(f"\n== {fixture.key}: {fixture.purpose}\n   {describe(fixture)}")
         try:
@@ -525,6 +530,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             if state.kind == "unfinished":  # the write run reports it SKIPPED, so the plan must not read ok
                 unfinished += 1
             elif state.kind == "absent":  # proves the products resolve, as the build will need
+                would_build += 1
                 if fixture.ramp:
                     discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
                                               currency=account.currency_iso_code)
@@ -535,17 +541,22 @@ def main(argv: Optional[list[str]] = None) -> int:
         except Exception as exc:  # noqa: BLE001 - report and carry on with the next fixture
             failures += 1
             print(f"   FAILED: {exc}")
-    return summarize(len(fixtures), failures, unfinished, args.dry_run)
+    return summarize(len(fixtures), failures, unfinished, args.dry_run, would_build)
 
 
-def summarize(total: int, failures: int, unfinished: int, dry_run: bool = False) -> int:
+def summarize(total: int, failures: int, unfinished: int, dry_run: bool = False,
+              would_build: int = 0) -> int:
     """Print the closing line and return the exit status: 1 unless every fixture is in place.
 
     An unfinished fixture (a quote an interrupted run left without an activated order) is
-    not in place, so it fails the run like an error does; the CCI task then fails too.
+    not in place, so it fails the run like an error does; the CCI task then fails too. A dry
+    run counts an absent fixture as one it would build, which does not fail it.
     """
-    ok = total - failures - unfinished
-    parts = [f"{ok} of {total} fixture(s) ok"]
+    ok = total - failures - unfinished - would_build
+    if dry_run:
+        parts = [f"{ok} of {total} fixture(s) in place, {would_build} would be built"]
+    else:
+        parts = [f"{ok} of {total} fixture(s) ok"]
     if unfinished:
         parts.append(f"{unfinished} unfinished (SKIPPED)")
     if failures:

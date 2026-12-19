@@ -339,6 +339,24 @@ def test_ramp_identity_is_its_name():
         check("a named ramp without assets fails", True)
 
 
+def test_output_is_flushed_before_the_ramp_builder_runs():
+    import io
+    events = []
+
+    class Out(io.StringIO):
+        def flush(self):
+            events.append("flush")
+
+    real_stdout, real_run = sys.stdout, fx.subprocess.run
+    sys.stdout = Out()
+    fx.subprocess.run = lambda cmd, cwd=None: events.append("run") or type("R", (), {"returncode": 0})()
+    try:
+        fx.build_fixture(FakeClient([]), None, ACCOUNT, fx.FIXTURES_BY_KEY["lab6-ramp"], "org")
+    finally:
+        sys.stdout, fx.subprocess.run = real_stdout, real_run
+    equal("the script's own lines are flushed before the builder writes", events[-2:], ["flush", "run"])
+
+
 def test_ramp_command_names_the_records():
     cmd = fx.ramp_command("python", "org", dt.date(2027, 1, 19))
     equal("the builder names the ramp's records after the fixture", cmd[cmd.index("--record-name") + 1],
@@ -403,6 +421,12 @@ def test_invoice_rerun_never_resubmits():
           "INV-2" in posted and "Posted" in posted and "by hand" in posted, posted)
     check("a Draft among the order's invoices is the fixture's", "draft invoice INV-1" in either, either)
     check("a Split Draft counts as a Draft", "draft invoice INV-3" in split, split)
+    check("the note gives the invoice's status", "draft invoice INV-1 (Draft)" in note, note)
+    with _fake_modules(lifecycle=fake):
+        unnumbered = fx.run_fixture(done({"InvoiceId": "3ttN", "Invoice": {"InvoiceNumber": None, "Status": "Draft"}}),
+                                    None, ACCOUNT, evergreen, "org")
+    check("a Draft with no number yet says so, not its id",
+          "draft invoice with no number yet (Draft)" in unnumbered and "3ttN" not in unnumbered, unnumbered)
     check("a rerun with no invoice visible is unfinished, for manual recovery", missing.startswith("SKIPPED"), missing)
     equal("a rerun never submits a draft request", fake.generated, [])
     equal("and never rewrites an invoice's description", fake.tagged, [])
@@ -453,6 +477,8 @@ def test_dry_run_counts_unfinished_and_resolves_the_ramp():
     equal("a dry run with a partial fixture exits 1",
           run([("FROM Quote WHERE", [{"Id": "0Q0A"}])], "lab6-renewal"), 1)
     equal("a dry run with absent fixtures exits 0", run([], "lab6-renewal,lab6-ramp"), 0)
+    check("and its summary counts them as to be built, not ok",
+          "0 of 2 fixture(s) in place, 2 would be built" in output[0], output[0].splitlines()[-1:])
     check("and resolves the ramp's TEST-SUB Term Annual entry", ("TEST-SUB", "Term Annual") in resolved, resolved)
     equal("a dry run with a partial ramp exits 1", run([("FROM Opportunity", [{"Id": "006R"}])], "lab6-ramp"), 1)
     evergreen = [("FROM Quote WHERE", [{"Id": "0Q0E"}]), ("FROM Order", [{"Id": "801E"}]), _assets("TEST-SUB")]
