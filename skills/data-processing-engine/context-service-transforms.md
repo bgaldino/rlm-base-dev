@@ -275,3 +275,7 @@ the pricing procedure, not a filter.
 - **Tooling:** `scripts/context_service/definition/manage_context_filter.py` lists, reads, creates, updates and
   deletes filters from a small JSON spec (`all`/`any` groups, typed operands, sort, limit), unescapes `GET`, and reads
   every write back. Build the first filter of a new shape in the UI and `--get` it if the API answers `UNKNOWN_EXCEPTION`.
+- **No "not in" operator.** The UI offers none and the API rejects `NOT_IN`. To exclude values, use `NOT_EQUALS`
+  conditions inside an `all` group, or `IN` on the values to keep.
+- **Not probed (low value for DocGen):** whether Connect `filterIdOrDeveloperName` trims hydrated child nodes, and
+  whether the Apex Build Context invocable honors saved filters (reported as ignoring them; unverified here).
