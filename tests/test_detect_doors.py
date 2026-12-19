@@ -166,9 +166,16 @@ def test_workstation_states():
     w = det(which=only("sf", "python3"),
                   run=runner(json.dumps({"result": [{"username": "a"}]})))["workstation"]
     check("a result that is a list of orgs counts", w["state"] == "yes", w)
-    w = det(which=only("sf", "python3"),
-                  run=runner(json.dumps({"result": {"other": [{"x": 1}]}})))["workstation"]
-    check("an org in any result list counts", w["state"] == "yes", w)
+    for group in ("nonScratchOrgs", "scratchOrgs", "devHubs", "sandboxes", "other"):
+        w = det(which=only("sf", "python3"),
+                run=runner(json.dumps({"result": {group: [{"username": "a@b.c"}]}})))["workstation"]
+        check("an org with a username in " + group + " counts", w["state"] == "yes", w)
+    for label, entry in (("no username", {"x": 1}), ("an empty username", {"username": ""}),
+                         ("a non-string username", {"username": 5}), ("a null username", {"username": None})):
+        w = det(which=only("sf", "python3"),
+                run=runner(json.dumps({"result": {"other": [entry]}})))["workstation"]
+        check("an entry with " + label + " is not an org", w["state"] == "partly"
+              and "no unexpired org was returned" in w["why"], w)
     calls = []
 
     def recording(cmd, **kw):
@@ -377,8 +384,22 @@ def test_build_states():
         (gitfile / "cumulusci.yml").write_text("")
         mark(gitfile)
         (gitfile / ".git").write_text("gitdir: elsewhere")
-        check("a .git file (worktree) counts as a clone",
-              bdet(which=everything, run=run, cwd=gitfile)["build"]["state"] == "yes")
+        out = bdet(which=everything, run=run, cwd=gitfile)
+        check("a .git file (worktree) is not a build root: build is partly",
+              out["build"]["state"] == "partly", out)
+        check("the worktree why says so and names the fix",
+              "worktree" in out["build"]["why"] and "main checkout" in out["build"]["why"], out["build"])
+        check("a worktree still satisfies the workstation door (the files are there)",
+              out["workstation"]["state"] == "yes", out)
+        out = det(which=everything, run=run, cwd=Path("/nonexistent-dir"), repo_root=gitfile)
+        check("a worktree found beside the script is not a build root either",
+              out["build"]["state"] == "partly" and "worktree" in out["build"]["why"]
+              and out["workstation"]["state"] == "yes", out)
+        check("a worktree without cci is closed for build",
+              bdet(which=only("sf", "python3"), run=run, cwd=gitfile)["build"]["state"] == "no")
+        check("_find_clone wants a .git directory; a worktree is found separately",
+              dd._find_clone(gitfile) is None and dd._find_worktree(gitfile) == gitfile.resolve()
+              and dd._find_clone(clone) == clone.resolve())
         offline = lambda cmd, **kw: subprocess.CompletedProcess(
             cmd, 1 if cmd[0] == "cci" else 0, sf_orgs(1) if cmd[0] == "sf" else "CumulusCI version 3.0\nPyPI unreachable", "")
         check("cci that prints its version but exits non-zero (offline) works",
@@ -550,6 +571,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=137)
+    harness = Harness("detect_doors", expected=150)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

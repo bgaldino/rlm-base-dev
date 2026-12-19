@@ -30,14 +30,16 @@ anything.
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
 | `workstation` | Open only when all of these are present: the `sf` CLI with an unexpired org listed, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
-| `build` | A full clone with the build toolchain (`build` includes `workstation`). |
+| `build` | A full clone (a regular git clone with a `.git` directory, not a git worktree) with the build toolchain (`build` includes `workstation`). |
 
 ## Quick Rules
 
 1. **Use the script when Python is present; the hand checks are for when it is not.**
    Run it by its **full path** from the person's own working folder (see The script). The
-   hand checks differ in two ways: the hand org count also counts expired scratch orgs, and
-   a failed `sf` is reported as unknown rather than folded into "no org".
+   hand checks differ in two ways: the hand org count cannot tell expired scratch orgs from
+   live ones, so a non-zero count means "an org is listed; whether it is unexpired is
+   unconfirmed" (the script answers that), and a failed `sf` is reported as unknown rather
+   than folded into "no org".
 2. **`mcp` is checked by you, not by a script.** Look in your own tool list for
    `discover` and `dispatch_readonly`. Both must come from the **same** Salesforce MCP
    Server connector. Clients add a prefix (for example `mcp__<server>__discover`) and may
@@ -59,7 +61,7 @@ anything.
    reason names the missing parts, and a workstation skill is usable when its steps use only
    parts that are present (a skill whose steps are Python scripts and tests over repository
    files needs no org). For each workstation skill the person asks about, read its steps and
-   say which missing part, if any, it needs. A full clone with the build toolchain = `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
+   say which missing part, if any, it needs. A full clone (not a git worktree) with the build toolchain = `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
    `minimum → full` (one door when they are equal), with a legend above the table, but it
    may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
@@ -67,7 +69,8 @@ anything.
    person (below). Keep it to a sentence.
 7. **Say only whether an unexpired org was listed.** A listed org means an authorization is
    stored for it; it does not prove the org still answers. An expired scratch org (marked
-   `isExpired`) is not counted. An empty list does **not** prove no sign-in is stored:
+   `isExpired`) is not counted (the hand check cannot see the mark: it says "listed, expiry
+   unconfirmed"). An empty list does **not** prove no sign-in is stored:
    `sf org list --skip-connection-status` still queries a scratch org's dev hub and drops
    the scratch org when the hub cannot be reached. So with an empty list say "no unexpired
    org was returned; sign-in is unconfirmed", never "no org is signed in", and do not send
@@ -109,24 +112,28 @@ Run these yourself, in order, and write down yes or no for each.
    ```
 
    If it prints `sf failed`, the org check is **unknown**: say so and point to
-   `troubleshooting`, not to login. Otherwise report only whether the number is zero;
-   repeat no value from the output (this counts expired scratch orgs too; if the list shows
-   `"isExpired": true`, do not count those). A count of `0` (`grep` exits 1 then, which is
-   normal here) means no unexpired org was returned and sign-in is **unconfirmed**: not
-   "no org is signed in" (scratch orgs can be dropped from the list when their dev hub is
+   `troubleshooting`, not to login. A count of `0` (`grep` exits 1 then, which is normal
+   here) means no unexpired org was returned and sign-in is **unconfirmed**: not "no org is
+   signed in" (scratch orgs can be dropped from the list when their dev hub is
    unreachable). Have the person run `sf org list` themselves and see `troubleshooting`
-   before any login.
+   before any login. A count above zero means **an org is listed; whether it is unexpired
+   is unconfirmed**: the output is hidden, so the `isExpired` marks cannot be applied (an
+   expired-only list also counts). Report the org part as "listed, expiry unconfirmed",
+   repeat no value from the output, and for a step that needs a working org have the person
+   run `sf org list` and confirm none of the entries they will use is marked expired.
 2. **Python on PATH.** `command -v python3` or `command -v python`. (The script never reports Python missing: it is running under one.)
 3. **This repository's files.** Starting at this script's folder and going up (that folder
    and up to 8 parents), look for the one that holds `scripts/verify_org_state.py`; if none
    does, do the same from the current folder.  If neither does, only the skill files
    are installed. The folder found is the repository root.
 4. **A clone here.** Does the repository root from check 3 hold a `cumulusci.yml` with a
-   `.git` entry beside it, and also `scripts/verify_org_state.py` (another project's clone does
-   not count)? If not (a plugin's files have no `.git`), look from the current folder and up
+   `.git` **directory** beside it, and also `scripts/verify_org_state.py` (another project's
+   clone does not count)? If not (a plugin's files have no `.git`), look from the current folder and up
    to 8 parents for a folder that holds all three; files found above the script never hide
    a clone you are standing in. A `cumulusci.yml` clone without that marker is not this
-   repository's: report build as not open (partly when `cci` works, closed when it does not). If a clone is found, is `cci` on PATH, and does `cci version` print a
+   repository's, and a `.git` **file** (a git worktree) is not a build root because CumulusCI
+   could load another checkout's configuration: say to run from the main checkout. Report
+   build as not open (partly when `cci` works, closed when it does not). If a clone is found, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
@@ -134,13 +141,15 @@ Reading the answers:
 
 - `knowledge`: open.
 - `mcp`: open when check 5 is yes.
-- `workstation`: open when all of these are present: `sf` with an unexpired org listed,
-  Python, and the repository's files (check 3 is yes). With only some of them it is `partly`
+- `workstation`: open when all of these are present: `sf` with an unexpired org listed
+  (by hand, a non-zero count is only "listed, expiry unconfirmed": report the door as open
+  if that org is unexpired, not as plainly open), Python, and the repository's files (check 3
+  is yes; a git worktree has them). With only some of them it is `partly`
   (no unexpired org returned, `sf` failing, `sf` or Python missing, or only the skill files
   installed); report which parts are present and which are missing, with an empty org list
   as "no unexpired org was returned, so sign-in is unconfirmed", never org details. `partly` is not closed: see
   Reporting.
-- `build`: open when `cci` works and a clone is found (check 4), and `workstation` is open; never
+- `build`: open when `cci` works and a clone with a `.git` directory is found (check 4; a worktree gives `partly`), and `workstation` is open; never
   more open than `workstation`. Partly when only part of that holds.
 
 ## The script
@@ -203,7 +212,7 @@ Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector wi
 tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
-search (a plugin's files above the script never hide a clone around the current folder, and another project's clone without the repository marker does not count), a plugin folder versus a
+search (a plugin's files above the script never hide a clone around the current folder, and another project's clone without the repository marker does not count), a git worktree (workstation still open, build `partly`), entries without a `username` not counted as orgs, a plugin folder versus a
 clone, `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
 and has no install or login argument.
 

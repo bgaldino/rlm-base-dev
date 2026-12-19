@@ -16,8 +16,9 @@ Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; 
 prints a short usage note and runs nothing)
 Run it from the person's own working folder: the repository files are looked for from this
 script's folder up, then from the current folder up (each: that folder and up to 8 parents).
-A clone (a cumulusci.yml with a .git beside it, in a folder that also holds the repository
-marker, so another project's clone does not count) is taken from those files when they are one,
+A clone (a cumulusci.yml with a .git DIRECTORY beside it, in a folder that also holds the
+repository marker, so another project's clone does not count; a git worktree, whose .git is a
+file, is not a build root and gives build `partly`, but still satisfies workstation) is taken from those files when they are one,
 else looked for from the current folder up, so a plugin's files never hide a clone.
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
@@ -95,8 +96,13 @@ def _org_count(text):
 
 
 def _live_org(item):
-    """An org entry that is not an expired scratch org (a missing isExpired key counts)."""
-    return isinstance(item, dict) and item.get("isExpired") is not True
+    """An org entry (a non-empty string `username`, as in every group `sf org list --json`
+    returns: nonScratchOrgs, scratchOrgs, devHubs, sandboxes, other) that is not an expired
+    scratch org (a missing isExpired key counts)."""
+    if not isinstance(item, dict) or item.get("isExpired") is True:
+        return False
+    username = item.get("username")  # every real entry has one; it is never printed
+    return isinstance(username, str) and bool(username.strip())
 
 
 def _has_marker(folder):
@@ -118,26 +124,50 @@ def _find_root(start):
     return None
 
 
-def _in_clone(root):
-    """A cumulusci.yml with a .git entry (folder or file) beside it; a plugin has no .git."""
+def _in_clone(root, strict=True):
+    """A cumulusci.yml with a .git DIRECTORY beside it (a plugin has no .git). A .git FILE is
+    a git worktree: CumulusCI would not take it as the project root, so with `strict` False
+    either kind counts (used only to recognise some other project's checkout)."""
     try:
-        return root is not None and (Path(root) / "cumulusci.yml").is_file() \
-            and (Path(root) / ".git").exists()
+        git = Path(root) / ".git" if root is not None else None
+        return git is not None and (Path(root) / "cumulusci.yml").is_file() \
+            and (git.is_dir() if strict else git.exists())
     except Exception:  # noqa: BLE001
         return False
 
 
-def _find_clone(start, require_marker=True):
-    """The nearest folder that is a clone (see _in_clone) of this repository (it also holds
-    MARKER, unless `require_marker` is False): `start`, then up to MAX_LEVELS parents."""
+def _is_worktree(root):
+    """This repository's files, with a cumulusci.yml and a .git FILE: a git worktree."""
+    try:
+        return _has_marker(root) and (Path(root) / "cumulusci.yml").is_file() \
+            and (Path(root) / ".git").is_file()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _first_up(start, wanted):
+    """The nearest folder satisfying `wanted`: `start`, then up to MAX_LEVELS parents."""
     try:
         here = Path(start).resolve()
         for folder in [here] + list(here.parents)[:MAX_LEVELS]:
-            if _in_clone(folder) and (_has_marker(folder) or not require_marker):
+            if wanted(folder):
                 return folder
     except Exception:  # noqa: BLE001
         pass
     return None
+
+
+def _find_clone(start, require_marker=True):
+    """The nearest build root: a clone (see _in_clone) of this repository (it also holds
+    MARKER, unless `require_marker` is False, which also accepts a worktree)."""
+    if require_marker:
+        return _first_up(start, lambda f: _in_clone(f) and _has_marker(f))
+    return _first_up(start, lambda f: _in_clone(f, strict=False))
+
+
+def _find_worktree(start):
+    """The nearest git worktree of this repository: `start`, then up to MAX_LEVELS parents."""
+    return _first_up(start, _is_worktree)
 
 
 def _workstation(run, which, root, executable):
@@ -179,7 +209,7 @@ def _workstation(run, which, root, executable):
             "next": " ".join(steps) + AGAIN}
 
 
-def _build(run, which, clone, other_clone=False):
+def _build(run, which, clone, other_clone=False, worktree=False):
     cci_ok = False
     if which("cci"):
         # `cci version` calls PyPI and exits non-zero offline; its banner is the proof.
@@ -189,6 +219,9 @@ def _build(run, which, clone, other_clone=False):
     # A cumulusci.yml with .git but without MARKER is some other CumulusCI project's clone.
     found = ("the clone found is not this repository's (no %s)" % MARKER if other_clone
              else "no clone was found")
+    if worktree:  # CumulusCI's project root needs a .git directory (the build harness enforces it)
+        found = ("the repository is a git worktree, not a build root (its .git is a file, so "
+                 "CumulusCI could load another checkout's configuration); run from the main checkout")
     if cci_ok and clone:
         return {"state": "yes", "why": "cci works and the repository files are a clone", "next": ""}
     if cci_ok:
@@ -218,11 +251,13 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
     # It must hold the repository marker too: another project's clone is not this repository.
     clone_root = repo_root if _in_clone(repo_root) and _has_marker(repo_root) else (
         _find_clone(here) if here is not None else None)
-    other_clone = clone_root is None and here is not None \
+    worktree = clone_root is None and (_is_worktree(repo_root) or (
+        here is not None and _find_worktree(here) is not None))
+    other_clone = clone_root is None and not worktree and here is not None \
         and _find_clone(here, require_marker=False) is not None
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
-                     ("build", lambda: _build(run, which, clone_root, other_clone))):
+                     ("build", lambda: _build(run, which, clone_root, other_clone, worktree))):
         try:
             out[door] = fn()
         except Exception:  # noqa: BLE001
