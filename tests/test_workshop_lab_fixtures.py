@@ -287,6 +287,16 @@ def test_assets_must_cover_the_fixture_products():
             check("a rerun with only the bundle root's asset fails", False)
         except RuntimeError:
             check("a rerun with only the bundle root's asset fails", True)
+    # An asset cancelled or ended since seeding has no current quantity: not in place on a rerun.
+    ended = FakeClient([("FROM Quote WHERE", [{"Id": "0Q0C"}]), ("FROM Order", [{"Id": "801C"}]),
+                        ("FROM Asset", [{"Id": "02iC", "CurrentQuantity": 0.0, "Product2": {"StockKeepingUnit": "QB-API"}}])])
+    with _fake_lifecycle(Poll(["02iC"], "converged")):
+        try:
+            note = fx.run_lines_fixture(ended, None, ACCOUNT, fx.FIXTURES_BY_KEY["lab6-cancel"])
+            check("a rerun whose asset has no current quantity fails", False, note)
+        except RuntimeError as exc:
+            check("a rerun whose asset has no current quantity fails", "QB-API" in str(exc), str(exc))
+    check("the asset check reads the current quantity", "CurrentQuantity" in ended.queries[-1], ended.queries[-1])
 
 
 def test_ramp_state():
@@ -369,6 +379,10 @@ def test_ramp_rerun_checks_assets():
             check("a ramp rerun without assets fails the fixture", True)
 
 
+POSTED = {"InvoiceId": "3ttP", "Invoice": {"InvoiceNumber": "INV-2", "Status": "Posted"}}
+DRAFT = {"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1", "Status": "Draft"}}
+
+
 def test_invoice_rerun_never_resubmits():
     evergreen = fx.FIXTURES_BY_KEY["lab6-evergreen"]
 
@@ -378,10 +392,16 @@ def test_invoice_rerun_never_resubmits():
 
     fake = FakeLifecycle(Poll(["02iE"], "converged"))
     with _fake_modules(lifecycle=fake):
-        note = fx.run_lines_fixture(done({"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1"}}),
+        note = fx.run_lines_fixture(done({"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1", "Status": "Draft"}}),
                                     None, ACCOUNT, evergreen)
         check("a rerun reports the existing draft", "draft invoice INV-1" in note, note)
         missing = fx.run_lines_fixture(done(), None, ACCOUNT, evergreen)
+        posted = fx.run_lines_fixture(done(POSTED), None, ACCOUNT, evergreen)
+        either = fx.run_lines_fixture(done(POSTED, DRAFT), None, ACCOUNT, evergreen)
+    check("a rerun whose only invoice was posted is unfinished", posted.startswith("SKIPPED"), posted)
+    check("and says what it found and that a Draft is made by hand",
+          "INV-2" in posted and "Posted" in posted and "by hand" in posted, posted)
+    check("a Draft among the order's invoices is the fixture's", "draft invoice INV-1" in either, either)
     check("a rerun with no invoice visible is unfinished, for manual recovery", missing.startswith("SKIPPED"), missing)
     equal("a rerun never submits a draft request", fake.generated, [])
     first = FakeLifecycle(Poll(["02iE"], "converged"))
@@ -429,12 +449,24 @@ def test_dry_run_counts_unfinished_and_resolves_the_ramp():
     equal("a dry run with a possible leftover ramp exits 0, as the write run builds", run(leftover, "lab6-ramp"), 0)
     check("and reports the leftover", "0Q0L" in output[0] and "leftover" in output[0], output[0])
     # The write run reports a done evergreen with no invoice SKIPPED, so its dry run must not read ok.
-    evergreen = [("FROM Quote WHERE", [{"Id": "0Q0E"}]), ("FROM Order", [{"Id": "801E"}])]
+    evergreen = [("FROM Quote WHERE", [{"Id": "0Q0E"}]), ("FROM Order", [{"Id": "801E"}]), _assets("TEST-SUB")]
     equal("a dry run with the evergreen order but no invoice exits 1", run(evergreen, "lab6-evergreen"), 1)
     check("and says no invoice has its schedules", "no invoice" in output[0], output[0])
-    invoiced = evergreen + [("FROM InvoiceLine", [{"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1"}}])]
+    invoiced = evergreen + [("FROM InvoiceLine", [{"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1", "Status": "Draft"}}])]
     equal("a dry run with the evergreen order and its invoice exits 0", run(invoiced, "lab6-evergreen"), 0)
     check("and names the invoice", "INV-1" in output[0], output[0])
+    equal("a dry run whose evergreen invoice was posted exits 1",
+          run(evergreen + [("FROM InvoiceLine", [POSTED])], "lab6-evergreen"), 1)
+    check("and names the posted invoice", "INV-2" in output[0] and "Posted" in output[0], output[0])
+    # The write rerun fails a done fixture whose assets are missing or ended, so its dry run must too.
+    ended = [("FROM Quote WHERE", [{"Id": "0Q0C"}]), ("FROM Order", [{"Id": "801C"}]),
+             ("FROM Asset", [{"Id": "02iC", "CurrentQuantity": 0.0, "Product2": {"StockKeepingUnit": "QB-API"}}])]
+    equal("a dry run whose done fixture's asset has ended exits 1", run(ended, "lab6-cancel"), 1)
+    check("and says so", "no current quantity" in output[0], output[0])
+    ramp_done = [("FROM Quote WHERE", [{"Id": "0Q0R"}]), _ramp_order(), _assets("TEST-SUB")]
+    equal("a dry run with the ramp in place exits 0", run(ramp_done, "lab6-ramp"), 0)
+    equal("a dry run whose ramp has no asset exits 1",
+          run([("FROM Quote WHERE", [{"Id": "0Q0R"}]), _ramp_order()], "lab6-ramp"), 1)
     equal("the dry run sends no draft request", lifecycle.generated, [])
 
 

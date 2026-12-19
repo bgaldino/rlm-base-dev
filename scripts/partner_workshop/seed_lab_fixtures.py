@@ -37,9 +37,11 @@ the three 1, 2, 3 segments) is reported and left for you to finish or delete, ne
 duplicated. A ramp made before the builder named it counts only with that shape, so an
 attendee's own TEST-SUB ramp is left alone; an unordered one with three segments is named as
 a possible leftover but does not stop the build. ``lab6-evergreen``'s Draft invoice is
-requested only by the run that activates its order: a rerun, and a dry run, look for it and,
-finding none, report the fixture unfinished instead of sending a second request. The request
-goes out once, without transport retries, since it has no idempotency key.
+requested only by the run that activates its order: a rerun, and a dry run, look for a Draft
+on its schedules and, finding none (or only invoices posted since), report the fixture
+unfinished instead of sending a second request. The request goes out once, without transport
+retries, since it has no idempotency key. A rerun or dry run also fails a done fixture whose
+assets for a product all have a CurrentQuantity of 0 (cancelled or ended since seeding).
 
 When to run: on each attendee org after Lab 4's account-wide Generate Invoices run (it
 would otherwise draft these fixtures' billing schedules), or on the Trialforce template
@@ -379,14 +381,21 @@ def build_lines(client, fixture: Fixture, currency: Optional[str]):
     return lines
 
 
-def ensure_draft_invoice(client, fixture: Fixture, order_id: str, submit: bool = True) -> Optional[str]:
-    """Draft-invoice the order's billing schedules; on a rerun only look for the invoice.
+# The statuses the harness accepts as a drafted invoice (lifecycle._INVOICE_DRAFT_OK).
+DRAFT_STATUSES = ("Draft", "Split Draft")
 
-    ``submit`` is for the run that activated the order. A rerun or dry run (``submit=False``)
-    never sends a draft request: the generate call has no idempotency key, and an earlier run
-    may or may not have sent one, which may not show yet as an invoice line; nothing on the
-    billing schedules tells. It returns None when no invoice has the schedules, for the
-    caller to report the fixture unfinished.
+
+def ensure_draft_invoice(client, fixture: Fixture, order_id: str,
+                         submit: bool = True) -> Tuple[bool, str]:
+    """Draft-invoice the order's billing schedules; on a rerun only look for the Draft.
+
+    Returns (True, "draft invoice N") when the order's schedules have a Draft invoice, else
+    (False, why the fixture is unfinished). ``submit`` is for the run that activated the
+    order. A rerun or dry run (``submit=False``) never sends a draft request: the generate
+    call has no idempotency key, and an earlier run may or may not have sent one, which may
+    not show yet as an invoice line; nothing on the billing schedules tells. An invoice that
+    is no longer a Draft (posted since seeding, say) is not the fixture: the lab needs a
+    Draft, which a rerun never makes.
     """
     from scripts.txn_data_harness import lifecycle
 
@@ -395,18 +404,27 @@ def ensure_draft_invoice(client, fixture: Fixture, order_id: str, submit: bool =
         client, order_id, expected_count=expected, timeout=POLL_TIMEOUT)
     if not submit:
         ids = ", ".join(_quote(i) for i in schedule_ids)
-        rows = client.query("SELECT InvoiceId, Invoice.InvoiceNumber FROM InvoiceLine "
-                            f"WHERE BillingScheduleId IN ({ids}) AND InvoiceId != null LIMIT 1")
-        if not rows:
-            return None
-        return f"draft invoice {(rows[0].get('Invoice') or {}).get('InvoiceNumber') or rows[0]['InvoiceId']}"
+        invoices = {}
+        for row in client.query("SELECT InvoiceId, Invoice.InvoiceNumber, Invoice.Status FROM InvoiceLine "
+                                f"WHERE BillingScheduleId IN ({ids}) AND InvoiceId != null"):
+            invoice = row.get("Invoice") or {}
+            invoices[row["InvoiceId"]] = (invoice.get("InvoiceNumber") or row["InvoiceId"], invoice.get("Status"))
+        if not invoices:
+            return False, no_invoice_message(order_id)
+        drafts = sorted(number for number, status in invoices.values() if status in DRAFT_STATUSES)
+        if drafts:
+            return True, f"draft invoice {drafts[0]}"
+        found = ", ".join(f"{number} ({status or 'no status'})" for number, status in sorted(invoices.values()))
+        return False, (f"order {order_id}'s billing schedules are invoiced only by {found}, not a Draft. "
+                       "The lab needs a Draft: make one for the fixture by hand, then rerun. A rerun "
+                       "never sends a draft request.")
     # Sent once: with no idempotency key, a transport resend after a committed 5xx would
     # draft a second invoice, and this script has no stage retry to recheck first.
     invoice_id, number = lifecycle.generate_invoice(
         client, schedule_ids, fixture.run_id, timeout=POLL_TIMEOUT, retry=False)
     # The order is new, so this is the invoice just drafted: tagging it overwrites nothing.
     lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
-    return f"draft invoice {number or invoice_id}"
+    return True, f"draft invoice {number or invoice_id}"
 
 
 def no_invoice_message(order_id: str) -> str:
@@ -418,12 +436,14 @@ def no_invoice_message(order_id: str) -> str:
             "other fixtures too), then rerun.")
 
 
-def require_assets(order_label: str, result, client=None, skus=()) -> int:
+def require_assets(order_label: str, result, client=None, skus=(), current: bool = False) -> int:
     """The asset count of a converged poll; raise when the order's assets are incomplete.
 
     poll_assets soft-fails on timeout (it returns a status rather than raising), but the
     Lab 5 and 6 exercises amend, renew and cancel these assets, so a fixture without them
-    is not done.
+    is not done. With ``current`` (a rerun's check of a done fixture), a product whose assets
+    all have a CurrentQuantity of 0 fails too: the platform sets 0 when no asset state period
+    is current, so the asset was cancelled or has ended since seeding. A blank value passes.
     """
     if result.status != "converged" or not result.asset_ids:
         raise RuntimeError(
@@ -435,15 +455,32 @@ def require_assets(order_label: str, result, client=None, skus=()) -> int:
         # A poll converges once the same ids recur, which an order whose component assets
         # land late can do with the bundle root alone: check every product the fixture needs.
         ids = ", ".join(_quote(i) for i in asset_ids)
-        found = {(r.get("Product2") or {}).get("StockKeepingUnit")
-                 for r in client.query(f"SELECT Product2.StockKeepingUnit FROM Asset WHERE Id IN ({ids})")}
-        missing = sorted(set(skus) - found)
+        rows = client.query(f"SELECT Product2.StockKeepingUnit, CurrentQuantity FROM Asset WHERE Id IN ({ids})")
+        quantities: dict = {}
+        for r in rows:
+            quantities.setdefault((r.get("Product2") or {}).get("StockKeepingUnit"), []).append(r.get("CurrentQuantity"))
+        missing = sorted(set(skus) - set(quantities))
         if missing:
             raise RuntimeError(
                 f"order {order_label} has no asset yet for {', '.join(missing)}; the labs need "
                 "them. Check the order's assets in the org, then rerun.")
+        ended = sorted(sku for sku in skus if current
+                       and all(q is not None and float(q) == 0 for q in quantities[sku]))
+        if ended:
+            raise RuntimeError(
+                f"order {order_label}'s asset for {', '.join(ended)} has no current quantity "
+                "(cancelled or ended since seeding); the labs need it in place. Rebuild the "
+                "fixture by hand, or delete its quote and order and rerun.")
     # One id per asset action source row: a ramp order's segment rows share one asset.
     return len(asset_ids)
+
+
+def check_done_assets(client, order_id: str, fixture: Fixture) -> int:
+    """A rerun's asset check of a done fixture's order: raises as require_assets does."""
+    from scripts.txn_data_harness import lifecycle
+
+    return require_assets(order_id, lifecycle.poll_assets(client, order_id, timeout=POLL_TIMEOUT),
+                          client, fixture.skus, current=True)
 
 
 def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
@@ -459,13 +496,12 @@ def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
 
     if state == "done":
         # An activated order is not enough on a rerun: check its assets too.
-        count = require_assets(record_id, lifecycle.poll_assets(client, record_id, timeout=POLL_TIMEOUT),
-                               client, fixture.skus)
+        count = check_done_assets(client, record_id, fixture)
         note = f"already in place (order {record_id}, {count} asset(s))"
         if fixture.draft_invoice:
-            invoice = ensure_draft_invoice(client, fixture, record_id, submit=False)
-            if invoice is None:
-                return "SKIPPED: " + no_invoice_message(record_id)
+            ok, invoice = ensure_draft_invoice(client, fixture, record_id, submit=False)
+            if not ok:
+                return "SKIPPED: " + invoice
             note += "; " + invoice
         return note
 
@@ -487,7 +523,7 @@ def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
                            client, fixture.skus)
     note = f"order {order_number} activated, {count} asset(s)"
     if fixture.draft_invoice:
-        note += "; " + ensure_draft_invoice(client, fixture, order_id)
+        note += "; " + ensure_draft_invoice(client, fixture, order_id)[1]
     return note
 
 
@@ -495,10 +531,7 @@ def run_ramp_fixture(client, account, org: str) -> str:
     state, record_id = ramp_state(client, account.id)
     if state == "done":
         # As for the other fixtures, an activated order is not enough on a rerun: check its assets.
-        from scripts.txn_data_harness import lifecycle
-
-        count = require_assets(record_id, lifecycle.poll_assets(client, record_id, timeout=POLL_TIMEOUT),
-                               client, FIXTURES_BY_KEY["lab6-ramp"].skus)
+        count = check_done_assets(client, record_id, FIXTURES_BY_KEY["lab6-ramp"])
         return f"already in place (order {record_id}, {count} asset(s))"
     if state == "partial":
         return (f"SKIPPED: ramp {record_id} has no activated order with three segments at "
@@ -565,6 +598,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             if args.dry_run:
                 if fixture.ramp:
                     state, record_id = ramp_state(client, account.id)
+                    if state == "done":  # the write rerun's asset check, read-only
+                        check_done_assets(client, record_id, FIXTURES_BY_KEY["lab6-ramp"])
                     if state in ("absent", "leftover"):  # proves the builder's PBE resolves, as for the others
                         discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
                                                   currency=account.currency_iso_code)
@@ -580,13 +615,15 @@ def main(argv: Optional[list[str]] = None) -> int:
                     state, record_id = fixture_state(client, fixture, account.id)
                     build_lines(client, fixture, account.currency_iso_code)  # proves the PBEs resolve
                     detail = "; would create it" if state == "absent" else ""
+                    if state == "done":  # the write rerun's asset check, read-only
+                        check_done_assets(client, record_id, fixture)
                     if state == "done" and fixture.draft_invoice:
                         # The same read-only lookup the write run makes, which reports a miss SKIPPED.
-                        invoice = ensure_draft_invoice(client, fixture, record_id, submit=False)
-                        if invoice is None:
-                            state, detail = "partial", "; unfinished: " + no_invoice_message(record_id)
-                        else:
+                        ok, invoice = ensure_draft_invoice(client, fixture, record_id, submit=False)
+                        if ok:
                             detail = "; " + invoice
+                        else:
+                            state, detail = "partial", "; unfinished: " + invoice
                     print(f"   state: {state}" + (f" ({record_id})" if record_id else "") + detail)
                 # The write run refuses an unfinished fixture, so the plan must not read ok.
                 if state == "partial":

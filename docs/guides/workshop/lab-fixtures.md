@@ -44,7 +44,9 @@ tables out. To check the index alone from then on, run
 decision tables. It reads Ready once any build has completed since the org was created, so it
 can't tell whether a later rebuild has finished; before staling, while the flow's rebuild may
 still be running, it reads Ready too soon after an earlier build [Measured: 2026-12-19, 264,
-scratch, one org]. On a spun org it reads Not built in this org until an index build runs there.
+scratch, one org]. On a spun org it reads either Not built in this org (the template's build
+copied) or No index (none copied) until an index build runs there [inferred; Repo:
+`tasks/rlm_rebuild_search_index.py`, not measured on a spun org].
 
 To check by hand, take the time the flow's rebuild step logs (`Saved the request time (<UTC
 time>)`) and read the index snapshots until the `ACTIVE` snapshot has a build with
@@ -68,8 +70,8 @@ which this task does not give.
 `seed_workshop_lab_fixtures` runs
 [`scripts/partner_workshop/seed_lab_fixtures.py`](../../../scripts/partner_workshop/seed_lab_fixtures.py).
 Plan first with `-o dry_run true`: it exits 1 when a fixture is unfinished, as the write run
-would, including a `lab6-evergreen` order with no invoice found (the same read-only lookup a rerun
-makes). Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
+would: it makes a rerun's read-only checks of a fixture already in place, its assets and
+`lab6-evergreen`'s Draft invoice. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
 (an unset shell variable, say) is refused rather than read as all.
 From a checkout without CumulusCI, run the script with an `sf` alias:
 `python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
@@ -110,14 +112,20 @@ placed twice: a quote without an activated order, an opportunity without a quote
 ramp whose order lacks the three segments. A `SKIPPED` fixture is not in place, so the run exits
 1 and the CCI task fails until you finish or delete it. An order is `FAILED`, on the first run and
 on reruns, when its poll times out or it has no asset for one of the fixture's products (every
-line, bundle children included), because the labs amend, renew and cancel those assets.
+line, bundle children included), because the labs amend, renew and cancel those assets. On a
+rerun it is also `FAILED` when every asset for one of those products has a `CurrentQuantity` of 0,
+which the platform sets when no asset state period is current: the asset was cancelled or has
+ended since seeding [Dev guide: Asset, `CurrentQuantity`].
 
 `lab6-evergreen`'s Draft invoice is requested only by the run that activates its order. A rerun
-looks for an invoice on the order's billing schedules and sends no request: the request has no
+looks for a Draft invoice on the order's billing schedules and sends no request: the request has no
 idempotency key. An earlier run may or may not have sent one, and one it sent may not show
 yet. With no invoice found the rerun reports the fixture `SKIPPED`; check again a few minutes
 later, and if there is still none, draft it from the order (an account-wide **Generate
-Invoices** would draft the other fixtures too). A rerun never changes an invoice's description.
+Invoices** would draft the other fixtures too). If the schedules' only invoices are no longer
+Drafts (posted since seeding, say), the rerun names them with their status and reports the
+fixture `SKIPPED`: the lab needs a Draft, so make one by hand. A rerun never changes an
+invoice's description.
 Record the order, order item and asset IDs the labs ask for from these orders.
 
 ## What the setup can't create
@@ -137,8 +145,10 @@ The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py
 line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
 child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
 ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
-The ramp's naming, segment and leftover checks, the per-product asset check, the rerun's and
-dry run's invoice lookup and the encoded approver list are tested offline only; the live runs below predate them.
+The review-round checks (the ramp's naming, segment and leftover checks, the per-product asset
+check, the invoice lookup and the encoded approver list) are tested offline, and a rerun on the
+scratch org below, with every fixture in place, passed through them. The invoice status and
+current-quantity checks are tested offline only.
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:
