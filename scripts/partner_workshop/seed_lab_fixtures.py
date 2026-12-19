@@ -28,7 +28,8 @@ Fixtures (``--list`` prints them):
                   exercise bank's bundle renewal question.
 
 Every run is safe to repeat. Each fixture but the ramp names its quote
-``WS-FIX-<KEY> Quote`` (and its opportunity ``WS-FIX-<KEY> Opportunity``); a fixture
+``WS-FIX-<KEY> Quote``, and puts it on an opportunity ``WS-FIX-<KEY> Opportunity`` only
+when discovery found an active, open opportunity stage (``ctx.opportunity_stage``); a fixture
 whose quote already has an activated order is skipped once its assets are confirmed (the
 Draft invoice is still created for ``lab6-evergreen`` if it is missing), and a quote left
 without an activated order by an interrupted run is reported and left for you to finish
@@ -53,8 +54,10 @@ the ramp uses ``build_quote_to_asset.py --ramp-kind group``. All seven fixtures 
 on a fresh Release 264 Enterprise scratch org from the default build: the first run
 placed and activated every order (the ramp's three periods at quantities 1, 2 and 3, the
 evergreen Draft invoice, and bank-mixed's seven assets), and the rerun found all seven in
-place and created nothing [Measured: 2026-12-19, 264, scratch, one org]. That rerun
-predates the ramp's asset check on reruns, which has not run on an org.
+place and created nothing [Measured: 2026-12-19, 264, scratch, one org]. A further
+rerun with the ramp's asset check reported the ramp in place too; its order's three
+asset action source rows are all 'Initial Sale' and point to one asset, which is why
+the note counts distinct assets [Measured: 2026-12-19, 264, scratch, one org].
 """
 
 from __future__ import annotations
@@ -315,7 +318,8 @@ def require_assets(order_label: str, result) -> int:
             f"order {order_label} has incomplete assets ({result.status}, "
             f"{len(result.asset_ids)} found); the labs need them. Check the order's "
             "assets in the org, then rerun.")
-    return len(result.asset_ids)
+    # One id per asset action source row: a ramp order's segment rows share one asset.
+    return len(set(result.asset_ids))
 
 
 def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:

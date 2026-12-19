@@ -154,6 +154,23 @@ def test_incomplete_assets_fail_the_fixture():
             check(f"{label} fails the fixture", True)
 
 
+def test_asset_count_is_distinct_assets():
+    from collections import namedtuple
+    Poll = namedtuple("Poll", "asset_ids status")
+    # The poll returns one id per asset action source row: a ramp order's three segment
+    # rows all point to one asset.
+    equal("three rows on one asset count as one asset",
+          fx.require_assets("1", Poll(["02iR", "02iR", "02iR"], "converged")), 1)
+    equal("rows on different assets still count each",
+          fx.require_assets("1", Poll(["02iA", "02iA", "02iB"], "converged")), 2)
+    account = type("Account", (), {"id": "001A"})()
+    done = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
+                       ("FROM OrderItem", [{"OrderId": "801R"}])])
+    with _fake_lifecycle(Poll(["02iR", "02iR", "02iR"], "converged")):
+        note = fx.run_ramp_fixture(done, account, "org")
+    check("the ramp rerun note counts its one asset", "(order 801R, 1 asset(s))" in note, note)
+
+
 def test_ramp_state():
     equal("no ramp schedule quote: absent", fx.ramp_state(FakeClient([]), "001A"), ("absent", None))
     client = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),

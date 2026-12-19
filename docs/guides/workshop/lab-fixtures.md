@@ -44,12 +44,13 @@ repo's gate interpreter (`.venv/bin/python`, set up in
 | `lab6-evergreen` | TEST-SUB, Evergreen Monthly, quantity 1, activated, with a Draft invoice for its current period | Lab 6.2 stretch; the exercise bank's evergreen cancellation |
 | `bank-mixed` | QB-COMPLETE, Term Annual, with a QB-MSG-STRT Evergreen Monthly child, a QB-TRN-FUND one-time child and the default components, activated | The exercise bank's bundle renewal question |
 
-Each fixture but the ramp creates a quote named `WS-FIX-<KEY> Quote` on an opportunity named
-`WS-FIX-<KEY> Opportunity`. The ramp's quote and opportunity get the platform's default names
+Each fixture but the ramp creates a quote named `WS-FIX-<KEY> Quote`, and an opportunity named
+`WS-FIX-<KEY> Opportunity` for it when the org has an active, open opportunity stage for the script to
+use (`ctx.opportunity_stage`, found by the harness's discovery). The ramp's quote and opportunity get the platform's default names
 (`New Quote For Infinitech`, `New Opportunity for Infinitech`), so the setup finds the ramp by
-its quote's ramp schedule group instead of by name. Activation also adds renewal opportunities
-named `Infinitech - Renewal - <date>`: two after a full run [Measured: 2026-12-19, 264,
-scratch, one org]. A fixture whose quote already has an activated order is skipped; a quote
+its quote's ramp schedule group instead of by name. Two renewal opportunities named
+`Infinitech - Renewal - <date>` also appeared after seeding; what created them was not
+measured [Measured: 2026-12-19, 264, scratch, one org]. A fixture whose quote already has an activated order is skipped; a quote
 that an interrupted run left without one is reported (`SKIPPED`) and left for you to finish or
 delete, never placed twice. The ramp is skipped when Infinitech already has an activated order
 from a ramp schedule quote with TEST-SUB, and a ramp schedule quote with TEST-SUB but no
@@ -83,12 +84,14 @@ On a fresh Release 264 Enterprise scratch org from the default build
 - `prepare_partner_workshop`, run twice: the first run put the running user in all three
   approver groups and created the practice item with its entry at 100.00, and a quote line on
   the item priced at 100.00; the second run added and created nothing.
-  `Price_Book_Entry_Decision_Table_v2` read Fresh afterwards.
+  `Price_Book_Entry_Decision_Table_v2` read Fresh afterwards (41 of 42 tables Fresh, 1 not
+  comparable).
 - `seed_workshop_lab_fixtures`, run twice: the first run placed and activated all seven
   orders, with the ramp's three periods at quantities 1, 2 and 3, the evergreen fixture's Draft
   invoice and `bank-mixed`'s seven assets (the Evergreen child with no end date); the second
-  run reported all seven in place and created nothing. That rerun predates the ramp's asset
-  check on reruns, which has not run on an org.
+  run reported all seven in place and created nothing. A further rerun with the ramp's
+  asset check on reruns reported the ramp in place too, with record counts unchanged; its
+  order's three asset action source rows are all `Initial Sale` and point to one asset.
 - `stale_workshop_practice_entry`: the entry moved 100 to 101, then back to 100, and the table
   read Stale after both runs.
 - `assign_approver_group_members` with an unknown username failed with no member added.
