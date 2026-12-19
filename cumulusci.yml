@@ -2636,7 +2636,8 @@ tasks:
       ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When
       auto_fix=true the SFDMU plugin is automatically installed or updated to
       the required version; when auto_fix_robot=true (the default) missing Robot
-      packages, or selenium below 4.10, are injected from robot/requirements.txt.
+      packages, or selenium below 4.10, are installed from robot/requirements.txt
+      with pipx runpip.
       Pass -o auto_fix false -o auto_fix_robot false to only check. Run without
       an org: cci task run validate_setup
     class_path: tasks.rlm_validate_setup.ValidateSetup

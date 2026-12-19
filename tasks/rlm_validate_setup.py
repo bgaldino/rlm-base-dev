@@ -7,8 +7,10 @@ webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3). Honours the
 Robot helpers' browser overrides (CHROME_BINARY / CHROME_BIN and
 CHROMEDRIVER_PATH) and flags a Chrome/ChromeDriver major-version mismatch. Optionally
 auto-fixes an outdated or missing SFDMU plugin (auto_fix), robot
-dependencies via pipx inject (auto_fix_robot, on by default), and urllib3
-via pipx inject (auto_fix_urllib3, off by default). Warns when the gate
+dependencies via pipx runpip (auto_fix_robot, on by default), and urllib3
+via pipx runpip (auto_fix_urllib3, off by default). Not pipx inject: pipx
+1.21+ refuses an inject that breaks CumulusCI's own requirements, and the
+repo's selenium 4 and SeleniumLibrary 6 do. Warns when the gate
 interpreter (scripts/ai/gate_python.py) is missing or can't run every
 pr_gate.py check.
 
@@ -17,7 +19,7 @@ Run without an org:
 
 Options:
     auto_fix                Auto-update SFDMU if outdated (default: true)
-    auto_fix_robot          Auto-install robot deps via pipx inject if missing (default: true)
+    auto_fix_robot          Auto-install robot deps via pipx runpip if missing (default: true)
     auto_fix_urllib3        Auto-install/upgrade urllib3 if missing or outdated (default: false)
     required_sfdmu_version  Minimum SFDMU version (default: 5.6.4)
     fail_on_error           Raise on required check failures (default: true)
@@ -89,9 +91,9 @@ class ValidateSetup(BaseTask):
     for each, and prints a summary. When auto_fix=true the SFDMU plugin is
     automatically installed or updated if it is absent or below the required
     version. When auto_fix_robot=true (default), missing Robot Framework
-    dependencies are automatically installed via ``pipx inject cumulusci -r
-    robot/requirements.txt``. When auto_fix_urllib3=true, urllib3 may also be
-    installed or upgraded via pipx inject (default false). Chrome/Chromium is
+    dependencies are automatically installed via ``pipx runpip cumulusci install
+    -r robot/requirements.txt``. When auto_fix_urllib3=true, urllib3 may also be
+    installed or upgraded via pipx runpip (default false). Chrome/Chromium is
     never auto-installed (requires a manual ``brew install --cask google-chrome``).
     """
 
@@ -105,7 +107,7 @@ class ValidateSetup(BaseTask):
         },
         "auto_fix_robot": {
             "description": (
-                "When true, run pipx inject cumulusci --force -r robot/requirements.txt "
+                "When true, run pipx runpip cumulusci install -r robot/requirements.txt "
                 "to install missing Robot Framework dependencies (robotframework, "
                 "robotframework-seleniumlibrary, selenium, webdriver-manager, urllib3). "
                 "Default: true — robot tasks are required and deps are auto-installed "
@@ -115,7 +117,7 @@ class ValidateSetup(BaseTask):
         },
         "auto_fix_urllib3": {
             "description": (
-                "When true, run pipx inject to install or upgrade urllib3 in the "
+                "When true, run pipx runpip to install or upgrade urllib3 in the "
                 "CumulusCI environment if it is missing or below the minimum "
                 f"version ({MIN_URLLIB3_STR}). Independent of auto_fix (which "
                 "only affects SFDMU). Default: false — urllib3 is optional and "
@@ -150,8 +152,8 @@ class ValidateSetup(BaseTask):
         required_sfdmu = self.options.get("required_sfdmu_version") or MIN_SFDMU_DEFAULT
 
         # Tracks whether _install_robot_deps() has already been attempted/succeeded.
-        self._robot_deps_fixed: bool = False    # True → inject succeeded
-        self._robot_deps_attempted: bool = False  # True → inject ran (success or failure)
+        self._robot_deps_fixed: bool = False    # True → install succeeded
+        self._robot_deps_attempted: bool = False  # True → install ran (success or failure)
 
         self.logger.info("=" * 60)
         self.logger.info("Validating developer setup for rlm-base-dev...")
@@ -545,7 +547,7 @@ class ValidateSetup(BaseTask):
                 "not found in the CCI Python env — required for configure_revenue_settings "
                 "and other robot tasks (enable_document_builder_toggle, enable_constraints_settings, "
                 "enable_analytics_replication).\n"
-                "  Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "  Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
 
     def _check_selenium(self, auto_fix: bool = False) -> Dict[str, str]:
@@ -572,7 +574,7 @@ class ValidateSetup(BaseTask):
             return self._fail(
                 label,
                 f"{ver_str} — requires {MIN_SELENIUM_STR}+ (executable_path removed in 4.10; "
-                "Service API required). Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "Service API required). Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
         except ImportError:
             if auto_fix and self._install_robot_deps():
@@ -587,7 +589,7 @@ class ValidateSetup(BaseTask):
             return self._fail(
                 label,
                 "not found in the CCI Python env — required for all robot tasks.\n"
-                "  Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "  Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
 
     def _check_selenium_library(self, auto_fix: bool = False) -> Dict[str, str]:
@@ -609,7 +611,7 @@ class ValidateSetup(BaseTask):
             return self._fail(
                 label,
                 "not found in the CCI Python env — required for all robot tasks.\n"
-                "  Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "  Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
 
     def _check_webdriver_manager(self, auto_fix: bool = False) -> Dict[str, str]:
@@ -632,7 +634,7 @@ class ValidateSetup(BaseTask):
                 label,
                 "not installed (optional) — ChromeDriver will be resolved from PATH instead. "
                 "Install to enable automatic ChromeDriver management.\n"
-                "  Fix: pipx inject cumulusci webdriver-manager",
+                "  Fix: pipx runpip cumulusci install webdriver-manager",
             )
 
     # WebDriverManager.py's first default-lookup location; an attribute so tests
@@ -777,7 +779,7 @@ class ValidateSetup(BaseTask):
             "label": label,
             "status": FAIL,
             "detail": "not found — ChromeDriver is required for all robot tasks.\n"
-            "  Fix: pipx inject cumulusci webdriver-manager (downloads ChromeDriver at runtime)\n"
+            "  Fix: pipx runpip cumulusci install webdriver-manager (downloads ChromeDriver at runtime)\n"
             "  Or: brew install chromedriver",
         }
 
@@ -877,29 +879,29 @@ class ValidateSetup(BaseTask):
 
             if auto_fix:
                 self.logger.info(
-                    f"[urllib3] {ver_str} is below {MIN_URLLIB3_STR}. Running pipx inject --force..."
+                    f"[urllib3] {ver_str} is below {MIN_URLLIB3_STR}. Running pipx runpip..."
                 )
                 return self._fix_urllib3(label, old_ver=ver_str)
 
             return self._warn(
                 label,
                 f"{ver_str} is below the minimum {MIN_URLLIB3_STR} — known security vulnerabilities (CVE-2026-21441).\n"
-                f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
             )
         except ImportError:
             if auto_fix:
-                self.logger.info("[urllib3] Not found in CCI env. Running pipx inject...")
+                self.logger.info("[urllib3] Not found in CCI env. Running pipx runpip...")
                 return self._fix_urllib3(label)
             return self._warn(
                 label,
                 "not found in the CCI Python env.\n"
-                f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
             )
 
     def _fix_urllib3(self, label: str, old_ver: Optional[str] = None) -> Dict[str, str]:
         try:
             result = subprocess.run(
-                ["pipx", "inject", "--force", "cumulusci", f"urllib3>={MIN_URLLIB3_STR}"],
+                ["pipx", "runpip", "cumulusci", "install", f"urllib3>={MIN_URLLIB3_STR}"],
                 capture_output=True,
                 text=True,
                 timeout=180,
@@ -909,7 +911,7 @@ class ValidateSetup(BaseTask):
                 return self._warn(
                     label,
                     f"auto-fix failed: {err}\n"
-                    f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                    f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
                 )
             # Clear cached urllib3 modules so import_module reads from disk, not from
             # the already-loaded (old) entries in sys.modules.
@@ -932,13 +934,18 @@ class ValidateSetup(BaseTask):
             return self._warn(
                 label,
                 f"auto-fix failed: {exc}\n"
-                f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
             )
 
     # ── Robot helpers ─────────────────────────────────────────────────────────
 
     def _install_robot_deps(self) -> bool:
-        """Run ``pipx inject cumulusci --force -r robot/requirements.txt`` at most once per session.
+        """Run ``pipx runpip cumulusci install -r robot/requirements.txt`` at most once per session.
+
+        The venv's own pip, not ``pipx inject``: pipx 1.21+ refuses an inject that breaks
+        CumulusCI's declared requirements (CCI 4.11.0 declares selenium<4 and
+        SeleniumLibrary<6), and an injection it records blocks the next ``pipx upgrade``.
+        pip installs the repo's pins and only warns about the conflict, exiting 0.
 
         Returns True if the install succeeded (or had already succeeded), False on failure.
         After the first attempt (success or failure) ``self._robot_deps_attempted`` is set so
@@ -960,19 +967,19 @@ class ValidateSetup(BaseTask):
             return False
 
         self.logger.info(
-            "[Robot] Installing robot dependencies via pipx inject "
+            "[Robot] Installing robot dependencies via pipx runpip "
             "(robot/requirements.txt) — this may take a moment..."
         )
         try:
             result = subprocess.run(
-                ["pipx", "inject", "cumulusci", "--force", "-r", requirements_path],
+                ["pipx", "runpip", "cumulusci", "install", "-r", requirements_path],
                 capture_output=True,
                 text=True,
                 timeout=300,
             )
             if result.returncode != 0:
                 err = (result.stderr or result.stdout or "").strip()
-                self.logger.error(f"[Robot] pipx inject failed: {err}")
+                self.logger.error(f"[Robot] pipx runpip failed: {err}")
                 return False
 
             # Evict cached module entries so subsequent imports resolve from the
@@ -986,7 +993,7 @@ class ValidateSetup(BaseTask):
             self._robot_deps_fixed = True
             return True
         except Exception as exc:
-            self.logger.error(f"[Robot] pipx inject failed: {exc}")
+            self.logger.error(f"[Robot] pipx runpip failed: {exc}")
             return False
 
     # ── SFDMU helpers ─────────────────────────────────────────────────────────
