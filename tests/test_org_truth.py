@@ -109,7 +109,8 @@ class SubprocessBoundary(unittest.TestCase):
             if argv[1] == "data":
                 rec = {"attributes": {}, "n": 1, "Status": "Active", "UsageType": "X", "DeveloperName": "D",
                        "ApiName": "A", "Name": "N", "TotalLicenses": 1, "UsedLicenses": 0,
-                       "VersionNumber": 1, "Rank": 1, "Active": True}
+                       "VersionNumber": 1, "Rank": 1, "Active": True,
+                       "ExpressionSet": {"attributes": {}, "ApiName": "S", "UsageType": "X"}}
                 return _completed(json.dumps({"status": 0, "result": _rows(rec)}))
             if argv[4] == "/services/data":
                 return _completed(json.dumps([{"version": "68.0"}]))
@@ -342,6 +343,8 @@ class Filtering(unittest.TestCase):
             {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": ["x"]}]}]},
             {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
                 {"indexBuildStatus": "COMPLETED", "completionTime": None}]}]}]},               # completed, no time
+            {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+                {"completionTime": "2026-12-18T10:00:00.000Z"}]}]}]},                          # no build status
         ]
         for response in bad:
             with self._snapshots(response):
@@ -387,6 +390,50 @@ class Filtering(unittest.TestCase):
         self.assertEqual(out["activeVersions"][0], {"expressionSet": "SetA", "usageType": "DefaultPricing",
                                                     "ApiName": "SetA_V1", "VersionNumber": 1, "Rank": 2})
         self.assertEqual(out["activeVersions"][1]["usageType"], "Constraint")
+
+    def test_active_version_without_parent_is_unreadable(self):
+        for parent in (None, {}, {"ApiName": "SetA"}):
+            row = {"ExpressionSet": parent, "ApiName": "SetA_V1", "VersionNumber": 1, "Rank": 1}
+            calls = iter([[{"UsageType": "DefaultPricing", "n": 1}], [row]])
+            with unittest.mock.patch.object(mod, "query", lambda *a, **k: next(calls)):
+                with self.assertRaisesRegex(RuntimeError, "no parent expression set"):
+                    mod.sec_procedures("org")
+
+    def test_sf_json_error_shapes(self):
+        cases = {"status != 0 with a result": ({"status": 1, "message": "denied", "result": {}}, "denied"),
+                 "name and message without a result": ({"name": "Err", "message": "bad thing"}, "bad thing")}
+        for label, (body, text) in cases.items():
+            with unittest.mock.patch.object(mod.subprocess, "run", return_value=_completed(json.dumps(body))):
+                with self.assertRaisesRegex(RuntimeError, text, msg=label):
+                    mod.sf_json(["api", "request", "rest", "/x", "--target-org", "x"])
+        with unittest.mock.patch.object(mod.subprocess, "run", return_value=_completed(json.dumps({"status": 0, "result": {"a": 1}}))):
+            self.assertEqual(mod.sf_json(["api", "request", "rest", "/x", "--target-org", "x"]), {"a": 1})
+
+    def test_empty_target_org_is_a_usage_error(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+            mod.main(["--target-org", ""])
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_mcp_uses_tooling_api_and_strips_attributes(self):
+        argvs = []
+
+        def fake_run(argv, **kwargs):
+            argvs.append(argv)
+            return _completed(json.dumps({"status": 0, "result": _rows({"attributes": {"type": "X"}, "DeveloperName": "S", "Active": True})}))
+        with unittest.mock.patch.object(mod.subprocess, "run", fake_run):
+            out = mod.sec_mcp("org")
+        self.assertTrue(all("--use-tooling-api" in a for a in argvs), argvs)
+        self.assertEqual(out["accessRows"], [{"DeveloperName": "S", "Active": True}])
+
+    def test_licenses_query_has_no_name_filter(self):
+        seen = []
+        with unittest.mock.patch.object(mod, "query", lambda org, soql, **k: seen.append(soql) or []):
+            mod.sec_licenses("org")
+        self.assertNotIn("WHERE", seen[0].upper())
+
+    def test_non_numeric_catalog_count_is_unreadable(self):
+        with unittest.mock.patch.object(mod, "sf_json", lambda args: _rows({"n": None})):
+            self.assertIn("unreadable", mod.collect("org", only={"catalogs"})["catalogs"])
 
     def test_version_list_failure_does_not_suppress_other_sections(self):
         def fake(args):

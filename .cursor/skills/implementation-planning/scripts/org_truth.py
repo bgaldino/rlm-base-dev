@@ -177,8 +177,11 @@ def sec_procedures(org):
     rows = query(org, "SELECT ExpressionSet.ApiName, ExpressionSet.UsageType, ApiName, VersionNumber, Rank "
                       "FROM ExpressionSetVersion WHERE IsActive = true ORDER BY ExpressionSet.ApiName, VersionNumber")
     # Rank is compared within one expression set, so each row names its parent and usage type.
-    active = [{"expressionSet": (r.get("ExpressionSet") or {}).get("ApiName"),
-               "usageType": (r.get("ExpressionSet") or {}).get("UsageType"),
+    for r in rows:
+        parent = r.get("ExpressionSet")
+        if not isinstance(parent, dict) or not parent.get("ApiName") or not parent.get("UsageType"):
+            raise RuntimeError(f"active version has no parent expression set: {str(r)[:200]}")
+    active = [{"expressionSet": r["ExpressionSet"]["ApiName"], "usageType": r["ExpressionSet"]["UsageType"],
                "ApiName": r["ApiName"], "VersionNumber": r["VersionNumber"], "Rank": r["Rank"]} for r in rows]
     return {"expressionSetsByUsageType": {t["UsageType"]: t["n"] for t in types}, "activeVersions": active}
 
@@ -196,7 +199,10 @@ def sec_decision_tables(org):
 def sec_catalogs(org):
     out = {}
     for label, obj in (("catalogs", "ProductCatalog"), ("categories", "ProductCategory"), ("products", "Product2")):
-        out[label] = query(org, f"SELECT COUNT(Id) n FROM {obj}")[0]["n"]
+        count = query(org, f"SELECT COUNT(Id) n FROM {obj}")[0]["n"]
+        if not isinstance(count, int):
+            raise RuntimeError(f"{obj} count is not a number: {count!r}")
+        out[label] = count
     return out
 
 
@@ -239,7 +245,9 @@ def sec_search_index(org):
                 logs.extend(index_logs)
     done = []
     for log in logs:
-        if log.get("indexBuildStatus") == "COMPLETED":
+        if not isinstance(log.get("indexBuildStatus"), str):
+            raise RuntimeError(f"index log has no indexBuildStatus: {str(log)[:200]}")
+        if log["indexBuildStatus"] == "COMPLETED":
             if not log.get("completionTime"):
                 raise RuntimeError(f"completed build has no completionTime: {str(log)[:200]}")
             done.append(log["completionTime"])
@@ -247,7 +255,7 @@ def sec_search_index(org):
     active = [s for s in snaps if s["activationStatus"] == "ACTIVE"]
     return {"snapshots": len(snaps), "activeSnapshots": len(active), "indexLogsReturned": returned,
             "indexLogsCapped": capped, "lastCompletedBuild": latest,
-            "note": "lastCompletedBuild is the newest completed build among the index logs returned"
+            "note": "lastCompletedBuild is the newest completed build among the index logs returned for snapshots that are not expired"
                     + (f" ({INDEX_LOGS_REQUESTED} per index, the most the API returns); older builds are not visible" if capped else ""),
             "readiness": "run: cci task run check_search_index_readiness --org <cci_alias> (compares with org creation)"}
 
@@ -301,7 +309,7 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--only", help="comma-separated sections: " + ", ".join(SECTIONS))
     a = ap.parse_args(argv)
-    if a.target_org.startswith("-"):
+    if not a.target_org or a.target_org.startswith("-"):
         ap.error("--target-org must be an sf alias or username, not a flag")
     only = None
     if a.only is not None:
