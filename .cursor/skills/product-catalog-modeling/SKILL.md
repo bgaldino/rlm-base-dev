@@ -363,6 +363,13 @@ the time `T0` (UTC) before the write.
   `SELECT Id, IsDefault FROM AttributePicklistValue WHERE PicklistId='<id>'`: exactly one row has
   `IsDefault = true`, and it is the intended Id. `ProductClassificationAttr.DefaultValue` is
   not part of this check; read it separately.
+- **The index configuration** (`PUT /connect/pcm/index/configurations`, then a Full rebuild). Wait for:
+  none for the PUT (a second GET read right after showed it), then the rebuild, which is asynchronous:
+  run `check_search_index_readiness` until it reports the build complete. Compare the second GET with the
+  full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
+  the new configuration should make findable or no longer findable. A search that ran before the rebuild
+  finished proves nothing; otherwise label it "unverified: human must read back"
+  ([`discovery-and-clone.md`](discovery-and-clone.md) -> Indexed search and guided selection).
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then

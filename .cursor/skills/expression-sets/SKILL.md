@@ -335,9 +335,10 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   (*Multi-version orgs*). For a formula or variable change, also price through the procedure
   (`run_headless_pricing.py`) and compare with the expected golden number.
 - **Deploy or record update of a version** (a Metadata deploy of `expressionSetDefinition`, or an
-  `ExpressionSetVersion` sObject update of `IsActive` or `Rank`). Wait for: the version's activation,
-  which is asynchronous; poll until `IsActive` is the intended value (a failed deploy is rolled back whole,
-  so also confirm the version you meant to add exists). Then read
+  `ExpressionSetVersion` sObject update of `IsActive` or `Rank`). Wait for: none. A deploy and a record
+  update are synchronous: reads made right after each returned showed the intended `IsActive` and `Rank`
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only the Connect reactivation above is asynchronous. A failed deploy is rolled back whole, so also
+  confirm the version you meant to add exists. Then read
   `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`
   and compare each version's `IsActive` and `Rank` with what you intended: after a cutover the old and new
   versions are both active and the new Rank is the highest and unique; after a refused deploy the existing

@@ -83,8 +83,13 @@ Metadata deploy of an Active version with no `<rank>` is the route that creates 
 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 
 **Fix:** An sObject update of `IsActive` to false deactivates it, and `Rank` can be
-set on the inactive version, then reactivate with the Rank
-(`updateExpressionSetVersions.apex` sets Rank before activating). An active version
+set on the inactive version; then reactivate with the Rank. Wait for: none; each
+update is synchronous. Read back
+`SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'`
+and expect the version active at the unique Rank you set. `scripts/apex/updateExpressionSetVersions.apex`
+covers only an inactive version 1 with a null Rank: it sets Rank 1 and activates it, so it fails with
+"rank already in use" when another enabled version holds Rank 1, and it does not touch an active null-Rank
+version or any other version number. For those, do the manual steps above with a unique Rank. An active version
 refuses every edit ("An enabled Expression Set Version cannot be updated/deleted."),
 so edit Rank only after deactivating. Full account:
 [`../expression-sets/multi-version-orgs.md`](../expression-sets/multi-version-orgs.md).
