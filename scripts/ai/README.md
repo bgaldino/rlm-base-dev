@@ -548,10 +548,16 @@ the structural rules only, so the maintainer runs the check with the denylist be
 The bare `[Platform behaviour, traced]` tag, a parameter that qualifies the behaviour, and
 public names (sObjects, fields, Connect resources) pass. Not machine-checked, so a reviewer's call: Quip and
 Confluence links, GUS record links and people's names.
-A line that must keep a match carries `mirror-safety: allow`, which exempts that line only. The
-Help, developer-guide and release-note captures under `docs/salesforce/<n>/` are public text and
-are not scanned. The gate runs it as the always-run `mirror_safety` check over every tracked text
-file (a few seconds); `--base REF` limits it to lines added since the merge base. `--base` reads each added line alone, so a line-wrapped tag is caught by the whole-tree scan, not by `--base`.
+A line that must keep a match carries `mirror-safety: allow`, which exempts that line only (for a
+tag wrapped over lines, the line that names the source). The Help, developer-guide and
+release-note captures under `docs/salesforce/<n>/` are public text and are not scanned; the
+checker and its test hold the patterns as fixtures, so only the private denylist reads them. The
+gate runs it as the always-run `mirror_safety` check over every tracked and untracked (not
+ignored) text file (a few seconds), reading each file as it is in the working tree and, where that
+differs, as it is staged. A non-UTF-8 byte does not hide a file; only a file with a NUL byte
+near its start is skipped. `--base REF` reads each changed file whole and reports the findings on
+lines added since the merge base, so a line-wrapped tag is caught there too. When the private
+denylist is not loaded the gate still passes, and prints the notice under the check's name.
 
 ```bash
 python scripts/ai/check_mirror_safety.py              # every tracked text file

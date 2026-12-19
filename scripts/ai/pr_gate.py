@@ -414,6 +414,9 @@ CHECKS = [
         # few seconds. The tree is clean, so a finding is always the change's own.
         triggers=["scripts/ai/check_mirror_safety.py"], always=True,
         deps=[], gating=True,
+        # Without the private denylist the check passes on the structural rules alone and says so
+        # on stderr; a passing check's output is dropped, so this line is surfaced as a notice.
+        pass_notice="private denylist not loaded",
     ),
     dict(
         name="do_not_rules",
@@ -1591,6 +1594,13 @@ def run(cmd):
     return code, out, time.time() - started
 
 
+def pass_notice(check, out):
+    """A passing check's output is dropped, except the part a check names with `pass_notice`:
+    it passed, but something the reader should know came with the pass."""
+    marker = check.get("pass_notice")
+    return "\n".join(l for l in out.splitlines() if marker in l) if marker and marker in out else ""
+
+
 def run_cci_reference_drift():
     """Regenerate the CCI reference and require the tree to come back clean.
 
@@ -1787,7 +1797,7 @@ def main(reexec=False):
             continue
         code, out, secs = resolve(check)()
         if code == 0:
-            results.append((check, "PASS", "", secs))
+            results.append((check, "PASS", pass_notice(check, out), secs))
         elif code == 2:
             # No verdict, so not a failure. A gating check that could not run makes the whole gate a
             # tool error (exit 2); an *advisory* one does not, because an advisory check exists
@@ -1817,6 +1827,8 @@ def main(reexec=False):
     for check, status, out, _ in results:
         # Every non-passing check gets a section, including one that failed silently:
         # "[FAIL]" with no detail anywhere is indistinguishable from a reporting bug.
+        if status == "PASS" and out:
+            print(f"\n----- {check['name']} (PASS, notice) -----\n{out.rstrip()}")
         if status in ("FAIL", "ERROR", "MISSING-DEP", "ADVISORY", "ADVISORY-ERROR",
                       "ADVISORY-DEP"):
             body = out.rstrip() or "(the check produced no output)"

@@ -145,17 +145,40 @@ class Patterns(unittest.TestCase):
         self.assertEqual(rules("W-1234567 <!-- mirror-safety: allow -->"), [])
         self.assertEqual(rules("ok mirror-safety: allow\nW-1234567"), ["gus"])
 
+    def test_a_hyphenated_udd_module_path_fails(self):
+        self.assert_flagged("repo", ("see core/billing-udd/x", "core/foo-bar-udd/y"))
+
+    def test_wrapped_tags_are_caught_wherever_they_wrap(self):
+        self.assert_flagged("tag", ("x [Platform\nbehaviour, traced: core]",
+                                    "x [Platform behaviour,\ntraced: `FooImpl`]",
+                                    "x [Platform  behaviour , traced: core]"))
+        # The finding sits on the line that names the source, so a marker on the opening line
+        # does not hide an unmarked continuation, and a marker on that line does.
+        wrapped = "x [Platform behaviour, traced; mirror-safety: allow\n core]"
+        self.assertEqual([(n, r) for n, r, _ in cms.findings(wrapped)], [(2, "tag")])
+        self.assertEqual(rules("x [Platform behaviour, traced;\n core mirror-safety: allow]"), [])
+
     def test_findings_carry_the_line_number(self):
         self.assertEqual([n for n, _, _ in cms.findings("a\nb\nW-1234567\n")], [3])
 
 
 class Scope(unittest.TestCase):
-    def test_captured_corpora_and_the_tool_itself_are_not_scanned(self):
+    def test_captured_corpora_are_not_scanned_and_the_tool_keeps_only_the_denylist(self):
         corpus = "docs/sales" + "force/264/help/articles/x.md"
         self.assertFalse(cms.in_scope_name(corpus))
-        self.assertFalse(cms.in_scope_name("scripts/ai/check_mirror_safety.py"))
-        self.assertFalse(cms.in_scope_name("tests/test_check_mirror_safety.py"))
         self.assertTrue(cms.in_scope_name("docs/guides/x.md"))
+        for own in ("scripts/ai/check_mirror_safety.py", "tests/test_check_mirror_safety.py"):
+            self.assertTrue(cms.in_scope_name(own))  # scanned, but only against the denylist
+            self.assertIn(own, cms.STRUCTURAL_EXEMPT)
+        fixture = b"see W-1234567 and zq-internal-name\n"
+        deny = cms._Deny([__import__("re").compile("zq-internal-name")])
+        with mock.patch.object(cms, "DENY", deny):
+            self.assertEqual([r for _, r, _ in cms.scan_text("tests/test_check_mirror_safety.py", fixture)],
+                             ["denylist"])
+            self.assertEqual([r for _, r, _ in cms.scan_text("docs/guides/x.md", fixture)], ["denylist"])
+        with mock.patch.object(cms, "DENY", None):
+            self.assertEqual(list(cms.scan_text("tests/test_check_mirror_safety.py", fixture)), [])
+            self.assertEqual([r for _, r, _ in cms.scan_text("docs/guides/x.md", fixture)], ["gus"])
 
     def test_the_tracked_tree_is_clean(self):
         self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
@@ -206,6 +229,62 @@ class Cli(unittest.TestCase):
                 found = [(p, n, r) for p, n, r, _ in cms.scan_added("main")]
             self.assertEqual(sorted(found), [("new.md", 3, "repo"), ("old.md", 3, "gus")])
 
+    def repo_with(self, tmp, files):
+        repo = Path(tmp)
+        self.git(repo, "init", "-q", "-b", "main")
+        for name, data in files.items():
+            (repo / name).write_bytes(data)
+        self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "base")
+        return repo
+
+    def test_a_non_utf8_byte_does_not_hide_a_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"latin.md": b"caf\xe9 first\nsee W-1234567\n"})
+            with mock.patch.object(cms, "REPO", repo):
+                found = [(p, n, r) for p, n, r, _ in cms.scan_files(cms.tracked_scope())]
+            self.assertEqual(found, [("latin.md", 2, "gus")])
+
+    def test_binary_files_are_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"img.bin": b"\0\1 W-1234567\n"})
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
+
+    def test_untracked_files_are_scanned_but_ignored_ones_are_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ignore = ".git" + "ignore"
+            repo = self.repo_with(tmp, {ignore: b"skip.md\n"})
+            (repo / "new.md").write_text("a\nsee W-1234567\n")
+            (repo / "skip.md").write_text("W-7654321\n")
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual(cms.tracked_scope(), [ignore, "new.md"])
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_files(cms.tracked_scope())],
+                                 [("new.md", 2)])
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_added("main")], [("new.md", 2)])
+
+    def test_a_citation_removed_only_in_the_working_tree_is_still_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"see W-1234567\n"})
+            (repo / "a.md").write_text("clean now\n")  # not staged: the index still holds it
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_files(cms.tracked_scope())],
+                                 [("a.md", 1)])
+            self.git(repo, "add", "a.md")
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
+
+    def test_base_mode_sees_a_wrapped_tag_and_survives_diff_prefix_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"fine\n"})
+            self.git(repo, "checkout", "-qb", "feat")
+            self.git(repo, "config", "diff.noprefix", "true")
+            self.git(repo, "config", "diff.mnemonicPrefix", "true")
+            (repo / "a.md").write_text("fine\nx [Platform behaviour, traced;\n core]\nW-1234567\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, n, r) for p, n, r, _ in cms.scan_added("main"))
+            self.assertEqual(found, [("a.md", 3, "tag"), ("a.md", 4, "gus")])
+
     def test_quoted_git_paths_are_decoded(self):
         self.assertEqual(cms.unquote('"a\\tb\\"c\\\\d"'), 'a\tb"c\\d')
         self.assertEqual(cms.unquote('"caf\\303\\251.md"'), "caf\u00e9.md")
@@ -247,6 +326,18 @@ class Cli(unittest.TestCase):
 
     def test_a_bad_base_ref_is_a_tool_error(self):
         self.assertEqual(cms.main(["--base", "no/such/ref-xyz"]), 2)
+
+
+
+class GateNotice(unittest.TestCase):
+    def test_the_gate_surfaces_the_missing_denylist_on_a_pass(self):
+        import pr_gate
+        check = next(c for c in pr_gate.CHECKS if c["name"] == "mirror_safety")
+        out = ("check_mirror_safety: private denylist not loaded; structural rules only (set X).\n"
+               "check_mirror_safety: clean\n")
+        self.assertEqual(pr_gate.pass_notice(check, out), out.splitlines()[0])
+        self.assertEqual(pr_gate.pass_notice(check, "check_mirror_safety: clean\n"), "")
+        self.assertEqual(pr_gate.pass_notice({"name": "other"}, out), "")
 
 
 if __name__ == "__main__":

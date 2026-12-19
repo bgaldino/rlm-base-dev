@@ -43,17 +43,23 @@ Not machine-checked, and so also a reviewer's call: Quip and Confluence links, G
 and people's names.
 
 An intentional occurrence carries the marker `mirror-safety: allow` on its line, which exempts
-that line only. The Help, developer-guide and release-note captures under
-`docs/salesforce/<n>/` are public text and are not scanned; this file and its test hold the
-patterns as fixtures and are not either.
+that line only; for a tag wrapped over lines the marker goes on the line that names the source.
+The Help, developer-guide and release-note captures under `docs/salesforce/<n>/` are public text
+and are not scanned. This file and its test hold the patterns as fixtures, so the structural
+rules skip them, but the private denylist still reads both.
 
 Usage:
     python scripts/ai/check_mirror_safety.py                  # every tracked text file
     python scripts/ai/check_mirror_safety.py --base REF       # only lines added since merge-base(REF, HEAD)
     python scripts/ai/check_mirror_safety.py FILE...          # these files only
 
-`--base` also sees uncommitted edits to tracked files. It reads each added line alone, so a tag
-wrapped over several lines is caught by the whole-tree scan, not by `--base`. Output is `path:line: rule: text`.
+The whole-tree and FILE modes read each file twice, as it is in the working tree and as it is in
+the index, and also read untracked files that are not ignored, so a citation removed only in the
+working tree is still reported. A non-UTF-8 byte does not hide a file (it is decoded with
+replacement); only a file with a NUL byte near its start is skipped as binary. `--base` reads each
+changed file whole and reports the findings that fall on an added line, so a tag wrapped over
+several lines is caught there too; it also sees uncommitted edits and untracked files. Output is
+`path:line: rule: text`.
 Exit codes: 0 = clean, 1 = findings, 2 = tool error.
 """
 from __future__ import annotations
@@ -67,8 +73,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 ALLOW = "mirror-safety: allow"
-# Exact paths: this tool and its fixtures hold the patterns they detect.
-EXCLUDE = frozenset({"scripts/ai/check_mirror_safety.py", "tests/test_check_mirror_safety.py"})
+# Exact paths: this tool and its fixtures hold the patterns they detect, so the structural rules
+# skip them; the private denylist, which they do not hold, still reads them.
+STRUCTURAL_EXEMPT = frozenset({"scripts/ai/check_mirror_safety.py",
+                               "tests/test_check_mirror_safety.py"})
 CAPTURED = re.compile(r"^docs/salesforce/[^/]+/(?:help|dev-guide|dev-guide-industries|"
                       r"dev-guide-contracts|release-notes)/")
 TEXT_PROBE = 8192
@@ -80,7 +88,7 @@ RULES = (
     ("repo", re.compile(
         rf"{_B}p4/\w"
         rf"|(?<![\w.-])2\d\d(?:-patch\b| patch branch\b)|(?<![\w-])core/(?:[\w.-]+/)+(?:java|apex)/"
-        rf"|(?<![\w/.-])core/[\w]+-udd/")),
+        rf"|(?<![\w/.-])core/[\w-]+-udd/")),
     ("entity", re.compile(r"\b\w+\.entity\.xml\b")),
     ("java", re.compile(r"\b[A-Za-z_]\w*\.java\b|\.java:\d+")),
     ("gus", re.compile(r"(?<![\w-])W-\d{6,}\b")),
@@ -97,7 +105,7 @@ RULES = (
 )
 # Everything after "traced" up to the closing bracket: a source word after a colon, semicolon or
 # comma is a source name just the same.
-TAG = re.compile(r"\[(?:[^\]\[]*[,;]\s*)?[Pp]latform behaviou?r, traced([^\]]*)\]")
+TAG = re.compile(r"\[(?:[^\]\[]*[,;]\s*)?[Pp]latform\s+behaviou?r\s*,\s*traced([^\]]*)\]")
 # What in a tag parameter names a source rather than qualifying the behaviour: a backticked
 # class (a CamelCase name ending in a role word, so a public sObject such as `AssetStatePeriod`
 # passes), or the word core, a .java file or a branch.
@@ -156,25 +164,29 @@ class _Deny:
         return any(rx.search(text) for rx in self.rxs)
 
 
-def findings(text: str):
-    """(line number, rule, stripped line) for each finding in `text`."""
-    if not DENY and not QUICK.search(text):
+def findings(text: str, structural: bool = True):
+    """(line number, rule, stripped line) for each finding in `text`. With `structural` false
+    only the private denylist is applied (this tool and its fixtures)."""
+    if not DENY and (not structural or not QUICK.search(text)):
         return
     lines = text.split("\n")
-    wrapped = {}  # a tag wrapped over several lines is checked once, at its first line
-    for m in TAG.finditer(text):
-        if "\n" in m.group(0) and (TAG_CLASS.search(m.group(1)) or TAG_WORDS.search(m.group(1))):
-            wrapped.setdefault(text.count("\n", 0, m.start()) + 1, m.group(0))
+    wrapped = set()  # a tag wrapped over lines is reported on the line that names the source
+    if structural:
+        for m in TAG.finditer(text):
+            if "\n" in m.group(0):
+                named = TAG_CLASS.search(m.group(1)) or TAG_WORDS.search(m.group(1))
+                if named:
+                    wrapped.add(text.count("\n", 0, m.start(1) + named.start()) + 1)
     for number, line in enumerate(lines, 1):
-        if number in wrapped and ALLOW not in line:
-            yield number, "tag", line.strip()
-            continue
         if ALLOW in line:
+            continue
+        if number in wrapped:
+            yield number, "tag", line.strip()
             continue
         if DENY and DENY.search(line):
             yield number, "denylist", line.strip()
             continue
-        if not QUICK.search(line):
+        if not structural or not QUICK.search(line):
             continue
         hit = next((name for name, rx in RULES if rx.search(line)), None)
         if hit is None and any(TAG_CLASS.search(m.group(1)) or TAG_WORDS.search(m.group(1))
@@ -185,21 +197,11 @@ def findings(text: str):
 
 
 def in_scope_name(name: str) -> bool:
-    return (name not in EXCLUDE and not CAPTURED.match(name))
+    return not CAPTURED.match(name)
 
 
-def is_text(path: Path) -> bool:
-    if not path.is_file() or path.is_symlink():
-        return False
-    with open(path, "rb") as handle:
-        head = handle.read(TEXT_PROBE)
-    if b"\0" in head:
-        return False
-    try:
-        head.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        return exc.start >= len(head) - 3  # a multi-byte character cut at the probe boundary
-    return True
+def is_binary(data: bytes) -> bool:
+    return b"\0" in data[:TEXT_PROBE]
 
 
 def git(*args: str) -> str:
@@ -210,8 +212,42 @@ def git(*args: str) -> str:
 
 
 def tracked_scope() -> list[str]:
-    return [n for n in git("ls-files", "-z").split("\0")
-            if n and in_scope_name(n) and is_text(REPO / n)]
+    """Tracked and untracked (not ignored) files, so a new document is scanned before it is added."""
+    names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    return sorted({n for n in names if n and in_scope_name(n)})
+
+
+def index_blobs(names: list[str]) -> dict[str, bytes]:
+    """The staged content of each tracked name that has any, through one `git cat-file` process."""
+    names = [n for n in names if not n.startswith(("/", ":")) and "\n" not in n]
+    if not names:
+        return {}
+    proc = subprocess.run(["git", "-C", str(REPO), "cat-file", "--batch"], capture_output=True,
+                          input="".join(f":{n}\n" for n in names).encode())
+    if proc.returncode != 0:
+        raise OSError(proc.stderr.decode("utf-8", "replace").strip() or "git cat-file failed")
+    out, data, pos = {}, proc.stdout, 0
+    for name in names:
+        end = data.index(b"\n", pos)
+        header = data[pos:end].split()
+        pos = end + 1
+        if len(header) == 3 and header[1] == b"blob":
+            size = int(header[2])
+            out[name] = data[pos:pos + size]
+            pos += size + 1
+    return out
+
+
+def contents(rel: str, staged: dict[str, bytes]) -> list[bytes]:
+    """The distinct texts of `rel` to scan: the working tree file, and its staged version when
+    the two differ (a citation removed only in the working tree is still in the index)."""
+    found = []
+    path = REPO / rel
+    if path.is_file() and not path.is_symlink():
+        found.append(path.read_bytes())
+    if rel in staged and staged[rel] not in found:
+        found.append(staged[rel])
+    return found
 
 
 HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -221,8 +257,9 @@ def added_lines(base: str):
     """(path, line number, text) for each line added since merge-base(base, HEAD), working tree
     included. -U0 and -z-free parsing: a path is read from the `+++ b/` header."""
     merge_base = git("merge-base", base, "HEAD").strip()
+    # Explicit prefixes: diff.noprefix and diff.mnemonicPrefix would otherwise change the headers.
     diff = git("-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
-               "--diff-filter=AMR", merge_base)
+               "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=AMR", merge_base)
     path, number, old_left, new_left = None, 0, 0, 0
     for line in diff.split("\n"):
         if old_left and line.startswith("-"):
@@ -268,22 +305,50 @@ def unquote(name: str) -> str:
     return out.decode("utf-8", "replace")
 
 
+def scan_text(rel: str, data: bytes):
+    if is_binary(data):
+        return
+    structural = rel not in STRUCTURAL_EXEMPT
+    yield from findings(data.decode("utf-8", "replace"), structural)
+
+
 def scan_added(base: str):
-    for path, number, text in added_lines(base):
+    """Findings that fall on a line added since the merge base (working tree included, and
+    untracked files whole). Each changed file is read whole so a wrapped tag is seen."""
+    added: dict[str, set[int] | None] = {}
+    for path, number, _ in added_lines(base):
         if in_scope_name(path):
-            for _, rule, shown in findings(text):
-                yield path, number, rule, shown
+            added.setdefault(path, set()).add(number)
+    for name in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
+        if name and in_scope_name(name):
+            added[name] = None  # every line
+    for path, numbers in added.items():
+        for data in contents(path, {}):
+            for number, rule, shown in scan_text(path, data):
+                if numbers is None or number in numbers:
+                    yield path, number, rule, shown
 
 
-def scan_files(paths):
-    for path in paths:
-        rel = path if isinstance(path, str) else str(path)
-        try:
-            text = (REPO / rel).read_bytes().decode("utf-8", "replace")
-        except OSError as exc:
-            raise OSError(f"{rel}: {exc}") from exc
-        for number, rule, shown in findings(text):
-            yield rel, number, rule, shown
+def scan_files(paths, strict: bool = False):
+    """Findings in each file's working-tree text and, if it differs, its staged text. `strict`
+    (files named on the command line) turns a file that cannot be read into an error."""
+    names = [p if isinstance(p, str) else str(p) for p in paths]
+    try:
+        modified = set(git("diff", "--name-only", "-z").split("\0"))
+    except OSError:  # not a git checkout (an extracted tree): there is no index to differ from
+        modified = set()
+    staged = index_blobs([n for n in names if n in modified])
+    seen = set()
+    for rel in names:
+        texts = contents(rel, staged)
+        if not texts and strict:
+            raise OSError(f"{rel}: no such file")
+        for data in texts:
+            for number, rule, shown in scan_text(rel, data):
+                key = (rel, number, rule, shown)
+                if key not in seen:
+                    seen.add(key)
+                    yield key
 
 
 def main(argv: list[str]) -> int:
@@ -313,7 +378,7 @@ def main(argv: list[str]) -> int:
             for f in args.files:
                 p = Path(f).resolve()
                 names.append(str(p.relative_to(REPO)) if p.is_relative_to(REPO) else f)
-            found = list(scan_files(n for n in names if in_scope_name(n)))
+            found = list(scan_files((n for n in names if in_scope_name(n)), strict=True))
         else:
             found = list(scan_files(tracked_scope()))
     except OSError as exc:
