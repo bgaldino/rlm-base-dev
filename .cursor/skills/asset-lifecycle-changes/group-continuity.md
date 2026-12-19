@@ -29,7 +29,7 @@ gave null `OrderItemGroupId` on the order lines.
 ## Finding an asset's group
 
 `AssetActionSource.ReferenceEntityItemId` is the order line's Id, or its `OrderItemDetail` Id when the line has detail
-rows (renewal, negative-amendment and multi-lot lines) [Platform behaviour, traced; see
+rows [Platform behaviour, traced; see
 [verification.md](verification.md) and [amendments-and-attributes.md](amendments-and-attributes.md)]. Use the asset's
 Initial Sale row, since an amend order's lines carry no group:
 

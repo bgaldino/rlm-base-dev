@@ -30,12 +30,12 @@ All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagg
 
 The date window, on an asset with lifecycle 2026-12-18T00:00:00 to 2027-12-17T23:59:59: a start date equal to the
 lifecycle start was accepted; 2027-12-17T23:59:59 and 2027-12-17T00:00:00 passed the window check (later dates on this
-asset then failed on an unrelated `NUMBER_OUTSIDE_VALID_RANGE` for Margin); 2027-12-18T00:00:00, one day after the
-end, was refused with the window message, as was 2026-12-17T00:00:00 earlier. The start is therefore inclusive, and
+asset then failed on an unrelated `NUMBER_OUTSIDE_VALID_RANGE` for Margin); 2027-12-18T00:00:00, the next day at 00:00:00 and one second after the
+23:59:59 end, was refused with the window message, as was 2026-12-17T00:00:00 earlier. The start is therefore inclusive, and
 the bound after the end is refused. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
-The refusals on a plain date, a date before the start and a date after the end were first measured on 264.15.3
+The refusals on a plain date and a date before the start were first measured on 264.15.3
 ([`lifecycle-recipes.md`](lifecycle-recipes.md), [`prices-renewals-credits.md`](prices-renewals-credits.md)); the
-table re-measures them on 264.15.6.
+table re-measures them on 264.15.6, and the date after the end is measured on 264.15.6 only.
 
 Renewal term errors are in [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) (rule 6).

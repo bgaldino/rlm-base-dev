@@ -103,7 +103,7 @@ skill), adapted to this repo's conventions
    RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced:
    `RenewValidationUtil`, used by the legacy PEAR renewal service `PearRenewServiceImpl`]. [Open: reproduce the message
    and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
-   (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], but on this org it is absent from the Asset describe and from
+   (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
    `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the
    documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]

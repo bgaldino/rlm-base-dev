@@ -101,8 +101,9 @@ contract-information read fails, and (4) order activation, including large-deal 
   (which carries only `splitFieldName`); it has no date input, so an order's dates come from the quote lines
   [Platform behaviour, traced: `InvocableCreateOrdersFromQuoteAction`, `OrderCreationParametersInputRepresentation`].
   A call without `orderCreationMethod` succeeded. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-- A contract is not a precondition of an order. The order above was created and activated first and linked after;
-  contract before order is a build pattern, not a platform rule. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- A contract is not an input to order creation: `createOrdersFromQuote` takes no contract id (trace above), and the
+  Draft order above existed before `Order.ContractId` was set on it. Contract before order is a build pattern, not a
+  platform rule.
 - `Contract.RenewalTermUnit` and `Asset.RenewalTermUnit` hold the same values: Months, Quarterly, Semi-Annual,
   Weekly, Annual; the dev guide documents Annual and Months only, so this list goes beyond it. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `syncQuoteOpportunity` is listed under `/services/data/v68.0/actions/standard` and is callable over REST; on a quote
