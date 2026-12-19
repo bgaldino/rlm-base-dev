@@ -279,3 +279,17 @@ the pricing procedure, not a filter.
   conditions inside an `all` group, or `IN` on the values to keep.
 - **Not probed (low value for DocGen):** whether Connect `filterIdOrDeveloperName` trims hydrated child nodes, and
   whether the Apex Build Context invocable honors saved filters (reported as ignoring them; unverified here).
+
+### Edge cases: empty and one-sided data (live-verified 2026-12-19)
+
+Generated the chained-writeback report (`LeftOuter` joins + one Expression transform) for two degenerate roots:
+
+- **Root with no child records at all:** generation succeeds; every total, count and sum renders `0` (not blank, no
+  error), derived values compute from the zeros (variance = -budget, percent = 0), and the repeating group section
+  renders its heading with no rows. This is what the `LeftOuter` + `Expression` default pattern buys: an inner join
+  would drop the root row and blank the whole document.
+- **Root with only "lost" children:** won totals `0`, lost total and count correct, the by-category group lists the
+  rows. Group sections list every child the node holds; if a section should show only some rows, filter in the DPE
+  (or with a context filter), not in the template.
+- **Fetching a generated file:** `sf api request rest .../sobjects/ContentVersion/<id>/VersionData --stream-to-file out.docx`.
+  Redirecting stdout corrupts the binary ("Bad magic number for central directory").
