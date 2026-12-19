@@ -368,7 +368,7 @@ the time `T0` (UTC) before the write.
   none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
   lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
   Without those, poll the index build logs (the ones `check_search_index_readiness` reads) until a build
-  completed after the PUT time shows; `check_org_readiness` gives an on-demand look. Compare the second GET with the
+  completed after the time of the rebuild request (the `Date` header of the rebuild response, not the PUT time) shows; `check_org_readiness` gives an on-demand look. Compare the second GET with the
   full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
   the new configuration should make findable or no longer findable. A search that ran before the rebuild
   finished proves nothing; otherwise label it "unverified: human must read back"

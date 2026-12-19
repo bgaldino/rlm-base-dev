@@ -160,7 +160,7 @@ repeat the API search to confirm the category link makes it findable.]
   none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
   lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
   Without those, poll the index build logs (the ones `check_search_index_readiness` reads) until a build
-  completed after the PUT time shows; `check_org_readiness` gives an on-demand look. Read back by searching for a product the new configuration should make
+  completed after the time of the rebuild request (the `Date` header of the rebuild response, not the PUT time) shows; `check_org_readiness` gives an on-demand look. Read back by searching for a product the new configuration should make
   findable (or no longer findable), and compare the result with what you intended; a result from before the
   rebuild finished proves nothing.
 - Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]
