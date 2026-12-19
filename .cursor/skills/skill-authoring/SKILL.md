@@ -214,6 +214,8 @@ metadata:
   area: transactions
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: ..."
+  min_door: "knowledge"
+  full_doors: "workstation"
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
@@ -224,6 +226,18 @@ metadata:
 - **`title`**: the skill's display name in the router.
 - **`router`**: the "I need to..." cell; markdown allowed. Name a sub-file as a
   code span, not a link.
+- **`min_door`**: the least setup that makes the skill useful, one of the four
+  doors: `knowledge` (the skill files alone), `mcp` (a Salesforce MCP Server
+  connector on a prepared org), `workstation` (the `sf` CLI, Python and this
+  repository's files) or `build` (a full clone with the build toolchain).
+- **`full_doors`**: the doors the skill works fully in, comma-separated with no
+  spaces and on one line (`"workstation,mcp"`). `build` implies `workstation`,
+  so never list both; nothing implies `mcp`. `min_door` may not rank above every
+  entry (`knowledge` < `mcp` = `workstation` < `build`). The router's *Needs*
+  column shows this list.
+- **`mcp_measured`**: `"YYYY-MM-DD"`, required when `full_doors` lists `mcp`: the
+  date of the live check that showed the skill works through the MCP Server.
+  Omit it otherwise.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
 - **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry
@@ -237,13 +251,20 @@ metadata:
   Omit it for a skill that only reads, plans or edits local files; there is no
   `"false"`. The generator checks it (see the section linked above) but does not copy
   it into the indexes or the manifest.
-- Quote `title`, `router`, `index_note`, `version` and `writes_org` with double
-  quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+- Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
+  `version` and `writes_org` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
   be plain.
 
-`python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
-manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when
-any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
+The generator also keeps a **Needs** line in each `SKILL.md`, between
+`<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` on the lines
+after the first `# ` heading. It inserts the region when absent and rewrites it
+from `min_door` and `full_doors`; never edit between the markers. A skill with no
+`# ` heading, or with only one marker, is refused. `version`, `min_door` and
+`full_doors` are also copied into the skill's manifest entry.
+
+`python scripts/ai/generate_skill_manifest.py` rewrites both indexes, the
+per-skill Needs lines and the manifest; `--check`, and `skill_manifest.py --check`
+in the PR gate, fail when any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
 
 ### Native discovery links
 
