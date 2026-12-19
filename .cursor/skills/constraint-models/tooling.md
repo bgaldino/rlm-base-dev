@@ -42,6 +42,18 @@ prefix twice failed with a duplicate `Code`
   `export_cml`, `validate_cml` and `prepare_constraints`; they remap record ids through
   CSVs, which this tool does not.
 
+## Gotcha: write the model through the data API, not Tooling
+
+`push` writes `ExpressionSetDefinitionVersion.ConstraintModel` with a data-API sobject
+PATCH (base64 body) and reads it back through the data-API blob GET. A Tooling PATCH of
+the same field is refused: without `Metadata` it returns `REQUIRED_FIELD_MISSING`, and with
+`Metadata` plus `ConstraintModel` it returns `FIELD_INTEGRITY_EXCEPTION`, `Only the Metadata
+and FullName fields may be specified on ExpressionSetDefinitionVersion, or else Metadata
+must be excluded. Invalid field(s): [ConstraintModel]`. The Tooling GET of
+`.../ExpressionSetDefinitionVersion/<id>/ConstraintModel` returns the raw text and is a valid
+read-back
+`[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`.
+
 ## Gotcha: never round-trip the Connect read
 
 `GET industries/constraints/{expressionSetId}/versions/{versionId}` returns `constraintModel`

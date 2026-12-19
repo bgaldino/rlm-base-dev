@@ -74,6 +74,10 @@ RUN set -eux; \
 # robot/requirements.txt is copied first so this layer caches independently of
 # repo source churn. pipx is pinned: an unpinned install pulled a newer pipx
 # that broke this build; raise the pin deliberately after a clean image build.
+# Before raising it to 1.21 or later, install the Robot pins with `pipx runpip
+# cumulusci install -r` instead of `pipx inject`: pipx 1.21 refuses an inject that
+# breaks CumulusCI's own requirements (selenium<4, SeleniumLibrary<6), as
+# scripts/bash/update-toolchain.sh and docs/guides/dev-environment-setup.md describe.
 # ---------------------------------------------------------------------------
 COPY robot/requirements.txt /tmp/robot-requirements.txt
 RUN set -eux; \

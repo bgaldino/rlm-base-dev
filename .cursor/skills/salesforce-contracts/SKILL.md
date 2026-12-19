@@ -149,6 +149,7 @@ The `clm_data` flag is separate from the `clm` feature flag.
 Run these only for a write the user asked for (see DO NOT). Record the row counts you
 need before the write.
 
+- **Setting `Order.ContractId` on a Draft order, then activating** ([contract-record-behaviors.md](contract-record-behaviors.md)). Wait for the order `Status` to be Activated and the asset to exist. Read back `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new asset pointing at the contract. The asset's renewal fields stayed null even with `RenewalTerm2` and `RenewalTermUnit` on the contract (see contract-record-behaviors.md). A contract without an AppUsageAssignment for RevenueLifecycleManagement yields none.
 - **CLM sample data** (`insert_clm_data`, `insert_clm_clause_sets`, `load_clm_data_prod`).
   Wait for: none (synchronous), but the platform creates the `Legal` state definition
   inactive, so a second `insert_clm_data` run is needed to activate it. For each object of
@@ -168,6 +169,11 @@ need before the write.
   (the task writes the `Category` picklist, not `CategoryReference`; map it via `ClauseCatgConfiguration`;
   no `LIMIT`): each CSV row appears once with its category, and
   `Status` is Draft whatever the CSV says.
+- **Clause library writes** (insert Draft clauses and tokens, activate, deploy a `ClauseCatgConfiguration`, insert
+  `QuoteClause`). Wait for: none (synchronous). Run the clause, token, `QuoteClause` and category queries in
+  `content-and-migration.md` (*Clause lifecycle writes*): clause status as written (`Draft` after a Draft insert, `Active` after activation), `IsEligibleForTerms` as the token type
+  predicts on an `Active` clause, set `Active` once a clause in it is, one token row per content token, one `QuoteClause` row per clause. Query for the token
+  before retrying a failed token insert.
 - **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
   `.rule`). Wait for: none (synchronous). Query
   `SELECT Id, DeveloperName, IsActive FROM RestrictionRule WHERE DeveloperName = '<name>'`

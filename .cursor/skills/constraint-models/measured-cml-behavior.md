@@ -29,8 +29,32 @@ Re-measure on a different release before relying on a line.
 - An undeclared child breaks the model (Save is disabled). The 4-argument relation-only `hide`
   does nothing. [M]
 - A model that omits a relation activates but fails at configure. Use `allowMissingRelations` for a
-  shared component that some bundles omit. [M]
+  shared component that some bundles omit. [M] The configure failure reads `Unable to find a
+  relation in type '<instance name>' for product '<Name>' with referenceId '<PRC id>'. Please add
+  relation within type.` With no matching port, VALIDATION and PROPAGATION mode always throw it.
+  In other modes it is thrown for a bounded user-configured child, a child under a read-only
+  or asset relation, and a default child, and in RESOLVE mode that child is dropped instead. [Platform behaviour, traced]
+  `allowMissingRelations` is read once, before the solve. It removes every child whose port name is
+  null, with its subtree, solves, then restores them. A child whose port name resolves but is
+  missing on the type is not covered. [Platform behaviour, traced]
 - Pair-column ranges for numeric bands are written `"[Min__c,Max__c]"` in a table filter. [M]
+
+Activation results measured through `cml_tool.py push` on a bundle with one relation
+(`[M2]` = `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`):
+
+- `boolean x = [true, false];` fails with `line <n>:<m> Statement [true,false] not supported for
+  BOOLEAN` (the position varies with the model); declare `boolean x;`. [M2]
+- `message(x, "text", Error)` with an unquoted severity fails with `Couldn't find attribute
+  'Error' in <Type>`; quote the severity. [M2]
+- A type declared twice fails with `Type <Name> is already defined in the model <ApiName>`. [M2]
+- `message(child[T] > 0 && x, "text", "Error")` with an inline compound condition activated;
+  staging the condition in a boolean was not required for activation; behaviour at configure was
+  not measured. [M2]
+- A model with no `type LineItem;` fails with `Could not find definition for following types:
+  [LineItem]`. [M2]
+
+The picklist-default behaviour measured on the same org is in
+[Adding attributes to an existing product](../product-catalog-modeling/attributes-and-classifications.md#adding-attributes-to-an-existing-product).
 
 ## Rules and what they do
 
@@ -93,7 +117,7 @@ Re-measure on a different release before relying on a line.
 ## Place and gate behaviour
 
 - A `RunAndAllowErrors` Warning still sets line `ValidationResult = Warning`, which blocks
-  `createOrdersFromQuote` ("config warnings in the quote"). `RunAndAllow` and `RunAndBlock` are
+  `createOrdersFromQuote` ("config warnings in the quote"). `RunAndAllowErrors` and `RunAndBlockErrors` are
   Place values that PST rejects. PST `Force` and `System` write the RTEL row. [M]
 - The order gate relies on validation rows. PST without `validateProductCatalog`, and plain DML
   header edits, bypass it. A Place Quote API fix leaves a stale RTEL row. [M]
