@@ -82,18 +82,35 @@ def test_reproducible():
         check("two builds of one tree are byte-identical", a == b)
 
 
+def refused(label, root, out, needle):
+    """build() into a folder that does not exist yet must raise ValueError naming needle."""
+    target = Path(out, "dist")
+    try:
+        bsz.build(Path(root), target, "1.0.0")
+        check(f"{label}: refused", False)
+    except ValueError as exc:
+        check(f"{label}: refused, naming it", needle in str(exc), str(exc))
+    check(f"{label}: no zip and no output folder is left", not target.exists(),
+          os.listdir(out))
+
+
 def test_refusals_write_nothing():
+    cases = {
+        "a link to a file": ("alpha/link.md", "guide.md"),
+        "a link to a folder": ("alpha/dirlink", "scripts"),
+        "a dangling link": ("alpha/dangling.md", "nowhere.md"),
+        "a symlinked skill folder": ("linked", "alpha"),
+    }
+    for label, (rel, dest) in cases.items():
+        with TemporaryDirectory() as root, TemporaryDirectory() as out:
+            tree(root)
+            os.symlink(dest, Path(root, ".cursor/skills", rel))
+            refused(label, root, out, rel)
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
-        link = Path(root, ".cursor/skills/alpha/link.md")
-        os.symlink("guide.md", link)
-        try:
-            bsz.build(Path(root), Path(out), "1.0.0")
-            check("a symlink among the skill files is refused", False)
-        except ValueError as exc:
-            check("a symlink is refused, naming the link", "alpha/link.md" in str(exc), str(exc))
-        check("nothing is left behind after the refusal", list(Path(out).iterdir()) == [],
-              os.listdir(out))
+        subprocess.run(["git", "-C", root, "add", "-A"], check=True, env=ENV)
+        os.unlink(Path(root, ".cursor/skills/alpha/guide.md"))
+        refused("a file git lists that is gone from disk", root, out, "alpha/guide.md")
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         write(root, ".cursor/skills/alpha/SKILL.md")  # a folder that is not a git work tree
         try:
@@ -126,6 +143,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=20)
+    harness = Harness("build_skills_zip", expected=28)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -15,6 +15,7 @@ Usage: python scripts/ai/build_skills_zip.py --out <dir> --version <version>
 import argparse
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -28,6 +29,28 @@ _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 _STAMP = (1980, 1, 1, 0, 0, 0)
 
 
+def _refuse_links_and_gaps(root: Path) -> None:
+    """Stop on any symlink or missing file in git's raw listing of the skill tree.
+
+    `_listed_files` keeps only entries that are files once links are followed, so a link to a
+    folder, a dangling link or a symlinked skill folder never reaches it. Read git's own list.
+    """
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+             "--exclude-standard", "--", gen.SKILLS_DIR],
+            capture_output=True, text=True, env=env, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"cannot list {gen.SKILLS_DIR} with git: {exc}") from exc
+    for rel in sorted(r for r in out.split("\0") if r):
+        path = root / rel
+        if path.is_symlink():
+            raise ValueError(f"{rel} is a symlink; the zip holds real files only")
+        if not path.exists():
+            raise ValueError(f"{rel} is listed by git but missing from disk")
+
+
 def build(root: Path, out_dir: Path, version: str) -> Path:
     """Write `rlm-base-skills-<version>.zip` into out_dir and return its path."""
     if not _VERSION.fullmatch(version):
@@ -35,13 +58,11 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     listed = gen._listed_files(root)
     if listed is None:
         raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
+    _refuse_links_and_gaps(root)
     ids = set(gen._skill_ids(root, listed))
     prefix = gen.SKILLS_DIR + "/"
     files = sorted(rel for rel in listed
                    if rel.startswith(prefix) and rel[len(prefix):].split("/")[0] in ids)
-    for rel in files:
-        if (root / rel).is_symlink():
-            raise ValueError(f"{rel} is a symlink; the zip holds real files only")
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"rlm-base-skills-{version}.zip"
     fd, tmp = tempfile.mkstemp(dir=out_dir, suffix=".tmp")
