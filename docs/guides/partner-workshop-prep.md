@@ -60,8 +60,17 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
   link to sub-files, data and scripts elsewhere in the repository. Ask the assistant to
   say which linked file it would need, then paste that file too.
   A coding agent with the full repository open does not have this limit.
-- With a coding agent: clone the **full** repository and open its root; the
-  [discovery guide](agent-skill-discovery.md) covers each client.
+- With a coding agent, without a clone: install the skills with the zip (nothing to
+  install first), `npx skills add bgaldino/rlm-base-dev` (needs Node 22.20 or later),
+  or, in Claude Code, the plugin. The [discovery guide](agent-skill-discovery.md)
+  gives the exact lines and says what has been verified; the zip and
+  `npx skills add` routes have not yet been tried in any client. A skills-only
+  install has the skill files but not the repository's scripts and data: read those
+  at `https://github.com/bgaldino/rlm-base-dev/tree/main/`, and ask the facilitators
+  before relying on a skill that runs a script.
+- With a coding agent and the full repository: clone it, open its root, and use the
+  [discovery guide](agent-skill-discovery.md) for each client. The connected-agent
+  path needs this.
 
 ## Skills the labs use
 

@@ -1,5 +1,114 @@
 # Use the skills in your coding agent
 
+You can use the skills without cloning the repository. Pick an install route, then
+check what your setup can do with the four doors below. A clone stays the route
+for anyone who builds orgs or edits this repository.
+
+## Install routes
+
+Three routes avoid a clone, and a clone remains the fourth. Each reads the one
+copy of the skills in `.cursor/skills/`. Nothing is duplicated.
+
+| Route | Needs | What you get |
+|-------|-------|--------------|
+| **Zip** | Nothing installed. Download, unzip | A folder per skill |
+| **`npx skills add`** | Node 22.20 or later | The same skills, installed per project or per user |
+| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | The skills, plus this repository's scripts and data in the plugin cache |
+| **Clone** | Git, symlink support | Everything, including the build toolchain |
+
+### 1. Zip (no prerequisites)
+
+Download `rlm-base-skills-<version>.zip` from the
+[Releases page](https://github.com/bgaldino/rlm-base-dev/releases) (releases tagged
+`skills-v<version>`). Unzip it so each skill folder sits directly inside your
+client's skills folder, the same folders the installer in route 2 uses (that
+placement has not been tried in any client yet):
+
+| Client | Skills folder (per user; drop the `~/` for per project) |
+|--------|-----------------------------------------------------------|
+| Claude Code | `~/.claude/skills` |
+| Codex, Cursor | `~/.agents/skills` |
+| GitHub Copilot | `~/.copilot/skills` or `~/.agents/skills` |
+
+The zip holds real folders and no symbolic links, so it unzips the same way on
+Windows. It holds the skills only: files a skill points at elsewhere in the
+repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
+
+### 2. `npx skills add` (Node 22.20 or later)
+
+```sh
+npx skills add bgaldino/rlm-base-dev
+```
+
+The installer puts skills in `.claude/skills` for Claude Code and in
+`.agents/skills` for Codex, Cursor and Copilot, per project or per user.
+
+### 3. Plugin
+
+Claude Code:
+
+```sh
+claude plugin marketplace add bgaldino/rlm-base-dev
+claude plugin install revenue-cloud-foundations@rlm-base
+```
+
+A plugin install copies the whole repository into the client's plugin cache
+(about 156 MB when tested), so skills can run this repository's scripts and read
+its data. The Codex manifest (`.codex-plugin/plugin.json`) ships in the
+repository; Codex installation has not been verified and no command is given
+here. No GitHub Copilot plugin manifest ships: Copilot's plugin format fixes
+skills at `skills/`, and ours are in `.cursor/skills/`. Copilot users take the
+zip, the installer or a clone.
+
+### 4. Clone
+
+Follow [Use a clone](#use-a-clone) below.
+
+## Four doors: what each setup can do
+
+Every skill states what it needs in a "Needs" line under its title, and the
+[skill catalog](../../.cursor/skills/README.md) repeats it in a Needs column.
+
+| Door | You have | You can |
+|------|----------|---------|
+| `knowledge` | The skill files only | Read and plan. No org access |
+| `mcp` | A Salesforce MCP Server connector on a prepared org ([how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md)) | Read and act on that org through the connector |
+| `workstation` | The `sf` CLI, Python and this repository's files (plugin or clone) | Run the repository's read and verify scripts against an org |
+| `build` | A full clone with the build toolchain (the [`toolchain`](../../.cursor/skills/toolchain/SKILL.md) skill) | Build orgs and load data |
+
+`build` includes `workstation`. Neither implies `mcp`.
+
+## What was verified
+
+Only this has been run. Anything not listed is not yet verified, and the guide
+makes no claim about it.
+
+| Route and client | Status |
+|------------------|--------|
+| Plugin, Claude Code `2.1.353` (project scope, from a local directory marketplace) | 52 skills listed once each; the `odt-authoring` prompt below was answered. `claude plugin validate .` passes with warnings |
+| Plugin, Codex | Manifest ships; whether Codex honours a hidden-folder skills path is not yet verified |
+| Zip, any client | Not yet verified in any client |
+| `npx skills add`, any client | Not yet verified in any client |
+| GitHub Copilot, Cursor, Windows | Not yet verified for the zip, installer and plugin routes |
+| Clone | See the [verification coverage](#verification-coverage) table below |
+
+## Files outside a skill
+
+Skills cite paths relative to the repository root. Where those files are
+depends on the route:
+
+- **Plugin:** the repository root is the plugin's install folder. Claude Code
+  documents `${CLAUDE_PLUGIN_ROOT}`; Codex documents `PLUGIN_ROOT` (and also sets
+  `CLAUDE_PLUGIN_ROOT`).
+- **Zip or `npx skills add`:** those files are not present. Read them at
+  `https://github.com/bgaldino/rlm-base-dev/tree/main/`.
+- **Clone:** the repository root is your clone.
+
+Scripts write their reports and receipts under your current folder, never the
+install folder. Set `RLM_OUTPUT_ROOT` to choose another folder.
+
+## Use a clone
+
 Clone the **full repository**, preserve symbolic links, and open the repository
 root in your agent. Skills use the scripts, data, documentation, and safety
 rules shipped alongside them; copying an individual skill folder is not a
