@@ -104,16 +104,19 @@ commands when disambiguation is needed.
   (`ContentDocumentLink.LinkedEntityId` prefix `058`, `ShareType` I, `Visibility` AllUsers) as the shipped templates.
 - Deploying two templates, and four templates built from the four shipped `.dt` files, with different `.dt` files in
   one deploy keeps each template's own binary (the ContentVersion `Checksum` of each equals the MD5 of its source
-  file). The shipped `deploy_post_docgen` was not run on this org. `fix_document_template_binaries` is a guard for an
-  earlier release's batch-deploy behaviour; here it re-uploads a file that already matches.
+  file). The shipped `cci task run deploy_post_docgen` on a harness-built org created no new version, and each of
+  its four templates' latest `Checksum` equals the MD5 of its `.dt` file; that run does not isolate a fresh batch
+  deploy. `fix_document_template_binaries` is a guard for a batch deploy seen in or before March 2026 [Repo: commit
+  4566619a7; not re-measured]; here it re-uploads a file that already matches.
 - Redeploying a template with the same `uniqueName` stem creates version N+1 as `Draft` (`..._2`), including when
   version N is `Active`; version N stays `Active` and keeps its file. Activating version N+1 (`IsActive=true`,
   `Status=Active`) sets version N to `Archived`, `IsActive=false`, with no separate deactivation.
 - `Status = 'Inactive'` fails with `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST ... bad value for restricted picklist field:
   Inactive`; the values are `Draft`, `Active` and `Archived`.
 - A template activates while its extract and transform ODTs are inactive; the mapper activation order is not enforced
-  by the template update. Generation still needs the ODTs active (`SKILL.md` *Before generation*), so an activated template
-  with inactive ODTs does not generate.
+  by the template update. A generation run from a Quote with both ODTs inactive (`IsActive=false`) finished
+  `Success` and wrote a `.docx` of the same size as the run with the ODTs active; the *Before generation*
+  checklist in `SKILL.md` still asks for Active ODTs.
 - A placeholder split over two runs of the same formatting (`{{Plain` + `Text}}`) resolves in the output.
 - A hand-built minimal `.docx` (only `document.xml`, content types and rels) fails generation with
   "Cannot read properties of undefined (reading 'asText')"; the same body inside a copy of a shipped `.dt` package

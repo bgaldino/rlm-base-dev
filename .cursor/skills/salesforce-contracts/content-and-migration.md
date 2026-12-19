@@ -78,8 +78,12 @@ before building a plan. Do not treat a clause as ordinary mutable text:
 - To add a clause to an `Active` set, insert it as `Draft` and activate it. The set stays `Active`.
 - An `Active` clause cannot be edited ("Clauses with an active status can't be edited. To edit it, change the
   clause status to draft."), and while a Draft version exists, setting it back to Draft fails with "Only one
-  active and one draft status are allowed per clause version." Changed wording goes in the existing Draft version
-  or in a new clause; the 264 validation page blocks inserting a clause while a Draft version exists.
+  active and one draft status are allowed per clause version." Changed wording goes in a new version of the same
+  clause: Create New Version on an `Active` clause makes a `Draft` version, and activating it archives the previous
+  version [Help: `ind.sf_contracts_create_document_clause_version`]. An `Active` clause can also be set back to
+  `Draft` with no other field changed [264 dev guide: clause validation constraints]. Prefer the version route: a
+  different clause (a new record) loses the lineage and breaks `LatestClauseTemplateIdentifier` references. The
+  validation page blocks inserting a clause while a Draft version of it exists, so edit that Draft version instead.
 - `ClauseCatgConfiguration` metadata with a `<language>` element fails to deploy ("Element ... language invalid
   at this location"). Omit it. After the deploy the set `Category` picklist holds the category's record Id.
 - `DocumentClauseContentToken.TokenType` is `Merge` or `Placeholder`. An `Active` clause with a `Merge` token has
@@ -90,14 +94,16 @@ before building a plan. Do not treat a clause as ordinary mutable text:
 - An autolaunched flow at API 68.0 can run Get Records and Create Records on `QuoteClause` (Create needs `Name` and
   `ClauseContent` as well as `QuoteId` and `DocumentClauseId`); no Apex wrapper is required.
 - Read back each clause write. `SELECT Id, Name, Status, Version, Language, IsAlternateClause, IsEligibleForTerms,
-  DocumentClauseSet.Name, DocumentClauseSet.Status FROM DocumentClause WHERE DocumentClauseSetId = '<id>'`: the
-  clause is `Active` and `IsEligibleForTerms` follows its token type, and the set is `Active`.
-  `SELECT Id, TokenType, DocumentClauseId FROM DocumentClauseContentToken WHERE DocumentClauseId = '<id>'` returns one
-  row per content token. `SELECT Id, Name, QuoteId, DocumentClauseId FROM QuoteClause WHERE QuoteId = '<id>'`
-  returns one row per clause on the quote. After a category deploy,
+  Content, DocumentClauseSet.Name, DocumentClauseSet.Status FROM DocumentClause WHERE DocumentClauseSetId = '<id>'`:
+  `Status` is what the write set (`Draft` after a Draft insert, `Active` after activation; the set is `Active` once a
+  clause in it is), `Content` equals the text written, and `IsEligibleForTerms` follows its token type.
+  `SELECT Id, Name, TokenType, DefaultValue, DocumentClauseId FROM DocumentClauseContentToken WHERE DocumentClauseId = '<id>'`
+  returns one row per content token whose `Name` and `DefaultValue` equal what was written.
+  `SELECT Id, Name, ClauseContent, QuoteId, DocumentClauseId FROM QuoteClause WHERE QuoteId = '<id>'` returns one row
+  per clause on the quote with the `Name` and `ClauseContent` written. After a category deploy,
   `SELECT DeveloperName, MasterLabel, UsageType FROM ClauseCatgConfiguration` shows the category.
-- The field is `ClauseContent` in the org describe; the 264 dev-guide `QuoteClause` page names it `Content`. The
-  describe wins.
+- `QuoteClause`'s content field is `ClauseContent` in the org describe (`DocumentClause`'s is `Content`); the 264
+  dev-guide `QuoteClause` page names it `Content`. The describe wins.
 - [Observed once, cause not isolated] Creating a `Placeholder` token in Apex returned `UNKNOWN_EXCEPTION`, and the
   token record existed afterwards (the REST insert, `sf data create record`, reports success). Query
   `DocumentClauseContentToken` for the token before retrying, or the retry duplicates it.

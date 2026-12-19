@@ -2413,7 +2413,7 @@
 
 ### `fix_document_template_binaries`
 
-**Description:** Corrects DocumentTemplate ContentDocument binaries after a batch metadata deploy. Salesforce metadata API bug: all DocumentTemplates deployed in a single batch receive the same ContentDocument binary (first alphabetically). This task uploads the correct .dt binary from the repo for each RLM_ template, replacing the wrong ContentDocument content. Run after deploy_post_docgen + activate_docgen_templates.
+**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument. A guard for a batch metadata deploy that gave every DocumentTemplate the first template's binary (seen in or before March 2026, not re-measured); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
 
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 

@@ -2,10 +2,11 @@
 CumulusCI tasks for Document Generation post-deploy fixes.
 
 FixDocumentTemplateBinaries
-    Salesforce metadata API bug: when multiple DocumentTemplates are deployed in
-    a single batch, ALL of them receive the same ContentDocument binary (the first
-    one processed, alphabetically). This task corrects each template's ContentDocument
-    by uploading the proper .dt binary from the repo.
+    A guard for a metadata API batch deploy that gave every DocumentTemplate the
+    same ContentDocument binary (the first one processed, alphabetically), seen in
+    or before March 2026 and not re-measured; a 264.15.6 deploy keeps each binary.
+    This task uploads the repo .dt binary as a new ContentVersion of each
+    template's ContentDocument.
 
     Run after deploy_post_docgen + activate_docgen_templates.
 """
@@ -30,13 +31,13 @@ METADATA_NS = "http://soap.sforce.com/2006/04/metadata"
 
 class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     """
-    Correct DocumentTemplate ContentDocument binaries after a batch metadata deploy.
+    Upload the repo binary for each DocumentTemplate after a batch metadata deploy.
 
-    Salesforce's metadata API assigns the same ContentDocument binary to every
-    DocumentTemplate deployed in a single request (alphabetically first wins).
-    This task reads each .dt file from the repo and creates a new ContentVersion
-    for the corresponding ContentDocument in the DocGen library, replacing the
-    wrong binary with the correct one.
+    A guard for a metadata API batch deploy that gave every DocumentTemplate the
+    same ContentDocument binary (alphabetically first won), seen in or before
+    March 2026 and not re-measured. This task reads each .dt file from the repo
+    and creates a new ContentVersion for the corresponding ContentDocument in
+    the DocGen library.
 
     Must run after deploy_post_docgen and activate_docgen_templates.
     """

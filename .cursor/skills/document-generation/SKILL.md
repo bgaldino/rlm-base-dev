@@ -98,7 +98,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 
 ### Before generation
 
-1. Both ODTs are Active (`IsActive: true`)
+1. Both ODTs are Active (`IsActive: true`); keep them Active, although a 264.15.6 generation with them inactive succeeded (see `template-lifecycle-and-testing.md`)
 2. DocumentTemplate references correct ODT names (exact match, case-sensitive)
 3. No items with null `OutputObjectName`:
    ```sql
@@ -129,7 +129,8 @@ success line is not the check.
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
   the deployed version is `Draft`, `IsActive` false; after activation N+1 is `Active`/true and N `Archived`/false.
-  For the binary, `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
+  For the binary, get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'`
+  (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
   equals the MD5 of the `.dt` file. See `template-lifecycle-and-testing.md`.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
   Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
@@ -141,7 +142,8 @@ success line is not the check.
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user. Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
-  re-uploads each repo binary, a guard for an earlier release whose batch deploy gave every template the same binary.
+  re-uploads each repo binary, a guard for a batch deploy that gave every template the same binary
+  (seen in or before March 2026, not re-measured [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
   Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
   nothing. Timeout is not a result: query
@@ -233,8 +235,9 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
   `inputFieldName` don't exist yet. Steps 3–5 of `prepare_docgen` pre-deploy
   formula fields and seed stub ODT records as a workaround.
 - **Binary fix**: `fix_document_template_binaries` uploads correct `.docx` binary
-  after metadata deploy, as a guard: an earlier release's batch deploy gave every template the first template's
-  binary, and 264.15.6 keeps each binary (see `template-lifecycle-and-testing.md`).
+  after metadata deploy, as a guard: a batch deploy seen in or before March 2026 gave every template the first
+  template's binary [Repo: commit 4566619a7; not re-measured]. A 264.15.6 four-template deploy keeps each binary
+  (see `template-lifecycle-and-testing.md`).
 - **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service
   instead of ODTs — see the setup guide for that path.

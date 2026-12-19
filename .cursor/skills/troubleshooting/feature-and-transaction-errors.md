@@ -8,12 +8,17 @@ Moved from `SKILL.md`; text unchanged. Failures in the feature bundles and in pl
 
 **Symptom:** All DocumentTemplates have the same binary content after deploy.
 
-**Cause:** Salesforce Metadata API bug — all DocumentTemplates deployed in a
-single batch receive the same ContentDocument binary (first alphabetically).
+**Cause:** An earlier release's Metadata API batch deploy gave every
+DocumentTemplate the same ContentDocument binary (first alphabetically)
+[Repo: commit 4566619a7, 2026-03-13; not re-measured]. A 264.15.6 deploy keeps
+each binary ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build];
+see `document-generation/template-lifecycle-and-testing.md`), so on that release
+a mismatch has another cause, such as a wrong `.dt` file in the repo.
 
-**Fix:** The `fix_document_template_binaries` task corrects this by uploading
-the correct `.dt` binary for each template. Ensure it runs after
-`deploy_post_docgen` + `activate_docgen_templates`.
+**Fix:** Compare each template's `ContentVersion.Checksum` with the MD5 of its
+`.dt` file. The `fix_document_template_binaries` task uploads the repo `.dt`
+binary for each template; run it after `deploy_post_docgen` +
+`activate_docgen_templates`.
 
 ### EmailTemplatePage deploy fails
 
