@@ -70,7 +70,9 @@ mark; a file with a NUL byte near its start is skipped as binary unless its exte
 repo keeps as text (`.md`, `.py`, `.yml`, ...). Each rule and the denylist also read the text
 with every line break joined to a space (and the next line's indent, blockquote, comment or
 list marker dropped), so a phrase soft-wrapped over two lines is caught; such a match is
-reported on the first line it spans, and an allow marker does not exempt it.
+reported on the first line it spans, and an allow marker does not exempt it: a wrapped match is
+reported even when every line carries an allow marker, so a deliberate occurrence must sit on
+one line to be allowed.
 Known limits, deliberately out of scope: an index entry marked `--skip-worktree` or
 `--assume-unchanged` (git does not report its working-tree changes); commit history; an empty
 `MIRROR_SAFETY_DENYLIST=` value, which falls back to the default path; UTF-16 without a
