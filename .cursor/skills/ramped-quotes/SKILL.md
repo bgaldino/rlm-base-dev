@@ -67,7 +67,7 @@ quote UI (`ui-group-ramp.md`, measured on 264).
 4. **Between mutating calls, poll `Quote.CalculationStatus` to a settled state**
    before the next call. Treat an unrecognized status as *stop and look*, never
    "assume done" (see [Status](verify-and-discover.md#status)). For the in-org group actions
-   (`EditGroup`, `DeleteSegment`, `ConvertToNonRampedGroup`) status alone is not sufficient either way (an accepted call may already read settled, and a refusal may or may not leave a failed status): fail the call when `errorResponse` is non-empty or `isSuccess` is false, and use the record read-back as the outcome check
+   (`EditGroup`, `DeleteSegment`, `ConvertToNonRampedGroup`) status alone is not the outcome check (a refusal left `GroupRampConfigurationFailed` in every measured case, but an accepted call may already read settled): fail the call on a top-level `errorCode`, a non-empty `errorResponse` or `isSuccess` false, and use the record read-back as the outcome check
    (see [segment-editing-and-recipes.md](segment-editing-and-recipes.md)).
 5. **Compound uplift is group + engine, not a line write.** Set the per-segment
    percentage in **`QuoteLineItem.UnitPriceUplift`** (writeable). Set the mode in
@@ -217,7 +217,7 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
 - [ ] `RampUpliftType='Compound'` on the ramp **group** (the top-level
       `RampScheduleGroup` in multi-schedule mode), never on the line; per-segment
       `UnitPriceUplift` set on lines, then repriced with `pricingPref:"Force"`.
-- [ ] `CalculationStatus` polled to a settled state between calls (for in-org group actions status alone is not sufficient: fail on non-empty `errorResponse` or `isSuccess` false on every response, and read the records back); unknown status
+- [ ] `CalculationStatus` polled to a settled state between calls (for in-org group actions status alone is not the outcome check: fail on a top-level `errorCode`, a non-empty `errorResponse` or `isSuccess` false on every response, and read the records back); unknown status
       halted, not assumed.
 - [ ] Group shape asserted before prices (*Read-back*): segment fields set, one segment per
       period, and in multi-schedule mode one `RampScheduleGroup` parent that every segment points
