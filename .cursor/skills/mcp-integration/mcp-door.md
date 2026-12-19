@@ -29,11 +29,37 @@ returns nothing useful for a read, use the plain query path below.
 
 ## Reads: SOQL on the REST query path
 
+The connector talks to exactly one org, fixed when the connector was set up. Before
+trusting any number, confirm with the person which org that is; this file does not name one.
+
 When `discover` has no tool for the task, a SOQL query still runs through
 `dispatch_readonly`: method `GET`, path `/services/data/v68.0/query`, `queryParams.q`
-set to the query, and `skillUri` set to `skill://standard/platform-soql-query/SKILL.md`
-(the value `describe` returned for that entry). A count query matched the `sf` result.
-[Measured: 2026-12-18]
+set to the query, and `skillUri` set to the `skillUri` of the SOQL skill entry
+(`skill://standard/platform-soql-query/SKILL.md`) that `discover` returned. A count query
+matched the `sf` result. [Measured: 2026-12-18]
+
+- **Which path wins.** Use the path `describe` returns when it gives one. When it gives
+  none, use the path above and treat its version (`v68.0`) as the org's API version.
+  `describe` on the SOQL skill entry returned the skill text with no steps and no path, so
+  the path came from this file. [Measured: 2026-12-19]
+- **Which entry.** `discover` also returned another entry that describes itself as for
+  counting and aggregating records. The measured route is the SOQL skill entry; the other
+  entry was not measured.
+- **Translating `sf`.** `sf data query -q "<SOQL>"` becomes `queryParams.q` set to the same
+  SOQL; this worked as written. [Measured: 2026-12-19]
+- **Read check.** A client session with only the connector's read tools and no command line
+  followed this file and the "Discovery" section of
+  [product-catalog-modeling](../product-catalog-modeling/SKILL.md), ran that section's
+  grouped `Product2` count and its `ProductSellingModel` query through `dispatch_readonly`,
+  and got results identical to `sf data query` on the same org (5 groups with the same
+  counts; 10 rows). [Measured: 2026-12-19] This is a read check of one skill's discovery
+  queries, not a claim that any skill runs fully through the connector; no skill is labelled
+  with an `mcp` door.
+
+### When a read fails
+
+Report the HTTP status and the message to the person. Do not retry with a write tool
+(`dispatch`). Do not guess another path more than once; if that also fails, stop and report.
 
 ## Writes
 
