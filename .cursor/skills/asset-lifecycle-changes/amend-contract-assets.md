@@ -15,7 +15,7 @@ All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagg
 - `quantityChange` is required for a quantity amendment ("Missing required input parameter: quantityChange").
 - Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date is refused (below).
 - A contract id the asset does not belong to is refused for both actions; the asset must hold an Asset Contract
-  Relationship to it. The rule covers amend, renew and cancel, is skipped when the contract id is blank or for a
+  Relationship to it. The rule covers amend, renew and cancel, and is skipped when the contract id is blank or for a
   transfer [Platform behaviour, traced: `ContractRelationshipValidator`].
 
 ## Errors

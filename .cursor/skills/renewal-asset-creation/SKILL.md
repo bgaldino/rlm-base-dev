@@ -97,15 +97,17 @@ skill), adapted to this repo's conventions
    By the traced validator the check reads the term only, so the unit set alongside it in the run is not shown to
    matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
    behaviour, traced: `RenewalTermRequiredValidator`]. The date-format and amendment-window refusals for the same
-   calls are in [`asset-lifecycle-changes/lifecycle-recipes.md`](../asset-lifecycle-changes/lifecycle-recipes.md).
+   calls, and the full error table, are in
+   [`asset-lifecycle-changes/amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md).
    A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
    RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced:
-   `RenewValidationUtil`, used by the legacy PEAR renewal service `PearRenewServiceImpl`]. It was not reproduced, and
-   whether `initiateRenewal` reaches that path is not established. The Asset API documents a `RenewalPricingType`
-   field (API 55.0+), but on this org it is absent from the Asset describe and from `Schema` field maps, and a SOQL
-   select of it fails, run as System Administrator; that contradicts the documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null and
-   the quote starts the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   `RenewValidationUtil`, used by the legacy PEAR renewal service `PearRenewServiceImpl`]. [Open: reproduce the message
+   and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
+   (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], but on this org it is absent from the Asset describe and from
+   `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the
+   documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Called without `renewContractId`, the renewal quote started the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.

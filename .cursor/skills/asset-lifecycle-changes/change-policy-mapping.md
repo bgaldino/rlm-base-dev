@@ -68,7 +68,7 @@ What the repo records:
 
 - The amend date window, measured on group-ramped bundles on one 264 org with Quote
   output: on or after the Lifecycle Start Date of every asset in the request, and before
-  the Lifecycle End Date of each asset that has one. The upper bound for assets with no end
+  the Lifecycle End Date of each asset that has one. On a plain Term Annual asset on 264.15.6 the start was inclusive and a date one day after the end was refused, which is not a measurement on group-ramped bundles ([amend-contract-assets.md](amend-contract-assets.md#errors)). The upper bound for assets with no end
   date wasn't measured. An asset with a future ramped renewal refused an earlier amend, and
   an ordered plain renewal blocked it the same way [Repo:
   `ramped-quotes/bundle-children-lifecycle.md` → Amend date window].

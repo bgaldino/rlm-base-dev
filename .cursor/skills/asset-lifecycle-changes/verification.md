@@ -223,7 +223,7 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
   amendment or cancellation.
 - **Amendment dates at a term end:** the recorded amend date window was measured on
   group-ramped bundles. Whether it holds for other assets, and its upper bound for assets
-  with no end date, are open. An amendment dated exactly on a renewal's start date was
+  with no end date, are open; on a plain Term Annual asset, 264.15.6, the start was inclusive and a date one day after the end was refused ([amend-contract-assets.md](amend-contract-assets.md#errors)). An amendment dated exactly on a renewal's start date was
   accepted after the renewal was activated (above;
   [change-policy-mapping.md](change-policy-mapping.md) → Changes dated at or after the term
   end).

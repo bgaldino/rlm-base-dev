@@ -189,7 +189,7 @@ On or after the Lifecycle Start Date of **every** asset in the request, and befo
 one. One-time and evergreen Assets have no end date, so only the start bound applies to them. On an API-built bundle a one-time child in
 later segments starts its own Asset there, so the earliest allowed amend date moves to the last segment's start (inferred from the every-asset rule; an amend at
 2027-06-01, before the 2028 and 2029 one-time Asset starts, returned a 400). The upper bound for null-end Assets was not
-measured. An asset with a future ramped renewal refused an earlier amend (an ordered plain renewal blocked it the same
+measured. A plain Term Annual asset on 264.15.6 refused a date one day after its end and accepted its start date; that is not a group-ramped measurement ([`amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md#errors)). An asset with a future ramped renewal refused an earlier amend (an ordered plain renewal blocked it the same
 way) as measured, and source agrees: an amend or cancel dated before an ordered renewal's start is refused, and on or after
 the latest renewal start is allowed (subject to the org's pending-operation limit). A ramped asset refuses an amend dated
 before any later change even where earlier-dated amends are otherwise allowed [Platform behaviour, traced].

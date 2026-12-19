@@ -12,24 +12,41 @@ activated, then amended (+1) and renewed through the standard actions.
 | Quote | Two `QuoteLineGroup` rows; each line carried its group in `QuoteLineGroupId`. |
 | Order | `createOrdersFromQuote` created one `OrderItemGroup` per group with the same `Name`; each `OrderItem` carried its `OrderItemGroupId`. |
 | Asset | Each line became its own asset. `Asset` has no group field, so an asset records no group. |
-| Amend quote | No `QuoteLineGroup` rows; every line had `QuoteLineGroupId` null. |
+| Amend quote (non-ramped named groups) | No `QuoteLineGroup` rows; every line had `QuoteLineGroupId` null. |
 | Renewal quote (no `rampOptionsDetails`) | No `QuoteLineGroup` rows; every line had `QuoteLineGroupId` null. |
 | Renewal quote with `rampOptionsDetails` | Creates new ramp groups (a `Ramp Schedule` parent with segment groups), not the original named groups [Repo: `rlm-business-apis/backdated-asset-lifecycle.md`]. |
 
-So grouping reaches the order and ends there: amendment quotes and renewal quotes without `rampOptionsDetails` carry no
-groups, and a ramped renewal builds its own ramp groups rather than restoring the originals. An asset records no
-group, but the join from an asset to its order line recovers it: `AssetActionSource.ReferenceEntityItemId` on the
-asset's `AssetAction`, then `OrderItem.OrderItemGroup.Name`. Ungrouped quotes gave null `OrderItemGroupId` on the
-order lines.
+Amendments of group-ramped assets are a different case: their quotes show a Ramp Schedule and segments
+[Repo: [`segment-editing-and-recipes.md`](../ramped-quotes/segment-editing-and-recipes.md),
+[`bundle-children-lifecycle.md`](../ramped-quotes/bundle-children-lifecycle.md)]; the rows above were measured on
+non-ramped named groups only.
+
+So named grouping reaches the order and ends there: amendment quotes of non-ramped assets and renewal quotes without
+`rampOptionsDetails` carry no groups, and a ramped renewal builds its own ramp groups rather than restoring the
+originals. An asset records no group, but the asset's order line does, and the join below finds it. Ungrouped quotes
+gave null `OrderItemGroupId` on the order lines.
+
+## Finding an asset's group
+
+`AssetActionSource.ReferenceEntityItemId` is the order line's Id, or its `OrderItemDetail` Id when the line has detail
+rows (renewal, negative-amendment and multi-lot lines) [Platform behaviour, traced; see
+[verification.md](verification.md) and [amendments-and-attributes.md](amendments-and-attributes.md)]. Use the asset's
+Initial Sale row, since an amend order's lines carry no group:
 
 ```sql
 SELECT AssetAction.AssetId, ReferenceEntityItemId FROM AssetActionSource
-WHERE AssetAction.AssetId IN ('<asset>', '<asset>')
+WHERE AssetAction.AssetId IN ('<asset>', '<asset>') AND AssetAction.CategoryEnum = 'Initial Sale'
 ```
 
-Each grouped asset returned one row, and `ReferenceEntityItemId` was the `OrderItem` that carried that group; the
-`AssetAction` rows existed once the order showed Activated [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. This is the join in
-[verification.md](verification.md).
+Then the second hop, by what the reference is. For an order line:
+`SELECT Id, OrderItemGroup.Name FROM OrderItem WHERE Id IN ('<reference ids>')`. For a detail row:
+`SELECT Id, OrderItem.OrderItemGroup.Name FROM OrderItemDetail WHERE Id IN ('<reference ids>')`. Where an asset has more
+history, take the Initial Sale row, or the latest row whose order line has a group.
+
+On two assets with no ordered amendment, the first query returned one row each (`CategoryEnum` Initial Sale), whose
+reference was the `OrderItem` carrying that asset's group, and the `AssetAction` rows existed once the order showed
+Activated. The first query and the `OrderItem` hop ran as written; the `OrderItemDetail` form ran but was not run on
+an asset that has detail rows. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
 ## Keeping the grouping
 
@@ -46,5 +63,7 @@ SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE 
 ```
 
 The result was two groups with the original names, and each line pointed at the group its asset's order line had
-carried. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] The amend quote was not repriced or ordered afterward, so whether the groups survive those steps is
-[Open: not run].
+carried. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] Direct DML on quote lines marks the quote Transaction Incomplete and needs a reprice before ordering
+[Help: ind.qocal_limitations_for_using_quote_and_order_capture;
+[`transaction-line-editor/import-lines-and-refresh.md`](../transaction-line-editor/import-lines-and-refresh.md)]. The
+amend quote was not repriced or ordered afterward, so whether the groups survive those steps is [Open: not run].

@@ -206,6 +206,7 @@ holds both.
 
 ### Org read-back
 
+- **Carrying quote line groups onto an amend quote** ([group-continuity.md](group-continuity.md)): Apex inserts `QuoteLineGroup` rows and sets `QuoteLineGroupId` on lines. Nothing asynchronous to wait for, but reprice before ordering, since direct line DML marks the quote Transaction Incomplete. Read back `SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<new quote>'` and `SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE QuoteId = '<new quote>'`; expect one group per captured name and every line in the group its asset's Initial Sale order line carried.
 - **A lifecycle change** (initiate, Place edits, `createOrdersFromQuote`, order activation; the steps
   in [verification.md](verification.md)). Wait for: the asset updates after activation (poll the order's `Status` until `Activated`, then until
   the change's `AssetAction` row appears and the change shows on the asset: an amendment adds an `AssetStatePeriod` from its

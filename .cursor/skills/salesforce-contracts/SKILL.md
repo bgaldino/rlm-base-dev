@@ -143,6 +143,7 @@ The `clm_data` flag is separate from the `clm` feature flag.
 Run these only for a write the user asked for (see DO NOT). Record the row counts you
 need before the write.
 
+- **Setting `Order.ContractId` on a Draft order, then activating** ([contract-record-behaviors.md](contract-record-behaviors.md)). Wait for the order `Status` to be Activated and the asset to exist. Read back `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new asset pointing at the contract. A contract without an AppUsageAssignment for RevenueLifecycleManagement yields none.
 - **CLM sample data** (`insert_clm_data`, `insert_clm_clause_sets`, `load_clm_data_prod`).
   Wait for: none (synchronous), but the platform creates the `Legal` state definition
   inactive, so a second `insert_clm_data` run is needed to activate it. For each object of
