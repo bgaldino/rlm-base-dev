@@ -19,9 +19,6 @@ order created from an invocable has none of them, and activation fails with `FAI
 | Amend −1 from 2027-06-01 | Amend, −1, −246.5753… | 2027-06-01 → 2027-12-17, 5, **225** (second period ends 2027-05-31) | Change / Downsells, −1, −246.5753…, **0**, 225, 5 |
 | Renew 2027-12-18 → 2028-12-17 | Renew, 5, 2,250 | 2027-12-18 → 2028-12-17, 5, 187.5 | Change / Renewals, 0, 2,250, **−37.5**, 187.5, 5 |
 
-- A cancelled asset's closed final period keeps its `Mrr` (Chain 2), so the sum of its `MrrChange`
-  (0) differs from that period's `Mrr` (150); the equality holds for assets that are not cancelled
-  and not lapsed.
 - `Asset.CurrentMrr` 150 and `CurrentQuantity` 4 on 2026-12-18 after all four orders (periods in the
   future do not move them); `LifecycleEndDate` 2028-12-17.
 - Every period's `Amount` was 0.
@@ -65,6 +62,10 @@ A separate asset (4 units, 150 `Mrr`), cancelled from 2027-06-01 with `initiateC
 `Asset.CurrentMrr` stayed 150 because the period covering the measurement date was the original;
 `Asset.Status` was null. Cancellation records a true `MrrChange`; only the downsell is zero.
 
+A cancelled asset's closed final period keeps its `Mrr`, so the sum of its `MrrChange` (0) differs
+from that period's `Mrr` (150); the equality of the sum and the latest period holds for assets that
+are not cancelled and not lapsed.
+
 ## Chain 3: upsell after a downsell
 
 A third asset (4 units, `Mrr` 150, unit 37.5), −1 from 2027-06-01, then +1 from 2027-09-01
@@ -90,8 +91,9 @@ cancellation, which created none. The developer guide
 [Dev guide: sforce_api_objects_assetaction.htm.md:514] says a cancellation's effective date is the
 start date of an asset state period; no such period exists on this org.
 
-Lapse: no `AssetStatePeriod` covered 2029-01-01 for the chain 1 asset (`LifecycleEndDate`
-2028-12-17, last period ending 2028-12-17), and the asset has only the four actions listed above.
+Lapse, projected: on 2026-12-18 no `AssetStatePeriod` covered 2029-01-01 for the chain 1 asset
+(`LifecycleEndDate` 2028-12-17, last period ending 2028-12-17), and the asset has only the four
+actions listed above. It would lapse on 2028-12-18 if not renewed again; that date had not passed.
 
 ## Picklists and fields
 
@@ -127,6 +129,5 @@ quantity-0 period that keeps a non-zero `Mrr` would show the same zero-change qu
 
 A renewal after chain 3's upsell, and any non-renewal action other than that upsell after a negative
 amendment (cross-sell, swap, transfer), were not measured. [Open: whether a renewal recomputes the
-asset to 150 with a `MrrChange` of 0 against the corrected base.] Lapse is measured only as the
-absence of a covering period; a lapsed asset's later state was not read after its date passed in
-real time.
+asset to 150 with a `MrrChange` of 0 against the corrected base.] A lapse is measured only as the
+absence of a covering period on a future date; no asset was read after its end date passed.

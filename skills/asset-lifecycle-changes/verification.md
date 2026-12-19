@@ -117,7 +117,7 @@ service component and a one-time accessory). The assets' `PricingSource` was not
 | Renew | $0; quantity 0 on every line (no Term Defined line) | — |
 | Amend in the UI, inline quantity edit, rules on | Total right; parent prices blank (details +2 and −1); **attributes reset to product defaults** (not reproduced on a current build with node status present; see [cancel-swap-and-linking.md](cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced)) | The asset's new state period carries the defaults |
 
-The action history netted to zero over add, add, remove and cancel (+, +, −, −). The `Mrr` and `MrrChange` after a quantity reduction were not recorded here; on a flat-priced line the period keeps the old `Mrr` and the action's `MrrChange` is 0 (revenue-analytics → Negative-amendment quirk). The
+The action history netted to zero over add, add, remove and cancel (+, +, −, −). The `Mrr` and `MrrChange` after a quantity reduction were not recorded here; on a standalone flat-priced line the period keeps the old `Mrr` and the action's `MrrChange` is 0; that is not measured on bundle components (revenue-analytics → Negative-amendment quirk). The
 attributes stayed unchanged after an `initiateAmendment` with `quantityChange`, a quantity change
 with configuration rules off, a reprice with rules on and **no** quantity change, and a
 cancellation. The attribute reset also reproduced on a product
