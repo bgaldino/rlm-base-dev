@@ -63,6 +63,7 @@ class patched_detect:
 
 def det(**kw):
     kw.setdefault("repo_root", ROOT)
+    kw.setdefault("cwd", Path("/nonexistent-dir"))  # never the real current folder
     return dd.detect(**kw)
 
 
@@ -106,7 +107,7 @@ def runner(sf, cci_code=0):
 
 
 def test_knowledge_and_nothing_installed():
-    out = det(which=nothing, run=done(), cwd=Path("/nonexistent-dir"))
+    out = det(which=nothing, run=done(), repo_root=EMPTY_ROOT)
     check("knowledge is always yes", out["knowledge"]["state"] == "yes")
     check("knowledge has an empty next", out["knowledge"]["next"] == "")
     check("workstation is no with nothing on PATH", out["workstation"]["state"] == "no")
@@ -125,7 +126,7 @@ def test_workstation_states():
     check("sf alone with no org is partly", w["state"] == "partly")
     w = det(which=only(*py), run=runner(sf_orgs(0)))["workstation"]
     check("sf and python but no org is partly", w["state"] == "partly")
-    check("the no-org reason says so", w["why"] == "sf is installed but no org is signed in", w["why"])
+    check("the no-org reason says so", "no org is signed in" in w["why"] and "sf is not" not in w["why"], w["why"])
     check("the no-org next names the plugin", "salesforce-development" in w["next"], w["next"])
     for label, sf in (("garbage output", "not json {"), ("a list", "[]"),
                       ("wrong shape", json.dumps({"result": 5})),
@@ -138,11 +139,13 @@ def test_workstation_states():
         w = det(which=only(*py), run=runner(exc))["workstation"]
         check("sf that " + label + " is partly", w["state"] == "partly", w)
     w = det(which=only(*py), run=runner(subprocess.TimeoutExpired("sf", 30)))["workstation"]
-    check("a timeout says so", w["why"] == "sf did not answer within 30 seconds", w["why"])
+    check("a timeout says so", "sf did not answer within 30 seconds" in w["why"], w["why"])
     w = det(which=only(*py), run=runner("not json"))["workstation"]
     check("unreadable output does not claim a timeout", "did not answer" not in w["why"], w["why"])
     w = det(which=only(*py), run=done(sf_orgs(1), code=1))["workstation"]
     check("a non-zero sf exit is partly", w["state"] == "partly", w)
+    check("a failed org list says failed or unreadable",
+          "sf org list failed or could not be read" in w["why"], w["why"])
     w = det(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
     check("sf, python and an org is yes", w["state"] == "yes", w)
     check("the why states no count and no org detail", w["why"] == "sf and Python are present, an org is signed in and the repository files are installed", w["why"])
@@ -156,8 +159,14 @@ def test_workstation_states():
     w = det(which=only("sf", "python3"),
                   run=runner(json.dumps({"result": {"other": [{"x": 1}]}})))["workstation"]
     check("an org in any result list counts", w["state"] == "yes", w)
-    w = det(which=only("python3"), run=nothing)["workstation"]
-    check("python without sf is partly and does not run sf", w["state"] == "partly", w)
+    calls = []
+
+    def recording(cmd, **kw):
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    w = det(which=only("python3"), run=recording)["workstation"]
+    check("python without sf is partly", w["state"] == "partly", w)
+    check("python without sf does not run sf", calls == [], calls)
 
 
 def test_python_missing_and_expired_orgs():
@@ -165,21 +174,26 @@ def test_python_missing_and_expired_orgs():
     w = det(which=only("sf"), run=run)["workstation"]
     check("sf and an org without python is partly", w["state"] == "partly", w)
     check("the reason names Python", "Python" in w["why"], w["why"])
-    check("the next step is the Python one", w["next"] == dd.NEXT_PYTHON, w["next"])
+    check("the next step is the Python one", w["next"] == dd.NEXT_PYTHON + dd.AGAIN, w["next"])
     check("the Python next names no sf pointer", "salesforce-development" not in w["next"], w["next"])
     check("the Python next names no installer command",
           not any(t in dd.NEXT_PYTHON for t in ("brew", "pip", "apt", "pyenv")), dd.NEXT_PYTHON)
     w = det(which=only("sf"), run=runner(sf_orgs(0)))["workstation"]
-    check("no org and no python names both next steps",
-          "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
+    check("no org and no python names both next steps and both reasons",
+          "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"]
+          and "no org is signed in" in w["why"] and "Python is not on PATH" in w["why"], w)
+    check("the run-again line is said once", w["next"].count("run this again") == 1, w["next"])
     w = det(which=only("python3"), run=nothing)["workstation"]
     check("python without sf keeps the sf pointer", "salesforce-development" in w["next"]
           and dd.NEXT_PYTHON not in w["next"], w["next"])
-    w = det(which=nothing, run=nothing)["workstation"]
+    w = det(which=nothing, run=nothing, repo_root=EMPTY_ROOT)["workstation"]
+    check("nothing present is no", w["state"] == "no", w)
     check("neither tool names both next steps",
           "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
     py = only("sf", "python3")
     w = det(which=py, run=runner(sf_scratch(True)))["workstation"]
+    check("expired orgs say no org is signed in",
+          "no org is signed in" in det(which=py, run=runner(sf_scratch(True)))["workstation"]["why"])
     check("only an expired scratch org is not signed in", w["state"] == "partly", w)
     w = det(which=py, run=runner(sf_scratch(True, False)))["workstation"]
     check("a live scratch org beside an expired one counts", w["state"] == "yes", w)
@@ -189,7 +203,7 @@ def test_python_missing_and_expired_orgs():
     check("expired entries are skipped in the count", dd._org_count(sf_scratch(True, True, False)) == 1)
 
 
-def test_default_root_walks_upward():
+def test_root_search_walks_upward():
     with TemporaryDirectory() as tmp:
         base = Path(tmp)
         deep = base / "a" / "b" / "c" / "d" / "e" / "f" / "scripts"
@@ -197,16 +211,16 @@ def test_default_root_walks_upward():
         (base / "a" / "b" / "scripts").mkdir()
         (base / "a" / "b" / "scripts" / "verify_org_state.py").write_text("")
         check("a deeper layout finds the folder with the marker",
-              dd._default_root(deep / "detect_doors.py") == (base / "a" / "b").resolve())
+              dd._find_root(deep / "detect_doors.py") == (base / "a" / "b").resolve())
         shallow = base / "x" / "scripts"
         shallow.mkdir(parents=True)
         (base / "x" / "scripts" / "verify_org_state.py").write_text("")
         check("a shallow layout finds it too",
-              dd._default_root(shallow / "detect_doors.py") == (base / "x").resolve())
+              dd._find_root(shallow / "detect_doors.py") == (base / "x").resolve())
         lone = base / "lone" / "skill" / "scripts"
         lone.mkdir(parents=True)
         check("no marker anywhere is None (skill files only)",
-              dd._default_root(lone / "detect_doors.py") is None)
+              dd._find_root(lone / "detect_doors.py") is None)
         far = base / "far"
         (far / "scripts").mkdir(parents=True)
         (far / "scripts" / "verify_org_state.py").write_text("")
@@ -214,50 +228,81 @@ def test_default_root_walks_upward():
         for name in "123456789":
             nest = nest / name
         nest.mkdir(parents=True)
-        check("the walk is bounded at 8 levels", dd._default_root(nest / "detect_doors.py") is None)
+        check("the walk is bounded at 8 levels", dd._find_root(nest / "detect_doors.py") is None)
     check("the real script location resolves to this repository",
-          dd._default_root() == HERE.parent.resolve())
+          dd._find_root(SCRIPT) == HERE.parent.resolve())
+
+
+def test_repository_root_is_looked_for_in_both_places():
+    py = only("sf", "python3")
+    run = runner(sf_orgs(1))
+    with TemporaryDirectory() as tmp:
+        mine = Path(tmp) / "mine" / "sub"
+        mine.mkdir(parents=True)
+        (mine.parent / "scripts").mkdir()
+        (mine.parent / "scripts" / "verify_org_state.py").write_text("")
+        elsewhere = Path(tmp) / "elsewhere"
+        elsewhere.mkdir()
+        w = det(which=py, run=run, cwd=mine, repo_root=EMPTY_ROOT)["workstation"]
+        check("a clone around the current folder counts when none is above the script",
+              w["state"] == "yes", w)
+        w = det(which=py, run=run, cwd=elsewhere, repo_root=EMPTY_ROOT)["workstation"]
+        check("neither place having the marker means only the skill files",
+              w["state"] == "partly" and "only the skill files" in w["why"], w)
+        out = det(which=only("sf", "python3", "cci"), run=run, cwd=mine, repo_root=ROOT)
+        check("both places: the script's root wins (no clone there, so build is partly)",
+              out["workstation"]["state"] == "yes" and out["build"]["state"] == "partly", out)
 
 
 def test_build_states():
+    def bdet(**kw):
+        return det(repo_root=EMPTY_ROOT, **kw)
+
+    def mark(folder):
+        (folder / "scripts").mkdir(parents=True, exist_ok=True)
+        (folder / "scripts" / "verify_org_state.py").write_text("")
     with TemporaryDirectory() as root:
         clone = Path(root) / "clone"
         (clone / "sub" / "deeper").mkdir(parents=True)
         (clone / "cumulusci.yml").write_text("")
         (clone / ".git").mkdir()
+        mark(clone)
         plugin = Path(root) / "plugin"
         plugin.mkdir()
         (plugin / "cumulusci.yml").write_text("")
+        mark(plugin)
         bare = Path(root) / "bare"
         bare.mkdir()
+        mark(bare)
         everything = only("sf", "python3", "cci")
         run = runner(sf_orgs(1))
         check("cci, a working version and cumulusci.yml is yes",
-              det(which=everything, run=run, cwd=clone)["build"]["state"] == "yes")
+              bdet(which=everything, run=run, cwd=clone)["build"]["state"] == "yes")
         check("a parent folder's cumulusci.yml counts",
-              det(which=everything, run=run, cwd=clone / "sub" / "deeper")["build"]["state"] == "yes")
+              bdet(which=everything, run=run, cwd=clone / "sub" / "deeper")["build"]["state"] == "yes")
         check("cci without a clone is partly",
-              det(which=everything, run=run, cwd=bare)["build"]["state"] == "partly")
+              bdet(which=everything, run=run, cwd=bare)["build"]["state"] == "partly")
         check("a clone without cci is partly",
-              det(which=only("sf", "python3"), run=run, cwd=clone)["build"]["state"] == "partly")
+              bdet(which=only("sf", "python3"), run=run, cwd=clone)["build"]["state"] == "partly")
         check("cci whose version fails, in a clone, is partly",
-              det(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=clone)["build"]["state"] == "partly")
+              bdet(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=clone)["build"]["state"] == "partly")
         check("cci that fails, outside a clone, is no",
-              det(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=bare)["build"]["state"] == "no")
+              bdet(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=bare)["build"]["state"] == "no")
         check("a cumulusci.yml without .git (a plugin install) is not a clone",
-              det(which=everything, run=run, cwd=plugin)["build"]["state"] == "partly")
+              bdet(which=everything, run=run, cwd=plugin)["build"]["state"] == "partly")
         gitfile = Path(root) / "wt"
         gitfile.mkdir()
         (gitfile / "cumulusci.yml").write_text("")
+        mark(gitfile)
         (gitfile / ".git").write_text("gitdir: elsewhere")
         check("a .git file (worktree) counts as a clone",
-              det(which=everything, run=run, cwd=gitfile)["build"]["state"] == "yes")
+              bdet(which=everything, run=run, cwd=gitfile)["build"]["state"] == "yes")
         offline = lambda cmd, **kw: subprocess.CompletedProcess(
             cmd, 1 if cmd[0] == "cci" else 0, sf_orgs(1) if cmd[0] == "sf" else "CumulusCI version 3.0\nPyPI unreachable", "")
         check("cci that prints its version but exits non-zero (offline) works",
-              det(which=everything, run=offline, cwd=clone)["build"]["state"] == "yes")
+              bdet(which=everything, run=offline, cwd=clone)["build"]["state"] == "yes")
         check("neither half is no",
-              det(which=only("sf"), run=run, cwd=bare)["build"]["state"] == "no")
+              bdet(which=only("sf"), run=run, cwd=bare)["build"]["state"] == "no")
         timeout = runner(sf_orgs(1))
 
         def run_cci_hangs(cmd, **kw):
@@ -265,9 +310,9 @@ def test_build_states():
                 raise subprocess.TimeoutExpired("cci", 10)
             return timeout(cmd, **kw)
         check("cci that hangs does not raise",
-              det(which=everything, run=run_cci_hangs, cwd=clone)["build"]["state"] == "partly")
+              bdet(which=everything, run=run_cci_hangs, cwd=clone)["build"]["state"] == "partly")
         check("build next names the toolchain skill",
-              "toolchain" in det(which=nothing, run=run, cwd=bare)["build"]["next"])
+              "toolchain" in bdet(which=nothing, run=run, cwd=bare)["build"]["next"])
 
 
 def test_repo_files_and_build_cap():
@@ -287,10 +332,12 @@ def test_repo_files_and_build_cap():
         clone = Path(root)
         (clone / "cumulusci.yml").write_text("")
         (clone / ".git").mkdir()
-        out = det(which=only(*py), run=run, cwd=clone, repo_root=EMPTY_ROOT)
+        (clone / "scripts").mkdir()
+        (clone / "scripts" / "verify_org_state.py").write_text("")
+        out = det(which=only("sf", "cci"), run=run, cwd=clone, repo_root=EMPTY_ROOT)
         check("build is capped at workstation partly", out["build"]["state"] == "partly", out)
         check("the cap is explained", "includes workstation" in out["build"]["why"], out["build"])
-        out = det(which=only(*py), run=run, cwd=clone, repo_root=ROOT)
+        out = det(which=only(*py), run=run, cwd=clone, repo_root=EMPTY_ROOT)
         check("build is yes when workstation is yes", out["build"]["state"] == "yes", out)
     out = det(which=only("sf", "cci"), run=run, cwd=Path("/nonexistent-dir"))
     check("build is never above workstation", dd.RANK[out["build"]["state"]] <= dd.RANK[out["workstation"]["state"]], out)
@@ -310,7 +357,7 @@ def test_deleted_current_folder():
         buf = io.StringIO()
         with redirect_stdout(buf), patched_detect(which=only("sf", "python3", "cci"),
                                                   run=runner(sf_orgs(1))):
-            code = dd.main()
+            code = dd.main([])
     finally:
         Path.cwd = real
     check("a deleted cwd does not raise and build is partly", out["build"]["state"] == "partly", out)
@@ -345,7 +392,7 @@ def test_commands_and_privacy():
     with redirect_stdout(printed), patched_detect(which=only("sf", "python3"),
                                                   run=runner(sf_orgs(1)),
                                                   cwd=Path("/nonexistent-dir")):
-        code = dd.main()
+        code = dd.main([])
     text = printed.getvalue()
     check("main exits 0 whatever it finds", code == 0)
     check("the table names every detectable door", all(d in text for d in ("knowledge", "workstation", "build")))
@@ -410,6 +457,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=99)
+    harness = Harness("detect_doors", expected=107)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

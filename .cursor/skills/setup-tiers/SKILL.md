@@ -35,9 +35,11 @@ anything.
 ## Quick Rules
 
 1. **Use the script when Python is present; the hand checks are for when it is not.**
-   Both give the same answer. Run the script by its **full path**, from the person's own
-   working folder, not from inside the install folder (the clone check looks upward from
-   the current folder). From this skill's folder the script is `scripts/detect_doors.py`.
+   The hand checks give the same answer, except that the hand org check also counts
+   expired scratch orgs. Run the script by its **full path**, from the person's own
+   working folder (the repository files are looked for above the script, then in the
+   current folder and its parents). From this skill's folder the script is
+   `scripts/detect_doors.py`.
 2. **`mcp` is checked by you, not by a script.** Look in your own tool list for
    `discover` and `dispatch_readonly`. Both must come from the **same** Salesforce MCP
    Server connector. Clients add a prefix (for example `mcp__<server>__discover`) and may
@@ -97,11 +99,12 @@ Run these yourself, in order, and write down yes or no for each.
    prints `0` and `grep` exits with status 1: that is the normal "no org signed in"
    answer, not a failure.
 2. **Python on PATH.** `command -v python3` or `command -v python`.
-3. **This repository's files.** Look in the folders above this skill's folder (up to eight
-   levels) for the one that holds `scripts/verify_org_state.py`. If none does, only the
-   skill files are installed.
-4. **A clone here.** Is there a `cumulusci.yml` with a `.git` entry beside it, in the
-   current folder or a parent? If so, is `cci` on PATH, and does `cci version` print a
+3. **This repository's files.** Look in the folders above this script (up to eight levels)
+   for the one that holds `scripts/verify_org_state.py`; if none does, look in the current
+   folder and its parents (same file, same limit). If neither does, only the skill files
+   are installed. The folder found is the repository root.
+4. **A clone here.** Does the repository root from check 3 hold a `cumulusci.yml` with a
+   `.git` entry beside it? If so, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
@@ -126,9 +129,9 @@ python3 /path/to/setup-tiers/scripts/detect_doors.py
 
 Replace the path with where this skill's folder is installed. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
-yours to check. A missing Python gets its own next step (install Python 3 and put it on
-PATH); only a missing `sf` or no signed-in org gets the plugin pointer, and both are named
-when both are missing. It never raises: a missing tool, a timeout or unreadable output becomes
+yours to check. Every missing part (`sf`, an org, Python, the repository files) is named in
+the reason, and the next step covers each once, ending with one "run this again". A missing
+Python gets its own step; only a missing `sf` or no signed-in org gets the plugin pointer. It never raises: a missing tool, a timeout or unreadable output becomes
 `partly` or `no` with a plain reason. It is standard library only and runs on an older
 Python.
 
@@ -152,7 +155,7 @@ Python.
 
 | Door | Where to go |
 |---|---|
-| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. A missing Python is a separate step: install Python 3 and put it on PATH. Its hooks need a POSIX host and it bundles an MCP server that is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
+| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. A missing Python is a separate step: install Python 3 and put it on PATH. The plugin's hooks need a POSIX host and the MCP server it bundles is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
 | `build` | Follow this library's `toolchain` skill. |
 | `mcp` | Read `mcp-integration/salesforce-mcp-server.md`. |
 
@@ -168,9 +171,10 @@ Python.
 ## Validation Checks
 
 Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector with injected
-tools and never starts a real process: no tools, `sf` without an org, `sf` printing garbage
-or timing out, a skills-only install, a plugin folder versus a clone, and `cci` with and
-without its version line. It also checks that the script imports only the standard library
+tools and never starts a real process: no tools, `sf` without an org, expired orgs, `sf`
+printing garbage or timing out, missing Python, a skills-only install, the root search (above
+the script, then the current folder, the script's root winning), a plugin folder versus a
+clone, `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
 and has no install or login argument.
 
 Review checks before you answer: you ran only the hand checks or the script, you took no

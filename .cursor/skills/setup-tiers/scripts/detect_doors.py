@@ -14,8 +14,8 @@ whether an org is signed in).
 
 Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; any argument
 prints a short usage note and runs nothing)
-Run it from the person's own working folder, not from inside the install folder: the
-clone check looks upward from the current folder.
+Run it from the person's own working folder: the repository files are looked for above this
+script first, then in the current folder and its parents.
 """
 
 import json
@@ -27,18 +27,19 @@ from pathlib import Path
 TIMEOUT = 30  # seconds, for each external tool
 RANK = {"no": 0, "partly": 1, "yes": 2}
 
-# The repository root is the nearest folder above this file that holds MARKER.
+# The repository root: the nearest folder above this script that holds MARKER, else the nearest
+# one at or above the current folder (each search goes up at most MAX_LEVELS folders).
 MAX_LEVELS = 8
 MARKER = "scripts/verify_org_state.py"
 DISCOVERY_GUIDE = "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
 
 NEXT_WORKSTATION = ("Follow the setup and login steps of the sf-skills "
                     "`salesforce-development` plugin, or install the Salesforce CLI from "
-                    "https://developer.salesforce.com/tools/salesforcecli, then run this again.")
-NEXT_PYTHON = "Install Python 3 and put it on PATH, then run this again."
-NEXT_FILES = ("Install the plugin or clone the repository (routes in %s), then run this again."
-              % DISCOVERY_GUIDE)
-NEXT_AGAIN = "Run this again; if it repeats, see the `toolchain` skill."
+                    "https://developer.salesforce.com/tools/salesforcecli.")
+NEXT_PYTHON = "Install Python 3 and put it on PATH."
+NEXT_FILES = "Install the plugin or clone the repository (routes in %s)." % DISCOVERY_GUIDE
+NEXT_TIMEOUT = "If sf keeps timing out, see the `toolchain` skill."
+AGAIN = " Then run this again."
 NEXT_BUILD = "Follow this library's `toolchain` skill, then run this again from a clone."
 
 
@@ -74,91 +75,83 @@ def _live_org(item):
     return isinstance(item, dict) and item.get("isExpired") is not True
 
 
-def _default_root(start=None):
-    """The nearest folder above `start` (default: this file) holding MARKER; None if none."""
+def _has_marker(folder):
     try:
-        here = Path(start if start is not None else __file__).resolve()
-        for folder in list(here.parents)[:MAX_LEVELS]:
-            if (folder / MARKER).is_file():
+        return folder is not None and (Path(folder) / MARKER).is_file()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _find_root(start):
+    """The nearest folder holding MARKER: `start` itself, then up to MAX_LEVELS parents."""
+    try:
+        here = Path(start).resolve()
+        for folder in [here] + list(here.parents)[:MAX_LEVELS]:
+            if _has_marker(folder):
                 return folder
     except Exception:  # noqa: BLE001
         pass
     return None
 
 
-def _has_repo_files(repo_root):
-    try:
-        return repo_root is not None and (Path(repo_root) / MARKER).is_file()
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _in_clone(cwd):
+def _in_clone(root):
     """A cumulusci.yml with a .git entry (folder or file) beside it; a plugin has no .git."""
-    if cwd is None:
-        return False
     try:
-        here = Path(cwd).resolve()
-        return any((folder / "cumulusci.yml").is_file() and (folder / ".git").exists()
-                   for folder in [here] + list(here.parents))
+        return root is not None and (Path(root) / "cumulusci.yml").is_file() \
+            and (Path(root) / ".git").exists()
     except Exception:  # noqa: BLE001
         return False
 
 
-def _workstation(run, which, repo_root):
-    has_sf = bool(which("sf"))
-    has_py = bool(which("python3") or which("python"))
-    if not has_sf and not has_py:
-        return {"state": "no", "why": "neither sf nor Python is on PATH",
-                "next": NEXT_WORKSTATION + " " + NEXT_PYTHON}
-    if not has_sf:
-        return {"state": "partly", "why": "Python is present but sf is not on PATH",
-                "next": NEXT_WORKSTATION}
-    ok, out, timed_out = _call(run, ["sf", "org", "list", "--json", "--skip-connection-status"],
-                               TIMEOUT)
-    count = _org_count(out) if ok else None
-    py_note = "" if has_py else "; Python is not on PATH"
-    py_next = "" if has_py else " " + NEXT_PYTHON
-    if timed_out:
-        return {"state": "partly",
-                "why": "sf did not answer within %d seconds%s" % (TIMEOUT, py_note),
-                "next": NEXT_AGAIN + py_next}
-    if count is None:
-        return {"state": "partly",
-                "why": "sf is installed but its org list could not be read" + py_note,
-                "next": NEXT_WORKSTATION + py_next}
-    if count == 0:
-        return {"state": "partly", "why": "sf is installed but no org is signed in" + py_note,
-                "next": NEXT_WORKSTATION + py_next}
-    if not has_py:
-        return {"state": "partly", "why": "sf is ready but Python is not on PATH",
-                "next": NEXT_PYTHON}
-    if not _has_repo_files(repo_root):
-        return {"state": "partly",
-                "why": "sf, Python and an org are ready, but only the skill files are installed "
-                       "(scripts/ is absent)",
-                "next": NEXT_FILES}
-    return {"state": "yes", "why": "sf and Python are present, an org is signed in and the "
-                                   "repository files are installed", "next": ""}
+def _workstation(run, which, root):
+    """Collect what is present and missing (sf, org, Python, repository files); derive the rest."""
+    missing = []  # (why, next) per missing part, in a fixed order
+    present = 0
+    if which("sf"):
+        present += 1
+        ok, out, timed_out = _call(run, ["sf", "org", "list", "--json", "--skip-connection-status"])
+        count = _org_count(out) if ok else None
+        if timed_out:
+            missing.append(("sf did not answer within %d seconds" % TIMEOUT, NEXT_TIMEOUT))
+        elif count is None:
+            missing.append(("sf org list failed or could not be read", NEXT_WORKSTATION))
+        elif count == 0:
+            missing.append(("no org is signed in", NEXT_WORKSTATION))
+        else:
+            present += 1
+    else:
+        missing.append(("sf is not on PATH", NEXT_WORKSTATION))
+    for found, why, step in ((which("python3") or which("python"), "Python is not on PATH", NEXT_PYTHON),
+                             (root is not None, "only the skill files are installed "
+                              "(scripts/ is absent)", NEXT_FILES)):
+        if found:
+            present += 1
+        else:
+            missing.append((why, step))
+    if not missing:
+        return {"state": "yes", "why": "sf and Python are present, an org is signed in and the "
+                                       "repository files are installed", "next": ""}
+    steps = list(dict.fromkeys(step for _, step in missing))
+    return {"state": "partly" if present else "no",
+            "why": "; ".join(why for why, _ in missing),
+            "next": " ".join(steps) + AGAIN}
 
 
-def _build(run, which, cwd):
+def _build(run, which, root):
     cci_ok = False
     if which("cci"):
         # `cci version` calls PyPI and exits non-zero offline; its banner is the proof.
         _, out, _ = _call(run, ["cci", "version"])
         cci_ok = "CumulusCI version" in out
-    clone = _in_clone(cwd)
+    clone = _in_clone(root)
     if cci_ok and clone:
-        return {"state": "yes", "why": "cci works and this folder is inside a clone", "next": ""}
+        return {"state": "yes", "why": "cci works and the repository files are a clone", "next": ""}
     if cci_ok:
-        return {"state": "partly", "why": "cci works but this folder is not inside a clone",
-                "next": NEXT_BUILD}
+        return {"state": "partly", "why": "cci works but no clone was found", "next": NEXT_BUILD}
     if clone:
-        return {"state": "partly", "why": "this folder is inside a clone but cci is not working",
+        return {"state": "partly", "why": "a clone was found but cci is not working",
                 "next": NEXT_BUILD}
-    return {"state": "no", "why": "cci is not working and this folder is not inside a clone",
-            "next": NEXT_BUILD}
+    return {"state": "no", "why": "cci is not working and no clone was found", "next": NEXT_BUILD}
 
 
 def detect(run=None, which=None, cwd=None, repo_root=None):
@@ -167,20 +160,20 @@ def detect(run=None, which=None, cwd=None, repo_root=None):
     run = run or subprocess.run
     which = which or shutil.which
     if repo_root is None:
-        repo_root = _default_root()
-    if cwd is None:
+        repo_root = _find_root(__file__)
+    if not _has_marker(repo_root):  # not above the script: try the current folder and its parents
         try:
-            cwd = Path.cwd()
+            repo_root = _find_root(Path.cwd() if cwd is None else cwd)
         except Exception:  # noqa: BLE001 - a deleted current folder
-            cwd = None
+            repo_root = None
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root)),
-                     ("build", lambda: _build(run, which, cwd))):
+                     ("build", lambda: _build(run, which, repo_root))):
         try:
             out[door] = fn()
         except Exception:  # noqa: BLE001
             out[door] = {"state": "no", "why": "the check could not run",
-                         "next": NEXT_WORKSTATION if door == "workstation" else NEXT_BUILD}
+                         "next": NEXT_WORKSTATION + AGAIN if door == "workstation" else NEXT_BUILD}
     # build includes workstation: it is never more open than workstation.
     ws, bd = out["workstation"], out["build"]
     if RANK[bd["state"]] > RANK[ws["state"]]:
