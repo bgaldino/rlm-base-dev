@@ -17,7 +17,7 @@ metadata:
 # Repository Integration Guide
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill when adding new features, code, metadata, data plans, or

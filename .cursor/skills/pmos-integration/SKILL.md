@@ -19,7 +19,7 @@ metadata:
 # PMOS ↔ Foundations Integration
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** these skill files to read and plan; the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 A cross-repo skill manifest that lets agents in either repo discover and consume content from the other read-only. Both repos work standalone today; the manifest upgrades what each can do when the other is present.
@@ -135,7 +135,7 @@ Foundations' `qb-demo-script` skill (shipped in Release 262) auto-generates the 
 ### Shipped (Foundations side)
 - ✅ `.claude/skill-manifest.yml` — Foundations declarations
 - ✅ `scripts/ai/skill_manifest.py` — resolver
-- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version, sub_skills and related_skills from the skill tree
+- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version, min_door, full_doors, sub_skills and related_skills from the skill tree, and each skill's Needs line
 - ✅ `qb-demo-script` skill — first proof-of-pattern consumer
 
 ### In progress

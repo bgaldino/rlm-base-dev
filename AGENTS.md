@@ -346,6 +346,7 @@ Read it rather than guessing flags:
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
+| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

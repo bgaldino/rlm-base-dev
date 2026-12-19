@@ -16,7 +16,7 @@ metadata:
 # LWC Authoring — Components, Accessibility and Jest
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** these skill files to read and plan; the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Parent skill for `.cursor/rules/lwc-components.mdc`, the Cursor-only reminder that injects on

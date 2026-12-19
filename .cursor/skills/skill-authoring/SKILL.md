@@ -16,7 +16,7 @@ metadata:
 # Skill Authoring — Lifecycle and Registration
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an
@@ -234,13 +234,25 @@ metadata:
   code span, not a link.
 - **`min_door`**: the least setup that makes the skill useful, one of the four
   doors: `knowledge` (the skill files alone), `mcp` (a Salesforce MCP Server
-  connector on a prepared org), `workstation` (the `sf` CLI, Python and this
-  repository's files) or `build` (a full clone with the build toolchain).
+  connector on a prepared org), `workstation` (the `sf` CLI or Python, plus this
+  repository's files where a step names one) or `build` (a full clone with the build
+  toolchain).
 - **`full_doors`**: the doors the skill works fully in, comma-separated with no
   spaces and on one line (`"workstation,mcp"`). `build` implies `workstation`,
   so never list both; nothing implies `mcp`. `min_door` may not rank above every
-  entry (`knowledge` < `mcp` = `workstation` < `build`). The router's *Needs*
-  column shows this list.
+  entry (`knowledge` < `mcp` = `workstation` < `build`). `knowledge` stands alone:
+  never list it with another door. The router's *Needs* column shows
+  `min_door → full_doors`, or the one door when they are equal.
+- **Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first-pass
+  `full_doors` for every skill from the commands it names; read the skill and correct
+  it. `full_doors` is `build` when any step needs `cci`, the build harness or another
+  build-only tool with no stated alternative; `workstation` when every such step has a
+  stated non-`cci` alternative, or the skill needs only `sf`, Python or repository
+  files; `knowledge` when it needs none of them. `min_door` is what a person needs to
+  read the skill and plan from it: usually `knowledge`, raised to `workstation` when the
+  skill is a procedure over a script toolkit or a private repository and has nothing to
+  plan without them, and to `build` when it is about running builds. Add `mcp` only with
+  a dated measurement (`mcp_measured`). Labels never overstate.
 - **`mcp_measured`**: `"YYYY-MM-DD"`, required when `full_doors` lists `mcp`: the
   date of the live check that showed the skill works through the MCP Server.
   Omit it otherwise.
