@@ -18,7 +18,7 @@ a mismatch has another cause, such as a wrong `.dt` file in the repo.
 
 **Fix:** Compare each template's `ContentVersion.Checksum` with the MD5 of its
 `.dt` file. The `fix_document_template_binaries` task uploads the repo `.dt`
-binary for each template; run it after `deploy_post_docgen` +
+binary for each template whose latest checksum differs, and fails when a `.dt` cannot be matched to a template; run it after `deploy_post_docgen` +
 `activate_docgen_templates`.
 
 ### EmailTemplatePage deploy fails

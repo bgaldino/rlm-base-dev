@@ -145,7 +145,7 @@ success line is not the check.
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user. Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
-  re-uploads each repo binary, a guard for a batch deploy that left templates with the wrong binary
+  uploads a repo binary only where the latest checksum differs and fails when a `.dt` matches no template, a guard for a batch deploy that left templates with the wrong binary
   (seen in or before March 2026, cause not isolated, not re-measured [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
   Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
