@@ -2777,7 +2777,9 @@ tasks:
       decision table refresh, so Price_Book_Entry_Decision_Table_v2 reads Stale. Run per org
       after Lab 4, shortly before Lab 5, exactly once after the last refresh: a second run moves
       the entry back to the refreshed price, so the table still reads Stale but T1 has no
-      mismatch. In no flow, because a later refresh undoes it. Needs
+      mismatch. In no flow, because a later refresh undoes it. Afterwards
+      wait_for_org_readiness -o refresh_flow prepare_partner_workshop exits 1 on this table, as
+      intended; check the index with check_search_index_readiness. Needs
       seed_workshop_practice_entry. See scripts/apex/staleWorkshopPracticeEntry.apex.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
@@ -5132,7 +5134,10 @@ flows:
       the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild
       finishes in the background: before capture run wait_for_org_readiness -o refresh_flow
       prepare_partner_workshop, which waits on this flow's tables and on a build after its
-      request (bare, it waits on every table and fails on a template-spun org). The per-org fixtures (stale_workshop_practice_entry,
+      request (bare, it waits on every table and fails on a template-spun org). Run it before
+      stale_workshop_practice_entry: once the entry is staled it exits 1 on the stale table,
+      the intended lab state, and check_search_index_readiness checks the index alone.
+      The per-org fixtures (stale_workshop_practice_entry,
       seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
     steps:
       1:
@@ -5149,7 +5154,8 @@ flows:
       4:
         # The practice product lands after the build's step 34 index rebuild, so it is
         # not in the catalog snapshot until the index is rebuilt. Asynchronous: before
-        # capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop. It
+        # capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, and
+        # before stale_workshop_practice_entry, whose stale table it then waits on. It
         # counts only builds after this request and waits only on this flow's tables; bare,
         # it waits on every refresh_all_decision_tables table, which a template-spun org has
         # not built. check_search_index_readiness accepts any build since the org was

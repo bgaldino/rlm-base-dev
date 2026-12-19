@@ -3254,7 +3254,7 @@
 
 ### `stale_workshop_practice_entry`
 
-**Description:** Lab 5 T1 fixture: move the WS-T1-PRACTICE price book entry between 100 and 101 without a decision table refresh, so Price_Book_Entry_Decision_Table_v2 reads Stale. Run per org after Lab 4, shortly before Lab 5, exactly once after the last refresh: a second run moves the entry back to the refreshed price, so the table still reads Stale but T1 has no mismatch. In no flow, because a later refresh undoes it. Needs seed_workshop_practice_entry. See scripts/apex/staleWorkshopPracticeEntry.apex.
+**Description:** Lab 5 T1 fixture: move the WS-T1-PRACTICE price book entry between 100 and 101 without a decision table refresh, so Price_Book_Entry_Decision_Table_v2 reads Stale. Run per org after Lab 4, shortly before Lab 5, exactly once after the last refresh: a second run moves the entry back to the refreshed price, so the table still reads Stale but T1 has no mismatch. In no flow, because a later refresh undoes it. Afterwards wait_for_org_readiness -o refresh_flow prepare_partner_workshop exits 1 on this table, as intended; check the index with check_search_index_readiness. Needs seed_workshop_practice_entry. See scripts/apex/staleWorkshopPracticeEntry.apex.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 

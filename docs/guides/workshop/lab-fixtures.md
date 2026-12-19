@@ -13,11 +13,12 @@ Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
 |---|---|---|
 | `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2), when `qb`, `quantumbit` and `approvals` are all on, since the Lab 3 approval workflow deploys only with `quantumbit` and `approvals`; the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: check it before capture as [below](#checking-the-index-rebuild) |
 | `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
-| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again). Any full decision table refresh also undoes it, so refresh first and run this once after |
+| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again). Any full decision table refresh also undoes it, so refresh first and run this once after. The readiness check [below](#checking-the-index-rebuild) then fails on that table, as intended |
 
 ### Checking the index rebuild
 
-Before capture, run:
+Run the check after the flow, whose own refresh builds the default-pricing tables, and before
+`stale_workshop_practice_entry`; on the template that means before capture:
 
 ```bash
 cci task run wait_for_org_readiness --org <alias> -o refresh_flow prepare_partner_workshop
@@ -26,14 +27,24 @@ cci task run wait_for_org_readiness --org <alias> -o refresh_flow prepare_partne
 With `refresh_flow` it waits on the decision tables this flow refreshes (the default-pricing
 ones) and on an index build that finished after this flow's rebuild request
 [Repo: `tasks/rlm_wait_for_org_readiness.py`, `refresh_flow`; offline test in
-`tests/test_wait_for_org_readiness.py`]. It has not yet been run on an org with that option.
-Without it, the task waits on every table `refresh_all_decision_tables` refreshes, and on an org
-spun from the template whose tables have not been rebuilt there (before its post-spin refresh or
-Block 0) it fails on those tables after about five minutes, although its `Search index:` log
-lines show the rebuild completing [Measured: 2026-12-19, 264, non-scratch org spun from the
-workshop template]. `check_search_index_readiness` is no substitute: it reads Ready once any
-build has finished since the org was created, so after an earlier rebuild it reads Ready while
-this one is still running [Measured: 2026-12-19, 264, scratch, one org].
+`tests/test_wait_for_org_readiness.py`]. Without it, the task waits on every table
+`refresh_all_decision_tables` refreshes, and on an org spun from the template whose tables have
+not been rebuilt there (before its post-spin refresh or Block 0) it fails on those tables after
+about five minutes, although its `Search index:` log lines show the rebuild completing
+[Measured: 2026-12-19, 264, non-scratch org spun from the workshop template]. On a spun org,
+run it only after that refresh; it has not been run there with `refresh_flow`.
+
+Once the practice entry is staled, this check cannot pass, and that is the lab state T1 needs:
+`Price_Book_Entry_Decision_Table_v2` is one of the flow's tables and stays Stale with no refresh
+running, so after about five minutes the task exits 1 with `No refresh running (stale:
+Price_Book_Entry_Decision_Table_v2)`, while its `Search index:` lines read the build completed
+[Measured: 2026-12-19, 264, scratch, one org]. No `wait_for_org_readiness` option leaves the
+tables out. To check the index alone from then on, run
+`cci task run check_search_index_readiness --org <alias> -o strict true`, which reads no
+decision tables. It reads Ready once any build has completed since the org was created, so it
+can't tell whether a later rebuild has finished; before staling, while the flow's rebuild may
+still be running, it reads Ready too soon after an earlier build [Measured: 2026-12-19, 264,
+scratch, one org]. On a spun org it reads Not built in this org until an index build runs there.
 
 To check by hand, take the time the flow's rebuild step logs (`Saved the request time (<UTC
 time>)`) and read the index snapshots until the `ACTIVE` snapshot has a build with
