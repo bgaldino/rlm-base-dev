@@ -359,6 +359,10 @@ the time `T0` (UTC) before the write.
   Exit 0 is verified (exactly one product with that SKU holds the value); report 1 as the
   mismatch it prints and 2 as "unverified: human must read back". That no other product
   changed is not in the check; review the edit itself for that.
+- **A picklist default move** (`IsDefault` on `AttributePicklistValue`). Wait for: none. Query
+  `SELECT Id, IsDefault FROM AttributePicklistValue WHERE PicklistId='<id>'`: exactly one row has
+  `IsDefault = true`, and it is the intended Id. `ProductClassificationAttr.DefaultValue` is
+  not part of this check; read it separately.
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
