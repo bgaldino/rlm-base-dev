@@ -126,15 +126,21 @@ Run these yourself, in order, and write down yes or no for each.
    and up to 8 parents), look for the one that holds `scripts/verify_org_state.py`; if none
    does, do the same from the current folder.  If neither does, only the skill files
    are installed. The folder found is the repository root.
-4. **A clone here.** Does the repository root from check 3 hold a `cumulusci.yml` with a
-   `.git` **directory** beside it, and also `scripts/verify_org_state.py` (another project's
-   clone does not count)? If not (a plugin's files have no `.git`), look from the current folder and up
-   to 8 parents for a folder that holds all three; files found above the script never hide
-   a clone you are standing in. A `cumulusci.yml` clone without that marker is not this
-   repository's, and a `.git` **file** (a git worktree) is not a build root because CumulusCI
-   could load another checkout's configuration: say to run from the main checkout. Report
-   build as not open (partly when `cci` works, closed when it does not). If a clone is found, is `cci` on PATH, and does `cci version` print a
-   line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
+4. **A clone here.** Find the nearest folder with a `.git` entry of any kind, starting at the
+   repository root from check 3 and going up (that folder and up to 8 parents); if that finds
+   no clone, do the same from the current folder, so files found above the script never hide
+   a clone you are standing in. The nearest `.git` entry decides, and you never climb past
+   it to a parent clone:
+   - a `.git` **directory** beside a `cumulusci.yml` and `scripts/verify_org_state.py`: a
+     clone. A plain subfolder of a clone has no `.git` of its own and belongs to it.
+   - a `.git` **file**: you are in a git worktree (even one nested under a main clone, such as
+     `<main>/.claude/worktrees/x`). It is not a build root, because CumulusCI could load
+     another checkout's configuration: say to run from the main checkout. The repository
+     files are still there, so `workstation` is unaffected.
+   - a `cumulusci.yml` without that marker is another project's clone, not this repository's.
+   Report build as not open when it is not a clone (partly when `cci` works, closed when it
+   does not). If a clone is found, is `cci` on PATH, and does `cci version` print a line
+   containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
 Reading the answers:
@@ -143,7 +149,7 @@ Reading the answers:
 - `mcp`: open when check 5 is yes.
 - `workstation`: open when all of these are present: `sf` with an unexpired org listed
   (by hand, a non-zero count is only "listed, expiry unconfirmed": report the door as open
-  if that org is unexpired, not as plainly open), Python, and the repository's files (check 3
+  if the org you will use is unexpired, otherwise `partly`), Python, and the repository's files (check 3
   is yes; a git worktree has them). With only some of them it is `partly`
   (no unexpired org returned, `sf` failing, `sf` or Python missing, or only the skill files
   installed); report which parts are present and which are missing, with an empty org list
@@ -212,7 +218,7 @@ Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector wi
 tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
-search (a plugin's files above the script never hide a clone around the current folder, and another project's clone without the repository marker does not count), a git worktree (workstation still open, build `partly`), entries without a `username` not counted as orgs, a plugin folder versus a
+search (a plugin's files above the script never hide a clone around the current folder, and another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (workstation still open, build `partly`), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
 clone, `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
 and has no install or login argument.
 

@@ -16,9 +16,10 @@ Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; 
 prints a short usage note and runs nothing)
 Run it from the person's own working folder: the repository files are looked for from this
 script's folder up, then from the current folder up (each: that folder and up to 8 parents).
-A clone (a cumulusci.yml with a .git DIRECTORY beside it, in a folder that also holds the
-repository marker, so another project's clone does not count; a git worktree, whose .git is a
-file, is not a build root and gives build `partly`, but still satisfies workstation) is taken from those files when they are one,
+A clone (the nearest folder with a .git entry, searched the same way, holds a .git DIRECTORY,
+a cumulusci.yml and the repository marker, so another project's clone does not count; a git
+worktree, whose .git is a file, is not a build root, even one nested under a main clone, and
+gives build `partly` but still satisfies workstation) is taken from those files when they are one,
 else looked for from the current folder up, so a plugin's files never hide a clone.
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
@@ -124,50 +125,46 @@ def _find_root(start):
     return None
 
 
-def _in_clone(root, strict=True):
-    """A cumulusci.yml with a .git DIRECTORY beside it (a plugin has no .git). A .git FILE is
-    a git worktree: CumulusCI would not take it as the project root, so with `strict` False
-    either kind counts (used only to recognise some other project's checkout)."""
-    try:
-        git = Path(root) / ".git" if root is not None else None
-        return git is not None and (Path(root) / "cumulusci.yml").is_file() \
-            and (git.is_dir() if strict else git.exists())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _is_worktree(root):
-    """This repository's files, with a cumulusci.yml and a .git FILE: a git worktree."""
-    try:
-        return _has_marker(root) and (Path(root) / "cumulusci.yml").is_file() \
-            and (Path(root) / ".git").is_file()
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _first_up(start, wanted):
-    """The nearest folder satisfying `wanted`: `start`, then up to MAX_LEVELS parents."""
+def _nearest_git(start):
+    """The nearest folder with a .git entry of any kind (`start`, then up to MAX_LEVELS
+    parents), as (folder, is_directory); None when there is none. The nearest one decides:
+    a worktree nested under a main clone must not be taken for that clone."""
     try:
         here = Path(start).resolve()
         for folder in [here] + list(here.parents)[:MAX_LEVELS]:
-            if wanted(folder):
-                return folder
+            git = folder / ".git"
+            if git.exists():
+                return folder, git.is_dir()
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _repo_checkout(start, want_dir, require_marker=True):
+    """The nearest .git entry's folder when it is a directory (`want_dir`) or a file, holds a
+    cumulusci.yml and (unless `require_marker` is False) MARKER; else None."""
+    found = _nearest_git(start)
+    if found is None or found[1] != want_dir:
+        return None
+    folder = found[0]
+    try:
+        if (folder / "cumulusci.yml").is_file() and (_has_marker(folder) or not require_marker):
+            return folder
     except Exception:  # noqa: BLE001
         pass
     return None
 
 
 def _find_clone(start, require_marker=True):
-    """The nearest build root: a clone (see _in_clone) of this repository (it also holds
-    MARKER, unless `require_marker` is False, which also accepts a worktree)."""
-    if require_marker:
-        return _first_up(start, lambda f: _in_clone(f) and _has_marker(f))
-    return _first_up(start, lambda f: _in_clone(f, strict=False))
+    """The build root: the nearest .git entry is a directory beside a cumulusci.yml, in a
+    folder that also holds MARKER (unless `require_marker` is False, to spot another
+    project's clone)."""
+    return _repo_checkout(start, True, require_marker)
 
 
 def _find_worktree(start):
-    """The nearest git worktree of this repository: `start`, then up to MAX_LEVELS parents."""
-    return _first_up(start, _is_worktree)
+    """This repository's git worktree: the nearest .git entry is a file (see _find_clone)."""
+    return _repo_checkout(start, False)
 
 
 def _workstation(run, which, root, executable):
@@ -247,14 +244,15 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
     if not _has_marker(repo_root):  # not above the script: try the current folder and its parents
         repo_root = _find_root(here) if here is not None else None
     # The clone is found on its own: files found above the script (a plugin) must not mask a
-    # clone the person is standing in.
-    # It must hold the repository marker too: another project's clone is not this repository.
-    clone_root = repo_root if _in_clone(repo_root) and _has_marker(repo_root) else (
-        _find_clone(here) if here is not None else None)
-    worktree = clone_root is None and (_is_worktree(repo_root) or (
-        here is not None and _find_worktree(here) is not None))
-    other_clone = clone_root is None and not worktree and here is not None \
-        and _find_clone(here, require_marker=False) is not None
+    # clone the person is standing in. At each starting point the nearest .git entry decides
+    # (a worktree nested under a main clone is a worktree); it must also hold the repository
+    # marker, since another project's clone is not this repository.
+    starts = [repo_root, here]
+    clone_root = next((c for c in (_find_clone(st) for st in starts if st is not None) if c), None)
+    worktree = clone_root is None and any(
+        _find_worktree(st) is not None for st in starts if st is not None)
+    other_clone = clone_root is None and not worktree and any(
+        _find_clone(st, require_marker=False) is not None for st in starts if st is not None)
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
                      ("build", lambda: _build(run, which, clone_root, other_clone, worktree))):

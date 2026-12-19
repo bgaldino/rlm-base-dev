@@ -395,6 +395,29 @@ def test_build_states():
         check("a worktree found beside the script is not a build root either",
               out["build"]["state"] == "partly" and "worktree" in out["build"]["why"]
               and out["workstation"]["state"] == "yes", out)
+        main = Path(root) / "main"
+        nested = main / ".claude" / "worktrees" / "x"
+        (nested / "sub").mkdir(parents=True)
+        (main / "docs" / "plain").mkdir(parents=True)
+        for folder in (main, nested):
+            (folder / "cumulusci.yml").write_text("")
+            mark(folder)
+        (main / ".git").mkdir()
+        (nested / ".git").write_text("gitdir: elsewhere")
+        for label, kw in (("the current folder", dict(cwd=nested, repo_root=EMPTY_ROOT)),
+                          ("a subfolder of it", dict(cwd=nested / "sub", repo_root=EMPTY_ROOT)),
+                          ("the script root", dict(cwd=Path("/nonexistent-dir"), repo_root=nested))):
+            out = det(which=everything, run=run, **kw)
+            check("a worktree nested under a main clone (%s) is a worktree, not the parent clone" % label,
+                  out["build"]["state"] == "partly" and "worktree" in out["build"]["why"]
+                  and out["workstation"]["state"] == "yes", out)
+        out = det(which=everything, run=run, cwd=main / "docs" / "plain", repo_root=EMPTY_ROOT)
+        check("a plain subfolder of a main clone (no .git of its own) is still a clone",
+              out["build"]["state"] == "yes", out)
+        check("the nearest .git entry decides in _find_clone and _find_worktree",
+              dd._find_clone(nested / "sub") is None and dd._find_worktree(nested / "sub") == nested.resolve()
+              and dd._find_clone(main / "docs" / "plain") == main.resolve()
+              and dd._find_worktree(main / "docs" / "plain") is None)
         check("a worktree without cci is closed for build",
               bdet(which=only("sf", "python3"), run=run, cwd=gitfile)["build"]["state"] == "no")
         check("_find_clone wants a .git directory; a worktree is found separately",
@@ -571,6 +594,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=150)
+    harness = Harness("detect_doors", expected=155)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
