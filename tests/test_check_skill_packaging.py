@@ -154,6 +154,19 @@ def test_links_and_gaps_refused():
     expect("a tree git cannot list", "cannot list", mutate_tree=non_git)
 
 
+def test_git_symlink_mode_reported():
+    def tracked_link(root):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        path = Path(root, ".cursor/skills/alpha/fake.md")
+        path.write_text("guide.md")  # what core.symlinks=false checks a link out as
+        blob = subprocess.run(["git", "-C", str(root), "hash-object", "-w", str(path)],
+                              capture_output=True, text=True, check=True, env=env).stdout.strip()
+        subprocess.run(["git", "-C", str(root), "update-index", "--add", "--cacheinfo",
+                        f"120000,{blob},.cursor/skills/alpha/fake.md"], check=True, env=env)
+    expect("a path git tracks as a symlink though the file on disk is regular",
+           "alpha/fake.md", mutate_tree=tracked_link)
+
+
 def test_type_confused_values_never_raise():
     for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
         for key in ("name", "version", "skills"):

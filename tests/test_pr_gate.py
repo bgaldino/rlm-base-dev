@@ -4277,6 +4277,22 @@ with tempfile.TemporaryDirectory() as repo:
     finally:
         pr_gate.REPO_ROOT = saved_root
 
+print("\nEvery root path a plugin install discovers selects skill_packaging")
+# check_skill_packaging.py refuses each AUTO_DISCOVERED path at the repository root; a PR adding
+# only one of them must not pass the gate unchecked. Read the checker's list as text (the gate
+# module does not import it) and probe selects() with a path under each, and the bare name.
+_csp_src = pathlib.Path(REPO, "scripts/ai/check_skill_packaging.py").read_text()
+_auto = ast.literal_eval(re.search(r"AUTO_DISCOVERED = (\(.*?\))", _csp_src, re.S).group(1))
+_sp = next(c for c in pr_gate.CHECKS if c["name"] == "skill_packaging")
+for _rel in _auto:
+    _probes = [_rel] if "." in os.path.basename(_rel) else [_rel, _rel + "/x"]
+    check(f"a root {_rel} selects skill_packaging",
+          all(pr_gate.selects(_sp, [p_]) for p_ in _probes), _probes)
+for _rel in ("scripts/bin/x", "docs/SKILL.md", "tests/workflows/x", "docs/skills/x", "tests/.mcp.json",
+             "src/hooks/hooks.json", "scripts/themes/x", "binary.txt", "commands.md"):
+    check(f"the look-alike {_rel} does not select skill_packaging",
+          not pr_gate.selects(_sp, [_rel]), _rel)
+
 print("\nEvery file a check reads can select that check")
 # The absence hole one level up from a missing check: a check that runs, but not when the
 # input it asserts against changes. Five of these shipped at once — a suite asserting that
@@ -6413,7 +6429,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 943
+EXPECTED = 964
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

@@ -440,11 +440,20 @@ CHECKS = [
         cmd=["python", "scripts/ai/check_skill_packaging.py"],
         # The plugin manifests (Claude Code, Codex) and skills.sh.json must agree on name and
         # set no version, declare nothing a plugin install would activate (hooks, MCP servers,
-        # agents, commands), and the skill tree in .cursor/skills/ must have no symlinks or
-        # gaps. It reads only those files, so the manifests and the tree select it.
+        # agents, commands), the skill tree in .cursor/skills/ must have no symlinks or gaps,
+        # and none of the paths a plugin install discovers by itself may exist at the repository
+        # root. So the manifests, the tree and every one of those root paths select it. The root
+        # paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does not import
+        # the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers match by
+        # prefix: `skills/` is the root folder only (not `.cursor/skills/`, `scripts/bin/`,
+        # `docs/SKILL.md`), and `exact` catches a bare file where a folder is expected.
         triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
                   ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
-                  "skills.sh.json", ".cursor/skills/"],
+                  "skills.sh.json", ".cursor/skills/",
+                  "skills/", "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
+                  ".lsp.json", "output-styles/", "workflows/", "themes/",
+                  "monitors/monitors.json", "bin/", "SKILL.md"],
+        exact=["skills", "commands", "agents", "output-styles", "workflows", "themes", "bin"],
         deps=[], gating=True,
     ),
     dict(
@@ -1490,6 +1499,8 @@ def selects(check, files):
     if check.get("always") and files:
         return True
     if any(f.startswith(t) for t in check["triggers"] for f in files):
+        return True
+    if any(f in check.get("exact", ()) for f in files):
         return True
     if any(f.endswith(s) for s in check.get("suffixes", ()) for f in files):
         return True

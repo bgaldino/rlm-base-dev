@@ -36,10 +36,14 @@ _STAMP = (1980, 1, 1, 0, 0, 0)
 
 
 def refuse_links_and_gaps(root: Path) -> None:
-    """Stop on any symlink or missing file in git's raw listing of the skill tree.
+    """Stop on any symlink, submodule entry or missing file in the skill tree.
 
     `_listed_files` keeps only entries that are files once links are followed, so a link to a
     folder, a dangling link or a symlinked skill folder never reaches it. Read git's own list.
+    The working tree alone is not enough: with `core.symlinks=false` git checks a tracked
+    symlink out as an ordinary file holding the link's target, so `is_symlink()` is false and
+    the target string would ship as a file. The index mode decides too: `120000` is a symlink,
+    `160000` a submodule entry. Untracked files are covered by the on-disk checks.
     """
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     try:
@@ -49,7 +53,15 @@ def refuse_links_and_gaps(root: Path) -> None:
             capture_output=True, text=True, env=env, check=True).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ValueError(f"cannot list {gen.SKILLS_DIR} with git: {exc}") from exc
+    modes = _tracked_files(root)
     for rel in sorted(r for r in out.split("\0") if r):
+        mode = modes.get(rel)
+        if mode == "120000":
+            raise ValueError(f"{rel}: git tracks it as a symlink (mode 120000); "
+                             "the zip holds real files only")
+        if mode == "160000":
+            raise ValueError(f"{rel} is a git submodule entry (mode 160000); "
+                             "the zip holds real files only")
         path = root / rel
         if path.is_symlink():
             raise ValueError(f"{rel} is a symlink; the zip holds real files only")

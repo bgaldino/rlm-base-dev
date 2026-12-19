@@ -472,7 +472,9 @@ the commit is the version), the keys `hooks`, `mcpServers`, `commands`, `agents`
 and `outputStyles`, any path at the repository root that a plugin install activates by itself
 (`skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`,
 `workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
-builder's own refusal, a symlink or a listed-but-missing file in the skill tree. Exit 1 names each
+builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
+file checked out is a plain one), a submodule entry (`160000`) or a listed-but-missing file in the
+skill tree. Exit 1 names each
 problem.
 
 ```bash
@@ -486,8 +488,8 @@ Tested by `tests/test_check_skill_packaging.py`.
 Builds the skills-only zip, `rlm-base-skills-<version>.zip`: one folder per skill from
 `.cursor/skills/`, taken from git-tracked files only, with the executable bit taken from git's
 recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
-the same bytes for the same Python and zlib. A symlink or a missing file stops the build and
-nothing is written; that includes an untracked, non-ignored one, which would not ship but is
+the same bytes for the same Python and zlib. A symlink (on disk or tracked by git as mode `120000`), a submodule entry (`160000`) or a
+missing file stops the build and nothing is written; that includes an untracked, non-ignored one, which would not ship but is
 refused on purpose.
 
 ```bash
@@ -831,7 +833,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
 `do_not_rules` under a second (measured 2026-11-29).
 
-Verified by `tests/test_pr_gate.py` (943 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (964 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

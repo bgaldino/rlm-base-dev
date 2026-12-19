@@ -207,6 +207,31 @@ def test_refusals_write_nothing():
                 check(f"version {bad!r} is refused", True)
 
 
+def test_git_tracked_symlink_modes_refused():
+    """With core.symlinks=false git checks a link out as a plain file holding its target, so
+    the working tree alone cannot tell; the index mode (120000) can. A 160000 entry is a
+    submodule."""
+    for mode, label, needle in (("120000", "a path git tracks as a symlink", "tracks it as a symlink"),
+                                ("160000", "a submodule entry", "submodule")):
+        with TemporaryDirectory() as root, TemporaryDirectory() as out:
+            tree(root)
+            write(root, ".cursor/skills/alpha/fake.md", "guide.md")  # a regular file on disk
+            blob = subprocess.run(["git", "-C", root, "hash-object", "-w",
+                                   ".cursor/skills/alpha/fake.md"], capture_output=True,
+                                  text=True, check=True, env=ENV).stdout.strip()
+            subprocess.run(["git", "-C", root, "update-index", "--add", "--cacheinfo",
+                            f"{mode},{blob},.cursor/skills/alpha/fake.md"], check=True, env=ENV)
+            check(f"{label}: the file on disk is not a symlink",
+                  not Path(root, ".cursor/skills/alpha/fake.md").is_symlink())
+            refused(label, root, out, "alpha/fake.md")
+            try:
+                bsz.refuse_links_and_gaps(Path(root))
+                check(f"{label}: the shared guard refuses with its own message", False)
+            except ValueError as exc:
+                check(f"{label}: the shared guard refuses with its own message",
+                      needle in str(exc), str(exc))
+
+
 def test_cli():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
@@ -221,6 +246,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=45)
+    harness = Harness("build_skills_zip", expected=53)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
