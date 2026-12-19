@@ -221,7 +221,7 @@ metadata:
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   min_door: "knowledge"
-  full_doors: "build"
+  full_doors: "workstation"
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
