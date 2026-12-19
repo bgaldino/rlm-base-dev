@@ -10,8 +10,11 @@ All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagg
 
 - Pass ids as strings. From Apex, an `Id`-typed value for `amendContractId` is refused with
   `INVALID_ARGUMENT_TYPE` ("Unexpected data type for amendContractId: expected String"); `String.valueOf(id)` works.
-- `amendContractId` scopes an amendment to a contract; `renewContractId` does the same for a renewal and sets
-  `Quote.ContractId` on the quote it creates. Without it `Quote.ContractId` is null.
+- `amendContractId` scopes an amendment to a contract and `renewContractId` does the same for a renewal; each set
+  `Quote.ContractId` to that contract on the quote the call created. A renewal without `renewContractId` left
+  `Quote.ContractId` null; an amendment without `amendContractId` was not read back on this build, so the
+  statements about amendment quotes in [`verification.md`](verification.md) and
+  [`change-policy-mapping.md`](change-policy-mapping.md) are for that case. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `quantityChange` is required for a quantity amendment ("Missing required input parameter: quantityChange").
 - Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date is refused (below).
 - A contract id the asset does not belong to is refused for both actions; the asset must hold an Asset Contract
@@ -34,8 +37,9 @@ asset then failed on an unrelated `NUMBER_OUTSIDE_VALID_RANGE` for Margin); 2027
 23:59:59 end, was refused with the window message, as was 2026-12-17T00:00:00 earlier. The start is therefore inclusive, and
 the bound after the end is refused. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
-The refusals on a plain date and a date before the start were first measured on 264.15.3
-([`lifecycle-recipes.md`](lifecycle-recipes.md), [`prices-renewals-credits.md`](prices-renewals-credits.md)); the
+The refusal of a plain date was first measured on 264.15.3 ([`lifecycle-recipes.md`](lifecycle-recipes.md),
+[`prices-renewals-credits.md`](prices-renewals-credits.md)), and the refusal of a date before the start in
+[`lifecycle-recipes.md`](lifecycle-recipes.md); the
 table re-measures them on 264.15.6, and the date after the end is measured on 264.15.6 only.
 
 Renewal term errors are in [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) (rule 6).

@@ -3,7 +3,7 @@
 > Sub-file of `.cursor/skills/asset-lifecycle-changes/SKILL.md`. Read it before promising that a quote's line groups
 > survive into assets, amendments or renewals.
 
-All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; one quote with two named groups, one line each, placed with `placeSalesTransaction`
+All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagged otherwise; one quote with two named groups, one line each, placed with `placeSalesTransaction`
 ([`ramped-quotes/build-sequence.md`](../ramped-quotes/build-sequence.md)), ordered with `createOrdersFromQuote`,
 activated, then amended (+1) and renewed through the standard actions.
 
@@ -17,21 +17,20 @@ activated, then amended (+1) and renewed through the standard actions.
 | Renewal quote with `rampOptionsDetails` | Creates new ramp groups (a `Ramp Schedule` parent with segment groups), not the original named groups [Repo: `rlm-business-apis/backdated-asset-lifecycle.md`]. |
 
 Amendments of group-ramped assets are a different case: their quotes show a Ramp Schedule and segments
-[Repo: [`segment-editing-and-recipes.md`](../ramped-quotes/segment-editing-and-recipes.md),
-[`bundle-children-lifecycle.md`](../ramped-quotes/bundle-children-lifecycle.md)]; the rows above were measured on
+[Repo: [`segment-editing-and-recipes.md`](../ramped-quotes/segment-editing-and-recipes.md)]; the rows above were measured on
 non-ramped named groups only.
 
 So named grouping reaches the order and ends there: amendment quotes of non-ramped assets and renewal quotes without
 `rampOptionsDetails` carry no groups, and a ramped renewal builds its own ramp groups rather than restoring the
 originals. An asset records no group, but the asset's order line does, and the join below finds it. Ungrouped quotes
-gave null `OrderItemGroupId` on the order lines.
+gave null `OrderItemGroupId` on the order lines [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, a separate ungrouped harness quote].
 
 ## Finding an asset's group
 
 `AssetActionSource.ReferenceEntityItemId` is the order line's Id, or its `OrderItemDetail` Id when the line has detail
 rows [Platform behaviour, traced; see
 [verification.md](verification.md) and [amendments-and-attributes.md](amendments-and-attributes.md)]. Use the asset's
-Initial Sale row, since an amend order's lines carry no group:
+Initial Sale row, since an amend order's lines are expected to carry no group [inferred: no amendment was ordered]:
 
 ```sql
 SELECT AssetAction.AssetId, ReferenceEntityItemId FROM AssetActionSource
@@ -45,8 +44,8 @@ history, take the Initial Sale row, or the latest row whose order line has a gro
 
 On two assets with no ordered amendment, the first query returned one row each (`CategoryEnum` Initial Sale), whose
 reference was the `OrderItem` carrying that asset's group, and the `AssetAction` rows existed once the order showed
-Activated. The first query and the `OrderItem` hop ran as written; the `OrderItemDetail` form ran but was not run on
-an asset that has detail rows. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+Activated. The first query and the `OrderItem` hop ran as written; the `OrderItemDetail` form ran, returned no rows, and
+was not tried on an asset with detail rows. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
 ## Keeping the grouping
 

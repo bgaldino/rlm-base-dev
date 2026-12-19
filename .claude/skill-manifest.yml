@@ -1018,6 +1018,8 @@ foundations:
         - .cursor/skills/salesforce-contracts/sharing-and-access.md
         - .cursor/skills/salesforce-contracts/contract-record-behaviors.md
       related_skills:
+        - asset-lifecycle-changes
+        - renewal-asset-creation
         - revenue-cloud-data-model
         - schema-validation
         - troubleshooting
