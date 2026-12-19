@@ -23,7 +23,7 @@ metadata:
 # Transaction Line Editor — Configure and Use the Quote and Order Line Editor
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 The line editor is the grid on a quote or order record page where reps add, configure,

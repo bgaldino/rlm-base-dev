@@ -17,7 +17,7 @@ metadata:
 # DF Hands-On Workshop Setup — capture, replay & template org drift
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Use this skill to make a fresh Revenue Cloud clone **workshop-ready** for a DF

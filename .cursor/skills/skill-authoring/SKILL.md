@@ -16,7 +16,7 @@ metadata:
 # Skill Authoring — Lifecycle and Registration
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an
@@ -232,11 +232,11 @@ metadata:
 - **`title`**: the skill's display name in the router.
 - **`router`**: the "I need to..." cell; markdown allowed. Name a sub-file as a
   code span, not a link.
-- **`min_door`**: the least setup that makes the skill useful, one of the four
-  doors: `knowledge` (the skill files alone), `mcp` (a Salesforce MCP Server
-  connector on a prepared org), `workstation` (the `sf` CLI or Python, plus this
-  repository's files where a step names one) or `build` (a full clone with the build
-  toolchain).
+- **`min_door`**: what a person needs to read the skill and plan from it, one of the
+  four doors: `knowledge` (these skill files), `mcp` (a Salesforce MCP Server
+  connector on a prepared org), `workstation` (the `sf` CLI or Python, and the
+  repository files a step names (plugin or clone)) or `build` (a full clone with the
+  build toolchain (the `toolchain` skill)).
 - **`full_doors`**: the doors the skill works fully in, comma-separated with no
   spaces and on one line (`"workstation,mcp"`). `build` implies `workstation`,
   so never list both; nothing implies `mcp`. `min_door` may not rank above every
@@ -245,7 +245,9 @@ metadata:
   `workstation` are separate routes, so `min_door: workstation` with
   `full_doors: "mcp"` is refused). `knowledge` stands alone:
   never list it with another door. The router's *Needs* column shows
-  `min_door → full_doors`, or the one door when they are equal.
+  `min_door → full_doors`, or the one door when they are equal. The Needs line joins
+  several full doors with " or " in the order `full_doors` lists them, so list them in
+  the order to read them.
 - **Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first-pass
   `full_doors` for every skill from the commands it names; read the skill and correct
   it. `full_doors` is `build` when any step needs `cci`, the build harness or another

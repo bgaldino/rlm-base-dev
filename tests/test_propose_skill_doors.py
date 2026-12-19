@@ -25,10 +25,12 @@ from _harness import Harness  # noqa: E402
 
 def test_commands_set_the_door():
     check("cci in inline code is build", prop.propose("run `cci flow run x`"), "build")
-    check("a bare command line is build",
+    check("a bare harness script line is build",
           prop.propose("python scripts/build_harness/harness.py run"), "build")
-    check("a bare repo script line is workstation",
+    check("a bare python-prefixed script line is workstation",
           prop.propose("python scripts/ai/query_erd.py"), "workstation")
+    check("a bare sfdmu line is workstation", prop.propose("sfdmu run --path x"), "workstation")
+    check("a bare sh line is workstation", prop.propose("sh run.sh"), "workstation")
     check("a bare sf line is workstation", prop.propose("sf data query -q ..."), "workstation")
     check("the build harness in a fence is build",
           prop.propose("```bash\npython scripts/build_harness/harness.py run\n```"), "build")
@@ -106,6 +108,6 @@ def test_proposals_read_sub_files():
 
 
 if __name__ == "__main__":
-    harness = Harness("propose_skill_doors", expected=27)
+    harness = Harness("propose_skill_doors", expected=29)
     check = harness.equal
     sys.exit(harness.run_groups(globals()))

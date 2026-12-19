@@ -19,10 +19,10 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 
 **Needs** shows the setup a skill asks for as `minimum → full`, or one door when they are
 the same. The first door is what you need to read the skill and plan from it; the second is
-what every step needs. Doors: `knowledge` is these skill files alone; `mcp` is a Salesforce
-MCP Server connector on a prepared org; `workstation` is the `sf` CLI or Python, plus this
-repository's files where a step names one (plugin or clone); `build` is a full clone with
-the build toolchain (`workstation` is included).
+what every step needs. Doors: `knowledge` is these skill files; `mcp` is a Salesforce MCP
+Server connector on a prepared org; `workstation` is the `sf` CLI or Python, and the
+repository files a step names (plugin or clone); `build` is a full clone with the build
+toolchain (the `toolchain` skill), and includes `workstation`.
 
 <!-- BEGIN GENERATED: skill index (scripts/ai/generate_skill_manifest.py; edit each skill's SKILL.md metadata) -->
 

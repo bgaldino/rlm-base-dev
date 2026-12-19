@@ -998,8 +998,9 @@ def test_section_gate():
 # --- Doors: what each skill needs from the person's setup -----------------------------
 
 REPO_URL = "https://example.test/org/repo"
-URL_SENTENCE = f" Paths outside this folder are in {REPO_URL}/tree/main/."
-WS = "the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone)"
+OUTSIDE = f"Paths outside this folder: <{REPO_URL}/tree/main/> (the current release line)."
+WS = "the `sf` CLI or Python, and the repository files a step names (plugin or clone)"
+MCP = "a Salesforce MCP Server connector on a prepared org"
 
 
 def door_error(meta):
@@ -1081,29 +1082,37 @@ def test_needs_line():
           line("knowledge", ("knowledge",)) == "**Needs:** these skill files only.")
     check("read and plan from the files, run with the workstation",
           line("knowledge", ("workstation",)) == (
-              f"**Needs:** these skill files to read and plan; {WS} for every step." + URL_SENTENCE))
-    check("an mcp door names the connector, several full doors join with or",
+              f"**Needs:** To read and plan: these skill files. To run every step: {WS}. "
+              + OUTSIDE))
+    check("an mcp door names the connector, several full doors join with or, in listed order",
           line("knowledge", ("workstation", "mcp")) == (
-              f"**Needs:** these skill files to read and plan; {WS} or a Salesforce MCP Server "
-              "connector on a prepared org for every step." + URL_SENTENCE))
+              f"**Needs:** To read and plan: these skill files. To run every step: {WS} or "
+              f"{MCP}. " + OUTSIDE))
+    check("the listed order is kept, not sorted",
+          line("knowledge", ("mcp", "workstation")) == (
+              f"**Needs:** To read and plan: these skill files. To run every step: {MCP} or "
+              f"{WS}. " + OUTSIDE))
     check("the build door names the toolchain skill",
           line("knowledge", ("build",)) == (
-              f"**Needs:** these skill files to read and plan; {BUILD} for every step."
-              + URL_SENTENCE))
+              f"**Needs:** To read and plan: these skill files. To run every step: {BUILD}. "
+              + OUTSIDE))
     check("the toolchain skill's own line does not point at itself",
-          line("knowledge", ("build",), skill_id="toolchain") == (
-              "**Needs:** these skill files to read and plan; a full clone with the build "
-              "toolchain for every step." + URL_SENTENCE))
+          line("build", ("build",), skill_id="toolchain") == (
+              "**Needs:** To read, plan and run every step: a full clone; this skill sets up "
+              "the build toolchain. " + OUTSIDE))
     check("another skill's id keeps the pointer",
           "`toolchain` skill" in line("knowledge", ("build",), skill_id="other"))
-    check("a minimum that is itself a full door is not repeated",
-          line("workstation", ("workstation",)) == f"**Needs:** {WS} for every step." + URL_SENTENCE)
+    check("a minimum that is the only full door is said once",
+          line("workstation", ("workstation",)) == (
+              f"**Needs:** To read, plan and run every step: {WS}. " + OUTSIDE))
     check("a minimum below the full door is named first",
           line("workstation", ("build",)) == (
-              f"**Needs:** {WS} to read and plan; {BUILD} for every step." + URL_SENTENCE))
+              f"**Needs:** To read and plan: {WS}. To run every step: {BUILD}. " + OUTSIDE))
+    check("the URL sits in angle brackets so the closing period is not part of it",
+          "/tree/main/> (the current release line)." in line("knowledge", ("build",)))
     check("the link comes from the repo_url given, with one trailing slash tolerated",
           gen.needs_line("knowledge", ("build",), repo_url="https://h.test/a/b/").endswith(
-              "https://h.test/a/b/tree/main/."))
+              "<https://h.test/a/b/tree/main/> (the current release line)."))
     check("door_label: the same door once, else minimum arrow full",
           gen.door_label("knowledge", ("knowledge",)) == "knowledge"
           and gen.door_label("build", ("build",)) == "build"
@@ -1112,7 +1121,8 @@ def test_needs_line():
 
 
 DOORS_META = ['min_door: "knowledge"', 'full_doors: "workstation"']
-NEEDS_WS = (f"**Needs:** these skill files to read and plan; {WS} for every step." + URL_SENTENCE)
+NEEDS_WS = (f"**Needs:** To read and plan: these skill files. To run every step: {WS}. "
+            + OUTSIDE)
 
 
 def needs_tree(root, body="# X\n", meta=None, skills=None):
@@ -1226,7 +1236,7 @@ def test_repo_url_from_manifest():
             REPO_URL, "https://example.test/other/place"))
         index_run("--root", root)
         check("the Needs line links the manifest's repo_url",
-              "https://example.test/other/place/tree/main/." in skill_text(root), skill_text(root))
+              "<https://example.test/other/place/tree/main/> (the" in skill_text(root), skill_text(root))
     with TemporaryDirectory() as root:
         needs_tree(root, "# S\n")
         index_write(root, ".claude/skill-manifest.yml", "foundations:\n  name: x\n  skills:\n")
@@ -1234,6 +1244,41 @@ def test_repo_url_from_manifest():
         code, out = index_run("--root", root)
         check("a manifest with no repo_url is refused with nothing written",
               code == 1 and "repo_url" in out and skill_text(root) == before, out)
+
+
+def test_repo_url_is_the_foundations_one():
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        index_write(root, ".claude/skill-manifest.yml", INDEX_MANIFEST.replace(
+            "foundations:\n", "other:\n  repo_url: https://example.test/first/one\n\nfoundations:\n")
+            + "\nlater:\n  repo_url: https://example.test/last/one\n")
+        index_run("--root", root)
+        check("two repo_url keys: the foundations section's is the link",
+              "<https://example.test/org/repo/tree/main/>" in skill_text(root)
+              and "first/one" not in skill_text(root) and "last/one" not in skill_text(root),
+              skill_text(root))
+    check("a repo_url only in another section is not foundations'",
+          gen._foundations_repo_url("foundations:\n  name: x\npmos:\n  repo_url: u\n") == "")
+
+
+def test_needs_markers_inside_a_fence_are_not_the_region():
+    example = f"```\n{gen.NEEDS_BEGIN}\nSTALE-EXAMPLE\n{gen.NEEDS_END}\n```\n"
+    with TemporaryDirectory() as root:
+        needs_tree(root, f"# S\n\nExample:\n\n{example}")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a fenced example keeps its markers and the real region is added after the heading",
+              example in text and text.count(gen.NEEDS_BEGIN) == 2
+              and text.index(NEEDS_WS) < text.index(example), text)
+        code, out = index_run("--check", "--root", root)
+        check("and a second run is stable", code == 0, out)
+    with TemporaryDirectory() as root:
+        needs_tree(root, f"# S\n\n{gen.NEEDS_BEGIN}\nSTALE-EXAMPLE\n{gen.NEEDS_END}\n\n{example}")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a real region is rewritten while the fenced one is left alone",
+              example in text and NEEDS_WS in text and text.count("STALE-EXAMPLE") == 1,
+              text)
 
 
 def test_router_needs_column():
@@ -1300,6 +1345,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=268)
+    harness = Harness("generate_skill_manifest", expected=275)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

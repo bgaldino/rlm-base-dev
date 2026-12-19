@@ -67,7 +67,7 @@ written after the other keys, two-space keys, one-line values:
 
 `area` is a key of AREAS (below), `title` the router's Skill column and its sort key,
 `router` its "I need to..." cell, and the optional `index_note` follows the id in the
-AGENTS.md list. `min_door` is the least a person needs to use the skill and `full_doors`
+AGENTS.md list. `min_door` is what a person needs to read the skill and plan from it and `full_doors`
 the setups it works fully in, comma-separated with no spaces, from `DOORS` (`knowledge`,
 `mcp`, `workstation`, `build`). `build` implies `workstation`, so do not list both.
 `knowledge` stands alone in `full_doors`. A skill with `mcp` in `full_doors` also needs
@@ -729,12 +729,12 @@ _DOOR_RANK = {"knowledge": 0, "mcp": 1, "workstation": 1, "build": 2}
 _DOOR_NEEDS = {
     "knowledge": "these skill files",
     "mcp": "a Salesforce MCP Server connector on a prepared org",
-    "workstation": ("the `sf` CLI or Python, plus this repository's files where a step names one "
+    "workstation": ("the `sf` CLI or Python, and the repository files a step names "
                     "(plugin or clone)"),
     "build": "a full clone with the build toolchain (the `toolchain` skill)",
 }
 #: What `build` reads as in the `toolchain` skill's own Needs line, which cannot point at itself.
-_BUILD_SELF = "a full clone with the build toolchain"
+_BUILD_SELF = "a full clone; this skill sets up the build toolchain"
 NEEDS_BEGIN = "<!-- BEGIN GENERATED: needs -->"
 NEEDS_END = "<!-- END GENERATED: needs -->"
 _METADATA_KEY = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$")
@@ -805,7 +805,7 @@ def _metadata_scalar(value: str) -> str:
 def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
     """`(min_door, full_doors)` from a skill's metadata, or ValueError naming the key and value.
 
-    `min_door` is the least a person needs to use the skill; `full_doors` (comma-separated
+    `min_door` is what a person needs to read the skill and plan from it; `full_doors` (comma-separated
     with no spaces) are the setups it works fully in. `mcp` in `full_doors` needs an
     `mcp_measured` date (YYYY-MM-DD) of the live check that says so. `build` implies
     `workstation`, so listing both is refused; `min_door` may not rank above every full door.
@@ -863,15 +863,20 @@ def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
 
     The `toolchain` skill's line does not point at the `toolchain` skill. The link is to
     `tree/main` on purpose: the public reading copy of the repository is the current line.
+    Several full doors are joined with " or " in the order `full_doors` lists them.
     """
-    full = [door for door in full_doors if door != "knowledge"]
-    if not full:
-        return f"**Needs:** {_DOOR_NEEDS['knowledge']} only."
     phrases = {**_DOOR_NEEDS, **({"build": _BUILD_SELF} if skill_id == "toolchain" else {})}
-    needs = " or ".join(phrases[door] for door in full)
-    lead = "" if min_door in full else f"{phrases[min_door]} to read and plan; "
+    if full_doors == ("knowledge",):
+        # `knowledge` stands alone (parse_doors refuses it beside another door), so a
+        # knowledge-only skill has no setup and no paths outside its folder to name.
+        return f"**Needs:** {phrases['knowledge']} only."
+    run = " or ".join(phrases[door] for door in full_doors)  # in the order they were listed
     url = repo_url.rstrip("/") + "/tree/main/"
-    return f"**Needs:** {lead}{needs} for every step. Paths outside this folder are in {url}."
+    outside = f"Paths outside this folder: <{url}> (the current release line)."
+    if full_doors == (min_door,):
+        return f"**Needs:** To read, plan and run every step: {run}. {outside}"
+    return (f"**Needs:** To read and plan: {phrases[min_door]}. To run every step: {run}. "
+            f"{outside}")
 
 
 def skill_metadata(skill_md: Path) -> dict[str, str]:
@@ -1150,14 +1155,37 @@ def _first_heading(lines: list[str]) -> int | None:
     return None
 
 
+def _fenced_lines(lines: list[str]) -> set[int]:
+    """Indexes of the lines inside (or opening or closing) a code fence, by the same
+    opening and closing rules `_first_heading` uses."""
+    inside: set[int] = set()
+    fence = None
+    for i, raw in enumerate(lines):
+        line = raw.rstrip("\r")
+        if fence:
+            inside.add(i)
+            close = _FENCE_CLOSE.match(line)
+            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
+                fence = None
+            continue
+        opened = _FENCE.match(line)
+        if opened:
+            fence = opened.group(1)
+            inside.add(i)
+    return inside
+
+
 def _replace_needs(text: str, line: str) -> str:
     """text with the Needs region holding `line`: replaced between its markers, or inserted
     right after the first `# ` heading. Raises ValueError unless it has one of each marker
     (or neither) and, with neither, a heading."""
     lines = text.split("\n")
     eol = "\r" if "\r\n" in text else ""
-    begins = [i for i, item in enumerate(lines) if item.rstrip("\r") == NEEDS_BEGIN]
-    ends = [i for i, item in enumerate(lines) if item.rstrip("\r") == NEEDS_END]
+    fenced = _fenced_lines(lines)  # a marker inside a code fence is an example, not the region
+    begins = [i for i, item in enumerate(lines)
+              if item.rstrip("\r") == NEEDS_BEGIN and i not in fenced]
+    ends = [i for i, item in enumerate(lines)
+            if item.rstrip("\r") == NEEDS_END and i not in fenced]
     if begins or ends:
         if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
             raise ValueError(f"needs exactly one `{NEEDS_BEGIN}` line followed by one "
@@ -1170,6 +1198,20 @@ def _replace_needs(text: str, line: str) -> str:
     if heading + 1 < len(lines) and lines[heading + 1].rstrip("\r"):
         region.append("" + eol)
     return "\n".join(lines[:heading + 1] + region + lines[heading + 1:])
+
+
+def _foundations_repo_url(text: str) -> str:
+    """The `repo_url` directly under the manifest's top-level `foundations:` section, or ""."""
+    lines = text.splitlines()
+    if "foundations:" not in lines:
+        return ""
+    for line in lines[lines.index("foundations:") + 1:]:
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break  # the next top-level section
+        found = re.match(r"  repo_url:[ \t]*(\S+)", line)
+        if found:
+            return found.group(1).strip("'\"")
+    return ""
 
 
 def render_indexes(root: Path) -> IndexResult:
@@ -1196,9 +1238,7 @@ def render_indexes(root: Path) -> IndexResult:
             result.files[rel] = (current, current)
     repo_url = ""
     try:
-        found = re.search(r"^[ \t]+repo_url:[ \t]*(\S+)", (root / MANIFEST).read_text(
-            encoding="utf-8"), re.M)
-        repo_url = found.group(1).strip("'\"") if found else ""
+        repo_url = _foundations_repo_url((root / MANIFEST).read_text(encoding="utf-8"))
     except OSError:
         pass
     if not repo_url:
