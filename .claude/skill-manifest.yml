@@ -1063,6 +1063,9 @@ foundations:
       sub_skills:
         - .cursor/skills/mcp-integration/tool-design.md
         - .cursor/skills/mcp-integration/salesforce-mcp-server.md
+        - .cursor/skills/mcp-integration/mcp-door.md
+      related_skills:
+        - product-catalog-modeling
       tooling:
         - tasks/rlm_mcp.py
         - scripts/mcp/mcp_org.py
