@@ -447,6 +447,7 @@ recorded here because it is what the MCP Apex failure turned out to be.
 
 - [tool-design.md](tool-design.md) — designing and binding a server tool
 - [salesforce-mcp-server.md](salesforce-mcp-server.md) — the Salesforce MCP Server, the Headless Toolkit and registered agents
+- [mcp-door.md](mcp-door.md) — reading and writing an org through the connector alone, with no local toolchain
 - `.cursor/skills/pmos-integration/SKILL.md` — the cross-repo manifest mechanism
 - `scripts/mcp/README.md` — client tooling reference
 - `.cursor/skills/cci-orchestration/tasks-reference.md` — generated entries for the three MCP tasks
