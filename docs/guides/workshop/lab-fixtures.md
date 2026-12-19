@@ -57,7 +57,8 @@ which this task does not give.
 `seed_workshop_lab_fixtures` runs
 [`scripts/partner_workshop/seed_lab_fixtures.py`](../../../scripts/partner_workshop/seed_lab_fixtures.py).
 Plan first with `-o dry_run true`: it exits 1 when a fixture is unfinished, as the write run
-would. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
+would, including a `lab6-evergreen` order with no invoice found (the same read-only lookup a rerun
+makes). Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
 (an unset shell variable, say) is refused rather than read as all.
 From a checkout without CumulusCI, run the script with an `sf` alias:
 `python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
@@ -84,7 +85,11 @@ discovery), an opportunity named `WS-FIX-<KEY> Opportunity`. The ramp's builder
 same way, and always creates the opportunity. A ramp made before the builder named them has the platform's default names
 (`New Quote For Infinitech`, `New Opportunity for Infinitech`); it counts as the fixture only
 when its activated order's TEST-SUB lines are three segments with quantities 1, 2 and 3, so an
-attendee's own TEST-SUB ramp from Lab 3 is left alone. Two renewal opportunities named
+attendee's own TEST-SUB ramp from Lab 3 is left alone. An unnamed ramp quote with three
+TEST-SUB segments at other quantities and no activated order is what that older builder leaves
+when stopped before it sets the quantities, but an attendee's unordered ramp looks the same:
+the run names it as a possible leftover, builds the fixture anyway and doesn't count it as
+unfinished. Delete it if it is a leftover. Two renewal opportunities named
 `Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured below; what
 created them was not measured.
 
@@ -98,7 +103,7 @@ line, bundle children included), because the labs amend, renew and cancel those 
 
 `lab6-evergreen`'s Draft invoice is requested only by the run that activates its order. A rerun
 looks for an invoice on the order's billing schedules and sends no request: the request has no
-idempotency key, and one an earlier run sent may still be processing with no invoice visible
+idempotency key. An earlier run may or may not have sent one, and one it sent may not show
 yet. With no invoice found the rerun reports the fixture `SKIPPED`; check again a few minutes
 later, and if there is still none, draft it from the order (an account-wide **Generate
 Invoices** would draft the other fixtures too). A rerun never changes an invoice's description.
@@ -121,8 +126,8 @@ The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py
 line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
 child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
 ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
-The ramp's naming and segment check, the per-product asset check, the rerun's invoice lookup
-and the encoded approver list are tested offline only; the live runs below predate them.
+The ramp's naming, segment and leftover checks, the per-product asset check, the rerun's and
+dry run's invoice lookup and the encoded approver list are tested offline only; the live runs below predate them.
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:

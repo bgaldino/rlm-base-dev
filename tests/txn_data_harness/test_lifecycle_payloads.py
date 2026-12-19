@@ -542,6 +542,30 @@ def test_generate_invoice_posts_draft_request_and_polls_by_billing_schedule(fake
     assert "InvoiceLine WHERE BillingScheduleId IN ('BS-1', 'BS-2')" in fake_client.queries[0]
 
 
+def test_generate_invoice_sends_the_draft_request_once(fake_client) -> None:
+    """``generate`` has no idempotency key, so the transport must not resend it: a 5xx
+    after the server committed would draft a second invoice for the same schedules.
+    A failure surfaces instead; the runner's transient retry resumes the stage, whose
+    pre-POST probe finds an invoice the failed request did create."""
+    sent: list[dict] = []
+    real_post = fake_client.post
+
+    def post(path, body, **kwargs):
+        sent.append(kwargs)
+        return real_post(path, body)
+
+    fake_client.post = post
+    fake_client.query_responses.append([])
+    fake_client.post_responses.append({"success": True, "requestIdentifier": "REQ-1"})
+    fake_client.query_responses.append([
+        {"InvoiceId": "INV-ID", "Invoice": {"Status": "Draft", "InvoiceNumber": None}}
+    ])
+
+    generate_invoice(fake_client, ["BS-1"], "DEMO-ONCE", timeout=1)
+
+    assert sent == [{"retry": False}]
+
+
 def test_generate_invoice_skips_post_when_invoice_already_exists(fake_client) -> None:
     """Retry-safe: if a prior POST committed (a transient blip hit the follow-up
     poll), the pre-POST probe finds the invoice and the function must NOT re-POST

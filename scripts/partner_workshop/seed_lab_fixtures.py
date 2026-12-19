@@ -35,9 +35,11 @@ has an asset for every product the fixture needs. What an interrupted run leaves
 without an activated order, an opportunity without a quote, a named ramp whose order lacks
 the three 1, 2, 3 segments) is reported and left for you to finish or delete, never
 duplicated. A ramp made before the builder named it counts only with that shape, so an
-attendee's own TEST-SUB ramp is left alone. ``lab6-evergreen``'s Draft invoice is requested
-only by the run that activates its order: a rerun looks for it and, finding none, reports
-the fixture unfinished instead of sending a second request.
+attendee's own TEST-SUB ramp is left alone; an unordered one with three segments is named as
+a possible leftover but does not stop the build. ``lab6-evergreen``'s Draft invoice is
+requested only by the run that activates its order: a rerun, and a dry run, look for it and,
+finding none, report the fixture unfinished instead of sending a second request. The request
+goes out once, without transport retries, since it has no idempotency key.
 
 When to run: on each attendee org after Lab 4's account-wide Generate Invoices run (it
 would otherwise draft these fixtures' billing schedules), or on the Trialforce template
@@ -290,7 +292,7 @@ def _is_fixture_ramp(quantities: list[int]) -> bool:
 
 
 def ramp_state(client, account_id: str) -> Tuple[str, Optional[str]]:
-    """("done", order id), ("partial", record id) or ("absent", None) for the ramp fixture.
+    """("done", order id), ("partial", record id), ("leftover", quote id) or ("absent", None).
 
     The builder names the ramp's quote and opportunity ``WS-FIX-LAB6-RAMP Quote`` and
     ``... Opportunity``, so they are found by name on the account. Done needs an activated
@@ -301,7 +303,10 @@ def ramp_state(client, account_id: str) -> Tuple[str, Optional[str]]:
     A ramp made before the builder named it is recognised by its shape instead: a ramp
     schedule quote on the account with an activated order of 1, 2 and 3 is done, and one with
     those lines but no activated order is partial. Any other TEST-SUB ramp, such as an
-    attendee's own from Lab 3, is not the fixture and is left alone.
+    attendee's own from Lab 3, is not the fixture and is left alone, except that one with three
+    segments and no activated order returns ("leftover", quote id): an interrupted run of the
+    unnamed builder leaves that too, before it sets the quantities. The caller names it and
+    builds the fixture anyway, since an attendee's unordered ramp looks the same.
     """
     account = _quote(account_id)
     named = [q["Id"] for q in client.query(
@@ -337,7 +342,23 @@ def ramp_state(client, account_id: str) -> Tuple[str, Optional[str]]:
     for quote_id in sorted(lines):
         if _is_fixture_ramp(lines[quote_id]):
             return "partial", quote_id
+    # The builder sets the quantities last, so one stopped before then leaves three segments
+    # at other quantities. An attendee's unordered ramp can look the same, so it is only named.
+    three = sorted(q for q, quantities in lines.items() if len(quantities) == len(RAMP_QUANTITIES))
+    if three:
+        ordered = {o.get("QuoteId") for o in client.query(
+            "SELECT QuoteId FROM Order WHERE Status = 'Activated' "
+            f"AND QuoteId IN ({', '.join(_quote(q) for q in three)})")}
+        unordered = [q for q in three if q not in ordered]
+        if unordered:
+            return "leftover", unordered[0]
     return "absent", None
+
+
+def leftover_note(quote_id: str) -> str:
+    return (f"ramp quote {quote_id} on the account has three TEST-SUB segments and no activated "
+            "order: a possible leftover of an earlier interrupted run, or an attendee's own. It is "
+            "not the fixture; delete it if it is a leftover.")
 
 
 def build_lines(client, fixture: Fixture, currency: Optional[str]):
@@ -361,10 +382,10 @@ def build_lines(client, fixture: Fixture, currency: Optional[str]):
 def ensure_draft_invoice(client, fixture: Fixture, order_id: str, submit: bool = True) -> Optional[str]:
     """Draft-invoice the order's billing schedules; on a rerun only look for the invoice.
 
-    ``submit`` is for the run that activated the order. A rerun (``submit=False``) never sends
-    a draft request: the generate call has no idempotency key, and a request an earlier run
-    sent may still be processing with no invoice line visible yet, which nothing on the
-    billing schedules shows. It returns None when no invoice has the schedules, for the
+    ``submit`` is for the run that activated the order. A rerun or dry run (``submit=False``)
+    never sends a draft request: the generate call has no idempotency key, and an earlier run
+    may or may not have sent one, which may not show yet as an invoice line; nothing on the
+    billing schedules tells. It returns None when no invoice has the schedules, for the
     caller to report the fixture unfinished.
     """
     from scripts.txn_data_harness import lifecycle
@@ -384,6 +405,15 @@ def ensure_draft_invoice(client, fixture: Fixture, order_id: str, submit: bool =
     # The order is new, so this is the invoice just drafted: tagging it overwrites nothing.
     lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
     return f"draft invoice {number or invoice_id}"
+
+
+def no_invoice_message(order_id: str) -> str:
+    """Why a rerun leaves a done order with no invoice unfinished, and what to do."""
+    return (f"order {order_id} is in place, but no invoice has its billing schedules. An earlier "
+            "run may or may not have sent a draft request, and one it sent may not show yet; this "
+            "run can't tell, so it sends none. Check again in a few minutes; if there is still "
+            "none, draft it from the order (Generate Invoices on the account would draft the "
+            "other fixtures too), then rerun.")
 
 
 def require_assets(order_label: str, result, client=None, skus=()) -> int:
@@ -433,11 +463,7 @@ def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
         if fixture.draft_invoice:
             invoice = ensure_draft_invoice(client, fixture, record_id, submit=False)
             if invoice is None:
-                return (f"SKIPPED: order {record_id} is in place, but no invoice has its billing "
-                        "schedules. An earlier run's draft request may still be processing, and this "
-                        "run can't tell, so it sends none. Check again in a few minutes; if there is "
-                        "still none, draft it from the order (Generate Invoices on the account would "
-                        "draft the other fixtures too), then rerun.")
+                return "SKIPPED: " + no_invoice_message(record_id)
             note += "; " + invoice
         return note
 
@@ -479,7 +505,10 @@ def run_ramp_fixture(client, account, org: str) -> str:
     returncode = subprocess.run(cmd, cwd=REPO_ROOT).returncode
     if returncode:
         raise RuntimeError(f"build_quote_to_asset.py exited {returncode}; see its output above")
-    return "ramp quote ordered and activated"
+    note = "ramp quote ordered and activated"
+    if state == "leftover":
+        note += "; note: " + leftover_note(record_id)
+    return note
 
 
 def describe(fixture: Fixture) -> str:
@@ -534,19 +563,29 @@ def main(argv: Optional[list[str]] = None) -> int:
             if args.dry_run:
                 if fixture.ramp:
                     state, record_id = ramp_state(client, account.id)
-                    if state == "absent":  # proves the builder's PBE resolves, as for the others
+                    if state in ("absent", "leftover"):  # proves the builder's PBE resolves, as for the others
                         discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
                                                   currency=account.currency_iso_code)
                     plan = {"done": f"skip, order {record_id}",
                             "partial": f"report the unfinished ramp {record_id}",
+                            "leftover": "run",
                             "absent": "run"}[state]
+                    if state == "leftover":
+                        print("   note: " + leftover_note(record_id))
                     print(f"   would {plan}: "
                           + " ".join(ramp_command("python", args.org, dt.date.today())[1:]))
                 else:
                     state, record_id = fixture_state(client, fixture, account.id)
                     build_lines(client, fixture, account.currency_iso_code)  # proves the PBEs resolve
-                    print(f"   state: {state}" + (f" ({record_id})" if record_id else "")
-                          + ("; would create it" if state == "absent" else ""))
+                    detail = "; would create it" if state == "absent" else ""
+                    if state == "done" and fixture.draft_invoice:
+                        # The same read-only lookup the write run makes, which reports a miss SKIPPED.
+                        invoice = ensure_draft_invoice(client, fixture, record_id, submit=False)
+                        if invoice is None:
+                            state, detail = "partial", "; unfinished: " + no_invoice_message(record_id)
+                        else:
+                            detail = "; " + invoice
+                    print(f"   state: {state}" + (f" ({record_id})" if record_id else "") + detail)
                 # The write run refuses an unfinished fixture, so the plan must not read ok.
                 if state == "partial":
                     unfinished += 1

@@ -310,9 +310,30 @@ def test_ramp_state():
     legacy = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0L"}]), _ramp_order("801L")])
     equal("an unnamed activated ramp with quantities 1, 2, 3: done", fx.ramp_state(legacy, "001A"), ("done", "801L"))
     lab3 = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0X"}]), _ramp_order("801X", (1, 1, 1)),
+                       ("FROM Order WHERE", [{"QuoteId": "0Q0X"}]),
                        ("FROM QuoteLineItem", [{"QuoteId": "0Q0X", "Quantity": 1.0}] * 3)])
-    equal("an attendee's own TEST-SUB ramp (quantities 1, 1, 1) is not the fixture: absent",
+    equal("an attendee's own ordered TEST-SUB ramp (quantities 1, 1, 1) is not the fixture: absent",
           fx.ramp_state(lab3, "001A"), ("absent", None))
+    # The builder patches the quantities last, so a run stopped before then leaves three
+    # unordered segments at other quantities: reported, but neither done nor blocking.
+    leftover = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0L"}]),
+                           ("FROM QuoteLineItem", [{"QuoteId": "0Q0L", "Quantity": 1.0}] * 3)])
+    equal("an unnamed unordered three-segment ramp at other quantities: a possible leftover",
+          fx.ramp_state(leftover, "001A"), ("leftover", "0Q0L"))
+    two = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0T"}]),
+                      ("FROM QuoteLineItem", [{"QuoteId": "0Q0T", "Quantity": 1.0}] * 2)])
+    equal("an unordered ramp with two segments is not the builder's: absent",
+          fx.ramp_state(two, "001A"), ("absent", None))
+    built = []
+    real_subprocess = fx.subprocess
+    fx.subprocess = type("S", (), {"run": staticmethod(
+        lambda cmd, cwd=None: built.append(cmd) or type("R", (), {"returncode": 0})())})
+    try:
+        note = fx.run_ramp_fixture(FakeClient(leftover.answers), ACCOUNT, "org")
+    finally:
+        fx.subprocess = real_subprocess
+    check("a possible leftover does not block the build", len(built) == 1 and not note.startswith("SKIPPED"), note)
+    check("and the note names it", "0Q0L" in note and "leftover" in note, note)
     unordered_legacy = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0L"}]),
                                    ("FROM QuoteLineItem", [{"QuoteId": "0Q0L", "Quantity": float(q)} for q in (1, 2, 3)])])
     equal("an unnamed 1, 2, 3 ramp quote with no activated order: partial",
@@ -379,16 +400,35 @@ def test_dry_run_counts_unfinished_and_resolves_the_ramp():
     )
     models = types.SimpleNamespace(LineItem=lambda **kw: kw)
 
+    lifecycle = FakeLifecycle(Poll(["02iE"], "converged"))
+    output = []
+
     def run(answers, only):
         auth = types.SimpleNamespace(SfRestClient=types.SimpleNamespace(from_alias=lambda org: FakeClient(answers)))
-        with _fake_modules(discovery=discovery, auth=auth, models=models), redirect_stdout(io.StringIO()):
-            return fx.main(["--org", "o", "--dry-run", "--only", only])
+        out = io.StringIO()
+        with _fake_modules(discovery=discovery, auth=auth, models=models, lifecycle=lifecycle), \
+                redirect_stdout(out):
+            code = fx.main(["--org", "o", "--dry-run", "--only", only])
+        output[:] = [out.getvalue()]
+        return code
 
     equal("a dry run with a partial fixture exits 1",
           run([("FROM Quote WHERE", [{"Id": "0Q0A"}])], "lab6-renewal"), 1)
     equal("a dry run with absent fixtures exits 0", run([], "lab6-renewal,lab6-ramp"), 0)
     check("and resolves the ramp's TEST-SUB Term Annual entry", ("TEST-SUB", "Term Annual") in resolved, resolved)
     equal("a dry run with a partial ramp exits 1", run([("FROM Opportunity", [{"Id": "006R"}])], "lab6-ramp"), 1)
+    leftover = [("FROM QuoteLineGroup", [{"QuoteId": "0Q0L"}]),
+                ("FROM QuoteLineItem", [{"QuoteId": "0Q0L", "Quantity": 1.0}] * 3)]
+    equal("a dry run with a possible leftover ramp exits 0, as the write run builds", run(leftover, "lab6-ramp"), 0)
+    check("and reports the leftover", "0Q0L" in output[0] and "leftover" in output[0], output[0])
+    # The write run reports a done evergreen with no invoice SKIPPED, so its dry run must not read ok.
+    evergreen = [("FROM Quote WHERE", [{"Id": "0Q0E"}]), ("FROM Order", [{"Id": "801E"}])]
+    equal("a dry run with the evergreen order but no invoice exits 1", run(evergreen, "lab6-evergreen"), 1)
+    check("and says no invoice has its schedules", "no invoice" in output[0], output[0])
+    invoiced = evergreen + [("FROM InvoiceLine", [{"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1"}}])]
+    equal("a dry run with the evergreen order and its invoice exits 0", run(invoiced, "lab6-evergreen"), 0)
+    check("and names the invoice", "INV-1" in output[0], output[0])
+    equal("the dry run sends no draft request", lifecycle.generated, [])
 
 
 def test_unfinished_fixtures_fail_the_run():

@@ -196,15 +196,14 @@ attendee login can actually review, as the timing note below says.
 Prepare every fallback a lab says the facilitator supplies in each attendee's org, on
 Infinitech, so attendees can query and change it. The workshop tasks in
 [Workshop lab fixtures](lab-fixtures.md) make the Lab 5 and Lab 6 orders and assets, the
-ramp and evergreen fixtures and the T1 practice entry; the rest is by hand: the Lab 3 approved quote or
+ramp and evergreen fixtures, and the T1 practice item's throwaway price book entry and its stale
+state; record the order, order item
+and asset IDs the labs ask for from them. The rest is by hand: the Lab 3 approved quote or
 activated order; the Lab 4 order/schedule/draft set and an activated amendment order
-for the Lab 4.1 stretch; the Lab 5 activated license control order, an activated
-QB-COMPLETE bundle order with QB-MSG-STRT ×8, and the T1 stale fixture and throwaway price book entry; and the Lab 6
-fixtures (the `QB-API-PROD` and `QB-API` assets with their order and order item IDs,
-an activated +1 amendment order and a draft for 6.4 (made with **Generate Invoices**
-when the attendee reaches 6.4, after 6.2's cancellation; it may draft other ready
-schedules too, and 6.4 matches by schedule ID), a seeded `TEST-SUB` ramp asset and an
-evergreen asset with a draft invoice in its current period for the stretches). Two are
+for the Lab 4.1 stretch; and the Lab 6.4 activated +1
+amendment order and its draft (made with **Generate Invoices** when the attendee reaches 6.4,
+after 6.2's cancellation; it may draft other ready schedules too, and 6.4 matches by schedule
+ID). Two are
 shown from your own org instead, because attendees never post invoices or rate usage:
 a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the Lab 4.3
 stretch.
