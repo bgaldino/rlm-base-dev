@@ -338,7 +338,7 @@ order's `PaymentTermId` when the order is created from the quote.
   `PartialSaveSuccess` is a stop, and give up after about 5 minutes. Then read
   `sf data query -q "SELECT Id, Product2Id, BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
   and compare each line with the request body, matched by `Product2Id` (one line per line sent; a refused placement can leave an empty
-  quote). After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
+  quote). When the response `salesTransactionId` is empty, a header may still exist: find it with the orphan query in `../rlm-business-apis/measured-api-recipes.md` (`Quote` name prefix, empty `QuoteLineItems` subquery); no equivalent was measured for an Order graph, so read an order back by name prefix and label it "unverified: human must read back" if none is found. After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
   ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
   `SELECT BillingScheduleNumber, ReferenceEntityItemId, BillingTerm, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
   until the order's `Status` is `Activated` and the row count equals the expected count (one schedule per billable order line is the
