@@ -1,4 +1,4 @@
-# Build the skills-only zip (one folder per skill, from .cursor/skills/) and publish it, so a
+# Build the skills zip (one folder per skill, from .cursor/skills/, plus LICENSE.txt) and publish it, so a
 # person can install the skills without cloning the repo.
 #
 # Triggers (never on ordinary pushes/PRs):
@@ -88,7 +88,7 @@ jobs:
             gh release edit "$TAG" "--prerelease=$prerelease"
           else
             gh release create "$TAG" "$ZIP" --title "$TAG" "${flags[@]}" \
-              --notes "Skills-only zip. Unzip into a personal skills folder."
+              --notes "Skills zip: one folder per skill, plus LICENSE.txt. Unzip it and copy the skill folders into a personal skills folder."
           fi
 
       - name: Keep the zip as a workflow artifact

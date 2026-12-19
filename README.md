@@ -26,7 +26,7 @@ client, the zip, about 1.6 MB, or the installer.
 
 | Route | Command or step | Needs |
 |---|---|---|
-| Zip | Download `rlm-base-skills-<version>.zip` from a `skills-v<version>` release on the [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) (if none is listed yet, use another route) and unzip it into your client's skills folder (it also carries `LICENSE.txt`) | Nothing installed |
+| Zip | Download `rlm-base-skills-<version>.zip` from a `skills-v<version>` release on the [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) (if none is listed yet, use another route) unzip it, and copy the skill folders into your client's skills folder (the zip also carries `LICENSE.txt`; keep it with your copy) | Nothing installed |
 | `npx skills add` | `npx skills add bgaldino/rlm-base-dev` | npm's `npx`, with the installer's minimum version in the [install guide](docs/guides/agent-skill-discovery.md) |
 | Plugin (Claude Code) | `claude plugin marketplace add bgaldino/rlm-base-dev`, then `claude plugin install revenue-cloud-foundations@rlm-base` (tried with a local folder as the marketplace source; the GitHub source has not been tried yet) | Claude Code; large, see the [guide](docs/guides/agent-skill-discovery.md#3-plugin) |
 | Clone | Follow [Start with a skill](#start-with-a-skill) | Git; a build also needs the toolchain |
