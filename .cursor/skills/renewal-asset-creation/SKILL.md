@@ -13,13 +13,13 @@ metadata:
   version: "1.0.0"
   writes_org: "true"
   min_door: "workstation"
-  full_doors: "workstation"
+  full_doors: "build"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Use this skill to produce renewal-ready Revenue Cloud **Assets** the realistic

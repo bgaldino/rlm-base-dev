@@ -1041,6 +1041,11 @@ def test_door_values():
                                      "mcp_measured"),
         "a malformed mcp_measured": ({"min_door": "knowledge", "full_doors": "mcp",
                                       "mcp_measured": "12/20/2026"}, "mcp_measured"),
+        "mcp_measured on a skill with no mcp door": (
+            {"min_door": "knowledge", "full_doors": "workstation", "mcp_measured": "2026-12-20"},
+            "mcp_measured"),
+        "an empty mcp_measured on a skill with no mcp door": (
+            {"min_door": "knowledge", "full_doors": "build", "mcp_measured": ""}, "mcp_measured"),
         "min above full": ({"min_door": "build", "full_doors": "knowledge"}, "min_door"),
         "knowledge with another door": ({"min_door": "knowledge",
                                          "full_doors": "knowledge,workstation"}, "full_doors"),
@@ -1335,6 +1340,29 @@ def test_mcp_measured_is_copied_into_the_manifest_entry_when_set():
         check("a second render changes nothing", again.text == rendered.text and not again.problems)
 
 
+def test_mcp_measured_without_an_mcp_door_never_reaches_the_manifest():
+    for label, door, value in (("a quoted value on a workstation skill", "workstation",
+                                'not "measured"'),
+                               ("a valid date on a workstation skill", "workstation", "2026-12-20"),
+                               ("a quoted value on an mcp skill", "mcp", 'not "measured"')):
+        with TemporaryDirectory() as root:
+            tree(root, [ALPHA, BETA])
+            text = Path(root, ".claude/skill-manifest.yml").read_text()
+            escaped = value.replace('"', '\\"')
+            write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+                  'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
+                  f'  min_door: "{door}"\n  full_doors: "{door}"\n  mcp_measured: "{escaped}"\n'
+                  "---\n\n# Beta\n" + CHECKS)
+            rendered = gen.render(text, Path(root))
+            check(f"refused, naming mcp_measured: {label}",
+                  any("mcp_measured" in problem for problem in rendered.problems),
+                  rendered.problems)
+            check(f"the value is not written to the manifest: {label}",
+                  value not in rendered.text and 'not \\"' not in rendered.text
+                  and not any("mcp_measured" in line for line in entry_of(rendered.text, "beta")),
+                  entry_of(rendered.text, "beta"))
+
+
 def test_parity_check_accepts_the_output():
     with TemporaryDirectory() as root:
         index_tree(root)
@@ -1345,6 +1373,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=275)
+    harness = Harness("generate_skill_manifest", expected=283)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

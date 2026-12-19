@@ -199,7 +199,7 @@ foundations:
       path: .cursor/skills/renewal-asset-creation/SKILL.md
       version: "1.0.0"
       min_door: "workstation"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       related_skills:
@@ -343,7 +343,7 @@ foundations:
     - id: implementation-planning
       path: .cursor/skills/implementation-planning/SKILL.md
       min_door: "knowledge"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): concept mapping, repo-vs-live knowledge sources, golden tests, build order, acceptance chain, phases, sessions, skill gaps, prediction ledger"
       consumed_by_pmos: []
       provenance: routes to this repo's domain skills and the 264 Help snapshot; its measured claims are the owning skills' measurements, cited there; scripts/ledger.py is covered by tests/test_implementation_planning_ledger.py
@@ -899,7 +899,7 @@ foundations:
     - id: sfdmu-data-plans
       path: .cursor/skills/sfdmu-data-plans/SKILL.md
       min_door: "knowledge"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "SFDMU v5 plan authoring + composite-key patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -986,7 +986,7 @@ foundations:
     - id: audit-review
       path: .cursor/skills/audit-review/SKILL.md
       min_door: "workstation"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
       consumed_by_pmos: []
       sub_skills:

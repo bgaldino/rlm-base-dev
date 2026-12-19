@@ -260,7 +260,8 @@ metadata:
   a dated measurement (`mcp_measured`). Labels never overstate.
 - **`mcp_measured`**: `"YYYY-MM-DD"`, required when `full_doors` lists `mcp`: the
   date of the live check that showed the skill works through the MCP Server.
-  Omit it otherwise. The generator copies it into the skill's manifest entry.
+  Omit it otherwise: the generator refuses it on a skill with no `mcp` door. It copies
+  the date into the skill's manifest entry.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
 - **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry

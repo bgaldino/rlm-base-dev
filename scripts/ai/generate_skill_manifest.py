@@ -841,6 +841,10 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
         raise ValueError(f"metadata min_door {min_door!r} is not a door full_doors {raw!r} opens: "
                          f"mcp and workstation are separate routes, so a reader at the minimum "
                          f"must be able to use the full setup (build opens workstation, not mcp)")
+    if "mcp" not in full and "mcp_measured" in meta:
+        raise ValueError(f"metadata mcp_measured {meta['mcp_measured']!r} is set but full_doors "
+                         f"{raw!r} has no mcp door: the date belongs only to a skill measured "
+                         f"through the MCP Server, so remove it or add the door")
     if "mcp" in full:
         measured = meta.get("mcp_measured", "")
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", measured):

@@ -72,7 +72,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order | Quote Negotiation Rounds | knowledge → workstation | [quote-negotiation-rounds/SKILL.md](quote-negotiation-rounds/SKILL.md) |
 | Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift | Ramped Quotes | knowledge → workstation | [ramped-quotes/SKILL.md](ramped-quotes/SKILL.md) |
 | Set up rate cards, tiers, rating and rating discovery procedures for usage products | Rate Management | knowledge → build | [rate-management/SKILL.md](rate-management/SKILL.md) |
-| Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history | Renewal Asset Creation | workstation | [renewal-asset-creation/SKILL.md](renewal-asset-creation/SKILL.md) |
+| Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history | Renewal Asset Creation | workstation → build | [renewal-asset-creation/SKILL.md](renewal-asset-creation/SKILL.md) |
 | Generate, inspect, continue, or verify transaction demo data | Transaction Data Harness | workstation | [txn-data-harness/SKILL.md](txn-data-harness/SKILL.md) |
 | Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines) | Transaction Line Editor | knowledge → build | [transaction-line-editor/SKILL.md](transaction-line-editor/SKILL.md) |
 | Build, rate, and verify metered consumption demos; set up usage resources and policies | Usage & Consumption | knowledge → build | [usage-consumption/SKILL.md](usage-consumption/SKILL.md) |
@@ -93,7 +93,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | knowledge → build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | workstation → build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
-| Create/modify SFDMU data plans | SFDMU Data Plans | knowledge → workstation | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
+| Create/modify SFDMU data plans | SFDMU Data Plans | knowledge → build | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
 | Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | knowledge → build | [toolchain/SKILL.md](toolchain/SKILL.md) |
 | Debug a build/deploy failure | Troubleshooting | knowledge → build | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |
 
@@ -102,7 +102,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | I need to... | Skill | Needs | Entry Point |
 |-------------|-------|-------|-------------|
 | Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating) | DF Workshop Setup | workstation | [df-workshop-setup/SKILL.md](df-workshop-setup/SKILL.md) |
-| Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger | Implementation Planning | knowledge → workstation | [implementation-planning/SKILL.md](implementation-planning/SKILL.md) |
+| Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger | Implementation Planning | knowledge → build | [implementation-planning/SKILL.md](implementation-planning/SKILL.md) |
 | Generate the QuantumBit demo-script canvas (per-release) | QB Demo Script Generator | workstation | [qb-demo-script/SKILL.md](qb-demo-script/SKILL.md) |
 | Author/update enablement exercises | Release Enablement | knowledge → workstation | [release-enablement/SKILL.md](release-enablement/SKILL.md) |
 
@@ -110,7 +110,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 
 | I need to... | Skill | Needs | Entry Point |
 |-------------|-------|-------|-------------|
-| Process PR reviews / run the pre-merge audit (completeness sweeps) | Audit Review | workstation | [audit-review/SKILL.md](audit-review/SKILL.md) |
+| Process PR reviews / run the pre-merge audit (completeness sweeps) | Audit Review | workstation → build | [audit-review/SKILL.md](audit-review/SKILL.md) |
 | Review docs before merge | Doc Consistency | workstation → build | [doc-consistency/SKILL.md](doc-consistency/SKILL.md) |
 | Create, update, register, or test AI-agent skills | Skill Authoring | workstation | [skill-authoring/SKILL.md](skill-authoring/SKILL.md) |
 
