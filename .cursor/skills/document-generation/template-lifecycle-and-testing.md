@@ -2,7 +2,7 @@
 
 Read when managing a DocumentTemplate (list, replace, create, download), executing an Extract or Transform on its own, linting or diffing ODTs, or running a full generation to verify output. Parent: [document-generation](SKILL.md).
 
-> Provenance: moved unchanged from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
+> Provenance: content without its own tag comes from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: that content is not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
 
 ## ODT Context for Template Authors
 
@@ -96,6 +96,34 @@ commands when disambiguation is needed.
 - `RequestText` must include `templateContentVersionId` (the 068 ID of the
   template binary). Without it, DGP returns `INVALID_INPUT`.
 
+### Metadata deploy, versions and activation
+
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- A `.dt` plus `.dt-meta.xml` deploy lands `Status=Draft`, `IsActive=false` even when the meta says
+  `<isActive>true</isActive>` and `<status>Active</status>`, and its file is linked into the same content library
+  (`ContentDocumentLink.LinkedEntityId` prefix `058`, `ShareType` I, `Visibility` AllUsers) as the shipped templates.
+- Deploying two templates, and four templates built from the four shipped `.dt` files, with different `.dt` files in
+  one deploy keeps each template's own binary (the ContentVersion `Checksum` of each equals the MD5 of its source
+  file). The shipped `cci task run deploy_post_docgen` on a harness-built org added no new version [Open: condition under the next bullet], and each of
+  its four templates' latest `Checksum` equals the MD5 of its `.dt` file; that run does not isolate a fresh batch
+  deploy. `fix_document_template_binaries` is a guard for a batch deploy seen in or before March 2026 that left templates with the wrong binary [Repo: commit
+  4566619a7; cause not isolated]; it finds the checksums equal and uploads nothing.
+- Redeploying a throwaway template creates version N+1 as `Draft` (`..._2`) every time, including an unchanged
+  redeploy, a redeploy that changes the meta, and a redeploy over an `Active` version N, through `sf project deploy start` and the CCI
+  `deploy` task alike. The shipped `deploy_post_docgen` rerun added no version to the four shipped Active templates
+  with the same meta shape; the condition that decides this is not isolated [Open: redeploy an unchanged shipped-shape template that is Active on a scratch org, then the shipped template, and compare versions]. Version N keeps its status and its file. Activating version N+1 (`IsActive=true`,
+  `Status=Active`) sets version N to `Archived`, `IsActive=false`, with no separate deactivation.
+- `Status = 'Inactive'` fails with `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST ... bad value for restricted picklist field:
+  Inactive`; the values are `Draft`, `Active` and `Archived`.
+- A template activates while its extract and transform ODTs are inactive; the mapper activation order is not enforced
+  by the template update. A generation run from a Quote with both ODTs inactive (`IsActive=false`) finished
+  `Success` and wrote a `.docx` of the same size as the run with the ODTs active; the *Before generation*
+  checklist in `SKILL.md` still asks for Active ODTs.
+- A placeholder split over two runs of the same formatting (`{{Plain` + `Text}}`) resolves in the output.
+- A hand-built minimal `.docx` (only `document.xml`, content types and rels) fails generation with
+  "Cannot read properties of undefined (reading 'asText')"; the same body inside a copy of a shipped `.dt` package
+  generates.
+
 ### Context Service DGP Contract
 
 When `DocumentTemplate.TokenMappingMethodType` is `ContextService`, the
@@ -155,7 +183,7 @@ python scripts/docgen/docgen_odt_create.py spec.json --org dev-scratch
 ```
 
 `docgen_odt_create.py`'s spec format, cloning patterns, and shell-escaping
-pitfalls are in `data-mapper-authoring.md`; `odt-authoring/SKILL.md` covers
+pitfalls are in `data-mapper-authoring.md`; `../odt-authoring/SKILL.md` covers
 authoring the mapper itself.
 
 Reach for `docgen_odt_validate.py` when an Extract returns empty or partial

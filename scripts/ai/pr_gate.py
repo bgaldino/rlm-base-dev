@@ -1239,6 +1239,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
+    "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",

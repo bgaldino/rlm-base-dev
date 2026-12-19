@@ -1,19 +1,25 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Moved from `SKILL.md`; text unchanged. Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
 
 ## DocGen Errors
 
 ### DocumentTemplate binary mismatch
 
-**Symptom:** All DocumentTemplates have the same binary content after deploy.
+**Symptom:** A DocumentTemplate's binary does not match its `.dt` file after deploy (for example every template holds the same content, or a generated document has another template's layout).
 
-**Cause:** Salesforce Metadata API bug — all DocumentTemplates deployed in a
-single batch receive the same ContentDocument binary (first alphabetically).
+**Cause:** A batch deploy seen in or before March 2026 left templates with the
+wrong binary, matching the first template alphabetically (cause not isolated; the
+repo's own `RLM_QuoteProposal_1.dt` was also once wrong) [Repo: commit 4566619a7,
+2026-03-13]. A 264.15.6 deploy keeps
+each binary ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build];
+see `document-generation/template-lifecycle-and-testing.md`), so on that release
+a mismatch has another cause, such as a wrong `.dt` file in the repo.
 
-**Fix:** The `fix_document_template_binaries` task corrects this by uploading
-the correct `.dt` binary for each template. Ensure it runs after
-`deploy_post_docgen` + `activate_docgen_templates`.
+**Fix:** Compare each template's `ContentVersion.Checksum` with the MD5 of its
+`.dt` file. The `fix_document_template_binaries` task uploads the repo `.dt`
+binary for each template whose latest checksum differs, and fails when a `.dt` cannot be matched to a template; run it after `deploy_post_docgen` +
+`activate_docgen_templates`.
 
 ### EmailTemplatePage deploy fails
 
