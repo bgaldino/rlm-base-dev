@@ -62,10 +62,10 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
    downsell ARR is missing and a later renewal looks like a decrease. Measured on 264.15.6 for a
    quantity reduction on one flat-priced line; other downsell shapes are in
    [Not measured](measured-264.md#not-measured).
-6. **Use corrected `Mrr` × 12 as a recurring line's annual value; use term-month ACV only for quote
+6. **Use corrected `Mrr` × 12 as a recurring line's annual value; use the days-based ACV only for quote
    lines that have no asset yet.** Stored `Mrr` × 12 equals it only for periods before any negative
-   amendment and for periods from a renewal on. The term-month formula rounds, and a partial-term line misses by
-   the rounding ([ACV and term months](#acv-and-term-months)).
+   amendment and for periods from a renewal on. The days-based formula annualizes on 365, and a line spanning a leap day misses by
+   that day ([ACV and term months](#acv-and-term-months)).
 7. **Check any field you add to a formula with a describe on the target org** (`sf sobject
    describe`); the fields cited here were all present on 264 [Measured: 2026-12-18, 264.15.6
    (USA1016), ent-r1 harness build].
@@ -232,17 +232,19 @@ The cause is not traced in platform code; treat the correction as a reporting ru
 
 For a quote or order line, annual contract value is the line's annualized recurring amount:
 
-- `Term months = round((EndDate − StartDate + 1 day) ÷ 30.44)`. A 365-day line gives 12; counting
-  calendar months inclusively gives 13 for the same line, so do not.
-- `Annualized net ACV = NetTotalPrice × 12 ÷ term months`; list annual = `TotalLineAmount × 12 ÷
-  term months`; discount impact = `TotalLineAmount − NetTotalPrice`.
+- `Line days = EndDate − StartDate + 1 day`. Annualize on days, not on rounded months, so a line of
+  1 to 15 days does not round to 0 months and divide by zero.
+- `Annualized net ACV = NetTotalPrice × 365 ÷ line days`; list annual = `TotalLineAmount × 365 ÷
+  line days`; discount impact = `TotalLineAmount − NetTotalPrice`.
+- `Term months = round(line days ÷ 30.44)` is for display only (a 365-day line gives 12; counting
+  calendar months inclusively gives 13 for the same line, so do not). Never divide by it.
 
-Measured: a 365-day line (`NetTotalPrice` 1,800) gives term 12 and ACV 1,800 = `Mrr` 150 × 12. A
+Measured: a 365-day line (`NetTotalPrice` 1,800) gives ACV 1,800 = `Mrr` 150 × 12 (term 12). A
 292-day amendment line (order-line `TotalPrice` 720, used as `NetTotalPrice` because no discount was
-applied) rounds to 10 months, giving 864 against the true annual value of 900 (`Mrr` 75 × 12). A
-366-day renewal line (`TotalPrice` 2,250, same basis) gives 12 and 2,250 = 187.5 × 12. When an asset
-exists, use corrected `Mrr` × 12; use the term formula only to size a quote before it is ordered, and accept
-the rounding on partial terms [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+applied) gives 720 × 365 ÷ 292 = 900 = `Mrr` 75 × 12 (term 10 for display). A 366-day renewal line
+(`TotalPrice` 2,250, same basis) gives 2,243.9 against 2,250 = 187.5 × 12: a 366-day line spans a leap
+day and the formula annualizes on 365. When an asset exists, use corrected `Mrr` × 12; use the days
+formula only to size a quote before it is ordered, and accept the leap-day difference [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 
 ## Examples
 
