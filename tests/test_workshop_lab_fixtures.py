@@ -7,7 +7,7 @@ No org: a fake client answers the state queries, and the seed CSVs stand in for 
      Standard Price Book, every bundle child is a component of its root, and Term Annual
      lines carry the Annual billing the build needs.
   2. One read-only state decides every run: a named quote with an activated order (the
-     ramp's with its 1, 2, 3 segments), current assets for every product and, for the
+     ramp's with its 1, 2, 3 segments), an asset on that order for every product and, for the
      evergreen fixture, a Draft invoice is "done"; anything less is "unfinished" and is
      reported, never placed again; a build counts only once that state reads done; and a
      dry run reports what a write run would.
@@ -225,6 +225,18 @@ def test_fixture_state():
           "Name = 'WS-FIX-LAB6-RENEWAL Quote'" in done.queries[0])
     check("and only on the account", "QuoteAccountId = '001A'" in done.queries[0])
     check("only an activated order counts", "Status = 'Activated'" in done.queries[1])
+    check("the oldest named quote wins", "ORDER BY CreatedDate, Id" in done.queries[0], done.queries[0])
+    check("and the oldest activated order", "ORDER BY CreatedDate, Id" in done.queries[1]
+          and "QuoteId IN ('0Q0A')" in done.queries[1], done.queries[1])
+    with _fake_lifecycle(Poll(["02iA"], "converged")) as polled:
+        fx.fixture_state(FakeClient(done.answers), fx.FIXTURES_BY_KEY["lab6-renewal"], "001A")
+    equal("assets are polled for that order only", polled, ["801A"])
+    # A cloned quote keeps its name: the oldest is used and the count is reported, not blocked.
+    twice = FakeClient([("FROM Quote", [{"Id": "0Q0A"}, {"Id": "0Q0B"}]),
+                        ("FROM Order", [{"Id": "801A"}, {"Id": "801B"}]), _assets("QB-API-PROD")])
+    state = _state(twice, "lab6-renewal")
+    equal("two named quotes: the oldest's order is the fixture's", state[:2], ("done", "801A"))
+    check("and the report names both counts", "2 quotes" in state.note and "2 activated orders" in state.note, state.note)
     orphan = FakeClient([("FROM Opportunity", [{"Id": "006A"}])])
     equal("an opportunity with no quote: unfinished", _state(orphan, "lab6-renewal")[:2], ("unfinished", "006A"))
     check("the opportunity is found by name on the account",
@@ -290,14 +302,11 @@ def test_assets_must_cover_the_fixture_products():
     every = FakeClient([_assets(*sorted(bundle.skus))])
     equal("every product's asset present: ok",
           fx.require_assets("1", Poll([f"02i{i}" for i in range(6)], "converged"), every, bundle.skus), 6)
-    # An asset cancelled or ended since seeding has no current quantity: not in place.
-    ended = FakeClient([("FROM Asset", [{"Id": "02iC", "CurrentQuantity": 0.0, "Product2": {"StockKeepingUnit": "QB-API"}}])])
-    try:
-        fx.require_assets("801C", Poll(["02iC"], "converged"), ended, {"QB-API"})
-        check("an asset with no current quantity fails", False)
-    except RuntimeError as exc:
-        check("an asset with no current quantity fails", "QB-API" in str(exc), str(exc))
-    check("the asset check reads the current quantity", "CurrentQuantity" in ended.queries[-1], ended.queries[-1])
+    # An asset starting after the org's today has a current quantity of 0: still the order's asset.
+    future = FakeClient([("FROM Asset", [{"Id": "02iC", "CurrentQuantity": 0.0, "Product2": {"StockKeepingUnit": "QB-API"}}])])
+    equal("an asset with no current quantity still counts",
+          fx.require_assets("801C", Poll(["02iC"], "converged"), future, {"QB-API"}), 1)
+    check("the asset check reads only the order's assets", "WHERE Id IN ('02iC')" in future.queries[-1], future.queries[-1])
 
 
 def test_ramp_identity_is_its_name():
@@ -308,6 +317,10 @@ def test_ramp_identity_is_its_name():
     check("the ramp quote is found by its name on the account",
           "Name = 'WS-FIX-LAB6-RAMP Quote'" in named.queries[0] and "QuoteAccountId = '001A'" in named.queries[0])
     check("the segment check names TEST-SUB", "'TEST-SUB'" in named.queries[1])
+    check("and only activated orders from the named quote",
+          "Order.Status = 'Activated'" in named.queries[1] and "Order.QuoteId IN ('0Q0R')" in named.queries[1],
+          named.queries[1])
+    check("oldest first", "ORDER BY Order.CreatedDate, OrderId" in named.queries[1], named.queries[1])
     equal("the named ramp with no activated order: unfinished",
           _state(FakeClient([_ramp_quote()]), ramp)[:2], ("unfinished", "0Q0R"))
     equal("the named ramp ordered without its three segments: unfinished",
@@ -461,13 +474,13 @@ def test_dry_run_agrees_with_a_write_rerun():
     run, output, resolved, built, lifecycle = _main_runner()
     quote = lambda q: ("FROM Quote WHERE", [{"Id": q}])  # noqa: E731
     order = lambda o: ("FROM Order", [{"Id": o}])  # noqa: E731
-    ended = ("FROM Asset", [{"Id": "02iC", "CurrentQuantity": 0.0, "Product2": {"StockKeepingUnit": "QB-API"}}])
+    future = ("FROM Asset", [{"Id": "02iC", "CurrentQuantity": 0.0, "Product2": {"StockKeepingUnit": "QB-API"}}])
     cases = [
         ("lab6-renewal", [], "absent"),
         ("lab6-renewal", [("FROM Opportunity", [{"Id": "006A"}])], "unfinished"),
         ("lab6-renewal", [quote("0Q0A")], "unfinished"),
         ("lab6-renewal", [quote("0Q0A"), order("801A"), _assets("QB-API-PROD")], "done"),
-        ("lab6-cancel", [quote("0Q0C"), order("801C"), ended], "failed"),
+        ("lab6-cancel", [quote("0Q0C"), order("801C"), future], "done"),
         ("lab5-bundle", [quote("0Q0B"), order("801B"), _assets("QB-COMPLETE")], "failed"),
         ("lab5-bundle", [quote("0Q0B"), order("801B"), _assets(*sorted(fx.FIXTURES_BY_KEY["lab5-bundle"].skus))], "done"),
         ("lab6-evergreen", [quote("0Q0E"), order("801E"), _assets("TEST-SUB")], "unfinished"),

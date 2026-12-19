@@ -33,7 +33,7 @@ opportunity ``WS-FIX-<KEY> Opportunity``; the ramp's builder names both the same
 (``--record-name``). The name is a fixture's only identity, so a ramp a pre-release build
 of this script made, under the builder's default names, is not recognised. One read-only
 check (``fixture_state``) decides every run: done is the named quote's activated order
-(the ramp's with three segments at quantities 1, 2 and 3), a current asset on that order for
+(the ramp's with three segments at quantities 1, 2 and 3), an asset on that order for
 every product and, for ``lab6-evergreen``, a Draft invoice on its billing schedules.
 Anything less is unfinished: reported and left for you to finish or delete, never
 duplicated. The write run builds only an absent fixture, and counts the build only once the
@@ -263,43 +263,54 @@ def fixture_state(client, fixture: Fixture, account_id: str) -> State:
     A fixture is found by name only: its quote ``WS-FIX-<KEY> Quote`` (the ramp's builder names
     it the same way) or, failing that, its opportunity. Done: the named quote has an activated
     order (for the ramp, one whose TEST-SUB lines are three segments at quantities 1, 2 and 3),
-    that order has a current asset for every product the fixture needs, and for the evergreen
+    that order has an asset for every product the fixture needs, and for the evergreen
     fixture its billing schedules have a Draft invoice. Unfinished: anything less, which an
     interrupted run, or a change since seeding, leaves; it is reported, never built again.
-    Absent: neither record exists. An order whose assets are missing or ended raises.
+    Absent: neither record exists. An order whose assets are missing raises. A cloned quote
+    keeps its name, so the oldest named quote and activated order win, and more than one is
+    counted in the note rather than blocking.
     """
     account = _quote(account_id)
     quotes = [q["Id"] for q in client.query(
-        f"SELECT Id FROM Quote WHERE Name = {_quote(fixture.quote_name)} AND QuoteAccountId = {account}")]
+        f"SELECT Id FROM Quote WHERE Name = {_quote(fixture.quote_name)} AND QuoteAccountId = {account} "
+        "ORDER BY CreatedDate, Id")]
     if not quotes:
         opportunities = client.query(
             f"SELECT Id FROM Opportunity WHERE Name = {_quote(fixture.run_id + ' Opportunity')} "
-            f"AND AccountId = {account} LIMIT 1")
+            f"AND AccountId = {account} ORDER BY CreatedDate, Id LIMIT 1")
         if opportunities:
             opportunity = opportunities[0]["Id"]
             return State("unfinished", opportunity, f"an earlier run left opportunity {opportunity} for "
                          f"{fixture.key} with no quote. Delete it, then rerun.")
         return State("absent")
     ids = ", ".join(_quote(q) for q in quotes)
+    extra = [f"{len(quotes)} quotes named {fixture.quote_name}"] if len(quotes) > 1 else []
     if fixture.ramp:
         rows = client.query(
             "SELECT OrderId, Quantity FROM OrderItem WHERE Order.Status = 'Activated' "
-            f"AND Order.QuoteId IN ({ids}) AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)}")
+            f"AND Order.QuoteId IN ({ids}) AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)} "
+            "ORDER BY Order.CreatedDate, OrderId")
         segments: dict[str, list[int]] = {}
         for row in rows:
             segments.setdefault(row["OrderId"], []).append(int(float(row.get("Quantity") or 0)))
-        order_id = next((o for o, q in segments.items() if sorted(q) == sorted(RAMP_QUANTITIES)), None)
+        matching = [o for o, q in segments.items() if sorted(q) == sorted(RAMP_QUANTITIES)]
+        order_id = matching[0] if matching else None
+        if len(matching) > 1:
+            extra.append(f"{len(matching)} activated orders")
         if order_id is None:
             record = next(iter(segments), quotes[0])
             return State("unfinished", record, f"ramp {record} has no activated order with three "
                          "segments at quantities 1, 2 and 3. Finish it in the UI or delete it, then rerun.")
     else:
-        orders = client.query(f"SELECT Id FROM Order WHERE QuoteId IN ({ids}) AND Status = 'Activated' LIMIT 1")
+        orders = client.query(f"SELECT Id FROM Order WHERE QuoteId IN ({ids}) AND Status = 'Activated' "
+                              "ORDER BY CreatedDate, Id")
         if not orders:
             return State("unfinished", quotes[0], f"an earlier run left quote {quotes[0]} for "
                          f"{fixture.quote_name} with no activated order. Finish it in the UI, or delete "
                          "it and the fixture's opportunity, then rerun.")
         order_id = orders[0]["Id"]
+        if len(orders) > 1:
+            extra.append(f"{len(orders)} activated orders")
 
     # Imported once a quote exists: lifecycle pulls in requests, and the paths above stay
     # stdlib-only for tests/test_workshop_lab_fixtures.py.
@@ -308,6 +319,8 @@ def fixture_state(client, fixture: Fixture, account_id: str) -> State:
     count = require_assets(order_id, lifecycle.poll_assets(client, order_id, timeout=POLL_TIMEOUT),
                            client, fixture.skus)
     note = f"order {order_id}, {count} asset(s)"
+    if extra:
+        note += f"; note: {', '.join(extra)} on the account, the oldest used"
     if fixture.draft_invoice:
         ok, invoice = find_draft_invoice(client, order_id)
         if not ok:
@@ -387,9 +400,8 @@ def require_assets(order_label: str, result, client=None, skus=()) -> int:
 
     poll_assets soft-fails on timeout (it returns a status rather than raising), but the
     Lab 5 and 6 exercises amend, renew and cancel these assets, so a fixture without them
-    is not done. With ``skus``, every product needs an asset, and a product whose assets all
-    have a CurrentQuantity of 0 fails too: the platform sets 0 when no asset state period is
-    current, so the asset was cancelled or has ended. A blank value passes.
+    is not done. With ``skus``, every product needs an asset among the order's. Whether an
+    asset was later cancelled is not checked.
     """
     if result.status != "converged" or not result.asset_ids:
         raise RuntimeError(
@@ -401,20 +413,13 @@ def require_assets(order_label: str, result, client=None, skus=()) -> int:
         # A poll converges once the same ids recur, which an order whose component assets
         # land late can do with the bundle root alone: check every product the fixture needs.
         ids = ", ".join(_quote(i) for i in asset_ids)
-        quantities: dict = {}
-        for r in client.query(f"SELECT Product2.StockKeepingUnit, CurrentQuantity FROM Asset WHERE Id IN ({ids})"):
-            quantities.setdefault((r.get("Product2") or {}).get("StockKeepingUnit"), []).append(r.get("CurrentQuantity"))
-        missing = sorted(set(skus) - set(quantities))
+        found = {(r.get("Product2") or {}).get("StockKeepingUnit")
+                 for r in client.query(f"SELECT Product2.StockKeepingUnit FROM Asset WHERE Id IN ({ids})")}
+        missing = sorted(set(skus) - found)
         if missing:
             raise RuntimeError(
                 f"order {order_label} has no asset yet for {', '.join(missing)}; the labs need "
                 "them. Check the order's assets in the org, then rerun.")
-        ended = sorted(sku for sku in skus if all(q is not None and float(q) == 0 for q in quantities[sku]))
-        if ended:
-            raise RuntimeError(
-                f"order {order_label}'s asset for {', '.join(ended)} has no current quantity "
-                "(cancelled or ended); the labs need it in place. Rebuild the fixture by hand, "
-                "or delete its quote and order and rerun.")
     # One id per asset action source row: a ramp order's segment rows share one asset.
     return len(asset_ids)
 

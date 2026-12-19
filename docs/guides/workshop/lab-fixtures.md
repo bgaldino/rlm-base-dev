@@ -112,18 +112,17 @@ created them was not measured.
 
 One read-only check decides every run. A fixture is in place when its named quote has an
 activated order (the ramp's with three segments at quantities 1, 2 and 3), that order has an
-asset for every product the fixture needs (every line, bundle children included) and none of
-them has a `CurrentQuantity` of 0, which the platform sets when no asset state period is
-current, so the asset was cancelled or has ended [Dev guide: Asset, `CurrentQuantity`]; and,
+asset for every product the fixture needs (every line, bundle children included), and,
 for `lab6-evergreen`, its billing schedules have a Draft invoice. Anything less is unfinished
 and reported (`SKIPPED`), never placed twice: a quote without an activated order, an
 opportunity without a quote, a named ramp whose order lacks the three segments, or an
-evergreen order without a Draft. An order whose asset poll times out, or that has no current
-asset for a product, is `FAILED`, because the labs amend, renew and cancel those assets. A
+evergreen order without a Draft. An order whose asset poll times out, or that has no asset for a
+product, is `FAILED`, because the labs amend, renew and cancel those assets. A
 `SKIPPED` or `FAILED` fixture is not in place, so the run exits 1 and the CCI task fails until
 you finish or delete it. A fixture is built only when neither its quote nor its opportunity
 exists, and the build counts only once the same check reads in place. The dry run makes the same
-check, so it reports what a write run would.
+check, so it reports what a write run would. A cloned quote keeps its name, so when more than
+one named quote or activated order exists the oldest is used and the report names the count.
 
 `lab6-evergreen`'s Draft invoice is requested only by the run that activates its order, once,
 without transport retries. A rerun looks for a Draft invoice (`Draft` or `Split Draft`) on the order's billing schedules and sends no request: the request has no
@@ -153,15 +152,20 @@ The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py
 line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
 child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
 ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
-On the scratch org below, a rerun with every fixture in place ran the rerun paths of the
-review-round code [Measured: 2026-12-19, 264, scratch, one org]: the dry run and the write rerun
-(all seven in place, no invoice request, record counts unchanged), the approver task with no
-username and with one, the refusal of an empty selection, and the readiness check after
-staling (it fails on the stale table, as described above, while the index reads built), and
-`check_search_index_readiness -o strict true` after staling (Ready). Not yet
-run live with this code: a first build, more than one approver username, the readiness check
-passing before staling, and the single state check that now decides every run (the ramp found
-by name only, the Draft status check and the current-quantity check).
+On the scratch org below, a rerun at commit 402ec5b3a, with every fixture in place, ran the
+rerun paths [Measured: 2026-12-19, 264, scratch, one org]: the dry run and the write rerun (all
+seven in place, no invoice request, record counts unchanged), the approver task with no
+username and with one, the refusal of an empty selection, the readiness check after staling (it
+fails on the stale table, as described above, while the index reads built), and
+`check_search_index_readiness -o strict true` after staling (Ready). All seven read in place
+then because that commit still recognised the default-named ramp by its shape; the current code
+does not. On an org seeded before the ramp was named, a rerun builds the named ramp, and the
+old default-named ramp stays as a second TEST-SUB ramp on the account. Not yet run live: a
+first build with the current code, more than one approver username, and the readiness check
+passing before staling.
+
+[PLACEHOLDER: result of the live rerun of the current code on the scratch org, to be filled
+from that run's report.]
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:
@@ -175,8 +179,8 @@ On a fresh Release 264 Enterprise scratch org from the default build
   orders, with the ramp's three periods at quantities 1, 2 and 3, the evergreen fixture's Draft
   invoice and `bank-mixed`'s seven assets (the Evergreen child with no end date); the second
   run reported all seven in place and created nothing. The ramp's order's three asset action
-  source rows are all `Initial Sale` and point to one asset. That org's ramp was made under the
-  builder's default names, so a rerun with this code builds the named ramp there.
+  source rows are all `Initial Sale` and point to one asset. That ramp was made under the
+  builder's default names (see the rerun note above).
 - `stale_workshop_practice_entry`: the entry moved 100 to 101, then back to 100, and the table
   read Stale after both runs.
 - `assign_approver_group_members` with an unknown username failed with no member added.
@@ -193,8 +197,8 @@ read back:
 - `seed_workshop_lab_fixtures`, run twice: all seven fixtures placed and activated, then all
   seven in place with record counts unchanged. Every order line's product, selling model,
   quantity and price matched the scratch run, although most decision tables were still Stale. Its
-  ramp too was made under the builder's default names, so a rerun with this code builds the
-  named ramp there.
+  ramp too was made under the builder's default names, so a rerun with the current code builds
+  the named ramp beside it.
 - Order activation led the org's own automation to refresh fifteen more asset, rating and
   fulfilment tables; the fixture scripts call no refresh.
 - `stale_workshop_practice_entry`, run once: the entry moved 100 to 101 and the table read
@@ -203,6 +207,8 @@ read back:
 
 Still open:
 
+- The check does not detect a fixture whose assets were cancelled after seeding: it needs only
+  an asset on the order for each product.
 - The practice item has not been checked in the UI, neither on a quote nor in Product
   Discovery. Check both on the template org before capture.
 - **Generate Invoices** after seeding has not been run. Every fixture's billing schedules were
