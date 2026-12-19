@@ -134,8 +134,8 @@ export PATH="$HOME/.local/bin:$PATH"
 #
 # We skip the full `nvm use default` activation cycle (slow) and just resolve
 # `default` to a concrete vX.Y.Z via nvm's public API, then prepend that bin
-# dir. `nvm version default` handles any alias chain — a major such as `24`
-# (which `update-toolchain.sh` sets from `.nvmrc`) or a glob such as `lts/*` —
+# dir. `nvm version default` handles any alias chain — the exact version
+# `update-toolchain.sh` sets, a major such as `26`, or a glob such as `lts/*` —
 # without depending on nvm's internal alias-cache file layout. Never prepend
 # the newest installed version instead (`ls "$NVM_DIR/versions/node" | sort -V
 # | tail -1`): installing the next major early would then move every shell to it.
@@ -470,13 +470,28 @@ The script handles:
    patch aren't affected either way: they record its path, and break only if that
    patch is uninstalled
 3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`26`;
-   the script stops if `.nvmrc` doesn't hold a bare major), then
-   `nvm alias default <line>`, so new shells outside the repo get it too.
-   Then, only if the version changed,
-   `nvm reinstall-packages <old>` — carries `sf` and other npm globals forward.
-   `<old>` is the active Node. When another `node` is ahead of nvm's on PATH,
-   it's nvm's `default` alias instead, or without one the newest Node nvm has
-   installed. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
+   the script stops if `.nvmrc` doesn't hold a bare major). Then, only if the
+   version changed, `nvm reinstall-packages <old>` carries `sf` and other npm
+   globals forward. `<old>` is the version nvm's `default` alias resolves to, or
+   without one the newest Node nvm has installed; never `system`. The script
+   doesn't rely on nvm's Node being first on PATH: nvm swaps its own PATH entry
+   where it stands, so a `node` ahead of it (such as a system-managed tool's
+   `node` in `~/.local/bin`, which the script puts on PATH first) would otherwise
+   keep running, and npm, which uses the global prefix of the Node that runs it,
+   would read and install globals under that Node. So it puts `<old>`'s bin dir
+   first before `nvm install`, then the new version's for the rest of the run
+   (`sf`, `validate_setup`), and checks that `node` is the new version. It works
+   the same from a repo shell and from a plain shell where only a system-managed
+   `node` is on PATH; it changes no shell's PATH but its own.
+   nvm's `default` alias is kept on one **exact** version (`v26.15.1`), and only
+   this script moves it: once every global `<old>` held is found in the new
+   version's `lib/node_modules`, it points `default` at the new exact version. If
+   the carry-over or that check fails, `default` stays where it was, the step is
+   reported as failed, and rerunning the script retries it. An exact `default`
+   already on the new version is left as written. A floating one (`26`, `node`,
+   `lts/*`, such as the installation guide's `nvm alias default 26`) is named
+   in the run's notices and replaced by the exact version; without one, the exact
+   version is set. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
    nvm's own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`);
    `.envrc` finds it the same way
 4. Updates the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`
@@ -561,7 +576,7 @@ The script handles:
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
-A step that fails without stopping the run (the npm-globals carry-over, the sf
+A step that fails without stopping the run (the npm-globals carry-over or its check, the sf
 update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
@@ -582,6 +597,8 @@ can't be copied, when it can, and when CumulusCI was installed with pip argument
 and exits 1 on any failure, keeping the logs.
 It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs.
 `tests/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
+Step 3 has the same kind of offline suite, `tests/test_update_toolchain_node.py` (a fake nvm and
+stub `node` and `npm`, with a `node` shim ahead of nvm's on PATH), also run by the gate.
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
 package, or the CumulusCI pin moves), the gate interpreter needs the new

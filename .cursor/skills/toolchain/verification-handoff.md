@@ -120,8 +120,10 @@ new line before its repo shells work again. Until then `.envrc` warns that
 
 - `.envrc` doesn't change for a Node bump, so no `direnv allow` is needed.
 - With the owner's OK, run `update-toolchain.sh` once (procedure step 5). It installs
-  the new line, moves nvm's `default` alias to it, and carries `sf` and the other
-  npm globals over from the old Node. Never run `nvm alias default <new>` by hand
+  the new line, carries `sf` and the other npm globals over from the old Node and,
+  once they are all found under the new one, moves nvm's `default` alias to its
+  exact version. If the carry-over fails, `default` stays on the old Node and the run
+  fails; rerun once the cause is fixed. Never run `nvm alias default <new>` by hand
   before the PR merges: `default` and `.nvmrc` must move together.
 - Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
   `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an
@@ -155,7 +157,7 @@ TUI venvs                      | pass   | 3.13.x in each checkout that has one, 
 pipx shared venv               | pass   | on 3.13.x, lib python3.13; every app's pipx_shared.pth matches
 openssl@3                      | pass   | Installed (on request); _ssl links openssl@3
 node / sf / sfdmu              | pass   | v26.x (nvm; the line in .nvmrc) / 2.x / 5.x (≥ 5.6.4)
-nvm default / nested shell     | pass   | default -> 26 -> v26.x / nested shell: same node path and nvm dirs as the repo shell
+nvm default / nested shell     | pass   | default -> v26.x -> v26.x (an exact alias) / nested shell: same node path and nvm dirs as the repo shell
 .envrc + .env.local            | pass   | allowed; keys: <names only, or no .env.local>
 PATH (cd in from outside)      | pass   | pyenv shim, nvm node
 NODE_EXTRA_CA_CERTS            | n.a.   | plain workstation; no corporate CA needed

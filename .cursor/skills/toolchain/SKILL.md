@@ -119,7 +119,7 @@ for any agent.
 | Python | pyenv, latest 3.13 patch; `openssl@3` kept | pipx CumulusCI venv, `.venv` and each `.harness/tui-venv` pin one patch; `pyenv global` follows the line only from an old patch with no packages of its own |
 | Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
-| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together |
+| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together. nvm's `default` alias names one exact version, and only the update script moves it, once the npm globals are verified under the new one ([update routine](../../../docs/guides/dev-environment-setup.md#update-routine), step 3); a `node` ahead of nvm's on PATH doesn't change which Node the script uses |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
@@ -157,6 +157,10 @@ the procedure and collect one report per machine.
   runs the §3 Node checks against a scratch HOME, with the guide's `~/.zshenv` NVM
   block, so a template edit that lets a nested shell change Node fails it (skipped
   without zsh and direnv).
+- `python tests/test_update_toolchain_node.py` passes after any change to the update
+  script's Node step (step 3). It runs that step against a fake nvm and stub `node`
+  and `npm`, offline: a `node` shim ahead of nvm's on PATH, the carry-over and its
+  check, and every `default` alias case (exact, floating, none, already current).
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);
