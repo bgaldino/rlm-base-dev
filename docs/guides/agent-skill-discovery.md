@@ -18,11 +18,13 @@ copy of the skills in `.cursor/skills/`. Nothing is duplicated.
 
 ### 1. Zip (no prerequisites)
 
-Download `rlm-base-skills-<version>.zip` from the
-[Releases page](https://github.com/bgaldino/rlm-base-dev/releases) (releases tagged
-`skills-v<version>`). Unzip it so each skill folder sits directly inside your
-client's skills folder, the same folders the installer in route 2 uses (that
-placement has not been tried in any client yet):
+The zip, `rlm-base-skills-<version>.zip`, is attached to releases tagged
+`skills-v<version>` on the repository's
+[Releases page](https://github.com/bgaldino/rlm-base-dev/releases). If no such
+release is listed there yet, use another route. Unzip it so each skill folder sits
+directly inside your client's skills folder (the folders below are the ones the
+installer's and GitHub's documentation name, read 2026-12-18; placing the zip there
+has not been tried in any client):
 
 | Client | Skills folder (per user; drop the `~/` for per project) |
 |--------|-----------------------------------------------------------|
@@ -30,8 +32,8 @@ placement has not been tried in any client yet):
 | Codex, Cursor | `~/.agents/skills` |
 | GitHub Copilot | `~/.copilot/skills` or `~/.agents/skills` |
 
-The zip holds real folders and no symbolic links, so it unzips the same way on
-Windows. It holds the skills only: files a skill points at elsewhere in the
+The zip contains no symbolic links (the build refuses them). Unzipping it on
+Windows has not been tried yet. It holds the skills only: files a skill points at elsewhere in the
 repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
 
 ### 2. `npx skills add` (Node 22.20 or later)
@@ -40,8 +42,9 @@ repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
 npx skills add bgaldino/rlm-base-dev
 ```
 
-The installer puts skills in `.claude/skills` for Claude Code and in
-`.agents/skills` for Codex, Cursor and Copilot, per project or per user.
+Per the installer's own documentation (read 2026-12-18; not tried here), it puts
+skills in `.claude/skills` for Claude Code and in `.agents/skills` for Codex,
+Cursor and Copilot, per project or per user.
 
 ### 3. Plugin
 
@@ -52,13 +55,15 @@ claude plugin marketplace add bgaldino/rlm-base-dev
 claude plugin install revenue-cloud-foundations@rlm-base
 ```
 
-A plugin install copies the whole repository into the client's plugin cache
+Both commands were tried with a local folder as the marketplace source; installing
+from the GitHub source has not been tried yet. A plugin install copies the whole repository into the client's plugin cache
 (about 156 MB when tested), so skills can run this repository's scripts and read
 its data. The Codex manifest (`.codex-plugin/plugin.json`) ships in the
 repository; Codex installation has not been verified and no command is given
-here. No GitHub Copilot plugin manifest ships: Copilot's plugin format fixes
-skills at `skills/`, and ours are in `.cursor/skills/`. Copilot users take the
-zip, the installer or a clone.
+here. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
+2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
+and ours are in `.cursor/skills/`. Copilot users take the zip, the installer or a
+clone.
 
 ### 4. Clone
 
@@ -98,8 +103,8 @@ Skills cite paths relative to the repository root. Where those files are
 depends on the route:
 
 - **Plugin:** the repository root is the plugin's install folder. Claude Code
-  documents `${CLAUDE_PLUGIN_ROOT}`; Codex documents `PLUGIN_ROOT` (and also sets
-  `CLAUDE_PLUGIN_ROOT`).
+  documents `${CLAUDE_PLUGIN_ROOT}`; per OpenAI's documentation (read 2026-12-18;
+  not tried here) Codex documents `PLUGIN_ROOT` and also sets `CLAUDE_PLUGIN_ROOT`.
 - **Zip or `npx skills add`:** those files are not present. Read them at
   `https://github.com/bgaldino/rlm-base-dev/tree/main/`.
 - **Clone:** the repository root is your clone.

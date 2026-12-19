@@ -27,7 +27,7 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
    records.
 2. **Use an sf alias, not a CCI alias:** `--org <sf-alias>`, not a CCI-only alias.
 3. **Use manifests as truth:** inspect and verify by ids in
-   `scripts/txn_data_harness/out/<run_id>.json`.
+   `scripts/txn_data_harness/out/<run_id>.json` in a clone; run from another folder (a plugin install), the same path sits under the current folder, or under `RLM_OUTPUT_ROOT`.
 4. **Start with smoke:** run one small scenario before any volume or concurrency.
 5. **Treat runs as additive:** re-running creates a new batch; there is no
    idempotency or dedup.
@@ -286,7 +286,8 @@ before adding any quote-creation path to either tool.
 ## Continuing Partial Runs
 
 Use `step` to continue from a manifest's `reached_stage`. Pass `--account`
-explicitly for older manifests or whenever ambiguity would be risky:
+explicitly for older manifests or whenever ambiguity would be risky (the manifest
+path below is the clone's; see Quick Rules for where it sits elsewhere):
 
 ```bash
 python -m scripts.txn_data_harness.cli step --org <sf-alias> \

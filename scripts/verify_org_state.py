@@ -377,7 +377,8 @@ def main(argv=None) -> int:
             receipt_dir = output_root(REPO) / ".readback"
         path = write_receipt(receipt_dir, label, receipt)
     except OSError as exc:
-        where = receipt_dir if receipt_dir is not None else os.environ.get("RLM_OUTPUT_ROOT", "the output folder")
+        where = receipt_dir if receipt_dir is not None else (
+            os.environ.get("RLM_OUTPUT_ROOT") or "the current folder (not accessible)")
         print(f"could not write the receipt to {where}: {exc.strerror or exc}", file=sys.stderr)
         print(f"verdict: {UNVERIFIED} (no receipt)")
         return 2

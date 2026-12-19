@@ -113,7 +113,64 @@ def test_verify_org_state_default():
             vos.subprocess.run = saved
 
 
+def test_symlinked_and_deleted_cwd():
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        repo, elsewhere = base / "repo", base / "elsewhere"
+        (repo / "scripts").mkdir(parents=True)
+        elsewhere.mkdir()
+        into_repo, out_link = base / "into_repo", base / "out_link"
+        into_repo.symlink_to(repo / "scripts", target_is_directory=True)
+        out_link.symlink_to(elsewhere, target_is_directory=True)
+        with setting(into_repo):
+            check("cwd reached by a link into the repo: the repo root", oroot.output_root(repo) == repo)
+        with setting(out_link):
+            check("cwd reached by a link outside the repo: the real folder",
+                  oroot.output_root(repo) == elsewhere)
+        gone = base / "gone"
+        gone.mkdir()
+        with setting(gone):
+            gone.rmdir()
+            try:
+                oroot.output_root(repo)
+                raised = False
+            except OSError:
+                raised = True
+        check("a deleted cwd raises OSError, not a traceback of another kind", raised)
+
+
+def test_verify_org_state_deleted_cwd():
+    vos = load("vos_gone", "scripts/verify_org_state.py")
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        expect = base / "expect.json"
+        expect.write_text(json.dumps({"label": "probe", "checks": [{"sobject": "Product2",
+                          "match": {"Name": "P"}, "fields": {"Description": "E"}}]}), encoding="utf-8")
+        gone = base / "gone"
+        gone.mkdir()
+        saved = vos.subprocess.run
+
+        class Result:
+            returncode, stderr = 0, ""
+            stdout = json.dumps({"status": 0, "result": {"totalSize": 1, "records": [
+                {"Id": "00D000000000001EAA", "Description": "E"}]}})
+
+        vos.subprocess.run = lambda *_a, **_k: Result()
+        err = io.StringIO()
+        try:
+            with setting(gone):
+                gone.rmdir()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    code = vos.main(["--target-org", "x", "--expect", str(expect)])
+        finally:
+            vos.subprocess.run = saved
+        lines = [l for l in err.getvalue().splitlines() if l.strip()]
+        check("a deleted cwd exits non-zero", code != 0)
+        check("and one line says where it tried to write",
+              len(lines) == 1 and "current folder (not accessible)" in lines[0], err.getvalue())
+
+
 if __name__ == "__main__":
-    harness = Harness("output_root", expected=9)
+    harness = Harness("output_root", expected=14)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
