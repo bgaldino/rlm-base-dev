@@ -36,6 +36,7 @@ manifest_version: 2
 
 foundations:
   name: rlm-base-dev
+  repo_url: https://example.test/org/repo
   # Skills that Foundations holds canonically.
   skills:
 """
@@ -634,6 +635,7 @@ def test_related_skills_check_gate():
 
 INDEX_MANIFEST = """foundations:
   name: rlm-base-dev
+  repo_url: https://example.test/org/repo
   skills:
 """
 AGENTS_HEAD = "# Guide\r\n\r\n## AI Agent Skill Index\n\nEvery top-level skill, by area:\n\n"
@@ -995,8 +997,9 @@ def test_section_gate():
 
 # --- Doors: what each skill needs from the person's setup -----------------------------
 
-URL_SENTENCE = (" Paths outside this folder are in "
-                "https://github.com/bgaldino/rlm-base-dev/tree/main/.")
+REPO_URL = "https://example.test/org/repo"
+URL_SENTENCE = f" Paths outside this folder are in {REPO_URL}/tree/main/."
+WS = "the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone)"
 
 
 def door_error(meta):
@@ -1035,6 +1038,8 @@ def test_door_values():
         "a malformed mcp_measured": ({"min_door": "knowledge", "full_doors": "mcp",
                                       "mcp_measured": "12/20/2026"}, "mcp_measured"),
         "min above full": ({"min_door": "build", "full_doors": "knowledge"}, "min_door"),
+        "knowledge with another door": ({"min_door": "knowledge",
+                                         "full_doors": "knowledge,workstation"}, "full_doors"),
         "build with workstation": ({"min_door": "knowledge", "full_doors": "build,workstation"},
                                    "full_doors"),
         "workstation with build": ({"min_door": "knowledge", "full_doors": "workstation,build"},
@@ -1048,35 +1053,46 @@ def test_door_values():
 
 
 def test_needs_line():
+    def line(*args, **kw):
+        return gen.needs_line(*args, repo_url=REPO_URL, **kw)
+    BUILD = "a full clone with the build toolchain (the `toolchain` skill)"
     check("knowledge only needs just the skill files",
-          gen.needs_line("knowledge", ("knowledge",)) == "**Needs:** these skill files only.")
+          line("knowledge", ("knowledge",)) == "**Needs:** these skill files only.")
     check("read and plan from the files, run with the workstation",
-          gen.needs_line("knowledge", ("workstation",)) == (
-              "**Needs:** these skill files to read and plan; the `sf` CLI, Python and this "
-              "repository's files (plugin or clone) for every step." + URL_SENTENCE))
+          line("knowledge", ("workstation",)) == (
+              f"**Needs:** these skill files to read and plan; {WS} for every step." + URL_SENTENCE))
     check("an mcp door names the connector, several full doors join with or",
-          gen.needs_line("knowledge", ("workstation", "mcp")) == (
-              "**Needs:** these skill files to read and plan; the `sf` CLI, Python and this "
-              "repository's files (plugin or clone) or a Salesforce MCP Server connector on a "
-              "prepared org for every step." + URL_SENTENCE))
+          line("knowledge", ("workstation", "mcp")) == (
+              f"**Needs:** these skill files to read and plan; {WS} or a Salesforce MCP Server "
+              "connector on a prepared org for every step." + URL_SENTENCE))
     check("the build door names the toolchain skill",
-          gen.needs_line("knowledge", ("build",)) == (
-              "**Needs:** these skill files to read and plan; a full clone with the build "
-              "toolchain (the `toolchain` skill) for every step." + URL_SENTENCE))
-    check("a minimum that is itself a full door is not repeated",
-          gen.needs_line("workstation", ("workstation",)) == (
-              "**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) "
-              "for every step." + URL_SENTENCE))
-    check("a minimum below the full door is named first",
-          gen.needs_line("mcp", ("build",)) == (
-              "**Needs:** a Salesforce MCP Server connector on a prepared org to read and plan; "
-              "a full clone with the build toolchain (the `toolchain` skill) for every step."
+          line("knowledge", ("build",)) == (
+              f"**Needs:** these skill files to read and plan; {BUILD} for every step."
               + URL_SENTENCE))
+    check("the toolchain skill's own line does not point at itself",
+          line("knowledge", ("build",), skill_id="toolchain") == (
+              "**Needs:** these skill files to read and plan; a full clone with the build "
+              "toolchain for every step." + URL_SENTENCE))
+    check("another skill's id keeps the pointer",
+          "`toolchain` skill" in line("knowledge", ("build",), skill_id="other"))
+    check("a minimum that is itself a full door is not repeated",
+          line("workstation", ("workstation",)) == f"**Needs:** {WS} for every step." + URL_SENTENCE)
+    check("a minimum below the full door is named first",
+          line("mcp", ("build",)) == (
+              "**Needs:** a Salesforce MCP Server connector on a prepared org to read and plan; "
+              f"{BUILD} for every step." + URL_SENTENCE))
+    check("the link comes from the repo_url given, with one trailing slash tolerated",
+          gen.needs_line("knowledge", ("build",), repo_url="https://h.test/a/b/").endswith(
+              "https://h.test/a/b/tree/main/."))
+    check("door_label: the same door once, else minimum arrow full",
+          gen.door_label("knowledge", ("knowledge",)) == "knowledge"
+          and gen.door_label("build", ("build",)) == "build"
+          and gen.door_label("knowledge", ("build",)) == "knowledge \u2192 build"
+          and gen.door_label("knowledge", ("workstation", "mcp")) == "knowledge \u2192 workstation, mcp")
 
 
 DOORS_META = ['min_door: "knowledge"', 'full_doors: "workstation"']
-NEEDS_WS = ("**Needs:** these skill files to read and plan; the `sf` CLI, Python and this "
-            "repository's files (plugin or clone) for every step." + URL_SENTENCE)
+NEEDS_WS = (f"**Needs:** these skill files to read and plan; {WS} for every step." + URL_SENTENCE)
 
 
 def needs_tree(root, body="# X\n", meta=None, skills=None):
@@ -1133,7 +1149,11 @@ def test_needs_region_written():
         check("a CRLF file gets CRLF lines",
               f"# S\r\n\r\n{gen.NEEDS_BEGIN}\r\n{NEEDS_WS}\r\n{gen.NEEDS_END}\r\n\r\nIntro." in text, repr(text))
     refusals = {
-        "a bad door value": dict(meta=['min_door: "tier1"', 'full_doors: "build"']),
+        "a bad door value": dict(meta=['min_door: "tier1"', 'full_doors: "build"'],
+                                 value="tier1"),
+        "knowledge with another door": dict(
+            meta=['min_door: "knowledge"', 'full_doors: "knowledge,workstation"'],
+            value="knowledge,workstation"),
         "a missing door value": dict(meta=['min_door: "knowledge"', 'full_doors: ""']),
         "a begin marker with no end": dict(body=f"# S\n\n{gen.NEEDS_BEGIN}\n"),
         "an end marker with no begin": dict(body=f"# S\n\n{gen.NEEDS_END}\n"),
@@ -1144,13 +1164,56 @@ def test_needs_region_written():
     }
     for label, kwargs in refusals.items():
         with TemporaryDirectory() as root:
-            needs_tree(root, **kwargs)
+            needs_tree(root, **{k: v for k, v in kwargs.items() if k != "value"})
             files = {rel: index_read(root, rel) for rel in
-                     (".cursor/skills/s/SKILL.md", "AGENTS.md", ".cursor/skills/README.md")}
+                     (".cursor/skills/s/SKILL.md", "AGENTS.md", ".cursor/skills/README.md",
+                      ".claude/skill-manifest.yml")}
             code, out = index_run("--root", root)
             after = {rel: index_read(root, rel) for rel in files}
             check(f"refused with nothing written, naming the skill: {label}",
-                  code == 1 and after == files and "skill" in out and "/s/SKILL.md" in out, out)
+                  code == 1 and after == files and "skill" in out and "/s/SKILL.md" in out
+                  and ("value" not in kwargs or kwargs["value"] in out), out)
+
+
+def test_first_heading_edge_cases():
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        front = skill_text(root).split("# S\n")[0].replace("---\n", "---\n# yaml comment\n", 1)
+        index_write(root, ".cursor/skills/s/SKILL.md", "\ufeff" + front + "# S\n" + CHECKS)
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a BOM does not hide the front matter: its `# ` comment is not the heading",
+              text.index(gen.NEEDS_BEGIN) > text.index("\n# S\n") and text.startswith("\ufeff---"),
+              text)
+    with TemporaryDirectory() as root:
+        needs_tree(root, "<!--\n# not a title\n-->\n\n# S\n")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a `# ` line inside a multi-line HTML comment is not the heading",
+              text.index(gen.NEEDS_BEGIN) > text.index("\n# S\n"), text)
+    with TemporaryDirectory() as root:
+        needs_tree(root, "<!-- # one line --> text\n\n# S\n")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a one-line comment holding `# ` is not the heading either",
+              text.index(gen.NEEDS_BEGIN) > text.index("\n# S\n"), text)
+
+
+def test_repo_url_from_manifest():
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        index_write(root, ".claude/skill-manifest.yml", INDEX_MANIFEST.replace(
+            REPO_URL, "https://example.test/other/place"))
+        index_run("--root", root)
+        check("the Needs line links the manifest's repo_url",
+              "https://example.test/other/place/tree/main/." in skill_text(root), skill_text(root))
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        index_write(root, ".claude/skill-manifest.yml", "foundations:\n  name: x\n  skills:\n")
+        before = skill_text(root)
+        code, out = index_run("--root", root)
+        check("a manifest with no repo_url is refused with nothing written",
+              code == 1 and "repo_url" in out and skill_text(root) == before, out)
 
 
 def test_router_needs_column():
@@ -1164,8 +1227,8 @@ def test_router_needs_column():
         check("the router header has a Needs column before the entry point",
               "| I need to... | Skill | Needs | Entry Point |\n|---|---|---|---|" in router.replace(
                   "|-------------|-------|-------|-------------|", "|---|---|---|---|"), router)
-        check("the Needs cell lists the full doors",
-              "| Do one | One | workstation, mcp | [one/SKILL.md](one/SKILL.md) |" in router
+        check("the Needs cell shows minimum, arrow, full; one door when equal",
+              "| Do one | One | knowledge \u2192 workstation, mcp | [one/SKILL.md](one/SKILL.md) |" in router
               and "| Do two | Two | knowledge | [two/SKILL.md](two/SKILL.md) |" in router, router)
 
 
@@ -1198,6 +1261,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=247)
+    harness = Harness("generate_skill_manifest", expected=258)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
