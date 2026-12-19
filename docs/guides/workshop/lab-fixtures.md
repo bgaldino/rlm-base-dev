@@ -5,7 +5,10 @@ assets and invoices that Labs 3 to 6 and the [advanced exercise bank](advanced-e
 start from. This page is for facilitators: it lists what the opt-in workshop setup creates,
 when to run each part, and what still has to be prepared by hand.
 
-Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
+Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun, with one
+exception: a second `stale_workshop_practice_entry` run with no refresh in between moves the
+practice entry back to its refreshed price, so the table still reads Stale but T1 has no
+mismatch to find.
 
 ## The three parts
 
@@ -23,6 +26,13 @@ Run the check after the flow, whose own refresh builds the default-pricing table
 ```bash
 cci task run wait_for_org_readiness --org <alias> -o refresh_flow prepare_partner_workshop
 ```
+
+It reads the tables through `RLM_DecisionTableManagerController`, which `deploy_post_utils`
+deploys only when `quantumbit` (in `prepare_quantumbit`) or `tso` (in `prepare_tso`) is on
+[Repo: `cumulusci.yml`, `tasks/rlm_wait_for_org_readiness.py`]; the workshop's approver step
+needs `quantumbit` anyway. On an org with neither, check the index with
+`check_search_index_readiness` or the snapshots read below, and the default-pricing tables'
+last refresh in Setup.
 
 With `refresh_flow` it waits on the decision tables this flow refreshes (the default-pricing
 ones) and on an index build that finished after this flow's rebuild request
@@ -69,9 +79,8 @@ which this task does not give.
 
 `seed_workshop_lab_fixtures` runs
 [`scripts/partner_workshop/seed_lab_fixtures.py`](../../../scripts/partner_workshop/seed_lab_fixtures.py).
-Plan first with `-o dry_run true`: it exits 1 when a fixture is unfinished, as the write run
-would: it makes a rerun's read-only checks of a fixture already in place, its assets and
-`lab6-evergreen`'s Draft invoice. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
+Plan first with `-o dry_run true`: it makes the write run's read-only check, so it exits 1
+when a fixture is unfinished or failed, as the write run would. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
 (an unset shell variable, say) is refused rather than read as all.
 From a checkout without CumulusCI, run the script with an `sf` alias:
 `python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
@@ -95,30 +104,29 @@ Each fixture creates a quote named `WS-FIX-<KEY> Quote` and, when the org has an
 opportunity stage for the script to use (`ctx.opportunity_stage`, found by the harness's
 discovery), an opportunity named `WS-FIX-<KEY> Opportunity`. The ramp's builder
 (`build_quote_to_asset.py --record-name WS-FIX-LAB6-RAMP`) names its quote and opportunity the
-same way, and always creates the opportunity. A ramp made before the builder named them has the platform's default names
-(`New Quote For Infinitech`, `New Opportunity for Infinitech`); it counts as the fixture only
-when its activated order's TEST-SUB lines are three segments with quantities 1, 2 and 3, so an
-attendee's own TEST-SUB ramp from Lab 3 is left alone. An unnamed ramp quote with three
-TEST-SUB segments at other quantities and no activated order is what that older builder leaves
-when stopped before it sets the quantities, but an attendee's unordered ramp looks the same:
-the run names it as a possible leftover, builds the fixture anyway and doesn't count it as
-unfinished. Delete it if it is a leftover. Two renewal opportunities named
+same way, and always creates the opportunity. The name is a fixture's only identity: a ramp
+a pre-release build of this script made, under the builder's default names, is not recognised,
+and a rerun builds the named one. Two renewal opportunities named
 `Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured below; what
 created them was not measured.
 
-A fixture whose quote already has an activated order is skipped once its assets check out. An
-interrupted run's leftovers are reported (`SKIPPED`) and left for you to finish or delete, never
-placed twice: a quote without an activated order, an opportunity without a quote, or a named
-ramp whose order lacks the three segments. A `SKIPPED` fixture is not in place, so the run exits
-1 and the CCI task fails until you finish or delete it. An order is `FAILED`, on the first run and
-on reruns, when its poll times out or it has no asset for one of the fixture's products (every
-line, bundle children included), because the labs amend, renew and cancel those assets. On a
-rerun it is also `FAILED` when every asset for one of those products has a `CurrentQuantity` of 0,
-which the platform sets when no asset state period is current: the asset was cancelled or has
-ended since seeding [Dev guide: Asset, `CurrentQuantity`].
+One read-only check decides every run. A fixture is in place when its named quote has an
+activated order (the ramp's with three segments at quantities 1, 2 and 3), that order has an
+asset for every product the fixture needs (every line, bundle children included) and none of
+them has a `CurrentQuantity` of 0, which the platform sets when no asset state period is
+current, so the asset was cancelled or has ended [Dev guide: Asset, `CurrentQuantity`]; and,
+for `lab6-evergreen`, its billing schedules have a Draft invoice. Anything less is unfinished
+and reported (`SKIPPED`), never placed twice: a quote without an activated order, an
+opportunity without a quote, a named ramp whose order lacks the three segments, or an
+evergreen order without a Draft. An order whose asset poll times out, or that has no current
+asset for a product, is `FAILED`, because the labs amend, renew and cancel those assets. A
+`SKIPPED` or `FAILED` fixture is not in place, so the run exits 1 and the CCI task fails until
+you finish or delete it. A fixture is built only when neither its quote nor its opportunity
+exists, and the build counts only once the same check reads in place. The dry run makes the same
+check, so it reports what a write run would.
 
-`lab6-evergreen`'s Draft invoice is requested only by the run that activates its order. A rerun
-looks for a Draft invoice on the order's billing schedules and sends no request: the request has no
+`lab6-evergreen`'s Draft invoice is requested only by the run that activates its order, once,
+without transport retries. A rerun looks for a Draft invoice (`Draft` or `Split Draft`) on the order's billing schedules and sends no request: the request has no
 idempotency key. An earlier run may or may not have sent one, and one it sent may not show
 yet. With no invoice found the rerun reports the fixture `SKIPPED`; check again a few minutes
 later, and if there is still none, draft it from the order (an account-wide **Generate
@@ -145,10 +153,15 @@ The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py
 line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
 child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
 ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
-The review-round checks (the ramp's naming, segment and leftover checks, the per-product asset
-check, the invoice lookup and the encoded approver list) are tested offline, and a rerun on the
-scratch org below, with every fixture in place, passed through them. The invoice status and
-current-quantity checks are tested offline only.
+On the scratch org below, a rerun with every fixture in place ran the rerun paths of the
+review-round code [Measured: 2026-12-19, 264, scratch, one org]: the dry run and the write rerun
+(all seven in place, no invoice request, record counts unchanged), the approver task with no
+username and with one, the refusal of an empty selection, and the readiness check after
+staling (it fails on the stale table, as described above, while the index reads built), and
+`check_search_index_readiness -o strict true` after staling (Ready). Not yet
+run live with this code: a first build, more than one approver username, the readiness check
+passing before staling, and the single state check that now decides every run (the ramp found
+by name only, the Draft status check and the current-quantity check).
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:
@@ -161,9 +174,9 @@ On a fresh Release 264 Enterprise scratch org from the default build
 - `seed_workshop_lab_fixtures`, run twice: the first run placed and activated all seven
   orders, with the ramp's three periods at quantities 1, 2 and 3, the evergreen fixture's Draft
   invoice and `bank-mixed`'s seven assets (the Evergreen child with no end date); the second
-  run reported all seven in place and created nothing. A further rerun with the ramp's
-  asset check on reruns reported the ramp in place too, with record counts unchanged; its
-  order's three asset action source rows are all `Initial Sale` and point to one asset.
+  run reported all seven in place and created nothing. The ramp's order's three asset action
+  source rows are all `Initial Sale` and point to one asset. That org's ramp was made under the
+  builder's default names, so a rerun with this code builds the named ramp there.
 - `stale_workshop_practice_entry`: the entry moved 100 to 101, then back to 100, and the table
   read Stale after both runs.
 - `assign_approver_group_members` with an unknown username failed with no member added.
@@ -179,7 +192,9 @@ read back:
   that org); the flow refreshed only the ten default-pricing tables, which then read Fresh.
 - `seed_workshop_lab_fixtures`, run twice: all seven fixtures placed and activated, then all
   seven in place with record counts unchanged. Every order line's product, selling model,
-  quantity and price matched the scratch run, although most decision tables were still Stale.
+  quantity and price matched the scratch run, although most decision tables were still Stale. Its
+  ramp too was made under the builder's default names, so a rerun with this code builds the
+  named ramp there.
 - Order activation led the org's own automation to refresh fifteen more asset, rating and
   fulfilment tables; the fixture scripts call no refresh.
 - `stale_workshop_practice_entry`, run once: the entry moved 100 to 101 and the table read

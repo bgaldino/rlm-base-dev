@@ -492,7 +492,7 @@ Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** this needs a ramped `TEST-SUB` asset (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; no recipe).
+- **Verify in an org:** this needs a ramped `TEST-SUB` asset: the `lab6-ramp` fixture ([Workshop lab fixtures](lab-fixtures.md#the-fixtures)).
   Read-only queries on it:
   `AssetStatePeriod` (`StartDate`, `EndDate`, `Mrr`), `BillingSchedule`. Do not create
   invoices.
@@ -708,7 +708,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** this needs an Evergreen asset with a draft invoice in its current
-  period (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; no recipe). Read the cancellation `QuoteLineDetail`; read draft
+  period: the `lab6-evergreen` fixture ([Workshop lab fixtures](lab-fixtures.md#the-fixtures)). Read the cancellation `QuoteLineDetail`; read draft
   invoice lines only.
 - **A strong answer includes:** Evergreen shows one period on the quote but the invoice
   credits by the day; Term Defined credit is quantity times net unit price times remaining
@@ -733,8 +733,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** this needs an activated QB-COMPLETE Term Annual order with a
-  QB-MSG-STRT Evergreen Monthly child and a QB-TRN-FUND one-time child, built in the UI
-  (the harness cannot pick bundle lines; see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table). Read `Asset`,
+  QB-MSG-STRT Evergreen Monthly child and a QB-TRN-FUND one-time child: the `bank-mixed`
+  fixture ([Workshop lab fixtures](lab-fixtures.md#the-fixtures)). Read `Asset`,
   `AssetStatePeriod`, and the renewal quote lines.
 - **A strong answer includes:** a one-time renewal gives quantity 0; Term Defined bundles
   renew in place (same assets, "Change / Renewals"); Evergreen components come back "No
