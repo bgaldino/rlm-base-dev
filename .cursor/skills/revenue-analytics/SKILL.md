@@ -75,8 +75,9 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
 - **DO NOT** sum `MrrChange` over `ActionDate` buckets and call the result ARR by month for
   future-dated changes (Quick Rule 3).
 - **DO NOT** read `Asset.Quantity`; Customer Asset Lifecycle Management does not set it
-  [Dev guide: sforce_api_objects_asset.htm.md:1097] and it stayed blank on the measured assets
-  (`rlm-business-apis` → `backdated-asset-lifecycle.md:154`). Use the `Quantity` of the
+  [Dev guide: sforce_api_objects_asset.htm.md:1097] and it was null on all three measured assets
+  ([measured-264.md](measured-264.md#picklists-and-fields); `rlm-business-apis` →
+  `backdated-asset-lifecycle.md:154`). Use the `Quantity` of the
   `AssetStatePeriod` covering the date; `Asset.CurrentQuantity` has lagged after activation on one
   org (same file and line).
 - **DO NOT** classify a renewal as an uplift or decrease from its stored `MrrChange` after a
@@ -84,7 +85,9 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
   (Quick Rule 5).
 - **DO NOT** read the `Amount` of an `AssetStatePeriod` as revenue; Revenue Management does not
   set or use it [Dev guide: sforce_api_objects_assetstateperiod.htm.md:392], and it was 0 on every
-  period measured. Use `Mrr`, or the `AssetAction.Amount` for the action's amount
+  platform-created period measured. The one exception is a period the `renewal-asset-creation`
+  augment script wrote (`scripts/renewal_assets/augment_asset_lifecycle.apex:274-276`), which sets
+  `Amount` itself. Use `Mrr`, or the `AssetAction.Amount` for the action's amount
   [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 - **DO NOT** reprice or write to assets to "fix" an ARR figure. Derive the corrected number in the
   query or report.
@@ -124,13 +127,16 @@ action as Add [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 | Amendment, quantity down | Change / Downsells | 0 (quirk) | Downsell |
 | Renewal | Change / Renewals | new period `Mrr` − prior period `Mrr` | Renewal: uplift, flat or decrease by sign |
 | Cancellation | Cancel / Cancellations | − current MRR | Churn |
-| Lapse (term ends, no renewal or cancellation) | none; no `AssetAction` is created | none | Churn on `LifecycleEndDate` + 1 day, derived from the asset |
+| Lapse (the last term ends with no renewal and no cancellation) | none; no `AssetAction` is created | none | Churn of −(corrected `Mrr` of the last period) on `LifecycleEndDate` + 1 day, derived from the asset |
 
-The first five rows were measured, and the lapse row rests on a date query: no period covered
-2029-01-01 for an asset whose `LifecycleEndDate` is 2028-12-17, and the asset has no action after
-its renewal [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Its churn is not in `AssetAction`, so flow reports that read only actions
-miss it; add it from `Asset.LifecycleEndDate` where no later `Renewals` action exists. The other
-rows were measured; the other `CategoryEnum` values (Cross-Sells, Upgrades, Downgrades,
+The first five rows were measured. The lapse row rests on a date query. A lapsed asset has no
+`Cancellations` action and its last period ends on `Asset.LifecycleEndDate`, with the report date
+after that end. The chain 1 asset was renewed, and its renewal term ends on its `LifecycleEndDate`,
+2028-12-17, with no further renewal: no period covers 2029-01-01, and it has only its four actions,
+none after the renewal, so it churns on 2028-12-18 as a lapse
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Its churn is not in `AssetAction`, so flow reports that read only actions miss it; add it
+for every asset that has no `Cancellations` action and whose last period ends on `LifecycleEndDate`
+before the report date. The other `CategoryEnum` values (Cross-Sells, Upgrades, Downgrades,
 Swaps, Transfers, Other) exist in the picklist but were not produced in the run. Classify them by
 the sign of the corrected `MrrChange`, and state that as your convention. The deal behind an action is `AssetAction` → `AssetActionSource`
 → `ReferenceEntityItemId` → the order line. For Add and a positive amendment that id is an
@@ -155,8 +161,8 @@ SELECT AssetActionId, MIN(StartDate) FROM AssetActionSource GROUP BY AssetAction
 ```
 
 Corrected current ARR on D is 12 × Σ over the covering periods of `Quantity × unit MRR`, where unit
-MRR is `TotalMrr ÷ TotalQuantity` of the anchor with the latest `StartDate` on or before the period's
-`StartDate` (same asset). It equals stored `Mrr` for periods before a negative amendment and from a
+MRR is `TotalMrr ÷ TotalQuantity` of the latest Initial Sale or Renewals action with `StartDate` on
+or before the period's `StartDate` (same asset). It equals stored `Mrr` for periods before a negative amendment and from a
 renewal on, and applies to uniform-price lines. For movement, take the corrected `MrrChange` of the
 actions (rule 2) and group by `CategoryEnum`.
 
@@ -187,23 +193,24 @@ A negative-quantity amendment creates a new period with the lower `Quantity` and
 quantity 6 → 5 left `Mrr` at 225 and `MrrChange` at 0 [Measured: 2026-12-18, 264.15.6 (USA1016),
 ent-r1 harness build]. The order line is priced correctly (−1 × 450 prorated gives
 −246.5753…); only the asset-side MRR is wrong. A renewal recomputes MRR from price and absorbs the
-difference (chain 1). An upsell after the downsell does not: on a second asset (4 units, −1 from
+difference (chain 1). An upsell after the downsell does not: on the chain 3 asset (4 units, −1 from
 2027-06-01, +1 from 2027-09-01) the upsell period holds 4 units at stored `Mrr` 187.5 against a true
 150, because it adds its 37.5 to the stale 150 `Mrr`, and its `MrrChange` 37.5 is measured against
 the stale base; the stale `Mrr` carries until a recompute
-[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. What a renewal does to that second asset was not measured.
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. What a renewal does to the chain 3 asset was not measured.
 
 Two rules, applied in action order for each asset and both checked against the stored values:
 
 1. Corrected `Mrr` of a period = `Quantity × unit MRR`, where unit MRR is `TotalMrr ÷
-   TotalQuantity` of the latest Initial Sale or Renewals action before it (both compute from price).
-   Chain 1: 5 × 37.5 = 187.5, and the renewal's stored `Mrr` for the same 5 units is 187.5. Second
-   asset: 3 × 37.5 = 112.5 after the downsell and 4 × 37.5 = 150 after the upsell. A period that
+   TotalQuantity` of the latest Initial Sale or Renewals action with `StartDate` on or before the
+   period's `StartDate` (both compute from price).
+   Chain 1: 5 × 37.5 = 187.5, and the renewal's stored `Mrr` for the same 5 units is 187.5. Chain 3:
+   3 × 37.5 = 112.5 after the downsell and 4 × 37.5 = 150 after the upsell. A period that
    precedes any negative amendment, or follows a renewal, keeps its stored `Mrr`.
 2. Corrected `MrrChange` = corrected `Mrr` after the action − corrected `Mrr` before it. Chain 1:
    the downsell is 187.5 − 225 = −37.5, and the renewal, which stored −37.5, becomes
    187.5 − 187.5 = 0. A rule that rewrites only the downsell leaves the renewal's −37.5 in place and
-   counts the downsell twice. Second asset: 150, −37.5 (stored 0) and +37.5 (stored 37.5) sum to
+   counts the downsell twice. Chain 3: 150, −37.5 (stored 0) and +37.5 (stored 37.5) sum to
    150, the true MRR; the stored changes sum to 187.5, which equals the stale period `Mrr` and
    overstates by 37.5.
 
@@ -223,14 +230,16 @@ For a quote or order line, annual contract value is the line's annualized recurr
 Measured: a 365-day line (`TotalPrice` 1,800) gives term 12 and ACV 1,800 = `Mrr` 150 × 12. A
 292-day amendment line (720) rounds to 10 months, giving 864 against the true annual value of
 900 (`Mrr` 75 × 12). A 366-day renewal line (2,250) gives 12 and 2,250 = 187.5 × 12. When an asset
-exists, use `Mrr × 12`; use the term formula only to size a quote before it is ordered, and accept
+exists, use corrected `Mrr` × 12; use the term formula only to size a quote before it is ordered, and accept
 the rounding on partial terms [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 
 ## Examples
 
 **"Net new ARR this quarter."** Take the corrected `MrrChange` of actions whose effective date
 (`AssetActionSource.StartDate`) is in the quarter, times 12, grouped by the motion table, and add
-lapses from `LifecycleEndDate`. Check the total against corrected current ARR at quarter end minus
+lapses (an asset with no `Cancellations` action whose last period ends on `LifecycleEndDate`
+before the quarter's end: −12 × the corrected `Mrr` of that period, effective `LifecycleEndDate` + 1
+day). The chain 1 asset lapses on 2028-12-18: −12 × 187.5 = −2,250 in Q4 2028. Check the total against corrected current ARR at quarter end minus
 corrected current ARR at quarter start. On the measured asset, Q2 2027 holds the downsell effective
 2027-06-01: 12 × −37.5 = −450, and corrected ARR moves from 2,700 on 2027-03-31 to 2,250 on
 2027-06-30 (−450). Q4 2027 holds the renewal effective 2027-12-18: corrected change 0, and corrected
@@ -247,7 +256,7 @@ renewal period's 187.5 against the prior corrected 187.5 is a change of 0 (flat)
 
 - For each asset that is not cancelled and not lapsed, `SUM(AssetAction.MrrChange)` after
   correction equals its latest period's corrected `Mrr` (chain 1: 150 + 75 − 37.5 + 0 = 187.5;
-  second asset: 150 − 37.5 + 37.5 = 150). Per account, the sum over those assets equals corrected
+  chain 3: 150 − 37.5 + 37.5 = 150). Per account, the sum over those assets equals corrected
   current MRR (ARR ÷ 12) on a date after every dated period has begun and before any lifecycle end.
   A cancelled asset sums to 0, and a cancelled or lapsed asset has no period covering a date after
   its end, so its current MRR is 0 while a lapsed asset's `MrrChange` sum stays positive.
@@ -257,4 +266,5 @@ renewal period's 187.5 against the prior corrected 187.5 is a change of 0 (flat)
 
 ## Sub-files
 
-- [measured-264.md](measured-264.md): the amend, downsell, renew and cancel run with stored values.
+- [measured-264.md](measured-264.md): three chains with stored values: amend, downsell, renew
+  (chain 1); cancel (chain 2); upsell after a downsell (chain 3); plus effective dates and lapse.
