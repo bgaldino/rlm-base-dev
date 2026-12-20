@@ -478,6 +478,10 @@ class PushGuard(unittest.TestCase):
             self.assertEqual(self.decision("git loop"), "allow")
             self.assertEqual(self.decision("git lg"), "allow")
             self.assertEqual(self.decision("git -c alias.q=status q"), "allow")
+            # A built-in is never an alias, even where git's configuration can't be resolved.
+            self.assertEqual(
+                self.decision("cd . && git merge-tree --write-tree HEAD HEAD | head -1"), "allow")
+            self.assertEqual(self.decision("cd . && git zz HEAD | head -1"), "deny")
         finally:
             for name in ("p", "ship", "ship2", "lg", "cp", "pf", "loop"):
                 sh(self.work, "git", "config", "--unset", f"alias.{name}")

@@ -524,9 +524,10 @@ NOT_ALIASES = frozenset(
     "add am apply archive bisect blame branch cat-file check-ignore checkout cherry cherry-pick "
     "clean clone commit config count-objects describe diff diff-index diff-tree fetch "
     "for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote "
-    "ls-tree merge merge-base mv name-rev notes pull range-diff rebase reflog remote repack "
-    "reset restore rev-list rev-parse revert rm shortlog show show-ref sparse-checkout stash "
-    "status submodule switch symbolic-ref tag update-index update-ref var version worktree".split())
+    "ls-tree merge merge-base merge-tree mv name-rev notes pull range-diff rebase reflog remote "
+    "repack reset restore rev-list rev-parse revert rm shortlog show show-ref sparse-checkout "
+    "stash status submodule switch symbolic-ref tag update-index update-ref var version "
+    "worktree".split())
 # git commands that never run their arguments, so a `push` among them is data: `git log -S
 # push`, `git grep push`, `git help push`. (Not `submodule`, `bisect` or `rebase`: they can.)
 ARGS_ARE_DATA = frozenset(
