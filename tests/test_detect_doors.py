@@ -634,10 +634,12 @@ def test_any_argument_prints_usage_and_runs_nothing():
 
 
 def test_sentinel_catches_an_unpatched_run():
-    REAL_CALLS.clear()
+    # Remove only what this test adds: a call an earlier test leaked must still be there
+    # for test_zz_nothing_started_a_real_process to report.
+    before = len(REAL_CALLS)
     dd.detect(which=only("sf", "python3", "cci"), cwd=Path("/nonexistent-dir"), repo_root=ROOT)
-    check("the sentinel catches a detect() that was not given a runner", len(REAL_CALLS) >= 1, REAL_CALLS)
-    REAL_CALLS.clear()
+    check("the sentinel catches a detect() that was not given a runner", len(REAL_CALLS) > before, REAL_CALLS)
+    del REAL_CALLS[before:]
 
 
 def test_source_is_self_contained_and_never_installs():
