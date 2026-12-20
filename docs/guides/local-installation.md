@@ -125,11 +125,12 @@ source ~/.zshenv
 # FIRST-TIME SETUP ONLY (nvm has no Node yet): install the repo's Node line (the
 # major in .nvmrc), the newest 26.x. nvm also makes it the default for new shells.
 # On a machine where nvm already has a Node, don't run this: run
-# scripts/bash/update-toolchain.sh instead (Ongoing toolchain maintenance). A
-# standalone install there can move a floating default to the new Node before your
-# npm globals move, and the script carries globals only into a Node it installs
-# itself. Don't set nvm's default by hand either: the script points it at the exact
-# version once the new Node has your npm globals.
+# scripts/bash/update-toolchain.sh instead (Ongoing toolchain maintenance), which
+# installs Node and the repo's sf under it, then points nvm's default at that exact
+# version. A standalone install there can move a floating default to a Node that
+# has no sf yet. Your other npm globals stay where they are: the script lists the
+# ones the new Node lacks, with the command for each. Don't set nvm's default by
+# hand either.
 nvm install 26
 
 # Verify
@@ -402,7 +403,7 @@ Node 26 refreshes, sf/CCI/SFDMU upgrades) are handled by a single script:
 scripts/bash/update-toolchain.sh
 ```
 
-It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated) → CCI reinstall/upgrade → Robot pins reinstalled (`pipx runpip`) → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
+It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated), then nvm's default moved to the new exact Node once `sf` runs under it, and your other npm globals listed, not moved → CCI reinstall/upgrade → Robot pins reinstalled (`pipx runpip`) → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
 
 For the full architecture — shell config responsibilities, the per-project `.envrc` pattern via [direnv](https://direnv.net/), troubleshooting, and instructions for replicating on a new workstation — see [`docs/guides/dev-environment-setup.md`](dev-environment-setup.md).
 

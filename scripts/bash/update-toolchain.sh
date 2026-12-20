@@ -12,13 +12,14 @@
 #      it's an older patch that does
 #   3. Node — latest patch of the major line pinned in .nvmrc (via nvm:
 #      Homebrew's, or nvm's own installer's), first on PATH for the rest of the
-#      run whatever `node` was ahead of it, carrying npm globals forward; nvm's
-#      `default` alias then moves to that exact version, only once the globals
-#      are verified there (if they aren't, it is pinned to the old Node's exact
-#      version, and a rerun carries them again; `system` is never changed)
-#   4. sf CLI — the one that runs: npm install -g for an npm global, nothing
-#      for Homebrew's (step 1's brew upgrade covers it unless pinned), else `sf update`. Other
-#      copies on PATH are named; this step updates none of them
+#      run whatever `node` was ahead of it. Node only: other npm globals are
+#      listed after step 4, not moved
+#   4. sf CLI — the one that runs: npm install -g for an npm global (under the
+#      new Node when it has none), nothing for Homebrew's (step 1's brew upgrade
+#      covers it unless pinned), else `sf update`. Other copies on PATH are named;
+#      this step updates none of them. Once sf runs, nvm's `default` alias moves
+#      to the new exact Node (until then it stays on the old one; `system` is
+#      never changed)
 #   5. CCI — pipx (reinstall is required after any Python patch bump), then
 #      setuptools>=75.4 and robot/requirements.txt installed with `pipx runpip`
 #      (CCI's own pins downgrade selenium; pipx 1.21+ won't inject packages that
@@ -192,16 +193,16 @@ fi
 . "$NVM_SH"
 
 # nvm changes PATH by swapping its own entry where it stands (`nvm use`, which
-# `nvm install` and `nvm reinstall-packages` run), and prepends one only when PATH
-# has none. So a `node` ahead of that entry, such as a system-managed tool's shim
-# in ~/.local/bin (put first above), stays the one that runs: `nvm current` says
-# "system", and npm, which takes its global prefix from the Node running it, reads
-# and installs globals (`--latest-npm`'s npm too) under that other Node. Nor is
-# nvm's Node on PATH at all in a plain shell where only a system-managed `node` is.
-# So this step doesn't rely on PATH: node_first puts one installed nvm Node's bin
-# dir first and takes every other nvm Node bin dir off PATH, as .envrc does (a
-# package's bin dir under a version stays), for the rest of the run. Given no
-# version, it only takes them off, so nvm's next change prepends.
+# `nvm install` runs), and prepends one only when PATH has none. So a `node`
+# ahead of that entry, such as a system-managed tool's shim in ~/.local/bin (put
+# first above), stays the one that runs: `nvm current` says "system", and npm,
+# which takes its global prefix from the Node running it, installs (`--latest-npm`'s
+# npm, step 4's sf) under that other Node. Nor is nvm's Node on PATH at all in a
+# plain shell where only a system-managed `node` is. So this step doesn't rely on
+# PATH: node_first puts one installed nvm Node's bin dir first and takes every
+# other nvm Node bin dir off PATH, as .envrc does (a package's bin dir under a
+# version stays), for the rest of the run. Given no version, it only takes them
+# off, so nvm's next change prepends.
 node_first() {
   local rest="" left="$PATH:" d
   while [ -n "$left" ]; do
@@ -226,51 +227,10 @@ node_first() {
 node_quote() { local q="'\''"; printf "'%s'" "${1//\'/$q}"; }
 node_key() { [[ "$1" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] && echo $(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] )); }
 node_installed() { case "$1" in v[0-9]*) [ -x "$NVM_DIR/versions/node/$1/bin/node" ] ;; *) false ;; esac; }
-# A version's npm globals, one per line, read from its node_modules rather than
-# through npm (which lists the globals of whichever Node runs it). npm and
-# corepack come with Node, and nvm carries neither. By kind: `installed` (from
-# the registry), `linked` (npm link, to a directory that exists) or `dangling`
-# (npm link, to one that is gone: npm lists it as a bare `name@`, which nvm
-# would install from the registry, so it stops the carry-over).
-node_globals() {
-  local root="$NVM_DIR/versions/node/$1/lib/node_modules" p n
-  for p in "$root"/* "$root"/@*/*; do
-    [ -e "$p" ] || [ -L "$p" ] || continue
-    n="${p#"$root"/}"
-    case "$n" in npm|corepack) continue ;; @*/*) ;; @*) continue ;; esac
-    case "$2" in
-      installed) [ ! -L "$p" ] && [ -e "$p" ] ;;
-      linked) [ -L "$p" ] && [ -e "$p" ] ;;
-      dangling) [ -L "$p" ] && [ ! -e "$p" ] ;;
-    esac && printf '%s\n' "$n"
-  done
-  return 0
-}
-# The directory a global resolves to; empty when it resolves to nothing.
-node_dir() { (cd -P "$NVM_DIR/versions/node/$1/lib/node_modules/$2" 2>/dev/null && pwd) || true; }
-# The globals of kind $3 that $1 has and $2 lacks, one per line. An installed one
-# must exist under $2 (`-e`: a link to nothing doesn't count). A linked one must be
-# a link there to the same directory: what nvm's carry-over makes of it
-# (`cd <target> && npm link`), never a registry package of that name.
-node_missing() {
-  local n d
-  while IFS= read -r n; do
-    [ -n "$n" ] || continue
-    if [ "$3" = linked ]; then
-      d="$(node_dir "$2" "$n")"
-      [ -L "$NVM_DIR/versions/node/$2/lib/node_modules/$n" ] && [ -n "$d" ] && [ "$d" = "$(node_dir "$1" "$n")" ]
-    else
-      [ -e "$NVM_DIR/versions/node/$2/lib/node_modules/$n" ]
-    fi || printf '%s\n' "$n"
-  done <<EOF
-$(node_globals "$1" "$3")
-EOF
-}
-node_list() { paste -sd ',' - | sed 's/,/, /g'; }
 
-# nvm's `default` alias is kept on one exact version, and only this step moves
+# nvm's `default` alias is kept on one exact version, and only this script moves
 # it. Read as written (`26.14.0`, or a floating `26`, `node`, `lts/*`) for the
-# notices, and resolved once: when it resolves to `system`, directly or through
+# messages, and resolved once: when it resolves to `system`, directly or through
 # another alias, that is the owner's choice of the system Node first, and no path
 # writes it. Decided on nvm_resolve_alias, the chain's literal end: `nvm version
 # default` says N/A instead of `system` when no node outside nvm is on PATH.
@@ -284,66 +244,38 @@ node_alias_is() { local a; a="$(node_alias)"; [[ "$a" =~ $NODE_EXACT_RE ]] && [ 
 NODE_DEFAULT="$(node_alias)"
 NODE_SYSTEM=0
 [ "$(nvm_resolve_alias default 2>/dev/null || true)" != system ] || NODE_SYSTEM=1
-# Where to carry npm globals from, an exact installed version: the one `default`
-# resolves to, the Node new shells get and the one this step last verified;
-# without one, the newest Node nvm has installed. Not `nvm current`, which says
-# "system" while another node is first.
+# The Node new shells get now, as an exact installed version: the one `default`
+# resolves to; without one, the newest Node nvm has installed. Not `nvm current`,
+# which says "system" while another node is first.
 OLD_NODE="$(nvm version default 2>/dev/null || true)"
 node_installed "$OLD_NODE" || OLD_NODE="$(nvm version node 2>/dev/null || true)"
 node_installed "$OLD_NODE" || OLD_NODE=""
-# A step-3 failure. `default` already names the old Node (pinned below), so new
-# shells keep the globals; a run stopped part-way leaves it there too. A rerun
-# carries them only into a Node it installs itself, and moves `default` once the
-# new Node has them all. With a `system` default there is nowhere to keep
-# that source: the packages stay under the old Node, and later runs' comparison
-# below names what the new one lacks, when the old Node is the older one. $2,
-# optional, is appended (commands, one per line). node_stop also ends the run.
-node_fail() {
-  local later="" now
+# A step-3 failure that stops the run, through its usual end, before step 4 runs
+# npm under a Node that isn't the one installed here.
+node_stop() {
+  local now where
   now="$(node_alias)"
-  if [ "$NODE_SYSTEM" -eq 1 ] && [ -n "$OLD_NODE" ]; then
-    if [ -n "${NEW_NODE-}" ] && [ "$(node_key "$OLD_NODE" || echo 0)" -lt "$(node_key "$NEW_NODE" || echo 0)" ]; then
-      later="; each later run names the ones $NEW_NODE lacks"
-    fi
-    fail_later "Node: $1 — nvm's default alias resolves to 'system' and is left alone, so the packages are still under $OLD_NODE$later${2-}"
-  elif [ -n "$OLD_NODE" ]; then
-    fail_later "Node: $1 — nvm's default alias names $OLD_NODE, so new shells keep the Node that has the globals. Rerun this script once the cause is fixed: it carries npm globals only into a Node it installs itself, and moves the alias once the new Node has all of $OLD_NODE's (each run names what it lacks)${2-}"
-  else
-    fail_later "Node: $1 — nvm's default alias is ${now:-none}. Rerun this script once the cause is fixed${2-}"
+  if [ "$NODE_SYSTEM" -eq 1 ]; then where="nvm's default alias resolves to 'system' and is left alone"
+  elif [ -n "$OLD_NODE" ]; then where="nvm's default alias names $OLD_NODE, so new shells keep the Node they had"
+  else where="nvm's default alias is ${now:-none}"
   fi
+  fail_later "Node: $1, and the run stops here — $where. Run this script again once the cause is fixed"
+  finish_run
 }
-node_stop() { node_fail "$1, and the run stops here" "${2-}"; finish_run; }
 # Pin `default` to the old exact version before `nvm install`: a floating,
 # missing or uninstalled one would resolve to the new Node the moment it exists,
-# before its globals are verified. It moves to the new version only after that.
+# before step 4 has put the repo's sf CLI under it. node_settle moves it after.
 if [ "$NODE_SYSTEM" -eq 0 ] && [ -n "$OLD_NODE" ] && ! node_alias_is "$OLD_NODE"; then
   if ! nvm alias default "$OLD_NODE" >/dev/null; then
-    fail_later "Node: couldn't pin nvm's default alias to $OLD_NODE before installing; it is still '${NODE_DEFAULT:-none}', and nothing was installed (installing now could leave new shells on a Node without the globals). The run stops here; rerun this script once the alias can be written"
+    fail_later "Node: couldn't pin nvm's default alias to $OLD_NODE before installing; it is still '${NODE_DEFAULT:-none}', and nothing was installed (installing now could move new shells to a Node without the sf CLI). The run stops here; run this script again once the alias can be written"
     finish_run
   fi
 fi
-# A link (npm link) of the old Node's whose directory is gone: npm 11 lists it as
-# a bare `name@`, with no arrow and exit 0, so nvm would `npm install -g name@`,
-# asking the registry for whatever package has that name (and step 4 would for
-# `sf`). So the run stops before installing anything, with one exact `rm` per
-# link: a single symlink, no -r, no glob.
-NODE_DANGLING="$([ -z "$OLD_NODE" ] || node_globals "$OLD_NODE" dangling)"
-if [ -n "$NODE_DANGLING" ]; then
-  NODE_RM=""
-  while IFS= read -r n; do
-    NODE_RM="$NODE_RM"$'\n'"  rm $(node_quote "$NVM_DIR/versions/node/$OLD_NODE/lib/node_modules/$n")"
-  done <<EOF
-$NODE_DANGLING
-EOF
-  node_stop "these npm globals of $OLD_NODE are links (npm link) to directories that no longer exist: $(printf '%s\n' "$NODE_DANGLING" | node_list). npm lists each as a bare name, so a carry-over would fetch a registry package of that name instead; nothing was installed. Remove each link with the commands below (or run npm link again in its project)" "$NODE_RM"
-fi
-# Packages reach a new Node automatically only when this run installs it: a
-# version already installed keeps its own globals (no bulk reinstall over them).
-NODE_BEFORE=" $(for d in "$NVM_DIR"/versions/node/v*; do printf '%s ' "${d##*/}"; done)"
 node_first "$OLD_NODE"
 log "Node: installing $NODE_LINE (previous: ${OLD_NODE:-none}; nvm default: ${NODE_DEFAULT:-none})"
 # Drive install from NODE_LINE (.nvmrc) so a bump there takes effect: the newest
-# patch of that major.
+# patch of that major. Only Node itself: npm globals stay where they are, and
+# node_settle lists the ones the new version lacks.
 NODE_RC=0
 nvm install "$NODE_LINE" --latest-npm || NODE_RC=$?
 [ "$NODE_RC" -eq 0 ] || node_stop "nvm install $NODE_LINE exited $NODE_RC (output above)"
@@ -354,85 +286,23 @@ NODE_RUNS="$(command -v node 2>/dev/null || true)"
 NEW_BIN="$NVM_DIR/versions/node/$NEW_NODE/bin"
 NODE_REPORTS="$(node --version 2>/dev/null || true)"
 # Steps 4-9 run npm and the tools under this Node: never under one that fails
-# its check. The run stops here, through its usual end.
+# its check.
 if [ "$NODE_RUNS" != "$NEW_BIN/node" ] || [ "$NODE_REPORTS" != "$NEW_NODE" ]; then
-  node_stop "$NEW_NODE is first on PATH, but node runs from ${NODE_RUNS:-nowhere} and reports ${NODE_REPORTS:-no version}, so no npm globals were carried over, and the later steps would run npm under it"
+  node_stop "$NEW_NODE is first on PATH, but node runs from ${NODE_RUNS:-nowhere} and reports ${NODE_REPORTS:-no version}, so the later steps would run npm under it"
 fi
-NODE_OK=1 NODE_MOVE=1
-# Carry `sf` and other globals forward, only when the version changed. Passing
-# --reinstall-packages-from=current to `nvm install` instead fails (exit 2) on a
-# re-run where Node is already on the latest patch of the pinned line.
-if [ -n "$OLD_NODE" ] && [ "$OLD_NODE" != "$NEW_NODE" ]; then
-  # Into a version installed before this run, nothing is carried and so nothing
-  # verified: `default` moves to it only if it already has every global the old
-  # Node has, so a fresh shell keeps working tools.
-  NODE_RC=0 NODE_FRESH=1
-  case "$NODE_BEFORE" in *" $NEW_NODE "*) NODE_FRESH=0 ;; esac
-  if [ "$NODE_FRESH" -eq 1 ]; then
-    log "Node: reinstalling global packages from $OLD_NODE"
-    nvm reinstall-packages "$OLD_NODE" || NODE_RC=$?
-  fi
-  NODE_MISSING="$({ node_missing "$OLD_NODE" "$NEW_NODE" installed; node_missing "$OLD_NODE" "$NEW_NODE" linked; } | node_list)"
-  if [ -n "$NODE_MISSING" ] && [ "$NODE_FRESH" -eq 1 ]; then
-    NODE_OK=0
-    node_fail "npm globals of $OLD_NODE missing under $NEW_NODE after nvm reinstall-packages: $NODE_MISSING"
-  elif [ -n "$NODE_MISSING" ] && [ "$NODE_SYSTEM" -eq 0 ]; then
-    NODE_MOVE=0
-    notice_later "Node: nvm's default alias stays on $OLD_NODE: $NEW_NODE was installed before this run, so nothing was carried into it (packages reach a new Node automatically only when this script installs it), and it lacks these npm globals of $OLD_NODE: $NODE_MISSING. Install the ones you want under $NEW_NODE; the alias moves there on the run after it has them all"
-  elif [ "$NODE_RC" -ne 0 ]; then
-    NODE_OK=0
-    node_fail "nvm reinstall-packages $OLD_NODE exited $NODE_RC (output above)"
-  fi
-  # nvm skips corepack, and newer Node releases no longer bundle it. Named only
-  # when it was in use: `corepack enable` links pnpm, yarn, ... in the version's
-  # bin to corepack's shims (corepack's own entry doesn't count), and the new
-  # version has none that works.
-  NODE_SHIMS=""
-  for f in "$NVM_DIR/versions/node/$OLD_NODE/bin"/*; do
-    [ -L "$f" ] && [ "${f##*/}" != corepack ] || continue
-    case "$(readlink "$f")" in *node_modules/corepack/*) ;; *) continue ;; esac
-    [ -e "$NEW_BIN/${f##*/}" ] || NODE_SHIMS="${NODE_SHIMS:+$NODE_SHIMS }${f##*/}"
-  done
-  if [ -n "$NODE_SHIMS" ]; then
-    notice_later "Node: $OLD_NODE has corepack's shims ($NODE_SHIMS) and $NEW_NODE doesn't; nvm doesn't carry corepack. To put them back, run: (PATH=\"$NEW_BIN:\$PATH\"; npm install -g corepack && corepack enable)"
-  fi
-fi
-if [ "$NODE_OK" -eq 1 ]; then
-  # Globals stranded on an older installed version (what a run whose npm ran
-  # under another Node left behind): the newest version older than the new one,
-  # and only that one, so older ones and a newer major beside this one stay
-  # quiet. Decided by comparison each run, so it repeats until they arrive or
-  # that version goes. A notice, never a failure: `default` already resolved to
-  # a version without them. It never prints a bulk carry-over, which would send a
-  # broken link's name to the registry; a linked global gets `npm link` from its
-  # own directory, never a registry install of its name.
-  NODE_OTHER="" NODE_OTHER_KEY=-1 NODE_NEW_KEY="$(node_key "$NEW_NODE" || echo -1)"
-  for d in "$NVM_DIR"/versions/node/v*; do
-    v="${d##*/}"
-    node_installed "$v" && k="$(node_key "$v")" || continue
-    if [ "$k" -lt "$NODE_NEW_KEY" ] && [ "$k" -gt "$NODE_OTHER_KEY" ]; then NODE_OTHER="$v" NODE_OTHER_KEY="$k"; fi
-  done
-  if [ -n "$NODE_OTHER" ]; then
-    lost="$(node_missing "$NODE_OTHER" "$NEW_NODE" installed | node_list)"
-    links="$(node_missing "$NODE_OTHER" "$NEW_NODE" linked)"
-    msg="" cmds=""
-    [ -z "$lost" ] || msg=" Installed from the registry: $lost. Install each one you still want under $NEW_NODE: (PATH=\"$NEW_BIN:\$PATH\"; npm install -g <name>)."
-    if [ -n "$links" ]; then
-      while IFS= read -r n; do
-        cmds="$cmds"$'\n'"  (cd $(node_quote "$(node_dir "$NODE_OTHER" "$n")") && PATH=\"$NEW_BIN:\$PATH\" npm link)"
-      done <<EOF
-$links
-EOF
-      msg="$msg Linked (npm link) to a project directory on this machine: $(printf '%s\n' "$links" | node_list). To link one under $NEW_NODE, run its line below; never npm install -g its name, which fetches whatever registry package has it."
-    fi
-    broken="$(node_globals "$NODE_OTHER" dangling | node_list)"
-    [ -z "$msg" ] || [ -z "$broken" ] || msg="$msg $NODE_OTHER also has links (npm link) to directories that no longer exist, not offered: $broken."
-    [ -z "$msg" ] || notice_later "Node: $NEW_NODE lacks npm globals that $NODE_OTHER has.$msg This is repeated on each run until they're under $NEW_NODE or $NODE_OTHER is uninstalled$cmds"
-  fi
+log "Node: now on $NEW_NODE ($NODE_RUNS)"
+
+# Run at the end of step 4, which puts the repo's sf CLI under the new Node.
+# `default` moves to the exact new version only once that sf runs (`system` is
+# never written); otherwise it stays where it is, and the run fails. Then the
+# other npm globals of the newest version older than the new one, that the new
+# one has none of by name, are listed: never installed or moved, and listing them
+# never fails the run (npm and corepack come with Node and aren't listed).
+node_settle() {
   if [ "$NODE_SYSTEM" -eq 1 ]; then
     notice_later "Node: nvm's default alias resolves to 'system', so shells outside nvm keep the system Node; left alone. $NEW_NODE is installed for the repo's .envrc"
-  elif [ "$NODE_MOVE" -eq 0 ]; then
-    :   # named above
+  elif ! command -v sf >/dev/null 2>&1 || ! sf --version >/dev/null 2>&1; then
+    fail_later "Node: nvm's default alias is left at '$(node_alias)': the sf CLI doesn't run with $NEW_NODE first on PATH (step 4's output above), so new shells keep the Node they had"
   elif ! node_alias_is "$NEW_NODE" && ! nvm alias default "$NEW_NODE" >/dev/null; then
     fail_later "Node: couldn't point nvm's default alias at $NEW_NODE (it is $(node_alias || true))"
   elif [[ "$NODE_DEFAULT" =~ $NODE_EXACT_RE ]] && [ "v${NODE_DEFAULT#v}" = "$NEW_NODE" ]; then
@@ -442,8 +312,36 @@ EOF
   else
     notice_later "Node: nvm's default alias was '$NODE_DEFAULT', not one exact version (a floating alias follows whatever nvm installs next); it now names the exact $NEW_NODE, which this script moves on each update"
   fi
-fi
-log "Node: now on $NEW_NODE ($NODE_RUNS)"
+  node_others || true
+}
+node_others() {
+  local other="" ok=-1 nk k v d p n root reg="" lnk="" dead="" cmds="" msg=""
+  nk="$(node_key "$NEW_NODE" || echo -1)"
+  for d in "$NVM_DIR"/versions/node/v*; do
+    v="${d##*/}"
+    node_installed "$v" && k="$(node_key "$v")" || continue
+    if [ "$k" -lt "$nk" ] && [ "$k" -gt "$ok" ]; then other="$v" ok="$k"; fi
+  done
+  [ -n "$other" ] || return 0
+  root="$NVM_DIR/versions/node/$other/lib/node_modules"
+  for p in "$root"/* "$root"/@*/*; do
+    [ -e "$p" ] || [ -L "$p" ] || continue
+    n="${p#"$root"/}"
+    case "$n" in npm|corepack) continue ;; @*/*) ;; @*) continue ;; esac
+    [ ! -e "$NVM_DIR/versions/node/$NEW_NODE/lib/node_modules/$n" ] || continue
+    if [ ! -L "$p" ]; then
+      reg="$reg, $n"
+    elif d="$(cd -P "$p" 2>/dev/null && pwd)"; then
+      lnk="$lnk, $n" cmds="$cmds"$'\n'"  (cd $(node_quote "$d") && PATH=\"$NEW_BIN:\$PATH\" npm link)"
+    else
+      dead="$dead, $n" cmds="$cmds"$'\n'"  rm $(node_quote "$p")"
+    fi
+  done
+  [ -z "$reg" ] || msg="$msg From the registry: ${reg#, }. Install each one you want under $NEW_NODE with: (PATH=\"$NEW_BIN:\$PATH\"; npm install -g <name>)."
+  [ -z "$lnk" ] || msg="$msg Linked (npm link) to a project directory on this machine: ${lnk#, }. Link each one you want with its line below, from its own directory; never npm install -g its name, which fetches whatever registry package has it."
+  [ -z "$dead" ] || msg="$msg Dangling (npm link to a directory that is gone): ${dead#, }. Nothing to install; remove each with its rm line below."
+  [ -z "$msg" ] || notice_later "Node: other npm globals of $other that $NEW_NODE lacks are listed here, not moved.$msg$cmds"
+}
 
 # ── 4. sf CLI ───────────────────────────────────────────────────────────────
 # Update the `sf` that runs (the first on PATH), through the tool that installed
@@ -516,6 +414,8 @@ $OTHER_SF
 LISTED
   warn "sf CLI: other copies on PATH were not updated by this step: ${OTHER_SHOWN% } — ${HB_NOTE}update a standalone one with \`<its path> update\`, and another npm copy with \`npm install -g @salesforce/cli\` under the Node that owns it (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
 fi
+# Step 3's: nvm's default alias moves once this sf runs under the new Node.
+node_settle
 
 # ── 5. CCI (pipx) ───────────────────────────────────────────────────────────
 # Re-bootstrap pipx under $PY_TARGET first. A Python patch bump can break the

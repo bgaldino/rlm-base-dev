@@ -470,78 +470,52 @@ The script handles:
    patch aren't affected either way: they record its path, and break only if that
    patch is uninstalled
 3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`26`;
-   the script stops if `.nvmrc` doesn't hold a bare major). Then, only if the
-   version changed and this run installed it, `nvm reinstall-packages <old>`
-   carries `sf` and other npm globals forward. **Packages reach a new Node
-   automatically only when this script installs it**: into a version that was
-   already installed before the run (by hand, or by an earlier run that failed),
-   nothing is carried, so its own globals stay as they are. `<old>` is resolved to an exact version before anything is
-   installed: the version nvm's `default` alias resolves to, or without one the
-   newest Node nvm has installed; never `system`. The script
-   doesn't rely on nvm's Node being first on PATH: nvm swaps its own PATH entry
-   where it stands, so a `node` ahead of it (such as a system-managed tool's
-   `node` in `~/.local/bin`, which the script puts on PATH first) would otherwise
-   keep running, and npm, which uses the global prefix of the Node that runs it,
-   would read and install globals under that Node. So it puts `<old>`'s bin dir
-   first before `nvm install`, then the new version's for the rest of the run
-   (`sf`, `validate_setup`), and checks that `node` is the new version. If it
-   isn't, the run stops there, naming the path that runs and the version it
-   reports, so no later step runs npm under it. It works
-   the same from a repo shell and from a plain shell where only a system-managed
-   `node` is on PATH; it changes no shell's PATH but its own.
-   nvm's `default` alias is kept on one **exact** version (`v26.15.1`), and only
-   this script moves it. Before `nvm install`, it pins `default` to `<old>`'s exact
-   version (nothing changes when it already names it): a floating, missing or
-   uninstalled one would resolve to the new Node the moment it exists, before its
-   globals are verified. Once every global `<old>` held is found under the new
-   version, it moves `default` to the new exact version. For a version installed
-   before the run, that is the only test: `default` moves to it if it already has
-   every global `<old>` has, and otherwise stays on `<old>`, with a notice naming
-   what is missing, so a fresh shell keeps working tools. If the carry-over or its
-   check fails, or the run is stopped part-way, `default` stays on `<old>`, so new
-   shells keep the Node that has the globals. A rerun then finds the new version
-   already installed: install what it lacks there (the notice names it), and the
-   run after that moves `default`. An exact `default` already on the new version is
-   left as written. A floating one (`26`, `node`, `lts/*`, such as the `26` nvm
-   sets on its first install) is named in the run's notices and replaced by the
-   exact version; without one, the exact version is set. A `default` that resolves
-   to `system`, directly or through another alias, is never written, on success or
-   failure, and is named: it means the system Node first outside nvm. It is read
-   from the alias itself, so it holds even with no system Node on PATH (where
-   `nvm version default` says `N/A`). With it there is nowhere to keep `<old>` for
-   a retry, so a failed carry-over says the packages are still under `<old>`, and,
-   when `<old>` is older than the new version, that later runs name what the new
-   version lacks, as below. A global counts as carried only if it exists under the new
-   version: a link to nothing doesn't. A healthy linked global (`npm link`) must be
-   a link there to the same directory, which is what `nvm reinstall-packages` makes
-   of it (`npm link` again from that directory), never a registry package of its
-   name. The run's notices also name
-   the npm globals that the newest version older than the new one holds and the new
-   one lacks (what an earlier run under another Node leaves behind). Only that one
-   version is compared: if it is kept on purpose with globals of its own, the notice
-   repeats on each run; versions older than it, and a newer major installed beside
-   this one, stay quiet. The notice lists registry-installed packages by name, with
-   the `npm install -g <name>` that installs one under the new Node, and linked
-   ones with the directory each points at and the `npm link` to run there under the
-   new Node, never a registry install of a linked name; it prints no bulk
-   carry-over. Links there whose directory is gone are named apart, with no
-   command. It repeats on each run until the packages are under the new version or
-   that version is uninstalled, and never fails the step: `default` already
-   resolved to a version without them.
-   A linked global (`npm link`) of `<old>` whose directory is gone stops the run
-   before anything is installed: npm lists it as a bare name, which
-   `nvm reinstall-packages` (and step 4, for `sf`) would install from the registry,
-   whatever package has that name now. The failure names each one and prints the
-   exact `rm` of that one symlink, a line per link; rerun after. The notices also name `corepack enable` shims (`pnpm`,
-   `yarn`, ...) that the old version's bin holds and the new one doesn't, with the
-   command that puts them back (newer Node releases no longer bundle corepack, and
-   nvm doesn't carry it). nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
-   nvm's own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`);
-   `.envrc` finds it the same way
+   the script stops if `.nvmrc` doesn't hold a bare major). **The script installs
+   Node and the repo's own tools (step 4's `sf`); your other npm global packages
+   are listed, not moved.** `<old>`, the Node new shells get now, is resolved to an
+   exact version before anything is installed: the version nvm's `default` alias
+   resolves to, or without one the newest Node nvm has installed; never `system`.
+   The script doesn't rely on nvm's Node being first on PATH: nvm swaps its own
+   PATH entry where it stands, so a `node` ahead of it (such as a system-managed
+   tool's `node` in `~/.local/bin`, which the script puts on PATH first) would
+   otherwise keep running, and npm, which uses the global prefix of the Node that
+   runs it, would install under that Node. So it puts `<old>`'s bin dir first
+   before `nvm install`, then the new version's for the rest of the run (`sf`,
+   `validate_setup`), and checks that `node` is the new version. If it isn't, or
+   `nvm install` fails or leaves no Node, the run stops there, so no later step
+   runs npm under it. It works the same from a repo shell and from a plain shell
+   where only a system-managed `node` is on PATH; it changes no shell's PATH but
+   its own. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that, nvm's
+   own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`); `.envrc`
+   finds it the same way
 4. Updates the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`
-   when that is nvm's npm global, since `sf update` refuses npm-based installs, or
-   `sf update` for an installer-based `sf`. It then names any other `sf` on PATH,
-   which no update reaches (see Troubleshooting → More than one `sf` install)
+   when that is nvm's npm global (installed under the new Node when it has none),
+   since `sf update` refuses npm-based installs, or `sf update` for an
+   installer-based `sf`. It then names any other `sf` on PATH, which no update
+   reaches (see Troubleshooting → More than one `sf` install).
+   Then nvm's `default` alias. It is kept on one **exact** version (`v26.15.1`), and
+   only this script moves it. Before `nvm install` (step 3), the script pins it to
+   `<old>`'s exact version (nothing changes when it already names it): a floating,
+   missing or uninstalled one would resolve to the new Node the moment it exists.
+   Once `sf --version` works with the new Node first on PATH, `default` moves to
+   the new exact version; until then it stays on `<old>`, the step fails saying so,
+   and new shells keep the Node they had. An exact `default` already on the new
+   version is left as written. A floating one (`26`, `node`, `lts/*`, such as the
+   `26` nvm sets on its first install) is named in the run's notices and replaced
+   by the exact version; without one, the exact version is set. A `default` that
+   resolves to `system`, directly or through another alias, is never written and is
+   named: it means the system Node first outside nvm. It is read from the alias
+   itself, so it holds even with no system Node on PATH (where `nvm version default`
+   says `N/A`).
+   Last, a notice lists the npm globals of the newest installed version older than
+   the new one that the new one has none of by name (npm and corepack, which come
+   with Node, aren't listed). Only that one version is compared; older ones, and a
+   newer major installed beside this one, stay quiet. Registry packages are named
+   with the `npm install -g <name>` that installs one under the new Node; linked
+   ones (`npm link`) with the directory each points at and the `npm link` to run
+   there under the new Node, never a registry install of a linked name; dangling
+   links (whose directory is gone) with the exact `rm` of that one symlink. Nothing
+   is installed for you, and the listing never fails the run
 5. `pipx reinstall cumulusci --python <new patch>` (if Python patch bumped, or
    CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —
    required because patch upgrades break the venv's python symlink. The script
@@ -620,15 +594,14 @@ The script handles:
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
-A step that fails without stopping the run (the npm-globals carry-over or its check, the sf
-update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
+A step that fails without stopping the run (the sf update, nvm's `default` left
+on the old Node because `sf` doesn't run under the new one, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
 `validate_setup` passed: it can't see every missing update. A few step-3
-failures stop the run instead: `default` can't be pinned before installing, the
-old Node has a linked global whose directory is gone, `nvm install` fails or
-leaves no Node, or the selected Node fails its check. The
+failures stop the run instead: `default` can't be pinned before installing,
+`nvm install` fails or leaves no Node, or the selected Node fails its check. The
 run ends there the same way, with the notices and failures so far, so nothing
 later runs npm under a Node that wasn't verified.
 
@@ -646,8 +619,9 @@ can't be copied, when it can, and when CumulusCI was installed with pip argument
 and exits 1 on any failure, keeping the logs.
 It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs.
 `tests/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
-Step 3 has the same kind of offline suite, `tests/test_update_toolchain_node.py` (a fake nvm and
-stub `node` and `npm`, with a `node` shim ahead of nvm's on PATH), also run by the gate.
+Steps 3 and 4 together have the same kind of offline suite, `tests/test_update_toolchain_node.py`
+(a fake nvm and stub `node`, `npm` and `sf`, with a `node` shim ahead of nvm's on PATH), also run
+by the gate.
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
 package, or the CumulusCI pin moves), the gate interpreter needs the new
@@ -1181,8 +1155,8 @@ so `~/.curlrc` is ignored) or `wget` (`ca_certificate` in `~/.wgetrc`), not
 default trust rather than adding to it, so point them at a full bundle (for
 example a copy of `/etc/ssl/cert.pem` with your corporate CAs appended), not at
 the Node extras file below. The npm steps that run under the new Node afterwards
-(`--latest-npm`, `nvm reinstall-packages`, and the
-`npm install -g @salesforce/cli@latest` that updates `sf`) do use
+(`--latest-npm`, and the `npm install -g @salesforce/cli@latest` that installs
+or updates `sf`) do use
 `NODE_EXTRA_CA_CERTS`.
 
 `NODE_EXTRA_CA_CERTS` takes **one** PEM file. A colon-separated list of files is

@@ -120,19 +120,18 @@ new line before its repo shells work again. Until then `.envrc` warns that
 
 - `.envrc` doesn't change for a Node bump, so no `direnv allow` is needed.
 - With the owner's OK, run `update-toolchain.sh` once (procedure step 5). It installs
-  the new line, carries `sf` and the other npm globals over from the old Node and,
-  once they are all found under the new one, moves nvm's `default` alias to its
-  exact version. It pins `default` to the old Node's exact version before
-  installing, so if the carry-over fails, or the run is stopped part-way, new
-  shells keep `sf`. The rerun finds the new line already installed and carries
-  nothing into it (packages reach a new Node automatically only when the script
-  installs it): install what it lacks there, as the notice names, and the run after
-  that moves `default`. Don't `nvm install` the new line by hand first, for the
-  same reason. A `default` that resolves to
-  `system` is the owner's choice and is never written: a failed carry-over then
-  says the packages are still under the old Node, and, when the old one is older,
-  later runs name what the new one lacks. Never run `nvm alias default <new>` by hand
-  before the PR merges: `default` and `.nvmrc` must move together.
+  the new line and the repo's own tools: step 4 puts `sf` under the new Node, and
+  once `sf --version` works there it moves nvm's `default` alias to the new exact
+  version. Your other npm globals are listed, not moved: the run's notices name
+  the ones the new Node lacks, registry packages with their `npm install -g`,
+  linked ones with the `npm link` to run from their directory, dangling links with
+  their `rm`. It pins `default` to the old Node's exact version before installing,
+  so if `sf` doesn't run under the new Node, or the run is stopped part-way, new
+  shells keep the Node they had. Don't `nvm install` the new line by hand first: a
+  floating `default` would move new shells to a Node without `sf`. A `default` that
+  resolves to `system` is the owner's choice and is never written. Never run
+  `nvm alias default <new>` by hand before the PR merges: `default` and `.nvmrc`
+  must move together.
 - Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
   `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an
   audit there can still report the old line. Run the audit's §3 (`--section 3`).

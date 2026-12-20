@@ -158,22 +158,16 @@ the procedure and collect one report per machine.
   block, so a template edit that lets a nested shell change Node fails it (skipped
   without zsh and direnv).
 - `python tests/test_update_toolchain_node.py` passes after any change to the update
-  script's Node step (step 3). It runs that step against a fake nvm and stub `node`
-  and `npm`, offline: a `node` shim ahead of nvm's on PATH, a failed pin, a failed
-  `nvm install` and a Node failing its check each ending the run before step 4
-  (repeating earlier steps' failures), `default` pinned to the old Node before
-  `nvm install` (an interrupted run leaves it there), no bulk reinstall into a
-  Node installed before the run (`default` moves to it only if it has every global),
-  a dangling linked global stopping the run before anything is installed, the
-  carry-over and its check
-  (a link to nothing isn't carried; a healthy `npm link` global must come back as
-  a link to the same project), a failed carry-over and its rerun, globals stranded
-  on the newest older version over two runs (named, never a bulk carry-over
-  command; linked ones get `npm link` from their directory; a newer major is
-  ignored), dangling links listed the way npm 11 lists them (a bare `name@`),
-  `corepack enable` shims, and every `default` alias case
-  (exact, floating, none, `system` directly or through an alias, with or without a
-  system Node on PATH, already current).
+  script's Node or sf step (steps 3-4). It runs both against a fake nvm and stub
+  `node`, `npm` and `sf`, offline: a `node` shim ahead of nvm's on PATH, only Node
+  installed and no global moved, a failed pin, a failed `nvm install` and a Node
+  failing its check each ending the run before step 4 (repeating earlier steps'
+  failures), `default` pinned to the old Node before `nvm install` (an interrupted
+  run leaves it there), `default` moved only once `sf` runs under the new Node,
+  the listing of other globals (registry, linked and dangling apart, each printed
+  command run as printed; only the newest older version; never a failure), and
+  every `default` alias case (exact, floating, none, `system` directly or through
+  an alias, with or without a system Node on PATH, already current).
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);

@@ -311,7 +311,7 @@ class ValidateSetup(BaseTask):
     @staticmethod
     def _system_default_fix(pinned: int) -> str:
         """What to do about a `system` default whose system Node is missing or off the line: never a
-        floating alias (it moves to whatever nvm installs next, before globals are carried)."""
+        floating alias (it moves to whatever nvm installs next, which may have no `sf` yet)."""
         return (f"Install or update the system Node on line {pinned}, or choose an exact installed nvm "
                 f"version on that line after checking it has your npm globals (`nvm ls {pinned}`, then "
                 f"`nvm alias default v{pinned}.x.y` with that exact version)")
@@ -391,7 +391,7 @@ class ValidateSetup(BaseTask):
                 return self._fail(
                     label,
                     f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run "
-                    "scripts/bash/update-toolchain.sh, which carries your npm globals over (`nvm install "
+                    "scripts/bash/update-toolchain.sh, which installs it and sf under it (`nvm install "
                     f"{pinned}` only on a first-time setup, with no nvm Node yet), then `direnv allow` in the "
                     "repo if .envrc is blocked.",
                 )
