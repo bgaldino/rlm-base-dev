@@ -148,7 +148,12 @@ export default class RlmExpressionSetManager extends LightningElement {
     }
 
     get confirmActivateDisabled() {
-        return this.isActing || this.versionChoiceRows.some(row => row.needsChoice && !row.chosenVersionId)
+        // isLoading: a reload is replacing the rows this plan was built from.
+        return (
+            this.isActing ||
+            this.isLoading ||
+            this.versionChoiceRows.some(row => row.needsChoice && !row.chosenVersionId)
+        )
     }
 
     get selectedContext() {
@@ -491,6 +496,8 @@ export default class RlmExpressionSetManager extends LightningElement {
             if (requestId !== this._loadRequestId || contextDefinitionId !== this.selectedContextId) return
             this.expressionSets = []
             this.selectedRowIds = []
+            // The chooser renders only with rows; left open it would keep the buttons disabled.
+            this.closeVersionChoice()
             this.showToast('Error', `Failed to load Expression Sets: ${this.reduceErrors(error)}`, 'error')
         } finally {
             if (requestId === this._loadRequestId && contextDefinitionId === this.selectedContextId) {
