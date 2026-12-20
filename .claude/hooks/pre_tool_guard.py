@@ -250,6 +250,8 @@ class Lexer:
                 raise Unparsable("a line continuation after `$`")
             if re.search(r"(?<!\$)\(\(", s):
                 raise Unparsable("an arithmetic command `((…))`")
+            if "$[" in s or re.search(r"\[[^\]\n]*<<", s):
+                raise Unparsable("arithmetic in brackets (`$[…]`, or a `<<` inside `[…]`)")
 
         def end_word() -> None:
             nonlocal word, operand
@@ -491,9 +493,10 @@ class Lexer:
             if (line.lstrip("\t") if tabs else line) == delimiter:
                 body, i = s[start:i], min(end + 1, len(s))
                 break
-            if newline < 0:  # no delimiter line: bash still runs the body, to the end
-                body, i = s[start:], len(s)
-                break
+            if newline < 0:
+                # No closing line. A real heredoc would take the rest as its body, but so
+                # would a `<<` that isn't one (a shift in `$[…]` or `a[…]`), hiding it.
+                raise Unparsable("a heredoc with no closing line")
             i = newline + 1
         if not literal:
             self.substitutions(body)

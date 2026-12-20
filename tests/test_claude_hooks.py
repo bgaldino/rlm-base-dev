@@ -626,6 +626,10 @@ class PushGuard(unittest.TestCase):
                 'echo "${x:-$\\\n(git push origin main)}"',
                 # A `<<` in `((…))` is a shift, not a heredoc that hides the next line.
                 "((1 << 1))\ngit push origin main",
+                "echo $[1 << 1]\ngit push origin main",
+                "a[1<<2]=x\ngit push origin main",
+                # … and a `<<` with no closing line is not taken for a heredoc at all.
+                "let x=1<<2\ngit push origin main",
                 # A computed word in a companion may be an option that writes a file.
                 "git log -1 feature '--format=ref: refs/heads/main' "
                 "--$(echo output=.git/HEAD) && git push",
