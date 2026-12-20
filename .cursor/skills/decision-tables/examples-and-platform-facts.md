@@ -34,7 +34,7 @@ cci task run check_decision_table_freshness --org "your-cci-alias" -o param1 str
 
 **Which tables read this object?** `json` prints one `DECISION_TABLE_MAP_JSON` line: per table,
 `apiName`, `label`, `usageType`, `sourceObject`, `readsObjects`, `contributingObjects`, the latest
-sync, the verdict, and `criteriaApplied` / `unreproducedCriteria` (a Stale verdict may be
+sync, the verdict, `needsFullRefresh` (only a full refresh clears this Stale), and `criteriaApplied` / `unreproducedCriteria` (a Stale verdict may be
 over-reported when a source criterion wasn't reproduced). CCI's console wraps long lines, so widen
 it. `pipefail` and `grep` make a missing line an error rather than an empty answer:
 

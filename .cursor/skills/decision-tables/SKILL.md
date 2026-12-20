@@ -190,7 +190,7 @@ component does, so they cannot disagree.
 
 | Verdict | Means |
 |---|---|
-| **Fresh** | The last sync — full or incremental, whichever is later — is later than the newest change **visible to the running user** in *every* object the table reads. Scoped on purpose — see limit 3 below. The reason says which sync it rests on. |
+| **Fresh** | The last sync — full or incremental, whichever is later — is later than the newest change **visible to the running user** in *every* object the table reads. Scoped on purpose — see limit 3 below. The reason says which sync it rests on. One exception: an object that a source criterion reads on a related record is held to the last **full** sync, because an incremental does not apply that change; such a table reads Stale with `needsFullRefresh` until a full sync runs (`lifecycle-and-refresh.md` → *Release 264 chooses the refresh type*). |
 | **Stale** | Something the table reads changed **at or after** the sync. The reason names the object that drove it, and says so explicitly when the two timestamps tie. |
 | **Not comparable** | The check refused to guess — a source criterion it could not faithfully reproduce, a dependency it could not check, sharing that can hide rows of an object it reads from the running user (limit 3), or no sObject behind the table at all (`CsvUpload`, `ContextDefinition`, whose freshness is the upload or the Context Definition, not a record timestamp). Compare by hand. |
 | **Unknown** | The source could not be read: no source object recorded, the object missing from this org, no permission on it, or its probe failed. |
@@ -246,7 +246,7 @@ An **incremental** sync advances `LastIncrementalSyncDate` and usually does not 
 `LastSyncDate` (a first incremental was measured stamping both). ⚠ In Release 264 a **request that did not ask for incremental can run as incremental**: unless
 incremental is requested, the platform chooses the type itself (org preference
 `AutoSelectRefreshDT`, whose Setup toggle is an opt-out). So judge a refresh by the
-later of the two stamps; see `lifecycle-and-refresh.md` → *Release 264 chooses the
+later of the two stamps (with one exception, a table filtered on a related record's field); see `lifecycle-and-refresh.md` → *Release 264 chooses the
 refresh type*.
 
 ### Wait for fresh tables before pricing

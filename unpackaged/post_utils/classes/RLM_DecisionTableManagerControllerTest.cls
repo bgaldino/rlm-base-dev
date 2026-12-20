@@ -352,6 +352,132 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             'The reason must say which sync it rests on: ' + info.stalenessReason);
     }
 
+    /** A PricebookEntry table filtered on a Product2 field: the criterion is watched, not reproduced. */
+    private static DecisionTable criterionWatchedTable(Datetime lastSync, Datetime lastIncrementalSync) {
+        return (DecisionTable) JSON.deserialize(
+            JSON.serialize(new Map<String, Object>{
+                'DeveloperName' => 'DTM_Watched', 'SetupName' => 'DTM Watched',
+                'SourceObject' => 'PricebookEntry', 'DataSourceType' => 'MultipleSobjects',
+                'SourceConditionLogic' => '1',
+                'LastSyncDate' => lastSync,
+                'LastIncrementalSyncDate' => lastIncrementalSync
+            }),
+            DecisionTable.class
+        );
+    }
+
+    private static RLM_DecisionTableManagerController.DecisionTableInfo criterionWatchedVerdict(
+        Datetime fullSync, Datetime incrementalSync, Datetime sourceChanged, Datetime parentChanged
+    ) {
+        DecisionTable dt = criterionWatchedTable(fullSync, incrementalSync);
+        RLM_DecisionTableManagerController.SourcePlan plan = plan(dt, new List<DecisionTableSourceCriteria>{
+            criterion('Product2Id.ProductCode', 'Equals', TEST_CODE_MATCH, 'Literal')
+        });
+        Assert.areEqual(1, plan.criterionProbes.size(),
+            'The object the dropped criterion reads must be marked as criterion-watched.');
+        Assert.areEqual('Product2', plan.criterionProbes[0].objectName);
+        RLM_DecisionTableManagerController.DecisionTableInfo info =
+            new RLM_DecisionTableManagerController.DecisionTableInfo(dt);
+        RLM_DecisionTableManagerController.applySourceVerdict(info, dt, plan,
+            new Map<String, RLM_DecisionTableManagerController.ProbeResult>{
+                plan.probe.key() => probeResult(sourceChanged, 5),
+                plan.criterionProbes[0].key() => probeResult(parentChanged, 3)
+            });
+        return info;
+    }
+
+    @isTest
+    static void anIncrementalSyncDoesNotClearACriterionParentChange() {
+        // Todo 579: the parent a traversing criterion reads changed after the last FULL
+        // sync; an incremental ran later and moved only its own stamp. The rows the change
+        // moved are still wrong, so the table must not read Fresh.
+        Datetime fullSync = Datetime.newInstance(2026, 1, 1, 0, 0, 0);
+        Datetime changed = Datetime.newInstance(2026, 3, 1, 0, 0, 0);
+        Datetime incrementalSync = Datetime.newInstance(2026, 6, 1, 0, 0, 0);
+        RLM_DecisionTableManagerController.DecisionTableInfo info =
+            criterionWatchedVerdict(fullSync, incrementalSync, fullSync.addDays(-1), changed);
+        Assert.areEqual('Stale', info.staleness, info.stalenessReason);
+        Assert.isTrue(info.needsFullRefresh, 'The verdict must say that only a full refresh clears it.');
+        Assert.isTrue(info.stalenessReason.contains('FULL refresh'), info.stalenessReason);
+        Assert.isTrue(info.stalenessReason.contains('after the last full sync'), info.stalenessReason);
+    }
+
+    @isTest
+    static void aCriterionParentChangeAfterBothSyncsSaysAFullRefreshIsNeeded() {
+        // Stale either way; the reason must warn that the refresh has to be a full one.
+        Datetime fullSync = Datetime.newInstance(2026, 1, 1, 0, 0, 0);
+        Datetime incrementalSync = Datetime.newInstance(2026, 3, 1, 0, 0, 0);
+        Datetime changed = Datetime.newInstance(2026, 6, 1, 0, 0, 0);
+        for (Datetime incremental : new List<Datetime>{ null, incrementalSync }) {
+            RLM_DecisionTableManagerController.DecisionTableInfo info =
+                criterionWatchedVerdict(fullSync, incremental, fullSync.addDays(-1), changed);
+            Assert.areEqual('Stale', info.staleness, info.stalenessReason);
+            Assert.isTrue(info.needsFullRefresh, info.stalenessReason);
+            Assert.isTrue(info.stalenessReason.contains('FULL refresh'), info.stalenessReason);
+        }
+        // A source-row change alone carries no such warning.
+        RLM_DecisionTableManagerController.DecisionTableInfo sourceOnly =
+            criterionWatchedVerdict(fullSync, incrementalSync, changed, fullSync.addDays(-1));
+        Assert.areEqual('Stale', sourceOnly.staleness, sourceOnly.stalenessReason);
+        Assert.isFalse(sourceOnly.needsFullRefresh, sourceOnly.stalenessReason);
+    }
+
+    @isTest
+    static void aFullSyncAfterACriterionParentChangeIsFresh() {
+        Datetime changed = Datetime.newInstance(2026, 3, 1, 0, 0, 0);
+        Datetime fullSync = Datetime.newInstance(2026, 4, 1, 0, 0, 0);
+        // With and without a later incremental: the full sync already applied the change.
+        for (Datetime incrementalSync : new List<Datetime>{ null, Datetime.newInstance(2026, 6, 1, 0, 0, 0) }) {
+            RLM_DecisionTableManagerController.DecisionTableInfo info =
+                criterionWatchedVerdict(fullSync, incrementalSync, changed, changed);
+            Assert.areEqual('Fresh', info.staleness, info.stalenessReason);
+            Assert.isFalse(info.needsFullRefresh);
+        }
+    }
+
+    @isTest
+    static void aSourceRowChangeBeforeAnIncrementalStaysFreshForACriterionWatchedTable() {
+        // Only the criterion's parent is held to the full sync. A source row edited after
+        // the full sync and before the incremental is what an incremental does apply.
+        Datetime fullSync = Datetime.newInstance(2026, 1, 1, 0, 0, 0);
+        Datetime sourceChanged = Datetime.newInstance(2026, 3, 1, 0, 0, 0);
+        Datetime incrementalSync = Datetime.newInstance(2026, 6, 1, 0, 0, 0);
+        RLM_DecisionTableManagerController.DecisionTableInfo info =
+            criterionWatchedVerdict(fullSync, incrementalSync, sourceChanged, fullSync.addDays(-1));
+        Assert.areEqual('Fresh', info.staleness, info.stalenessReason);
+        Assert.isFalse(info.needsFullRefresh);
+    }
+
+    @isTest
+    static void aCriterionParentChangeAtTheFullSyncInstantNeedsAFullRefresh() {
+        Datetime fullSync = Datetime.newInstance(2026, 1, 1, 0, 0, 0);
+        Datetime incrementalSync = Datetime.newInstance(2026, 6, 1, 0, 0, 0);
+        RLM_DecisionTableManagerController.DecisionTableInfo info =
+            criterionWatchedVerdict(fullSync, incrementalSync, fullSync.addDays(-1), fullSync);
+        Assert.areEqual('Stale', info.staleness, 'A tie is not an established ordering: ' + info.stalenessReason);
+        Assert.isTrue(info.needsFullRefresh);
+    }
+
+    @isTest
+    static void aColumnContributorIsNotHeldToTheFullSync() {
+        // A joined object the table only reads columns from is not criterion-watched, so
+        // the existing rule (issue #587) still holds for it.
+        Datetime fullSync = Datetime.newInstance(2026, 1, 1, 0, 0, 0);
+        Datetime changed = Datetime.newInstance(2026, 3, 1, 0, 0, 0);
+        DecisionTable dt = joinedTable(fullSync, Datetime.newInstance(2026, 6, 1, 0, 0, 0));
+        RLM_DecisionTableManagerController.SourcePlan plan = planWithJoins(
+            dt, new List<DecisionTableSourceCriteria>(), new Set<String>{ 'Contact' });
+        Assert.areEqual(0, plan.criterionProbes.size());
+        RLM_DecisionTableManagerController.DecisionTableInfo info =
+            new RLM_DecisionTableManagerController.DecisionTableInfo(dt);
+        RLM_DecisionTableManagerController.applySourceVerdict(info, dt, plan,
+            new Map<String, RLM_DecisionTableManagerController.ProbeResult>{
+                plan.probe.key() => probeResult(changed, 5),
+                plan.joinedProbes[0].key() => probeResult(changed, 3)
+            });
+        Assert.areEqual('Fresh', info.staleness, info.stalenessReason);
+    }
+
     @isTest
     static void aChangeAfterBothSyncsIsStaleAndNamesTheLaterOne() {
         Datetime fullSync = Datetime.newInstance(2026, 1, 1, 0, 0, 0);

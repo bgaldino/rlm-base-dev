@@ -2825,7 +2825,8 @@ tasks:
       A table is Stale when any object it reads changed at or after its last sync,
       full or incremental, whichever is later — the tie counts as stale, because
       nothing establishes which came first — including objects it only pulls columns
-      from. A table whose last full sync predates the org reads Stale: it was never
+      from. An object a source criterion reads on a related record is held to the last
+      full sync, because an incremental does not apply that change. A table whose last full sync predates the org reads Stale: it was never
       built here. "Not comparable" means the check refused to guess (usually an unreproducible source criterion, or sharing that can hide rows from the running user), which
       is a refusal, not a failure. Pass -o param1 strict to FAIL on any stale
       table — off by default, because a build that loads data after its refresh

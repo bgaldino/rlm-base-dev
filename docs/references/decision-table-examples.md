@@ -474,7 +474,10 @@ action input.
 
 The Manager judges freshness by the later of `LastSyncDate` and
 `LastIncrementalSyncDate`, the rule the Decision Table app page uses, because Release
-264 can run a request with no incremental as incremental (issue #587). It no longer refuses an
+264 can run a request with no incremental as incremental (issue #587). One exception: a
+change to an object that a source criterion reads on a related record is judged against
+`LastSyncDate` alone, because an incremental refresh does not apply it; the table reads
+Stale and says it needs a full refresh. It no longer refuses an
 incremental request on a table with `IsIncrementalSyncEnabled` false: 264 does not
 consult that flag.
 

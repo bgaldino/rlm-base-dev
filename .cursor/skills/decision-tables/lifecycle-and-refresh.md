@@ -241,11 +241,36 @@ describe it) and confirmed on a fresh 264 build, 2026-10-27:
   source hard-deletes; if an incremental stamp appears (for example from an explicit
   incremental request), check the rows before trusting it. [inferred]
 
+- ⚠ **An incremental does not apply a change that reaches the table only through a
+  source criterion on a related record.** A table filtered on a parent's field (a tier
+  table filtered on its schedule's `IsActive`) kept its old rows through every
+  incremental refresh after the parent was toggled, in both directions, while
+  `LastIncrementalSyncDate` advanced each time; only a full refresh moved the rows.
+  [Measured: 2026-12-14, 264, ent-r1 harness build, custom tier table filtered on its schedule's `IsActive`]
+  The shipped tables with such a criterion on a default build are
+  `Contract_Pricing_Adjustment_Tiers`, `Contract_Pricing_Volume_Tiers` and
+  `Asset_Rate_Decision_Table_V2`; the incremental miss itself was measured on the custom
+  table only. [inferred for the shipped three]
+- So the Manager and `check_decision_table_freshness` hold an object that such a
+  criterion reads to **`LastSyncDate` alone**. A change to it after the last full sync
+  reads **Stale** with `needsFullRefresh: true` in the json output, and stays Stale
+  after an incremental. On a fresh build: a rate card entry was touched, the table read
+  Stale; an incremental was requested and ran, and the table still read Stale and asked
+  for a full refresh. [Measured: 2026-12-20, 264, ent-r0 harness build, `Asset_Rate_Decision_Table_V2`]
+  The check over-reports when the parent edit did not touch the criterion's field.
+- **Getting a full refresh.** With auto-selection on, a request cannot ask for one:
+  two requests without the incremental flag both ran incremental 18 hours after the
+  last full sync, and setting the table Inactive then Active did not sync it at all.
+  [Measured: 2026-12-20, 264, ent-r0 harness build] Turning auto-selection off (the
+  Setup toggle above) made a request without the flag run full. [Measured: 2026-12-14, 264, ent-r1 harness build]
+  Otherwise the platform chooses full once the last full sync is more than 24 hours
+  old. [Platform behaviour, traced]
+
 No caller here refuses or rewrites the request: the CCI tasks, the Decision Table
 Manager and `refresh_decision_table.py` all send it as given. The Manager and
-`check_decision_table_freshness` judge freshness by the later of the two stamps; the
-template-spin check alone stays on `LastSyncDate`, because an incremental applies
-changes on top of rows that may have been built in another org.
+`check_decision_table_freshness` judge freshness by the later of the two stamps, with
+the one exception above; the template-spin check also stays on `LastSyncDate`, because
+an incremental applies changes on top of rows that may have been built in another org.
 
 ## CSV Based tables — upload + version lifecycle
 
@@ -574,7 +599,9 @@ sf data query -q "SELECT MAX(LastModifiedDate) newest FROM ContractItemPriceAdjT
 ```
 
 A table whose latest sync (the later of the two dates) is **earlier** than its own source's `newest` is stale, and the
-contract's negotiated price is not being applied. A `null` `newest` means that source has no
+contract's negotiated price is not being applied. The contract tier tables filter on the contract's status, so
+after an activation count only a **full** sync: an incremental can advance its stamp without moving the tier rows
+(*Release 264 chooses the refresh type* above). A `null` `newest` means that source has no
 qualifying rows, so its tables cannot be stale.
 
 Generalising: read the table's real filter out of the org rather than assuming it has none —
