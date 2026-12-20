@@ -899,7 +899,7 @@ public with sharing class RLM_ExpressionSetManagerController {
     }
 
     // Best-effort concise message from a raw REST error body (transport-level
-    // composite / composite-delete failures). Returns null on a shape it does not
+    // Composite failures). Returns null on a shape it does not
     // recognise so the caller falls back to the HTTP status.
     @TestVisible
     private static String conciseErrorFromBody(String responseBody) {

@@ -89,7 +89,7 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   any deploy to the set, then reactivate it. The lock surfaces as a generic "unexpected error", distinct
   from the expression set version lock [Repo: [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md),
   deploy troubleshooting]. The lock is a Metadata deploy statement only, and no deploy under an active plan
-  was run to confirm it. A record update and a Connect PATCH are not blocked: with a plan version active and
+  was run to confirm it. A record update and a Connect PATCH were not blocked when measured: with a plan version active and
   referencing the set, setting `ExpressionSetVersion.IsActive` to false by record update, and a Connect
   full-graph PATCH with the toolkit's cascade off (`--no-cascade`), both succeeded and read back, for a
   product qualification set and for a clone of the default pricing procedure
