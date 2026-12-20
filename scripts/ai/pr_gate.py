@@ -450,6 +450,17 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="docs_entry_paths",
+        cmd=["python", "scripts/ai/check_docs_entry_paths.py"],
+        # Three things the docs sweep settled (todo 598): every guide directly under docs/guides/
+        # is linked from docs/index.md, the retired name of the hosted MCP product stays in the
+        # file that describes its retirement, and a `git clone` command stays in the pages that
+        # own cloning. The name can arrive in any tracked text file, so like private_refs it
+        # always runs (about a second over the tracked tree).
+        triggers=["scripts/ai/check_docs_entry_paths.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
         name="skill_packaging",
         cmd=["python", "scripts/ai/check_skill_packaging.py"],
         # The plugin manifests (Claude Code, Codex) and skills.sh.json must agree on name and
@@ -1265,6 +1276,7 @@ STDLIB_SUITES = [
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
+    "tests/test_check_docs_entry_paths.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_staleness.py",

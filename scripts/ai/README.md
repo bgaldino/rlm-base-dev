@@ -624,6 +624,38 @@ python scripts/ai/check_mirror_safety.py FILE...      # these files only
 Output is `path:line: rule: text`; exit 0 clean, 1 findings, 2 tool error. Tests:
 `tests/test_check_mirror_safety.py`.
 
+### `check_docs_entry_paths.py`
+
+Keeps three things from drifting back after the docs were reordered around the reader who was
+handed an org (the `docs_entry_paths` pr_gate check, which always runs):
+
+1. Every guide directly under `docs/guides/` is linked from `docs/index.md`. Pages in a
+   subfolder, such as the workshop's, are reached from their own README and are not required.
+2. The retired name of Salesforce's hosted MCP product appears only in the files on
+   `RETIRED_NAME_ALLOWED`: the skill sub-file that records the retirement, and the checker and
+   its test, which hold the pattern. Every tracked UTF-8 file is read, a line at a time,
+   except the frozen snapshots under `docs/salesforce/`. The server's API name, written with a hyphen, is not
+   the product name and passes.
+3. A `git clone` command appears in Markdown only in the files on `CLONE_ALLOWED`: the install
+   guide, the local-installation guide, `CONTRIBUTING.md`, the tracker skill (which clones
+   another repository) and the workshop's Docker page. A command is `git clone` at the start of
+   a line or of a code span, followed by an option, a `<placeholder>`, a URL or a path ending in
+   `.git`; a sentence that mentions a clone passes, wherever it wraps.
+
+A path on either list that git no longer tracks is reported, so the lists shrink with the
+tree. To allow a new place, add the path to the list with the reason beside it. If a rule
+starts drawing edge cases, simplify it.
+
+```bash
+python scripts/ai/check_docs_entry_paths.py [--root <repo>]
+```
+
+Output is one line a problem (`path[:line]: what is wrong and where to point instead`); exit 0
+clean, 1 problems, 2 when git cannot list the tree. Tested by
+`tests/test_check_docs_entry_paths.py`, which builds throwaway repositories and reads no
+repository file. The link and anchor check in `analyze_agent_tooling.py` also covers
+`docs/index.md` and `docs/guides/workshop/README.md`.
+
 ### `pr_gate.py`
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
@@ -881,20 +913,21 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 47 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 49 checks in about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
 one ran, because no optional dependency was missing; a machine blocked on one (`docgen_suite` or
 `harness_suites`) reports it rather than counting it, and its total is lower.
 
-The five always-run checks added since: `private_refs` (one `git grep` of the private-tree
+The six always-run checks added since: `private_refs` (one `git grep` of the private-tree
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24),
-`do_not_rules` under a second (measured 2026-11-29), and `mirror_safety` (one pass over every
-tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19).
+`do_not_rules` under a second (measured 2026-11-29), `mirror_safety` (one pass over every
+tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
+`docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (967 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (970 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
