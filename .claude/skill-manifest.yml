@@ -1164,6 +1164,13 @@ foundations:
         - df-workshop-setup
         - troubleshooting
 
+    - id: setup-tiers
+      path: .cursor/skills/setup-tiers/SKILL.md
+      min_door: "knowledge"
+      full_doors: "knowledge"
+      purpose: "Detect which setup doors (knowledge, mcp, workstation, build) a person has and which skills they can use; hand checks first, optional stdlib detector"
+      consumed_by_pmos: []
+
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
   condensations:
