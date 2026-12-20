@@ -22,7 +22,8 @@ to the hosted `revenue-cloud` server and the custom one: resolve an org, authent
 against the ECA, and present several servers to an agent as one connector.
 
 This is the pre-264.15 path. `RLM_McpClient` carries the `mcp_api` scope: its deploy is
-refused on an org created on 264.15 or later, and where it is already deployed it works
+refused on an org created on 264.15 or later (measured), from 264.15 a new ECA cannot
+add the scope (platform roadmap, not measured), and where it is already deployed it works
 until 2027-12-08. The hosted `revenue-cloud` server is a pilot being withdrawn. Keep
 using these scripts on orgs that have that surface; don't write new client code on
 `revenue-cloud` (`salesforce-mcp-server.md`, *What this means for the repo*).

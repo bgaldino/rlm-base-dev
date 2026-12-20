@@ -30,9 +30,12 @@ metadata:
 
 An agent reaches an org over MCP by one of two paths, and this skill covers both:
 
-- **The Salesforce MCP Server (`platform/headless`, GA from 264.15)** is the hosted path
-  (Quick Rule 10). A person with a Salesforce MCP Server connector on a prepared org
-  (`mcp`) and no local toolchain uses it as [mcp-door.md](mcp-door.md) describes. How an
+- **The Salesforce MCP Server (`platform/headless`, GA from 264.15)** is the
+  registered-agent path (Quick Rule 10). A person with a Salesforce MCP Server connector
+  on a prepared org and no local toolchain uses it as [mcp-door.md](mcp-door.md)
+  describes. That setup is the one the skill router labels `mcp`; the label is not the
+  `mcp` build flag below, which does not set this server up. "Prepared" means the org has
+  the Headless Toolkit, a registered agent and the server activated. How an
   org gets it, agent registration and client connection are in
   [salesforce-mcp-server.md](salesforce-mcp-server.md). The build does not activate this
   server or register an agent. Measured through the connector so far: SOQL reads and one
@@ -41,8 +44,9 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
   `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in `scripts/mcp/`
   (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login, `mcp_multiplex_proxy.py`,
-  `write_connector_config.py`). See `scripts/mcp/README.md`. It needs a full clone with
-  the build toolchain (`build`), and its ECA deploy is refused on an org created on
+  `write_connector_config.py`). See `scripts/mcp/README.md`. Standing it up needs a full
+  clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
+  CLI. Its ECA deploy is refused on an org created on
   264.15 or later (Quick Rule 1). Everything from *The Surface* on is about this path,
   except *The Salesforce MCP Server (264.15 and later)*.
 
