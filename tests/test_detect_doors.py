@@ -639,7 +639,7 @@ def test_source_is_self_contained_and_never_installs():
     source = SCRIPT.read_text()
     tree = ast.parse(source)
     stdlib = set(sys.stdlib_module_names) if hasattr(sys, "stdlib_module_names") else {
-        "__future__", "json", "os", "shutil", "subprocess", "sys", "pathlib", "typing"}
+        "__future__", "json", "os", "shlex", "shutil", "subprocess", "sys", "pathlib", "typing"}
     imported = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
