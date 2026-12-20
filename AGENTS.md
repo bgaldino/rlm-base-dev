@@ -213,14 +213,14 @@ python scripts/ai/generate_cci_reference.py                         # after cumu
 
 ## Pre-merge checklists for AI agents
 
-Before opening or updating a PR, **run `python scripts/ai/pr_gate.py --base origin/<base>` first**
+Before opening or updating a PR, **run `python scripts/ai/pr_gate.py --base origin/<base>`**
 (`<base>`: `main`, or the `preview/*`/`release/*` branch it targets).
 Every selected check gates; missing dependencies fail rather
 than skip. Inspect every result, including skips. Run locally even though CI
 runs the same gate. Detailed procedures, generator behavior and enforcement
 history: [.cursor/skills/audit-review/merge-and-review-procedures.md](.cursor/skills/audit-review/merge-and-review-procedures.md).
 
-**Before each push, docs-only included, run a blind review pass, then the gate again:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
+**Before each push, docs-only included, run a blind review pass, then the gate on the final diff:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
 ### Required CI check
 
