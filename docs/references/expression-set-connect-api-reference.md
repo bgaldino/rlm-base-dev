@@ -69,7 +69,7 @@ before the Connect call (`normalize_html_entities`, default `true`).
 | `ExpressionSetDefinitionVersion` | `9QB` | **Tooling object.** `FullName` + `Metadata` — the version-authoring route. |
 | `ContextDefinition` | `11O` | Referenced by `{id, name}` (e.g. `RLM_SalesTransactionContext`). |
 | `DecisionTable` | `0lD` | Expression-set dependency. |
-| `ProcedurePlanOption` → `ProcedurePlanDefinitionVersion` | — | A procedure plan referencing the ES; blocks the ES version's deactivation until its plan version is deactivated (the reason for the cascade), and locks Metadata deploys of the set [Repo]; the lock is stated once in [`operations-and-troubleshooting.md`](../../.cursor/skills/pricing-procedures/operations-and-troubleshooting.md) section 2. |
+| `ProcedurePlanOption` → `ProcedurePlanDefinitionVersion` | — | A procedure plan referencing the ES. An active plan version did not block the ES version's deactivation or a Connect PATCH [Measured: 2026-12-20, 264, ent-r0 harness build, disposable sets and plan]; the toolkit still deactivates the plan version first by default (the cascade). It locks Metadata deploys of the set [Repo]; the lock is stated once in [`operations-and-troubleshooting.md`](../../.cursor/skills/pricing-procedures/operations-and-troubleshooting.md) section 2. |
 
 **Resolution SOQL** (`ExpressionSetConnectBase`):
 - api name → runtime expression set:
@@ -124,7 +124,9 @@ debugging a run.
    PATCH/POST.
 6. **Procedure-plan cascade.** If a procedure plan references the ES, its
    `ProcedurePlanDefinitionVersion` is deactivated before the ES version, then
-   reactivated after.
+   reactivated after. This is the toolkit's default, not a platform requirement on
+   this route (see the `ProcedurePlanOption` row above); `--no-cascade` leaves the
+   plans alone.
 
 ---
 

@@ -29,7 +29,10 @@ An **enabled version cannot be modified or deleted**, so every Connect mutation
 runs **deactivate → PATCH/POST → reactivate**, in a guarded `finally`:
 
 1. If a `ProcedurePlanDefinitionVersion` references the ES, deactivate it first
-   (the cascade) — an active plan version locks the ES version.
+   (the cascade). This is the toolkit's default: an active plan version did not block
+   the deactivation or the PATCH when measured, and `--no-cascade` skips it (plan-lock
+   bullet, section 2 of
+   [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)).
 2. Deactivate the `ExpressionSetVersion`.
 3. HTML-unescape the payload, then PATCH/POST.
 4. On success, reactivate. The CCI task sends `enabled:false` in the PATCH and

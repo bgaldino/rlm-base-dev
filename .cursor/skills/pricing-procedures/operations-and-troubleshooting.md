@@ -88,7 +88,13 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   references the expression set locks it from Metadata API updates: deactivate that plan version before
   any deploy to the set, then reactivate it. The lock surfaces as a generic "unexpected error", distinct
   from the expression set version lock [Repo: [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md),
-  deploy troubleshooting]. The deploy shapes in
+  deploy troubleshooting]. The lock is a Metadata deploy statement only, and no deploy under an active plan
+  was run to confirm it. A record update and a Connect PATCH are not blocked: with a plan version active and
+  referencing the set, setting `ExpressionSetVersion.IsActive` to false by record update, and a Connect
+  full-graph PATCH with the toolkit's cascade off (`--no-cascade`), both succeeded and read back, for a
+  product qualification set and for a clone of the default pricing procedure
+  [Measured: 2026-12-20, 264, ent-r0 harness build, disposable sets and plan]. So the toolkit's plan cascade is
+  its default on those routes, not something the platform demanded there. The deploy shapes in
   [`../expression-sets/metadata-vs-connect.md`](../expression-sets/metadata-vs-connect.md) were measured on
   sets no plan referenced, so the lock was not exercised there. A plan names the procedure, not a
   version, so a cutover needs no plan edit [inferred]. `[Open: whether a deploy that adds only a new

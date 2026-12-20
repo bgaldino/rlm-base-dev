@@ -247,26 +247,6 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
         );
     }
 
-    @IsTest
-    static void compositeDeleteFailure_throws() {
-        try {
-            RLM_ExpressionSetManagerController.assertNoCompositeDeleteFailures(
-                '[{"id":null,"success":false,"errors":[{"message":"delete failed"}]}]'
-            );
-            System.assert(false, 'Failed composite deletes should throw');
-        } catch (CalloutException e) {
-            System.assert(e.getMessage().contains('Composite delete'),
-                'Expected composite delete failure: ' + e.getMessage());
-        }
-    }
-
-    @IsTest
-    static void compositeDeleteSuccess_doesNotThrow() {
-        RLM_ExpressionSetManagerController.assertNoCompositeDeleteFailures(
-            '[{"id":"a00000000000000AAA","success":true,"errors":[]}]'
-        );
-    }
-
     private static List<Object> patchSubrequests(Integer count) {
         List<Object> subrequests = new List<Object>();
         for (Integer i = 0; i < count; i++) {
@@ -331,28 +311,49 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
     }
 
     @IsTest
-    static void deleteRecords_successfulResponses_doNotThrow() {
-        Test.setMock(HttpCalloutMock.class, new DeleteSuccessMock());
-        RLM_ExpressionSetManagerController.deleteRecords(
-            'https://example.my.salesforce.com',
-            'fake-session-id',
-            new List<String>{ 'a00000000000000AAA' }
-        );
+    static void buildJunctionDelete_isADeleteOnTheJunctionRecord() {
+        Map<String, Object> sub = RLM_ExpressionSetManagerController.buildJunctionDelete('a00000000000000AAA', 2);
+        Assert.areEqual('DELETE', sub.get('method'));
+        Assert.isTrue(((String) sub.get('url')).endsWith('/sobjects/ExpressionSetDefinitionContextDefinition/a00000000000000AAA'),
+            'The delete must target the junction record: ' + sub.get('url'));
+        Assert.areEqual('unlink_2', sub.get('referenceId'));
+        Assert.isFalse(sub.containsKey('body'), 'A DELETE subrequest carries no body');
     }
 
     @IsTest
-    static void deleteRecords_httpFailure_throws() {
-        Test.setMock(HttpCalloutMock.class, new HttpFailureMock());
+    static void buildDeactivateSubrequests_versionPatchesThenJunctionDeletes() {
+        List<Object> subs = RLM_ExpressionSetManagerController.buildDeactivateSubrequests(
+            new List<Id>{ 'a00000000000001AAA', 'a00000000000002AAA' },
+            new List<Id>{ 'a00000000000003AAA' }
+        );
+        Assert.areEqual(3, subs.size(), 'One subrequest per version and per junction, in one list');
+        Assert.areEqual('PATCH', ((Map<String, Object>) subs[0]).get('method'));
+        Assert.areEqual('PATCH', ((Map<String, Object>) subs[1]).get('method'));
+        Assert.areEqual('DELETE', ((Map<String, Object>) subs[2]).get('method'), 'Junction deletes follow the version changes');
+        Set<Object> refs = new Set<Object>();
+        for (Object o : subs) {
+            refs.add(((Map<String, Object>) o).get('referenceId'));
+        }
+        Assert.areEqual(3, refs.size(), 'Composite reference ids must be unique');
+    }
+
+    @IsTest
+    static void buildDeactivateSubrequests_nothingToDo_isEmpty() {
+        Assert.areEqual(0, RLM_ExpressionSetManagerController.buildDeactivateSubrequests(new List<Id>(), new List<Id>()).size());
+    }
+
+    @IsTest
+    static void deactivate_failedJunctionDelete_reportsTheFailure() {
+        // allOrNone: the platform rolls the version PATCH back and marks it PROCESSING_HALTED.
         try {
-            RLM_ExpressionSetManagerController.deleteRecords(
-                'https://example.my.salesforce.com',
-                'fake-session-id',
-                new List<String>{ 'a00000000000000AAA' }
+            RLM_ExpressionSetManagerController.assertNoCompositeSubrequestFailures(
+                '{"compositeResponse":['
+                + '{"httpStatusCode":400,"referenceId":"deactivate_0","body":[{"errorCode":"PROCESSING_HALTED","message":"The transaction was rolled back since another operation in the same transaction failed."}]},'
+                + '{"httpStatusCode":400,"referenceId":"unlink_0","body":[{"errorCode":"DELETE_FAILED","message":"link in use"}]}]}'
             );
-            System.assert(false, 'HTTP failures should throw');
+            Assert.fail('A failed junction delete must fail the operation');
         } catch (CalloutException e) {
-            System.assert(e.getMessage().contains('Composite delete failed'),
-                'Expected HTTP-level delete failure: ' + e.getMessage());
+            Assert.isTrue(e.getMessage().contains('link in use'), e.getMessage());
         }
     }
 
@@ -693,16 +694,6 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
             res.setHeader('Content-Type', 'application/json');
             res.setStatusCode(200);
             res.setBody('{"compositeResponse":[{"httpStatusCode":201,"referenceId":"junction_0"}]}');
-            return res;
-        }
-    }
-
-    private class DeleteSuccessMock implements HttpCalloutMock {
-        public HttpResponse respond(HttpRequest req) {
-            HttpResponse res = new HttpResponse();
-            res.setHeader('Content-Type', 'application/json');
-            res.setStatusCode(200);
-            res.setBody('[{"id":"a00000000000000AAA","success":true,"errors":[]}]');
             return res;
         }
     }
