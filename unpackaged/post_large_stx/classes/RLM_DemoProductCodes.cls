@@ -1,6 +1,6 @@
 /**
  * Product identifiers (ProductCode) for demo quote setup and PST bulk add-products.
- * Aligns with Siemens Example CSV / SetUpQuoteCsvImportTest SIEMENS_CSV_PRODUCT_IDENTIFIERS subset.
+ * Used by the QuantumBit product set.
  */
 public with sharing class RLM_DemoProductCodes {
     public static final List<String> ONE_TIME_PRODUCT_IDENTIFIERS = new List<String>{
@@ -26,7 +26,7 @@ public with sharing class RLM_DemoProductCodes {
      * Three one-time SKUs used for isolation PST checks on a new org: verify each persists as a QLI
      * before trusting Add Products rotation.
      *
-     * Known issue observed during Storm validation: these three products silently drop in `PSTConfig` on the source
+     * Known issue observed during live validation: these three products silently drop in `PSTConfig` on the source
      * org (CPQ catalog index does not recognize them even with correct `ProductSellingModelOption`/`PricebookEntry.ProductSellingModelId`/
      * field parity with working OneTime products; a brand-new DML-inserted Product2 reproduces the same
      * `PSTConfig` failure). They are therefore excluded from {@link #ONE_TIME_ROTATION_IDENTIFIERS} so
@@ -61,7 +61,7 @@ public with sharing class RLM_DemoProductCodes {
 
     /**
      * Fallback lines per {@link #BULK_BUNDLE_PRODUCT_IDENTIFIER} unit when catalog BFS is unavailable.
-     * Storm validation: 4x bundle produced 12 bundle-cluster QLIs, or 3 per unit.
+     * Live validation: 4x bundle produced 12 bundle-cluster QLIs, or 3 per unit.
      */
     private static final Integer BULK_BUNDLE_LINE_BUDGET_FALLBACK_PER_UNIT = 3;
 

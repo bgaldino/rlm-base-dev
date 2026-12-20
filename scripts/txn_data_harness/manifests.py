@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import json
 import os
 import re
+import stat
 from pathlib import Path
 from typing import Any
 
+from .._output_root import output_root
 from .models import Manifest
 
 __all__ = [
     "MANIFEST_DIR",
+    "MANIFEST_DIR_ERROR",
+    "manifest_dir_problem",
+    "manifest_file",
+    "save_problem",
+    "require_manifest_dir",
     "load_manifest",
     "list_manifests",
     "manifest_path",
@@ -24,7 +32,63 @@ __all__ = [
     "write_manifest",
 ]
 
-MANIFEST_DIR = Path(__file__).resolve().parent / "out"
+# Run manifests are also the resume state, so they must not land in a plugin install's cache.
+# The folder is fixed once, when this module is imported: from inside a clone it is
+# scripts/txn_data_harness/out as always; elsewhere the same relative path sits under the
+# current folder (or RLM_OUTPUT_ROOT). A later chdir does not move it, so the prune guard
+# below, which compares against this same constant, stays an exact-path check.
+#
+# If the rule cannot give a folder (an uncreatable RLM_OUTPUT_ROOT, a deleted current folder, a
+# run from inside a plugin cache copy) the import must still succeed, so every entry point can
+# stop with one line instead of a traceback. MANIFEST_DIR is then a path that cannot exist, so
+# nothing is read from or written to it and the prune guard can delete nothing; entry points call
+# manifest_dir_problem() first and stop on its message.
+_REPO = Path(__file__).resolve().parents[2]
+_UNUSABLE_DIR = Path(os.sep) / "rlm-output-root-unavailable" / "scripts" / "txn_data_harness" / "out"
+try:
+    MANIFEST_DIR = output_root(_REPO) / "scripts" / "txn_data_harness" / "out"
+    MANIFEST_DIR_ERROR: OSError | None = None
+except OSError as _exc:
+    MANIFEST_DIR = _UNUSABLE_DIR
+    MANIFEST_DIR_ERROR = _exc
+
+
+def manifest_dir_problem(create: bool = False) -> str | None:
+    """One line saying why run files have nowhere to go, or None when MANIFEST_DIR is usable.
+
+    With ``create=True`` the folder is also made (parents included) and checked for write
+    access, so a file in the way at any level, a read-only parent or a permission error shows
+    up here, as the same one line, instead of at the first manifest write. Every command that
+    starts a new run passes ``create=True`` before its first org call (a resumed run checks its
+    own file through :func:`save_problem` instead): a run that creates records in an org
+    without a writable manifest leaves nothing to clean them up with.
+    """
+    if MANIFEST_DIR_ERROR is not None:
+        configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
+        tried = f"RLM_OUTPUT_ROOT={configured}" if configured else "the current folder"
+        reason = MANIFEST_DIR_ERROR.strerror or str(MANIFEST_DIR_ERROR)
+        return f"cannot choose a folder for run files (tried {tried}): {reason}"
+    if not create:
+        return None
+    try:
+        MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
+        if not os.access(MANIFEST_DIR, os.W_OK | os.X_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+    except OSError as exc:
+        return (f"cannot create a folder for run files at {MANIFEST_DIR}: "
+                f"{exc.strerror or exc}")
+    return None
+
+
+def require_manifest_dir(manifest_dir: Path) -> Path:
+    """Return manifest_dir, or raise ValueError with the one-line reason when it is the
+    stand-in for "no usable folder". Every read and write of the manifest folder goes through
+    here, so a path that merely happens to exist can never be read from or written to."""
+    if MANIFEST_DIR_ERROR is not None and manifest_dir == _UNUSABLE_DIR:
+        raise ValueError(manifest_dir_problem())
+    return manifest_dir
+
+
 _RETENTION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
 
 
@@ -61,18 +125,49 @@ def write_json(path: Path, payload: Any) -> Path:
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")
+    # A replaced file keeps its own permissions (a 0600 manifest holds org data); a new one
+    # gets the umask default.
+    try:
+        os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
+    except FileNotFoundError:
+        pass
     os.replace(tmp, path)
     return path
 
 
 def manifest_path(run_id: str, manifest_dir: Path = MANIFEST_DIR) -> Path:
     """Return the canonical manifest path for a run id."""
-    return manifest_dir / f"{run_id}.json"
+    return require_manifest_dir(manifest_dir) / f"{run_id}.json"
+
+
+def manifest_file(m: Manifest, manifest_dir: Path = MANIFEST_DIR) -> Path:
+    """The one file every save of ``m`` goes to (checkpoints, final save, unapply)."""
+    # A run that was loaded from a manifest file saves back to that same resolved file, always;
+    # only a run with no input manifest gets a new file under the output root.
+    if m.source_path is not None:
+        return m.source_path
+    return manifest_path(m.run_id, manifest_dir)
+
+
+def save_problem(m: Manifest) -> str | None:
+    """One line saying why ``m`` cannot be saved where :func:`manifest_file` puts it, or None.
+
+    Resume commands call it before their first org call, so a run whose progress could not be
+    recorded never starts a stage.
+    """
+    if m.source_path is None:
+        return manifest_dir_problem(create=True)
+    path = m.source_path
+    # write_json replaces the file through a sibling temp file, so the folder must be writable;
+    # a read-only file is also refused rather than silently replaced.
+    if not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK | os.X_OK)):
+        return f"cannot save run files to {path}: {os.strerror(errno.EACCES)}"
+    return None
 
 
 def write_manifest(m: Manifest, manifest_dir: Path = MANIFEST_DIR) -> Path:
-    """Atomically write a manifest checkpoint and return its path."""
-    return write_json(manifest_path(m.run_id, manifest_dir), m.to_dict())
+    """Atomically write a manifest checkpoint to :func:`manifest_file` and return its path."""
+    return write_json(manifest_file(m, manifest_dir), m.to_dict())
 
 
 def resolve_manifest_path(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Path:
@@ -105,7 +200,9 @@ def load_manifest(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Man
         raise ValueError(
             "Manifest uses legacy kind 'sales_transaction'. Delete and re-generate."
         )
-    return Manifest.from_dict(data)
+    manifest = Manifest.from_dict(data)
+    manifest.source_path = path.resolve()
+    return manifest
 
 
 def list_manifests(manifest_dir: Path = MANIFEST_DIR) -> list[Path]:
@@ -115,6 +212,7 @@ def list_manifests(manifest_dir: Path = MANIFEST_DIR) -> list[Path]:
     share the directory but have a different schema and would crash
     ``Manifest.from_dict``.
     """
+    require_manifest_dir(manifest_dir)
     if not manifest_dir.exists():
         return []
     return sorted(
@@ -176,6 +274,8 @@ def prune_old_runs(
     """
     if retention <= dt.timedelta(0):
         raise ValueError("Retention must be greater than zero.")
+    if MANIFEST_DIR_ERROR is not None:
+        raise ValueError(manifest_dir_problem())
     if not _is_safe_manifest_dir(manifest_dir, safe_root):
         raise ValueError(
             f"Refusing to prune unexpected directory: {manifest_dir}. "

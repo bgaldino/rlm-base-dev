@@ -10,9 +10,16 @@ metadata:
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
   version: "1.0.0"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Pricing Procedures — Element Configuration and Ongoing Management
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to **configure and maintain** a Revenue Cloud pricing procedure in a
 real org: what each pricing element computes, how to fill in its Builder fields **and**
@@ -35,8 +42,8 @@ The neighbouring skills own the mechanics this one builds on:
 
 > **Pinned to Release 264 / API v68.0.** Each element file tags its claims with a
 > source: **[Help]** (the 264 Help snapshot under docs/salesforce/264/help/),
-> **[Dev guide]**, **[Repo]** (shipped XML in this repo), **[Core]** (Salesforce source
-> behavior), **[Live]** (verified on an org). A qualifier narrows a tag, for example
+> **[Dev guide]**, **[Repo]** (shipped XML in this repo), **[Platform behaviour, traced]** (behaviour read in
+> platform source), **[Live]** (verified on an org). A qualifier narrows a tag, for example
 > [Repo, measured] (a live measurement recorded in a repo README) or
 > [Live, repo owner] (observed on an org by the repo owner, no recorded run).
 > A live result with its run recorded in the file is tagged [Measured: date, release, org kind].
@@ -181,7 +188,7 @@ structures differ per element, so copy the element file's shape [Repo]:
 - Most others (Assignment, Map Line Item and the lookup elements): camel-case `sectionCount`.
 - Map Line Item and Assignment read one-based `sectionJsonString1`, `2`, … until the
   first missing number, so a gap silently drops every later part; `sectionCount` does not
-  drive that read [Core].
+  drive that read [Platform behaviour, traced].
 - Formula-Based Pricing counts its formulas in `formulaSectionCount`.
 
 Keep counts and indexes consistent anyway. List Group and List Operation are step types
@@ -220,7 +227,7 @@ how to round-trip it are expression-sets territory.
 that the Output and GroupBy tags are at the same context level, that the step sits
 after DDS in a procedure with one, or after Derived Price otherwise (a procedure with DDS rejects any other step after it except Aggregate or Rounding), that derived-price
 lines are excluded with the Where conditions on `DerivedPricingAttribute` (keep them even when
-Pricing Setting maps `IsDerived`, which also makes the engine drop derived lines [Core]), that Write Back (a filter on which lines receive the
+Pricing Setting maps `IsDerived`, which also makes the engine drop derived lines [Platform behaviour, traced]), that Write Back (a filter on which lines receive the
 result) isn't combined with Roll Up, which ignores it, and that the result is read from Simulate
 JSON (it is not in the waterfall).
 
@@ -253,7 +260,7 @@ procedure or this skill:
 # Offline pre-flight of a definition or overlay JSON. It errors unless the first top-level
 # step of a DefaultPricing or PricingDiscovery definition is PricingSettings, so it rejects
 # a derived-pricing discovery procedure (starts with Discovery Settings or Fetch Pricing
-# Rules) and a DDS-only or lone Commerce procedure that core saves. It also checks none of
+# Rules) and a DDS-only or lone Commerce procedure that the platform saves. It also checks none of
 # the ordering rules below (formula after DDS, two DDS, DDS plus Derived Price and two
 # Pricing Settings all pass), so check those by hand or by Simulate. An unknown actionType
 # is only a warning (--strict fails on every warning, that one included).
@@ -280,6 +287,47 @@ Checklist:
 - [ ] Decision tables used by the changed element are refreshed and mapped in the recipe.
 - [ ] New output tags are mapped in the context definition if they must persist.
 - [ ] A real quote re-priced as expected, checked by querying the persisted fields.
+
+### Org read-back
+
+A save, deploy or activation that returns success, and a Simulate result, are not the
+read-back. Simulate reads the procedure; only a priced record proves what was stored.
+
+- **Procedure or version created, cloned, overlaid, deployed or activated** (Builder,
+  `deploy_expression_sets`, `activate_and_deploy_expression_sets`, an overlay). Wait for: none for a
+  deploy or a record update (read back right after the call returned showed the intended
+  `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); a Builder clone was not measured, so read it back the same way
+  [inferred]; an overlay's or import's Connect reactivation is asynchronous, so use
+  `expression-sets` -> **Org read-back**. Run
+  `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
+  and `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
+  The version you meant exists and the one meant to run is Active, and its step order and
+  lookup parameters equal the clone, overlay or metadata you applied. A version you meant to run that
+  deployed but is not the executing one is a failure; an Inactive N+1 deploy or a Draft version is not
+  meant to execute yet, so expect it inactive and the current version still active.
+- **Decision matrix rows** (`CalculationMatrixRow` inserts, then `CalculationMatrixVersion.IsEnabled = true`).
+  Wait for: none; the DML is synchronous. Query
+  `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = '<matrix>')`
+  and `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
+  with `sf data query --target-org <sf_alias_or_username>`: the intended version is enabled at the intended
+  Rank and the rows equal what you wrote, value by value
+  ([`elements/decision-table-lookups.md`](elements/decision-table-lookups.md#writing-decision-matrix-rows)).
+- **Revenue Settings default procedure** (the Setup pill, `configure_revenue_settings`).
+  Wait for: none. No headless query reads this value (*Operations* section 1), so read the
+  Setup pill, or price one line and confirm the new step in its waterfall; otherwise label it
+  "unverified: human must read back".
+- **Procedure plan version cycled** (activate or deactivate). Wait for: none. Query
+  `SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
+  with `sf data query --target-org <sf_alias_or_username>`; `IsActive` must equal what you
+  intended (this repo leaves the plan inactive).
+- **A reprice after the change.** Refresh the decision tables the procedure reads first and
+  wait for them to settle (`decision-tables` -> **Org read-back**), then reprice a real quote
+  (pricing itself is synchronous). Query the persisted fields, for example
+  `SELECT Product2.StockKeepingUnit, UnitPrice, NetUnitPrice, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'`
+  (for an order reprice, the same fields from `OrderItem WHERE OrderId = '<order>'`),
+  plus the element's own fields from its file in `elements/`, and compare each with the
+  Simulate output and a hand-computed value. Check every line you meant to change and one
+  you did not.
 
 ## Sub-files
 

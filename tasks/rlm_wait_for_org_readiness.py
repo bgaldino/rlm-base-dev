@@ -9,14 +9,19 @@ reports success is usable. It is step 38, run when ``quantumbit`` or ``tso`` is 
 decision table check reads ``RLM_DecisionTableManagerController``, which ``deploy_post_utils``
 deploys only under those flags.
 
-- Decision tables: the task waits on exactly the tables step 33 refreshes. It reads them
-  from ``refresh_all_decision_tables`` in the project config, evaluating each step's
-  ``when:`` the way CumulusCI does, so the set follows the same feature flags and cannot
-  drift from the flow. They are done when every one is built in this org (a full sync after
+- Decision tables: the task waits on the tables named in step 33's refresh steps (the
+  ``RefreshDecisionTable`` tasks). It reads them from ``refresh_all_decision_tables`` in the
+  project config, evaluating each step's ``when:`` the way CumulusCI does, so the set follows
+  the same feature flags and cannot drift from those steps. The flow's first step,
+  ``sync_pricing_data``, also refreshes tables (the active ones mapped to an active pricing
+  recipe, plus a few more) but names none, so a table only that step refreshes is not waited
+  on. Every table this repo maps to a recipe is therefore also named in one of the refresh
+  steps (the test suite checks this); name any table you map yourself there too.
+  They are done when every one is built in this org (a full sync after
   the org was created), no refresh is running, and none reads Stale or Failed. A refresh
   counts as running unless its ``RefreshStatus`` is a finished one (Completed,
-  CompletedWithWarnings, Failed) or blank, so an unrecognised status such as the sObject's
-  "In Progress" keeps the wait going. A table missing from the org or not Active is logged
+  CompletedWithWarnings, Failed) or blank, so Initiated, InProgress or any unrecognised
+  value keeps the wait going. A table missing from the org or not Active is logged
   and skipped, as the refresh task skips it; if none is left, the task fails, since nothing
   can be confirmed. Tables outside the set are not read. If tables
   are still pending, no refresh is running and the pending set has not changed for a grace
@@ -93,13 +98,14 @@ def refresh_running(status):
 
 
 def refreshed_tables(project_config, org_config, flow=REFRESH_FLOW):
-    """DeveloperNames the flow refreshes for this project's flags and this org, in order.
+    """DeveloperNames the flow's refresh steps name for this project's flags and this org, in order.
 
     Walks the flow's steps (and any nested flows), skips a task step whose ``when:`` is
     false, evaluated as CumulusCI's flow runner does (it does not evaluate ``when`` on a
     flow step), and collects ``developerNames`` from every step whose task is a
     ``RefreshDecisionTable``, with step options over task options, read by the refresh
     task's own parser. Duplicates are dropped case-insensitively, as it drops them.
+    ``sync_pricing_data`` names no tables, so those only it refreshes are not returned.
     Options a parent flow or ``cci flow run -o`` passes to these steps are not seen;
     prepare_rlm_org passes none.
     """
@@ -158,10 +164,10 @@ System.assert(false, '{TABLES_PREFIX}' + JSON.serialize(rows));
 """
 
 
-def decision_table_state(result, expected):
+def decision_table_state(result, expected, flow=REFRESH_FLOW):
     """(state, detail, notes) from a Tooling ``executeAnonymous`` result for the probe.
 
-    ``expected`` is the list of DeveloperNames step 33 refreshes. ``notes`` has ``skipped``
+    ``expected`` is the list of DeveloperNames from ``refreshed_tables``. ``notes`` has ``skipped``
     (expected tables missing from the org or not Active, not waited on) and ``warned``
     (tables whose refresh finished with warnings, with the reason). With no refresh running
     and something still pending (not built in this org, Stale, or Failed), the WAITING detail
@@ -180,14 +186,14 @@ def decision_table_state(result, expected):
         return FAILED, f"The decision table check returned unreadable output: {message[:500]}", notes
     if not rows:
         # Not a pass: nothing deployed, or the running user sees none of the tables.
-        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} refreshes was readable, "
+        return FAILED, (f"None of the {len(expected)} decision tables {flow} names was readable, "
                         "so their refreshes cannot be confirmed."), notes
     found = {str(r.get("name") or "").lower(): r for r in rows}
     notes["skipped"] = [f"{n} (not in this org)" for n in expected if n.lower() not in found]
     notes["skipped"] += [f"{r.get('name')} (not Active)" for r in rows if not r.get("active")]
     tables = [r for r in rows if r.get("active")]
     if not tables:
-        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} refreshes is Active, "
+        return FAILED, (f"None of the {len(expected)} decision tables {flow} names is Active, "
                         "so their refreshes cannot be confirmed."), notes
 
     def reason(t):
@@ -208,7 +214,7 @@ def decision_table_state(result, expected):
     if parts:
         # WAITING, not FAILED: a refresh queued moments ago may not show as running yet.
         return WAITING, f"{IDLE_PREFIX} ({'; '.join(parts)}).", notes
-    return DONE, (f"All {len(tables)} tables {REFRESH_FLOW} refreshes are built in this org, with no refresh "
+    return DONE, (f"All {len(tables)} active tables {flow} names are built in this org, with no refresh "
                   "running and none Stale or Failed."), notes
 
 
@@ -301,6 +307,10 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             "description": "Seconds between checks. Default: 30.",
             "required": False,
         },
+        "refresh_flow": {
+            "description": "The flow whose RefreshDecisionTable steps, nested flows included, name the tables to wait on. Default: refresh_all_decision_tables.",
+            "required": False,
+        },
     }
 
     def _run_task(self):
@@ -308,17 +318,18 @@ class WaitForOrgReadiness(BaseSalesforceTask):
 
         timeout = _option_seconds(self.options.get("timeout_seconds"), "timeout_seconds", 1200)
         poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", 30)
+        flow = option_text(self.options.get("refresh_flow"), "refresh_flow", TaskOptionsError) or REFRESH_FLOW
         api_version = project_api_version(self.project_config, CumulusCIException)
         base = f"{self.org_config.instance_url}/services/data/v{api_version}"
         headers = {"Authorization": f"Bearer {self.org_config.access_token}"}
         try:
-            expected = refreshed_tables(self.project_config, self.org_config)
+            expected = refreshed_tables(self.project_config, self.org_config, flow)
         except Exception as e:
-            raise CumulusCIException(f"Could not read the decision tables {REFRESH_FLOW} refreshes: {e}")
+            raise CumulusCIException(f"Could not read the decision tables {flow} names: {e}")
         if not expected:
-            raise CumulusCIException(f"{REFRESH_FLOW} refreshes no decision table for these flags, so there is "
+            raise CumulusCIException(f"{flow} names no decision table for these flags, so there is "
                                      "nothing to wait on; check the flow in cumulusci.yml.")
-        self.logger.info(f"Waiting on the {len(expected)} decision tables {REFRESH_FLOW} refreshes for these "
+        self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
                          f"flags: {', '.join(expected)}")
         probe = decision_table_probe(expected)
         # Saved by rebuild_search_index (step 34) in the org config, so it reaches this task in the
@@ -359,7 +370,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 # Both are rechecked every poll, so done means both done in the same check: an index
                 # read done early (an earlier build) still sees a rebuild that shows up later.
                 result = get("tooling/executeAnonymous", anonymousBody=probe)
-                state, detail, notes = decision_table_state(result, expected)
+                state, detail, notes = decision_table_state(result, expected, flow)
                 message = result.get("exceptionMessage") or ""
                 thrown = bool(result.get("compiled") and message and TABLES_PREFIX not in message)
                 if state == FAILED and thrown and probe_failures < PROBE_FAILURES_TOLERATED:
@@ -400,13 +411,13 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             if idle_since is not None and elapsed - idle_since >= STALE_IDLE_GRACE_SECONDS:
                 raise CumulusCIException(
                     f"Decision tables: {tables[1]} No refresh has run and nothing has changed for "
-                    f"{elapsed - idle_since}s, so waiting will not clear them. Fix any failure reason, run "
-                    f"refresh_decision_table for them, then rerun wait_for_org_readiness. On a Trialforce-spun "
+                    f"{elapsed - idle_since}s, so waiting will not clear them. Fix any failure reason, refresh "
+                    f"them (manage_decision_tables -o operation refresh -o developer_names <table>), then rerun this task. On a Trialforce-spun "
                     f"org a table can stay not built after an incremental refresh: see check_org_readiness.")
             # Only a check that succeeded this poll can say no build exists: after a failed one, `index`
             # is the last poll's reading and the queued build may have started since.
             if index[1].startswith("No index build") and not transient and elapsed >= NO_INDEX_BUILD_GRACE_SECONDS:
-                raise CumulusCIException(f"Search index: {index[1]} Run rebuild_search_index, then rerun wait_for_org_readiness.")
+                raise CumulusCIException(f"Search index: {index[1]} Run rebuild_search_index, then rerun this task.")
             if elapsed + poll > timeout:
                 pending = [f"{name}: {detail}" for name, (state, detail) in
                            (("Decision tables", tables), ("Search index", index)) if state != DONE]
@@ -416,6 +427,6 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 raise CumulusCIException(
                     f"Still pending after {elapsed}s; the catalog cannot be transacted against until these "
                     f"finish. {' '.join(pending)} If an index build has shown in progress, or a completed "
-                    f"one has waited for activation, for the whole wait, it may be stuck: run rebuild_search_index. Rerun wait_for_org_readiness, or check with "
+                    f"one has waited for activation, for the whole wait, it may be stuck: run rebuild_search_index. Rerun this task, or check with "
                     f"check_org_readiness.")
             time.sleep(poll)

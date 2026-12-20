@@ -1,24 +1,30 @@
 ---
 name: transaction-line-editor
 description: >-
-  Configure and use the Revenue Cloud Transaction Line Editor and Sales Transaction Line
-  Editor (STLE) on quote and order record pages: display columns, the Adjustment Type
-  column, line groups, header action buttons (Reprice All, Create Ramp Schedule, Manage
-  Header Adjustment and the rest), Browse Catalogs, Instant Pricing, Transaction Summary auto-refresh,
-  configuring a bundle from a line, and what amendment, renewal and cancellation lines show.
-  Use when changing the line editor on a page in this repo (templates/flexipages and the UX
-  assembler, never unpackaged/post_ux), preparing or debugging a demo in the line editor or
-  configurator, or explaining why a line shows blank prices, reset attributes or a doubled
-  header discount. Use ramped-quotes for group-ramp builds, pricing-procedures for pricing
-  elements, and repo-integration for the assembler itself.
+  The quote and order line grid (Transaction Line Editor, STLE): what its lines show,
+  including on amendments, renewals and cancellations, and how to set up columns
+  (Adjustment Type), line groups, header buttons (Reprice All, Create Ramp Schedule,
+  Manage Header Adjustment), Browse Catalogs, Instant Pricing, Transaction Summary
+  auto-refresh and configuring a bundle from a line. Use when changing the line editor
+  on a page in this repo, preparing or debugging a demo in it or in the configurator
+  opened from a line, or explaining blank prices, reset attributes or a doubled header
+  discount on a line. Building group ramps: ramped-quotes. Pricing elements:
+  pricing-procedures. The UX assembler: repo-integration.
 metadata:
   area: transactions
   title: "Transaction Line Editor"
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
-  version: "1.0.0"
+  version: "1.0.1"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Transaction Line Editor — Configure and Use the Quote and Order Line Editor
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 The line editor is the grid on a quote or order record page where reps add, configure,
 group, discount and price lines. This skill covers how an admin configures it in Lightning
@@ -36,7 +42,7 @@ longer being enhanced" [Help: ind.qocal_customize_transaction_line_editor]. Help
 `docs/salesforce/264/help/articles/<article>.htm.md`. `[Dev guide: <article>]` is the sibling `dev-guide/` snapshot.
 `[Repo: <file>]` is this repository. `[Measured: <date>, 264, demo org]` is behaviour observed on a 264
 demo org; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, fresh ent-sb0 scratch org]` on a scratch org freshly built from
-this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, `[Core: <source>]` a mechanism read in core source or a Setup label read from an org, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
+this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Measured: <date>, 264.15.6 (USA1016), ent-r1 harness build]` on a scratch org built by the build harness on the `ent-r1` shape (release 264.15.6 on pod USA1016). `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
 Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 
 ## Quick Rules
@@ -162,54 +168,61 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 | [`page-configuration.md`](page-configuration.md) | Changing columns, custom group-field columns, the Adjustment Type column, side panel or ramp fields, action buttons, the Transaction Summary, the settings the editor depends on, or auto-refresh, in Lightning App Builder or in this repo's templates |
 | [`import-lines-and-refresh.md`](import-lines-and-refresh.md) | Lines arrive outside the editor's save: Import Lines (what it skips), the refresh banner and Hide Price Refresh Notification, defaulting header dates or term to lines, read-only side-panel attributes, summary totals |
 | [`runtime-behavior.md`](runtime-behavior.md) | Using the editor: Browse Catalogs, groups, Instant Pricing, Reprice All, header adjustments, configuring a bundle from a line, amendment, renewal and cancellation lines, filters, bulk edit, a product-line discount inside a bundle, and the measured demo traps |
+| [`ui-checks.md`](ui-checks.md) | A measured answer, or the check still open, on: the action cap, whether Reprice All validates configuration, renewal and cancellation line display, moving bundle children between groups, filters and Group By with bundles, and group discounts reaching bundle children |
+| [`stle-measured-behaviour.md`](stle-measured-behaviour.md) | Scripting or debugging the STLE at run time: when Save appears, save errors, Quick Add and Browse Catalogs facts, groups and ordering, custom line fields that must survive Place, row actions, filters, badges, export and import limits, commit-user auto-refresh, per-product configurator flows |
 | [`quoting-agent.md`](quoting-agent.md) | The Agentforce Revenue Quote Management agent: its actions (lifecycle quotes sit in a separate `QuoteLifecycleManagement` subagent), the 10-line request cap, one currency per quote, and a custom action over `PlaceSalesTransactionExecutor` |
 
-## Open items (UI checks)
+## Validation Checks
 
-Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and now carry a measurement, the legacy TLE readings (item 1's header and the halves of items 4 and 5) on a test copy of the quote page with the STLE swapped for the TLE at its component defaults (`runtime_revenue_foundation:transactionLineTable`, the name App Builder's palette gives it; reach the copy as in `robot-testing/live-ui-checks.md`); item 1 cannot run on the repo builds checked.
+For a page change:
 
-1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
-   header adjustment name are measured in `page-configuration.md` section 4. Import Lines appears only with Import Quote Line Items on in Revenue Settings [Help: ind.qocal_set_up_quote_line_item_import]. A repo build can show at most 10 applicable actions (8 measured, plus Estimate Taxes and Import Lines), so it cannot reach the cap [inferred]. Not runnable on the repo builds checked: none rendered Generate Clauses or the insurance Reprice All, so the check needs an org where either applies [Measured: 2026-11-29, 264, fresh scratch; the build's header showed the same applicable set in the STLE; the legacy TLE showed it less Create Ramp Schedule, with Expand All and Collapse All in More Options]. [Open: on such an org, turn on every applicable action, set each group's count to its action count, open group-edit mode and count the rendered buttons, Expand All and Collapse All excluded; more than 10 means no cap at 10]
-2. Whether Reprice All validates configuration on 264: it did not in the measured cases (one rules-off bundle, one constraint rule).
-   Measured on a bundle saved with rules off in violation of a constraint rule, then made stale by an API line
-   edit: Reprice All repriced the lines, cleared the banner and `ValidationResult`, and showed the toast
-   "The prices were refreshed and the configuration was validated.", but ran no rules: no line message and no error
-   log. The banner's Refresh link on an identical quote showed the same toast and did run the rules: the root line
-   got the rule's message (warning marker, "Your attention, please.") and an error-log row was written ("Invalid
-   Configuration. Please see Configurator ErrorMessage for details."). Neither changed quantities or attributes
-   [Measured: 2026-11-29, 264, fresh scratch]. The same kind of bundle, on a fresh quote with no outside edit (no banner): Reprice All re-saved the lines and showed the same toast, again with no line message, no error log and `ValidationResult` null [Measured: 2026-11-29, 264, fresh scratch]. [Open: place a bundle that breaks another kind of configuration rule with rules off, run Reprice All, and read for a line message and an error log]
-   Reprice All's request shape is Force pricing with configuration skipped [Platform behaviour, traced]. The configurator validated with its Product Validation toggle on (as in the measured run): Configure on the same kind of bundle opened with "Errors (1)", the rule's message, and Save & Exit disabled; Cancel changed nothing and wrote no error log [Measured: 2026-11-29, 264, fresh scratch]. To validate, use the banner's Refresh or the configurator with Product Validation on (Help: with it on, the rules run on every change in the product selection; Validate runs them manually [Help: ind.product_configurator_product_validation_enable]).
-3. How renewal and cancellation lines display in the STLE. Measured on a renewal and a cancellation quote built from one-line Term Annual assets: each showed one line and no
-   detail rows; the renewal line had no expand control. The renewal line showed quantity 1, the renewal term's dates, the list price and
-   the net and total from its detail; Sales Price and Net Unit Price were blank, because the parent line's unit
-   prices are null and the price sits on `QuoteLineDetail`. The cancellation line showed quantity -1, the cancellation
-   date to the asset end, the list price, blank Sales and Net Unit Price, and the prorated credit as a negative Net
-   Total and Total. The renewal's summary showed the difference between list and the carried net price as a
-   Discount percentage [Measured: 2026-11-29, 264, fresh scratch]. Read unit prices for these quotes from
-   `QuoteLineDetail`, not from the grid's Net Unit Price column [inferred]. Amendment lines were measured earlier (`runtime-behavior.md` section 7).
-4. Whether bundle child lines can be moved with **Move Selected Items**.
-   Measured in the STLE: Move Selected Items (in the overflow menu beside Ungroup on a grouped quote) refuses a selected bundle
-   child: "Child lines cannot be selected when moving lines." Selecting the bundle root opens "Move Items to Group";
-   after Move Items and Save, the root and all its children landed in the chosen group, and the source group was left
-   empty [Measured: 2026-11-29, 264, fresh scratch]. A bundle therefore moves as a whole, from its root [inferred].
-   Selecting children and bulk editing them in the STLE was measured earlier: an Adjustment Type edit went to every selected child [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] (see `runtime-behavior.md` section 2).
-   The legacy TLE behaved the same: a ticked child line got "Child lines cannot be selected when moving lines.", and a ticked root moved with all its children after Move Items and Save. Its Move Items to Group picker listed only the groups [Measured: 2026-11-29, 264, fresh scratch].
-5. How filters and Group By treat bundle child lines.
-   Measured: the STLE column search (Expand Search, Equals) on a bundle child's product name returned the whole bundle in its
-   group: the root and every child, the non-matching children included. The same search on a top-level line's name
-   returned only that line [Measured: 2026-11-29, 264, fresh scratch]. Child lines are therefore reachable by the column
-   filter, through their bundle, not individually, unlike Help's statement that filtering excludes child items [inferred].
-   STLE Advanced Filters did the same: `[Product ID] Product Name` equals a child-only product, or `List Price` equals a child-only price, showed the group, the root and every child; `List Price` equals a top-level line's price showed only that line [Measured: 2026-11-29, 264, fresh scratch].
-   Predefined filters: with a child carrying a saved warning (`ValidationResult` Warning set by API, marker on the row), Errored Lines showed no rows. With an unsaved child row error (a 150% discount), choosing Errored Lines first asked to discard unsaved changes, so the filter never saw the error [Measured: 2026-11-29, 264, fresh scratch]. [Open: save an error on a child line only, choose Errored Lines, and read which rows show]
-   Group By (legacy TLE): of the component's default columns, only Billing Frequency's header menu offered Group By. On a quote that already had groups it changed nothing visible. On an ungrouped quote it made one group per value, named "Billing Frequency: <value>", saved as Quote Line Group records on Save; the bundle's children stayed under their root in the root's group (blank), including a child whose own value was Annual [Measured: 2026-11-29, 264, fresh scratch].
-6. Whether a discount entered on a group row reaches bundle child lines in that group.
-   Measured: a group created with Discount 10 in the same Place request as its lines copied 10 into every line's own Discount, bundle children
-   and root included, and each line priced 10% off like the non-bundle control. A later Place PATCH of the group's
-   Discount (Force or System pricing) saved on the group and changed no line, bundle or not [Measured: 2026-11-29,
-   264, fresh scratch]. Through the Place API the group value is therefore a default copied at line creation, not a discount the pricing
-   procedure applies [inferred].
-   The earlier API check (3899 to 3509.1 on a non-bundle line [Measured: 2026-11-28, 264, scratch org built from main], [`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)) did not record whether the group carried the discount at line creation or got it by a later PATCH; the 2026-11-29 results suggest the former [inferred].
-   An STLE edit does copy it to existing lines. With `QuoteLineItem.QuoteLineGroup.Discount[QuoteLineGroup]` added to Display Columns and to `adjustmentTypeFields` on a test page, a group row's Adjustment Type cell offered one type, Discount. Entering 10 on a group holding a bundle and a non-bundle line put 10% on every line of that group at once (root, children and the non-bundle line, with Instant Pricing on; off was not measured), and Save stored `Discount` 10 on the group and on each of those lines, priced 10% off; the other group's line was unchanged [Measured: 2026-11-29, 264, fresh scratch]. No line carried its own discount before the edit. [Open: set a discount on one line of a group, then edit the group's Discount in the STLE, save, and read that line's Discount]
+```bash
+cci task run assemble_and_deploy_ux -o deploy false        # assembly succeeds locally
+git diff --stat -- templates/flexipages unpackaged/post_ux # only the pages you meant to change
+python -m pytest tests/test_ux_tool.py -q                  # assembler and patch-op tests
+python scripts/ai/pr_gate.py --base origin/main
+```
+
+Also check:
+
+- `unpackaged/post_ux/` was regenerated by the assembler, at the committed default flags, not
+  edited (`assembly_manifest.json` `feature_flags`).
+- Every new custom column is in the sales transaction context definition.
+- No gated field appears in a base template (`grep` the field name across `templates/flexipages/base/`).
+- After deploying to a scratch org, open a quote and an order and confirm the columns, buttons and
+  Transaction Summary render; a Robot change that depends on them needs a live run.
+
+For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
+`python scripts/ai/skill_manifest.py --check`.
+
+### Org read-back
+
+- **Page deploy** (`assemble_and_deploy_ux` with deploy on, `ux_tool.py deploy`). Wait for: none
+  (the deploy is synchronous; Lightning may still serve the old layout from its cache, see
+  `page-configuration.md` Cache trap). Retrieve into a scratch directory so the assembled output
+  is not overwritten:
+  `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --output-path <scratch_dir> --fail-on-drift`.
+  Copy the deploy's `assembly_manifest.json` (from its output path, default `unpackaged/post_ux/`) into
+  `<scratch_dir>` first, or pass the same `--flag NAME=VALUE`s: the tool reads the flags only from
+  `<output-path>/assembly_manifest.json`, and without it uses the defaults, so a non-default build
+  reports false drift or a false pass. It compares each page's `flexiPageRegions` with its template
+  assembled at those flags, and a page on only one side is drift. Exit 0 means no drift, 1 drift, 2 an
+  error; `<scratch_dir>/drift_report.json` names each page and region as added, removed, changed or
+  moved. Expect none on the pages you changed. A builder save adds properties such as
+  `isAutoAdvanceToNextWorkItem`, which show as a changed region. A column or button that is in the XML but does not render is not covered: open a quote and
+  an order.
+- **Context mapping for a group column** (insert-only, `page-configuration.md` section 8). Wait for:
+  none. Run `python scripts/context_service/definition/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
+  and expect the new mapping present and every existing mapping unchanged.
+- **Place PATCH or record edits** made while debugging (`runtime-behavior.md`). Wait for: pricing and
+  save settle after the response, so poll `Quote.CalculationStatus` as `rlm-business-apis` -> **Org
+  read-back** (Place) prescribes, with its stop values. Under System pricing a header-only graph PATCH
+  does not reprice the lines until Reprice All, so a stale price after one is not a failed write. A
+  request that carries a line or line attribute record is priced, but where Delta Pricing applies which
+  lines it moves is not traced (a measured ramp PATCH of one line re-applied the uplift to every line),
+  so reprice with `Force` or Reprice All before judging a price on a line you did not send. Query
+  `SELECT Id, Quantity, NetUnitPrice FROM QuoteLineItem WHERE QuoteId = '<id>'` and compare with the
+  request body: the line count unchanged, and each PATCHed field equal to the value sent.
 
 ## Examples
 
@@ -253,26 +266,3 @@ which Help requires where Delta Pricing is on (Help:
 only when all its conditions hold, see [runtime and
 observability](../pricing-procedures/runtime-and-observability.md#delta-pricing))
 [Help: ind.qocal_header_adjustments_use] [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml].
-
-## Validation Checks
-
-For a page change:
-
-```bash
-cci task run assemble_and_deploy_ux -o deploy false        # assembly succeeds locally
-git diff --stat -- templates/flexipages unpackaged/post_ux # only the pages you meant to change
-python -m pytest tests/test_ux_tool.py -q                  # assembler and patch-op tests
-python scripts/ai/pr_gate.py --base origin/main
-```
-
-Also check:
-
-- `unpackaged/post_ux/` was regenerated by the assembler, at the committed default flags, not
-  edited (`assembly_manifest.json` `feature_flags`).
-- Every new custom column is in the sales transaction context definition.
-- No gated field appears in a base template (`grep` the field name across `templates/flexipages/base/`).
-- After deploying to a scratch org, open a quote and an order and confirm the columns, buttons and
-  Transaction Summary render; a Robot change that depends on them needs a live run.
-
-For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
-`python scripts/ai/skill_manifest.py --check`.

@@ -729,7 +729,7 @@
           </ol>
         </div>
       </div>
-      <div class="info" style="margin-top:14px;">&#9432; Have more questions? See the <a href="https://drive.google.com/file/d/1DO4f9aaKSTtU6mihEFKHirkAbr0SsTLu/view?usp=sharing" target="_blank" rel="noopener noreferrer" style="color:#0176D3;font-weight:600;">Developer Guide</a> for reference.</div>
+      <div class="info" style="margin-top:14px;">&#9432; Have more questions? See the <a href="https://developer.salesforce.com/docs/revenue/revenue-management/guide/rlm-get-started.html" target="_blank" rel="noopener noreferrer" style="color:#0176D3;font-weight:600;">Developer Guide</a> for reference.</div>
     </div>
   </body>
   </html>

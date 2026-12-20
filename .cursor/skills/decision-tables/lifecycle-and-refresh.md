@@ -483,7 +483,7 @@ A decision table goes stale the moment its source object gains or changes a row,
 pricing then prices from the table as last refreshed, as if that row did not exist. A changed
 source row prices at its old value until the refresh. A lookup with no matching row returns no
 match: an adjustment or tier step leaves the price from earlier steps unchanged, and a list-price
-step sets no list price (one set by an earlier step is kept, not zeroed [Core]; see
+step sets no list price (one set by an earlier step is kept, not zeroed [Platform behaviour, traced]; see
 [list-price.md](../pricing-procedures/elements/list-price.md); a new line has none to keep); no error is raised in
 the traced path [Platform behaviour, traced]. That trace covers the procedure lookup path only. For a
 List Price or Price Tracking step with output resolution on, Help says the line stops instead.

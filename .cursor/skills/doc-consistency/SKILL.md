@@ -8,9 +8,15 @@ metadata:
   area: maintenance
   title: "Doc Consistency"
   router: "Review docs before merge"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Documentation Consistency — Pre-Merge Doc Review
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill **before marking a PR ready** to verify that all affected
 documentation stays aligned with code changes. It replaces multi-round
@@ -84,7 +90,6 @@ release is diffed against.
 | Frozen | Why |
 |---|---|
 | `docs/salesforce/**` | per-release Help/dev-guide snapshot corpora |
-| `docs/enablement/260/`, `docs/enablement/262/` | released per-release enablement extracts |
 | `postman/` | version-branded end to end; re-export from Postman, do not `sed` |
 
 **`.agents/context/**` — excluded, and nothing in it needs retargeting.** The agent
@@ -202,7 +207,9 @@ Understanding where truth lives prevents duplication drift.
 
 ---
 
-## Verification Commands
+## Validation Checks
+
+All checks are offline; this skill edits local docs and guides no org write, so it has no org read-back.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/<base>          # all of the below, selected by your diff

@@ -38,7 +38,7 @@ its examples add licenses on May 1 "even though you scheduled 5 more licenses fo
 ([verification.md](verification.md) → Open).
 
 Run the examples in effective-date order, each through activation and a decision-table
-refresh that reads Fresh before the next ([verification.md](verification.md) step 7); that
+refresh that has completed before the next ([verification.md](verification.md) step 7); that
 order is safe under either reading. Any example that can't run in that order (dated before
 a change already applied, or after a cancellation or early renewal of the same asset)
 becomes a decision for the plan: re-date it, give it its own asset, or drop it.
@@ -68,7 +68,7 @@ What the repo records:
 
 - The amend date window, measured on group-ramped bundles on one 264 org with Quote
   output: on or after the Lifecycle Start Date of every asset in the request, and before
-  the Lifecycle End Date of each asset that has one. The upper bound for assets with no end
+  the Lifecycle End Date of each asset that has one. On a plain Term Annual asset on 264.15.6 the start was inclusive and a date at 00:00:00 the next day, one second after the 23:59:59 end, was refused, which is not a measurement on group-ramped bundles ([amend-contract-assets.md](amend-contract-assets.md#errors)). The upper bound for assets with no end
   date wasn't measured. An asset with a future ramped renewal refused an earlier amend, and
   an ordered plain renewal blocked it the same way [Repo:
   `ramped-quotes/bundle-children-lifecycle.md` → Amend date window].
@@ -158,7 +158,7 @@ A co-termed add joins three rules; each stays with its owner:
   value the build's assets carry before comparing numbers. Every asset of the measured new
   sales read `LastTransaction`, so added units took the last net price with no re-band unless the
   procedure was changed (the volume-band row above) [Measured: 2026-11-11, 264, fresh `ent-sb0` scratch org].
-- Does automation need the amendment line's link to its asset? An amendment quote carries no contract or related-quote link and no field with the contract start. Each line links to its asset through a quote action (`QuoteLineItem.QuoteActionId` → `QuoteAction.SourceAssetId`), created in the same request as the lines, and the line's start date is the amendment date, not the contract start. In the measured amendment the link wasn't visible to automation that ran only when a line was created, so use automation that also runs on line update, or read the link in a later step. The order the platform persists them in isn't established (the request orders the quote action before the line), so don't state a timing rule; whether this holds on other builds is **Open** [Platform behaviour, traced in part].
+- Does automation need the amendment line's link to its asset? An amendment quote carries no contract or related-quote link (called without `amendContractId`; see [amend-contract-assets.md](amend-contract-assets.md)) and no field with the contract start. Each line links to its asset through a quote action (`QuoteLineItem.QuoteActionId` → `QuoteAction.SourceAssetId`), created in the same request as the lines, and the line's start date is the amendment date, not the contract start. In the measured amendment the link wasn't visible to automation that ran only when a line was created, so use automation that also runs on line update, or read the link in a later step. The order the platform persists them in isn't established (the request orders the quote action before the line), so don't state a timing rule; whether this holds on other builds is **Open** [Platform behaviour, traced in part].
   - **Measured on a later build:** an after-save flow on `QuoteLineItem` create and update, entering when `QuoteActionId` is set and reading `QuoteAction.SourceAsset.LifecycleStartDate`, had stamped its quote header field by the time `initiateAmendment` returned, before any change. New-sale lines carry no quote action, so it left new-sale quotes alone [Measured: 2026-11-17, 264, scratch, two orgs].
   - **Don't key it on Amend lines.** After an amend with `quantityChange` 0 every line is No Change, so a condition on `QuoteAction.Type` Amend first fires on the save of the first change, after that change was priced. A full `Force` reprice afterwards didn't correct a reduction line priced on detail rows [Measured: 2026-11-17, 264, scratch, one org]. Have any value pricing reads on the quote before the first change ([../pricing-setup/scenarios/full-term-value.md](../pricing-setup/scenarios/full-term-value.md)).
 - Are changes backdated? If so, also read `rlm-business-apis` → `backdated-asset-lifecycle.md`.

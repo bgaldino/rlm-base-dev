@@ -1,18 +1,25 @@
 ---
 name: txn-data-harness
 description: >-
-  Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo
-  data with the Transaction Data Harness. Use for harness scenarios, run manifests,
-  lifecycle checkpoints, smoke runs, separate usage-upload and rating stages, and
-  crediting and paying Posted invoices (settlement stages).
+  Generate demo quotes, orders and invoices in bulk, continue a run to a later stage,
+  and clean up, with the Transaction Data Harness. Use for harness scenarios, run
+  manifests, lifecycle checkpoints, smoke runs, separate usage-upload and rating stages,
+  and crediting and paying the Posted invoices a run created (settlement stages).
 metadata:
   area: transactions
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
   version: "1.0.0"
+  writes_org: "true"
+  min_door: "workstation"
+  full_doors: "workstation"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a user asks to plan, generate, inspect, continue, verify, or
 clean up Revenue Cloud transaction demo data with the Transaction Data Harness.
@@ -26,7 +33,18 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
    records.
 2. **Use an sf alias, not a CCI alias:** `--org <sf-alias>`, not a CCI-only alias.
 3. **Use manifests as truth:** inspect and verify by ids in
-   `scripts/txn_data_harness/out/<run_id>.json`.
+   `scripts/txn_data_harness/out/<run_id>.json` in a clone; run from another folder (a plugin install), the same path sits under the current folder, or under `RLM_OUTPUT_ROOT`.
+   From a plugin install run the harness from your own folder as
+   `PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli ...`
+   (the commands below assume a clone's root). The harness finds its run files only from the
+   folder they were written under, so keep working from one folder or set `RLM_OUTPUT_ROOT`.
+   Run manifests hold org record data; they show up as untracked files if that folder is a
+   git repository. That folder holds NEW runs only: `step` and `unapply` save every checkpoint
+   back to the manifest file they were given (resolved, so a symlink's target), wherever it is.
+   `run` and `quote-to-cash` create the folder and check it is writable before their first org
+   call; `step` and `unapply` check the given file and its folder instead. Each stops with one
+   `ERROR:` line (exit 4, 4, 1, 2) if it cannot; read-only commands (`inspect`, `report`,
+   `verify`) and the billing actions do not need it writable.
 4. **Start with smoke:** run one small scenario before any volume or concurrency.
 5. **Treat runs as additive:** re-running creates a new batch; there is no
    idempotency or dedup.
@@ -106,6 +124,31 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
     if it differs (new options = a new run). Contract:
     `scripts/txn_data_harness/docs/contracts-billing-settlement.md`; examples:
     `scenarios/*/17-settlement.yaml`.
+13. **New-product and new-account scaffolds (live-measured traps):**
+    - After creating Product2/PBE rows, run an incremental refresh of
+      `Price_Book_Entry_Decision_Table_v2` before Place, a Force Place or the
+      configurator. Without it Place fails `ProductDetailsNotFound` ("Could not
+      find product"), or the line prices 0 and a Force reprice does not fix it
+      [Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build].
+    - A direct-placed order needs the account's addresses and a contact before
+      activation (account data: a 264 direct order with no
+      `AppUsageAssignment` activated as a plain order with only the shipping
+      address written to it [Measured: 2026-11-30, 264, fresh default
+      scratch build], so do not require `Order.BillToContactId`). The
+      `AppUsageAssignment` row (rule 11) is what produces RLM output, not
+      what allows the status change: without it the order can reach
+      Activated with no billing schedule and no error [Measured: 2026-11-28,
+      264, scratch], while the harness's shipping-only direct order with the
+      row reached a Posted invoice [Measured: 2026-11-25, 264, scratch org,
+      Line Level]. The sold root's configured answers are on `AssetStatePeriodAttribute`
+      [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
+    - The org's Account/Contact duplicate rule blocks `sf data create record`
+      on generic names. Create through REST with the header
+      `Sforce-Duplicate-Rule-Header: allowSave=true` (scratch orgs only; never on a real org), or use distinctive names
+      [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build].
+    - A new `TransactionProcessingType` is not in the `Quote.TransactionType`
+      picklist for some minutes after creation; wait or retry before setting it
+      [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
 
 ## DO NOT
 
@@ -260,7 +303,8 @@ before adding any quote-creation path to either tool.
 ## Continuing Partial Runs
 
 Use `step` to continue from a manifest's `reached_stage`. Pass `--account`
-explicitly for older manifests or whenever ambiguity would be risky:
+explicitly for older manifests or whenever ambiguity would be risky (the manifest
+path below is the clone's; see Quick Rules for where it sits elsewhere):
 
 ```bash
 python -m scripts.txn_data_harness.cli step --org <sf-alias> \
@@ -280,7 +324,9 @@ Draft before deletion. Posted invoices and BillingSchedules are not cleanly
 deletable; settlement payments, credit memos and their application records have
 no probed delete, void or cancel path (`cli unapply` reverses the applications). Tell the user before attempting cleanup.
 
-For copy-paste cleanup recipes, use `docs/guides/txn-data-harness.md`.
+Cleanup works from the run manifests, which only the folder they were written under can
+find: from a plugin install, run from the same folder as the run, or set `RLM_OUTPUT_ROOT` to
+it. For copy-paste cleanup recipes, use `docs/guides/txn-data-harness.md`.
 
 ## Examples
 
@@ -345,6 +391,65 @@ python -m scripts.txn_data_harness.cli verify --help
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>` and read its checked and skipped counts; use SOQL only
-for what it does not check (the credit memo's `Status` and
-`TotalAmountWithTax`, by `credit_memo_ids`).
+changes, run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
+what it does not require (that the credit memo is `Posted`, and its `TotalAmountWithTax` against the
+scenario, by `credit_memo_ids`).
+
+### Org read-back
+
+Read by the manifest's ids (`inspect --json`), never by a name filter. The harness's own
+success line and `reached_stage` are not the check.
+
+- **Lifecycle run or step** (`run`, `step`, `quote-to-cash`). Wait for: the harness polls
+  assets and the invoice itself; proceed once the manifest has no `error` and, when the run
+  activated an order, `asset_poll_status` is `converged` (only activation sets it, so quote-only, Draft-order and
+  `invoice_ingestion` runs leave it empty). Query
+  `sf data query -q "SELECT Id, OrderNumber, Status FROM Order WHERE Id = '<order_id>'" --target-org <sf_alias_or_username>`,
+  the same for `Invoice` (`Id, InvoiceNumber, Status, TotalAmount`) and
+  `SELECT COUNT() FROM Asset WHERE Id IN (<asset_ids>)` (also `BillingSchedule` with
+  `billing_schedule_ids`). Expect Order `Activated` from `order_activated` on, Invoice
+  `Draft` or `Posted` to match `reached_stage`, and each COUNT equal to the manifest list's
+  length. This catches missing and wrong-status records; records a run made that are not in
+  the manifest are not covered.
+- **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
+  when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
+  returns no rows on two reads about 60 seconds apart with today's `BatchJob` count unchanged (`cli rate` only starts the
+  chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
+  `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
+  Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or
+  `CompletedWithFailures` created after `T0` (UTC, recorded before the run) is a stop: the rating failed. Run
+  `SELECT Status, COUNT(Id) FROM TransactionJournal WHERE Id IN (<usage_journal_ids>) GROUP BY Status`
+  with the ids from the manifests you uploaded: the total must equal the number of ids, and none may stay
+  `Pending` after the jobs end (a stranded journal never rates; `usage-consumption`).
+- **Settlement (a `run` or `step` through the settlement stages).** Wait for: none (synchronous). Run
+  `cli verify --manifest <run_id> --json` and read its checked and skipped counts (a skip is unmeasured,
+  not passed). It checks the records against each other, not against the scenario, so also query
+  `Invoice` (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment` (`Amount, Balance, NetApplied`)
+  and `CreditMemo` (`Status, TotalAmountWithTax`) by the manifest's `invoice_id`, `payment_ids` and
+  `credit_memo_ids`. Expect `Payment.NetApplied` equal to `payment_amount_applied`, the memo's
+  `TotalAmountWithTax` to the manifest's `credit_amount_applied` and `Invoice.Balance` to
+  `invoice_balance`. These totals are the settlement's own; a later command does not update them.
+  Duplicate payments or memos outside the manifest are not covered.
+- **`unapply`.** Wait for: none. It records only `unapplied_row_ids` on the manifest and leaves the
+  totals above as they were, so do not compare with them. First record `Invoice`
+  (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment` (`Balance, NetApplied`) and `CreditMemo`
+  (`Balance, NetCreditsApplied`). Afterwards, for what was unapplied (both by default; `--only payment`
+  or `--only credit` limits it): `Payment.NetApplied` and the invoice's `NetPaymentsApplied` drop by the
+  reversed payment amount and `Payment.Balance` rises by it; the memo's `NetCreditsApplied` and the
+  invoice's `NetCreditsApplied` drop by the reversed credit amount and `CreditMemo.Balance` rises by it;
+  `Invoice.Balance` rises by the total reversed. Then run
+  `cli verify --manifest <run_id> --json` as above.
+- **`apply-rules`, `credit-memo`, `write-off`, `refund`.** Wait for: none. They write no manifest, so an
+  older `<run_id>` does not list what they made. Each runs its own check and exits 1 on a failed check
+  or apply, 2 when nothing was written, a call got no answer or the check could not report; also
+  run `cli verify --json` with the Ids the command printed (`--invoice-ids`, `--payment-ids`,
+  `--credit-memo-ids`) and query those records as above: a memo from `credit-memo` or `write-off` `Posted` and applied for its amount,
+  the written-off invoice's `WriteOffStatus` `Completed`, and the invoice and payment balances moved by
+  what was applied. For a refund, pass its source payment or memo Id (verify finds refunds through their
+  rows), query the `Refund` by the Id it printed (`Status, Amount, NetApplied, Balance`) and expect `Amount`
+  equal to the `--amount` you passed or, without it, the source's `Balance` recorded before the refund
+  (the printed `REFUND:` line shows the amount used).
+- **Cleanup.** Wait for: none. Run `SELECT COUNT() FROM <Object> WHERE Id IN (<ids>)` per object you
+  deleted, with the manifest ids plus any Ids `apply-rules`, `credit-memo`, `write-off` or `refund`
+  printed (no manifest lists those); expect 0. Posted invoices and BillingSchedules are not cleanly
+  deletable, and settlement records have no probed delete path (**Cleanup** above), so they remain.

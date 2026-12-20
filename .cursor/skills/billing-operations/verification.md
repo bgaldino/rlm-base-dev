@@ -96,7 +96,7 @@ still runs.
 | `application_level` | The invoice has no application rows of the other level, and its `SettlementLevel` does not name the other level. Line rows: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`. Header rows: `PaymentLineInvoice`, `CreditMemoInvApplication`. Skipped for an invoice with neither application rows nor a `SettlementLevel`, whether the level was detected or forced with `--expect-level`. Not gated by the allow-list. |
 | `invoice_balance` | On a measured invoice: `Balance = TotalAmountWithTax - NetCreditsApplied - NetPaymentsApplied`, and each rollup equals the net of the invoice's line-level credit or payment rows. An unpaid invoice with no rows and no `SettlementLevel` is measured. |
 | `invoice_line_balance` | On a measured invoice whose own evidence is line level (line rows or `SettlementLevel` `InvoiceLine`; an invoice with no evidence is skipped): per line, `Balance = LineAmount - NetCreditsApplied - NetPaymentsApplied`, and each rollup equals the net of that line's rows. An invoice with no readable lines fails. |
-| `payment_balance` | On a measured payment: `Balance = Amount - NetApplied`, and `NetApplied` equals the net of the payment's rows on any invoice. |
+| `payment_balance` | On a measured payment: `Balance = Amount - NetApplied - NetRefundApplied`, `NetApplied` equals the net of the payment's rows on any invoice, and `NetRefundApplied` the net of its `RefundLinePayment` rows. |
 
 The level to expect comes from `--expect-level`, or else from the records: application
 rows of one level, or a `SettlementLevel` of `InvoiceLine` or `Invoice`. An invoice with

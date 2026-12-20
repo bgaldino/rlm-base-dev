@@ -42,7 +42,7 @@ recommends extending the standard definitions and using the extended copy
   also applies Data Processing Engine limits [Help: ind.billing_limits]).
 - Generate Invoices on an account or order: a person bills one customer now (quick action)
   [Help: ind.billing_invoice_generation_for_accounts_orders].
-- Invoice Creation API or flow action: another system triggers invoicing for an account,
+- Invoice Creation API: another system triggers invoicing for an account,
   order or list of schedules [Help: ind.billing_invoices_apis_and_actions].
 - Invoice Ingestion API: invoices exist outside Billing, or come from a debit memo; it
   creates the invoice, lines and tax lines [Help: ind.billing_invoice_creation].
@@ -171,7 +171,8 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   - Generate: `POST /services/data/v68.0/revenue/billing/document/actions/generate` with
     `recordId` (the invoice) and `shouldForceRegenerate`. The template resolved on its own. The
     response carried the `InvoiceDocument` id and the `DocumentGenerationProcess` id.
-  - Poll `DocumentGenerationProcess.Status` until `Success`, then read
+  - Poll `DocumentGenerationProcess.Status` until `Success` (`Failure` or `Blocked` is a stop; `Waiting` and
+    `InProgress` are waited out, limit about 5 minutes), then read
     `InvoiceDocument.ContentDocumentId` for the file.
   - Download the `ContentVersion` `VersionData` with
     `sf api request rest <path> --stream-to-file <file>`. Without `--stream-to-file` the bytes were
@@ -250,7 +251,7 @@ Completed non-recalculate run with 0 lines found nothing `PendingForecast` to fo
 
 ```sql
 SELECT Id, Status, JobType, CreatedDate, TotalForecastLines, TotalForecastedAmount, BillingBatchSchedulerId FROM InvoiceBatchRun WHERE JobType = 'Forecast' ORDER BY CreatedDate
-SELECT Name, BillingSchedule.BillingScheduleNumber, Category, BillingTermUnit, BillingPeriodStartDate, BillingPeriodEndDate, ChargeAmount, InvoiceBatchRunId FROM BillingForecast ORDER BY Name
+SELECT Name, BillingSchedule.BillingScheduleNumber, BillingSchedule.BillingPeriodAmount, Category, BillingTermUnit, BillingPeriodStartDate, BillingPeriodEndDate, ChargeAmount, InvoiceBatchRunId FROM BillingForecast ORDER BY Name
 SELECT BillingScheduleNumber, ForecastStatus, LastForecastRunTargetDate FROM BillingSchedule ORDER BY BillingScheduleNumber
 ```
 
@@ -293,12 +294,14 @@ skill does not cover them yet.
 ## Read-backs
 
 ```sql
-SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule
+SELECT Id, ReferenceEntityId, BillingPeriodAmount, BilledAmount, NextBillingDate FROM BillingSchedule
 SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice
-SELECT InvoiceId, ChargeAmount, TaxProcessingStatus FROM InvoiceLine
+SELECT InvoiceId, BillingScheduleId, ChargeAmount, TaxProcessingStatus FROM InvoiceLine
 SELECT Id, BillingBatchSchedulerId FROM InvoiceBatchRun
 ```
 
-Confirm each run: invoices exist for the expected schedules only, none stuck in a
-`... In Progress` status, schedules' next billing date moved, and no duplicate schedules per
+Confirm each invoice run (scheduled or on demand; catch-up and forecast runs create no invoices and
+have their own checks in [SKILL.md](SKILL.md) → *Org read-back*): invoices exist for the expected
+schedules only, none stuck in a `... In Progress` status, schedules' next billing date moved once
+the invoice is posted (a Draft leaves it unchanged), and no duplicate schedules per
 order product (a second active flow). Counts and timings: not measured.

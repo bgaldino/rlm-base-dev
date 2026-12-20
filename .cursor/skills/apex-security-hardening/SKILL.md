@@ -8,9 +8,16 @@ metadata:
   area: builds
   title: "Apex Security Hardening"
   router: "Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 > Canonical workflow for making Apex (and the permission set that backs it)
 > enforce the caller's CRUD/FLS, and for proving the feature's permission set
@@ -257,3 +264,20 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
 - Read-back query → org object/field perms == the perm-set file (no silent drops).
 - `sf apex run test` → green (necessary, not sufficient — admin context).
 - Persona walk, `System.runAs` or `scripts/run_as_probe.py` → the perm set is actually sufficient at runtime.
+
+### Org read-back
+
+- **Permission-set deploy** (`sf project deploy start` of a `.permissionset-meta.xml`). Wait for: none
+  (synchronous). Run the two queries in step 6 with `--target-org <sf_alias_or_username>`
+  (`ObjectPermissions` and `FieldPermissions` for `ParentId IN (SELECT Id FROM PermissionSet WHERE Name='<PermSet>')`).
+  Compare with the file: one org row per `objectPermissions` and `fieldPermissions` entry, each
+  `PermissionsRead`/`Create`/`Edit`/`Delete` equal to the file's flags (add `PermissionsViewAllRecords` and
+  `PermissionsModifyAllRecords` to the `ObjectPermissions` query when the file sets `viewAllRecords` or `modifyAllRecords`), and no org row the file lacks.
+  A missing row is a silent drop (a master-detail child's CRUD is parent-controlled; see the gotchas table).
+  A deploy that reports success is not the check.
+- **Run-as probe** (`scripts/run_as_probe.py`). It creates a temporary Tooling API test class and rolls
+  back its test DML. Wait for: the class delete, which the script does before it exits (not with
+  `--keep-class`). Read back that nothing stayed:
+  `sf data query --use-tooling-api -q "SELECT Name FROM ApexClass WHERE Name LIKE 'TmpRunAsProbe%'" --target-org <sf_alias_or_username>`
+  returns no rows, and a `SELECT COUNT() FROM <object>` taken before and after a `--dml` or `--insert`
+  run is equal. This does not prove the user's access; the probe's JSON output does.

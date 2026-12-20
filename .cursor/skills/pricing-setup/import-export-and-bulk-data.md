@@ -24,9 +24,9 @@ Price book entry and price adjustment record pages show a grid by default. To sw
 
 [Help: ind.pricing_sync_pricing_data.htm] Sync refreshes every decision table that is mapped to a pricing recipe **and** has Usage Type = Pricing. Tables with source objects must have Usage Type Pricing for an accurate sync.
 
-[Core] Disagrees with Help on scope: Sync refreshes every **active** decision table mapped to the recipe (the recipe page's Sync) or to any active Revenue Cloud recipe (the Setup button), with no usage-type filter, plus the Derived Pricing Entries and Asset Action Source Entries V2 tables if active. It never activates a table. The button shows for Design Time, Pricing Manager and Pricing Admin users (on the measured org Design Time also needed Customize Application; Permissions, below).
+[Platform behaviour, traced] Disagrees with Help on scope: Sync refreshes every **active** decision table mapped to the recipe (the recipe page's Sync) or to any active Revenue Cloud recipe (the Setup button), with no usage-type filter, plus the Derived Pricing Entries and Asset Action Source Entries V2 tables if active. It never activates a table. The button shows for Design Time, Pricing Manager and Pricing Admin users (on the measured org Design Time also needed Customize Application; Permissions, below).
 
-[Repo, measured on a fresh 264 build] Sync refreshed all 11 DefaultPricing tables and 2 PricingDiscovery tables (a usage type Help's rule does not name, consistent with core), and no rating, qualification or tax tables ([decision-tables measurement](../decision-tables/lifecycle-and-refresh.md#after-editing-setup-data--what-refreshes-what)). Check Last Refreshed rather than relying on usage type alone.
+[Repo, measured on a fresh 264 build] Sync refreshed all 11 DefaultPricing tables and 2 PricingDiscovery tables (a usage type Help's rule does not name, consistent with the platform), and no rating, qualification or tax tables ([decision-tables measurement](../decision-tables/lifecycle-and-refresh.md#after-editing-setup-data--what-refreshes-what)). Check Last Refreshed rather than relying on usage type alone.
 
 1. Setup > Quick Find > Salesforce Pricing > Salesforce Pricing Setup.
 2. Sync Pricing Data > Sync.
@@ -45,7 +45,7 @@ pricing and rule rows with the source].
 
 ## After-load refresh rule
 
-Any change to source records (`PricebookEntry`, `CostBookEntry`, `PriceAdjustmentTier`, adjustment and condition rows, contract item prices) does not reach pricing until the decision tables that read them are refreshed. After every load or bulk job: run Sync Pricing Data or refresh the specific tables, then confirm Fresh. Mechanics, per-table refresh, staleness checks and CLI tasks: [decision-tables](../decision-tables/SKILL.md) (`lifecycle-and-refresh.md`). Never run verification on an org while refreshes are still queued.
+Any change to source records (`PricebookEntry`, `CostBookEntry`, `PriceAdjustmentTier`, adjustment and condition rows, contract item prices) does not reach pricing until the decision tables that read them are refreshed. After every load or bulk job: run Sync Pricing Data or refresh the specific tables, then wait for them ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing); reading Fresh alone isn't proof). Mechanics, per-table refresh, staleness checks and CLI tasks: [decision-tables](../decision-tables/SKILL.md) (`lifecycle-and-refresh.md`). Never run verification on an org while refreshes are still queued.
 
 Predefined-table maintenance: adding maximum-price tracking requires editing Product Price Range Entries (deactivate, add result `MaxRecordedPrice`, finish, activate); otherwise the procedure fails once the max setting is on. New orgs can use Product Price Range Entries V2. [Help: ind.pricing_update_your_product_price_range_entries_decision_table.htm] See [price-tracking](../pricing-procedures/elements/price-tracking.md).
 
@@ -113,7 +113,7 @@ Then Simulate a known product and compare the waterfall with the source row.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Old price after load | Tables not refreshed | Sync / refresh, check Fresh |
-| Table skipped by sync | Inactive, or not mapped to the recipe (or to an active Revenue Cloud recipe) [Core] | Activate it and map it |
+| Table skipped by sync | Inactive, or not mapped to the recipe (or to an active Revenue Cloud recipe) [Platform behaviour, traced] | Activate it and map it |
 | Package import fails | Decision table limit, or wrong order | Free space; import contexts and tables first |
 | Pricing empty in a cloned sandbox | Data does not carry over | Sync and refresh each table |
 | Procedure fails after enabling max price | Range table lacks `MaxRecordedPrice` | Edit table as above |

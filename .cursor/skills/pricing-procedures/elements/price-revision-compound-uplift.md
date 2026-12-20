@@ -4,8 +4,8 @@
 > API v68.0. Sources: `ind.qocal_ramp_deal_compound_uplift.htm`,
 > `ind.qocal_ramp_deal_compound_uplift_sales_reps.htm`, `ind.qocal_considerations_ramp_deals.htm`,
 > `ind.pricing_use_the_price_revision_element_in_a_pricing_procedure.htm`; shipped XML
-> `RLM_DefaultPricingProcedure`; core 264 re-read for the arithmetic and grouping. Engine runtime rules
-> (grouping, error codes, per-segment math) are in [`price-revision.md` → Runtime behavior](price-revision.md#runtime-behavior-core).
+> `RLM_DefaultPricingProcedure`; the platform (264) re-read for the arithmetic and grouping. Engine runtime rules
+> (grouping, error codes, per-segment math) are in [`price-revision.md` → Runtime behavior](price-revision.md#runtime-behavior-platform-behaviour-traced).
 
 Compound ramp uplift (each ramp segment's price uplifts on the *prior segment's* factor, not the
 list price) is a **group-ramp + pricing-procedure** capability. The procedure element is the
@@ -42,8 +42,8 @@ Compound Price Uplifts*):
 
    | Binding | Rule (blank / wrong =>) |
    |---|---|
-   | **Ramp Identifier** | Groups a ramp's segments so they compound independently; lines with no Ramp Identifier price independently [Help][Core] |
-   | **Base Price Multiplier** | Blank => 1 for a new sale; for amend/renew, the ramp's compounded multiplier from the prior transaction [Help]. Passed as a percent (38.6 = 38.6%), read from the earliest segment only [Core] |
+   | **Ramp Identifier** | Groups a ramp's segments so they compound independently; lines with no Ramp Identifier price independently [Help][Platform behaviour, traced] |
+   | **Base Price Multiplier** | Blank => 1 for a new sale; for amend/renew, the ramp's compounded multiplier from the prior transaction [Help]. Passed as a percent (38.6 = 38.6%), read from the earliest segment only [Platform behaviour, traced] |
    | **Uplift Method** | **Blank => silently *standard* (no compounding)**: the quiet failure mode |
    | **Effective From** / **Effective To** | Segment date range; **every segment needs a *unique* Effective From**: a missing or duplicated one **fails pricing for the entire ramp group**, not just that segment |
 
@@ -82,7 +82,7 @@ Compounding math (in **percent units**, matching `UnitPriceUplift` / `ApplUnitPr
 `applied%(n) = [(1 + applied%(n-1)/100) x (1 + unitUplift%(n)/100) - 1] x 100`, and
 `NetUnitPrice(n) = base x (1 + applied%(n)/100)`. The `x 100` converts the compounded multiplier
 back to a percentage: uplifts 5% then 3% give `applied% = 8.15` (not `0.0815`), i.e.
-`NetUnitPrice = base x 1.0815`. [Live, 2026-10-28]. The pricing engine uses the same multiplier arithmetic, seeded from PreviousSegmentMultiplier as a percent [Core].
+`NetUnitPrice = base x 1.0815`. [Live, 2026-10-28]. The pricing engine uses the same multiplier arithmetic, seeded from PreviousSegmentMultiplier as a percent [Platform behaviour, traced].
 
 **The uplifted price is not rounded to the cent.** A compound segment's `NetUnitPrice` carried
 more than two decimals (the base times the compounded multiplier, at full precision), and the line total followed it, so a
@@ -99,9 +99,9 @@ cent-rounded value, and so did the line total. Element shapes:
 [`list-group-and-list-operation.md`](list-group-and-list-operation.md),
 [`rounding-values.md`](rounding-values.md).
 
-A line also leaves the compound path (priced standard) when its `PolicyType` is anything but blank or Flat, so a Price Index line never compounds [Core]. A compound-intended line with a negative quantity is skipped (not priced) [Core].
+A line also leaves the compound path (priced standard) when its `PolicyType` is anything but blank or Flat, so a Price Index line never compounds [Platform behaviour, traced]. A compound-intended line with a negative quantity is skipped (not priced) [Platform behaviour, traced].
 
-**Unsupported for compound** (Help, *Considerations for Ramp Deals*; core enforces only the CPI/Price Index case, the others are Help-only): a SKU using **CPI renewal
+**Unsupported for compound** (Help, *Considerations for Ramp Deals*; the platform enforces only the CPI/Price Index case, the others are Help-only): a SKU using **CPI renewal
 uplift**, **usage-based pricing**, or **derived pricing** can't compound. Compound also **resets on
 renewal** (new term's Year 1 is the new baseline); pre-Winter '27 records use standard uplift.
 

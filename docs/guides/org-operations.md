@@ -134,9 +134,9 @@ Run these after a build, or after the post-spin checks above. Use the CCI alias.
 2. **Decision tables and the search index are ready.**
    `cci flow run check_org_readiness --org <cci-alias>`. Steps 33 and 34 of the build queue the
    decision-table refreshes and the index build, and step 38 (`wait_for_org_readiness`, run when `quantumbit` or `tso` is on) waits
-   for both, so after a full build no table it refreshed reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
+   for both, so after a full build no table it waited on reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
    later load, a table can read Stale until its refresh finishes: after
-   `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.
+   `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. It waits on the tables named in the flow's `refresh_dt_*` steps, the cost book table included; a table you mapped to a pricing recipe yourself is refreshed by the flow's `sync_pricing_data` step but not waited on until you add it, in `cumulusci.yml`, to the list of a `refresh_dt_*` step that runs for your flags. It passes a table whose refresh ended in `CompletedWithWarnings`, so check its log for "Refresh finished with warnings". A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.
    The search index line should read `Ready. FULL build completed`.
 3. **The org opens and the data is there.** `cci org browser <cci-alias>` opens it. Look at
    Products, Price Books and Quotes; the default QuantumBit build loads the product catalog
@@ -169,6 +169,10 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 A kept org still expires after its scenario's `days` (1 in the shipped
 `scenarios.json`); for a longer-lived org pass `--scenarios-file` with a copy that sets a
 larger `days`.
+
+For a demo or a test run, an org made from a snapshot of an earlier build is much faster than a
+full build. It does not verify the build: see
+[Create an org from a snapshot](build-harness.md#create-an-org-from-a-snapshot).
 
 For an interactive scratch org build manager, launch the Textual TUI from the
 repo root:
@@ -411,7 +415,7 @@ If you installed Robot Framework or SeleniumLibrary with `pip install` and got a
    ```
 2. Install them into CumulusCI's environment so headless robot tasks can run. If you use **pipx** for CumulusCI:
    ```bash
-   pipx inject cumulusci --force -r robot/requirements.txt
+   pipx runpip cumulusci install -r robot/requirements.txt
    ```
    For project-venv CCI, activate its venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead.
 3. Follow [setup validation for your CCI environment](local-installation.md#step-11--verify-the-full-setup). Robot and urllib3 auto-fixes target pipx only; venv users must install requirements in their venv and disable those auto-fixes. Once the org is ready, run the task to confirm end-to-end.
@@ -421,7 +425,7 @@ If you installed Robot Framework or SeleniumLibrary with `pip install` and got a
 Robot tasks run headless and require Chrome or Chromium plus ChromeDriver. Use the [validation command for your CCI environment](local-installation.md#step-11--verify-the-full-setup) to diagnose. Common fixes:
 
 - **Chrome/Chromium missing:** Install per [Setup for headless robot runs](local-installation.md#setup-for-headless-robot-runs) (macOS: `brew install --cask google-chrome` or `brew install chromium`; Linux: `apt install chromium`). On managed workstations where stock headless Chrome crashes on Setup pages, use [Chrome for Testing](local-installation.md#chrome-for-testing-managed-workstations); `validate_setup` checks the Chrome/ChromeDriver pairing. The Docker image ships its own Chromium and ChromeDriver, so container runs need no install.
-- **ChromeDriver missing:** Install webdriver-manager in the CCI environment (`pipx inject cumulusci webdriver-manager` for pipx, or `python -m pip install webdriver-manager` inside the CCI venv) so it downloads ChromeDriver at runtime, or install chromedriver on PATH (e.g. `apt install chromium-driver` on Debian/Ubuntu).
+- **ChromeDriver missing:** Install webdriver-manager in the CCI environment (`pipx runpip cumulusci install webdriver-manager` for pipx, or `python -m pip install webdriver-manager` inside the CCI venv) so it downloads ChromeDriver at runtime, or install chromedriver on PATH (e.g. `apt install chromium-driver` on Debian/Ubuntu).
 - **CI:** Set `CHROME_BIN` to the browser path (e.g. `/usr/bin/chromium`).
 
 ### Headless robot: "Unable to receive message from renderer" on Setup pages
@@ -433,10 +437,10 @@ Chrome launches and the driver connects, but the renderer dies when the Robot st
 This is a Selenium 3.x / urllib3 2.x compatibility issue. Selenium 3.x passes `socket._GLOBAL_DEFAULT_TIMEOUT` (a sentinel `object()`) to `urllib3.PoolManager`, which urllib3 2.x rejects. This project requires `selenium>=4.10`, which does not have this issue — if you see this error, an older selenium may still be installed in the environment running CCI. A `pipx upgrade cumulusci` can cause this: CCI 4.11.0 declares `selenium<4`, so the upgrade moves selenium back to 3.141.0. For pipx, put the repo's selenium back:
 
 ```bash
-pipx inject cumulusci --force -r robot/requirements.txt
+pipx runpip cumulusci install -r robot/requirements.txt
 ```
 
-The pipx `--force` flag replaces already-installed packages. For project-venv CCI, activate the venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead. Then re-run the Document Builder task or flow.
+For project-venv CCI, activate the venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead. Then re-run the Document Builder task or flow.
 
 ### CumulusCI Not Found
 

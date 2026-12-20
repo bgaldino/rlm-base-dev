@@ -9,9 +9,16 @@ metadata:
   title: "Repository Integration"
   router: "Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`)"
   index_note: "UX drift: `repo-integration/ux-assembly-retrieve.md`"
+  writes_org: "true"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Repository Integration Guide
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when adding new features, code, metadata, data plans, or
 capabilities to the rlm-base-dev repository.
@@ -135,6 +142,36 @@ Key rules:
 - Delete in reverse: rates → rating → billing → pricing → PCM
 
 ---
+
+## Validation Checks
+
+- `python -m pytest -q tests/test_ux_tool.py` passes offline after any change under `scripts/ux/`.
+- `cci task run assemble_and_deploy_ux -o deploy false` then
+  `git diff --exit-code unpackaged/post_ux` shows no change unless you edited `templates/`.
+- After `cumulusci.yml` edits, `python scripts/ai/generate_cci_reference.py` leaves no
+  uncommitted diff; after inserting or removing flow steps, `python tests/test_doc_build_steps.py` passes.
+- `cci task run validate_setup` (no org) passes.
+- Review: each new file sits in the directory the *Where Does My Code Go?* table names, and
+  nothing under `unpackaged/post_ux/` was edited by hand.
+
+### Org read-back
+
+This skill places files; the writes it points at (metadata deploy, data loads, activations)
+are read back with the owning skill's read-back (`sfdmu-data-plans`, `decision-tables`,
+`cci-orchestration`). The one write whose procedure lives here is the UX deploy.
+
+- **UX deploy** (`assemble_and_deploy_ux --org <cci_alias>`, or a patched page deployed with
+  `--metadata-dir`). Wait for: none (synchronous), but a retrieve minutes after a deploy can
+  still show the old page, so retrieve again before calling a patch missing. Run
+  `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --fail-on-drift`
+  and read `unpackaged/post_ux/drift_report.json`: no drift means the org's flexipages equal
+  the templates (a page that is not `in_sync` is `drifted`, `org_only` or `templates_only`; exit 1). It covers flexipages
+  only. For the layouts, profiles and applications the same deploy writes, run
+  `sf project retrieve start --metadata <Type:Name> --target-org <sf_alias_or_username> --output-dir <scratch_dir>` and `git diff --no-index`
+  it against the assembled file, or label them "unverified: human must read back". The org also normalizes Dynamic Forms
+  `uiBehavior`, so that drift alone is not a failed deploy. For a one-off patch, re-retrieve
+  the page and check each patch landed (see `ux-assembly-retrieve.md`). The retrieve
+  overwrites `post_ux/flexipages/` with org state: run `assemble` again before the next deploy.
 
 ## Related Skills
 

@@ -11,9 +11,15 @@ metadata:
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
   version: "1.0.0"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Cloud Data Model
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,290 platform fields, 1,111 relationships** across 9 domains.
 `tests/test_erd_doc_counts.py` holds these totals to `docs/erds/erd-data.json`.
@@ -32,7 +38,7 @@ The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields
   that pass's delta was not confounded by shape differences. The committed diff now
   targets the 2026-11-29 tax-off build, so six of its removals are a feature artifact
   (see the tax caveat in `scripts/erd/schema_diff/262-vs-264-diff.md`).
-- Core UDD source and the 127-entity orphan classification carried forward from the
+- The platform schema definitions and the 127-entity orphan classification carried forward from the
   262 pass (`.agents/artifacts/topics/orphan-fields/`); not re-run for 264.
 
 **262 → 264 delta:** counts are in the generated
@@ -83,7 +89,7 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 </details>
 
 **Common misconceptions resolved (DO NOT propagate):**
-- The Revenue Cloud "PUG" entity is `ProductUsageGrant`, NOT `ProductUsageGroup` (which doesn't exist in core source)
+- The Revenue Cloud "PUG" entity is `ProductUsageGrant`, NOT `ProductUsageGroup` (which doesn't exist in the platform schema)
 - `RateCard.Status` does not exist in any Salesforce release. The Status field is on `RateCardEntry` (slot=10, identical across 260, 262 and 264)
 - The 262 `RateCardEntry` SOAP DML failure (#262-2) is a runtime platform regression, not a schema change
 - The 262 PUR overlap validation enforcement (#262-4) is runtime-gated, not a schema/validator code change
@@ -113,7 +119,7 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 | **Approvals** | 3 | ApprovalSubmission, ApprovalAlertContentDef, EmailTemplate | Approval workflow submissions and alert content |
 
 Counts are every object in `erd-data.json` carrying that domain, **including** the
-`(Core Object)` variants — the only reading under which they sum to the 263 above
+`(Core Object)` variants — the only reading under which they sum to the 265 above
 (excluding those variants gives 239). `Advanced Approvals` folds into Approvals, as
 it does in `DOMAIN_MAP` (`scripts/erd/build_erds.py`), which is what makes 9 domains
 out of 14 raw labels. `python tests/test_erd_doc_counts.py` enforces both, here and
@@ -219,6 +225,32 @@ python scripts/ai/query_erd.py stats                      # domain counts summar
 ```
 
 For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
+
+## Measured Query and Report Gotchas
+
+[Measured: 2026-12-15 to 2026-12-16, 264.15.3 and 264.15.4 (USA1016), ent-r1 harness build]; these are schema behaviours, not counts.
+
+- **Attribute value filters read the text value only.** On `QuoteLineItemAttribute`, `OrderItemAttribute` and `AssetStatePeriodAttribute`, `AttributeValue = null` matches Number, Date, Checkbox and Picklist rows that have values (picklist rows store no text; filter them by `AttributePicklistValueId`). These objects expose no separate value column for Number, Date or Checkbox attributes on 264, so do not filter those types in a `WHERE`: narrow by `AttributeDefinitionId` and the parent line Ids, then compare the value after retrieval. A Text value cleared with a JSON null, or an empty Text row, filters correctly.
+- **Parent-filtered attribute queries cap at 2,000 rows silently.** `WHERE OrderItem.OrderId = :id` over 2,105 attribute rows returned 2,000 with no error, in SOQL and Apex; `OrderItemId IN (...)` returned all 2,105. Filter on the line Ids, not through the parent. These are virtual entities: rows are inserted with `Database.insertImmediate` and read with SOQL for loops.
+- **Depth rule.** A query that reaches a line-attribute entity at a third level (`Quote > QuoteLineItem > QuoteLineItemAttribute`) fails with `MALFORMED_QUERY` "External Objects not allowed in queries having more than 2 levels". Root the query at the line (`QuoteLineItem` with the attribute subquery, two levels), then group by quote in the consumer. A subquery over many parents can silently drop child rows: verify counts against a flat query.
+- **Limits.** `AttributeValue` is 255 characters on these objects; the Text attribute design validator caps Maximum Character Count at 1-255, and a direct insert of 256 characters is refused (`DataTruncated`). `DefaultValue` on `AttributeDefinition` and `ProductClassificationAttr` is also 255.
+- **Attribute definitions are rigid.** `AttributeDefinition.DataType` and `DeveloperName` cannot be updated once set; `AttributeDefinitionId` is createable but not updateable on `ProductClassificationAttr` and `ProductAttributeDefinition` (recreate the assignment), updateable on `AttributeAdjustmentCondition`. An active attribute picklist's `DataType` changes only in Draft, and Active returns only to Inactive.
+- **History and change events.** No history entity exists for `QuoteLineItemAttribute`, `OrderItemAttribute`, `AssetStatePeriodAttribute`, `AssetAction`, `AssetActionSource` or `AssetStatePeriod`; no change event exists for the attribute objects. `QuoteLineItemHistory`, `OrderItemHistory`, `AssetActionSrcPriceAdjustmentHistory` and the `QuoteLineItem`/`OrderItem` change events do exist.
+- **Custom report types.** `ProductSellingModelOption` can be a related object under `ProductSellingModel` but not the outermost table. `QuoteLineItem` is not offered as a primary object; use `QuoteLineItemHistory` as root, or `Quote > Quote Line Items > history`. `QuoteAction` can be root or sit under `Quote`; `QuoteAction > QuoteLineItems` fails ("No such relationship"), so use `Quote > Quote Line Items` with the line's QuoteAction lookup columns. On reports over attribute values, `contains` and `starts with` filters on `Value` fail with a missing-label error; `equals` works.
+- **Quote app usage assignment.** A quote placed through PST carries a `RevenueLifecycleManagement` app usage assignment (AUA). Deleting it demotes the quote: RLM Create Order then refuses it ("Can't create an order from this type of quote."). Inserting the same `AppUsageAssignment(RevenueLifecycleManagement)` row again restores it (`txn-data-harness` rule 11 creates it for direct orders). A quote-derived order always gets an RLM AUA.
+
+## Validation Checks
+
+This skill is read-only reference; it writes nothing to an org.
+
+- `python tests/test_erd_doc_counts.py` passes: the headline counts and every per-domain count in this
+  skill and `domains/*.md` equal `docs/erds/erd-data.json`.
+- A named object or field resolves: `python scripts/ai/query_erd.py describe <Object>` lists it. A custom
+  `__c` field is never in the ERD; check it with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
+- Before writing SOQL or a data plan from this skill, describe the object in the target org: the
+  ERD is the platform schema of one release and a feature-gated object may be absent.
+- A claim about a relationship cites the domain file or `cross-domain-relationships.md`, and a
+  count quoted in prose matches `python scripts/ai/query_erd.py stats` for the same scope.
 
 ## Source Data
 

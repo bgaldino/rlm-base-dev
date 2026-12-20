@@ -200,7 +200,7 @@ Advanced; CSV tables use the Advanced pool. Batch initial setup accordingly.
 
 ### Regular Maintenance - Incremental Refresh
 
-⚠ **Release 264 does not consult `isIncrementalSyncEnabled`** (read from Core source
+⚠ **Release 264 does not consult `isIncrementalSyncEnabled`** (traced in the platform
 and confirmed live, 2026-10-27): an incremental request runs whatever the flag says,
 and a request with no incremental (`is_incremental: false`) can run as incremental too. See the decision-tables skill,
 `lifecycle-and-refresh.md` → *Release 264 chooses the refresh type*. The flag is
@@ -433,7 +433,7 @@ Decision table lists are defined in `cumulusci.yml` under `project.custom` as YA
 |--------|---------|
 | `dt_rating_decision_tables` | Rating and rate card decision tables |
 | `dt_rating_discovery_decision_tables` | Rating discovery resolution tables |
-| `dt_default_pricing_decision_tables` | Default pricing and contract pricing tables (includes StandardTax) |
+| `dt_default_pricing_decision_tables` | Default pricing and contract pricing tables (includes StandardTax and the cost book table) |
 | `dt_asset_decision_tables` | Asset-specific rate and adjustment tables |
 | `dt_pricing_discovery_decision_tables` | Pricing discovery and derived pricing tables |
 | `dt_activation_decision_tables` | Tables activated during org prepare (RLM_ProductCategoryQualification, RLM_ProductQualification, RLM_CostBookEntries) |

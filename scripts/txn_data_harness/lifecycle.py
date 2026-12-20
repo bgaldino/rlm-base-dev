@@ -966,8 +966,11 @@ def generate_invoice(
     *,
     already_submitted: bool = False,
     on_submitted: Callable[[], None] | None = None,
+    retry: bool = True,
 ) -> tuple[str, str]:
     """Generate a Draft invoice from billing schedule(s); return (id, number).
+
+    ``retry`` is passed to the POST; ``False`` sends it once (no idempotency key).
 
     CONTRACTS.md: generate is async and returns only
     ``{requestIdentifier, success, errors}`` -- no statusURL, no tracker. The
@@ -1004,6 +1007,7 @@ def generate_invoice(
         result = client.post(
             f"/services/data/v{client.api_version}/commerce/invoicing/invoices/collection/actions/generate",
             body,
+            retry=retry,
         )
         if not result or not result.get("success"):
             errs = result.get("errors") if isinstance(result, dict) else result

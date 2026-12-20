@@ -1,20 +1,26 @@
 ---
 name: cci-orchestration
 description: >-
-  Configure and run CumulusCI tasks and flows for Revenue Cloud Foundations. Use when
-  editing cumulusci.yml, authoring Python CCI tasks, sequencing build steps, applying
-  feature flags, choosing CCI versus Salesforce CLI org aliases, or cleaning up CCI
-  and sf orgs: expired/deleted scratch orgs, stale aliases/defaults, invalid auth,
-  and orphaned .sf/.sfdx state.
+  CumulusCI tasks, flows and feature flags, CCI versus sf org aliases, and cleanup of
+  expired or deleted scratch orgs. Use when editing cumulusci.yml, authoring a Python CCI task,
+  sequencing build steps, working out why a flow step ran or was skipped, or clearing
+  stale aliases and defaults, invalid auth and orphaned .sf/.sfdx state.
 metadata:
   area: builds
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # CumulusCI Orchestration Skill
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when working with CumulusCI (CCI) — the automation engine for
 this Salesforce project. It covers general CCI concepts, CLI usage, and this
@@ -395,6 +401,39 @@ python scripts/ai/generate_cci_reference.py --dry-run
 Moved to [`common-workflows.md`](common-workflows.md#common-workflows): command recipes for the usual CCI tasks and flows.
 
 ---
+
+## Validation Checks
+
+Offline, no org:
+
+- `python scripts/ai/generate_cci_reference.py` after any `cumulusci.yml` edit, then `git diff` the three
+  generated references (`tasks-reference.md`, `flows-reference.md`, `feature-flags.md`).
+- `python tests/test_doc_build_steps.py` after inserting or removing flow steps.
+- `cci task run validate_setup` (no org) for the local toolchain.
+- Tests for the rules above: `tests/test_cumulusci_when_guards.py` (no `when:` on a `flow:` step),
+  `tests/test_cci_task_org_option.py` (a task that reads `org_config` accepts `--org`), and
+  `tests/test_generate_cci_reference.py`.
+- Every task you add or change has `group:` and `description:` (some older tasks lack them, so do not
+  gate on all tasks); check the diff, for example `git diff origin/main -- cumulusci.yml`, for each task
+  block. A renamed task has no stale name left in `README.md` or `docs/`
+  (`rg -n --hidden '<old_name>'`).
+- Org cleanup has its own checks in [org-cleanup.md](org-cleanup.md#validation-checks).
+
+### Org read-back
+
+A task or flow that exits 0 has not been read back. The read-back belongs to the skill that owns what
+the task writes (`sfdmu-data-plans` for a load, `decision-tables` for a refresh, `context-service`,
+`constraint-models`, `document-generation`, `expression-sets`); use CCI aliases only with `cci`
+and `<sf_alias_or_username>` with `sf`. Two writes belong here:
+
+- **`stamp_git_commit`** (also a step of `prepare_rlm_org`, which runs the `stamp_git_commit` flow). Wait for: none (synchronous). The
+  task is non-fatal and logs a deploy failure as a warning, so the exit code proves nothing. Run
+  `sf data query -q "SELECT DeveloperName, RLM_Commit_Hash__c, RLM_Full_Commit_Hash__c, RLM_Branch__c, RLM_CCI_Flow__c, RLM_Dirty_Tree__c FROM RLM_Build_Info__mdt" --target-org <sf_alias_or_username>`
+  and compare with the checkout the task ran from: one row `Latest`, `RLM_Full_Commit_Hash__c` equal to
+  `git rev-parse HEAD`, `RLM_Branch__c` the branch (a detached HEAD resolves differently), and `RLM_CCI_Flow__c`
+  the flow name you passed (`manual` by default; `prepare_rlm_org` when the build's `stamp_git_commit` flow ran it). No row, or an older hash, means the stamp did not land.
+- **A full build** is run through the harness and read back as in the `build-harness` skill's
+  Org read-back, not from the flow's exit code.
 
 ## Sub-Files
 

@@ -3,7 +3,7 @@
 > Release 264 / API v68.0. Sources: `ind.pricing_apply_the_rounding_values_element.htm`,
 > `ind.pricing_rounding_values.htm` (rating twins: `ind.rm_element_rounding_values.htm`,
 > `ind.rm_element_add_rounding_values.htm`); dev guide `meta_expressionsetdefinition.htm`
-> (actionType enum); shipped XML: none; core source (behavior only); a step created and run on a
+> (actionType enum); shipped XML: none; traced platform behaviour only; a step created and run on a
 > fresh 264 ent-sb0 scratch org on 2026-11-11 (multicurrency, USD and EUR).
 
 Rounds the value of one or more pricing variables (up, down or half-up) to a
@@ -12,26 +12,26 @@ number of decimal places, writing the result to an output variable.
 ## When to use it
 - Use to make price outputs (e.g. `ItemNetTotalPrice`) land on the currency's decimal places or a fixed precision after formulas/discounts [Help].
 - Also finalises currency outputs of preceding elements such as Manual Discount and Volume Discount [Help].
-- Do not use rating-side rounding here: rating procedures use the separate `RatingRoundingValues` actionType [Dev guide enum][Core].
+- Do not use rating-side rounding here: rating procedures use the separate `RatingRoundingValues` actionType [Dev guide enum][Platform behaviour, traced].
 - Not shipped in this repo: no shipped procedure has a `RoundingValues` step, yet the DDS ordering error names "Rounding Rules" [Repo; see Placement].
 
 ## Configuration
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
-| Precision (Fixed Input Variable) | `Precision` | `Parameter` (Numeric, optional) | single-currency only | Decimal places, read as integer. Absent or non-numeric: value returned unchanged, no error [Help][Core] |
-| Input Variable (row N) | `section-{N-1}-input1` | `Parameter` | yes | Value to round. Core declares these as Currency inputs only [Core] |
-| Rounding Rule (row N) | `section-{N-1}-input2` | `Literal` | yes | `roundUp`, `roundDown`, `halfUp` [Core]; Builder: Round Up / Round Down / Half Up [Help] |
-| Output Variable (row N) | `section-{N-1}-output` | `Parameter` | yes | Receives rounded value; Currency only [Core] |
-| (row count) | `sectionCount` | `Literal` | yes | Number of rounding rows [Core] |
-| Hide in waterfall | `HideWaterfall` | `Literal` | no | Excluded when rules are read [Core] |
+| Precision (Fixed Input Variable) | `Precision` | `Parameter` (Numeric, optional) | single-currency only | Decimal places, read as integer. Absent or non-numeric: value returned unchanged, no error [Help][Platform behaviour, traced] |
+| Input Variable (row N) | `section-{N-1}-input1` | `Parameter` | yes | Value to round. The platform declares these as Currency inputs only [Platform behaviour, traced] |
+| Rounding Rule (row N) | `section-{N-1}-input2` | `Literal` | yes | `roundUp`, `roundDown`, `halfUp` [Platform behaviour, traced]; Builder: Round Up / Round Down / Half Up [Help] |
+| Output Variable (row N) | `section-{N-1}-output` | `Parameter` | yes | Receives rounded value; Currency only [Platform behaviour, traced] |
+| (row count) | `sectionCount` | `Literal` | yes | Number of rounding rows [Platform behaviour, traced] |
+| Hide in waterfall | `HideWaterfall` | `Literal` | no | Excluded when rules are read [Platform behaviour, traced] |
 | Currency | `CurrencyIsoCode` | — | **refused** | The step declares no currency parameter, only `Precision` and the section rows. Creating the step with a `CurrencyIsoCode` parameter failed: "CurrencyIsoCode isn't a valid variable name" (`INVALID_INPUT`). Without it, the step rounded USD and EUR lines to 2 places [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] [Platform behaviour, traced]. A per-line currency cannot be declared as a step parameter; another route is not established (Rules and limits) |
 
-Parameter names, the Currency data type and the three rule strings come from core. Builder metadata for this element also enables Hide in Waterfall, lookup selection, profile filter and additional variables [Core]. The mapping to rounding modes is `roundUp` = away from zero, `roundDown` = toward zero (truncate), `halfUp` = half rounds away from zero [Core].
+Parameter names, the Currency data type and the three rule strings come from the platform. Builder metadata for this element also enables Hide in Waterfall, lookup selection, profile filter and additional variables [Platform behaviour, traced]. The mapping to rounding modes is `roundUp` = away from zero, `roundDown` = toward zero (truncate), `halfUp` = half rounds away from zero [Platform behaviour, traced].
 
 ## Placement and ordering
 - Help example places it outside the List Group, after the formula that produces the value [Help].
-- It belongs to the closing tail with DDS and the aggregate steps. When a procedure has a DDS, core rejects any step after it other than Aggregate Price or Rounding Values: "You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements or you can make it the only element in a pricing procedure." [Core]. Place Rounding Values after DDS and after the price calculations it rounds.
-- Position relative to aggregates (round before or after summing) changes totals: sum of already-rounded lines vs rounding the sum. Core enforces neither order, so pick the one you need. See [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md).
+- It belongs to the closing tail with DDS and the aggregate steps. When a procedure has a DDS, the platform rejects any step after it other than Aggregate Price or Rounding Values: "You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements or you can make it the only element in a pricing procedure." [Platform behaviour, traced]. Place Rounding Values after DDS and after the price calculations it rounds.
+- Position relative to aggregates (round before or after summing) changes totals: sum of already-rounded lines vs rounding the sum. The platform enforces neither order, so pick the one you need. See [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md).
 - No `FormulaBasedPricing` after DDS: see [formula-based-pricing](./formula-based-pricing.md).
 - Rounding mid-procedure, before a negotiated (manual) discount, when a source requires it: see
   [commitment-term-discount → Rounding before a negotiated discount](./commitment-term-discount.md#rounding-before-a-negotiated-discount).
@@ -43,25 +43,25 @@ Parameter names, the Currency data type and the three rule strings come from cor
   `halfUp`, no `Precision` and no `CurrencyIsoCode`, as a top-level step right after the
   non-contract volume discount group. USD and EUR nets landed on 2 places
   [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org].
-- Single-currency org: uses the `Precision` input; if none is passed the value is returned unchanged [Help][Core]. Core only accepts a numeric tag value; anything else leaves precision unset, and the value passes through without an error [Core].
+- Single-currency org: uses the `Precision` input; if none is passed the value is returned unchanged [Help][Platform behaviour, traced]. The platform only accepts a numeric tag value; anything else leaves precision unset, and the value passes through without an error [Platform behaviour, traced].
 - Multicurrency org: ignores `Precision`; the currency defaults to the running user's currency, and the value is rounded to that currency's decimal places (Manage Currencies) [Help][Platform behaviour, traced]. The step cannot declare a currency as a step parameter; whether a per-line currency can reach it by another route is not established. A quote mixing currencies with different scales has not been measured, and USD and EUR both have 2 places, so the 2-place result does not distinguish the cases. Help's `ind.pricing_apply_the_rounding_values_element` carries the user-currency note. Treat the live org as truth.
 - No `Precision` in a single-currency org: the value is returned unrounded [Platform behaviour, traced].
 - Rule semantics [Help]: Round Up 1.60 to 2; Round Down 1.60 to 1; Half Up 1.45 to 1.50 (at the chosen precision).
-- An unknown rule string fails with `SF-Pricing-00015: The rounding value specified isn’t valid. Enter a valid value and try again.` (API code `ROUNDING_VALUE_INCORRECT`, HTTP 400) [Core].
-- Core derives the row count from the step's Literal constants other than `sectionCount` and `HideWaterfall`, so do not add any other Literal parameter to this step; it shifts the rule lookup [Core].
-- A null input stays null [Core].
-- Aborted (Stop Pricing), errored, skipped, ignored and tax-inclusive lines are not rounded: the shared line-selection rule excludes them for this element [Core].
+- An unknown rule string fails with `SF-Pricing-00015: The rounding value specified isn’t valid. Enter a valid value and try again.` (API code `ROUNDING_VALUE_INCORRECT`, HTTP 400) [Platform behaviour, traced].
+- The platform derives the row count from the step's Literal constants other than `sectionCount` and `HideWaterfall`, so do not add any other Literal parameter to this step; it shifts the rule lookup [Platform behaviour, traced].
+- A null input stays null [Platform behaviour, traced].
+- Aborted (Stop Pricing), errored, skipped, ignored and tax-inclusive lines are not rounded: the shared line-selection rule excludes them for this element [Platform behaviour, traced].
 
 ## Feasibility / not supported
 | Need | Answer |
 |---|---|
-| Round a non-currency value (text, integer quantity) | No: inputs and outputs are Currency [Core] |
-| Different precision per row in a single-currency org | No: one `Precision` for the whole step; use two steps [Core] |
+| Round a non-currency value (text, integer quantity) | No: inputs and outputs are Currency [Platform behaviour, traced] |
+| Different precision per row in a single-currency org | No: one `Precision` for the whole step; use two steps [Platform behaviour, traced] |
 | Per-row or per-line currency scale in a multicurrency org | Not established: the scale defaults to the running user's currency, and a currency cannot be declared as a step parameter [Help][Platform behaviour, traced] |
-| Rounding modes beyond up/down/half-up (half-even, banker's) | No: only the three strings are accepted [Core] |
+| Rounding modes beyond up/down/half-up (half-even, banker's) | No: only the three strings are accepted [Platform behaviour, traced] |
 | Pre-existing line totals rounded in rating | Use `RatingRoundingValues` in the rating procedure [Dev guide enum] |
-| Place before DDS | Accepted, but DDS then rewrites the rounded prices, so the output is unrounded again [Core][inferred] |
-| Round a value that a later step recalculates | Accepted, but the later value is unrounded; core checks no position for Rounding Values itself [Core] |
+| Place before DDS | Accepted, but DDS then rewrites the rounded prices, so the output is unrounded again [Platform behaviour, traced][inferred] |
+| Round a value that a later step recalculates | Accepted, but the later value is unrounded; the platform checks no position for Rounding Values itself [Platform behaviour, traced] |
 
 ## Metadata shape
 Skeleton built from the parameter names above (not from shipped XML or a saved step) [inferred]; placeholders marked. A step with the same parameter names minus `Precision`, plus `HideWaterfall` `false`, bound to `NetUnitPrice` → `NetUnitPrice` with `halfUp`, was created through an overlay and ran [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]:
@@ -96,13 +96,13 @@ None. A count of `RoundingValues` across the three shipped procedure directories
 | `Precision` seems ignored | Multicurrency org | Set decimal places in Manage Currencies |
 | Wrong currency scale | Multicurrency: the scale defaults to the running user's currency; a currency cannot be declared as a step parameter | Accept the user-currency scale; running as a user whose currency has the needed scale may help [inferred, not measured] |
 | `CurrencyIsoCode isn't a valid variable name` (`INVALID_INPUT`) at create | A `CurrencyIsoCode` parameter on the step | Drop the parameter [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] |
-| `You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements ...` | A step other than Aggregate Price or Rounding Values is ordered after DDS | Move that step before DDS (the message names DDS, not the offending step); see [discount-distribution-service](./discount-distribution-service.md) and ordering rule [Core] |
-| `SF-Pricing-00015: The rounding value specified isn’t valid.` | Rule string is not `roundUp`/`roundDown`/`halfUp` | Fix the literal [Core] |
-| Rule applied to the wrong row | Extra Literal parameter on the step | Remove it [Core] |
+| `You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements ...` | A step other than Aggregate Price or Rounding Values is ordered after DDS | Move that step before DDS (the message names DDS, not the offending step); see [discount-distribution-service](./discount-distribution-service.md) and ordering rule [Platform behaviour, traced] |
+| `SF-Pricing-00015: The rounding value specified isn’t valid.` | Rule string is not `roundUp`/`roundDown`/`halfUp` | Fix the literal [Platform behaviour, traced] |
+| Rule applied to the wrong row | Extra Literal parameter on the step | Remove it [Platform behaviour, traced] |
 
 ## Help coverage
 `ind.pricing_rounding_values` (rules, single- vs multi-currency, preceding-element outputs) and `ind.pricing_apply_the_rounding_values_element` (example, precision constant) are reflected above. The rating twins describe `RatingRoundingValues`, which is outside this file.
 
 ## Open questions
 - Whether the skeleton matches a Builder-saved step (flags, `sectionCount` encoding); needs a sample from a live org.
-- Help vs core on currency source: the two Help articles disagree with each other (one matches core, one says the user's currency wins); follow core and verify on a live org.
+- Help vs the trace on currency source: the two Help articles disagree with each other (one matches the platform, one says the user's currency wins); follow the platform and verify on a live org.

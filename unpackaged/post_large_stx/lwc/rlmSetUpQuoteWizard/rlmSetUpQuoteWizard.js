@@ -33,9 +33,9 @@ const LARGE_DEAL_STABLE_POLLS_REQUIRED = 3;
 // keeps over-threshold quotes on the Large Deal (batched) path.
 const LARGE_DEAL_THRESHOLD = 500;
 const PRODUCT_SET_QUANTUMBIT = "QUANTUMBIT";
-const PRODUCT_SET_SIEMENS = "SIEMENS";
-const SIEMENS_BUNDLE_IDENTIFIER = "BE2:L-BF-1114";
-const SIEMENS_BUNDLE_QLI_COST = 4;
+const PRODUCT_SET_SAMPLE = "SAMPLE";
+const SAMPLE_BUNDLE_IDENTIFIER = "BE2:L-BF-1114";
+const SAMPLE_BUNDLE_QLI_COST = 4;
 
 export default class RlmSetUpQuoteWizard extends NavigationMixin(
   LightningElement,
@@ -797,7 +797,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   get productSetOptions() {
     return [
       { label: "QuantumBit demo products", value: PRODUCT_SET_QUANTUMBIT },
-      { label: "Siemens products", value: PRODUCT_SET_SIEMENS },
+      { label: "Sample catalog products", value: PRODUCT_SET_SAMPLE },
     ];
   }
 
@@ -829,13 +829,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return (
       this.productSetSelectorVisible ||
       (!this.isCreatePreviousMode &&
-        this.effectiveProductSetMode === PRODUCT_SET_SIEMENS)
+        this.effectiveProductSetMode === PRODUCT_SET_SAMPLE)
     );
   }
 
   get confirmProductSetLabel() {
-    return this.effectiveProductSetMode === PRODUCT_SET_SIEMENS
-      ? "Siemens products"
+    return this.effectiveProductSetMode === PRODUCT_SET_SAMPLE
+      ? "Sample catalog products"
       : "QuantumBit demo products";
   }
 
@@ -1607,8 +1607,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         quoteId: this.quoteId,
       });
       this.productSetMode =
-        detected === PRODUCT_SET_SIEMENS
-          ? PRODUCT_SET_SIEMENS
+        detected === PRODUCT_SET_SAMPLE
+          ? PRODUCT_SET_SAMPLE
           : PRODUCT_SET_QUANTUMBIT;
     } catch (e) {
       // eslint-disable-next-line no-console
@@ -2556,8 +2556,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleProductSetModeChange(event) {
     this.productSetMode =
-      event.detail?.value === PRODUCT_SET_SIEMENS
-        ? PRODUCT_SET_SIEMENS
+      event.detail?.value === PRODUCT_SET_SAMPLE
+        ? PRODUCT_SET_SAMPLE
         : PRODUCT_SET_QUANTUMBIT;
     this.scheduleQuoteLinePreviewRefresh();
   }
@@ -2893,8 +2893,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         if (!identifier) return total;
         return (
           total +
-          (identifier === SIEMENS_BUNDLE_IDENTIFIER
-            ? SIEMENS_BUNDLE_QLI_COST
+          (identifier === SAMPLE_BUNDLE_IDENTIFIER
+            ? SAMPLE_BUNDLE_QLI_COST
             : 1)
         );
       }, 0);
@@ -2908,17 +2908,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   getExpectedLinesForProductCount(productSetMode, count) {
     const target = Number(count);
     if (!Number.isFinite(target) || target <= 0) return 0;
-    if (productSetMode !== PRODUCT_SET_SIEMENS) return target;
+    if (productSetMode !== PRODUCT_SET_SAMPLE) return target;
     const bundles =
       target >= 50
         ? Math.min(
             Math.floor(target / 50),
-            Math.floor(target / SIEMENS_BUNDLE_QLI_COST),
+            Math.floor(target / SAMPLE_BUNDLE_QLI_COST),
           )
         : 0;
     return (
-      bundles * SIEMENS_BUNDLE_QLI_COST +
-      (target - bundles * SIEMENS_BUNDLE_QLI_COST)
+      bundles * SAMPLE_BUNDLE_QLI_COST +
+      (target - bundles * SAMPLE_BUNDLE_QLI_COST)
     );
   }
 

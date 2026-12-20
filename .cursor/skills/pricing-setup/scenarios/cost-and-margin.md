@@ -108,8 +108,8 @@ formula field.
 - **Lines without a cost entry** are skipped by the filter, so they show no margin. They
   aren't zero-margin.
 - **Table freshness:** a cost change without a refresh leaves the old cost. A quote priced
-  while the refresh flow is still running gets empty lookups with no error; wait until
-  the tables read Fresh (`../../decision-tables/SKILL.md`).
+  while the refresh flow is still running gets empty lookups with no error; wait for
+  the refresh to complete ([the wait rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)).
 
 ## Price from cost and a target margin
 
@@ -139,6 +139,10 @@ line's Discount is not a step named Manual Discount on the shipped procedure; th
 element, which reads the previous `NetUnitPrice` (`../../pricing-procedures/elements/manual-discount.md`),
 behaves the same is [inferred]. To keep the target, re-apply it after the discount steps or guard the
 discount with an approval [inferred].
+
+## Cost that varies by attribute
+
+To vary unit cost by a line's attribute values, add a second Attribute-Based Price step on a cost-only attribute adjustment schedule, between the cost book lookup (`Getunitcostfromcostbook`) and `Calculatecostandmarginforpricedlines`. Input unit price = `ItemUnitCost__std`; write the `NetUnitPrice` output back to `ItemUnitCost__std` and send the Subtotal output to a spare tag. Override sets the cost; Amount subtracts, so a negative Amount adds cost. The cost step shows in the waterfall; the margin value does not (it is on the quote line only). Matching is by a hash of the line's whole set of price-impacting attributes, so a matrix cannot key on one attribute alone and grows combinatorially with the attributes [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]. Schedule loading: `../attribute-adjustment-bulk-load.md`.
 
 ## Verify
 

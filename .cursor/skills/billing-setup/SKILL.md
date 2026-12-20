@@ -15,9 +15,16 @@ metadata:
   area: transactions
   title: "Billing Setup"
   router: "Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Billing Setup — Frequency, Treatments, Milestones and Payment Terms
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a commercial source says how customers are billed ("annually in
 advance", "services in milestones", "Net 45") and you have to turn that into Revenue Cloud
@@ -39,12 +46,13 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
    `QuoteLineItem.BillingFrequency`, `OrderItem.BillingFrequency2` (also labelled Billing
    Frequency) and `AssetStatePeriod.BillingFrequency`; `Asset` has none [Measured: M9].
 2. **Set the frequency on every Term Defined and Evergreen line you place through the API.**
-   Place Sales Transaction refused a Term Defined line without one rather than default it
-   from the selling model [Measured: M1]. The configurator's pricing step fills
+   Place Sales Transaction with configuration Skip refused a Term Defined line without one rather than default it
+   from the selling model [Measured: M1]; with Force or System configuration it derived Annual from an Annual
+   selling model [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   (`../rlm-business-apis/measured-api-recipes.md`). The configurator's pricing step fills
    the frequency only for a Months (Monthly) or Annual (Annual) term unit; other units get
-   no automatic value, so set it explicitly [Platform behaviour, traced]. Place with Skip gave no
-   fill (M1) [Measured: 2026-11-10, 264, scratch]. Whether Skip skips that step is not
-   traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
+   no automatic value, so set it explicitly [Platform behaviour, traced]. Whether Skip skips that
+   step is not traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
    Annual model) needed no billing treatment on the line, in an org where every treatment had
    Change Billing Frequency selected [Measured: M2]; item 3 gives the traced rule for when a
    treatment is required. The repo's data-plan README reports that with the flag off on the
@@ -148,19 +156,19 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
   including what to decide when it names no milestones.
 - [measured-264.md](measured-264.md): read before placing lines headlessly or before
   quoting a measured claim. It has every measured result with its scope, the test that
-  produced it, and the open questions.
+  produced it, and the open questions, plus the December 2026 measurements (billing term limits, direct-order AppUsageAssignment, Evergreen boundary, arrangements, zero-amount behavior, licence visibility).
 
 ## Discovery
 
-Find what an org has before you design against it (`<sf-alias>` is the SF CLI alias):
+Find what an org has before you design against it (`<sf_alias_or_username>` is the SF CLI alias or username):
 
 ```bash
-sf data query -o <sf-alias> -q "SELECT Name, Status, BillingTreatmentSelection, DefaultBillingTreatment.Name FROM BillingPolicy"
-sf data query -o <sf-alias> -q "SELECT Name, Status, BillingPolicy.Name, LegalEntity.Name, IsMilestoneBilling, CanChangeBillingFrequency, ExcludeFromBilling FROM BillingTreatment"
-sf data query -o <sf-alias> -q "SELECT BillingTreatment.Name, Name, BillingType, MilestoneType, Percentage, ProcessingOrder, Status FROM BillingTreatmentItem ORDER BY BillingTreatment.Name, ProcessingOrder"
-sf data query -o <sf-alias> -q "SELECT Name, Status, IsDefault, (SELECT Type, Period, PeriodUnit FROM PaymentTermItems) FROM PaymentTerm"
-sf data query -o <sf-alias> -q "SELECT BillingPolicy.Name, COUNT(Id) n FROM Product2 GROUP BY BillingPolicy.Name"
-sf data query -o <sf-alias> -q "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE Label LIKE '%Billing Schedule%'"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status, BillingTreatmentSelection, DefaultBillingTreatment.Name FROM BillingPolicy"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status, BillingPolicy.Name, LegalEntity.Name, IsMilestoneBilling, CanChangeBillingFrequency, ExcludeFromBilling FROM BillingTreatment"
+sf data query --target-org <sf_alias_or_username> -q "SELECT BillingTreatment.Name, Name, BillingType, MilestoneType, Percentage, ProcessingOrder, Status FROM BillingTreatmentItem ORDER BY BillingTreatment.Name, ProcessingOrder"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status, IsDefault, (SELECT Type, Period, PeriodUnit FROM PaymentTermItems) FROM PaymentTerm"
+sf data query --target-org <sf_alias_or_username> -q "SELECT BillingPolicy.Name, COUNT(Id) n FROM Product2 GROUP BY BillingPolicy.Name"
+sf data query --target-org <sf_alias_or_username> -q "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE Label LIKE '%Billing Schedule%'"
 ```
 
 ## Billing frequency
@@ -171,7 +179,7 @@ Plan; the API values match the labels except `MilestonePlan` [Measured: M9]. On 
 
 | Selling model | Frequency the API accepted | Billing treatment on the line |
 |---|---|---|
-| Term Defined, Evergreen | Required (the refusal names both; run on Term Defined, M1); the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
+| Term Defined, Evergreen | Required under configuration Skip (the refusal names both; run on Term Defined, M1); under Force or System the API derives it on a Term Defined Annual line [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
 | Term Defined, Evergreen | A different cadence | Needed (run on Term Defined, M3), with Change Billing Frequency (Help) |
 | One Time | Blank, or `MilestonePlan` with a milestone treatment on the line (not kept in M11: bundle components placed with configuration Force, rules on) | Optional with a blank frequency [Measured: M2, M5] |
 
@@ -315,3 +323,32 @@ order's `PaymentTermId` when the order is created from the quote.
   frequency, treatment and payment term, and the first invoice has the expected period,
   amount and due date.
 - `python scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+
+### Org read-back
+
+- **Billing build or a policy, treatment or payment-term change** (`prepare_billing`, `insert_billing_data`,
+  `activate_*`, `deploy_billing_id_settings`; [shipped-billing.md](shipped-billing.md)). Wait for: none
+  (synchronous), but the plan loads records Draft and later tasks activate them, so read after the
+  activation steps. Run the Discovery queries above with `--target-org <sf_alias_or_username>`. Compare
+  with `datasets/sfdmu/qb/en-US/qb-billing/` (`BillingPolicy.csv`, `BillingTreatment.csv`, `BillingTreatmentItem.csv`,
+  `PaymentTerm.csv`): one org row per CSV `Name`, none missing, none twice (a rerun must not add rows; the other
+  `qb-billing` CSVs, legal entities, ledger and accounting periods, and `insert_q3_billing_data` rows are not compared
+  here: this check does not detect missing or extra rows in them), `Status`
+  `Active` where the CSV says Draft, and exactly one `PaymentTerm` with `IsDefault` true (the CSV holds false; the
+  activation script sets it). Exactly one active order-to-billing-schedule flow. The default treatment, legal
+  entity and settings from `deploy_billing_id_settings` and `Billing.settings-meta.xml` are not queryable
+  here (`BillingSettings` is not queryable through the Tooling API): label them "unverified: human must read back",
+  or retrieve `Settings:Billing` into a scratch directory and compare each element with the file.
+- **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). The Place response is synchronous but pricing and save settle afterwards: poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
+  until the expected value (`CompletedWithPricing` on the default build, where tax is off; `CompletedWithTax` when estimated tax runs; list in `ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or
+  `PartialSaveSuccess` is a stop, and give up after about 5 minutes. Then read
+  `sf data query -q "SELECT Id, Product2Id, BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
+  and compare each line with the request body, matched by `Product2Id` (one line per line sent; a refused placement can leave an empty
+  quote). When the response `salesTransactionId` is empty, a header may still exist: find it with the orphan query in `../rlm-business-apis/measured-api-recipes.md` (`Quote` name prefix, empty `QuoteLineItems` subquery); no equivalent was measured for an Order graph, so read an order back by name prefix and label it "unverified: human must read back" if none is found. After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
+  ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
+  `SELECT BillingScheduleNumber, ReferenceEntityItemId, BillingTerm, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
+  until the order's `Status` is `Activated` and the row count equals the expected count (one schedule per billable order line is the
+  measured case; where the plan differs, record the observed count as the baseline). If the count is short after about three minutes, or none appear after the order's other work finishes, treat it as a billing gate failure, not
+  slowness. Compare the schedule count with the order lines that bill, and, matching each schedule to its order line
+  by `ReferenceEntityItemId`, each frequency (`BillingTermUnit`, `BillingTerm`), treatment and payment
+  term with the promise. Delete the test quote and order afterwards and confirm they no longer query.

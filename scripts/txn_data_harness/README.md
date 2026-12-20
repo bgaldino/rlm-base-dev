@@ -153,7 +153,8 @@ python -m scripts.txn_data_harness.generate --org <cci-alias> ...      # fails i
 | `-v` / `-vv` | warn | INFO / DEBUG logging. |
 
 Exit codes: `0` success · `1` one or more scenarios failed · `2` auth ·
-`3` discovery/resolution · `4` bad config.
+`3` discovery/resolution · `4` bad config, or no writable folder for run files (refused before any
+write).
 
 ### Output & progress
 

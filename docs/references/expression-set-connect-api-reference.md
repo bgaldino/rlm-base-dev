@@ -1,7 +1,8 @@
 # Expression Set Programmatic Management — Reference
 
 > **Release 264 / API v68.0** (endpoint versions). **Behavior below was
-> live-verified on Release 262 / API v67.0 and has not been re-verified on 264.**
+> live-verified on Release 262 / API v67.0 and has not been re-verified on 264,
+> except where a row or paragraph is tagged `[Measured: ... 264.15 ...]`.**
 > Setup/admin reference for programmatically
 > managing BRE Expression Sets / pricing procedures — **not** a runtime business
 > API. Companion to `tasks/rlm_expression_set_connect.py` (the Connect CRUD
@@ -68,7 +69,7 @@ before the Connect call (`normalize_html_entities`, default `true`).
 | `ExpressionSetDefinitionVersion` | `9QB` | **Tooling object.** `FullName` + `Metadata` — the version-authoring route. |
 | `ContextDefinition` | `11O` | Referenced by `{id, name}` (e.g. `RLM_SalesTransactionContext`). |
 | `DecisionTable` | `0lD` | Expression-set dependency. |
-| `ProcedurePlanOption` → `ProcedurePlanDefinitionVersion` | — | A procedure plan referencing the ES; blocks the ES version's deactivation until its plan version is deactivated (the reason for the cascade). |
+| `ProcedurePlanOption` → `ProcedurePlanDefinitionVersion` | — | A procedure plan referencing the ES; blocks the ES version's deactivation until its plan version is deactivated (the reason for the cascade), and locks Metadata deploys of the set [Repo]; the lock is stated once in [`operations-and-troubleshooting.md`](../../.cursor/skills/pricing-procedures/operations-and-troubleshooting.md) section 2. |
 
 **Resolution SOQL** (`ExpressionSetConnectBase`):
 - api name → runtime expression set:
@@ -181,7 +182,12 @@ handle the first three automatically.
 | Transient version-apiName divergence | GET can briefly serve a stale clone version apiName disagreeing with the `ExpressionSetVersion` sObject (eventual-consistency in the GET serializer; not persistent). | Identity is resolved from the sObject (source of truth); `_check_version_name_consistency` logs a warning if GET disagrees. Re-GET / toggle activation until aligned. |
 | Semantic rule-builder errors, e.g. `Select list filter as the first element in list group` | The step graph is genuinely invalid (ordering/shape). | Fix the graph; these messages are specific. The Metadata API surfaces the same class of message on deploy. |
 | `FIELD_INTEGRITY_EXCEPTION` on a Tooling `Metadata` PATCH that appends a step | Appending a step to an existing version via Tooling PATCH is unreliable. | Prefer create-with-content (a new `ExpressionSetDefinitionVersion`) or the Metadata API deploy. |
-| `INVALID_ID_FIELD: LatestVersionSnapshotId not found for expressionSetDefinitionId …` on a Tooling `Metadata` PATCH | The version is **active**; the Tooling `Metadata` PATCH (used to set step `label`s) is rejected and does **not** persist, mirroring the Connect active-version guard. | Deactivate the `ExpressionSetVersion` first (`PATCH sobjects/ExpressionSetVersion/{9QM} {"IsActive":false}`), PATCH the `Metadata`, then reactivate. See [Step names vs. labels](#step-names-vs-labels). |
+| `INVALID_ID_FIELD: LatestVersionSnapshotId not found for expressionSetDefinitionId …` on a **Tooling `Metadata` PATCH** only | The version is **active**; the Tooling `Metadata` PATCH (used to set step `label`s) is rejected and does **not** persist, mirroring the Connect active-version guard. | Deactivate the `ExpressionSetVersion` first (`PATCH sobjects/ExpressionSetVersion/{9QM} {"IsActive":false}`), PATCH the `Metadata`, then reactivate. See [Step names vs. labels](#step-names-vs-labels). |
+| `You can't update the expression set version … because it's active. Deactivate it and try again.` on a **Metadata deploy** | The package carries an `Active` version edited, or `Inactive` on its own. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] | Do not edit a live version: deploy a new version `Active` at a higher unique `<rank>` (cutover), or deactivate the version by record update first, which leaves a single-version set with no active version until the redeploy (use the fallback in the linked section, on a set that serves no traffic). See [`metadata-vs-connect.md`](../../.cursor/skills/expression-sets/metadata-vs-connect.md) → *Activating a new version by deploy*. |
+| `LatestVersionSnapshotId not found for expressionSetDefinitionId: … and expressionSetDefinitionVersionId: …` on a **Metadata deploy** | The package carries V1 `Inactive` together with a new V2 `Active` while V1 is active. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] | Do the cutover instead: V1 untouched, V2 `Active` at a higher unique Rank. |
+| `Assign a unique rank to expression set version … and try again.` on a **Metadata deploy** | The new `Active` version's `<rank>` is already used by an enabled version. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] | Use a higher unused Rank. |
+| `You can't update the usageSubtype. Change the usageSubtype to RevenueCloud and try again.` on a **Metadata deploy** | The definition omits `<usageSubtype>` (or sets another value [inferred]). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] | Carry the definition's existing `<usageSubtype>RevenueCloud</usageSubtype>`. |
+| `couldn't update the value in the Usage Subtype because the expression set has one or more active versions` on a **Metadata deploy** | Logged on 264.15.3 for an edited active version alone and for a Rank already in use; not reproduced on 264.15.6. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] | Treat it as an active-version or Rank conflict and apply the fixes above. |
 | `JSON_PARSER_ERROR: Unrecognized field "label"` on a Connect POST/PATCH | The Connect `ExpressionSetInputRepresentation` has **no** `label` field (like `developerName` / top-level `id`, it is rejected on input). | Never send `label` to Connect. Set labels only via the Tooling `Metadata` path. See [Step names vs. labels](#step-names-vs-labels). |
 | `INVALID_INPUT: Enter an API Name … Spaces and consecutive underscores aren't allowed.` on a Connect POST/PATCH | A step `name` contained spaces; `name` is validated as an API Name (it is the `parentStep` foreign key). | Keep `name` identifier-safe (underscores are the only legal separator); put the human-readable text in `label` via Tooling. See [Step names vs. labels](#step-names-vs-labels). |
 | `INVALID_INPUT: A context variable with the name '<Name>' already exists.` on a Connect POST/PATCH | A step's **output** variable was declared **twice** — implicitly by the step's own output param (`section-N-output` / `formula-section-N-output`) *and* again in `addVariables`. A step output is materialized implicitly; listing it in `addVariables` double-registers it. | `addVariables` is for **input** version variables only (Constants the new steps consume). Never list a step output there. `validate_overlay` catches this at authoring time. |
@@ -430,9 +436,11 @@ Characteristics:
   *"Select list filter as the first element in list group"*, *"Local variables
   aren't supported when a business element is used in a list group; specify a
   list variable"*. Each names exactly what to fix.
-- **No activation lifecycle** — no deactivate/reactivate, no version-id juggling,
+- **No deactivate/reactivate cycle in the tool** — no version-id juggling,
   no entity normalization (the XML parser decodes entities), no procedure-plan
-  cascade. You edit source XML and deploy.
+  cascade. You edit source XML and deploy, but the platform refuses a deploy that
+  changes an Active version; add a new version instead (see
+  `.cursor/skills/expression-sets/metadata-vs-connect.md` → *Activating a new version by deploy*).
 - **Source-controlled and diffable.**
 - **Shape parity with Connect:** the Metadata XML step/param/variable shapes are
   identical to the Connect JSON shapes (only diffs: XML adds `<label>`, uses the
@@ -567,7 +575,7 @@ JSON blob** into the element editor — there is no documented API path.
 - **Validate a payload offline:** `python scripts/ai/validate_expression_set.py <file.json> [--overlay|--definition]`
 
 Endpoints target **264 / v68.0**; the observed behavior was verified on **262 /
-v67.0** and is not yet re-verified on 264. Re-verify on the target release at merge time —
+v67.0** and is not yet re-verified on 264, except the deploy-error rows tagged `[Measured: ... 264.15 ...]`. Re-verify on the target release at merge time —
 platform behavior may change.
 
 ---

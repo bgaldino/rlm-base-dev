@@ -9,9 +9,16 @@ metadata:
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
   version: "1.0.0"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Usage & Consumption — Building, Rating, and Verifying Metered Demos
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when work involves **metered/consumption products**: building assets
 that carry usage entitlements, recording usage, driving rating and drawdown,
@@ -177,7 +184,7 @@ the chain busy and the command exited `1` on a healthy org. A step that starts l
 previous one is the case the exit code cannot cover, so confirm before verifying:
 
 ```bash
-sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>
+sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 ```
 
 That query keys on **status, not job name** — deliberately, and so does the script. The
@@ -308,8 +315,8 @@ progress.
 python tests/test_qb_multicurrency_data.py                  # the 18 offline invariants, no org
 python scripts/validate_sfdmu_v5_datasets.py                # plan v5 compliance
 python scripts/ai/check_plan_readme_consistency.py --strict  # plan README ↔ CSVs
-cci task run validate_multicurrency_rates --org <cci-alias> # live design+runtime
-sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf-alias>
+cci task run validate_multicurrency_rates --org <cci_alias> # live design+runtime
+sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf_alias_or_username>
 ```
 
 Before a PR that touches usage data or behaviour:
@@ -319,6 +326,36 @@ Before a PR that touches usage data or behaviour:
 - If a product was added surgically, the owed full-build verification is recorded
 - Any newly established runtime rule is written into
   `revenue-cloud-data-model/domains/usage.md`, not left in the PR description
+
+### Org read-back
+
+Record `SELECT COUNT() FROM TransactionJournal WHERE UsageType = 'UsageManagement'` before each
+write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
+
+- **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
+  itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
+  and run `python scripts/qb_usage.py report --org <sf_alias_or_username>` (it lists the entitlement buckets).
+  Expect exactly one anchor asset per requested account and SKU (a second means a leftover
+  asset) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
+  in [verification.md](verification.md).
+- **Record usage** (`consumeUsageProfile.apex`). Wait for: none (synchronous). Read the script's
+  `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
+  `Pending`. The script's per-journal quantities and `USAGE_DATE` are not read back here; the arithmetic
+  is checked by the rated results below.
+- **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
+  returning no rows (it lists only jobs not yet in a final status; rows still running after about 15 minutes, a limit
+  and not a measured duration, are a failure). Also query
+  `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
+  (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
+  ([verification.md](verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
+  to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
+  and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
+  that window; rows outside both are not checked.
+- **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run while the log shows `STOPPED EARLY` (the DML row budget was spent), at most about 5 times. Read
+  the `CLEAR: remaining` debug line, or `SELECT COUNT()` on `TransactionJournal`, `UsageSummary` and
+  `UsageRatableSummary` (scope to the account when the reset was per-account). Expect 0 for each;
+  `AssetRateCardEntry` is preserved by default, so it is not expected to reach 0. After a per-account
+  reset also expect no `Asset` for that account before rebuilding. Any `CLEAR blocked` line, or counts that stop falling between runs, is a failure to investigate.
 
 ## Related Skills
 

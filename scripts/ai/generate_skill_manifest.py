@@ -26,8 +26,8 @@ This script owns the first part and never touches the second:
       outside code (fenced, indented, code spans) and HTML comments, read as
       analyze_agent_tooling.py's link check reads it (front matter is not read). Its
       target, with any `#fragment` dropped, is resolved against the linking file's
-      folder; URLs and absolute paths are skipped. It counts when it lands inside another folder that
-      has a SKILL.md. Written right after `sub_skills` (or where that would go), left
+      folder; URLs and absolute paths are skipped. It counts when it lands inside another
+      folder that has a SKILL.md. Written right after `sub_skills` (or where that would go), left
       out when empty, and rewritten whole each run, so a hand edit or comment is lost.
       (A hand list of the CLI tools a skill uses was considered and dropped: nothing
       reads it, and it would be one more list to keep by hand.)
@@ -49,9 +49,10 @@ spaces, list items and comments at eight. A comment between entries is the commo
 An entry whose folder is gone, a `sub_skills` list holding a comment, a non-empty
 inline list (`[a, b]`; only `[]` is edited) and a new file whose name would need YAML
 quoting are reported, and that entry is left for a person. A generated id that YAML
-would read as a boolean, number or null (`true`, `123`) is quoted. A new skill whose description is missing, cannot be decoded, or has
-both quote kinds gets no entry at all, never a blank purpose, so the problem stays
-reported until the description or a hand-written entry fixes it.
+would read as a boolean, number or null (`true`, `123`) is quoted. A new skill whose
+description is missing, cannot be decoded, or has both quote kinds gets no entry at all,
+never a blank purpose, so the problem stays reported until the description or a
+hand-written entry fixes it.
 
 The skill indexes are generated whole from each SKILL.md's front-matter `metadata:` map,
 written after the other keys, two-space keys, one-line values:
@@ -60,22 +61,45 @@ written after the other keys, two-space keys, one-line values:
       area: "transactions"
       title: "Quote Negotiation Rounds"
       router: "Model **negotiation or bid rounds** as quote versions: ..."
+      min_door: "knowledge"
+      full_doors: "workstation"
       index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
 
 `area` is a key of AREAS (below), `title` the router's Skill column and its sort key,
 `router` its "I need to..." cell, and the optional `index_note` follows the id in the
-AGENTS.md list. Values are read by the rules analyze_agent_tooling.py reads front matter
-with: double quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
+AGENTS.md list. `min_door` is what a person needs to read the skill and plan from it and `full_doors`
+the setups it works fully in, comma-separated with no spaces, from `DOORS` (`knowledge`,
+`mcp`, `workstation`, `build`). `build` implies `workstation`, so do not list both.
+`knowledge` stands alone in `full_doors`. A skill with `mcp` in `full_doors` also needs
+`mcp_measured: "YYYY-MM-DD"`, the date of the live check. `min_door` may not rank above
+every full door, and unless it is `knowledge` it must be a door `full_doors` opens (`build`
+opens `workstation`; `mcp` and `workstation` are separate routes): see parse_doors.
+The router's Needs column shows `min_door \u2192 full_doors` (one door when they are equal).
+`version`, `min_door`, `full_doors` and `mcp_measured` (when set) are copied into the
+skill's manifest entry. A generated `**Needs:**` line sits between
+`<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` markers on the lines
+after the SKILL.md's first `# ` heading (inserted when absent, rewritten when it differs).
+A heading-less SKILL.md, or one with only one marker, is refused. The heading, the markers
+and the section headings below are all read through `_content_lines`, so a code fence or an
+HTML comment hides them alike.
+Values are read by the rules analyze_agent_tooling.py reads front matter with: double
+quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
 after the closing quote), single quotes double their quotes, and a plain value YAML would
 read as anything but that string (`**bold**`, `a: b`, `yes`, `123`) is refused.
 Write a literal `|`; the router escapes it.
 Each index sits between a `<!-- BEGIN GENERATED: skill index ... -->` line and a
 `<!-- END GENERATED: skill index -->` line; everything outside them is kept byte for byte.
-Within an area the router sorts skills by title and AGENTS.md by id; areas with no
-skill are left out. A skill missing
-`area`, `title` or `router`, an unknown area, an undecodable value, or a marker that is
-missing or repeated is reported, and then nothing is written, so the indexes are never
-left half-regenerated.
+Within an area the router sorts skills by title and AGENTS.md by id; areas with no skill
+are left out. A skill missing `area`, `title`, `router`, `min_door` or `full_doors`, an
+unknown area, a bad door value, an undecodable value, or a marker that is missing or
+repeated is reported, and then nothing is written, so the indexes are never left
+half-regenerated.
+
+Each SKILL.md must also hold a `## Validation Checks` section and, exactly when its
+metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
+Headings in code fences and HTML comments do not count. A missing or misplaced section is
+reported with the metadata problems, and then nothing is written, the manifest included.
+`writes_org` is read and checked here but is not copied into the indexes or the manifest.
 
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
@@ -89,14 +113,17 @@ regenerating fails the PR gate.
 from __future__ import annotations
 
 import argparse
+import datetime
 import difflib
 import json
 import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
 
 # A stdlib-only sibling; skill_manifest.py loads this file by path, so add its folder.
@@ -412,6 +439,21 @@ def _skill_version(root: Path, skill_id: str, consumed: bool) -> str:
     return version
 
 
+#: The one-line manifest fields copied from a skill's `metadata:` map, in the order written.
+_GENERATED_FIELDS = ("version", "min_door", "full_doors", "mcp_measured")
+
+
+def _metadata_fields(root: Path, skill_id: str, consumed: bool) -> list[tuple[str, str]]:
+    """The (key, value) pairs of `_GENERATED_FIELDS` the entry must carry. Raises ValueError
+    for a malformed version, or for door values that parse_doors refuses."""
+    version = _skill_version(root, skill_id, consumed)
+    meta = skill_metadata(root / SKILLS_DIR / skill_id / "SKILL.md")
+    min_door, full_doors = parse_doors(meta)
+    return [*([("version", version)] if version else []),
+            ("min_door", min_door), ("full_doors", ",".join(full_doors)),
+            *([("mcp_measured", meta["mcp_measured"])] if meta.get("mcp_measured") else [])]
+
+
 def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
                       listed: set[str] | None) -> list[str]:
     spans = _fields(entry)
@@ -431,24 +473,26 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
         out[1:1] = [f"      path: {expected_path}"]
         return _regenerate_entry(out, skill_id, root, listed)
 
-    # `version` sits right after `path`, copied from the SKILL.md metadata.
-    version = _skill_version(root, skill_id, _consumed(entry, by_key))
+    # `version`, `min_door`, `full_doors` and `mcp_measured` (when set) sit right after `path`,
+    # copied from the SKILL.md metadata.
+    wanted = _metadata_fields(root, skill_id, _consumed(entry, by_key))
     after_path = by_key["path"][1]
-    want = [f'      version: "{version}"'] if version else []
-    if "version" in by_key:
-        begin, stop = by_key["version"]
-        if stop != begin + 1:
-            raise ValueError("its version is not a one-line value")
-        comment = _head(entry, begin)[1]
-        if want and comment:
-            want[0] += f"  {comment}"
-        if begin != after_path or entry[begin:stop] != want:
+    present = {key: by_key[key] for key in _GENERATED_FIELDS if key in by_key}
+    want = []
+    for key, value in wanted:
+        line = f'      {key}: "{value}"'
+        if key in by_key:
+            begin, stop = by_key[key]
+            if stop != begin + 1:
+                raise ValueError(f"its {key} is not a one-line value")
+            comment = _head(entry, begin)[1]
+            line += f"  {comment}" if comment else ""
+        want.append(line)
+    if (set(present) != {key for key, _ in wanted}
+            or entry[after_path:after_path + len(want)] != want):
+        for begin, stop in sorted(present.values(), reverse=True):
             del out[begin:stop]
-            if begin < after_path:
-                after_path -= stop - begin
-            out[after_path:after_path] = want
-            return _regenerate_entry(out, skill_id, root, listed)
-    elif want:
+        after_path = next(stop for key, begin, stop in _fields(out) if key == "path")
         out[after_path:after_path] = want
         return _regenerate_entry(out, skill_id, root, listed)
 
@@ -681,7 +725,23 @@ AREA_INTROS = {
         "tracker or sibling clone is required.",
     ],
 }
-_REQUIRED_METADATA = ("area", "title", "router")
+_REQUIRED_METADATA = ("area", "title", "router", "min_door", "full_doors")
+
+#: The setups a skill can run in. `build` implies `workstation`; nothing implies `mcp`.
+DOORS = ("knowledge", "mcp", "workstation", "build")
+#: `mcp` and `workstation` are different routes to an org, so neither outranks the other.
+_DOOR_RANK = {"knowledge": 0, "mcp": 1, "workstation": 1, "build": 2}
+_DOOR_NEEDS = {
+    "knowledge": "these skill files",
+    "mcp": "a Salesforce MCP Server connector on a prepared org",
+    "workstation": ("the `sf` CLI or Python, and the repository files a step names "
+                    "(plugin or clone)"),
+    "build": "a full clone with the build toolchain (the `toolchain` skill)",
+}
+#: What `build` reads as in the `toolchain` skill's own Needs line, which cannot point at itself.
+_BUILD_SELF = "a full clone; this skill sets up the build toolchain"
+NEEDS_BEGIN = "<!-- BEGIN GENERATED: needs -->"
+NEEDS_END = "<!-- END GENERATED: needs -->"
 _METADATA_KEY = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$")
 _YAML_TIMESTAMP = (r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]|[ \t]+)"
                    r"[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?"
@@ -696,6 +756,8 @@ class Skill:
     area: str
     title: str
     router: str
+    min_door: str
+    full_doors: tuple[str, ...]
     index_note: str = ""
 
 
@@ -745,10 +807,96 @@ def _metadata_scalar(value: str) -> str:
     return value
 
 
+def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
+    """`(min_door, full_doors)` from a skill's metadata, or ValueError naming the key and value.
+
+    `min_door` is what a person needs to read the skill and plan from it; `full_doors` (comma-separated
+    with no spaces) are the setups it works fully in. `mcp` in `full_doors` needs an
+    `mcp_measured` date (YYYY-MM-DD) of the live check that says so. `build` implies
+    `workstation`, so listing both is refused; `min_door` may not rank above every full door.
+    Unless it is `knowledge`, `min_door` must be a door `full_doors` opens (`build` opens
+    `workstation`; `mcp` and `workstation` are separate routes and neither opens the other), so
+    the Needs line never asks an MCP-only reader for a workstation just to read.
+    """
+    for key in ("min_door", "full_doors"):
+        if not meta.get(key):
+            raise ValueError(f"metadata {key} is missing: set it to a door "
+                             f"({', '.join(DOORS)})")
+    min_door, raw = meta["min_door"], meta["full_doors"]
+    if min_door not in DOORS:
+        raise ValueError(f"metadata min_door {min_door!r} is not one of {', '.join(DOORS)}")
+    full = tuple(raw.split(","))
+    for door in full:
+        if door not in DOORS:
+            raise ValueError(f"metadata full_doors {raw!r} holds {door!r}, which is not one of "
+                             f"{', '.join(DOORS)} (comma-separated, no spaces)")
+    if len(set(full)) != len(full):
+        raise ValueError(f"metadata full_doors {raw!r} repeats a door")
+    if "knowledge" in full and len(full) > 1:
+        raise ValueError(f"metadata full_doors {raw!r} lists knowledge with another door: "
+                         f"knowledge means the skill files alone, so list the other doors only")
+    if "build" in full and "workstation" in full:
+        raise ValueError(f"metadata full_doors {raw!r} lists build and workstation: build "
+                         f"implies workstation, so list build alone")
+    if _DOOR_RANK[min_door] > max(_DOOR_RANK[door] for door in full):
+        raise ValueError(f"metadata min_door {min_door!r} ranks above every full_doors "
+                         f"entry ({raw!r}); a skill's minimum cannot exceed its full setup")
+    opened = set(full) | ({"workstation"} if "build" in full else set())
+    if min_door != "knowledge" and min_door not in opened:
+        raise ValueError(f"metadata min_door {min_door!r} is not a door full_doors {raw!r} opens: "
+                         f"mcp and workstation are separate routes, so a reader at the minimum "
+                         f"must be able to use the full setup (build opens workstation, not mcp)")
+    if "mcp" not in full and "mcp_measured" in meta:
+        raise ValueError(f"metadata mcp_measured {meta['mcp_measured']!r} is set but full_doors "
+                         f"{raw!r} has no mcp door: the date belongs only to a skill measured "
+                         f"through the MCP Server, so remove it or add the door")
+    if "mcp" in full:
+        measured = meta.get("mcp_measured", "")
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", measured):
+                raise ValueError(measured)
+            datetime.date.fromisoformat(measured)  # a real calendar date, not 2026-02-30
+        except ValueError:
+            raise ValueError(f"metadata mcp_measured {measured!r} must be the YYYY-MM-DD date "
+                             f"of the live check that put mcp in full_doors {raw!r}") from None
+    return min_door, full
+
+
+def door_label(min_door: str, full_doors: tuple[str, ...]) -> str:
+    """The router's Needs cell: `min \u2192 full` (several full doors joined with ", "), or the
+    one door when the minimum is the only full door."""
+    if full_doors == (min_door,):
+        return min_door
+    return f"{min_door} \u2192 {', '.join(full_doors)}"
+
+
+def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
+               skill_id: str = "") -> str:
+    """The generated "Needs" line for a skill's SKILL.md. `repo_url` is the manifest's.
+
+    The `toolchain` skill's line does not point at the `toolchain` skill. The link is to
+    `tree/main` on purpose: the public reading copy of the repository is the current line.
+    Several full doors are joined with " or " in the order `full_doors` lists them.
+    """
+    phrases = {**_DOOR_NEEDS, **({"build": _BUILD_SELF} if skill_id == "toolchain" else {})}
+    if full_doors == ("knowledge",):
+        # `knowledge` stands alone (parse_doors refuses it beside another door), so a
+        # knowledge-only skill has no setup and no paths outside its folder to name.
+        return f"**Needs:** {phrases['knowledge']} only."
+    run = " or ".join(phrases[door] for door in full_doors)  # in the order they were listed
+    url = repo_url.rstrip("/") + "/tree/main/"
+    outside = f"Paths outside this folder: <{url}> (the current release line)."
+    if full_doors == (min_door,):
+        return f"**Needs:** To read, plan and run every step: {run}. {outside}"
+    return (f"**Needs:** To read and plan: {phrases[min_door]}. To run every step: {run}. "
+            f"{outside}")
+
+
 def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
-    Only the keys the indexes and the manifest's `version` use are decoded; others must
+    Only the keys the indexes, the manifest's `version` and the section check
+    (`writes_org`, whose only value is "true") use are decoded; others must
     still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
@@ -779,17 +927,158 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note", "version"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org", "mcp_measured"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])
             except ValueError as exc:
                 raise ValueError(f"metadata {key}: {exc}") from None
+    if "writes_org" in found and out.get("writes_org") != "true":
+        raise ValueError('metadata writes_org: the only value is "true"; omit the key '
+                         "for a skill that does not guide writes to an org")
     return out
 
 
+# A fence may sit in a list item: indented, or on the item's marker line.
+_FENCE = re.compile(r"^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})")
+_FENCE_CLOSE = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*$")
+_ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+_SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_CODE = re.compile(r"^(?: {4}|\t)")
+# A list item, block quote or table row. The lines after it continue it (unindented ones
+# only until a blank line), so an underline under them is a thematic break, not a setext
+# heading.
+_CONTAINER = re.compile(r"^ {0,3}(?:[-+*>|]|\d{1,9}[.)])(?:[ \t]|$)")
+
+
+def _blank_closed_comments(line: str) -> str:
+    """Blank each `<!-- ... -->` that opens and closes on this line, keeping columns.
+
+    A comment that is still open at the line's end is left for the caller, which opens
+    an HTML block only when the line starts with one (CommonMark type 2).
+    """
+    start = line.find("<!--")
+    while start != -1:
+        end = line.find("-->", start + 4)
+        if end == -1:
+            break
+        line = line[:start] + " " * (end + 3 - start) + line[end + 3:]
+        start = line.find("<!--", end + 3)
+    return line
+
+
+class _Line(NamedTuple):
+    """A line of a skill's Markdown body that is real content (see `_content_lines`)."""
+    index: int  # position in the list of lines the walker was given
+    text: str  # the line with each closed `<!-- ... -->` blanked, columns kept
+    level: int  # heading level (ATX or setext), 0 when the line is not a heading
+    title: str  # the heading's text, "" when it is not a heading
+    atx: bool  # a `#` heading on this line, rather than a setext underline
+
+
+def _content_lines(lines: list[str]) -> Iterator[_Line]:
+    """Each line of a skill's body that is real content, in order, front matter skipped.
+
+    The one walker every SKILL.md scanner here reads lines through (the section gate, the
+    first-heading search and the Needs-region scan), so they cannot disagree about what is
+    content. Lines inside, opening or closing a fenced code block are not content, nor are
+    lines inside an HTML comment opened outside a fence; a line that opens one is yielded
+    blank, and a line that closes one is yielded with the comment blanked. A backtick run
+    with another backtick after it on the line is a code span, not a fence; outside a list
+    item, a fence opener or closer indented four spaces is text, not a fence line. ATX
+    headings may be indented up to three spaces and carry closing hashes; setext (`===` /
+    `---` under a paragraph line) count as level 1 and 2, reported on the underline. An
+    underline under a list item, block quote or table row, or with no paragraph above it, is
+    not a heading. A leading byte-order mark does not hide the front matter.
+    """
+    start = 0
+    if lines and lines[0].lstrip("\ufeff").rstrip() == "---":
+        start = next((i + 1 for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
+    fence, comment, paragraph, container, after_blank = None, False, None, False, False
+    fence_in_item = False
+    for index in range(start, len(lines)):
+        line = lines[index].rstrip("\r")
+        if comment:  # inside an HTML comment opened outside a fence
+            if "-->" not in line:
+                continue
+            comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
+        if fence:
+            match = _FENCE_CLOSE.match(line)
+            if match and not fence_in_item and _CODE.match(line):
+                match = None  # indented four spaces at top level: content, not a closer
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
+                fence = None
+            continue
+        match = _FENCE.match(line)
+        if match and match.group(1)[0] == "`" and "`" in line[match.end():]:
+            match = None  # a backtick after the opener makes a code span, not a fence
+        if match and not container and _CODE.match(line):
+            match = None  # indented four spaces outside a list item: code or paragraph text
+        if match:  # an indented fence stays inside its list item
+            fence, paragraph = match.group(1), None
+            container, after_blank = container and line[:1] in " \t", False
+            fence_in_item = container or line.lstrip()[:1] not in "`~"  # indented or on a marker line
+            continue
+        line = _blank_closed_comments(line)
+        if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
+            comment, line = True, ""
+        level, text = 0, ""
+        atx, setext = _ATX.match(line), _SETEXT.match(line)
+        if atx:
+            level, text = len(atx.group(1)), (atx.group(2) or "").strip()
+        elif setext and paragraph is not None:  # the paragraph line above is the heading
+            level, text = (1 if setext.group(1)[0] == "=" else 2), paragraph
+        blank = not line.strip()
+        if level or _BREAK.match(line):
+            paragraph, container = None, False
+        elif blank:
+            paragraph = None
+        elif _CONTAINER.match(line):
+            paragraph, container = None, True
+        elif container and (not after_blank or line[:1] in " \t"):
+            pass  # continues the list item, quote or table
+        elif paragraph is None and not _CODE.match(line):
+            paragraph, container = line.strip(), False  # other lines continue the paragraph
+        after_blank = blank
+        yield _Line(index, line, level, text, bool(atx))
+
+
+def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
+    """What a SKILL.md body lacks: a `## Validation Checks` section always, and an
+    `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
+
+    Headings are read by `_content_lines`, so those in fenced code blocks or HTML comments
+    do not count; a `#` or `##` heading ends the section an `### Org read-back` must sit in.
+    """
+    lines = skill_md.read_text(encoding="utf-8").split("\n")
+    section, checks, read_back, stray_read_back = None, False, False, False
+    for line in _content_lines(lines):
+        if line.level in (1, 2):
+            section = line.title
+            checks = checks or (line.level == 2 and line.title == "Validation Checks")
+        elif line.level == 3 and line.title == "Org read-back":
+            if section == "Validation Checks":
+                read_back = True
+            else:
+                stray_read_back = True
+    problems = []
+    if not checks:
+        problems.append("add a `## Validation Checks` section (see skill-authoring)")
+    if writes_org and checks and not read_back and not stray_read_back:
+        problems.append('its metadata sets writes_org: "true", so add an `### Org read-back` '
+                        "under `## Validation Checks` (query, what to wait for, comparison)")
+    if (read_back or stray_read_back) and not writes_org:
+        problems.append('it has an `### Org read-back`, so set writes_org: "true" in its '
+                        "front-matter `metadata:` map")
+    if stray_read_back:
+        problems.append("move its `### Org read-back` under `## Validation Checks`")
+    return problems
+
+
 def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill], list[str]]:
-    """Every skill with its index metadata, and a problem for each that lacks it."""
+    """Every skill with its index metadata, and a problem for each that lacks it or lacks
+    a required section (see section_problems)."""
     skills, problems = [], []
     for skill_id in _skill_ids(root, listed):
         rel = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
@@ -802,14 +1091,22 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
         if missing:
             problems.append(f"{rel}: add {', '.join(missing)} to its front-matter `metadata:` "
                             f"map (two-space keys, one-line double-quoted values; area is "
-                            f"one of {', '.join(AREAS)})")
+                            f"one of {', '.join(AREAS)}; min_door and full_doors use "
+                            f"{', '.join(DOORS)})")
+            continue
+        try:
+            min_door, full_doors = parse_doors(meta)
+        except ValueError as exc:
+            problems.append(f"{rel}: {exc}")
             continue
         if meta["area"] not in AREAS:
             problems.append(f"{rel}: metadata area {meta['area']!r} is not one of "
                             f"{', '.join(AREAS)}")
             continue
+        problems += [f"{rel}: {p}" for p in
+                     section_problems(root / rel, meta.get("writes_org") == "true")]
         skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
-                            meta.get("index_note", "")))
+                            min_door, full_doors, meta.get("index_note", "")))
     return skills, problems
 
 
@@ -838,9 +1135,10 @@ def render_router(skills: list[Skill]) -> list[str]:
         lines += ["", f"### {AREAS[area][0]}", ""]
         if area in AREA_INTROS:
             lines += [*AREA_INTROS[area], ""]
-        lines += ["| I need to... | Skill | Entry Point |", "|-------------|-------|-------------|"]
-        lines += [f"| {_cell(s.router)} | {_cell(s.title)} | [{s.id}/SKILL.md]({s.id}/SKILL.md) |"
-                  for s in members]
+        lines += ["| I need to... | Skill | Needs | Entry Point |",
+                  "|-------------|-------|-------|-------------|"]
+        lines += [f"| {_cell(s.router)} | {_cell(s.title)} | {door_label(s.min_door, s.full_doors)} | "
+                  f"[{s.id}/SKILL.md]({s.id}/SKILL.md) |" for s in members]
     return lines
 
 
@@ -865,6 +1163,51 @@ def _replace_region(text: str, content: list[str]) -> str:
     return "\n".join(lines[:begins[0] + 1] + ["", *content, ""] + lines[ends[0]:])
 
 
+def _first_heading(lines: list[str]) -> int | None:
+    """Index of the first `# ` (ATX level 1) heading after the front matter, read by
+    `_content_lines`, so not in a code fence or an HTML comment."""
+    return next((line.index for line in _content_lines(lines)
+                 if line.atx and line.level == 1), None)
+
+
+def _replace_needs(text: str, line: str) -> str:
+    """text with the Needs region holding `line`: replaced between its markers, or inserted
+    right after the first `# ` heading. Raises ValueError unless it has one of each marker
+    (or neither) and, with neither, a heading."""
+    lines = text.split("\n")
+    eol = "\r" if "\r\n" in text else ""
+    if _first_heading(lines) is None:  # a skill with no title is refused with or without a region
+        raise ValueError("has no `# ` heading to put its Needs line after")
+    # A marker in a code fence or an HTML comment is an example, not the region.
+    content = [item.index for item in _content_lines(lines)]
+    begins = [i for i in content if lines[i].rstrip("\r") == NEEDS_BEGIN]
+    ends = [i for i in content if lines[i].rstrip("\r") == NEEDS_END]
+    if begins or ends:
+        if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
+            raise ValueError(f"needs exactly one `{NEEDS_BEGIN}` line followed by one "
+                             f"`{NEEDS_END}` line (found {len(begins)} and {len(ends)})")
+        return "\n".join(lines[:begins[0] + 1] + [line + eol] + lines[ends[0]:])
+    heading = _first_heading(lines)
+    region = ["" + eol, NEEDS_BEGIN + eol, line + eol, NEEDS_END + eol]
+    if heading + 1 < len(lines) and lines[heading + 1].rstrip("\r"):
+        region.append("" + eol)
+    return "\n".join(lines[:heading + 1] + region + lines[heading + 1:])
+
+
+def _foundations_repo_url(text: str) -> str:
+    """The `repo_url` directly under the manifest's top-level `foundations:` section, or ""."""
+    lines = text.splitlines()
+    if "foundations:" not in lines:
+        return ""
+    for line in lines[lines.index("foundations:") + 1:]:
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break  # the next top-level section
+        found = re.match(r"  repo_url:[ \t]*(\S+)", line)
+        if found:
+            return found.group(1).strip("'\"")
+    return ""
+
+
 def render_indexes(root: Path) -> IndexResult:
     """Both indexes regenerated from the skills' metadata.
 
@@ -887,6 +1230,24 @@ def render_indexes(root: Path) -> IndexResult:
         except ValueError as exc:
             result.problems.append(f"{rel}: {exc}")
             result.files[rel] = (current, current)
+    repo_url = ""
+    try:
+        repo_url = _foundations_repo_url((root / MANIFEST).read_text(encoding="utf-8"))
+    except OSError:
+        pass
+    if not repo_url:
+        result.problems.append(f"{MANIFEST}: has no `repo_url`, which the Needs lines link to")
+    for skill in skills:
+        rel = f"{SKILLS_DIR}/{skill.id}/SKILL.md"
+        if not repo_url:
+            break
+        try:
+            with open(root / rel, encoding="utf-8", newline="") as handle:
+                current = handle.read()
+            result.files[rel] = (current, _replace_needs(current, needs_line(
+                skill.min_door, skill.full_doors, repo_url=repo_url, skill_id=skill.id)))
+        except (OSError, ValueError) as exc:
+            result.problems.append(f"{rel}: {exc}")
     if result.problems:
         result.files = {rel: (old, old) for rel, (old, _) in result.files.items()}
     return result
@@ -925,6 +1286,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{MANIFEST}: skill list {verb} (changed: "
                   f"{', '.join(result.changed_ids) or 'none'}; "
                   f"added: {', '.join(result.added_ids) or 'none'})")
+        elif rel.endswith("/SKILL.md"):
+            print(f"{rel}: Needs line {verb}")
         else:
             print(f"{rel}: skill index {verb}")
     if args.check:

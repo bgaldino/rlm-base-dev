@@ -8,9 +8,16 @@ metadata:
   area: configuration
   title: "Context Service"
   router: "Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Context Service — Context Definitions, Mappings & Lifecycle
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when reading, extending, applying, deploying, or debugging a
 Salesforce Revenue Cloud **Context Definition** — the canonical data layer that
@@ -24,7 +31,7 @@ expression-set steps that consume it. This skill is consumable by any AI agent
 
 > **Pinned to Release 264 / API v68.0.** Enums, limits, and API behavior are
 > grounded in `tasks/rlm_context_service.py`, `tasks/rlm_extend_stdctx.py`, the
-> repo's context plans, `docs/references/context-service-utility.md`, Core UDD,
+> repo's context plans, `docs/references/context-service-utility.md`, the platform schema,
 > the Connect OAS, and Salesforce Help — re-verify edge behavior on the target
 > release at merge time. The detailed reference lives in three sub-files:
 > **`data-model-and-api.md`** (object model, enums, endpoints, plan format,
@@ -71,9 +78,9 @@ expression-set steps that consume it. This skill is consumable by any AI agent
    `manage_context_definition -o validate_only true` (or `-o dry_run true`), then
    run with `verify` on.
 7. **Plans live in `datasets/context_plans/<Name>/manifest.json`** →
-   `contexts/<plan>.json`. The 7 active plans (`Approvals`, `Billing`,
-   `ConstraintEngineNodeStatus`, `DocGen`, `mfg`, `PartnerAccount`,
-   `PrmPricing`) are known-good; `archive/` is legacy — do not apply it.
+   `contexts/<plan>.json`. The 9 active plans (`Approvals`, `Billing`,
+   `ConstraintEngineNodeStatus`, `ContractPricing`, `DocGen`, `mfg`, `PartnerAccount`,
+   `PrmPricing`, `Promotions`) are known-good; `archive/` is legacy — do not apply it.
 8. **Hierarchical DocGen needs an explicit child FK mapping.** A child node
    creates `ParentReference`; map it to the child SObject's lookup to its parent
    (for example, `QuoteLineItem.QuoteId`). For a Context Service DGP, pass the
@@ -305,7 +312,7 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 ## Validation Checks
 
 - **Offline, always:** `python scripts/context_service/definition/validate_context_plan.py` — must
-  report 0 errors on the 7 active plans before you apply any of them.
+  report 0 errors on the 9 active plans before you apply any of them.
 - **Before mutating an org:** `manage_context_definition -o validate_only true`
   (or `-o dry_run true`), then run with `-o verify true`.
 - **After applying:** `describe_context.py --target-org <alias>
@@ -319,6 +326,38 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
   (`python scripts/ai/generate_cci_reference.py`) and update any docs that name
   the old task; if a plan's objects/counts change, update its plan README and run
   `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>`.
+
+### Org read-back
+
+The "After applying" check above is the start of this; the rest is the comparison. Use the sf alias
+(`<sf_alias_or_username>`), never the CCI alias, with these scripts.
+
+- **Plan apply** (`manage_context_definition`, `apply_context_*`, `extend_context_*`, the scripts under
+  `definition/`). Wait for: none; the Connect calls are synchronous. Run
+  `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file <manifest.json>`.
+  `<manifest.json>` is `datasets/context_plans/<Name>/manifest.json`. The report prints `- <key> (only in plan)`,
+  `+ <key> (only in org:<alias>)` and `~ <key>` (present in both, value differs). It must show no `-` rows
+  and no unexplained `~` rows for nodes, attributes, mappings, hydration and tags: those are the plan not
+  landed or landed with a wrong value. A `+` row is usually inherited from the parent definition;
+  one the parent does not have is unexplained, so check it like a `~` row. It does not detect a changed
+  CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
+- **Activation or version change.** Wait for: none known. A definition has exactly one version record;
+  an edit or a deactivate/reactivate bumps its `VersionNumber` in place
+  ([authoring-and-lifecycle.md](authoring-and-lifecycle.md) -> **Versioning**). Record `VersionNumber` first (a new definition has none), then run
+  `SELECT VersionNumber, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = '<definition>'`
+  (the query [data-model-and-api.md](data-model-and-api.md) runs; standard `__stdctx` definitions return no rows)
+  and expect one row whose `IsActive` is the state you set. After an edit or a full deactivate/reactivate
+  cycle, `VersionNumber` must also be higher than the value you recorded; what a lone activation or
+  deactivation does to it is not measured, so for those check `IsActive` only.
+  `list_contexts.py --target-org <sf_alias_or_username>` prints the same version with its `isActive` flag and
+  upgrade availability: expect the upgrade state you intended.
+- **Runtime persist** (`context_session.py --persist`, `persist_context_instance.py`). Wait for: the
+  persist is asynchronous, so poll `SELECT Id, Status, Response FROM AsyncOperationTracker WHERE Id = '<referenceId>'`
+  until `Status` is a terminal value (`Completed`, `CompletedWithFailures` or `Failure`; `Submitted`
+  and `InProgress` are not); still not terminal after about 5 minutes is a failure. A `Completed` persist can still carry `errorNodes`, so `Response.errorNodes`
+  must be empty and `savedNodes` must list the records you meant. Then re-query the target SObject
+  and compare each field with the value you put in the `data` payload; the tracker alone is not the
+  read-back ([runtime-and-persistence.md](runtime-and-persistence.md)).
 
 ## Related Skills / references
 

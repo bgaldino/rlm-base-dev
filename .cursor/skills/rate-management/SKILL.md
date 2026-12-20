@@ -14,9 +14,16 @@ metadata:
   title: "Rate Management"
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
   version: "1.0.0"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Rate Management — Rates, Adjustments and Rating Procedures
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Rate Management defines what a usage resource costs and how that rate is adjusted. Rate
 Management is one of five Usage Management capabilities (usage modeling, rate management,
@@ -49,9 +56,10 @@ is ground truth over the docs.
    [Help: ind.rm_clone_the_default_rating_procedure].
 6. **Rating Setting is always the first element** of a rating procedure
    [Help: ind.rm_element_rating_setting].
-7. **Rating reads decision tables.** After any rate-data change, refresh them and wait
-   until they are no longer Stale (a refresh only queues); see
-   [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) and the refresh section below.
+7. **Rating reads decision tables.** After any rate-data change, refresh them and wait until each
+   one's later sync stamp is after the refresh started and `RefreshStatus` is `Completed` (a refresh
+   only queues, and "not Stale" alone can pass too early). When to stop waiting:
+   [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing). See also the refresh section below.
 8. **Avoid attribute-based rate cards for usage.** Help says they are not supported in
    Usage Selling and Consumption Management [Help: ind.rm_rate_mngmnt_limits].
 
@@ -232,8 +240,7 @@ time the `refresh_all_decision_tables` flow (run by
 `refresh_dt_rating_discovery` when the `rating` flag is on (the flow runs
 `refresh_dt_asset` first, but all eight of that task's tables are also in the rating list);
 `prepare_rating` itself does not. After that, use the
-Decision Table Manager's stale-only refresh, and
-`cci task run check_decision_table_freshness --org <cci_alias>` to confirm. See
+Decision Table Manager's stale-only refresh, and confirm it as in **Org read-back** below. See
 [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) (`RateCardEntry` feeds
 several tables; refresh after adding a rate).
 
@@ -270,14 +277,13 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
 2. Bands: a Tier card, one entry for the resource and product, tiers with inclusive,
    non-overlapping bounds and a Percentage adjustment. Threshold: Volume adjustment.
 3. Map the price book with a Price Book Rate Card; activate the entry.
-4. Refresh decision tables and wait until `check_decision_table_freshness` shows no Stale
-   rating table; then simulate the rating procedure with a known quantity and compare with
-   the arithmetic above.
+4. Refresh decision tables and wait as in rule 7; then simulate the rating procedure with a
+   known quantity and compare with the arithmetic above.
 
 ### Example 2 — "Rated amount ignores the new rate"
 
 1. Is the entry Active and in its date range, on a card mapped to the price book?
-2. `check_decision_table_freshness`: is a rating table Stale? Refresh and wait.
+2. `check_decision_table_freshness`: is a rating table Stale? Refresh and wait (rule 7).
 3. Simulate and read the waterfall to find the step that picked the old rate.
 4. Still wrong: follow `usage-consumption` Example 1 (ordering) before blaming rates.
 
@@ -299,6 +305,40 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
 - Live rating of recorded usage: `usage-consumption` verification.
 - Repo checks: `python scripts/ai/skill_manifest.py --check` and
   `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+- **Rate cards, entries, tiers and price book mapping (Setup, or the `qb-rates` load):** synchronous. Count
+  with `sf data query -q "SELECT COUNT() FROM RateCardEntry" --target-org <sf_alias_or_username>` (same for
+  `RateAdjustmentByTier`, `RateCard`, `PriceBookRateCard`) and record the count before the write. The
+  `qb-rates` plan upserts (existing `RateCardEntry` rows are skipped, then updated by pass 2; see below), so a key
+  the org already holds adds no row: each count must grow by exactly the
+  plan keys (each object's `externalId` in the plan's `export.json`) the org lacked before the load. On an org with none of them that is the CSV rows in
+  `datasets/sfdmu/qb/en-US/qb-rates` (126, 128, 3, 2 at the time of writing); after a partial load it is only
+  the missing keys. A rerun must not change them (duplicates show as growth), and the key join below must
+  find every CSV key exactly once. Then `SELECT Rate, Status, Product.StockKeepingUnit, UsageResource.Code, RateUnitOfMeasure.UnitCode, RateCard.Name FROM RateCardEntry` and
+  `SELECT LowerBound, UpperBound, AdjustmentType, AdjustmentValue, Product.StockKeepingUnit, UsageResource.Code, RateUnitOfMeasure.UnitCode, RateCardEntry.RateCard.Name FROM RateAdjustmentByTier`.
+  Join on the plan's full key (entry: SKU, rate card, usage resource, unit code; tier: those plus
+  `LowerBound` and `UpperBound`) and compare `Rate`, bounds, type and value to the CSV.
+  `Status` differs by design: the CSV holds Draft and
+  `activate_rates` sets Active, so compare Status to Active after activation. Order both queries by the key and diff row by row (one rate card can hold many entries with different
+  `Rate`). An existing Active entry keeps its org values, so a changed CSV rate does not show on it; the
+  pass-2 `Update` does overwrite `Rate` on Draft entries. SOQL returns at most 50,000
+  rows, so a count above that needs a split query.
+- **Activation:** `SELECT COUNT() FROM RateCardEntry WHERE Status = 'Draft' AND Product.StockKeepingUnit IN (<the plan's SKUs>)`
+  must be 0 after `activate_rates` (nonzero is a partial or failed activation). An org-wide count also
+  includes unrelated Draft entries; use it only if it matches the Draft count recorded before the write.
+- **Decision table refresh after a rate change:** asynchronous; the flow or `refresh_all_decision_tables` /
+  `manage_decision_tables` triggers it, not the check. Wait (up to about 10 minutes) until each refreshed
+  rating table passes the `DecisionTable` query in `decision-tables` -> **Org read-back**: later sync stamp
+  after the refresh started, `RefreshStatus` `Completed`. `Failed` or `CompletedWithWarnings` with a stamp after the refresh started is
+  a stop (report its `RefreshFailureReason`), and so is any table without both at the limit; with an older
+  stamp, the status can be left over from an earlier refresh. Then
+  `cci task run check_decision_table_freshness --org <cci_alias>` must list no rating table Stale; a table
+  reading Not comparable has no verdict, so the stamp and `RefreshStatus` are its whole read-back. Fresh proves a
+  refresh ran, not that the stored rate equals the intended one. Then simulate the rating procedure with a
+  known quantity and compare with the hand-computed rate. A rating procedure clone or activation made in
+  Setup has no query here: unverified, human must read back (Setup, Expression Set status).
 
 ## Related Skills
 

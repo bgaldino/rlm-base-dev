@@ -12,9 +12,16 @@ metadata:
   area: builds
   title: "Headless Org Operations"
   router: "Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement)"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Headless Org Operations — Apex snippets for repo-built orgs without the repo
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a **repo-built org must be operated from a place that does not have this repository**:
 CCI tasks, `scripts/`, the decision-table toolkit and `assemble_and_deploy_ux` are not on the machine, and the
@@ -189,3 +196,40 @@ and continues with the platform settings; the run does not throw.
 - No org URL, username, alias or fleet list appears in anything committed.
 - Run `python scripts/ai/skill_manifest.py --check`, `python scripts/ai/check_skill_staleness.py` and
   `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+Each snippet's `System.debug` summary is acceptance, not the stored state: read the state with a
+separate query, from the runner or `sf data query --target-org <sf_alias_or_username>`, after any
+async work. Record `T0` (UTC) before the write; each snippet's own verify is in
+[operations.md](operations.md).
+
+- **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
+  until `notYet` is empty, for up to about 10 minutes. Of the names `DTREFRESH` requested, one in `failed` once it
+  has left `notYet` or still there at the limit is a failure, and so is `notYet` still listing tables at the limit when
+  all are requested (between batched runs, `notYet` that stops shrinking is the cue for the next run). It reads the later of
+  `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it names only
+  `Failed` and `CompletedWithWarnings` tables, not one still running, so query
+  `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active' AND DataSourceType IN ('SingleSobject', 'MultipleSobjects')`
+  (the tables `DTREFRESH` requests; CSV-upload and context tables never refresh). Read only the names
+  `DTREFRESH` has requested so far: past `maxTables` a table waits for the next run and shows only its
+  previous refresh status (blank if never refreshed) until then. Expect `Completed`
+  (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`; `Initiated`,
+  `InProgress` or any other non-blank value is still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
+  `decision-tables` → **Org read-back**.
+- **Default app.** Wait for: none (synchronous). Profile: retrieve `Profile:Admin` with
+  `sf project retrieve start` and read its `applicationVisibilities`: the app has `default` and
+  `visible` true (`DEFAULTAPP profile ok=true` shows acceptance only). Last-used app:
+  `SELECT UserId, AppDefinitionId FROM UserAppInfo WHERE UserId IN (<admin ids>)` must return no row
+  whose `AppDefinitionId` differs from `SELECT DurableId FROM AppDefinition WHERE DeveloperName = '<app>'`.
+  A user with no `UserAppInfo` row, and what a user sees at next login, is unverified: human must
+  read back.
+- **Einstein and Agentforce settings.** Wait for: none (synchronous). Retrieve the three Settings
+  members as for the rollback copy and read `enableEinsteinGptPlatform`, `enableEinsteinGptCopilot` and
+  `enableAgentPlatform`: all true.
+- **Coworker assignments.** Wait for: none (synchronous). For the administrator ids the snippet logged,
+  query `PermissionSetLicenseAssign` (`AssigneeId`, `PermissionSetLicense.DeveloperName`) and
+  `PermissionSetAssignment` (`AssigneeId`, `PermissionSet.Name`, `PermissionSetGroupId`): each admin
+  holds each license and permission set discovered, directly or through the group. A `permFailed`
+  count is not by itself a miss (the *Group-derived access* note), so compare the rows, not the count.
+  That Coworker is turned on (Setup, Turn On and Confirm) is unverified: human must read back.

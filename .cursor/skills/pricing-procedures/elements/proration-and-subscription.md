@@ -6,7 +6,7 @@
 > `ind.pricing_proration_variables.htm`, `ind.pricing_subscription_variables.htm`,
 > `ind.pricing_*_proration_examples*.htm`, `ind.pricing_configure_product_selling_model_for_your_products.htm`;
 > shipped XML: `RLM_DefaultPricingProcedure` (also PRM Disti and Recalc procedures);
-> verified against core 264 (formal parameters, input validation, One Time / Evergreen shortcut).
+> verified against the platform (264) (formal parameters, input validation, One Time / Evergreen shortcut).
 
 Two paired elements. **Proration** turns a date range + billing period into a multiplier
 (`PricingTermCount`). **Subscription Price** multiplies unit price x quantity x that multiplier
@@ -27,16 +27,16 @@ and Help's period examples: [`../../pricing-setup/proration-and-selling-models.m
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
 | Effective From | `EffectiveFrom` | input var | yes | Start of the priced period. [Help][Repo] |
-| Effective To | `EffectiveTo` | input var | conditional | [Core] optional on its own, but the line fails unless `EffectiveTo` **or** (`SubscriptionTerm` and `SubscriptionTermUnit`) has a value.  Repo binds `itemTransientEndDate` on the evergreen step and `EffectiveTo` on the term-defined step. [Repo] |
+| Effective To | `EffectiveTo` | input var | conditional | [Platform behaviour, traced] optional on its own, but the line fails unless `EffectiveTo` **or** (`SubscriptionTerm` and `SubscriptionTermUnit`) has a value.  Repo binds `itemTransientEndDate` on the evergreen step and `EffectiveTo` on the term-defined step. [Repo] |
 | Proration Period | `ProrationPeriod` | input var | yes | Billing period unit; repo binds `PricingTermUnit`. Help example binds `PricingTermUnit` too. [Help][Repo] |
-| Start Proration Period | `StartProrationPeriod` | input var | yes | `AlignToCalendar`, `Anniversary`, `DayOfPeriod`, `LastDayOfPeriod`: the full set accepted by the period-boundary enum and its error text [Core]. Help (`ind.pricing_subscription_variables.htm`) names the fourth value `EndOfPeriod`, which is not in that enum: bind `LastDayOfPeriod`. |
-| Start Proration Period Day | `StartProrationPeriodDay` | input var | no [Core] | Used only when Start Proration Period = `DayOfPeriod`. [Help] |
-| Start Proration Period Month | `StartProrationPeriodMonth` | input var | no [Core] | Same; annual only. [Help] |
+| Start Proration Period | `StartProrationPeriod` | input var | yes | `AlignToCalendar`, `Anniversary`, `DayOfPeriod`, `LastDayOfPeriod`: the full set accepted by the period-boundary enum and its error text [Platform behaviour, traced]. Help (`ind.pricing_subscription_variables.htm`) names the fourth value `EndOfPeriod`, which is not in that enum: bind `LastDayOfPeriod`. |
+| Start Proration Period Day | `StartProrationPeriodDay` | input var | no [Platform behaviour, traced] | Used only when Start Proration Period = `DayOfPeriod`. [Help] |
+| Start Proration Period Month | `StartProrationPeriodMonth` | input var | no [Platform behaviour, traced] | Same; annual only. [Help] |
 | Allow Partial Proration Periods | `AllowPartialProrationPeriods` | input var | yes | False = partial usage rounds up to a full period. [Help] |
-| Selling Model Type | `SellingModelType` | input var | no [Core] | Validated only when set (must be a valid selling model type). Help binds the tag `ProductSellingModel`, repo binds `SellingModelType`: the parameter name is fixed, the bound tag is your choice; either works if the tag carries the type. [Help][Repo][Core] |
-| Subscription Term | `SubscriptionTerm` | input var | no [Core] (see Effective To) | Repo binds `ItemSubscriptionTerm`. [Repo] |
-| Subscription Term Unit | `SubscriptionTermUnit` | input var | no [Core] | Same bound-tag choice: repo `PricingTermUnit`, Help `ItemSubscriptionTermUnit`. Must be a valid term unit when set. [Core] |
-| Time Period | `TimePeriod` | input var | no | [Core] Offered only when the org may customize proration time periods; validated when set. Not shipped. |
+| Selling Model Type | `SellingModelType` | input var | no [Platform behaviour, traced] | Validated only when set (must be a valid selling model type). Help binds the tag `ProductSellingModel`, repo binds `SellingModelType`: the parameter name is fixed, the bound tag is your choice; either works if the tag carries the type. [Help][Repo][Platform behaviour, traced] |
+| Subscription Term | `SubscriptionTerm` | input var | no [Platform behaviour, traced] (see Effective To) | Repo binds `ItemSubscriptionTerm`. [Repo] |
+| Subscription Term Unit | `SubscriptionTermUnit` | input var | no [Platform behaviour, traced] | Same bound-tag choice: repo `PricingTermUnit`, Help `ItemSubscriptionTermUnit`. Must be a valid term unit when set. [Platform behaviour, traced] |
+| Time Period | `TimePeriod` | input var | no | [Platform behaviour, traced] Offered only when the org may customize proration time periods; validated when set. Not shipped. |
 | Proration Multiplier | `ProrationMultiplier` | output var | yes | Repo binds `PricingTermCount`. Tick Include in Output. [Help][Repo] |
 | (Real time) | `IsRealTime` | literal | no | `false` in repo. [Repo] |
 
@@ -52,10 +52,10 @@ and Help's period examples: [`../../pricing-setup/proration-and-selling-models.m
 | Hide waterfall | `HideWaterfall` | literal | no | `false` in repo. [Repo] |
 | (Real time) | `IsRealTime` | literal | no | `false`. [Repo] |
 
-`ProductId` / `ProductSellingModelId` are **not** parameters of either element [Core]; the shipped
+`ProductId` / `ProductSellingModelId` are **not** parameters of either element [Platform behaviour, traced]; the shipped
 steps do not carry them (they appear on ListPrice, discount and bundle steps, where lookup columns
-become parameters). Proration has no lookup table. Extra outputs can be added in sections. [Core][Repo]
-`ProrationMultiplier` is Numeric. Quantity, Proration Multiplier and Net Unit Price as required inputs of Subscription Price: [inferred] from Help and the shipped steps (core parameter declarations for this element were not re-read).
+become parameters). Proration has no lookup table. Extra outputs can be added in sections. [Platform behaviour, traced][Repo]
+`ProrationMultiplier` is Numeric. Quantity, Proration Multiplier and Net Unit Price as required inputs of Subscription Price: [inferred] from Help and the shipped steps (the platform parameter declarations for this element were not re-read).
 
 ## Placement and ordering
 - Proration must run **before** Subscription Price in the same line scope: the multiplier
@@ -70,19 +70,19 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
 - Pricing Setting must come first to supply the line item and price waterfall. [Help]
 
 ## Rules and limits
-- [Core] Per-line input validation (error codes): end date or term+unit missing
-  (`END_DATE_MISSING`: logged when neither an end date nor a subscription term with its unit is provided; a term of 0 counts as not provided [Core]), invalid `ProrationPeriod`
-  (`INVALID_PRORATION_PERIOD`: "Enter a valid period either Months, Quarterly, Semi-Annual or Annual." Fires when the bound value is not a selling-model term unit; the check accepts Daily, Weekly, Months, Quarterly, Semi-Annual and Annual even though the message lists only four. Checks run in order: end date, `ProrationPeriod`, `StartProrationPeriod`, then the optional ones [Core]), invalid
-  `StartProrationPeriod` (`INVALID_PERIOD_BOUNDARY`: "Enter a start proration period with one of these values: AlignToCalendar, Anniversary, DayOfPeriod, or LastDayOfPeriod." [Core]), invalid `SellingModelType` (`INVALID_SELLING_MODEL_TYPE`: Evergreen, OneTime or TermDefined [Core]), month
-  (`INVALID_PERIOD_BOUNDARY_MONTH`: "Enter a start month." [Core]), term unit, time period. The line is logged as failed and not prorated.
+- [Platform behaviour, traced] Per-line input validation (error codes): end date or term+unit missing
+  (`END_DATE_MISSING`: logged when neither an end date nor a subscription term with its unit is provided; a term of 0 counts as not provided [Platform behaviour, traced]), invalid `ProrationPeriod`
+  (`INVALID_PRORATION_PERIOD`: "Enter a valid period either Months, Quarterly, Semi-Annual or Annual." Fires when the bound value is not a selling-model term unit; the check accepts Daily, Weekly, Months, Quarterly, Semi-Annual and Annual even though the message lists only four. Checks run in order: end date, `ProrationPeriod`, `StartProrationPeriod`, then the optional ones [Platform behaviour, traced]), invalid
+  `StartProrationPeriod` (`INVALID_PERIOD_BOUNDARY`: "Enter a start proration period with one of these values: AlignToCalendar, Anniversary, DayOfPeriod, or LastDayOfPeriod." [Platform behaviour, traced]), invalid `SellingModelType` (`INVALID_SELLING_MODEL_TYPE`: Evergreen, OneTime or TermDefined [Platform behaviour, traced]), month
+  (`INVALID_PERIOD_BOUNDARY_MONTH`: "Enter a start month." [Platform behaviour, traced]), term unit, time period. The line is logged as failed and not prorated.
   `ProrationPeriod` and `SubscriptionTermUnit` are checked against the selling model term units.
-- [Core] **One Time and Evergreen shortcut:** if `SellingModelType` is One Time or Evergreen and the
+- [Platform behaviour, traced] **One Time and Evergreen shortcut:** if `SellingModelType` is One Time or Evergreen and the
   Pricing Setup default term count is set, the multiplier is that default (as text) and the engine is
   not called. Evergreen with no default is prorated normally; One Time with no default is **not**
   prorated (no multiplier produced by the engine). Skipped lines are ignored. The shortcut runs only
   after the input checks above pass, and only when a `SellingModelType` value is bound: a line with
   no selling-model tag is always prorated by the engine. The defaults are read once per step run
-  and are set per type (Evergreen, One Time) in Pricing Setup. [Core]
+  and are set per type (Evergreen, One Time) in Pricing Setup. [Platform behaviour, traced]
 - Proration policy applies only to **term-defined or evergreen** selling models. [Help: ind.pricing_create_a_proration_policy.htm]
 - Setup -> Salesforce Pricing Setup: default **pricing term count** for Evergreen and One Time
   (numeric). Evergreen `1` = price is one billing period. [Help: ind.pricing_configure_proration_settings.htm]
@@ -205,18 +205,22 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 | Evergreen price covers wrong # periods | Pricing Setup Evergreen term count | Set or blank it [Help] |
 | Policy cannot be assigned | Selling model is One Time | Use term-defined or evergreen [Help] |
 
+## PricingTermCount as a proration check
+
+Read `PricingTermCount` on the priced line to confirm proration, not only the price. Renewal on a yearly selling model [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]: 6 months gave 0.4959, 18 months 1.4973, a 12-month term 1. With no dates on the line the unit is swapped (6 Months became 6 years, `PricingTermCount` 6). An evergreen line priced with `PricingTermCount` 1.
+
 ## Related
 - `ind.qocal_ramp_schedule_with_trial_and_proration_segments.htm` covers the Create Ramp Schedule flow (TRIAL and PRORATED segment types), not this element; see ../../ramped-quotes/SKILL.md.
 - Generic lifecycle (Connect CRUD, activation): `../../expression-sets/SKILL.md`.
 
 ## Open questions
-- `END_DATE_MISSING` message text was not re-read in core; only the code is cited.
+- `END_DATE_MISSING` message text was not re-read in the platform; only the code is cited.
 
 ## Resolved disagreements
-| Point | Help | Repo | Core | Winner |
+| Point | Help | Repo | Traced | Winner |
 |---|---|---|---|---|
 | `SellingModelType` / `SubscriptionTermUnit` binding | `ProductSellingModel`, `ItemSubscriptionTermUnit` | `SellingModelType`, `PricingTermUnit` | parameter names fixed; bound tag is free | Both valid; Help example tags are samples |
 | Net Unit Price binding | `ListPrice` | `NetUnitPrice` (prorated groups), `InputUnitPrice` (non-prorated) | parameter `NetUnitPrice` only | Bind the post-discount price (repo) |
-| Parameters required | Help example maps Day/Month like the rest | n/a | Day/Month optional | Core |
-| Blank One Time default | Blank = term count computed dynamically from dates (both types) | n/a | One Time, no default: no multiplier from the Proration step, not prorated [Platform behaviour, traced] | Core; Help's blank = computed does not hold for One Time. Copy without the shipped step `AssignOneTimePricingTermCountConstanttoPricingTermConstant` (it assigns `OneTimePricingTermCountConstant`, shipped as 0, to `PricingTermCount`): one-time line, qty 2, price 1599, total 3198 and Completed in both the default and the copy, not prorated; `PricingTermCount` read 0.0 in both. This did not test a blank One Time default: a fresh 264 org's Pricing Setup page reads One Time 0 [Measured: 2026-11-11, 264, scratch]; it was not read on this org (see [../../pricing-setup/proration-and-selling-models.md](../../pricing-setup/proration-and-selling-models.md)), and removing a step that assigns 0 leaving 0 is expected. [Open: source of the 0 without the step; leading candidate: a stored One Time default of 0 on the Pricing Setup page, used directly as the term count; control: set One Time to a non-zero value on that page, price the copy, compare PricingTermCount] [Measured: 2026-11-30, 264, fresh scratch build] |
-| `ProductId`/`ProductSellingModelId` | n/a | assumed on Proration | not parameters | Core: drop |
+| Parameters required | Help example maps Day/Month like the rest | n/a | Day/Month optional | Traced |
+| Blank One Time default | Blank = term count computed dynamically from dates (both types) | n/a | One Time, no default: no multiplier from the Proration step, not prorated [Platform behaviour, traced] | The platform; Help's blank = computed does not hold for One Time. Copy without the shipped step `AssignOneTimePricingTermCountConstanttoPricingTermConstant` (it assigns `OneTimePricingTermCountConstant`, shipped as 0, to `PricingTermCount`): one-time line, qty 2, price 1599, total 3198 and Completed in both the default and the copy, not prorated; `PricingTermCount` read 0.0 in both. This did not test a blank One Time default: a fresh 264 org's Pricing Setup page reads One Time 0 [Measured: 2026-11-11, 264, scratch]; it was not read on this org (see [../../pricing-setup/proration-and-selling-models.md](../../pricing-setup/proration-and-selling-models.md)), and removing a step that assigns 0 leaving 0 is expected. [Open: source of the 0 without the step; leading candidate: a stored One Time default of 0 on the Pricing Setup page, used directly as the term count; control: set One Time to a non-zero value on that page, price the copy, compare PricingTermCount] [Measured: 2026-11-30, 264, fresh scratch build] |
+| `ProductId`/`ProductSellingModelId` | n/a | assumed on Proration | not parameters | traced: drop |

@@ -104,8 +104,8 @@ Use the [query pack](query-pack.md) for read-only SOQL and reference-org evidenc
 
 Core exercises are the numbered lab steps. Stretches are optional. Rows marked as
 changing your org above are for your assigned training org only; use reads first.
-In the shorter Paris Lab 4, skip stretches and use a prepared billing example if
-the draft action or schedule creation runs past the timebox.
+In the shorter Paris and London Lab 4, skip stretches and use a prepared billing
+example if the draft action or schedule creation runs past the timebox.
 
 ## Plan and run a harness fixture
 
@@ -118,6 +118,10 @@ billing-ready (a default billing account with a Bill To contact); the harness do
 create or set up an account. That matters even though this fixture stops at
 `quote_placed`: Lab 3.3 orders and activates the same quote, and Labs 4 and 5 bill and
 fulfil that order. Do not use a customer org.
+
+The opt-in workshop setup creates the approver group members, the Lab 5 and 6 fixtures
+and the exercise-bank orders for you, and lists what stays manual:
+[Workshop lab fixtures](lab-fixtures.md).
 
 For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
 repository. The **one** scenario pins the count and stop stage; do not use the packaged
@@ -171,26 +175,65 @@ bounded to the workshop fixture; a successful plan is not a live run. If it does
 not place the expected record, use the manual path after accounting for any records
 that were created.
 
-**Facilitator prep:** Smoke the exact one-quote recipe on the assigned release and
+**Facilitator prep:** Training orgs last 14 days, so for London (Day 1 on Jan 19, 2027,
+Day 2 on Jan 20) create them no earlier than Jan 7: an org created on Jan 6 can expire on
+Jan 20, during Day 2. Confirm each org's expiry date is after the final session.
+
+Smoke the exact one-quote recipe on the assigned release and
 persona, in your own org, before relying on it in class, and the later-stage variants
 the labs reuse: Lab 4's `QB-API-FLEX` to `order_activated` then
 `step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
 `QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated`.
 
+Before Lab 3.2, the approver groups need members: `Manager`, `Director` and `VP` ship with
+none (`force-app/main/default/groups/*.group-meta.xml`), and without one attendees cannot open
+**Review** on their approval work items. `prepare_partner_workshop` adds the running user to
+all three on the template, and `assign_approver_group_members -o param1 "<logins>"` adds
+attendee logins ([Workshop lab fixtures](lab-fixtures.md)); or add each attendee login to
+**Manager** by hand (Setup → Public Groups → Manager → Edit). Either way, check that the
+attendee login can actually review, as the timing note below says.
+
 Prepare every fallback a lab says the facilitator supplies in each attendee's org, on
-Infinitech, so attendees can query and change it: the Lab 3 approved quote or
+Infinitech, so attendees can query and change it. The workshop tasks in
+[Workshop lab fixtures](lab-fixtures.md) make the Lab 5 and Lab 6 orders and assets, the
+ramp and evergreen fixtures, and the T1 practice item's throwaway price book entry and its stale
+state; record the order, order item
+and asset IDs the labs ask for from them. The rest is by hand: the Lab 3 approved quote or
 activated order; the Lab 4 order/schedule/draft set and an activated amendment order
-for the Lab 4.1 stretch; the Lab 5 activated license control order, an activated
-QB-COMPLETE bundle order with QB-MSG-STRT ×8 (built in the UI; the harness cannot pick
-bundle lines), and the T1 stale fixture and throwaway price book entry; and the Lab 6
-fixtures (the `QB-API-PROD` and `QB-API` assets with their order and order item IDs,
-an activated +1 amendment order and a draft for 6.4 (made with **Generate Invoices**
-when the attendee reaches 6.4, after 6.2's cancellation; it may draft other ready
-schedules too, and 6.4 matches by schedule ID), a seeded `TEST-SUB` ramp asset and an
-evergreen asset with a draft invoice in its current period for the stretches). Two are
+for the Lab 4.1 stretch; and the Lab 6.4 activated +1
+amendment order and its draft (made with **Generate Invoices** when the attendee reaches 6.4,
+after 6.2's cancellation; it may draft other ready schedules too, and 6.4 matches by schedule
+ID). Two are
 shown from your own org instead, because attendees never post invoices or rate usage:
 a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the Lab 4.3
 stretch.
+
+**What the org build does not create for Labs 3 to 6.** The training org has the
+catalog, pricing, DRO and billing setup and the Infinitech account with its billing
+account and Bill To contact. It has no orders, assets or invoices on Infinitech. (With
+sample data on, `seed_billing_arrangement_sample` does create three standalone billing
+schedules and four sample accounts with billing accounts, none of them Infinitech; see
+the [qb-billing README](../../../datasets/sfdmu/qb/en-US/qb-billing/README.md).)
+Everything below has to be made per attendee org. Rows marked *harness* have a harness
+recipe; rows naming a workshop task are made by the opt-in setup in
+[Workshop lab fixtures](lab-fixtures.md).
+
+| Lab | Needed | How to make it |
+|---|---|---|
+| 3 fallback | Approved training quote or prepared order | UI only: the harness stops at `quote_placed` and cannot approve |
+| 4.1–4.2 fallback | Order, billing schedules and a Draft invoice | harness, `step --to-stage invoice_draft` on `QB-GEN-AI-LIC`; recipe not written |
+| 4.1 stretch | Activated amendment order | No harness scenario; UI only |
+| 4.2 and 4.3 stretches | A posted invoice and a rated-usage example | Facilitator org only (attendees never post or rate); partial routes |
+| 5A fallback | Activated license control order (QB-GEN-AI-LIC) | `seed_workshop_lab_fixtures`, fixture `lab5-license` (or harness, `order_activated`) |
+| 5A fallback, T2 | Activated QB-COMPLETE order with QB-MSG-STRT ×8 | `seed_workshop_lab_fixtures`, fixture `lab5-bundle` (or the UI) |
+| 5A stretch, T2 | Manual DRO steps the attendee can see and complete | The build assigns them to the template's default user, not the attendee login: reassign the step definitions, or give the attendee that user's access |
+| 5B T1 | A Stale price book decision table and a throwaway price book entry | The entry from `prepare_partner_workshop` on the template; the stale state from `stale_workshop_practice_entry`, after Lab 4 and shortly before Lab 5 |
+| 5 demo | The connected-agent demo | No script yet |
+| 6 | `QB-API-PROD` and `QB-API` assets with order and order item IDs | `seed_workshop_lab_fixtures`, fixtures `lab6-renewal` and `lab6-cancel` (or harness, `order_activated`, or the attendee's manual path) |
+| 6.4 fallback | Activated +1 amendment order and its draft | UI only, in class |
+| 6.3 | A renewal line with an uplift policy | The seed loads *QB Flat Uplift* but attaches it to nothing; 6.3 step 4 sets it on the renewal line |
+| 6 stretches | A `TEST-SUB` ramp asset | `seed_workshop_lab_fixtures`, fixture `lab6-ramp` |
+| 6 stretches | An Evergreen asset with a draft invoice in its current period | `seed_workshop_lab_fixtures`, fixture `lab6-evergreen` |
 
 Timing: build the Lab 3 and Lab 4 fallbacks before class (Lab 4's account-wide
 **Generate Invoices** run may draft them too; the labs match by schedule ID). Build
@@ -206,19 +249,21 @@ step instead of switching to unreviewed API calls.
 
 ### Day 1
 
-| Amsterdam | Paris | Session |
-|---|---|---|
-| 11:00 | 12:00 | Kick-off |
-| 11:30 (30 min) | 12:30 (30 min) | Environment check |
-| 12:00 (60 min) | 13:00 (30 min) | Intro: the skills library, and a live demo |
-| 13:00 | 13:30 | Lunch |
-| 13:30 | 14:00 | Lab 1: Learn the platform |
-| 14:30 | 15:00 | Lab 2: Catalog and pricing |
-| 15:30 | 16:00 | Break |
-| 15:45 | 16:15 | Lab 3: Quote to order |
-| 16:45–17:45 | 17:15–18:00 | Lab 4 and Day 1 wrap (Paris: 45 min) |
+| Amsterdam | Paris | London (Jan 19, 2027) | Session |
+|---|---|---|---|
+| 11:00 | 12:00 | 12:00 | Kick-off |
+| 11:30 (30 min) | 12:30 (30 min) | 12:30 (30 min) | Environment check |
+| 12:00 (60 min) | 13:00 (30 min) | 13:00 (30 min) | Intro: the skills library, and a live demo |
+| 13:00 | 13:30 | 13:30 | Lunch |
+| 13:30 | 14:00 | 14:00 | Lab 1: Learn the platform |
+| 14:30 | 15:00 | 15:00 | Lab 2: Catalog and pricing |
+| 15:30 | 16:00 | 16:00 | Break |
+| 15:45 | 16:15 | 16:15 | Lab 3: Quote to order |
+| 16:45–17:45 | 17:15–18:00 | 17:15–18:00 | Lab 4 and Day 1 wrap (Paris and London: 45 min) |
 
-### Day 2 (both cities)
+London uses the Paris timings unless changed.
+
+### Day 2 (all cities)
 
 | Time | Session |
 |---|---|

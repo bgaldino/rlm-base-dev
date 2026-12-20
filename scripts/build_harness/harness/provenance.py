@@ -162,6 +162,7 @@ def write_build_provenance(
             "git_sha": run_manifest.get("git_sha"),
             "started_at": run_manifest.get("started_at"),
             "command": run_manifest.get("command"),
+            "snapshot": run_manifest.get("snapshot"),
             "selected_scenarios": run_manifest.get("selected_scenarios"),
         },
         "effective_flags": effective_flags,

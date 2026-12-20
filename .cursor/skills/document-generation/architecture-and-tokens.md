@@ -2,7 +2,7 @@
 
 Read when mapping a template token to its Transform output, or tracing a generation stage by stage. Parent: [document-generation](SKILL.md).
 
-> Provenance: moved unchanged from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
+> Provenance: content without its own tag comes from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: that content is not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
 
 ## Architecture Overview
 
@@ -95,6 +95,11 @@ and inline images. Best option for hyperlinks (renders with formatting).
 - **Limitation:** RTB tokens must NOT be placed within a paragraph (causes
   generation failure). Place them as standalone blocks.
 - **Limitation:** Bullets in template surrounding RTB tokens are not supported.
+- A rich text (HTML) field passed through the Transform to an `RTB_` token renders as formatted text: `<b>` and
+  `<i>` become bold and italic runs and `<li>` becomes a bulleted paragraph. The same field passed to a plain
+  `{{token}}` prints the escaped tags (`&lt;p&gt;Hello &lt;b&gt;...`). A plain text field also renders through `RTB_`.
+  The RTB token was a standalone paragraph in the template.
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
 **IMG_ (Dynamic Images)** — **Confirmed working** with specific requirements:
 - `src`: ContentDocument ID (`069` prefix) — **required**
@@ -133,3 +138,32 @@ each array element:
 | Product                         | Qty          | Amount                        |
 | {{#InvoiceLines}}{{ProductName}}| {{Quantity}} | {{Subtotal}}{{/InvoiceLines}} |
 ```
+
+### Clause tokens (Document Clause Library)
+
+[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]
+
+- A clause token in the .docx resolves only when the generation runs server-side through a
+  `DocumentGenerationProcess` with `DocGenApiVersionType` **Advanced**. With Basic or the field
+  unset (it defaults to Basic) the token prints `[object Object]`.
+- The template needs its `DocumentTemplateToken` rows (the clause tokens, `CL_` rows). A bare record
+  insert writes none. Save the token list through the designer or a Connect `document-templates`
+  PATCH with `tokenList`; this also sets the template's internal has-clause-token flag. Until then an
+  Advanced run leaves the clause tokens blank while ordinary tokens fill.
+- A latest token follows the newly activated clause version; a version-pinned token (`_v1`) keeps the
+  old text. A misspelled token renders blank (empty line at Basic) with no design-time error.
+- A clause whose text holds `{{Token}}` placeholders needs one content-token record per token to
+  activate; activation is refused with "Tokens found in clause content but have no matching token
+  records: ...". Help caps content tokens at 10 per clause and 100 unique clause tokens per template
+  (not tested). A clause holding a merge token is rejected as a quote term on 264.
+- Quote Special Terms (the clause library on a quote) needs the Quote Special Terms related list on
+  the Quote layout; the Foundations Quote layouts do not carry it, so add it.
+
+### Dynamic table columns on 266 (`DTAB_`)
+
+[Platform behaviour, traced: 266 only, `@since 266`; not measured, not present on 264]. A `{{#DTAB_<name>}}`
+table takes its columns from the data: a `header[]` array, and per-row `cells` keyed by the header
+`key`. A column left out of `header[]` is not rendered. Apex is needed to build that JSON (Custom Class,
+`FUNCTION()` in a Transform, a Context Service plug-in, or a direct payload; an Integration Procedure
+is not one). Server-side .docx only; not .pptx or managed-package generation. The first (label) column
+cannot be hidden. On 264, hide an optional column with alternate tables toggled by `IF_` booleans.

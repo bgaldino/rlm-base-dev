@@ -1,0 +1,100 @@
+# Build the skills zip (one folder per skill, from .cursor/skills/, plus LICENSE.txt) and publish it, so a
+# person can install the skills without cloning the repo.
+#
+# Triggers (never on ordinary pushes/PRs):
+#   • On tag:    push a tag `skills-v<version>` (e.g. `skills-v1.0.0`); the zip is attached to a
+#                GitHub release of that tag. Version = the tag without the `skills-v` prefix.
+#   • Manually:  Actions → "Build skills zip" → Run workflow with a version; the zip is kept as a
+#                workflow artifact only, and no release is created.
+name: Build skills zip
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for the zip file name (e.g. 1.0.0)"
+        required: true
+  push:
+    tags:
+      - "skills-v*"
+
+# One run per ref: a re-pushed tag or a second dispatch never races the first for the release.
+concurrency:
+  group: skills-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+# No default token permissions; the job grants only what it uses.
+permissions: {}
+
+jobs:
+  skills-zip:
+    if: github.repository == 'bgaldino/rlm-base-dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release and attach the zip
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # full history, so the tagged commit can be checked against main
+
+      - name: Verify the tagged commit is on main
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::Tag $TAG points at $SHA, which is not on main. Release skills only from main: merge first, then tag the merged commit."
+            exit 1
+          fi
+
+      - name: Build the zip
+        id: build
+        # The tag and the dispatch input arrive through env, never interpolated into the script.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="${REF_NAME#skills-v}"
+          fi
+          python3 scripts/ai/build_skills_zip.py --out "$RUNNER_TEMP/skills" --version "$version"
+          echo "zip=$RUNNER_TEMP/skills/rlm-base-skills-${version}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the zip to a release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          # A rerun on an existing tag uploads to the release that is there (replacing the
+          # asset); a version with a hyphen (1.0.0-rc1) is marked a prerelease.
+          version="${TAG#skills-v}"
+          flags=()
+          prerelease=false
+          case "$version" in
+            *-*) flags+=(--prerelease); prerelease=true ;;
+          esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+            # A rerun keeps the release's old flag unless it is set again to match the version.
+            gh release edit "$TAG" "--prerelease=$prerelease"
+          else
+            gh release create "$TAG" "$ZIP" --title "$TAG" "${flags[@]}" \
+              --notes "Skills zip: one folder per skill, plus LICENSE.txt. Unzip it and copy the skill folders into a personal skills folder."
+          fi
+
+      - name: Keep the zip as a workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: rlm-base-skills
+          path: ${{ steps.build.outputs.zip }}
+          if-no-files-found: error

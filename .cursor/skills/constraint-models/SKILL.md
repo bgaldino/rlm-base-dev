@@ -9,9 +9,16 @@ metadata:
   area: configuration
   title: "Constraint Models"
   router: "Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob`"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Constraint Models (CML)
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Revenue Cloud Constraint Modeling Language models: the rules that decide what a
 configurator lets a user select inside a bundle. Covers the file layout, the four records
@@ -180,14 +187,14 @@ with the queries above; the blob and flow inventories supersede this snapshot.
 ## The four records a bundle member needs
 
 Adding a product to a configurable bundle is not one change. Missing any of these fails
-differently, and only the first is obvious:
+differently; only #4 is an activation error, and the others surface elsewhere or not at all:
 
 | # | Record | Where | Symptom if missing |
 |---|--------|-------|--------------------|
 | 1 | `ProductRelatedComponent` | `datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv` | Product never appears in the bundle |
 | 2 | `type` + `relation` | the `.ffxblob` | Model has no concept of the product |
 | 3 | ESC association, `ConstraintModelTagType = Type` | `ExpressionSetConstraintObj.csv` | **Product appears, then fails Product Validation** |
-| 4 | ESC association, `ConstraintModelTagType = Port` | `ExpressionSetConstraintObj.csv` | Relation is not bound to the bundle component |
+| 4 | ESC association, `ConstraintModelTagType = Port`, for a product bundle member | `ExpressionSetConstraintObj.csv` | **Model refuses to activate**: `Missing association for product(s) [...] of relation ...` (below) |
 
 **#3 is the one that bites.** With #1 present and #3 missing, the configurator offers the
 product because the bundle says it is a component, then rejects it because the model has
@@ -195,6 +202,15 @@ no type for it. Nothing points at the constraint model.
 
 `Type` associations reference a **Product2** (`01t` prefix); `Port` associations reference
 a **ProductRelatedComponent** (`0dS` prefix).
+
+A model with a bundle `relation` and a `Type` association for the child but no `Port`
+refuses to activate with `Model '<ApiName>' is invalid: Missing association for product(s)
+[<ChildType>] of relation <relation> and parent type <ParentType>`. The `Port` row's
+`ConstraintModelTag` is the relation name exactly as written in the CML. Inserting it
+(`ConstraintModelTagType = Port`, `ReferenceObjectId` = the `0dS` PRC id) and pushing the
+same model again activated it
+`[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`
+[Platform behaviour, traced].
 
 ### Ports are per bundle relation, not per type
 
@@ -246,6 +262,9 @@ Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](
 | [`tooling.md`](tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec (`scripts/constraint_models/cml_tool.py`). |
 | [`ramp-groups.md`](ramp-groups.md) | A group-ramp quote must obey a constraint model. |
 | [`quantities-from-attributes.md`](quantities-from-attributes.md) | A model must set component quantities from answers on the bundle (per unit, per N rounded up, zero unless chosen, chained derivations), with `@(split = false)`, `maxRelationSize`, rounding, `parent()`, exclusions, cross-line `Quote` checks, amendments, `Info` messages and headless testing. Read it before writing `ceil()`, `/` or `^` in CML. |
+| [`measured-cml-behavior.md`](measured-cml-behavior.md) | A rule, quantity, declaration or Place/gate behavior surprises you on 264: decimal quantities, hide/exclude effects, `productField` FLS, one-active-model, `maxRelationSize` clamping, date and message traps. |
+| [`tables-and-domains.md`](tables-and-domains.md) | A model uses `SalesforceTable` or `domainComputation`: a table that loaded no rows, snapshot and cycle rules, engine-user permissions. |
+| [`configurator-ui-and-flows.md`](configurator-ui-and-flows.md) | Messages, configurator flow properties, the Dynamic Addition Flow, or the default Browse and Add modal behave unexpectedly. |
 | [`cml-examples.md`](cml-examples.md) | You know what a model must do and want the nearest 264 dev-guide example (rules, annotations, core and business examples), or you need a configuration code derived from the selected components. |
 
 ---
@@ -309,11 +328,14 @@ Before calling a constraint-model change done:
    one model be masked by another model's row:
    ```bash
    sf data query --target-org <sf_alias_or_username> -q "
-     SELECT ConstraintModelTag, ConstraintModelTagType
+     SELECT ReferenceObjectId, ConstraintModelTag, ConstraintModelTagType
      FROM ExpressionSetConstraintObj
      WHERE ExpressionSet.ApiName = '<Model>'"
    ```
-   then assert every product you expect has **both** a `Type` and a `Port` row.
+   then diff against the expected set (`ReferenceObjectId` or product code, tag, tag type). A shipped plan
+   (`datasets/constraints/`) holds a `Type` row per product and a `Port` row per bundle-member relation (cart-level types have none);
+   a model from `cml_tool.py scaffold`
+   holds `Type` rows only, so do not expect `Port` rows there.
 7. **Exercise the configuration rules.** This is what proves the runtime model was
    rebuilt — nothing above distinguishes a deployed model from a stored one. It does
    **not** require the UI: POSTing the Product Configurator `configure` action with
@@ -327,6 +349,29 @@ Before calling a constraint-model change done:
    in the error log: read both, as in
    [quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
    Full recipe: [Runtime verification](../../../datasets/constraints/README.md#runtime-verification).
+
+### Org read-back
+
+Checks 1 and 2 are offline; checks 3 to 7 above read the org. Together they are the read-back for
+these writes (`import_cml`, `cml_tool.py push`, `prepare_constraints`, activation, scaffolded products):
+
+- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8). Wait for:
+  none (synchronous). Run the `ConstraintModel` read in
+  [Read the deployed model back out of an org](#read-the-deployed-model-back-out-of-an-org) and
+  save the output (`curl ... > $TMPDIR/deployed.cml`, without the `grep`) and `diff` it against the shipped
+  `.ffxblob`; the `grep` in that recipe only finds a marker. Equal text shows stored only. It does not show the model is running (check 7).
+- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10). Wait for:
+  none documented. Query
+  `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId IN (SELECT Id FROM ExpressionSet WHERE ApiName = '<Model>')`
+  with `--use-tooling-api` if refused, and expect the version you changed to be the one with
+  `IsActive` true. This shows the flag, not a deployed model: run check 7 for that.
+- **Bundle member rows** (`ExpressionSetConstraintObj` from a data plan or `cml_tool.py scaffold`).
+  Run the scoped query in check 6 and diff against the CSV or spec: compare the `Type` and `Port` sets
+  separately, as check 6 describes: one `Type` row per expected product, and for a shipped plan one `Port` row per
+  bundle-member relation (cart-level types have none; a scaffolded model has no `Port` rows), with no missing, no
+  duplicate for the same tag and type, and none for a product you did not add, with the composite key from [import-and-deploy.md](import-and-deploy.md).
+- **Runtime**: check 7 is the only proof the solver has the new rule. If you cannot run it, label
+  the change "unverified: human must read back".
 
 ---
 

@@ -268,7 +268,7 @@ target one tax line [inferred]. The Credit Invoice input goes further. A line in
 [Dev guide: connect-requests-credit-invoice-line-input]. The line input also has `isTaxOnlyCredit`, which
 credits the tax without the charge [Dev guide: connect-requests-credit-invoice-line-input]
 [Dev guide: apex-connectapi-input-credit-invoice-invoice-line]. So an invocable behind a screen flow could
-credit one jurisdiction's tax line [inferred]. The core code writes one credit tax line per `taxes`
+credit one jurisdiction's tax line [inferred]. The platform writes one credit tax line per `taxes`
 entry. On the Credit Invoice path, a tax-only line sets the charge credit to 0 itself. On the standalone
 credit path, `isTaxOnlyCredit` with `ManualOverride` is rejected unless the credit amount is 0
 [Platform behaviour, traced]. The manual tax line is not linked back to the original invoice tax line, so
@@ -286,6 +286,11 @@ payment fee. Created in Draft, with a reason code you add to the Reason Code pic
 a posted debit memo can become a draft invoice through the Invoice Ingestion API
 [Help: ind.billing_debit_memo_explain] [Help: ind.billing_debit_memo_create] [Help: ind.billing_invoice_creation]. Orgs created before Winter '26 need the Debit Memos and
 Debit Memo Lines tabs set to Default On [Help: ind.billing_debit_memo_create].
+
+Batch merge of debit memos into an invoice needs the same tax engine on the lines (taken from each
+line's tax treatment); a no-match error does not say so. For the ingestion header and lines see
+[scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md#ingestion-debit-memo-to-invoice)
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build].
 
 ## Refunds
 

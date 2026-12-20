@@ -10,9 +10,16 @@ metadata:
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
   version: "1.0.0"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when reading or mutating a BRE **Expression Set** (pricing
 procedure, constraint procedure, qualification/discovery/rating procedure, …)
@@ -190,19 +197,19 @@ Full toolkit detail:
 
 | I need to… | Use |
 |---|---|
-| List every ES in an org by type / active version | `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias>` (read-only) |
-| Pretty-print one procedure's steps in execution order | `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name>` (read-only) |
-| Export a definition to JSON (snapshot, or `--for-import`) | `python scripts/expression_sets/export_expression_set.py --target-org <sf_alias> --developer-name <name> --out <path>` (read-only) |
-| **Trace** who produces/consumes a variable; classify a step's dependency scopes; find orphans | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> --developer-name <name> --variable <v> \| --step <s> \| --field <f> \| --orphans` (read-only) |
-| **Visualize** a procedure as a Mermaid diagram — data-dependency (nodes shaped & colored by kind: step / version constant / version variable / custom / `__std` field / context tag) or execution-flow (top-down; ListGroups drawn as subgraph boxes containing their children in sequence order); `--labels` titles steps with their readable Tooling label | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> --developer-name <name> --mermaid deps\|flow [--step <s>] [--labels] [--out <path.mmd>]` (read-only) |
-| Diff a procedure org-vs-org or org-vs-JSON | `python scripts/expression_sets/diff_expression_set.py --target-org <sf_alias> --developer-name <name> --right-org <sf_alias2> \| --right-file <path>` (read-only) |
-| Slice step(s) into a validated overlay with scoped deps | `python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias> --developer-name <name> --step <s> --out <path>` (read-only; writes a local file) |
-| Create/replace a whole ES from JSON | `import_expression_set` (CCI, build) **or** `python scripts/expression_sets/import_expression_set.py --target-org <sf_alias> --input-file <path>` (preview; `--confirm` to write) |
-| Apply a declarative overlay | `apply_expression_set_overlay` (CCI, build) **or** `python scripts/expression_sets/apply_expression_set_overlay.py --target-org <sf_alias> --expression-set <name> --overlay <path>` (preview; `--confirm`) |
-| Change one step's formula on one version (the executing one by default), with read-back | `python scripts/expression_sets/set_step_formula.py --target-org <sf_alias> --expression-set <name> --step <s> \| --parent-step <p> --formula '<text>'` (preview; `--confirm`; `--show` reads only) — see [Multi-version orgs](#multi-version-orgs) |
-| Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`). `--wait [--timeout <s>]` confirms a `--no-wait` submit from the import, formula and overlay tools |
-| Delete a whole ES or one version | `delete_expression_set` (CCI) **or** `python scripts/expression_sets/delete_expression_set.py --target-org <sf_alias> --expression-set <name> [--version <v>] --confirm` (destructive) |
-| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)) |
+| List every ES in an org by type / active version | `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username>` (read-only) |
+| Pretty-print one procedure's steps in execution order | `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <name>` (read-only) |
+| Export a definition to JSON (snapshot, or `--for-import`) | `python scripts/expression_sets/export_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --out <path>` (read-only) |
+| **Trace** who produces/consumes a variable; classify a step's dependency scopes; find orphans | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --variable <v> \| --step <s> \| --field <f> \| --orphans` (read-only) |
+| **Visualize** a procedure as a Mermaid diagram — data-dependency (nodes shaped & colored by kind: step / version constant / version variable / custom / `__std` field / context tag) or execution-flow (top-down; ListGroups drawn as subgraph boxes containing their children in sequence order); `--labels` titles steps with their readable Tooling label | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --mermaid deps\|flow [--step <s>] [--labels] [--out <path.mmd>]` (read-only) |
+| Diff a procedure org-vs-org or org-vs-JSON | `python scripts/expression_sets/diff_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --right-org <sf_alias2> \| --right-file <path>` (read-only) |
+| Slice step(s) into a validated overlay with scoped deps | `python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias_or_username> --developer-name <name> --step <s> --out <path>` (read-only; writes a local file) |
+| Create/replace a whole ES from JSON | `import_expression_set` (CCI, build) **or** `python scripts/expression_sets/import_expression_set.py --target-org <sf_alias_or_username> --input-file <path>` (preview; `--confirm` to write) |
+| Apply a declarative overlay | `apply_expression_set_overlay` (CCI, build) **or** `python scripts/expression_sets/apply_expression_set_overlay.py --target-org <sf_alias_or_username> --expression-set <name> --overlay <path>` (preview; `--confirm`) |
+| Change one step's formula on one version (the executing one by default), with read-back | `python scripts/expression_sets/set_step_formula.py --target-org <sf_alias_or_username> --expression-set <name> --step <s> \| --parent-step <p> --formula '<text>'` (preview; `--confirm`; `--show` reads only) — see [Multi-version orgs](#multi-version-orgs) |
+| Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`). `--wait [--timeout <s>]` confirms a `--no-wait` submit from the import, formula and overlay tools |
+| Delete a whole ES or one version | `delete_expression_set` (CCI) **or** `python scripts/expression_sets/delete_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> [--version <v>] --confirm` (destructive) |
+| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias_or_username> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)) |
 | Pre-flight a JSON file offline (no org) | `python scripts/ai/validate_expression_set.py <path> [--definition\|--overlay]` |
 
 ---
@@ -226,7 +233,7 @@ it before reactivating. Verb-specific field rules (version `id` omit-on-create /
 keep-on-replace, `contextDefinitions[].id`, immutable `resourceInitializationType`,
 `usageType`), the GET serializer gotchas (alphabetical top-level order,
 per-parent `sequenceNumber`, HTML-escaped string leaves), and the **Metadata API**
-source-controlled path (nested graphs, no lifecycle, create-with-content) all live
+source-controlled path (nested graphs, no deactivate/reactivate cycle but no edit of an Active version, create-with-content) all live
 in **`metadata-vs-connect.md`** — read it before any Connect mutation or
 source-controlled edit.
 
@@ -284,7 +291,7 @@ python scripts/ai/validate_expression_set.py <path> --overlay   # CLI form
 python tests/test_expression_set_schema.py        # expect: all pass
 
 # Token for manual API checks
-yes | sf org auth show-access-token --target-org <sf_alias>
+yes | sf org auth show-access-token --target-org <sf_alias_or_username>
 ```
 
 Checklist:
@@ -304,6 +311,54 @@ Checklist:
 - [ ] After `cumulusci.yml` task/option edits:
       `python scripts/ai/generate_cci_reference.py` and commit the regenerated
       reference.
+
+### Org read-back
+
+A Connect mutation (import, overlay, formula change, activate, delete) is not done when the
+tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI task takes
+`--org <cci_alias>`).
+
+- **Import, overlay, formula change.** Wait for: the reactivation. The CCI tasks poll it themselves;
+  a CLI run with `--no-wait` submits it (and reactivates the cascaded procedure plans at once) and
+  returns, so finish it with
+  `activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --version <apiName> --wait`,
+  which polls until `IsActive=true` (exit 1 on timeout) and writes nothing. The overlay tools re-read
+  the version and compare its step graph with the merged payload (missing, unexpected, duplicate or
+  changed steps and sequence numbers fail); do not turn that off (`--no-verify` on the CLI,
+  `-o verify False` on the CCI task). `relabel_expression_set.py` re-reads the labels it set (do not pass
+  `--no-verify`). `set_step_formula.py` re-reads the stored formula only when it waited; after
+  `--no-wait` and the wait command, read it with `--show`. An import (`import_expression_set`, `import_expression_set.py`) does not
+  re-read, so diff the org against the file you imported:
+  `diff_expression_set.py --developer-name <name> --target-org <sf_alias_or_username> --left-version <apiName> --right-file <imported.json>`
+  (`--right-version <apiName>` is required when the file holds more than one version; without it the
+  tool exits 1). It exits 0 whether or not they differ, so read the report and expect it to list no
+  added, removed, changed or reordered steps and no added, removed or changed variables. The overlay and import checks do not cover step labels; none cover
+  activation state or execution results. Then:
+  `describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --labels`
+  (labels missing or equal to the name are flagged), and
+  `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`:
+  the version you edited is `IsActive=true`, and it is the executing (highest Rank) one
+  (*Multi-version orgs*). For a formula or variable change, also price through the procedure
+  (`run_headless_pricing.py`) and compare with the expected golden number.
+- **Deploy or record update of a version** (a Metadata deploy of `expressionSetDefinition`, or an
+  `ExpressionSetVersion` sObject update of `IsActive` or `Rank`). Wait for: none. A deploy and a record
+  update are synchronous: reads made right after each returned showed the intended `IsActive` and `Rank`
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only the Connect reactivation above is asynchronous. After a refused deploy, confirm the current version is still active and no new version was added (a failed
+  deploy left V1 `IsActive` true in every shape measured, [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); after a success, confirm the new version
+  exists: an Active cutover deploy reads `IsActive` true at the largest unique Rank, an Inactive N+1 deploy
+  reads `IsActive` false at its own unique Rank with the current version still active, and a Draft version
+  is not active and the set's executing version is unchanged. Then read
+  `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`
+  and compare each version's `IsActive` and `Rank` with what you intended: after an Active cutover deploy the old and new
+  versions are both active and the new Rank is the largest and unique; if you deactivated a plan version
+  for the deploy, also query `ProcedurePlanDefinitionVersion.IsActive` and expect it back at the state you
+  recorded before; after a refused deploy the existing
+  version is unchanged. For a record update, read the one field you wrote. Procedure and message table:
+  [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by deploy*.
+- **Delete** (`delete_expression_set`). Wait for: none (synchronous). `list_expression_sets.py` must
+  no longer show the set, or that version, and no other set vanished
+  (`list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <name> --versions`, plus an unfiltered
+  run for the other sets).
 
 ---
 

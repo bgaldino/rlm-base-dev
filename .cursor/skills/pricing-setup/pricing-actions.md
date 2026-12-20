@@ -54,18 +54,18 @@ Order parameter created through the API works]
 ## Fields and rules
 
 Object `PricingActionParameters` (metadata type and setup entity, API 60.0+) [Dev guide:
-meta-pricingactionparameters.md, sforce-api-objects-pricingactionparameters.md]. Core exposes
+meta-pricingactionparameters.md, sforce-api-objects-pricingactionparameters.md]. The platform exposes
 it in the Tooling family, so query it with the Tooling API. Create, edit and delete need Pricing
-Design Time User, Pricing Manager or Pricing Admin. [Core]
+Design Time User, Pricing Manager or Pricing Admin. [Platform behaviour, traced]
 
 | UI label | API name | Rules |
 |---|---|---|
 | Object | `objectName` | `Case`, `Contract`, `Opportunity`, `Order`, `Quote`, `SalesAgreement`, `WorkOrder` [Dev guide]. The dev guide's sample and the repo's parameters write the value uppercase (`ORDER`, `QUOTE`) [Dev guide][Repo]. Help's setup list omits the last two; the Setup dialog omits Work Order too (see above) |
 | Context definition | `contextDefinition` | Required. Must be extended, with nodes, attributes, tags [Help] |
 | Context mapping | `contextMapping` | Required. Must match the target object type or pricing errors [Help] |
-| Pricing procedure | `pricingProcedure` | Text (name or id), not a lookup; optional. Blank: see below [Core] |
-| Effective From / To | `effectiveFrom` / `effectiveTo` | From required, To optional. Two parameters for the same object may not overlap; save rejects it [Core] |
-| Name | `developerName`, `masterLabel` | Required on deploy, but save overwrites both with `<Object>_<timestamp>` [Core] |
+| Pricing procedure | `pricingProcedure` | Text (name or id), not a lookup; optional. Blank: see below [Platform behaviour, traced] |
+| Effective From / To | `effectiveFrom` / `effectiveTo` | From required, To optional. Two parameters for the same object may not overlap; save rejects it [Platform behaviour, traced] |
+| Name | `developerName`, `masterLabel` | Required on deploy, but save overwrites both with `<Object>_<timestamp>` [Platform behaviour, traced] |
 
 [Repo] `unpackaged/post_quantumbit/pricingActionParameters/` holds Quote and Order parameters
 (`RLM_SalesTransactionContext`, `QuoteEntitiesMapping` / `OrderEntitiesMapping`,
@@ -79,7 +79,7 @@ written back through the same mapping. The procedure for quotes and orders is a 
 The standard button needs exactly one parameter for the object whose window covers now: zero or
 two-plus matches show a "record missing" error and pricing never runs. With one match and a blank
 procedure, the server uses the active Revenue Cloud pricing recipe's Default Pricing Procedure, or
-fails with `PRICING_PROCEDURE_NOT_FOUND` if none is set. [Core] The custom component uses its own
+fails with `PRICING_PROCEDURE_NOT_FOUND` if none is set. [Platform behaviour, traced] The custom component uses its own
 property.
 
 Limits [Help]: the button only prices Salesforce objects, has no custom data hydration, and does
@@ -103,7 +103,7 @@ Used in [lowest price](scenarios/lowest-price-across-price-books.md) and
 
 Parameters are records; bulk paths in [import-export-and-bulk-data.md](import-export-and-bulk-data.md).
 Query them with `sf data query --use-tooling-api -q "SELECT DeveloperName, ObjectName,
-PricingProcedure, EffectiveFrom, EffectiveTo FROM PricingActionParameters"` (fields per core).
+PricingProcedure, EffectiveFrom, EffectiveTo FROM PricingActionParameters"` (fields per the platform).
 The Tooling API accepted `SELECT Id, DeveloperName, ObjectName FROM PricingActionParameters` and
 returned no rows on a freshly built org [Measured: 2026-11-13, 264, scratch, one org]. [Open: run
 the full query on an org that has a parameter record] An active parameter blocks deactivating
@@ -125,8 +125,8 @@ its context definition
 |---|---|---|
 | No Calculate Price button | Not on page layout | Add via Page Layouts > Buttons |
 | Button errors or nothing computed | No effective parameter for the object, or mapping mismatch | Check Effective From/To; select the mapping for that object |
-| "Record missing" error with a parameter present | Outside its window, or not exactly one effective row | Fix the dates so exactly one row covers now [Core] |
-| `PRICING_PROCEDURE_NOT_FOUND` | Blank procedure and no Default Pricing Procedure on the active recipe | Set the parameter's procedure [Core] |
+| "Record missing" error with a parameter present | Outside its window, or not exactly one effective row | Fix the dates so exactly one row covers now [Platform behaviour, traced] |
+| `PRICING_PROCEDURE_NOT_FOUND` | Blank procedure and no Default Pricing Procedure on the active recipe | Set the parameter's procedure [Platform behaviour, traced] |
 | Base context not usable | Base context cannot be used directly | Extend it first |
 | Bundle or derived prices wrong | Standard button lacks custom hydration | Use transaction pricing or a custom button |
 | Context cannot be deactivated | A parameter references it | Unlink the parameter first |

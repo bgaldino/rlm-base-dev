@@ -93,7 +93,9 @@ Repeat this for the frequencies a plan promises, on the route the demo will use:
   `OrderItem.BillingTreatmentId`), and activation made one milestone plan per line
   [Measured: 2026-11-12, 264, scratch; one org].
 - Whether the UI defaults `BillingFrequency` from the selling model when a rep adds a line.
-  The API didn't (M1).
+  Place with configuration Skip didn't (M1); Force and System did for a Term Defined Annual line
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+  (`../rlm-business-apis/measured-api-recipes.md`).
 - `MilestonePlan` on an Evergreen line.
 - `MilestonePlan` on a one-time line whose milestone treatment comes only from the product's
   billing policy, with no `BillingTreatmentId` on the line.
@@ -123,3 +125,49 @@ Repeat this for the frequencies a plan promises, on the route the demo will use:
 - With a billing profile on the account and a payment term on the order, which one the
   invoice uses outside billing arrangements.
 - How the shipped approval treats a quote whose `RLM_Payment_Terms__c` is blank.
+
+## Later measurements (December 2026)
+
+Observations on [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] unless tagged
+otherwise. Re-measure on the patch in hand.
+
+- **Billing Term** accepts 1 to 1200. An 18-month term bills as full periods plus a stub period. The
+  standalone schedule API accepts `BillingTerm__std`. Next billing date advances only when an
+  invoice is posted, not when it is drafted.
+- **Order placed directly** (Place Sales Transaction, no quote): add an `AppUsageAssignment`
+  (`RevenueLifecycleManagement`) before activation. Without one, activation creates no billing
+  schedule and gives no error. Quote-sourced orders get one automatically (see
+  [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)).
+- **Evergreen order products** must use the Anniversary period boundary: the quote accepts Day of
+  Period, but `createOrdersFromQuote` refuses it. To align an Evergreen line to a day, edit its
+  billing schedule group's `BillDayOfMonth` after activation.
+- **Billing Profile Bill Day of Month** applies only to standalone billing schedules.
+  Order-created schedules take their day from the order item's period boundary.
+- **Zero Amount Behavior** has only `None` and `CreateInvoice`; invoice generation ignores it and
+  creates a zero-total posted invoice for a fully discounted line. Suppress delivery instead (see
+  [billing-operations](../billing-operations/scheduler-and-invoice-measured.md#post-run-hooks-and-zero-invoice-delivery)).
+- **One active treatment** per billing policy and legal entity; a second is refused.
+- **Billing arrangements.** An arrangement attaches to a billing schedule group, not a line.
+  In the measured orders each group held one order line's schedules (one per asset), so the split read per line; a
+  group holding schedules from several lines would split all of them [inferred]. Check a group's schedules before
+  re-pointing it or editing its arrangement. Arrangement lines split by percentage only; `BillingPercentage` has two
+  decimals (33.333 is refused) and there is no amount field. At most 4 lines on the measured org
+  (the fifth is refused with "you can have only up to 4 lines"; Help's default is five). Editing an
+  active line creates a new arrangement version (header `VersionNumber` 2; v1 lines kept). One
+  arrangement can serve several groups and a group can be re-pointed. Amount-style split by DML:
+  compute each payer's percentage of the group amount, create `BillingArrangement` (Draft) and
+  `BillingArrangementLine` rows (`AccountId`, `BillingAccountId`, `BillingPercentage`) with the
+  remainder to the main account, set the arrangement Active, then set
+  `BillingScheduleGroup.BillingArrangementId`; rounding drifts by a few cents.
+- **Buying options.** The Browse Catalogs buying-options popover lists each selling-model option
+  with its price; the label is type plus unit and is not configurable. A Term line placed with a
+  billing frequency different from its term needs `PeriodBoundary` and an active billing treatment
+  with Change Billing Frequency selected; without the treatment Place refuses ("Add a Billing
+  Treatment to make sure that you can change the Billing Frequency ...").
+- **Licences and visibility.** Assigning a permission set auto-assigns its licence when the org
+  holds it. A user without the Billing licence sees the Billing Operations Console with every tile
+  at zero and no message naming the licence; `Invoice` SOQL fails with INVALID_TYPE and the
+  Collections app is "invalid or inaccessible". Check `PermissionSetLicenseAssign` before
+  diagnosing empty billing pages. A readiness flow over `PermissionSetLicense`,
+  `PermissionSetLicenseAssign` and `PermissionSetAssignment` reports the gaps; a custom report
+  type on `PermissionSetAssignment` returned no rows through the Analytics API, so use SOQL.

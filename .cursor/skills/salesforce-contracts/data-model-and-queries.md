@@ -10,7 +10,7 @@ When extending the canonical ERD, follow
 [`schema-validation`](../schema-validation/SKILL.md): the repository has built
 release snapshots from `sf sobject describe` in release-matched prepared orgs,
 compared those snapshots across releases, and checked canonical field status
-against Core UDD source. The `sf sobject list` command is the object inventory;
+against the platform schema definitions. The `sf sobject list` command is the object inventory;
 individual `describe` responses provide fields, types, and lookup targets.
 Release-matched Help and developer-guide snapshots explain behavior and
 semantics, while this repo's SFDMU plan and metadata show which CLM records and
@@ -191,6 +191,15 @@ above confirms queryable `ContextDefinition`, `ContextDefinitionVersion`,
 `ContextMapping`, `ContextNode`, `ContextNodeMapping`, and
 `ContextUseCaseMapping` objects in that org; other orgs may instead require the
 supported Metadata or Connect API workflow documented by `context-service`.
+
+## Reporting on Asset Contract Relationships
+
+[Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+- Build a custom report type Contract with ACR (inner join); a summary report grouped by contract number with a
+  bar chart works. Contracts without an ACR (for example orders with no contract) drop out of the inner join.
+- Use `Account.Id` as the account field, not `AccountId`; use `CurrentQuantity`, since `Asset.Quantity` is blank.
+- A Report Chart component on an App Builder page (including preview of an unassigned page) deploys only after the
+  saved report itself has a chart.
 
 ## Interpreting results
 
