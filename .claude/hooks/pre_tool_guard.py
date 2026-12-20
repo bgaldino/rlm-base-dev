@@ -603,7 +603,8 @@ def decode_ansi_c(text: str) -> str:
         body = re.sub(r"\\u([0-9A-Fa-f]{1,4})|\\U([0-9A-Fa-f]{1,8})",
                       lambda h: chr(min(int(h.group(1) or h.group(2), 16), 0x10FFFF)), m.group(1))
         try:
-            return codecs.decode(body.encode("latin-1", "backslashreplace"), "unicode_escape")
+            decoded = codecs.decode(body.encode("latin-1", "backslashreplace"), "unicode_escape")
+            return decoded.split("\0", 1)[0]  # bash ends the fragment at its first NUL
         except (UnicodeDecodeError, ValueError):
             return m.group(1)
     return re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)
@@ -767,7 +768,11 @@ def invocation(words: List[Word], k: int, directory: Optional[str], override: bo
     if alias.startswith("!"):  # a shell command: any push it names, quoted (`sh -c '…'`) or not
         if re.search(r"\b(?:push|send-pack|http-push)\b", alias):
             return why
-        return why if command_pushes(alias[1:], directory, depth + 1) else ""
+        # The alias's shell runs in the repository `where` names and inherits this command's
+        # `-c` options, which the reading below doesn't replay: with any, a git in it may push.
+        if opts and names_git(alias[1:]):
+            return why
+        return why if command_pushes(alias[1:], where, depth + 1) else ""
     try:
         expansion = [Word(t) for t in shlex.split(alias)]
     except ValueError:
@@ -1001,8 +1006,18 @@ def companion(cmd: Simple) -> bool:
         i = 1
         while i + 1 < len(words) and words[i].text == "-C" and LITERAL_PATH.fullmatch(words[i + 1].text):
             i += 2
-        return (i < len(words) and words[i].text in COMPANION_GIT
-                and not any(w.text.startswith("--output") for w in words))
+        if i >= len(words) or words[i].text not in COMPANION_GIT:
+            return False
+        # A computed word may be an option (`--$(echo output=.git/HEAD)`): only the message
+        # of a commit may be computed (`-m` takes no value on the other subcommands).
+        message = re.compile(r"-[A-Za-z]*m|--message") if words[i].text == "commit" else None
+        if any(w.dynamic and not (message and message.fullmatch(words[n - 1].text))
+               for n, w in enumerate(words)):
+            return False
+        # `--output`, which git also takes shortened (`--out=…`).
+        return not any(len(w.text.split("=", 1)[0]) > 2
+                       and ("--output".startswith(w.text.split("=", 1)[0])
+                            or w.text.startswith("--output")) for w in words)
     if words[0].text == "gh":
         return len(words) > 2 and words[1].text == "pr" and words[2].text in COMPANION_GH_PR
     return words[0].text in COMPANION_PROGRAMS

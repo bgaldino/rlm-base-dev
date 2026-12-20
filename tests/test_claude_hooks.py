@@ -465,6 +465,10 @@ class PushGuard(unittest.TestCase):
             self.assertEqual(self.decision("git p origin HEAD:main"), "deny")
             self.assertEqual(self.decision("git ship"), "deny")
             self.assertEqual(self.decision("git ship2"), "deny")
+            # A shell alias inherits the command's `-c` options: its git may be an alias too.
+            sh(self.work, "git", "config", "alias.viaq", "!git q origin main")
+            self.assertEqual(self.decision("git -c alias.q=push viaq"), "deny")
+            sh(self.work, "git", "config", "--unset", "alias.viaq")
             # An alias is still looked up beside a `case` that isn't a statement.
             self.assertEqual(self.decision("echo case; git p origin main"), "deny")
             self.assertEqual(self.decision("git cp origin"), "deny")
@@ -608,6 +612,14 @@ class PushGuard(unittest.TestCase):
                 "echo $'x'; P=pu; g\\\nit ${P}sh origin main",
                 "P=pu; g?t ${P}sh origin main; echo $'x'",
                 "P=pu; /usr/bin/[g]it ${P}sh origin main; echo $'x'",
+                # bash ends a `$'…'` fragment at its first NUL.
+                "P=pu; $'git\\0suffix' ${P}sh origin main",
+                # A computed word in a companion may be an option that writes a file.
+                "git log -1 feature '--format=ref: refs/heads/main' "
+                "--$(echo output=.git/HEAD) && git push",
+                # … also after a `-m` that takes no value, and `--output` shortened.
+                "git log -m $(echo --output=.git/HEAD) && git push",
+                "git log -1 '--format=ref: refs/heads/main' --out=.git/HEAD && git push",
                 # A file redirection on a group is written before the group's push runs.
                 "(echo '[remote \"origin\"]'; echo 'push=HEAD:main'; git push origin) "
                 "> .git/config",
