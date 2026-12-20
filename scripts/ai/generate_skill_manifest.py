@@ -933,6 +933,10 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
                 out[key] = _metadata_scalar(found[key])
             except ValueError as exc:
                 raise ValueError(f"metadata {key}: {exc}") from None
+    if "mcp_measured" in found and not found["mcp_measured"]:
+        # An empty `mcp_measured:` is still a key that is present: keep it, so parse_doors
+        # refuses it the way it refuses a set one on a skill without an mcp door.
+        out["mcp_measured"] = ""
     if "writes_org" in found and out.get("writes_org") != "true":
         raise ValueError('metadata writes_org: the only value is "true"; omit the key '
                          "for a skill that does not guide writes to an org")
@@ -1265,7 +1269,12 @@ def main(argv: list[str] | None = None) -> int:
     text = manifest.read_text(encoding="utf-8")
     result = render(text, args.root)
     indexes = render_indexes(args.root)
-    for problem in result.problems + indexes.problems:
+    # A bad door value fails in both passes (the manifest entry, then the index). Print the
+    # index pass's line, which names the SKILL.md path, and drop the manifest pass's repeat.
+    index_causes = [p.split(": ", 1)[-1] for p in indexes.problems]
+    shown = [p for p in result.problems if not any(c in p for c in index_causes)]
+    shown += indexes.problems
+    for problem in shown:
         print(f"[ERROR] {problem}")
     problems = bool(result.problems or indexes.problems)
 

@@ -1429,6 +1429,33 @@ def test_mcp_measured_without_an_mcp_door_never_reaches_the_manifest():
                   entry_of(rendered.text, "beta"))
 
 
+def test_a_bad_door_value_is_reported_once_by_check():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+              'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
+              '  min_door: "oops"\n  full_doors: "build"\n---\n' + CHECKS)
+        code, out = index_run("--check", "--root", root)
+        lines = [line for line in out.splitlines() if "oops" in line]
+        check("--check fails on the bad door", code == 1, out)
+        check("the bad door value is reported exactly once", len(lines) == 1, out)
+
+
+def test_an_empty_mcp_measured_is_refused_without_an_mcp_door():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+              'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
+              '  min_door: "workstation"\n  full_doors: "workstation"\n  mcp_measured:\n'
+              "---\n\n# Beta\n" + CHECKS)
+        rendered = gen.render(text, Path(root))
+        check("an empty mcp_measured on a skill with no mcp door is refused",
+              any("mcp_measured" in problem for problem in rendered.problems), rendered.problems)
+        check("an absent mcp_measured is still accepted",
+              door_error({"min_door": "workstation", "full_doors": "workstation"}) is None)
+
+
 def test_parity_check_accepts_the_output():
     with TemporaryDirectory() as root:
         index_tree(root)
@@ -1439,6 +1466,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=296)
+    harness = Harness("generate_skill_manifest", expected=300)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -161,12 +161,18 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     """Write `rlm-base-skills-<version>.zip` into out_dir and return its path."""
     if not _VERSION.fullmatch(version):
         raise ValueError(f"version {version!r} is not usable in a file name")
-    listed = gen._listed_files(root)
-    if listed is None:
-        raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
-    refuse_links_and_gaps(root)
-    extras = license_files(root)
-    modes = _tracked_files(root)
+    try:
+        listed = gen._listed_files(root)
+        if listed is None:
+            raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
+        refuse_links_and_gaps(root)
+        extras = license_files(root)
+        modes = _tracked_files(root)
+    except UnicodeDecodeError as exc:
+        # git prints file names as raw bytes; one that is not UTF-8 cannot be a zip entry name
+        # that unzips the same everywhere, so stop rather than ship or guess it.
+        raise ValueError(f"git lists a file name that is not valid UTF-8 ({exc.reason} at byte "
+                         f"{exc.start}); rename or remove it, the zip holds UTF-8 names only") from exc
     listed = listed & set(modes)
     ids = set(gen._skill_ids(root, listed))
     prefix = gen.SKILLS_DIR + "/"

@@ -361,7 +361,8 @@ the time `T0` (UTC) before the write.
   the edit, write the expected state to a file, for example
   `{"checks": [{"sobject": "Product2", "match": {"StockKeepingUnit": "<SKU>"}, "fields": {"DisplayUrl": "<value>"}}]}`;
   after it, run
-  `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`.
+  `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
+  (from a plugin install, the script's full path, run from your own folder).
   Exit 0 is verified (exactly one product with that SKU holds the value); report 1 as the
   mismatch it prints and 2 as "unverified: human must read back". That no other product
   changed is not in the check; review the edit itself for that.

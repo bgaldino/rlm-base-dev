@@ -72,6 +72,17 @@ def test_fence_toggle_remembers_the_opening_marker():
           prop.propose("```\n~~~\n```\nask about cci here"), "knowledge")
 
 
+def test_only_shell_like_fences_are_commands():
+    for lang in ("bash", "sh", "shell", "zsh", "console", ""):
+        check(f"a {lang or 'unlabeled'} fence is read as shell",
+              prop.propose(f"```{lang}\ncci task run x\n```"), "build")
+    for lang in ("json", "python", "yaml", "text", "sql"):
+        check(f"a {lang} fence is not read as shell",
+              prop.propose(f"```{lang}\ncci task run x\npython scripts/a.py\n```"), "knowledge")
+    check("prose after a non-shell fence is still read",
+          prop.propose("```json\n{}\n```\nrun `sf org list`"), "workstation")
+
+
 def test_py_files_count_only_subprocess_style_string_arguments():
     comment = '"""Docstring: run cci flow."""\n# calls sf and cci here\nx = "git"\n'
     call = 'import subprocess\nsubprocess.run(["sf", "org", "list"], check=True)\n'
@@ -108,6 +119,6 @@ def test_proposals_read_sub_files():
 
 
 if __name__ == "__main__":
-    harness = Harness("propose_skill_doors", expected=29)
+    harness = Harness("propose_skill_doors", expected=41)
     check = harness.equal
     sys.exit(harness.run_groups(globals()))

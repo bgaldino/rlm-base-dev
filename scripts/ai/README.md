@@ -503,7 +503,8 @@ merged commit (for example `skills-v1.0.0`). The `Build skills zip` workflow
 (`.github/workflows/skills-zip.yml`) checks the tagged commit is on `main`, builds the zip and
 attaches it to a GitHub release of that tag. A manual run (Actions, Run workflow, with a version)
 keeps the zip as a workflow artifact for inspection and creates no release: a manually dispatched
-run's zip is not a release and is not what users download.
+run's zip is not a release and is not what users download. The workflow has two jobs: `skills-zip` builds the zip with read-only contents; only the
+tag-push `release` job holds `contents: write` and attaches that same zip to the release.
 
 Tested by `tests/test_build_skills_zip.py`, which also pins the workflow's name, job, triggers, its
 rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expression sits inside a

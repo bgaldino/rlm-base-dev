@@ -108,10 +108,16 @@ def test_release_workflow_pins_safety_properties():
           and 'prerelease=true' in text and 'prerelease=false' in text
           and text.index('gh release upload') < text.index('gh release edit')
           < text.index('gh release create'))
-    release = text[text.index("Attach the zip to a release"):text.index("Keep the zip")]
-    check("the release step reads tag and zip from env, quoted",
-          "TAG: ${{ github.ref_name }}" in release and "ZIP: ${{ steps.build.outputs.zip }}" in release
+    release = text[text.index("Attach the zip to a release"):]
+    check("the release step reads tag and zip folder from env, quoted",
+          "TAG: ${{ github.ref_name }}" in release and "ZIP_DIR: ${{ runner.temp }}/skills" in release
           and "$TAG" in release and '"$ZIP"' in release)
+    build_job, release_job = text.split("\n  release:\n")
+    check("the build job, which a manual run uses, has read-only contents",
+          "contents: read" in build_job and "contents: write" not in build_job)
+    check("only the tag-push release job has contents: write",
+          release_job.count("contents: write") == 1 and "github.event_name == 'push'" in release_job
+          and "needs: skills-zip" in release_job and text.count("contents: write") == 1)
     bad, in_run, indent = [], False, 0
     for line in lines:
         stripped = line.lstrip()
@@ -338,6 +344,26 @@ def test_git_tracked_symlink_modes_refused():
                       needle in str(exc), str(exc))
 
 
+def test_a_non_utf8_file_name_is_a_clean_refusal():
+    """git prints names as raw bytes; one that is not UTF-8 stops the build with a ValueError
+    (a one-line CLI error), not a UnicodeDecodeError traceback."""
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        blob = subprocess.run(["git", "-C", root, "hash-object", "-w", "--stdin"], input=b"x\n",
+                              capture_output=True, check=True, env=ENV).stdout.decode().strip()
+        name = b".cursor/skills/alpha/bad-\xff.md"
+        subprocess.run([b"git", b"-C", os.fsencode(root), b"update-index", b"--add",
+                        b"--cacheinfo", b"100644," + blob.encode() + b"," + name],
+                       check=True, env=ENV)
+        refused("a non-UTF-8 file name", root, out, "not valid UTF-8")
+        script = os.path.join(HERE, "..", "scripts", "ai", "build_skills_zip.py")
+        run = subprocess.run([sys.executable, script, "--out", out, "--version", "2.0.0",
+                              "--root", root], capture_output=True, text=True)
+        check("the CLI exits 1 with one error line and no traceback",
+              run.returncode == 1 and "Traceback" not in run.stderr
+              and len(run.stderr.strip().splitlines()) == 1, run.stderr)
+
+
 def test_cli():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
@@ -352,6 +378,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=90)
+    harness = Harness("build_skills_zip", expected=95)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -23,7 +23,8 @@ concurrency:
   group: skills-zip-${{ github.ref }}
   cancel-in-progress: false
 
-# No default token permissions; the job grants only what it uses.
+# No default token permissions; each job grants only what it uses. Only the `release` job (a tag
+# push) can write contents; the build job, the only one a manual run uses, reads them.
 permissions: {}
 
 jobs:
@@ -31,7 +32,7 @@ jobs:
     if: github.repository == 'bgaldino/rlm-base-dev'
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # create the release and attach the zip
+      contents: read   # checkout only; the release job below holds the write permission
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -67,15 +68,39 @@ jobs:
           python3 scripts/ai/build_skills_zip.py --out "$RUNNER_TEMP/skills" --version "$version"
           echo "zip=$RUNNER_TEMP/skills/rlm-base-skills-${version}.zip" >> "$GITHUB_OUTPUT"
 
+      - name: Keep the zip as a workflow artifact
+        # A manual run stops here. A tag push also keeps it, for the release job to attach.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: rlm-base-skills
+          path: ${{ steps.build.outputs.zip }}
+          if-no-files-found: error
+
+  release:
+    # Tag pushes only: the one place this workflow writes to the repository. It takes the zip the
+    # build job made and checked, so the release carries those bytes, and needs no checkout.
+    if: github.event_name == 'push' && github.repository == 'bgaldino/rlm-base-dev'
+    needs: skills-zip
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release and attach the zip
+    steps:
+      - name: Fetch the zip
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0
+        with:
+          name: rlm-base-skills
+          path: ${{ runner.temp }}/skills
+
       - name: Attach the zip to a release
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          ZIP: ${{ steps.build.outputs.zip }}
+          GH_REPO: ${{ github.repository }}
+          ZIP_DIR: ${{ runner.temp }}/skills
         run: |
           # A rerun on an existing tag uploads to the release that is there (replacing the
           # asset); a version with a hyphen (1.0.0-rc1) is marked a prerelease.
+          ZIP="$(ls "$ZIP_DIR"/rlm-base-skills-*.zip)"
           version="${TAG#skills-v}"
           flags=()
           prerelease=false
@@ -90,11 +115,3 @@ jobs:
             gh release create "$TAG" "$ZIP" --title "$TAG" "${flags[@]}" \
               --notes "Skills zip: one folder per skill, plus LICENSE.txt. Unzip it and copy the skill folders into a personal skills folder."
           fi
-
-      - name: Keep the zip as a workflow artifact
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: rlm-base-skills
-          path: ${{ steps.build.outputs.zip }}
-          if-no-files-found: error
