@@ -70,7 +70,7 @@ from its own root or a folder inside it writes where it always did; run from any
 folder, output goes to that folder. Run a
 script from your own folder by its full path; from inside a plugin cache copy with
 `RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there (a plugin
-copy is recognised by its `plugins/cache` path, checked for Claude Code only).
+copy is recognised by its `plugins/cache` path).
 
 ## DO NOT — Safety Guards
 

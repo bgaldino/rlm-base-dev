@@ -61,7 +61,7 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
   say which linked file it would need, then paste that file too.
   A coding agent with the full repository open does not have this limit.
 - With a coding agent: install the skills without a clone (a zip, an installer, or in
-  Claude Code a plugin), or clone the repository. The
+  Claude Code or Codex a plugin), or clone the repository. The
   [install guide](agent-skill-discovery.md) has the commands, what each route carries
   and what has been verified. A skills-only install has no scripts or data, so ask the
   facilitators before relying on a skill that runs a script; the connected-agent path

@@ -11,8 +11,8 @@ repository.
 There are four ways to get the skills: the zip, the installer, the plugin and a clone.
 Three avoid a clone.
 
-- **Claude Code:** the plugin. It is the one route that brings the scripts without a
-  clone, and has been tried only with a local folder as its source.
+- **Claude Code or Codex:** the plugin. It is the one route that brings the scripts without
+  a clone.
 - **You need the scripts on another client:** clone.
 - **Skills only, any client:** the zip (about 1.6 MB) or the installer.
 
@@ -27,7 +27,7 @@ duplicated.
 |-------|-------|-----------------|-----------------------|
 | **Zip** | Nothing installed. Download, unzip | A folder per skill and `LICENSE.txt`. No `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read and plan with the skills that need only their own files, which is most of them (`knowledge`); each skill's Needs line says |
 | **`npx skills add`** | Node 22.20 or later | The same skill folders, installed per project or per user | The same as the zip |
-| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | A copy of the whole repository in the plugin cache: the skills plus its scripts, docs and data (large; [size](#3-plugin)) | Also run the repository's read and verify scripts against an org, once you have the Salesforce CLI, Python and a signed-in org (`workstation`) |
+| **Plugin** (Claude Code, Codex) | The client's plugin command | A copy of the whole repository in the plugin cache: the skills plus its scripts, docs and data (large; [size](#3-plugin)) | Also run the repository's read and verify scripts against an org, once you have the Salesforce CLI, Python and a signed-in org (`workstation`) |
 | **Clone** | Git, symlink support | Everything, under git | All of the above; with the build toolchain installed, build orgs and load data (`build`); contribute changes |
 
 A skills-only copy (zip or installer) still lets a skill name a script or a doc: see
@@ -85,19 +85,25 @@ claude plugin marketplace add bgaldino/rlm-base-dev
 claude plugin install revenue-cloud-foundations@rlm-base
 ```
 
-Both commands were tried with a local folder as the marketplace source; installing
-from the GitHub source has not been tried yet. A plugin install copies the whole repository into the client's plugin cache
-(about 155 MB when installed from a local folder; from GitHub it has not been measured), so skills can run this repository's scripts and read
-its data.
+Codex:
 
-**Updating.** The plugin manifests set no `version`, so the commit is the version and each
-new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
+```sh
+codex plugin marketplace add bgaldino/rlm-base-dev
+codex plugin add revenue-cloud-foundations@rlm-base
+```
+
+A plugin install copies the whole repository into the client's plugin cache, so skills can
+run this repository's scripts and read its data. Measured from the GitHub source on
+2026-12-20: about 155 MB in Claude Code, which also keeps a clone of the marketplace (about
+235 MB), and about 425 MB in Codex, whose copy keeps the git history.
+
+**Updating.** The plugin manifests set no `version`, so in Claude Code the commit is the
+version and each new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
 by default for third-party marketplaces: run `claude plugin update revenue-cloud-foundations@rlm-base`
 to get the latest skills. Each version gets a new cache folder and old ones are removed after
 14 days, so files a script wrote into the install folder are not carried over: see
-[Running scripts from a plugin install](#running-scripts-from-a-plugin-install). The Codex manifest (`.codex-plugin/plugin.json`) ships in the
-repository; Codex installation has not been verified and no command is given
-here. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
+[Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
+Claude Code; how Codex updates an installed plugin was not checked. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
 2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
 and ours are in `.cursor/skills/`. Copilot users take the zip, the installer or a
 clone.
@@ -123,11 +129,11 @@ through the connector. It does not depend on the route, and no other setup impli
 ## What was verified
 
 Only this has been run. Anything not listed is not yet verified, and the guide
-makes no claim about it. Not tried: the plugin installed from the GitHub source, the Codex
-plugin, Cursor, Windows, and a published release of the zip (the zip tested here was built
+makes no claim about it. Not tried: Cursor, Windows, a plugin update in either client, and a
+published release of the zip (the zip tested here was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
-The zip and installer rows were run on 2026-12-20 with the 53 skills the zip held: the zip
+The plugin, zip and installer rows were run on 2026-12-20 with the 53 skills the library held: the plugin and zip
 rows on macOS, except where a row says a container; the installer row in a Linux container.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
@@ -135,8 +141,8 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 
 | Route and client | Status |
 |------------------|--------|
-| Plugin, Claude Code `2.1.353`, 2026-12-18 (installed at project scope, with a local folder as the marketplace source) | `claude plugin validate .` passes with warnings. The install succeeds and its version is the commit. A new session lists 52 skills under the plugin's name, none twice, and picks `odt-authoring` for a data-mapper question. The installed copy is about 155 MB. From your own folder the documented commands (`python <install folder>/scripts/verify_org_state.py --help` and `PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help`) run; run from inside the install folder, a script stops with one line telling you to run it from your own folder |
-| Plugin, Codex | Manifest ships; whether Codex honours a hidden-folder skills path is not yet verified |
+| Plugin, Claude Code `2.1.353` (installed from the GitHub source for the user, in a fresh profile, run from an empty folder) | Both commands succeed and the installed version is the commit. All found under the plugin's name, none twice. A session picked `odt-authoring` for a data-mapper question. From your own folder, `scripts/ai/query_erd.py describe Quote` and the two documented `--help` commands run and write nothing into the install folder. Called from inside the install folder, the scripts' output rule stops. The setup question was not asked |
+| Plugin, Codex CLI `0.179.0` (installed from the GitHub source into a fresh Codex home, run from an empty folder) | Both commands succeed and `codex plugin list` shows it installed and enabled, with `local` as its version. All found under the plugin's name, none twice. Asked which setup tiers the computer supports, the session used `setup-tiers` without being told to. The two documented `--help` commands run from your own folder. Called from inside the install folder, the scripts' output rule stops |
 | Zip, Claude Code `2.1.353` (personal skills folder of a fresh profile, run from an empty folder) | All found, `odt-authoring` once. Setup question passed. Asked to run a script the zip does not carry, it named the missing files and pointed to a clone |
 | Zip, Codex CLI `0.179.0` (a project's `.agents/skills`) | All found. Setup question passed. The personal folder was not tried |
 | Zip, GitHub Copilot CLI `1.0.129` (a project's `.agents/skills`; and `~/.copilot/skills` in a clean container) | All found in both places by `copilot skill list`. Setup question passed at project scope |
@@ -168,10 +174,10 @@ outside the repository root; else the repository root. A clone run from its own 
 folder inside it writes where it always did; run from any other folder, output goes to that
 folder. A script that has to write while
 you are inside a plugin cache copy, with `RLM_OUTPUT_ROOT` unset, stops with an error and
-writes nothing. A plugin cache copy is replaced when the plugin updates. The script
-recognises a plugin copy by the shape of its path (`plugins/cache`), which was checked for
-Claude Code only. Codex's install layout has not been checked, so from a Codex plugin install
-run scripts from your own folder or set `RLM_OUTPUT_ROOT`.
+writes nothing. In Claude Code a plugin cache copy is replaced when the plugin updates. The script
+recognises a plugin copy by the shape of its path (`plugins/cache`), which both Claude
+Code's and Codex's install folders have: the rule was called from inside each (2026-12-20)
+and stopped in both.
 
 So run scripts from your own folder, not from the install folder:
 

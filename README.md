@@ -42,8 +42,8 @@ data, running a build task) still need a clone with the build toolchain.
 
 You do not need to clone this repository to use the skills. In Claude Code, add the plugin:
 `claude plugin marketplace add bgaldino/rlm-base-dev`, then
-`claude plugin install revenue-cloud-foundations@rlm-base` (tried with a local folder as the
-marketplace source, not yet from GitHub; the installed copy is large). In any client,
+`claude plugin install revenue-cloud-foundations@rlm-base` (the installed copy is large; Codex
+has the same plugin, and the guide gives its commands). In any client,
 `npx skills add bgaldino/rlm-base-dev` (needs Node.js; the guide gives the version) installs the skill files alone,
 as does the skills zip from a `skills-v<version>` release on the
 [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed. The zip
