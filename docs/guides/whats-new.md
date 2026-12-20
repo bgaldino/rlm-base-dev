@@ -41,7 +41,7 @@ Other changes since the tag are in the commit log until the next release section
 | Change | What to do |
 |---|---|
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
-| A plugin install is a copy of the whole repository in the client's plugin cache, replaced on update | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
+| A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
 
 ## 264.14
