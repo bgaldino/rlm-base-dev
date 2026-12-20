@@ -228,7 +228,7 @@ work reads the diff against the base and the **whole of each changed file**. Fix
 finds and repeat until a pass returns nothing but nits. A local commit made after a pass
 needs another pass. **Documentation-only changes are not exempt**: also search the other
 docs for every statement the change makes false, by the claim and not by its expected
-wording. Run the gate again on the final diff if a pass changed anything. Procedure:
+wording. The gate must pass on the diff that is pushed: run it after the last pass, or again if a pass changed anything. Procedure:
 [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
 ### Required CI check

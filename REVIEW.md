@@ -181,7 +181,8 @@ blind spots it had while writing, so the author's own re-read does not count.
    broader than its evidence, a broken link, a missed instance of a class.
 4. Fix what it finds, then run another pass with a new reviewer. Any local commit after a
    pass needs another pass.
-5. Stop when a pass returns nothing but nits. Then run the gate and push once.
+5. Stop when a pass returns nothing but nits. The gate must pass on the diff that is
+   pushed: run it after the last pass, or again if a pass changed anything. Then push once.
 
 **Documentation-only changes are not exempt.** They are where this is skipped, and where
 it pays most: the mechanical checks verify links, tables and counts, not whether two
