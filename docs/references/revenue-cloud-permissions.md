@@ -4,6 +4,9 @@ This document describes the Permission Set Licenses (PSLs), Permission Set Group
 
 ---
 
+To check a built org against these lists, and to see what an org offers that they do not name, run
+`report_org_access`: see [Org Access Report](org-access-report.md).
+
 ## Permission Set Licenses (PSLs)
 
 PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets. One exception: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` is assigned to that user inside `prepare_billing` > `prepare_billing_portal` (build step 13.20.7), just before its permission set.

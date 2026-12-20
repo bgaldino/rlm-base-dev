@@ -1,0 +1,281 @@
+"""Pure logic behind `report_org_access`: read what the flows mean to assign, read the access
+catalog, and compare both with a snapshot of what an org offers. No CumulusCI, no network.
+
+Why: docs/references/org-access-report.md.
+"""
+import ast
+import re
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+KINDS = ("license", "permission_set", "group")
+TIERS = ("when_available", "implied", "ignored")
+
+# The assignment tasks whose `api_names` state what a build assigns, and the kind each assigns.
+ASSIGN_TASKS = {
+    "assign_permission_set_licenses": "license",
+    "assign_permission_sets": "permission_set",
+    "assign_permission_set_groups": "group",
+    "assign_permission_set_groups_tolerant": "group",
+}
+
+RUNNING_USER = "(running user)"
+
+_FLAG = re.compile(r"project_config\.project__custom__([A-Za-z0-9_]+)")
+_ORG = re.compile(r"org_config\.([A-Za-z_]+)")
+
+
+class CatalogError(ValueError):
+    """The catalog, a baseline or the flow definitions cannot be read as expected."""
+
+
+# --- when: expressions -------------------------------------------------------------------------
+
+class _Unknown:
+    """A value the report cannot determine (a flag or org attribute it was not given)."""
+
+    def __repr__(self):
+        return "UNKNOWN"
+
+
+UNKNOWN = _Unknown()
+
+
+def _and(values):
+    if any(v is False for v in values):
+        return False
+    return UNKNOWN if any(v is UNKNOWN for v in values) else True
+
+
+def _or(values):
+    if any(v is True for v in values):
+        return True
+    return UNKNOWN if any(v is UNKNOWN for v in values) else False
+
+
+def _eval(node, names):
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        if node.id not in names:
+            raise ValueError(f"unsupported name {node.id}")
+        return names[node.id]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        value = _eval(node.operand, names)
+        return UNKNOWN if value is UNKNOWN else not value
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
+        values = [_truth(_eval(v, names)) for v in node.values]
+        return _and(values) if isinstance(node.op, ast.And) else _or(values)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq)):
+        left, right = _eval(node.left, names), _eval(node.comparators[0], names)
+        if left is UNKNOWN or right is UNKNOWN:
+            return UNKNOWN
+        return (left == right) if isinstance(node.ops[0], ast.Eq) else (left != right)
+    raise ValueError(f"unsupported expression node {type(node).__name__}")
+
+
+def _truth(value):
+    return UNKNOWN if value is UNKNOWN else bool(value)
+
+
+def evaluate_when(expression: Optional[str], flags: Dict[str, Any], org: Dict[str, Any]):
+    """True, False or UNKNOWN for a flow step's `when:`.
+
+    `flags` are the project's custom flags, `org` the org attributes an expression may read
+    (`org_type`, `scratch`, `name`). A flag or attribute that was not supplied, or an expression
+    outside the grammar the flows use (and/or/not, == and !=, literals), gives UNKNOWN: the
+    report then says it could not tell, where a guess would hide a step.
+    """
+    if not expression or not str(expression).strip():
+        return True
+    names: Dict[str, Any] = {}
+
+    def flag(match):
+        key = f"__flag_{match.group(1)}"
+        names[key] = bool(flags[match.group(1)]) if match.group(1) in flags else UNKNOWN
+        return key
+
+    def attr(match):
+        key = f"__org_{match.group(1)}"
+        names[key] = org[match.group(1)] if match.group(1) in org else UNKNOWN
+        return key
+
+    rendered = _ORG.sub(attr, _FLAG.sub(flag, str(expression)))
+    try:
+        return _truth(_eval(ast.parse(rendered, mode="eval").body, names))
+    except (SyntaxError, ValueError, TypeError):
+        return UNKNOWN
+
+
+# --- what the flows assign ---------------------------------------------------------------------
+
+def _names(value) -> List[str]:
+    if isinstance(value, str):
+        value = value.split(",")
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [str(v).strip() for v in value if isinstance(v, str) and v.strip()]
+
+
+def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
+                   org: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Every (kind, name, assignee) the root flow would assign, with whether its steps run.
+
+    Walks `root_flow` and the flows it calls. A step's condition is its own `when:` and those of
+    every flow step above it. A name assigned by several steps is active if any of them runs,
+    undetermined if none runs but one could not be told, and otherwise off.
+    """
+    if root_flow not in flows:
+        raise CatalogError(f"flow {root_flow!r} is not defined")
+    found: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+
+    def walk(flow_name, inherited, trail):
+        if flow_name in trail:
+            raise CatalogError(f"flow {flow_name!r} calls itself: {' > '.join(trail + (flow_name,))}")
+        steps = (flows.get(flow_name) or {}).get("steps") or {}
+        for number, step in steps.items():
+            if not isinstance(step, dict):
+                continue
+            state = _and([inherited, evaluate_when(step.get("when"), flags, org)])
+            if step.get("flow") and step["flow"] != "None":
+                if step["flow"] in flows:
+                    walk(step["flow"], state, trail + (flow_name,))
+                continue
+            kind = ASSIGN_TASKS.get(step.get("task"))
+            if not kind:
+                continue
+            options = step.get("options") or {}
+            assignee = str(options.get("user_alias") or "").strip() or RUNNING_USER
+            for name in _names(options.get("api_names")):
+                entry = found.setdefault((kind, name, assignee), {
+                    "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
+                entry["runs"] = _or([entry["runs"], state])
+                entry["steps"].append(f"{flow_name}/{number}")
+    walk(root_flow, True, ())
+    return sorted(found.values(), key=lambda e: (e["kind"], e["name"].lower(), e["assignee"]))
+
+
+# --- the catalog -------------------------------------------------------------------------------
+
+def load_catalog(data: Any) -> Dict[str, Dict[str, Dict[str, str]]]:
+    """Validate the parsed catalog file. Returns {kind: {name: {"tier", "reason"}}}."""
+    if not isinstance(data, dict) or data.get("version") != 1:
+        raise CatalogError("access catalog must be a mapping with `version: 1`")
+    unknown = sorted(set(data) - {"version", *TIERS})
+    if unknown:
+        raise CatalogError(f"access catalog has unknown keys: {', '.join(unknown)}")
+    out: Dict[str, Dict[str, Dict[str, str]]] = {k: {} for k in KINDS}
+    for tier in TIERS:
+        blocks = data.get(tier, [])
+        if not isinstance(blocks, list):
+            raise CatalogError(f"access catalog `{tier}` must be a list of blocks")
+        for block in blocks:
+            if not isinstance(block, dict) or block.get("kind") not in KINDS:
+                raise CatalogError(f"access catalog `{tier}` block needs kind: one of {', '.join(KINDS)}")
+            reason = block.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise CatalogError(f"access catalog `{tier}` block of kind {block['kind']} needs a reason")
+            names = block.get("names")
+            if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.strip() for n in names):
+                raise CatalogError(f"access catalog `{tier}` block of kind {block['kind']} needs a list of names")
+            for name in names:
+                name = name.strip()
+                if name in out[block["kind"]]:
+                    raise CatalogError(
+                        f"access catalog lists {block['kind']} {name} twice "
+                        f"({out[block['kind']][name]['tier']} and {tier})")
+                out[block["kind"]][name] = {"tier": tier, "reason": reason.strip()}
+    return out
+
+
+# --- the report --------------------------------------------------------------------------------
+
+def _state(entry, snapshot, catalog):
+    kind, name, assignee = entry["kind"], entry["name"], entry["assignee"]
+    available = snapshot["available"][kind]
+    if entry["runs"] is False:
+        return "flag_off"
+    if entry["runs"] is UNKNOWN:
+        return "undetermined"
+    if name not in available:
+        tier = catalog[kind].get(name, {}).get("tier")
+        return "skipped_absent" if tier == "when_available" else "missing"
+    assigned = snapshot["assigned"].get(assignee)
+    if assigned is None:
+        return "no_such_user"
+    if name in assigned[kind]:
+        return "assigned"
+    if kind == "license":
+        seats = available[name]
+        if seats.get("total") is not None and seats.get("used") is not None and seats["total"] - seats["used"] <= 0:
+            return "no_seat"
+    return "not_assigned"
+
+
+def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    """Compare what the flows assign with what the org offers and what the users hold.
+
+    snapshot: {"available": {kind: {name: {...}}}, "platform": {kind: [names the platform owns]},
+               "assigned": {assignee: {kind: [names]}}}.
+    """
+    items = []
+    named = {k: set() for k in KINDS}
+    for entry in intent:
+        named[entry["kind"]].add(entry["name"])
+        items.append({"kind": entry["kind"], "name": entry["name"], "assignee": entry["assignee"],
+                      "state": _state(entry, snapshot, catalog), "steps": entry["steps"]})
+    unnamed = {}
+    for kind in KINDS:
+        unnamed[kind] = sorted(
+            name for name in snapshot["platform"][kind]
+            if name not in named[kind] and catalog[kind].get(name, {}).get("tier") not in ("implied", "ignored"))
+    stale = sorted(
+        f"{kind}:{name}" for kind in KINDS for name, meta in catalog[kind].items()
+        if meta["tier"] == "when_available" and name not in named[kind])
+    counts: Dict[str, int] = {}
+    for item in items:
+        counts[item["state"]] = counts.get(item["state"], 0) + 1
+    return {"items": items, "counts": dict(sorted(counts.items())), "unnamed_available": unnamed,
+            "catalog_names_no_step_assigns": stale}
+
+
+ATTENTION_STATES = ("missing", "not_assigned", "no_seat", "no_such_user")
+
+
+def attention(report: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The items a person should look at: a step ran, and the name is not held."""
+    return [i for i in report["items"] if i["state"] in ATTENTION_STATES]
+
+
+# --- the baseline ------------------------------------------------------------------------------
+
+def to_baseline(report: Dict[str, Any], label: str) -> Dict[str, Any]:
+    return {
+        "version": 1,
+        "label": label,
+        "skipped_absent": sorted({f"{i['kind']}:{i['name']}" for i in report["items"] if i["state"] == "skipped_absent"}),
+        "unnamed_available": {k: list(report["unnamed_available"][k]) for k in KINDS},
+    }
+
+
+def compare_baseline(report: Dict[str, Any], baseline: Any) -> Dict[str, List[str]]:
+    """What differs from a saved baseline. Empty lists mean the org matches it."""
+    if not isinstance(baseline, dict) or baseline.get("version") != 1:
+        raise CatalogError("access baseline must be a mapping with `version: 1`")
+    saved = baseline.get("unnamed_available")
+    if not isinstance(saved, dict) or not all(isinstance(saved.get(k), list) for k in KINDS):
+        raise CatalogError("access baseline needs unnamed_available lists for license, permission_set and group")
+    if not isinstance(baseline.get("skipped_absent"), list):
+        raise CatalogError("access baseline needs a skipped_absent list")
+    now = to_baseline(report, "")
+    new, gone = [], []
+    for kind in KINDS:
+        before, after = set(saved[kind]), set(now["unnamed_available"][kind])
+        new += [f"{kind}:{n}" for n in sorted(after - before)]
+        gone += [f"{kind}:{n}" for n in sorted(before - after)]
+    before, after = set(baseline["skipped_absent"]), set(now["skipped_absent"])
+    return {"new_unnamed": new, "no_longer_unnamed": gone,
+            "newly_skipped": sorted(after - before), "no_longer_skipped": sorted(before - after)}
+
+
+def differs(diff: Dict[str, List[str]]) -> bool:
+    return any(diff.values())

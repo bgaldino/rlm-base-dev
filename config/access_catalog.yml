@@ -1,0 +1,83 @@
+# Access catalog: what the build knows about permission set licenses, permission sets and
+# permission set groups beyond the names its flows assign.
+#
+# The names a build assigns are still the `api_names` of the assignment steps in cumulusci.yml;
+# `report_org_access` reads them from there. This file adds the three judgements those lists
+# cannot express. Any name a step assigns that is not listed here is REQUIRED: the report flags
+# it when the org lacks it.
+#
+#   when_available  The build assigns it when the org has it. An org that lacks it is a
+#                   recorded skip, not a problem.
+#   implied         The running user holds it without any step naming it, because another
+#                   assignment brings it. Never reported as unnamed.
+#   ignored         Known and deliberately not assigned. Never reported as unnamed.
+#
+# kind is one of: license (PermissionSetLicense.DeveloperName), permission_set
+# (PermissionSet.Name), group (PermissionSetGroup.DeveloperName).
+# Guide: docs/references/org-access-report.md
+version: 1
+
+when_available:
+  - kind: license
+    reason: Present on a Trialforce template org and absent on the standard scratch shapes.
+    names:
+      - AutomatedActionsPsl
+      - EinsteinAgentCWUPsl
+      - EinsteinAgentPsl
+      - EinsteinCopilotReviewMyDayPsl
+      - EinsteinDiscoveryInTableauPsl
+      - EinsteinGPTCallExplorerPsl
+      - EinsteinGPTCreateClosePlanPsl
+      - EinsteinGPTGetProductPricingPsl
+      - EinsteinGPTGroundingStructuredDataPsl
+      - EinsteinGPTMeetingFollowUpPsl
+      - EinsteinGPTSalesCallSummariesPsl
+      - EinsteinGPTSalesEmailsPsl
+      - EinsteinGPTSalesMiningPsl
+      - EinsteinGPTSalesSummariesPsl
+      - EinsteinGPTSendMeetingRequestPsl
+      - EinsteinSalesGenerativeInsightsPsl
+      - EinsteinSalesRepFeedbackPsl
+      - ERIPlatformBasic
+      - SalesActionFindPastCollaboratorsPsl
+      - SalesActionReviewBuyingCommitteePsl
+      - SalesCloudUnlimitedAnalyticsAdminPsl
+      - SalesCloudUnlimitedPsl
+      - SalesEngagementBasicPsl
+  - kind: permission_set
+    reason: Present on a Trialforce template org and absent on the standard scratch shapes.
+    names:
+      - ERIBasic
+      - EventMonitoringPermSet
+  - kind: group
+    reason: Present on a Trialforce template org and absent on the standard scratch shapes.
+    names:
+      - RLM_TSO
+      - UnifiedCatalogDesignerPsl
+
+implied:
+  - kind: license
+    reason: Held by the build's admin user on a default build although no step assigns it.
+    names:
+      - CorePricingRunTime
+      - ProductCatalogManagementViewerPsl
+      - ProductDetailsApiCachePsl
+      - PulseRuntimeUser
+      - SalesCloudEinsteinPsl
+      - SonicEmbeddedStorePsl
+
+ignored:
+  - kind: license
+    reason: Every user and object permission of its permission set is already held by the build's admin user through other assignments.
+    names:
+      - ActionableEventOrchDesignerPsl
+      - ActionableEventOrchRuntimePsl
+      - AgentPlatformBuilderPsl
+      - ContextServiceAdminPsl
+      - ContextServiceRuntimePsl
+      - DynamicRevenueOrchestratorReadOnlyPsl
+  - kind: license
+    reason: No permission set on a standard org requires it.
+    names:
+      - DynamicCommonOrchestratorAdvancedPsl
+      - TaskBasedAgentsPsl
