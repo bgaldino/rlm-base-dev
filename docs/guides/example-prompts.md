@@ -164,7 +164,7 @@ org.
 
 ## Work in this repository: no org needed
 
-Needs: the repository's files and Python, so a clone (a Claude Code plugin install also
+Needs: the repository's files and Python, so a clone (a Claude Code or Codex plugin install also
 carries the files, for reading). No org. The toolchain audit reports on the build
 toolchain (`build`) whether or not you have it.
 

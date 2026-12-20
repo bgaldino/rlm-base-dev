@@ -102,7 +102,7 @@ new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-u
 by default for third-party marketplaces: run `claude plugin update revenue-cloud-foundations@rlm-base`
 to get the latest skills. Each version gets a new cache folder and old ones are removed after
 14 days, so files a script wrote into the install folder are not carried over: see
-[Running scripts from a plugin install](#running-scripts-from-a-plugin-install). That paragraph describes
+[Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
 Claude Code; how Codex updates an installed plugin was not checked. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
 2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
 and ours are in `.cursor/skills/`. Copilot users take the zip, the installer or a
@@ -133,7 +133,7 @@ makes no claim about it. Not tried: Cursor, Windows, a plugin update in either c
 published release of the zip (the zip tested here was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
-Every row was run on 2026-12-20 with the 53 skills the library held: the plugin and zip
+The plugin, zip and installer rows were run on 2026-12-20 with the 53 skills the library held: the plugin and zip
 rows on macOS, except where a row says a container; the installer row in a Linux container.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
