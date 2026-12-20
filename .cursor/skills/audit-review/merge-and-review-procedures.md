@@ -9,7 +9,7 @@ the repository root as the working directory.
 
 Use these before opening or updating a PR. They complement the [PR Review Focus Areas](../../../AGENTS.md#pr-review-focus-areas) in the root contract.
 
-The gate is mechanical, and it must pass on the diff that is pushed. Before each push an agent also runs a blind review pass, docs-only changes included, and runs the gate again if the pass changed anything: [`REVIEW.md`](../../../REVIEW.md) → **Blind pass before pushing**.
+The gate is mechanical, and it must pass on the diff that is pushed. Before each push an agent also runs a blind review pass, docs-only changes included, and runs the gate again after the last pass: [`REVIEW.md`](../../../REVIEW.md) → **Blind pass before pushing**.
 
 **Run `python scripts/ai/pr_gate.py --base origin/<base>` first** (`<base>` is the PR's base: `main` unless the PR targets a `preview/*` or `release/*` branch). It selects the mechanical
 checks your diff actually needs, runs them, and prints a status for **every** check — including the
