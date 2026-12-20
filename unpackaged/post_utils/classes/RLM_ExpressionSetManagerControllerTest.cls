@@ -393,7 +393,7 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
     @IsTest
     static void setConstraintVersionStatus_200WithSuccessFalse_throws() {
         RecordingHttpMock mock = new RecordingHttpMock();
-        mock.body = '{"success":false,"errors":[{"message":"Model did not compile\\n\\tat some.Stack(Trace.java:1)"}]}';
+        mock.body = '{"success":false,"errors":[{"message":"Model did not compile\\n\\tat some.Stack(frame 1)"}]}';
         Test.setMock(HttpCalloutMock.class, mock);
         try {
             RLM_ExpressionSetManagerController.setConstraintVersionStatus(
@@ -402,7 +402,7 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
             Assert.fail('HTTP 200 with success false is a failed deploy');
         } catch (CalloutException e) {
             Assert.isTrue(e.getMessage().contains('Model did not compile'), e.getMessage());
-            Assert.isFalse(e.getMessage().contains('Trace.java'), 'The stack trace must not reach the screen: ' + e.getMessage());
+            Assert.isFalse(e.getMessage().contains('some.Stack'), 'The stack trace must not reach the screen: ' + e.getMessage());
         }
     }
 
