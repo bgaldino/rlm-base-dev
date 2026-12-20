@@ -222,13 +222,14 @@ history: [.cursor/skills/audit-review/merge-and-review-procedures.md](.cursor/sk
 
 ### Blind review pass before every push
 
-After the gate and before each push to a PR branch, the first push and every push of
+Before each push to a PR branch, the first push and every push of
 review fixes included, run a **blind review pass**: a fresh agent with no history of the
 work reads the diff against the base and the **whole of each changed file**. Fix what it
 finds and repeat until a pass returns nothing but nits. A local commit made after a pass
 needs another pass. **Documentation-only changes are not exempt**: also search the other
 docs for every statement the change makes false, by the claim and not by its expected
-wording. Procedure: [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
+wording. Run the gate again on the final diff if a pass changed anything. Procedure:
+[`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
 ### Required CI check
 
@@ -321,7 +322,7 @@ review round with zero unresolved threads.**
    **false positive**. Refute false positives with evidence instead of changing
    correct code.
 2. For a real finding, fix **every instance of its class** across the change.
-3. Batch the whole round, verify locally, then **push once**; do not push while
+3. Batch the whole round, verify locally (the blind pass included), then **push once**; do not push while
    a review is running against the previous head.
 4. Reply to each thread with the resolution and **commit SHA**, or an
    evidence-backed refutation. React 👍 to valid findings, then resolve threads
