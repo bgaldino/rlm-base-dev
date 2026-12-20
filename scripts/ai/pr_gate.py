@@ -1284,6 +1284,7 @@ STDLIB_SUITES = [
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
+    "tests/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_document_template_binaries.py",
