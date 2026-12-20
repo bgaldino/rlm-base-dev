@@ -340,8 +340,9 @@ created (quote, order, billing schedules, assets, invoice, and for settlement
 runs the credit memo, payment and application records). This directory is
 **git-ignored** — it's runtime output, not source. The manifest is the source of
 truth for verification and cleanup. That path is from a clone's root: run from another
-folder (a plugin install), `out/` sits under the folder you ran from, or under
-`RLM_OUTPUT_ROOT`, and later commands find a run only from that same folder.
+folder (a plugin install), the same path, `scripts/txn_data_harness/out/`, sits under the
+folder you ran from, or under `RLM_OUTPUT_ROOT`, and later commands find a run only from
+that same folder.
 
 The manifest is **checkpointed after every completed lifecycle stage**
 (write-then-rename, so the file on disk is always valid JSON), not just on

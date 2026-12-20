@@ -474,12 +474,11 @@ rule.
   title and the router's *Needs* column come from them. Do not describe a skill's
   needs anywhere else in prose; guides point at the Needs line and at
   [`setup-tiers`](../setup-tiers/SKILL.md).
-- List `mcp` only with a dated `mcp_measured`, for reads that were run through a Salesforce
-  MCP Server connector and matched the `sf` CLI. What has been measured is in
+- List `mcp` only with a dated `mcp_measured`: the live check that showed the skill works
+  through a Salesforce MCP Server connector. What has been measured is in
   [`mcp-door.md`](../mcp-integration/mcp-door.md).
 - A skill is also installed without the repository (zip, installer) and inside a plugin.
-  Keep every file the skill itself reads inside its folder, name a path outside it as a
-  path from the repository root, and run `python scripts/ai/check_skill_packaging.py`.
+  Keep every file a reader needs in order to plan inside the skill's folder, and run `python scripts/ai/check_skill_packaging.py`.
   [Testing a no-clone install](cursor-rules-and-consumption.md#testing-a-no-clone-install)
   has the check.
 
