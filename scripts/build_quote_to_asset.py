@@ -222,11 +222,26 @@ def esc(s):
     return soql_text(s)
 
 
+def record_names(record_name, account):
+    """(opportunity name, quote name): ``<name> Opportunity`` and ``<name> Quote`` with
+    --record-name, else the RLM_QuickQuote-style defaults."""
+    if record_name:
+        return f"{record_name} Opportunity", f"{record_name} Quote"
+    return f"New Opportunity for {account}", f"New Quote For {account}"
+
+
+def opportunity_name_apex(record_name):
+    """The Apex expression the opportunity insert names the record with."""
+    if record_name:
+        return "'" + esc(f"{record_name} Opportunity") + "'"
+    return "'New Opportunity for ' + acct.Name"
+
+
 # ----------------------------------------------------------------------
 # Steps
 # ----------------------------------------------------------------------
 def create_opportunity(org, account, skus, start, end, billing_timing,
-                       selling_model, anchor_sku):
+                       selling_model, anchor_sku, record_name=""):
     """Create the Opportunity, mirroring RLM_QuickQuote's mapping.
 
     Returns the ids the Place Sales Transaction graph needs. RLM_QuickQuote is a
@@ -372,7 +387,7 @@ if (treatment == null) {{
 // StageName/Name/Pricebook mirror RLM_QuickQuote's Create_New_Opportunity.
 Opportunity opp = new Opportunity(
     AccountId = acct.Id,
-    Name = 'New Opportunity for ' + acct.Name,
+    Name = {opportunity_name_apex(record_name)},
     StageName = 'Proposal/Quote',
     CloseDate = END_DATE,
     Pricebook2Id = standard.Id,
@@ -415,7 +430,7 @@ System.debug('TREATMENT_CANCHANGE=' + treatment.CanChangeBillingFrequency);
 
 
 def place_quote(org, ids, account, start, end, quantity, period_boundary,
-                billing_frequency, bind_extra=False, group=False):
+                billing_frequency, bind_extra=False, group=False, record_name=""):
     """Create the Quote + line via Place Sales Transaction.
 
     Direct QuoteLineItem DML is not used for a TermDefined product: the platform
@@ -447,7 +462,7 @@ def place_quote(org, ids, account, start, end, quantity, period_boundary,
             "referenceId": "refQuote",
             "record": {
                 "attributes": {"type": "Quote", "method": "POST"},
-                "Name": f"New Quote For {account}",
+                "Name": record_names(record_name, account)[1],
                 "QuoteAccountId": ids["ACCOUNT_ID"],
                 "OpportunityId": ids["OPP_ID"],
                 "Pricebook2Id": ids["PRICEBOOK_ID"],
@@ -981,7 +996,7 @@ def build_one(org, account, args):
     skus = [args.sku] + list(args.with_sku or [])
     ids = create_opportunity(org, account, skus, args.start,
                              args.end, args.billing_timing, args.selling_model,
-                             args.anchor_sku)
+                             args.anchor_sku, args.record_name)
     print(f"  opportunity  {ids['OPP_ID']}  ({ids['CURRENCY']}, "
           f"{ids.get('SKU0_SELLING_MODEL')})")
 
@@ -1009,7 +1024,7 @@ def build_one(org, account, args):
     line_end = (dt.date.fromisoformat(args.start) + dt.timedelta(days=364)).isoformat() if group else args.end
     quote_id = place_quote(org, ids, account, args.start, line_end,
                            args.quantity, args.period_boundary, args.billing_frequency,
-                           args.bind_extra_lines, group=group)
+                           args.bind_extra_lines, group=group, record_name=args.record_name)
     print(f"  quote        {quote_id}  (starts {args.start})")
 
     qcalc = wait_for_quote(org, quote_id, args.timeout, args.interval)
@@ -1138,6 +1153,10 @@ def main():
     # (QB-DAT-THPT has 'Term Monthly' and 'Term Annual', both TermDefined), so the
     # model NAME must be passable to disambiguate. Matching tries name first, then
     # type, and rejects an ambiguous type rather than guessing.
+    ap.add_argument("--record-name", default="", metavar="NAME",
+                    help="name the opportunity '<NAME> Opportunity' and the quote '<NAME> Quote' "
+                         "instead of the RLM_QuickQuote-style defaults, so a caller can find them "
+                         "again (one account only)")
     ap.add_argument("--allow-existing-asset", action="store_true",
                     help="proceed when the account already has an asset for this SKU; "
                          "the post-activation poll then requires a NEW asset id "
@@ -1210,6 +1229,8 @@ def main():
                      "wouldn't end on the anniversary; pick another --start")
 
     accounts = [a.strip() for a in args.accounts.split(",") if a.strip()]
+    if args.record_name and len(accounts) != 1:
+        ap.error("--record-name names one account's opportunity and quote; pass a single --accounts value")
     print(f"org={args.org}  sku={args.sku}  {args.start} -> {args.end}  "
           f"accounts={len(accounts)}")
 

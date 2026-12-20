@@ -450,6 +450,27 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="skill_packaging",
+        cmd=["python", "scripts/ai/check_skill_packaging.py"],
+        # The plugin manifests (Claude Code, Codex) and skills.sh.json must agree on name and
+        # set no version, declare nothing a plugin install would activate (hooks, MCP servers,
+        # agents, commands), the skill tree in .cursor/skills/ must have no symlinks or gaps,
+        # and none of the paths a plugin install discovers by itself may exist at the repository
+        # root. So the manifests, the tree and every one of those root paths select it. The root
+        # paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does not import
+        # the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers match by
+        # prefix: `skills/` is the root folder only (not `.cursor/skills/`, `scripts/bin/`,
+        # `docs/SKILL.md`), and `exact` catches a bare file where a folder is expected.
+        triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
+                  ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
+                  "skills.sh.json", ".cursor/skills/",
+                  "skills/", "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
+                  ".lsp.json", "output-styles/", "workflows/", "themes/",
+                  "monitors/monitors.json", "bin/", "SKILL.md"],
+        exact=["skills", "commands", "agents", "output-styles", "workflows", "themes", "bin"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="doc_snapshot_footers",
         cmd=["python", "scripts/doc_snapshot/check.py", "--active"],
         # Every captured article of the active release must end with the source-attribution
@@ -880,7 +901,13 @@ CHECKS = [
                   "robot/rlm-base/resources/SetupToggles.robot",
                   "robot/rlm-base/resources/WebDriverManager.py",
                   "robot/rlm-base/resources/ChromeOptionsHelper.py",
-                  "robot/rlm-base/resources/ChromeDebugHelper.py"],
+                  "robot/rlm-base/resources/ChromeDebugHelper.py",
+                  # tests/test_check_skill_packaging.py reads the real plugin manifests and
+                  # skills.sh.json (the tree the check guards), so an edit must run it.
+                  ".claude-plugin/", ".codex-plugin/", "skills.sh.json",
+                  # tests/test_build_skills_zip.py reads and pins this workflow's safety
+                  # properties, so an edit to the workflow alone must run it.
+                  ".github/workflows/skills-zip.yml"],
         deps=[], gating=True,
     ),
     dict(
@@ -1231,6 +1258,7 @@ STDLIB_SUITES = [
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_quote_ramp_args.py",
+    "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
     "tests/test_collections_dashboard_access.py",
     "tests/test_check_node_ca.py",
@@ -1238,6 +1266,7 @@ STDLIB_SUITES = [
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
     "tests/test_check_release_refs.py",
+    "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
@@ -1269,6 +1298,7 @@ STDLIB_SUITES = [
     "tests/test_mcp_scripts_security.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
+    "tests/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
@@ -1304,6 +1334,7 @@ STDLIB_SUITES = [
     "tests/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
     "tests/test_verify_org_state.py",
+    "tests/test_workshop_lab_fixtures.py",
 ]
 
 # Offline like the list above, but they reach a `tasks/` module that imports `requests`, so the
@@ -1495,6 +1526,8 @@ def selects(check, files):
     if check.get("always") and files:
         return True
     if any(f.startswith(t) for t in check["triggers"] for f in files):
+        return True
+    if any(f in check.get("exact", ()) for f in files):
         return True
     if any(f.endswith(s) for s in check.get("suffixes", ()) for f in files):
         return True

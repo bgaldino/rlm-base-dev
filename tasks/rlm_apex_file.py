@@ -38,6 +38,7 @@ Performance Notes:
     - Scales better for large scripts (no network overhead from large URI params)
     - 5-minute timeout prevents hanging on infinite loops or long-running scripts
 """
+import base64
 import html
 import json
 import os
@@ -626,3 +627,36 @@ class FileBasedAnonymousApexTask(SFDXBaseTask):
                 f"(cap: {MAX_SCRIPT_OUTPUT_LINES}). Re-run with "
                 f"`sf apex run --file <path> --target-org <alias>` to see all of it."
             )
+
+
+def encode_apex_params(options: Dict[str, Any]) -> Dict[str, Any]:
+    """A copy of the options with param1 and param2 base64-encoded (empty ones left empty).
+
+    The base64 alphabet cannot end an Apex string literal, so any text reaches the script
+    intact; the script decodes it with EncodingUtil.base64Decode.
+    """
+    encoded = dict(options)
+    for key in ("param1", "param2"):
+        value = options.get(key)
+        if value:
+            encoded[key] = base64.b64encode(str(value).encode("utf-8")).decode("ascii")
+    return encoded
+
+
+class Base64ParamApexTask(FileBasedAnonymousApexTask):
+    """FileBasedAnonymousApexTask that substitutes param1 and param2 base64-encoded.
+
+    The parent splices each param into the Apex source before it compiles, so a quote or
+    a backslash in the value can end the string literal and change the script. Use this
+    class for a script that takes free text (a username list), and decode the token in
+    the script: ``EncodingUtil.base64Decode('%%%PARAM_1%%%').toString()``. Other tasks keep
+    the parent's raw substitution.
+    """
+
+    def _prepare_apex(self, apex: str) -> str:
+        options = self.options
+        self.options = encode_apex_params(options)
+        try:
+            return FileBasedAnonymousApexTask._prepare_apex(self, apex)
+        finally:
+            self.options = options
