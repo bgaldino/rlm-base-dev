@@ -21,10 +21,10 @@ The task is on demand and in no default flow. It runs SOQL queries only.
 
 | Input | Where it comes from |
 |---|---|
-| What the build assigns | The `api_names` of every `assign_permission_set_licenses`, `assign_permission_sets`, `assign_permission_set_groups` and `assign_permission_set_groups_tolerant` step under the flow (`-o flow`, default `prepare_rlm_org`), including the flows it calls. Each step's `when:` is evaluated with this project's flags and the org's edition, and a step inside a called flow also needs the calling step's condition. A step with `user_alias` assigns to that persona user. |
+| What the build assigns | The `api_names` of every `assign_permission_set_licenses`, `assign_permission_sets`, `assign_permission_set_groups` and `assign_permission_set_groups_tolerant` step under the flow (`-o flow`, default `prepare_rlm_org`), including the flows it calls. A task registered in `cumulusci.yml` on one of those tasks' classes counts as well, with its own options (the persona group task, for example). Each step's `when:` is evaluated with this project's flags and the org's edition, and a step inside a called flow also needs the calling step's condition. A step with `user_alias` assigns to that persona user. |
 | What the build knows beyond that | `config/access_catalog.yml` (below). |
 | What the org offers | Its permission set licenses with seat counts, its permission sets (not profile-owned), and its permission set groups. |
-| What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. |
+| What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. |
 
 The flags are the ones in `cumulusci.yml` when the task runs. To report on an org built with other
 flags (a `tso` build, for example), run the task with the same flags set.
@@ -38,7 +38,7 @@ Every name a step assigns gets one state per user:
 | `assigned` | The user holds it. | |
 | `flag_off` | No step that assigns it runs with these flags. | |
 | `skipped_absent` | Its step runs, the org does not have it, and the catalog lists it as `when_available`. | |
-| `undetermined` | A step's `when:` reads a flag or org attribute the task does not have. | |
+| `undetermined` | The task could not tell whether a step runs: its `when:` reads a flag or org attribute the task does not have, or uses something other than `and`, `or`, `not`, `==`, `!=` and literals. | |
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
 | `no_seat` | As `not_assigned`, and the license has no free seat. | yes |
@@ -91,11 +91,11 @@ same way.
 | Option | Default | |
 |---|---|---|
 | `flow` | `prepare_rlm_org` | The flow whose assignment steps are read. |
-| `catalog` | `config/access_catalog.yml` | Catalog path, relative to the repository root. |
+| `catalog` | `config/access_catalog.yml` | Catalog path, relative to the repository root. This and the two baseline paths must stay inside the repository. |
 | `baseline` | none | Baseline to compare with, relative to the repository root. |
-| `write_baseline` | none | Write this org's result as a baseline, relative to the repository root. |
+| `write_baseline` | none | Write this org's result as a baseline, relative to the repository root. Refused while any name is `undetermined`. |
 | `strict` | `false` | `true` fails the task when a name needs attention or the org differs from the baseline. |
-| `output_dir` | `.access/<org name>` under the output folder | Where `snapshot.json` (what the org offers and the users hold) and `report.json` (every name with its state, the offered-but-not-named lists, the baseline differences) are written. The folder is git-ignored. |
+| `output_dir` | `.access/<org name>` under the output folder | Where `snapshot.json` (what the org offers and the users hold) and `report.json` (every name with its state, the offered-but-not-named lists, the baseline differences) are written. A relative path is taken from the current folder. The default `.access/` folder is git-ignored; a folder you name may not be. |
 
 ## Related
 

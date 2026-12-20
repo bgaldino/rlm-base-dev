@@ -24,6 +24,8 @@ def flows():
             3: {"flow": "child", "when": "project_config.project__custom__clm"},
             4: {"flow": "None"},
             5: {"task": "deploy", "options": {"api_names": ["NotAnAssignment"]}},
+            6: {"task": "assign_persona_group"},
+            7: {"task": "renamed_but_not_an_assignment", "options": {"api_names": ["AlsoNot"]}},
         }},
         "child": {"steps": {
             1: {"task": "assign_permission_set_groups_tolerant", "options": {"api_names": "GroupA, GroupB"}},
@@ -51,6 +53,17 @@ def snapshot(**over):
     }
     snap.update(over)
     return snap
+
+
+TASKS = {
+    "assign_persona_group": {"class_path": "tasks.x.AssignPermissionSetGroupsTolerant",
+                             "options": {"api_names": ["PersonaGroup"], "user_alias": "salesrep"}},
+    "renamed_but_not_an_assignment": {"class_path": "tasks.x.SomethingElse"},
+}
+
+
+def intent_of(flags=FLAGS):
+    return ac.collect_intent(flows(), "root", flags, ORG, TASKS)
 
 
 CATALOG = {"version": 1,
@@ -81,21 +94,39 @@ class EvaluateWhen(unittest.TestCase):
                                        {"a": True}, {}), True)
         self.assertIs(ac.evaluate_when("org_config.org_type == 'x'", {}, {}), ac.UNKNOWN)
 
+    def test_a_flag_is_compared_by_its_value(self):
+        e = 'project_config.project__custom__edition == "x"'
+        self.assertIs(ac.evaluate_when(e, {"edition": "x"}, {}), True)
+        self.assertIs(ac.evaluate_when(e, {"edition": "y"}, {}), False)
+        self.assertIs(ac.evaluate_when("project_config.project__custom__edition", {"edition": ""}, {}), False)
+
     def test_outside_the_grammar_is_unknown_and_never_executed(self):
         for e in ("__import__('os').system('true')", "project_config.project__custom__a.__class__",
-                  "1 +", "len('a')", "project_config.project__custom__a < 2"):
+                  "1 +", "len('a')", "project_config.project__custom__a < 2",
+                  "project_config.project__custom__a and __flag_a"):
             self.assertIs(ac.evaluate_when(e, {"a": True}, {}), ac.UNKNOWN, e)
 
 
 class CollectIntent(unittest.TestCase):
     def setUp(self):
-        self.intent = {(e["kind"], e["name"], e["assignee"]): e for e in ac.collect_intent(flows(), "root", FLAGS, ORG)}
+        self.intent = {(e["kind"], e["name"], e["assignee"]): e for e in intent_of()}
 
     def test_names_kinds_and_assignees(self):
         self.assertEqual(sorted(self.intent), sorted([
             ("license", "CoreLic", ac.RUNNING_USER), ("license", "TemplateLic", ac.RUNNING_USER),
             ("group", "GroupA", ac.RUNNING_USER), ("group", "GroupB", ac.RUNNING_USER),
-            ("permission_set", "SetA", "salesrep"), ("permission_set", "SetB", ac.RUNNING_USER)]))
+            ("permission_set", "SetA", "salesrep"), ("permission_set", "SetB", ac.RUNNING_USER),
+            ("group", "PersonaGroup", "salesrep")]))
+
+    def test_a_task_registered_on_an_assignment_class_counts_with_its_own_options(self):
+        self.assertIs(self.intent[("group", "PersonaGroup", "salesrep")]["runs"], True)
+        without = ac.collect_intent(flows(), "root", FLAGS, ORG)
+        self.assertNotIn("PersonaGroup", [e["name"] for e in without])
+
+    def test_api_names_that_are_not_names_are_refused(self):
+        bad = {"root": {"steps": {1: {"task": "assign_permission_sets", "options": {"api_names": ["A", 7]}}}}}
+        with self.assertRaises(ac.CatalogError):
+            ac.collect_intent(bad, "root", {}, {})
 
     def test_a_name_runs_if_any_of_its_steps_runs(self):
         self.assertIs(self.intent[("license", "CoreLic", ac.RUNNING_USER)]["runs"], True)
@@ -107,7 +138,7 @@ class CollectIntent(unittest.TestCase):
 
     def test_the_calling_step_condition_applies_to_the_called_flow(self):
         off = {(e["kind"], e["name"]): e["runs"]
-               for e in ac.collect_intent(flows(), "root", {**FLAGS, "clm": False}, ORG)}
+               for e in intent_of({**FLAGS, "clm": False})}
         self.assertIs(off[("group", "GroupA")], False)
         self.assertIs(off[("permission_set", "SetA")], False)
 
@@ -141,7 +172,7 @@ class LoadCatalog(unittest.TestCase):
 
 class BuildReport(unittest.TestCase):
     def report(self, flags=FLAGS, snap=None):
-        return ac.build_report(ac.collect_intent(flows(), "root", flags, ORG), ac.load_catalog(CATALOG),
+        return ac.build_report(intent_of(flags), ac.load_catalog(CATALOG),
                                snap or snapshot())
 
     def states(self, report):
@@ -155,6 +186,7 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("group", "GroupB")], "skipped_absent")
         self.assertEqual(s[("permission_set", "SetA")], "not_assigned")
         self.assertEqual(s[("permission_set", "SetB")], "undetermined")
+        self.assertEqual(s[("group", "PersonaGroup")], "missing")
 
     def test_a_running_required_name_the_org_lacks_is_missing_and_a_when_available_one_is_skipped(self):
         snap = snapshot()
@@ -178,11 +210,12 @@ class BuildReport(unittest.TestCase):
                                                   "group": ["PlatformGroup"]})
 
     def test_attention_is_only_running_steps_whose_name_is_not_held(self):
-        self.assertEqual([(i["name"], i["state"]) for i in ac.attention(self.report())], [("SetA", "not_assigned")])
+        self.assertEqual(sorted((i["name"], i["state"]) for i in ac.attention(self.report())),
+                         [("PersonaGroup", "missing"), ("SetA", "not_assigned")])
 
     def test_a_when_available_name_no_step_assigns_is_reported(self):
         cat = ac.load_catalog({"version": 1, "when_available": [{"kind": "license", "reason": "r", "names": ["Typo"]}]})
-        r = ac.build_report(ac.collect_intent(flows(), "root", FLAGS, ORG), cat, snapshot())
+        r = ac.build_report(intent_of(), cat, snapshot())
         self.assertEqual(r["catalog_names_no_step_assigns"], ["license:Typo"])
 
 
@@ -221,7 +254,8 @@ class ShippedFiles(unittest.TestCase):
         cls.catalog = ac.load_catalog(yaml.safe_load((REPO / "config" / "access_catalog.yml").read_text()))
         cls.flags = cls.cci["project"]["custom"]
         cls.intent = ac.collect_intent(cls.cci["flows"], "prepare_rlm_org", cls.flags,
-                                       {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"})
+                                       {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"},
+                                       cls.cci["tasks"])
 
     def test_every_assignment_step_condition_can_be_evaluated(self):
         self.assertEqual([e["name"] for e in self.intent if e["runs"] is ac.UNKNOWN], [])
@@ -237,10 +271,20 @@ class ShippedFiles(unittest.TestCase):
                  if self.catalog[e["kind"]].get(e["name"], {}).get("tier") in ("implied", "ignored")]
         self.assertEqual(clash, [])
 
-    def test_the_assignment_tasks_are_the_ones_the_flows_use(self):
+    def test_every_task_on_an_assignment_class_is_recognised(self):
+        """A project task whose class name says it assigns must map to a kind, whatever it is called."""
+        for name, definition in self.cci["tasks"].items():
+            cls_name = str((definition or {}).get("class_path") or "").rsplit(".", 1)[-1]
+            if "AssignPermissionSet" in cls_name:
+                self.assertIn(cls_name, ac.ASSIGN_CLASSES, name)
+        named = {(e["kind"], e["name"], e["assignee"]) for e in self.intent}
+        self.assertIn(("group", "RLM_Sales_Representative", "salesrep"), named)
+
+    def test_no_flow_step_uses_an_assignment_looking_task_the_walker_does_not_know(self):
         used = {s.get("task") for f in self.cci["flows"].values() for s in (f.get("steps") or {}).values()
-                if isinstance(s, dict) and "assign_permission" in str(s.get("task"))}
-        self.assertEqual(used - set(ac.ASSIGN_TASKS), set())
+                if isinstance(s, dict) and "assign_perm" in str(s.get("task"))}
+        unknown = {t for t in used if ac._task_kind(t, self.cci["tasks"]) is None}
+        self.assertEqual(unknown, set())
 
     def test_the_ent_baseline_is_well_formed_and_names_nothing_a_step_or_the_catalog_covers(self):
         baseline = json.loads((REPO / "config" / "access_baselines" / "ent.json").read_text())
@@ -252,6 +296,35 @@ class ShippedFiles(unittest.TestCase):
             for name in names:
                 self.assertNotIn((kind, name), named)
                 self.assertNotIn(self.catalog[kind].get(name, {}).get("tier"), ("implied", "ignored"), name)
+
+
+class Holdings(unittest.TestCase):
+    """tasks/rlm_access_report.holdings_by_label, which needs no org."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tasks.rlm_access_report import holdings_by_label
+        cls.fn = staticmethod(holdings_by_label)
+
+    def test_groups_sets_and_licenses_land_on_the_right_assignee(self):
+        out = self.fn("U1", [{"Id": "U2", "Alias": "salesrep"}],
+                      [{"AssigneeId": "U1", "PermissionSet": {"Name": "SetA"}, "PermissionSetGroup": None},
+                       {"AssigneeId": "U2", "PermissionSet": {"Name": "x"}, "PermissionSetGroup": {"DeveloperName": "G"}}],
+                      [{"AssigneeId": "U1", "PermissionSetLicense": {"DeveloperName": "Lic"}}])
+        self.assertEqual(out[ac.RUNNING_USER], {"license": ["Lic"], "permission_set": ["SetA"], "group": []})
+        self.assertEqual(out["salesrep"], {"license": [], "permission_set": [], "group": ["G"]})
+
+    def test_an_alias_that_is_the_running_user_gets_the_running_users_holdings(self):
+        out = self.fn("U1", [{"Id": "U1", "Alias": "admin"}],
+                      [{"AssigneeId": "U1", "PermissionSet": {"Name": "SetA"}}], [])
+        self.assertEqual(out["admin"], out[ac.RUNNING_USER])
+
+    def test_a_shared_alias_holds_only_what_every_user_with_it_holds(self):
+        out = self.fn("U1", [{"Id": "U2", "Alias": "rep"}, {"Id": "U3", "Alias": "rep"}],
+                      [{"AssigneeId": "U2", "PermissionSet": {"Name": "Both"}},
+                       {"AssigneeId": "U3", "PermissionSet": {"Name": "Both"}},
+                       {"AssigneeId": "U2", "PermissionSet": {"Name": "OnlyOne"}}], [])
+        self.assertEqual(out["rep"]["permission_set"], ["Both"])
 
 
 if __name__ == "__main__":

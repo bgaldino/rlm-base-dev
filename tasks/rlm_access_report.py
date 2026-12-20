@@ -42,6 +42,39 @@ STATE_TEXT = {
 }
 
 
+def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows):
+    """What each assignee holds: {label: {kind: [names]}} for the running user and each alias.
+
+    An alias that is the running user's own gets the running user's holdings. When several active
+    users share an alias, the alias holds only what all of them hold, so one user's assignment
+    cannot stand in for another's.
+    """
+    per_user = {}
+
+    def holder(user):
+        return per_user.setdefault(user, {k: set() for k in KINDS})
+
+    holder(running_user_id)
+    for row in alias_rows:
+        holder(row["Id"])
+    for row in set_rows:
+        group = (row.get("PermissionSetGroup") or {}).get("DeveloperName")
+        name = group or (row.get("PermissionSet") or {}).get("Name")
+        if name:
+            holder(row["AssigneeId"])["group" if group else "permission_set"].add(name)
+    for row in license_rows:
+        name = (row.get("PermissionSetLicense") or {}).get("DeveloperName")
+        if name:
+            holder(row["AssigneeId"])["license"].add(name)
+    by_alias = {}
+    for row in alias_rows:
+        by_alias.setdefault(row["Alias"], []).append(row["Id"])
+    out = {RUNNING_USER: {k: sorted(per_user[running_user_id][k]) for k in KINDS}}
+    for alias, users in by_alias.items():
+        out[alias] = {k: sorted(set.intersection(*(per_user[u][k] for u in users))) for k in KINDS}
+    return out
+
+
 class ReportOrgAccess(BaseSalesforceTask):
     task_options = {
         "flow": {
@@ -68,8 +101,8 @@ class ReportOrgAccess(BaseSalesforceTask):
             "required": False,
         },
         "output_dir": {
-            "description": "Folder for snapshot.json and report.json. Default .access/<org name> under the "
-                           "output folder (the repository root when run inside a clone).",
+            "description": "Folder for snapshot.json and report.json, relative to the current folder. Default "
+                           ".access/<org name> under the output folder (the repository root when run inside a clone).",
             "required": False,
         },
     }
@@ -83,13 +116,18 @@ class ReportOrgAccess(BaseSalesforceTask):
         output_dir = option_text(self.options.get("output_dir"), "output_dir", TaskOptionsError)
         repo_root = Path(self.project_config.repo_root)
 
+        catalog_file = self._repo_path(repo_root, catalog_path, "catalog")
+        baseline_file = self._repo_path(repo_root, baseline_path, "baseline") if baseline_path else None
+        write_file = self._repo_path(repo_root, write_path, "write_baseline") if write_path else None
+
         try:
-            catalog = load_catalog(self._read_yaml(repo_root / catalog_path))
-            baseline = self._read_json(repo_root / baseline_path) if baseline_path else None
+            catalog = load_catalog(self._read_yaml(catalog_file))
+            baseline = self._read_json(baseline_file) if baseline_file else None
             flags = dict(self.project_config.project__custom or {})
             org = {"org_type": self.org_config.org_type, "scratch": bool(self.org_config.scratch),
                    "name": self.org_config.name}
-            intent = collect_intent(self.project_config.config.get("flows") or {}, flow, flags, org)
+            config = self.project_config.config
+            intent = collect_intent(config.get("flows") or {}, flow, flags, org, config.get("tasks") or {})
         except CatalogError as exc:
             raise TaskOptionsError(str(exc)) from None
 
@@ -106,10 +144,13 @@ class ReportOrgAccess(BaseSalesforceTask):
         (out / "snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n")
         (out / "report.json").write_text(json.dumps(
             {"flow": flow, "baseline": baseline_path, "baseline_diff": diff, **report}, indent=1, sort_keys=True) + "\n")
-        if write_path:
-            target = repo_root / write_path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(to_baseline(report, target.stem), indent=1, sort_keys=True) + "\n")
+        if write_file:
+            if report["counts"].get("undetermined"):
+                raise TaskOptionsError(
+                    "Not writing a baseline: the task could not tell whether some steps run "
+                    f"(state undetermined; see {out / 'report.json'}).")
+            write_file.parent.mkdir(parents=True, exist_ok=True)
+            write_file.write_text(json.dumps(to_baseline(report, write_file.stem), indent=1, sort_keys=True) + "\n")
             self.logger.info(f"Baseline written: {write_path}")
 
         self._log(report, diff, baseline_path, out)
@@ -121,6 +162,14 @@ class ReportOrgAccess(BaseSalesforceTask):
                 + f". See {out / 'report.json'}.")
 
     # --- local files ---
+
+    def _repo_path(self, repo_root, relative, option):
+        """A path option, resolved under the repository root; one that leaves it is refused."""
+        root = repo_root.resolve()
+        path = (root / relative).resolve()
+        if path != root and root not in path.parents:
+            raise TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
+        return path
 
     def _read_yaml(self, path):
         try:
@@ -188,30 +237,19 @@ class ReportOrgAccess(BaseSalesforceTask):
         }
 
         user_id = self._running_user_id()
-        users = {user_id: RUNNING_USER}
+        alias_rows = []
         if aliases:
             quoted = ", ".join(soql_quote(a) for a in aliases)
-            for row in self._query(f"SELECT Id, Alias FROM User WHERE IsActive = true AND Alias IN ({quoted})"):
-                users.setdefault(row["Id"], row["Alias"])
-        assigned = {label: {k: [] for k in KINDS} for label in users.values()}
-        ids = ", ".join(soql_quote(i) for i in users)
-        for row in self._query(
-                "SELECT AssigneeId, PermissionSet.Name, PermissionSetGroup.DeveloperName FROM PermissionSetAssignment "
-                f"WHERE AssigneeId IN ({ids}) AND PermissionSet.IsOwnedByProfile = false"):
-            holder = assigned[users[row["AssigneeId"]]]
-            group = (row.get("PermissionSetGroup") or {}).get("DeveloperName")
-            if group:
-                holder["group"].append(group)
-            else:
-                holder["permission_set"].append((row.get("PermissionSet") or {}).get("Name"))
-        for row in self._query(
-                "SELECT AssigneeId, PermissionSetLicense.DeveloperName FROM PermissionSetLicenseAssign "
-                f"WHERE AssigneeId IN ({ids})"):
-            assigned[users[row["AssigneeId"]]]["license"].append(
-                (row.get("PermissionSetLicense") or {}).get("DeveloperName"))
-        for holder in assigned.values():
-            for kind in KINDS:
-                holder[kind] = sorted({n for n in holder[kind] if n})
+            alias_rows = self._query(f"SELECT Id, Alias FROM User WHERE IsActive = true AND Alias IN ({quoted})")
+        user_ids = sorted({user_id, *(row["Id"] for row in alias_rows)})
+        ids = ", ".join(soql_quote(i) for i in user_ids)
+        set_rows = self._query(
+            "SELECT AssigneeId, PermissionSet.Name, PermissionSetGroup.DeveloperName FROM PermissionSetAssignment "
+            f"WHERE AssigneeId IN ({ids}) AND PermissionSet.IsOwnedByProfile = false")
+        license_rows = self._query(
+            "SELECT AssigneeId, PermissionSetLicense.DeveloperName FROM PermissionSetLicenseAssign "
+            f"WHERE AssigneeId IN ({ids})")
+        assigned = holdings_by_label(user_id, alias_rows, set_rows, license_rows)
         return {"available": available, "platform": platform, "assigned": assigned}
 
     def _running_user_id(self):

@@ -18,6 +18,14 @@ ASSIGN_TASKS = {
     "assign_permission_set_groups_tolerant": "group",
 }
 
+# A task registered under another name on one of these classes assigns too (the persona group task).
+ASSIGN_CLASSES = {
+    "AssignPermissionSetLicenses": "license",
+    "AssignPermissionSets": "permission_set",
+    "AssignPermissionSetGroups": "group",
+    "AssignPermissionSetGroupsTolerant": "group",
+}
+
 RUNNING_USER = "(running user)"
 
 _FLAG = re.compile(r"project_config\.project__custom__([A-Za-z0-9_]+)")
@@ -87,11 +95,13 @@ def evaluate_when(expression: Optional[str], flags: Dict[str, Any], org: Dict[st
     """
     if not expression or not str(expression).strip():
         return True
+    if "__flag_" in str(expression) or "__org_" in str(expression):
+        return UNKNOWN  # the placeholders below must not be spellable in the expression itself
     names: Dict[str, Any] = {}
 
     def flag(match):
         key = f"__flag_{match.group(1)}"
-        names[key] = bool(flags[match.group(1)]) if match.group(1) in flags else UNKNOWN
+        names[key] = flags[match.group(1)] if match.group(1) in flags else UNKNOWN
         return key
 
     def attr(match):
@@ -108,21 +118,34 @@ def evaluate_when(expression: Optional[str], flags: Dict[str, Any], org: Dict[st
 
 # --- what the flows assign ---------------------------------------------------------------------
 
-def _names(value) -> List[str]:
+def _names(value, where: str) -> List[str]:
+    if value is None:
+        return []
     if isinstance(value, str):
         value = value.split(",")
-    if not isinstance(value, (list, tuple)):
-        return []
-    return [str(v).strip() for v in value if isinstance(v, str) and v.strip()]
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+        raise CatalogError(f"{where}: api_names must be a list of names or a comma-separated string")
+    return [v.strip() for v in value if v.strip()]
+
+
+def _task_kind(task_name, tasks) -> Optional[str]:
+    """The kind a task assigns, by its class where the project registers one, else by its name."""
+    definition = (tasks or {}).get(task_name)
+    class_path = definition.get("class_path") if isinstance(definition, dict) else None
+    if class_path:
+        return ASSIGN_CLASSES.get(str(class_path).rsplit(".", 1)[-1])
+    return ASSIGN_TASKS.get(task_name)
 
 
 def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
-                   org: Dict[str, Any]) -> List[Dict[str, Any]]:
+                   org: Dict[str, Any], tasks: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Every (kind, name, assignee) the root flow would assign, with whether its steps run.
 
     Walks `root_flow` and the flows it calls. A step's condition is its own `when:` and those of
     every flow step above it. A name assigned by several steps is active if any of them runs,
-    undetermined if none runs but one could not be told, and otherwise off.
+    undetermined if none runs but one could not be told, and otherwise off. `tasks` is the
+    project's task section: a task registered there on one of the assignment classes counts, and
+    its own options apply under the step's.
     """
     if root_flow not in flows:
         raise CatalogError(f"flow {root_flow!r} is not defined")
@@ -140,12 +163,13 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
                 if step["flow"] in flows:
                     walk(step["flow"], state, trail + (flow_name,))
                 continue
-            kind = ASSIGN_TASKS.get(step.get("task"))
+            kind = _task_kind(step.get("task"), tasks)
             if not kind:
                 continue
-            options = step.get("options") or {}
+            definition = (tasks or {}).get(step.get("task"))
+            options = {**((definition or {}).get("options") or {}), **(step.get("options") or {})}
             assignee = str(options.get("user_alias") or "").strip() or RUNNING_USER
-            for name in _names(options.get("api_names")):
+            for name in _names(options.get("api_names"), f"{flow_name}/{number}"):
                 entry = found.setdefault((kind, name, assignee), {
                     "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
                 entry["runs"] = _or([entry["runs"], state])
