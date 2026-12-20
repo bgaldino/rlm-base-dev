@@ -11,8 +11,9 @@ repository.
 There are four ways to get the skills: the zip, the installer, the plugin and a clone.
 Three avoid a clone.
 
-- **Claude Code:** the plugin. It is the only route tried so far, and the one that brings
-  the scripts.
+- **Claude Code:** the plugin. It is the one route that brings the scripts without a
+  clone, and has been tried only with a local folder as its source.
+- Which routes have been tried in which client is in [What was verified](#what-was-verified).
 - **You need the scripts on another client:** clone.
 - **Skills only, any client:** the zip (about 1.6 MB) or the installer.
 
@@ -125,7 +126,8 @@ makes no claim about it. Not tried: the plugin installed from the GitHub source,
 plugin, Cursor, Windows, and a published release of the zip (the zip tested here was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
-The zip and installer rows were run on macOS on 2026-12-20 with the 53 skills the zip held.
+The zip and installer rows were run on 2026-12-20 with the 53 skills the zip held: the zip
+rows on macOS, except where a row says a container; the installer row in a Linux container.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
 org can do, the session used `setup-tiers` without being told to and gave its answer.
@@ -263,7 +265,7 @@ checkout requires OS support/permission as well as Git's `core.symlinks`
 setting; changing the setting alone does not repair an existing checkout.
 Use a fresh clone in a symlink-capable environment (such as WSL), take the
 [zip route](#1-zip-no-prerequisites) once a release carries the zip (it contains no
-symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows and archive extraction have not been client-tested.
+symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows has not been client-tested.
 
 From the repository root, verify the shape of one link:
 
