@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import Optional
 
 from .config import (
@@ -240,13 +241,18 @@ class Manifest:
     # application of this run that it reversed or found already reversed. The originals stay in
     # credit_application_ids / payment_application_ids, flagged unapplied.
     unapplied_row_ids: list[str] = field(default_factory=list)
+    # The resolved file this manifest was loaded from (set by load_manifest, never saved):
+    # write_manifest saves back to it. None for a new run.
+    source_path: Optional[Path] = field(default=None, init=False, repr=False, compare=False)
 
     def to_dict(self) -> dict:
-        return dict(self.__dict__)
+        data = dict(self.__dict__)
+        data.pop("source_path", None)
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> "Manifest":
-        known = {f.name for f in cls.__dataclass_fields__.values()}
+        known = {f.name for f in cls.__dataclass_fields__.values() if f.init}
         return cls(**{k: v for k, v in data.items() if k in known})
 
 

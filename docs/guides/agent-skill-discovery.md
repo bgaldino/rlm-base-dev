@@ -161,7 +161,8 @@ PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help
 ```
 
 The harness finds its run files only from the folder they were written under, so keep
-working from one folder, or set `RLM_OUTPUT_ROOT` to one. Output files (run manifests,
+working from one folder, or set `RLM_OUTPUT_ROOT` to one; a `step` or `unapply` saves back
+to the manifest file it was given, wherever it is. Output files (run manifests,
 read-back receipts) hold org record data and show up as untracked files if your folder is
 a git repository.
 

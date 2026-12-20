@@ -284,6 +284,35 @@ def test_refusals_write_nothing():
                 check(f"version {bad!r} is refused", True)
 
 
+def test_tracked_file_replaced_on_disk_is_refused():
+    """The file lister keeps only paths that are files on disk, so a tracked file replaced by a
+    folder, a link to a folder or a broken link would drop out of the zip unnoticed (for
+    SKILL.md, a whole skill). The guard must stop the build and name the path."""
+    cases = [("alpha/SKILL.md", "an empty folder"), ("alpha/guide.md", "a folder with a file")]
+    if can_symlink():
+        cases += [("alpha/SKILL.md", "a link to a folder"), ("alpha/guide.md", "a broken link")]
+    for rel, what in cases:
+        with TemporaryDirectory() as root, TemporaryDirectory() as out:
+            tree(root)  # tree() stages everything, so the path is tracked
+            path = Path(root, ".cursor/skills", rel)
+            path.unlink()
+            if what == "a link to a folder":
+                os.symlink("scripts", path)
+            elif what == "a broken link":
+                os.symlink("nowhere.md", path)
+            else:
+                path.mkdir()
+                if what == "a folder with a file":
+                    write(root, f".cursor/skills/{rel}/inner.md")
+            refused(f"tracked {rel} replaced by {what}", root, out, rel)
+            try:
+                bsz.refuse_links_and_gaps(Path(root))
+                check(f"tracked {rel} replaced by {what}: the shared guard refuses", False)
+            except ValueError as exc:
+                check(f"tracked {rel} replaced by {what}: the shared guard refuses",
+                      rel in str(exc), str(exc))
+
+
 def test_git_tracked_symlink_modes_refused():
     """With core.symlinks=false git checks a link out as a plain file holding its target, so
     the working tree alone cannot tell; the index mode (120000) can. A 160000 entry is a
@@ -323,6 +352,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=78)
+    harness = Harness("build_skills_zip", expected=90)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

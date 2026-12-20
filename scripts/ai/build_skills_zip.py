@@ -11,9 +11,10 @@ own executable bit on disk.
 
 A symlink among the skill files stops the build: an unzip without symlink support (Windows,
 some sandboxes) must still get real files. The check reads git's listing of tracked and
-untracked, non-ignored files, so an untracked, non-ignored symlink or missing file under
-`.cursor/skills` also stops a local build, on purpose, even though it would not ship: it would
-be committed next. Nothing is written when the build stops.
+untracked, non-ignored files, so an untracked, non-ignored symlink under `.cursor/skills` also
+stops a local build, on purpose, even though it would not ship: it would be committed next. A
+file git lists that is missing from disk, or replaced by a folder, stops it too, since the zip
+would silently leave it out. Nothing is written when the build stops.
 
 The archive also carries the repository's `LICENSE.txt` (and `NOTICE`, if the repository has
 one) at its root, beside the skill folders, because Apache-2.0 section 4(a) requires giving every
@@ -46,10 +47,11 @@ NOTICE_FILE = "NOTICE"
 
 
 def refuse_links_and_gaps(root: Path) -> None:
-    """Stop on any symlink, submodule entry or missing file in the skill tree.
+    """Stop on any symlink, submodule entry, missing file or non-file entry in the skill tree.
 
     `_listed_files` keeps only entries that are files once links are followed, so a link to a
-    folder, a dangling link or a symlinked skill folder never reaches it. Read git's own list.
+    folder, a dangling link, a symlinked skill folder or a listed file replaced by a folder never
+    reaches it and would drop out of the zip unnoticed. Read git's own list.
     The working tree alone is not enough: with `core.symlinks=false` git checks a tracked
     symlink out as an ordinary file holding the link's target, so `is_symlink()` is false and
     the target string would ship as a file. The index mode decides too: `120000` is a symlink,
@@ -75,6 +77,9 @@ def refuse_links_and_gaps(root: Path) -> None:
         _refuse_linked_path(root, rel)
         if not (root / rel).exists():
             raise ValueError(f"{rel} is listed by git but missing from disk")
+        if not (root / rel).is_file():
+            raise ValueError(f"{rel} is listed by git but is not a file on disk (a folder?); "
+                             "the zip would leave it out")
 
 
 def _refuse_linked_path(root: Path, rel: str) -> None:

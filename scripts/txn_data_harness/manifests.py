@@ -17,6 +17,8 @@ __all__ = [
     "MANIFEST_DIR",
     "MANIFEST_DIR_ERROR",
     "manifest_dir_problem",
+    "manifest_file",
+    "save_problem",
     "require_manifest_dir",
     "load_manifest",
     "list_manifests",
@@ -130,9 +132,34 @@ def manifest_path(run_id: str, manifest_dir: Path = MANIFEST_DIR) -> Path:
     return require_manifest_dir(manifest_dir) / f"{run_id}.json"
 
 
+def manifest_file(m: Manifest, manifest_dir: Path = MANIFEST_DIR) -> Path:
+    """The one file every save of ``m`` goes to (checkpoints, final save, unapply)."""
+    # A run that was loaded from a manifest file saves back to that same resolved file, always;
+    # only a run with no input manifest gets a new file under the output root.
+    if m.source_path is not None:
+        return m.source_path
+    return manifest_path(m.run_id, manifest_dir)
+
+
+def save_problem(m: Manifest) -> str | None:
+    """One line saying why ``m`` cannot be saved where :func:`manifest_file` puts it, or None.
+
+    Resume commands call it before their first org call, so a run whose progress could not be
+    recorded never starts a stage.
+    """
+    if m.source_path is None:
+        return manifest_dir_problem(create=True)
+    path = m.source_path
+    # write_json replaces the file through a sibling temp file, so the folder must be writable;
+    # a read-only file is also refused rather than silently replaced.
+    if not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK | os.X_OK)):
+        return f"cannot save run files to {path}: {os.strerror(errno.EACCES)}"
+    return None
+
+
 def write_manifest(m: Manifest, manifest_dir: Path = MANIFEST_DIR) -> Path:
-    """Atomically write a manifest checkpoint and return its path."""
-    return write_json(manifest_path(m.run_id, manifest_dir), m.to_dict())
+    """Atomically write a manifest checkpoint to :func:`manifest_file` and return its path."""
+    return write_json(manifest_file(m, manifest_dir), m.to_dict())
 
 
 def resolve_manifest_path(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Path:
@@ -165,7 +192,9 @@ def load_manifest(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Man
         raise ValueError(
             "Manifest uses legacy kind 'sales_transaction'. Delete and re-generate."
         )
-    return Manifest.from_dict(data)
+    manifest = Manifest.from_dict(data)
+    manifest.source_path = path.resolve()
+    return manifest
 
 
 def list_manifests(manifest_dir: Path = MANIFEST_DIR) -> list[Path]:

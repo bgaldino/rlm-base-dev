@@ -19,10 +19,15 @@ the same `scripts/txn_data_harness/out/` path then sits under your current folde
 so keep working from one folder or set `RLM_OUTPUT_ROOT`. Run files hold org record data and
 show up as untracked files if that folder is a git repository.
 
-Before a command that writes run manifests (`run`, `step`, `quote-to-cash`, `unapply`) makes its first
-Salesforce call, it creates that folder (parents included) and checks it is writable. A file in the
-way, a read-only parent or a permission error stops it with one `ERROR:` line and nothing is written
-to the org: `run` and `quote-to-cash` exit 4, `step` exits 1, `unapply` exits 2. Commands that only
+That folder holds new runs only. `step` and `unapply` save every checkpoint back to the manifest
+file they were given (its resolved path, so a symlink's target), wherever it is, so a second `step`
+sees the first one's progress.
+
+Before a command that starts new runs (`run`, `quote-to-cash`) makes its first Salesforce call, it
+creates that folder (parents included) and checks it is writable; `step` and `unapply` check the
+manifest file they were given and its folder instead. A file in the way, a read-only file or folder
+or a permission error stops the command with one `ERROR:` line and nothing is written to the org:
+`run` and `quote-to-cash` exit 4, `step` exits 1, `unapply` exits 2. Commands that only
 read manifests (`inspect`, `report`, `verify`) or never use them (the billing actions) are not blocked
 on writability; `verify --json` with `--latest` and no usable folder exits 2 with the usual
 `{"ok": false, "error": ...}` object.

@@ -473,8 +473,8 @@ and `outputStyles`, any path at the repository root that a plugin install activa
 (`skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`,
 `workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
 builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
-file checked out is a plain one), a submodule entry (`160000`) or a listed-but-missing file in the
-skill tree. Exit 1 names each
+file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing
+from disk or replaced by a folder in the skill tree. Exit 1 names each
 problem.
 
 ```bash
@@ -490,8 +490,8 @@ Builds the skills zip, `rlm-base-skills-<version>.zip`: one folder per skill fro
 archive root (Apache-2.0 section 4(a); a missing, untracked or symlinked license stops the build),
 taken from git-tracked files only, with the executable bit taken from git's
 recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
-the same bytes for the same Python and zlib. A symlink (on disk, in any folder on the way down from the repository root, or tracked by git as mode `120000`), a submodule entry (`160000`) or a
-missing file stops the build and nothing is written; that includes an untracked, non-ignored one, which would not ship but is
+the same bytes for the same Python and zlib. A symlink (on disk, in any folder on the way down from the repository root, or tracked by git as mode `120000`), a submodule entry (`160000`), or a
+listed file that is missing or replaced by a folder (the zip would silently leave it out) stops the build and nothing is written; that includes an untracked, non-ignored one, which would not ship but is
 refused on purpose.
 
 ```bash

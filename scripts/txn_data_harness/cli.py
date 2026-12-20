@@ -37,6 +37,7 @@ from .manifests import (
     parse_retention,
     prune_old_runs,
     resolve_manifest_path,
+    save_problem,
     summarize_manifest,
     write_manifest,
 )
@@ -194,10 +195,18 @@ def _cmd_rate(args: argparse.Namespace) -> int:
 
 
 def _cmd_step(args: argparse.Namespace) -> int:
+    try:
+        manifest = load_manifest(args.manifest)
+    except OSError as exc:
+        print(f"ERROR: step: {_error_message(exc)}", file=sys.stderr)
+        return 1
+    problem = save_problem(manifest)  # before any org call: an unsaved stage repeats
+    if problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 1
     client = SfRestClient.from_alias(
         args.org, api_version=args.api_version, transport=args.transport
     )
-    manifest = load_manifest(args.manifest)
     account = _resolve_step_account(client, args, manifest)
     ctx = discover(
         client,
@@ -737,6 +746,10 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
     if unfinished:
         print(f"ERROR: unapply: manifest {manifest.run_id} {unfinished}; only a finished "
               "settlement is reversed", file=sys.stderr)
+        return 2
+    problem = save_problem(manifest)
+    if problem:
+        print(f"ERROR: unapply: {problem}", file=sys.stderr)
         return 2
     kinds = UNAPPLY_KINDS if args.only is None else (args.only,)
     if not any(_application_ids(manifest, kind) for kind in kinds):
@@ -1718,14 +1731,16 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# command -> exit code for "the run-file folder is unusable, nothing was written".
-# ``run`` is absent: generate.main checks it itself (exit 4, like a bad config).
-_MANIFEST_WRITERS = {"step": 1, "unapply": 2, "quote-to-cash": 4}
+# command -> exit code for "the run-file folder is unusable, nothing was written": the commands
+# that start NEW runs under the output root. ``run`` is absent: generate.main checks it itself
+# (exit 4, like a bad config). ``step`` and ``unapply`` save back to the manifest file they were
+# given, so they check that file instead (manifests.save_problem), after loading it.
+_MANIFEST_WRITERS = {"quote-to-cash": 4}
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parse_args(argv)
-    # Commands that write run manifests prove the folder is usable before any org call, with
+    # Commands that start new runs prove the folder is usable before any org call, with
     # the exit code each one already uses for "refused, nothing written". Commands that only
     # read manifests (inspect, report, verify) or never touch them (billing actions) are not
     # blocked on writability: a manifest read that cannot find the folder raises the same

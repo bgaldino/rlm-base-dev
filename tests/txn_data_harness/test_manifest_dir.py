@@ -143,13 +143,13 @@ def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
 
 
 # -- the folder must be proven writable before any org call --------------------------------
+# Only commands that start NEW runs write here. `step` and `unapply` save back to the manifest
+# file they were given and check that file instead: test_resume_writes_back.py.
 
 CLI = "scripts.txn_data_harness.cli"
 GEN = "scripts.txn_data_harness.generate"
 WRITERS = {  # command line -> exit code of "could not run, nothing written"
     "run": ([GEN, "--org", "x"], 4),
-    "step": ([CLI, "step", "--org", "x", "--manifest", "m.json", "--to-stage", "order_activated"], 1),
-    "unapply": ([CLI, "unapply", "--org", "x", "--manifest", "m.json"], 2),
     "q2c": ([CLI, "quote-to-cash", "--org", "x"], 4),
 }
 

@@ -154,6 +154,18 @@ def test_links_and_gaps_refused():
     expect("a tree git cannot list", "cannot list", mutate_tree=non_git)
 
 
+def test_tracked_file_replaced_by_a_folder_refused():
+    """The file lister skips a folder, so a tracked SKILL.md replaced by one would drop the skill."""
+    def swap(root):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        path = Path(root, ".cursor/skills/alpha/SKILL.md")
+        subprocess.run(["git", "-C", str(root), "add", str(path)], check=True, env=env)
+        path.unlink()
+        path.mkdir()
+    expect("a tracked SKILL.md replaced by a folder", ".cursor/skills/alpha/SKILL.md",
+           mutate_tree=swap)
+
+
 def test_symlinked_parent_folder_refused():
     """A tracked skill folder swapped for a link (unstaged) still lists regular-file children."""
     with __import__("tempfile").TemporaryDirectory() as probe:
