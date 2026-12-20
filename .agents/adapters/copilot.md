@@ -9,6 +9,9 @@ Copilot instruction file.
   and `.claude/skills/`, whose entries link to the canonical content. This
   layout has not been client-verified in Copilot; use the catalog fallback
   in the [discovery guide](../../docs/guides/agent-skill-discovery.md).
+- **Outside a clone:** no Copilot plugin ships (its format cannot point at `.cursor/skills/`);
+  the zip and the installer carry the skill files alone, not yet verified in Copilot. See the
+  [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Copilot entry point:** `.github/copilot-instructions.md` points Copilot to
   `AGENTS.md` and summarizes the common entry points.
 - **Primary instructions:** `AGENTS.md` is the canonical safety and project

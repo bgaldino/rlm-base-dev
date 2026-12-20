@@ -19,6 +19,11 @@ AI agent instructions file. Read it for:
 5. For a focused topic, use the skill's **sub-files** — each `SKILL.md` lists its own, which is the only registry (`AGENTS.md` carries no second-level index). E.g. Robot setup UI + shadow DOM (`.cursor/skills/robot-testing/setup-ui-shadow-dom.md`), UX assembly vs retrieve (`.cursor/skills/repo-integration/ux-assembly-retrieve.md`)
 6. Before a PR: follow **Pre-merge checklists for AI agents** in `AGENTS.md` (SFDMU, `cumulusci.yml`, merge diffs)
 
+If the person only wants to use the skills on an org somebody else built, they do not need
+this repository's build toolchain. Read `.cursor/skills/setup-tiers/SKILL.md` to find out
+what their setup can run; the no-clone install routes are in
+`docs/guides/agent-skill-discovery.md`.
+
 ## Reviewing a pull request
 
 Read **`REVIEW.md`** at the repo root — severity rubric, what to look for, the defect
