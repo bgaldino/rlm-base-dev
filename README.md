@@ -18,12 +18,16 @@ choosing an org or release.
 ## Start here
 
 **You were given an org** (a workshop, a demo org, day-to-day work on an org somebody
-else built): you need no clone and no build tools.
+else built): you need no build tools. You need a clone only to run this repository's
+scripts from a client with no working plugin: today only Claude Code's has been tried (a
+Codex plugin ships unverified, and there is none for Copilot or Cursor).
 
 1. [Install the skills](#install-the-skills) in your coding agent.
-2. Sign in to the org with the Salesforce CLI, if you have it:
-   `sf org login web --alias <alias> --instance-url <your org's URL>`.
-   [Org operations](docs/guides/org-operations.md) covers orgs spun from a template.
+2. If you have the Salesforce CLI and are not signed in to the org yet:
+   `sf org login web --alias <sf-alias> --instance-url <your org's URL>`.
+   An org spun from a template also needs a one-time refresh of its decision tables and
+   search index, which does need the build toolchain: ask whoever gave you the org whether
+   it was done ([what it involves](docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template)).
 3. Ask your agent **"What can I do here?"** The
    [setup-tiers skill](.cursor/skills/setup-tiers/SKILL.md) checks what your setup has
    and says which skills you can run and what the rest would take.
@@ -35,9 +39,12 @@ else built): you need no clone and no build tools.
 
 You do not need to clone this repository to use the skills. In Claude Code, add the plugin:
 `claude plugin marketplace add bgaldino/rlm-base-dev`, then
-`claude plugin install revenue-cloud-foundations@rlm-base`. In any client,
-`npx skills add bgaldino/rlm-base-dev` or the skills zip installs the skill files alone.
-Every route, and what has and has not been verified, is in the
+`claude plugin install revenue-cloud-foundations@rlm-base` (tried with a local folder as the
+marketplace source, not yet from GitHub; the installed copy is large). In any client,
+`npx skills add bgaldino/rlm-base-dev` (Node 22.20 or later) installs the skill files alone,
+as does the skills zip from a `skills-v<version>` release on the
+[Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed; neither
+has been tried in a client yet. Every route and its details are in the
 [install guide](docs/guides/agent-skill-discovery.md).
 
 What you can run depends on your setup. Reading and planning needs only the skill files
