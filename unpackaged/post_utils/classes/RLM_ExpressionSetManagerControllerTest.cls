@@ -357,6 +357,127 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
         }
     }
 
+    // --- Constraint versions go through the constraint-version resource ---
+
+    @IsTest
+    static void setConstraintVersionStatus_sendsStatusToTheConstraintResource() {
+        RecordingHttpMock mock = new RecordingHttpMock();
+        mock.body = '{"success":true}';
+        Test.setMock(HttpCalloutMock.class, mock);
+        RLM_ExpressionSetManagerController.setConstraintVersionStatus(
+            'https://example.my.salesforce.com', 'fake-session-id', 'a00000000000001AAA', 'a00000000000002AAA', false
+        );
+        Assert.areEqual(1, mock.requests.size());
+        HttpRequest req = mock.requests[0];
+        Assert.areEqual('PATCH', req.getMethod());
+        Assert.isTrue(req.getEndpoint().endsWith('/industries/constraints/a00000000000001AAA/versions/a00000000000002AAA'),
+            'Not the constraint-version resource: ' + req.getEndpoint());
+        Assert.isFalse(req.getEndpoint().contains('/sobjects/'), 'A constraint model must not be switched by a record update');
+        Map<String, Object> body = (Map<String, Object>) JSON.deserializeUntyped(req.getBody());
+        Assert.areEqual('Inactive', body.get('status'));
+        Assert.isFalse(body.containsKey('IsActive'));
+    }
+
+    @IsTest
+    static void setConstraintVersionStatus_activate_sendsActive() {
+        RecordingHttpMock mock = new RecordingHttpMock();
+        mock.body = '{"success":true}';
+        Test.setMock(HttpCalloutMock.class, mock);
+        RLM_ExpressionSetManagerController.setConstraintVersionStatus(
+            'https://example.my.salesforce.com', 'fake-session-id', 'a00000000000001AAA', 'a00000000000002AAA', true
+        );
+        Map<String, Object> body = (Map<String, Object>) JSON.deserializeUntyped(mock.requests[0].getBody());
+        Assert.areEqual('Active', body.get('status'));
+    }
+
+    @IsTest
+    static void setConstraintVersionStatus_200WithSuccessFalse_throws() {
+        RecordingHttpMock mock = new RecordingHttpMock();
+        mock.body = '{"success":false,"errors":[{"message":"Model did not compile\\n\\tat some.Stack(Trace.java:1)"}]}';
+        Test.setMock(HttpCalloutMock.class, mock);
+        try {
+            RLM_ExpressionSetManagerController.setConstraintVersionStatus(
+                'https://example.my.salesforce.com', 'fake-session-id', 'a00000000000001AAA', 'a00000000000002AAA', true
+            );
+            Assert.fail('HTTP 200 with success false is a failed deploy');
+        } catch (CalloutException e) {
+            Assert.isTrue(e.getMessage().contains('Model did not compile'), e.getMessage());
+            Assert.isFalse(e.getMessage().contains('Trace.java'), 'The stack trace must not reach the screen: ' + e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void setConstraintVersionStatus_httpFailure_throws() {
+        Test.setMock(HttpCalloutMock.class, new HttpFailureMock());
+        try {
+            RLM_ExpressionSetManagerController.setConstraintVersionStatus(
+                'https://example.my.salesforce.com', 'fake-session-id', 'a00000000000001AAA', 'a00000000000002AAA', true
+            );
+            Assert.fail('HTTP failures should throw');
+        } catch (CalloutException e) {
+            Assert.isTrue(e.getMessage().startsWith('Constraint model status update failed: HTTP'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void assertConstraintStatusSucceeded_acceptsSuccessAndEmptyBody() {
+        RLM_ExpressionSetManagerController.assertConstraintStatusSucceeded('{"success":true}');
+        RLM_ExpressionSetManagerController.assertConstraintStatusSucceeded('');
+    }
+
+    @IsTest
+    static void assertConstraintStatusSucceeded_rejectsMissingSuccessAndNonJson() {
+        for (String body : new List<String>{ '{}', '{"success":"true"}', '[]', '<html>' }) {
+            try {
+                RLM_ExpressionSetManagerController.assertConstraintStatusSucceeded(body);
+                Assert.fail('Must not be read as success: ' + body);
+            } catch (CalloutException e) {
+                Assert.isTrue(e.getMessage().startsWith('Constraint model status update'), e.getMessage());
+            }
+        }
+    }
+
+    @IsTest
+    static void constraintErrorFromBody_keepsFirstLineOfEachMessage() {
+        Assert.areEqual('first; second', RLM_ExpressionSetManagerController.constraintErrorFromBody(
+            '{"errors":[{"errorCode":"X","message":"first\\ncommon.exception.ApiException"},{"message":"second"}]}'
+        ));
+        Assert.isNull(RLM_ExpressionSetManagerController.constraintErrorFromBody('<html>'));
+    }
+
+    @IsTest
+    static void assertWithinConstraintLimit_refusesEleven() {
+        RLM_ExpressionSetManagerController.assertWithinConstraintLimit(10);
+        try {
+            RLM_ExpressionSetManagerController.assertWithinConstraintLimit(11);
+            Assert.fail('11 constraint versions must be refused');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(true);
+        }
+    }
+
+    @IsTest
+    static void assertSendable_refusesEitherLimit() {
+        RLM_ExpressionSetManagerController.assertSendable(25, 10);
+        for (List<Integer> counts : new List<List<Integer>>{ new List<Integer>{ 26, 0 }, new List<Integer>{ 0, 11 } }) {
+            try {
+                RLM_ExpressionSetManagerController.assertSendable(counts[0], counts[1]);
+                Assert.fail('Over a limit must be refused: ' + counts);
+            } catch (RLM_ExpressionSetManagerController.OperationRefusedException e) {
+                Assert.isTrue(e.getMessage().startsWith('Nothing was changed.'), e.getMessage());
+            }
+        }
+    }
+
+    @IsTest
+    static void partialMessage_saysHowManyAndKeepsTheCause() {
+        String msg = RLM_ExpressionSetManagerController.partialMessage(
+            2, 'deactivated', 'No other version was changed.', new CalloutException('boom')
+        );
+        Assert.isTrue(msg.startsWith('Operation partially applied: 2 constraint model version(s) were deactivated'), msg);
+        Assert.isTrue(msg.endsWith('boom'), msg);
+    }
+
     // --- Version choice (issue 305) ---
     //
     // ExpressionSetVersion rows cannot be inserted in a unit test, so the decision
@@ -688,12 +809,13 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
      */
     private class RecordingHttpMock implements HttpCalloutMock {
         public List<HttpRequest> requests = new List<HttpRequest>();
+        public String body = '{"compositeResponse":[{"httpStatusCode":201,"referenceId":"junction_0"}]}';
         public HttpResponse respond(HttpRequest req) {
             requests.add(req);
             HttpResponse res = new HttpResponse();
             res.setHeader('Content-Type', 'application/json');
             res.setStatusCode(200);
-            res.setBody('{"compositeResponse":[{"httpStatusCode":201,"referenceId":"junction_0"}]}');
+            res.setBody(body);
             return res;
         }
     }

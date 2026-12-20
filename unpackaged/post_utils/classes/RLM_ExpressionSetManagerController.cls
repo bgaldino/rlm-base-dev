@@ -36,7 +36,18 @@
  * version PATCHes plus, for Constraint sets, junction DELETEs) and refuse a selection that needs
  * more than the Composite limit of 25 before anything is queued; sendCompositeAtomic refuses
  * again at send time rather than chunk. So an activation or a deactivation applies completely or
- * not at all: if a Constraint set's junction cannot be deleted, its versions stay active.
+ * not at all for everything that Composite request carries.
+ *
+ * Constraint models are the exception. A Constraint set's version is never switched by an
+ * IsActive update: that flips the record without compiling, validating or deploying the model,
+ * and the solver can keep running a model the record shows as inactive. Its version goes through
+ * the constraint-version resource (/industries/constraints/{setId}/versions/{versionId}), which
+ * the Composite API does not accept, so each is its own callout and is not part of the
+ * transaction. Deactivation switches the Constraint versions off first and then sends the
+ * Composite request (other versions, junction DELETEs); activation sends the Composite request
+ * (junction POSTs, other versions) first and then switches the Constraint versions on. When a
+ * later step fails after an earlier one took effect, the job's message says what was applied.
+ * One operation may switch at most CONSTRAINT_VERSION_LIMIT Constraint versions.
  */
 public with sharing class RLM_ExpressionSetManagerController {
 
@@ -48,6 +59,10 @@ public with sharing class RLM_ExpressionSetManagerController {
     // Composite REST API maximum subrequests per request. One operation is one request.
     @TestVisible
     private static final Integer COMPOSITE_SUBREQUEST_LIMIT = 25;
+    // Each Constraint version is its own callout (and a solver deploy); the job's callouts share
+    // one 120-second budget.
+    private static final Integer CONSTRAINT_VERSION_LIMIT = 10;
+    private static final String USAGE_TYPE_CONSTRAINT = 'Constraint';
 
     @AuraEnabled(cacheable=true)
     public static List<ContextDefinitionWrapper> getContextDefinitions() {
@@ -232,16 +247,26 @@ public with sharing class RLM_ExpressionSetManagerController {
             throw RLM_UtilsAuraErrors.handled('Insufficient access to deactivate Expression Sets.');
         }
         List<Id> validatedDefinitionIds = validateDefinitionIds(contextDefinitionId, definitionIds, OPERATION_MAKE_INACTIVE);
-        // The job sends one version PATCH per active version (a set can carry several)
-        // and one junction DELETE per Constraint set's link, all in one Composite request.
+        // The job sends one version PATCH per active version of a non-Constraint set (a set
+        // can carry several) and one junction DELETE per Constraint set's link, all in one
+        // Composite request. Active Constraint versions are separate callouts.
         Set<Id> setIds = getExpressionSetIds(validatedDefinitionIds);
         Integer activeVersionCount = [
             SELECT COUNT()
             FROM ExpressionSetVersion
             WHERE ExpressionSetId IN :setIds
             AND IsActive = true
+            AND ExpressionSet.UsageType != :USAGE_TYPE_CONSTRAINT
             WITH USER_MODE
         ];
+        assertWithinConstraintLimit([
+            SELECT COUNT()
+            FROM ExpressionSetVersion
+            WHERE ExpressionSetId IN :setIds
+            AND IsActive = true
+            AND ExpressionSet.UsageType = :USAGE_TYPE_CONSTRAINT
+            WITH USER_MODE
+        ]);
         Set<Id> constraintDefIds = getConstraintDefIds(validatedDefinitionIds);
         Integer junctionCount = constraintDefIds.isEmpty() ? 0 : [
             SELECT COUNT()
@@ -296,13 +321,17 @@ public with sharing class RLM_ExpressionSetManagerController {
         Map<Id, Id> chosenVersionByDefId = parseVersionChoices(versionChoices);
 
         Map<Id, Id> setIdByDefId = new Map<Id, Id>();
+        Set<Id> constraintDefIds = new Set<Id>();
         for (ExpressionSet es : [
-            SELECT Id, ExpressionSetDefinitionId
+            SELECT Id, ExpressionSetDefinitionId, UsageType
             FROM ExpressionSet
             WHERE ExpressionSetDefinitionId IN :validatedDefinitionIds
             WITH USER_MODE
         ]) {
             setIdByDefId.put(es.ExpressionSetDefinitionId, es.Id);
+            if (es.UsageType == USAGE_TYPE_CONSTRAINT) {
+                constraintDefIds.add(es.ExpressionSetDefinitionId);
+            }
         }
         Map<Id, String> labelByDefId = new Map<Id, String>();
         for (ExpressionSetDefinition def : [
@@ -350,9 +379,17 @@ public with sharing class RLM_ExpressionSetManagerController {
                 needsJunction.add(defId);
             }
         }
-        // One junction POST per missing link plus one PATCH per version to activate,
-        // all in the job's single Composite request.
-        assertWithinCompositeLimit(needsJunction.size() + versionIdByDefId.size());
+        // One junction POST per missing link plus one PATCH per non-Constraint version to
+        // activate, all in the job's single Composite request. Constraint versions are
+        // separate callouts.
+        Integer constraintVersionCount = 0;
+        for (Id defId : versionIdByDefId.keySet()) {
+            if (constraintDefIds.contains(defId)) {
+                constraintVersionCount++;
+            }
+        }
+        assertWithinCompositeLimit(needsJunction.size() + versionIdByDefId.size() - constraintVersionCount);
+        assertWithinConstraintLimit(constraintVersionCount);
 
         Map<Id, String> labelByVersionId = new Map<Id, String>();
         for (Id defId : versionIdByDefId.keySet()) {
@@ -397,12 +434,20 @@ public with sharing class RLM_ExpressionSetManagerController {
             String baseUrl = System.Url.getOrgDomainUrl().toExternalForm();
             Set<Id> setIds = getExpressionSetIds(definitionIds);
 
-            List<ExpressionSetVersion> activeVersions = [
-                SELECT Id FROM ExpressionSetVersion
+            List<Id> plainVersionIds = new List<Id>();
+            List<ExpressionSetVersion> constraintVersions = new List<ExpressionSetVersion>();
+            for (ExpressionSetVersion v : [
+                SELECT Id, ExpressionSetId, ExpressionSet.UsageType FROM ExpressionSetVersion
                 WHERE ExpressionSetId IN :setIds
                 AND IsActive = true
                 WITH USER_MODE
-            ];
+            ]) {
+                if (v.ExpressionSet.UsageType == USAGE_TYPE_CONSTRAINT) {
+                    constraintVersions.add(v);
+                } else {
+                    plainVersionIds.add(v.Id);
+                }
+            }
 
             // Junctions are deleted for Constraint types only (platform requires this).
             List<ExpressionSetDefinitionContextDefinition> junctions = new List<ExpressionSetDefinitionContextDefinition>();
@@ -418,11 +463,39 @@ public with sharing class RLM_ExpressionSetManagerController {
             // Version PATCHes first, then the junction DELETEs, in one allOrNone request:
             // a delete that fails rolls the version changes back with it.
             List<Object> subrequests = buildDeactivateSubrequests(
-                new List<Id>(new Map<Id, ExpressionSetVersion>(activeVersions).keySet()),
+                plainVersionIds,
                 new List<Id>(new Map<Id, ExpressionSetDefinitionContextDefinition>(junctions).keySet())
             );
+            // Refuse before the first Constraint callout, not after it.
+            assertSendable(subrequests.size(), constraintVersions.size());
+
+            // Constraint models come off the solver first; their links go in the request after.
+            Integer switched = 0;
+            for (ExpressionSetVersion v : constraintVersions) {
+                try {
+                    setConstraintVersionStatus(baseUrl, sessionId, v.ExpressionSetId, v.Id, false);
+                } catch (Exception e) {
+                    if (switched == 0) {
+                        throw new CalloutException('Nothing was changed. ' + e.getMessage());
+                    }
+                    throw new CalloutException(partialMessage(
+                        switched, 'deactivated', 'No other version or Context Definition link was changed.', e
+                    ));
+                }
+                switched++;
+            }
             if (!subrequests.isEmpty()) {
-                sendCompositeAtomic(baseUrl, sessionId, subrequests);
+                try {
+                    sendCompositeAtomic(baseUrl, sessionId, subrequests);
+                } catch (Exception e) {
+                    if (switched == 0) {
+                        throw e;
+                    }
+                    throw new CalloutException(partialMessage(
+                        switched, 'deactivated',
+                        'The other versions and the Context Definition links were not changed.', e
+                    ));
+                }
             }
         }
     }
@@ -449,6 +522,7 @@ public with sharing class RLM_ExpressionSetManagerController {
             String baseUrl = System.Url.getOrgDomainUrl().toExternalForm();
 
             Map<Id, Integer> rankByVersionId = new Map<Id, Integer>();
+            Map<Id, Id> constraintSetIdByVersionId = new Map<Id, Id>();
             if (!labelByVersionId.isEmpty()) {
                 // Re-check at run time: between the request and this job another user
                 // can activate the chosen version, or another version of its set. Then
@@ -457,13 +531,16 @@ public with sharing class RLM_ExpressionSetManagerController {
                 Map<Id, Id> setIdByVersionId = new Map<Id, Id>();
                 Set<Id> activeVersionIds = new Set<Id>();
                 for (ExpressionSetVersion v : [
-                    SELECT Id, ExpressionSetId, IsActive, Rank
+                    SELECT Id, ExpressionSetId, ExpressionSet.UsageType, IsActive, Rank
                     FROM ExpressionSetVersion
                     WHERE Id IN :labelByVersionId.keySet()
                     WITH USER_MODE
                 ]) {
                     setIdByVersionId.put(v.Id, v.ExpressionSetId);
                     rankByVersionId.put(v.Id, v.Rank);
+                    if (v.ExpressionSet.UsageType == USAGE_TYPE_CONSTRAINT) {
+                        constraintSetIdByVersionId.put(v.Id, v.ExpressionSetId);
+                    }
                     if (v.IsActive == true) {
                         activeVersionIds.add(v.Id);
                     }
@@ -494,11 +571,40 @@ public with sharing class RLM_ExpressionSetManagerController {
                 }
             }
 
+            List<Id> plainVersionIds = new List<Id>();
+            for (Id versionId : labelByVersionId.keySet()) {
+                if (!constraintSetIdByVersionId.containsKey(versionId)) {
+                    plainVersionIds.add(versionId);
+                }
+            }
             List<Object> subrequests = buildActivateSubrequests(
-                contextDefinitionId, needsJunction, new List<Id>(labelByVersionId.keySet()), rankByVersionId
+                contextDefinitionId, needsJunction, plainVersionIds, rankByVersionId
             );
+            assertSendable(subrequests.size(), constraintSetIdByVersionId.size());
             if (!subrequests.isEmpty()) {
                 sendCompositeAtomic(baseUrl, sessionId, subrequests);
+            }
+
+            // Constraint models are deployed to the solver after their links exist.
+            Integer switched = 0;
+            for (Id versionId : constraintSetIdByVersionId.keySet()) {
+                try {
+                    setConstraintVersionStatus(
+                        baseUrl, sessionId, constraintSetIdByVersionId.get(versionId), versionId, true
+                    );
+                } catch (Exception e) {
+                    if (switched == 0 && subrequests.isEmpty()) {
+                        throw new CalloutException('Nothing was changed. ' + e.getMessage());
+                    }
+                    throw new CalloutException(partialMessage(
+                        switched, 'activated',
+                        subrequests.isEmpty()
+                            ? 'Nothing else was changed.'
+                            : 'The other versions and the Context Definition links were already saved.',
+                        e
+                    ));
+                }
+                switched++;
             }
         }
     }
@@ -741,6 +847,116 @@ public with sharing class RLM_ExpressionSetManagerController {
                 + ' changes, and one operation can make at most ' + COMPOSITE_SUBREQUEST_LIMIT
                 + '. Select fewer Expression Sets.');
         }
+    }
+
+    @TestVisible
+    private static void assertWithinConstraintLimit(Integer constraintVersionCount) {
+        if (constraintVersionCount > CONSTRAINT_VERSION_LIMIT) {
+            throw RLM_UtilsAuraErrors.handled('This selection switches ' + constraintVersionCount
+                + ' constraint model versions, and one operation can switch at most '
+                + CONSTRAINT_VERSION_LIMIT + '. Select fewer Constraint Expression Sets.');
+        }
+    }
+
+    // The job's own check of both limits, made before its first callout so that a refusal
+    // means nothing was changed.
+    @TestVisible
+    private static void assertSendable(Integer subrequestCount, Integer constraintVersionCount) {
+        if (subrequestCount > COMPOSITE_SUBREQUEST_LIMIT || constraintVersionCount > CONSTRAINT_VERSION_LIMIT) {
+            throw new OperationRefusedException('Nothing was changed. This operation now needs '
+                + subrequestCount + ' changes (at most ' + COMPOSITE_SUBREQUEST_LIMIT + ') and '
+                + constraintVersionCount + ' constraint model version switches (at most '
+                + CONSTRAINT_VERSION_LIMIT + '). Refresh and select fewer Expression Sets.');
+        }
+    }
+
+    @TestVisible
+    private static String partialMessage(Integer switched, String verb, String rest, Exception cause) {
+        return 'Operation partially applied: ' + switched
+            + ' constraint model version(s) were ' + verb + ' before a step failed. ' + rest
+            + ' Refresh to see current state. ' + cause.getMessage();
+    }
+
+    /**
+     * Activates or deactivates one constraint model version through the constraint-version
+     * resource, which compiles, validates and deploys the model (or removes it from the solver).
+     * The resource answers a failed deploy with HTTP 200 and success: false.
+     */
+    @TestVisible
+    private static void setConstraintVersionStatus(String baseUrl, String sessionId, Id expressionSetId, Id versionId, Boolean active) {
+        HttpRequest req = new HttpRequest();
+        req.setEndpoint(baseUrl + '/services/data/' + API_VERSION + '/industries/constraints/'
+            + expressionSetId + '/versions/' + versionId);
+        req.setMethod('PATCH');
+        req.setHeader('Authorization', 'Bearer ' + sessionId);
+        req.setHeader('Content-Type', 'application/json');
+        req.setBody(JSON.serialize(new Map<String, Object>{ 'status' => active ? 'Active' : 'Inactive' }));
+        req.setTimeout(120000);
+
+        HttpResponse res = new Http().send(req);
+        if (res.getStatusCode() != 200 && res.getStatusCode() != 204) {
+            System.debug(LoggingLevel.FINE, 'Constraint version HTTP ' + res.getStatusCode() + ' body: ' + res.getBody());
+            String concise = constraintErrorFromBody(res.getBody());
+            throw new CalloutException('Constraint model status update failed: HTTP ' + res.getStatusCode()
+                + (concise != null ? ' - ' + concise : ''));
+        }
+        assertConstraintStatusSucceeded(res.getBody());
+    }
+
+    @TestVisible
+    private static void assertConstraintStatusSucceeded(String responseBody) {
+        if (String.isBlank(responseBody)) {
+            return;
+        }
+        Object parsed;
+        try {
+            parsed = JSON.deserializeUntyped(responseBody);
+        } catch (Exception e) {
+            throw new CalloutException('Constraint model status update returned a response that is not JSON.');
+        }
+        if (!(parsed instanceof Map<String, Object>)) {
+            throw new CalloutException('Constraint model status update returned an unexpected response.');
+        }
+        Map<String, Object> body = (Map<String, Object>) parsed;
+        if (body.get('success') == true) {
+            return;
+        }
+        String concise = constraintErrorFromBody(responseBody);
+        throw new CalloutException('Constraint model status update failed'
+            + (concise != null ? ': ' + concise : '.'));
+    }
+
+    // The resource's errors arrive as { "errors": [ { "message": ... } ] } (or a bare list),
+    // and a message can carry a server stack trace after its first line: keep the first line.
+    @TestVisible
+    private static String constraintErrorFromBody(String responseBody) {
+        if (String.isBlank(responseBody)) return null;
+        String concise = null;
+        try {
+            Object parsed = JSON.deserializeUntyped(responseBody);
+            if (parsed instanceof Map<String, Object>) {
+                Object errors = ((Map<String, Object>) parsed).get('errors');
+                if (errors instanceof List<Object>) {
+                    List<String> firstLines = new List<String>();
+                    for (Object e : (List<Object>) errors) {
+                        String m = e instanceof Map<String, Object>
+                            ? String.valueOf(((Map<String, Object>) e).get('message'))
+                            : String.valueOf(e);
+                        if (String.isNotBlank(m) && m != 'null') {
+                            firstLines.add(m.substringBefore('\n').trim());
+                        }
+                    }
+                    concise = firstLines.isEmpty() ? null : String.join(firstLines, '; ');
+                }
+            }
+            if (concise == null) {
+                concise = conciseErrorFromBody(responseBody);
+                if (concise != null) concise = concise.substringBefore('\n').trim();
+            }
+        } catch (Exception ignored) {
+            // Non-JSON body: fall back to the HTTP status.
+        }
+        return concise == null ? null : concise.left(300);
     }
 
     private static Set<Id> getConstraintDefIds(List<Id> definitionIds) {
