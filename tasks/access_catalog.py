@@ -167,13 +167,15 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
             if not kind:
                 continue
             definition = (tasks or {}).get(step.get("task"))
-            options = {**((definition or {}).get("options") or {}), **(step.get("options") or {})}
+            own = definition.get("options") if isinstance(definition, dict) else None
+            options = {**(own or {}), **(step.get("options") or {})}
             assignee = str(options.get("user_alias") or "").strip() or RUNNING_USER
             for name in _names(options.get("api_names"), f"{flow_name}/{number}"):
                 entry = found.setdefault((kind, name, assignee), {
                     "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
                 entry["runs"] = _or([entry["runs"], state])
-                entry["steps"].append(f"{flow_name}/{number}")
+                if f"{flow_name}/{number}" not in entry["steps"]:
+                    entry["steps"].append(f"{flow_name}/{number}")
     walk(root_flow, True, ())
     return sorted(found.values(), key=lambda e: (e["kind"], e["name"].lower(), e["assignee"]))
 

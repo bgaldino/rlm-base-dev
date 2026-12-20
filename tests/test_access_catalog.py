@@ -123,6 +123,19 @@ class CollectIntent(unittest.TestCase):
         without = ac.collect_intent(flows(), "root", FLAGS, ORG)
         self.assertNotIn("PersonaGroup", [e["name"] for e in without])
 
+    def test_step_options_win_over_the_task_definition_and_odd_definitions_are_tolerated(self):
+        f = {"r": {"steps": {1: {"task": "t", "options": {"user_alias": "billport"}},
+                             2: {"task": "assign_permission_sets", "options": {"api_names": ["A"]}},
+                             3: {"task": None}}}}
+        tasks = {"t": TASKS["assign_persona_group"], "assign_permission_sets": "x"}
+        got = {(e["name"], e["assignee"]) for e in ac.collect_intent(f, "r", {}, {}, tasks)}
+        self.assertEqual(got, {("PersonaGroup", "billport"), ("A", ac.RUNNING_USER)})
+
+    def test_a_flow_called_twice_lists_each_step_once(self):
+        f = {"r": {"steps": {1: {"flow": "c"}, 2: {"flow": "c"}}},
+             "c": {"steps": {1: {"task": "assign_permission_sets", "options": {"api_names": ["A"]}}}}}
+        self.assertEqual(ac.collect_intent(f, "r", {}, {})[0]["steps"], ["c/1"])
+
     def test_api_names_that_are_not_names_are_refused(self):
         bad = {"root": {"steps": {1: {"task": "assign_permission_sets", "options": {"api_names": ["A", 7]}}}}}
         with self.assertRaises(ac.CatalogError):
@@ -318,6 +331,13 @@ class Holdings(unittest.TestCase):
         out = self.fn("U1", [{"Id": "U1", "Alias": "admin"}],
                       [{"AssigneeId": "U1", "PermissionSet": {"Name": "SetA"}}], [])
         self.assertEqual(out["admin"], out[ac.RUNNING_USER])
+
+    def test_an_alias_is_matched_whatever_its_case_and_a_missing_one_is_left_out(self):
+        out = self.fn("U1", [{"Id": "U2", "Alias": "rep"}],
+                      [{"AssigneeId": "U2", "PermissionSet": {"Name": "SetA"}}], [], ["Rep", "nobody"])
+        self.assertEqual(out["Rep"]["permission_set"], ["SetA"])
+        self.assertNotIn("nobody", out)
+        self.assertNotIn("rep", out)
 
     def test_a_shared_alias_holds_only_what_every_user_with_it_holds(self):
         out = self.fn("U1", [{"Id": "U2", "Alias": "rep"}, {"Id": "U3", "Alias": "rep"}],

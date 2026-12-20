@@ -27,7 +27,7 @@ The task is on demand and in no default flow. It runs SOQL queries only.
 | What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. |
 
 The flags are the ones in `cumulusci.yml` when the task runs. To report on an org built with other
-flags (a `tso` build, for example), run the task with the same flags set.
+flags (a `tso` build, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
 
 ## States
 
@@ -93,8 +93,8 @@ same way.
 | `flow` | `prepare_rlm_org` | The flow whose assignment steps are read. |
 | `catalog` | `config/access_catalog.yml` | Catalog path, relative to the repository root. This and the two baseline paths must stay inside the repository. |
 | `baseline` | none | Baseline to compare with, relative to the repository root. |
-| `write_baseline` | none | Write this org's result as a baseline, relative to the repository root. Refused while any name is `undetermined`. |
-| `strict` | `false` | `true` fails the task when a name needs attention or the org differs from the baseline. |
+| `write_baseline` | none | Write this org's result as a baseline: a `.json` file directly under `config/access_baselines/`. Refused while any name is `undetermined`. |
+| `strict` | `false` | `true` fails the task when a name needs attention, any name is `undetermined`, or the org differs from the baseline. |
 | `output_dir` | `.access/<org name>` under the output folder | Where `snapshot.json` (what the org offers and the users hold) and `report.json` (every name with its state, the offered-but-not-named lists, the baseline differences) are written. A relative path is taken from the current folder. The default `.access/` folder is git-ignored; a folder you name may not be. |
 
 ## Related

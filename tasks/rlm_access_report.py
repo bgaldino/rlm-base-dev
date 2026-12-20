@@ -42,7 +42,7 @@ STATE_TEXT = {
 }
 
 
-def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows):
+def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, requested=None):
     """What each assignee holds: {label: {kind: [names]}} for the running user and each alias.
 
     An alias that is the running user's own gets the running user's holdings. When several active
@@ -68,10 +68,13 @@ def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows):
             holder(row["AssigneeId"])["license"].add(name)
     by_alias = {}
     for row in alias_rows:
-        by_alias.setdefault(row["Alias"], []).append(row["Id"])
+        by_alias.setdefault(str(row["Alias"]).lower(), []).append(row["Id"])
     out = {RUNNING_USER: {k: sorted(per_user[running_user_id][k]) for k in KINDS}}
-    for alias, users in by_alias.items():
-        out[alias] = {k: sorted(set.intersection(*(per_user[u][k] for u in users))) for k in KINDS}
+    # Keyed by the spelling the flow uses: the org matches an alias whatever its case.
+    for alias in (requested if requested is not None else sorted({row["Alias"] for row in alias_rows})):
+        users = by_alias.get(str(alias).lower())
+        if users:
+            out[alias] = {k: sorted(set.intersection(*(per_user[u][k] for u in users))) for k in KINDS}
     return out
 
 
@@ -96,7 +99,8 @@ class ReportOrgAccess(BaseSalesforceTask):
             "required": False,
         },
         "strict": {
-            "description": "True fails the task when a name needs attention or the org differs from the baseline. "
+            "description": "True fails the task when a name needs attention, a step's state is undetermined, or "
+                           "the org differs from the baseline. "
                            "Default False: the task reports and passes.",
             "required": False,
         },
@@ -155,9 +159,11 @@ class ReportOrgAccess(BaseSalesforceTask):
 
         self._log(report, diff, baseline_path, out)
         problems = attention(report)
-        if strict and (problems or (diff is not None and differs(diff))):
+        undetermined = report["counts"].get("undetermined", 0)
+        if strict and (problems or undetermined or (diff is not None and differs(diff))):
             raise CommandException(
                 f"Org access check failed: {len(problems)} name(s) need attention"
+                + (f", {undetermined} undetermined" if undetermined else "")
                 + (", and the org differs from the baseline" if diff is not None and differs(diff) else "")
                 + f". See {out / 'report.json'}.")
 
@@ -169,6 +175,9 @@ class ReportOrgAccess(BaseSalesforceTask):
         path = (root / relative).resolve()
         if path != root and root not in path.parents:
             raise TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
+        if option == "write_baseline" and (path.suffix != ".json" or root / "config" / "access_baselines" != path.parent):
+            raise TaskOptionsError(
+                f"write_baseline must be a .json file directly under config/access_baselines/, got {relative!r}")
         return path
 
     def _read_yaml(self, path):
@@ -249,7 +258,7 @@ class ReportOrgAccess(BaseSalesforceTask):
         license_rows = self._query(
             "SELECT AssigneeId, PermissionSetLicense.DeveloperName FROM PermissionSetLicenseAssign "
             f"WHERE AssigneeId IN ({ids})")
-        assigned = holdings_by_label(user_id, alias_rows, set_rows, license_rows)
+        assigned = holdings_by_label(user_id, alias_rows, set_rows, license_rows, aliases)
         return {"available": available, "platform": platform, "assigned": assigned}
 
     def _running_user_id(self):
