@@ -604,6 +604,13 @@ class PushGuard(unittest.TestCase):
                 "case a in a) ;; esac; P=pu; {g,}it ${P}sh origin main",
                 "case a in a) ;; esac; P=pu; $'\\x67it' ${P}sh origin main",
                 "case a in a) ;; esac; P=pu; /usr/bin/git ${P}sh origin main",
+                # … with git continued across a backslash-newline, or picked by a pattern.
+                "echo $'x'; P=pu; g\\\nit ${P}sh origin main",
+                "P=pu; g?t ${P}sh origin main; echo $'x'",
+                "P=pu; /usr/bin/[g]it ${P}sh origin main; echo $'x'",
+                # A file redirection on a group is written before the group's push runs.
+                "(echo '[remote \"origin\"]'; echo 'push=HEAD:main'; git push origin) "
+                "> .git/config",
                 # zsh's `case word { … }` form.
                 'echo "$(case x { x) git push origin main;; })"',
                 # Any git in a command it can't read, since its subcommand can't be checked.

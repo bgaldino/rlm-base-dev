@@ -64,7 +64,8 @@ that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
 What this guard does not catch, and what backs it up:
 - A push the command text doesn't spell: a string another program runs as shell (`bash -c`,
   `eval`, `xargs sh -c`, `ssh host '…'`), a `push` word assembled at run time from pieces
-  (`$A$B`) outside git's subcommand slot, a script or other non-git program that pushes, and
+  (`$A$B`) outside git's subcommand slot or after a program that is itself computed
+  (`G=git; P=pu; $G ${P}sh origin main`), a script or other non-git program that pushes, and
   shell state the hook can't see (an `export HOME=…` or `GIT_CONFIG_*`, or a shell alias or
   function, left by an earlier command or the session's shell snapshot). Command
   substitutions are read, including inside double quotes, `${…}` and unquoted heredoc bodies,
@@ -266,6 +267,10 @@ class Lexer:
             end_word()
             if operand:
                 cmd.broken, operand = True, False
+            if cmd.writes and not cmd.words:
+                # `(…) > file`, `{ …; } > file`: the file is written before the group runs,
+                # and the group may push. Not read: put the redirection on a command.
+                raise Unparsable("a redirection to a file on a group of commands")
             if cmd.words or cmd.broken:
                 items.append(cmd)
             cmd = Simple()
@@ -628,7 +633,8 @@ def names_git(text: str) -> bool:
     out and its braces expanded (`g''it`, `g\\it`, `{g,}it`, `$'\x67it'`, `/usr/bin/git`,
     `=git`, `git-push`), names `git` or a `git-*` command. A path that merely contains the
     letters (`~/GitHub/repo`) doesn't."""
-    for token in re.split(r"[\s;&|()<>`]+", decode_ansi_c(text)):
+    # Bash joins a word across a backslash-newline before it reads it: `g\<newline>it`.
+    for token in re.split(r"[\s;&|()<>`]+", decode_ansi_c(text.replace("\\\n", ""))):
         token = re.sub(r"^[=$]+", "", re.sub(r"[\"'\\]", "", token))
         variants = brace_variants(token, limit=64)
         if variants is None:  # too many to list: any of them may be git
@@ -638,6 +644,10 @@ def names_git(text: str) -> bool:
         for variant in [token, *variants]:
             base = variant.rsplit("/", 1)[-1].lower()
             if base == "git" or base.startswith("git-"):
+                return True
+            # A word the shell may pick by pattern (`g?t`, `[g]it-pus*`), as in pushes().
+            if re.search(r"[*?\[]", base) and any(fnmatch.fnmatchcase(name, base)
+                                                   for name in GIT_PROGRAMS):
                 return True
     return False
 
