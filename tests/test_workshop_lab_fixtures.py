@@ -209,7 +209,8 @@ def _assets(*skus):
 def _ramp_order(order_id="801R", quantities=(1, 2, 3), years=None):
     """TEST-SUB order lines, one per segment, starting in successive years unless ``years`` says."""
     years = years or range(2027, 2027 + len(quantities))
-    return ("FROM OrderItem", [{"OrderId": order_id, "Quantity": float(q), "ServiceDate": f"{y}-01-19"}
+    return ("FROM OrderItem", [{"OrderId": order_id, "Quantity": float(q),
+                                "ServiceDate": f"{y}-01-19" if y else None}
                                for q, y in zip(quantities, years)])
 
 
@@ -253,6 +254,10 @@ def test_fixture_state():
     state = _state(clone_only, "lab6-renewal")
     equal("an order on a newer clone does not make the oldest quote done", state[:2], ("unfinished", "0Q0A"))
     check("and the unfinished note names the count", "2 quotes" in state.note, state.note)
+    check("and says to delete only the oldest quote, since its clones share the opportunity",
+          "delete only quote 0Q0A" in state.note and "delete it and" not in state.note, state.note)
+    single = _state(FakeClient([("FROM Quote", [{"Id": "0Q0A"}])]), "lab6-renewal")
+    check("a lone unfinished quote keeps the delete-both advice", "the fixture's opportunity" in single.note, single.note)
     try:
         _state(FakeClient(twice.answers), "lab6-renewal", Poll([], "timeout_empty"))
         check("a failed asset check names the count", False)
@@ -354,6 +359,10 @@ def test_ramp_identity_is_its_name():
                            _assets("TEST-SUB")])
     equal("rows read out of date order still check in start-date order", _state(shuffled, ramp)[:2], ("done", "801R"))
     check("the segments are read with their start dates", "ServiceDate" in shuffled.queries[1], shuffled.queries[1])
+    for label, years in (("segments sharing a start date", (2027, 2027, 2028)), ("segments with no start date", (0, 0, 0))):
+        equal(f"{label} are not the fixture's three periods",
+              _state(FakeClient([_ramp_quote(), _ramp_order(quantities=(2, 1, 3), years=years), _assets("TEST-SUB")]),
+                     ramp)[0], "unfinished")
     orphan = FakeClient([("FROM Opportunity", [{"Id": "006R"}])])
     equal("the ramp's opportunity with no quote: unfinished", _state(orphan, ramp)[:2], ("unfinished", "006R"))
     # The name is the ramp's only identity: an unnamed ramp quote (an attendee's own, or one a
@@ -568,6 +577,27 @@ def test_dry_run_counts_unfinished_and_resolves_the_ramp():
     check("and names the posted invoice", "INV-2" in output[0] and "Posted" in output[0], output[0])
     equal("the dry run sends no draft request", lifecycle.generated, [])
     equal("and builds nothing", built, [])
+
+
+def test_post_build_timeout_names_the_missing_products():
+    """A read cut short by the deadline still names the products the last settled read lacked."""
+    bundle = fx.FIXTURES_BY_KEY["lab5-bundle"]
+
+    class Lifecycle(FakeLifecycle):
+        def poll_assets(self, client, order_id, timeout=None):
+            self.timeouts.append(timeout)
+            return Poll(["02i0"], "converged") if len(self.timeouts) == 1 else Poll([], "timeout_empty")
+
+    real_retry, real_timeout = fx.ASSET_RETRY_SECONDS, fx.POLL_TIMEOUT
+    fx.ASSET_RETRY_SECONDS, fx.POLL_TIMEOUT = 0, 1
+    try:
+        with _fake_modules(lifecycle=Lifecycle(None)):
+            fx.order_assets(_ArrivingAssets([], [_assets("QB-COMPLETE")[1]]), "801B", bundle.skus, wait=True)
+        check("a post-build read cut short raises", False)
+    except RuntimeError as exc:
+        check("a post-build read cut short names the missing products", "QB-DB" in str(exc), str(exc))
+    finally:
+        fx.ASSET_RETRY_SECONDS, fx.POLL_TIMEOUT = real_retry, real_timeout
 
 
 def test_dry_run_buckets_sum_to_the_selection():

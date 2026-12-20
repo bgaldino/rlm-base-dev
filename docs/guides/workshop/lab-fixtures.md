@@ -111,7 +111,7 @@ and a rerun builds the named one. Two renewal opportunities named
 created them was not measured.
 
 One read-only check decides every run. A fixture is in place when its named quote has an
-activated order (the ramp's with three segments at exactly 1, 2 and 3, in start-date order), that order has an
+activated order (the ramp's with three segments on distinct start dates, at exactly 1, 2 and 3 in that order), that order has an
 asset for every product the fixture needs (every line, bundle children included), and,
 for `lab6-evergreen`, its billing schedules have a Draft invoice. Anything less is unfinished
 and reported (`SKIPPED`), never placed twice: a quote without an activated order, an

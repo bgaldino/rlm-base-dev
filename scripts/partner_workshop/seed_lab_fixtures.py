@@ -302,9 +302,11 @@ def fixture_state(client, fixture: Fixture, account_id: str, wait: bool = False)
         for row in rows:
             segments.setdefault(row["OrderId"], []).append(
                 (row.get("ServiceDate") or "", float(row.get("Quantity") or 0)))
-        # Exact quantities in start-date order: 1.5, 2, 3 or 3, 2, 1 is not the fixture.
+        # Three distinct start dates, and exact quantities in their order: 1.5, 2, 3, or 3, 2, 1,
+        # or segments sharing or lacking a date, is not the fixture.
         matching = [o for o, segs in segments.items()
-                    if [q for _, q in sorted(segs)] == [float(q) for q in RAMP_QUANTITIES]]
+                    if all(d for d, _ in segs) and len({d for d, _ in segs}) == len(segs)
+                    and [q for _, q in sorted(segs)] == [float(q) for q in RAMP_QUANTITIES]]
         if not matching:
             record = next(iter(segments), quotes[0])
             return State("unfinished", record, counted(
@@ -315,9 +317,13 @@ def fixture_state(client, fixture: Fixture, account_id: str, wait: bool = False)
         orders = [o["Id"] for o in client.query(
             f"SELECT Id FROM Order WHERE QuoteId = {quote_id} AND Status = 'Activated' ORDER BY CreatedDate, Id")]
         if not orders:
+            # A clone shares the fixture's opportunity, and deleting an opportunity deletes its quotes.
+            remedy = (f"delete only quote {quotes[0]}: its clones share the fixture's opportunity, and "
+                      "deleting an opportunity deletes its quotes" if len(quotes) > 1
+                      else "delete it and the fixture's opportunity")
             return State("unfinished", quotes[0], counted(
                 f"an earlier run left quote {quotes[0]} for {fixture.quote_name} with no activated order. "
-                "Finish it in the UI, or delete it and the fixture's opportunity, then rerun."))
+                f"Finish it in the UI, or {remedy}, then rerun."))
     order_id = orders[0]
     if len(orders) > 1:
         extra.append(f"{len(orders)} activated orders")
@@ -406,24 +412,31 @@ def draft_invoice(client, fixture: Fixture, order_id: str) -> None:
 def order_assets(client, order_id: str, skus, wait: bool = False) -> int:
     """The order's asset count; raise as require_assets does when a product has none.
 
-    A state read (``wait`` false) polls once, so a rerun or dry run of a finished fixture with a
-    product missing reports it at once. After a build (``wait`` true) a missing product is polled
-    again within the same POLL_TIMEOUT deadline: poll_assets converges once the same ids recur, which a
-    bundle can do on its root before its components land.
+    A state read (``wait`` false) reads once poll_assets settles, so a rerun or dry run does not
+    wait for a missing product beyond that settle time. After a build (``wait`` true) a missing
+    product is read again within the same POLL_TIMEOUT deadline: poll_assets converges once the
+    same ids recur, which a bundle can do on its root before its components land. A read the
+    deadline cuts short still names the products the last settled read lacked.
     """
     # Imported here: lifecycle pulls in requests, and the read-only paths before an order is
     # found stay stdlib-only for tests/test_workshop_lab_fixtures.py.
     from scripts.txn_data_harness import lifecycle
 
     deadline = time.monotonic() + POLL_TIMEOUT
+    missing = None  # the last settled read's missing-product error
     while True:
         result = lifecycle.poll_assets(client, order_id, timeout=max(1, round(deadline - time.monotonic())))
         try:
             return require_assets(order_id, result, client, skus)
-        except RuntimeError:
+        except RuntimeError as exc:
+            missing = exc if isinstance(exc, MissingAssets) else missing
             if not wait or time.monotonic() + ASSET_RETRY_SECONDS >= deadline:
-                raise
+                raise missing or exc
             time.sleep(ASSET_RETRY_SECONDS)
+
+
+class MissingAssets(RuntimeError):
+    """An order's settled assets lack a product the fixture needs."""
 
 
 def require_assets(order_label: str, result, client=None, skus=()) -> int:
@@ -448,7 +461,7 @@ def require_assets(order_label: str, result, client=None, skus=()) -> int:
                  for r in client.query(f"SELECT Product2.StockKeepingUnit FROM Asset WHERE Id IN ({ids})")}
         missing = sorted(set(skus) - found)
         if missing:
-            raise RuntimeError(
+            raise MissingAssets(
                 f"order {order_label} has no asset yet for {', '.join(missing)}; the labs need "
                 "them. Check the order's assets in the org, then rerun.")
     # One id per asset action source row: a ramp order's segment rows share one asset.
