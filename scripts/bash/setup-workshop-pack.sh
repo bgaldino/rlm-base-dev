@@ -4,7 +4,8 @@
 # Usage: scripts/bash/setup-workshop-pack.sh <workbook.xlsx> [pack folder]
 #
 # The pack folder defaults to qb-workshop-pack beside this Foundations clone (never
-# inside it). The script checks the workbook's checksum, makes the folder layout,
+# inside it). Run from a copy that is not a clone (a plugin install), there is no
+# sensible "beside", so the pack folder must be given. The script checks the workbook's checksum, makes the folder layout,
 # copies the workbook into source/, and commits it all to a new local git repository.
 # It writes nothing else: the plan and every build file come from the planning session.
 # Guide: docs/guides/workshop/planning-setup.md
@@ -13,6 +14,14 @@ set -euo pipefail
 EXPECTED_SHA=c5a15e5aaa967a18674614ab2d7ec7d90ca33bda036ca6aae81248d9a171782e
 FOUNDATIONS=$(cd "$(dirname "$0")/../.." && pwd)
 WORKBOOK=${1:?usage: scripts/bash/setup-workshop-pack.sh <workbook.xlsx> [pack folder]}
+if [ $# -lt 2 ] && [ ! -e "$FOUNDATIONS/.git" ]; then
+  # A plugin install keeps this copy in the agent's own plugin folder. A pack beside it
+  # would be hidden from you and could be removed when the plugin updates.
+  echo "This copy of Foundations is not a clone, so there is no folder beside it to use." >&2
+  echo "Pass the pack folder as a second argument, for example:" >&2
+  echo "  $0 \"$WORKBOOK\" \"\$HOME/qb-workshop-pack\"" >&2
+  exit 1
+fi
 PACK=${2:-"$(dirname "$FOUNDATIONS")/qb-workshop-pack"}
 
 [ -f "$WORKBOOK" ] || { echo "No workbook at: $WORKBOOK" >&2; exit 1; }

@@ -1331,6 +1331,7 @@ STDLIB_SUITES = [
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_search_index_readiness.py",
+    "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
     "tests/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
