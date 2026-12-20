@@ -12,6 +12,7 @@ import ast
 import importlib.util
 import io
 import json
+import shlex
 import subprocess
 import sys
 from contextlib import redirect_stdout
@@ -392,8 +393,8 @@ def test_build_states():
         check("a worktree still satisfies the workstation door (the files are there)",
               out["workstation"]["state"] == "yes", out)
         out = det(which=everything, run=run, cwd=Path("/nonexistent-dir"), repo_root=gitfile)
-        check("a worktree found beside the script is not a build root either",
-              out["build"]["state"] == "partly" and "worktree" in out["build"]["why"]
+        check("a worktree beside the script, current folder in no repository: build is partly, no cd step",
+              out["build"]["state"] == "partly" and "cd " not in out["build"]["next"]
               and out["workstation"]["state"] == "yes", out)
         main = Path(root) / "main"
         nested = main / ".claude" / "worktrees" / "x"
@@ -405,8 +406,7 @@ def test_build_states():
         (main / ".git").mkdir()
         (nested / ".git").write_text("gitdir: elsewhere")
         for label, kw in (("the current folder", dict(cwd=nested, repo_root=EMPTY_ROOT)),
-                          ("a subfolder of it", dict(cwd=nested / "sub", repo_root=EMPTY_ROOT)),
-                          ("the script root", dict(cwd=Path("/nonexistent-dir"), repo_root=nested))):
+                          ("a subfolder of it", dict(cwd=nested / "sub", repo_root=EMPTY_ROOT))):
             out = det(which=everything, run=run, **kw)
             check("a worktree nested under a main clone (%s) is a worktree, not the parent clone" % label,
                   out["build"]["state"] == "partly" and "worktree" in out["build"]["why"]
@@ -481,18 +481,43 @@ def test_current_folder_decides_where_builds_run():
         out = det(which=everything, run=run, cwd=main / "sub", repo_root=wt)
         check("script in a worktree, current folder in the main clone: build is yes",
               out["build"]["state"] == "yes", out)
-        out = det(which=everything, run=run, cwd=Path("/nonexistent-dir"), repo_root=main)
-        check("current folder in no repository: the script's own clone is used, build is yes",
-              out["build"]["state"] == "yes", out)
+        cd_main = "cd %s and run this again from there." % shlex.quote(str(main.resolve()))
+        deep = wt
+        for name in "123456789":
+            deep = deep / name
+        deep.mkdir(parents=True)
+        (main / ".git" / "objects").mkdir()
+        for label, cwd in (("a folder in no repository", Path("/nonexistent-dir")),
+                           ("an unrelated repository", plain / "sub"),
+                           ("a folder 9 levels inside a worktree", deep),
+                           ("the main clone's .git folder", main / ".git" / "objects")):
+            out = det(which=everything, run=run, cwd=cwd, repo_root=main)
+            check("script in the main clone, current folder in %s: build is partly, next is to cd to the clone"
+                  % label, out["build"]["state"] == "partly" and out["build"]["next"] == cd_main
+                  and "toolchain" not in out["build"]["next"], out["build"])
+        out = det(which=only("sf", "python3"), run=run, cwd=plain / "sub", repo_root=main)
+        check("the same without cci: build is no, next is the toolchain skill and then the cd step",
+              out["build"]["state"] == "no" and "toolchain" in out["build"]["next"]
+              and cd_main in out["build"]["next"], out["build"])
+        check("a folder inside .git is in no working tree", dd._nearest_git(main / ".git" / "objects") is None)
         out = det(which=everything, run=run, cwd=Path("/nonexistent-dir"), repo_root=wt)
-        check("current folder in no repository, script in a worktree: build is partly",
-              out["build"]["state"] == "partly" and "worktree" in out["build"]["why"], out)
+        check("current folder in no repository, script in a worktree: build is partly, no cd step",
+              out["build"]["state"] == "partly" and "cd " not in out["build"]["next"], out)
         out = det(which=everything, run=run, cwd=other / "sub", repo_root=main)
         check("script in the main clone, current folder in another project's clone: not this repository's",
-              out["build"]["state"] == "partly" and "not this repository's" in out["build"]["why"], out)
-        out = det(which=everything, run=run, cwd=plain / "sub", repo_root=main)
-        check("script in the main clone, current folder in an unrelated repository: no clone there",
-              out["build"]["state"] == "partly" and "no clone was found" in out["build"]["why"], out)
+              out["build"]["state"] == "partly" and "not this repository's" in out["build"]["why"]
+              and out["build"]["next"] == cd_main, out)
+        out = det(which=everything, run=run, cwd=wt, repo_root=main)
+        check("the worktree why calls a .git file a worktree or a submodule",
+              ".git is a file (a worktree or a submodule)" in out["build"]["why"], out["build"])
+        locked = wt / "locked"
+        locked.mkdir()
+        locked.chmod(0)
+        try:
+            out = det(which=everything, run=run, cwd=locked, repo_root=main)
+        finally:
+            locked.chmod(0o755)
+        check("an unreadable folder in a worktree is never build yes", out["build"]["state"] == "partly", out)
 
 
 def test_repo_files_and_build_cap():
@@ -637,6 +662,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=163)
+    harness = Harness("detect_doors", expected=168)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

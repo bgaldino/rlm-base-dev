@@ -16,18 +16,20 @@ Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; 
 prints a short usage note and runs nothing)
 Run it from the person's own working folder: the repository files are looked for from this
 script's folder up, then from the current folder up (each: that folder and up to 8 parents).
-A clone (the nearest folder with a .git entry, searched the same way, holds a .git DIRECTORY,
-a cumulusci.yml and the repository marker, so another project's clone does not count; a git
-worktree, whose .git is a file, is not a build root, even one nested under a main clone, and
-gives build `partly` but still satisfies workstation) is looked for from the current folder up,
-where builds run, so neither a plugin's files nor the script's own clone hide or stand in for
-it; only when the current folder is in no repository is it taken from the files found above.
+Build is open only when the current folder, where builds run, is in a clone: the nearest folder
+with a .git entry, from the current folder up the same way (never from inside a .git folder),
+holds a .git DIRECTORY, a cumulusci.yml and the repository marker, so another project's clone
+does not count. A .git file (a worktree or a submodule, even one nested under a main clone) is
+not a build root: build `partly`, workstation still satisfied. A clone around the repository
+files found above never opens build; it only gives a "cd <clone>" step. GIT_DIR and
+GIT_WORK_TREE are not consulted.
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
 and workstation is then `partly`, never `yes`.
 """
 
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -58,6 +60,8 @@ NEXT_ORG_UNCONFIRMED = ("Run `sf org list` yourself (the `troubleshooting` skill
                         "`salesforce-development` plugin.")
 AGAIN = " Then run this again."
 NEXT_BUILD = "Follow this library's `toolchain` skill, then run this again from a clone."
+NEXT_CD = "cd %s and run this again from there."  # a clone of this repository exists elsewhere
+NEXT_BUILD_CD = "Follow this library's `toolchain` skill, then " + NEXT_CD
 
 
 def _call(run, cmd, timeout=TIMEOUT):
@@ -133,6 +137,8 @@ def _nearest_git(start):
     try:
         here = Path(start).resolve()
         for folder in [here] + list(here.parents)[:MAX_LEVELS]:
+            if folder.name == ".git":  # inside git's own data, which is no working tree
+                return None
             git = folder / ".git"
             if git.exists():
                 return folder, git.is_dir()
@@ -207,7 +213,9 @@ def _workstation(run, which, root, executable):
             "next": " ".join(steps) + AGAIN}
 
 
-def _build(run, which, clone, other_clone=False, worktree=False):
+def _build(run, which, clone, other_clone=False, worktree=False, elsewhere=None):
+    """`clone`, `other_clone` and `worktree` describe the current folder; `elsewhere` is a
+    clone of this repository found from the repository files instead (only a cd step)."""
     cci_ok = False
     if which("cci"):
         # `cci version` calls PyPI and exits non-zero offline; its banner is the proof.
@@ -216,18 +224,23 @@ def _build(run, which, clone, other_clone=False, worktree=False):
     clone = clone is not None
     # A cumulusci.yml with .git but without MARKER is some other CumulusCI project's clone.
     found = ("the clone found is not this repository's (no %s)" % MARKER if other_clone
+             else "the current folder is not in a clone" if elsewhere is not None
              else "no clone was found")
     if worktree:  # CumulusCI's project root needs a .git directory (the build harness enforces it)
-        found = ("the repository is a git worktree, not a build root (its .git is a file, so "
-                 "CumulusCI could load another checkout's configuration); run from the main checkout")
+        found = ("the current folder is not a build root: its .git is a file (a worktree or a "
+                 "submodule), so CumulusCI could load another checkout's configuration; run from "
+                 "the main checkout")
+    path = shlex.quote(str(elsewhere)) if elsewhere is not None else None
     if cci_ok and clone:
-        return {"state": "yes", "why": "cci works and the repository files are a clone", "next": ""}
+        return {"state": "yes", "why": "cci works and the current folder is in a clone", "next": ""}
     if cci_ok:
-        return {"state": "partly", "why": "cci works but " + found, "next": NEXT_BUILD}
+        return {"state": "partly", "why": "cci works but " + found,
+                "next": NEXT_CD % path if path else NEXT_BUILD}
     if clone:
         return {"state": "partly", "why": "a clone was found but cci is not working",
                 "next": NEXT_BUILD}
-    return {"state": "no", "why": "cci is not working and " + found, "next": NEXT_BUILD}
+    return {"state": "no", "why": "cci is not working and " + found,
+            "next": NEXT_BUILD_CD % path if path else NEXT_BUILD}
 
 
 def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
@@ -244,20 +257,19 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
         here = None
     if not _has_marker(repo_root):  # not above the script: try the current folder and its parents
         repo_root = _find_root(here) if here is not None else None
-    # Where builds would run: the harness and CumulusCI work from the current folder, so its
-    # nearest .git entry decides whenever there is one (a worktree there is not a build root even
-    # when the script sits in the main clone); only a current folder in no repository falls back
-    # to the files found above. The nearest .git entry decides (a worktree nested under a main
-    # clone is a worktree); a clone must also hold the repository marker, since another
-    # project's clone is not this repository.
-    start = here if here is not None and _nearest_git(here) is not None else repo_root
-    clone_root = _find_clone(start) if start is not None else None
-    worktree = clone_root is None and start is not None and _find_worktree(start) is not None
-    other_clone = (clone_root is None and not worktree and start is not None
-                   and _find_clone(start, require_marker=False) is not None)
+    # Builds run from the current folder (the harness and CumulusCI work from it), so build is
+    # open only when the current folder is in a clone. Its nearest .git entry decides (a worktree
+    # nested under a main clone is a worktree); a clone must also hold the repository marker,
+    # since another project's clone is not this repository. A clone around the repository files
+    # found above is never a source of `yes`: it only gives the cd step.
+    clone_root = _find_clone(here) if here is not None else None
+    worktree = clone_root is None and here is not None and _find_worktree(here) is not None
+    other_clone = (clone_root is None and not worktree and here is not None
+                   and _find_clone(here, require_marker=False) is not None)
+    elsewhere = None if clone_root is not None or repo_root is None else _find_clone(repo_root)
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
-                     ("build", lambda: _build(run, which, clone_root, other_clone, worktree))):
+                     ("build", lambda: _build(run, which, clone_root, other_clone, worktree, elsewhere))):
         try:
             out[door] = fn()
         except Exception:  # noqa: BLE001
