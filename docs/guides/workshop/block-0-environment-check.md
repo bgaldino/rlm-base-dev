@@ -6,11 +6,17 @@
 refreshed its pricing lookups and catalog index, can find and copy a skill, and have run
 the lab loop once: pick the task, ask with a skill, verify in the org.
 
+**Needs:** a browser, your training org and the skill files, pasted into a chat assistant
+or installed in a coding agent without a clone (`knowledge`). The connected-agent check
+under **Find the skills and check your setup** is optional and needs the Salesforce CLI
+signed in to your training org, Python and the repository's files from a plugin install
+or a clone (`workstation`). Nothing here needs a build tool.
+
 | Min | Block |
 |---|---|
 | 0–5 | Log in to your org |
 | 5–10 | Refresh decision tables and build the catalog index (they finish in the background) |
-| 10–14 | Find the skills |
+| 10–14 | Find the skills and check your setup |
 | 14–22 | 0.1 Your first prompt |
 | 22–30 | 0.2 Verify in the org, including the refresh; pair up if stuck |
 
@@ -52,19 +58,25 @@ Use your assigned workshop login. If the Decision Tables section restricts refre
 admins and your login cannot refresh, ask the facilitator. Run each action once; do
 not keep pressing it.
 
-## Find the skills
+## Find the skills and check your setup
 
 1. Open the [skill catalog](../../../.cursor/skills/README.md) on GitHub. It answers "I
    need to…" with a skill.
 2. Open [`revenue-cloud-data-model/SKILL.md`](../../../.cursor/skills/revenue-cloud-data-model/SKILL.md)
    and select **Raw**. That plain text is what you paste into a chat assistant.
-3. **Agent users:** clone the full repository and open its root
+3. **Agent users:** install the skills with a route that needs no clone
    ([discovery guide](../agent-skill-discovery.md)). Ask your agent "Which skills do you
    see?" and check that it lists them.
+4. **Agent users, check your setup:** ask your agent to use the
+   [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../.cursor/skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available) yourself. It reports
+   what your setup can run and installs nothing. This replaces looking for each tool by
+   hand.
 
-**Choose your path before the first prompt.** A browser plus skill text is enough.
-For a connected agent, open the repository and confirm the `sf` alias and org ID
-for your assigned training org, without displaying or copying credentials. Check
+**Choose your path before the first prompt.** A browser plus skill text is enough
+(`knowledge`). For a connected agent, the `setup-tiers` answer should show the Salesforce
+CLI with an org listed, Python and the repository's files (`workstation`). It does not
+show which org: confirm yourself that the `sf` alias and org ID are those of your
+assigned training org, without displaying or copying credentials. Check
 that the agent can find [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
 and can read its help. Do not write with the harness in Block 0; you review and
 approve a specific plan in [Lab 3](lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).

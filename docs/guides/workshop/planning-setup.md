@@ -12,10 +12,14 @@ This page gets the pack onto your machine where you can see it, so you can read 
 as it is written and watch the pack fill in as the build runs. Do it before the session
 starts: it takes about five minutes.
 
-**You need:** the coding-agent path (B on the
-[skills intro](session-skills-library-intro.md)): a clone of this repository and a coding
-agent (Claude Code, Cursor, Codex or Copilot), plus the workbook file from your
-facilitator. On Windows, work inside WSL, as for the rest of the workshop.
+**You need:** a coding agent (Claude Code, Cursor, Codex or Copilot) and the workbook
+file from your facilitator. The implementation-planning skill's Needs line asks for the skill files alone to read and
+plan (`knowledge`). The
+setup script in step 1 is one of the repository's files, and this page is written for,
+and has been tried from, a clone ([discovery guide](../agent-skill-discovery.md), "Use a clone"). You do not
+need the build toolchain to plan; a build that follows an approved plan needs what each
+skill it uses says on its Needs line. On Windows, work inside WSL, as for the rest of the
+workshop.
 
 ## 1. Create the pack
 
@@ -44,7 +48,7 @@ It writes no plan and no build files. Those come from your session.
 
 ## 2. Make the pack visible to you and to the agent
 
-Start the agent in your **Foundations clone**: the skills and the build tools are there.
+Start the agent in your **Foundations clone**: the skills and the repository's files are there.
 The pack is a second folder, so open it as well, or you will not see what the agent
 writes there.
 

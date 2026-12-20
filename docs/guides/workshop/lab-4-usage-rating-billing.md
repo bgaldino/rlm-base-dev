@@ -2,6 +2,10 @@
 
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** 4.1 to 4.3 need only the skill files and your training org in a browser
+(`knowledge`). The optional connected-agent demo after 4.2 runs the transaction data
+harness, which needs the Salesforce CLI signed in to your training org, Python and the repository's files from a plugin install or a clone (`workstation`).
+
 Everything you configured in Labs 2 and 3 is judged at the invoice. A price that was right
 on the quote, an amendment that co-termed correctly and a ramp with the right uplift all
 still have to produce the right billing schedule, the right invoice line and the right

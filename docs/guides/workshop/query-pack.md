@@ -2,6 +2,11 @@
 
 [Workshop index](README.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** a browser and your training org, with nothing installed
+(`knowledge`): every statement runs in the org's own console. The `sf sobject describe`
+route under [When a query fails](#when-a-query-fails) needs the Salesforce CLI and a
+signed-in org (`workstation`; those two parts of it are enough).
+
 ## Run a query
 
 - In orgs with **Web Console** (verified in the Amsterdam workshop org), open gear →
@@ -184,6 +189,6 @@ FROM InvoiceLine WHERE BillingScheduleId = '<amendmentScheduleId>'
 
 An `INVALID_FIELD` or `INVALID_TYPE` error means the field or object name on your release
 differs from the lab. Do not guess: ask your assistant to describe the object
-(`sf sobject describe` for coding-agent users, or the revenue-cloud-data-model skill's
+(`sf sobject describe` for coding-agent users with the Salesforce CLI signed in, or the revenue-cloud-data-model skill's
 domain file for chat users) and note the difference. It is a finding for the roadmap
 session.

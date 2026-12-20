@@ -41,14 +41,20 @@ No tags? Ask "what is each claim based on, and which are inferred?"
 
 ## Same evidence, two paths
 
-- **Browser/UI:** paste the skill and its named files, do the permitted steps,
-  and record IDs from Salesforce.
-- **Connected agent:** ask for a read-only plan first; approve the exact org,
+- **Browser/UI** (needs only the skill files, `knowledge`): paste the skill and its
+  named files, or let an agent with the skills installed find them; do the permitted
+  steps, and record IDs from Salesforce.
+- **Connected agent** (needs the Salesforce CLI signed in to your training org, Python and
+  the repository's files from a plugin install or a clone, `workstation`): ask for a
+  read-only plan first; approve the exact org,
   account, SKU, count and stop stage. Inspect the specific run manifest and open
   its records. See the [one-quote recipe](README.md#plan-and-run-a-harness-fixture).
 - **Either path:** write down what you predicted, the Salesforce ID you checked,
   what happened and why it differs. A harness manifest is not a substitute for
   checking live records. Never post an invoice or skip a human approval.
+- **Not sure what your setup can run?** Ask your agent to use the
+  [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill. You can start with
+  no clone and no build tools; each skill's Needs line says what its steps ask for.
 
 ## Where things are in the org
 

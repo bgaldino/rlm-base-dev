@@ -19,8 +19,8 @@ install, how to use the skills without a checkout, and how to keep your data saf
   approvals and amendments. It lasts 14 days. The first thing you do after logging in is
   refresh its decision tables and catalog index ([environment check](block-0-environment-check.md)).
 - **The skills library.** Chat-assistant users paste a skill's `SKILL.md` and the files
-  it links to. Coding-agent users open a clone of the repository and let the agent find
-  the skills ([discovery guide](../agent-skill-discovery.md)).
+  it links to. Coding-agent users install the skills without cloning the repository
+  ([discovery guide](../agent-skill-discovery.md)) and let the agent find them.
 
 ## The deal you will follow
 
@@ -38,11 +38,29 @@ easy to trace. Do not mix the record IDs for those two cases.
 
 ## Choose a path
 
-- **Browser/UI:** Use a chat assistant with the files in each **Paste** box, then
-  create and inspect records in Salesforce. No local setup is required. If you have no
+Start the same way on either path. None of these steps needs a clone or a build tool.
+
+1. **Get the skills.** Paste them into a chat assistant from each lab's **Paste** box, or
+   install them in your coding agent with a route that needs no clone
+   ([discovery guide](../agent-skill-discovery.md)).
+2. **Sign in to the org you were given,** in the browser
+   ([environment check](block-0-environment-check.md)).
+3. **Find out what your setup can run.** Ask your agent to use the
+   [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../.cursor/skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available). Chat-assistant users
+   can skip this step.
+
+Then choose how you work in the labs:
+
+- **Browser/UI** (needs only the skill files, `knowledge`): Use a chat assistant with the
+  files in each **Paste** box, or a coding agent with the skills installed, then
+  create and inspect records in Salesforce. A chat assistant needs no local setup. If you have no
   approved assistant, pair up or use the facilitator's prediction and evidence.
-- **Connected agent:** Open a full repository checkout and authenticate the
-  Salesforce CLI to your assigned disposable workshop org. Discover and read the
+- **Connected agent** (needs the Salesforce CLI signed in to your assigned org, Python and
+  the repository's files from a plugin install or a clone, `workstation`): Authenticate the
+  Salesforce CLI to your assigned disposable workshop org
+  with the `sf org login web` step in
+  [org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template); the
+  rest of that section needs the build toolchain and is not for attendees. Discover and read the
   same skills, then use an approved harness scenario to create a fixture where a lab
   offers one. Use the UI for hands-on configure/save/reopen, real approval decisions
   and other actions not covered by the named harness stage. You can switch to the UI
@@ -53,6 +71,13 @@ not just the assistant's answer or the harness exit code. Record the path, the S
 selling model, predicted result, observed result and any discrepancy. For a harness
 run, also record the run ID; for UI work, capture the same Salesforce IDs from the
 record pages. Keep IDs and manifests in your private workshop notes.
+
+Facilitators, and attendees who want to build an org of their own, need more: a clone
+with the build toolchain (`build`), set up in [local installation](../local-installation.md),
+or the Docker image ([docker/README.md](../../../docker/README.md); Windows attendees:
+[Docker path](docker-path-for-windows.md)). Builds run from a regular clone, not a git
+worktree ([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). No lab step
+needs the build toolchain.
 
 ## The lab loop
 
@@ -83,6 +108,8 @@ Every exercise follows this pattern:
 | Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
 | Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder beside your clone) |
 
+Each session file says near its top what it needs.
+
 **Already working with Revenue Cloud?** The labs are written for you: each one predicts a
 result from the skills, then measures it, and ends with stretches that go into amendments,
 approvals, ramps and fulfilment. Keep going afterwards with
@@ -110,9 +137,14 @@ example if the draft action or schedule creation runs past the timebox.
 ## Plan and run a harness fixture
 
 Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and its
-[AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). From a full checkout,
-confirm the connected `sf` alias and org ID match the facilitator's assignment
-before running any command. The target must be an assigned, disposable workshop org
+[AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). The harness needs the
+Salesforce CLI signed in to your assigned org, Python (with the packages the
+[prep page](../partner-workshop-prep.md) lists) and the repository's files
+(`workstation`). A clone or a plugin install has those files; a zip or installer install
+does not. The commands below are written for a clone's root; from a plugin install, run
+them from your own folder as the [discovery guide](../agent-skill-discovery.md) describes
+under "Running scripts from a plugin install". Confirm the connected `sf` alias and org ID
+match the facilitator's assignment before running any command. The target must be an assigned, disposable workshop org
 and the **Infinitech** account in it, which every lab uses. Infinitech is seeded
 billing-ready (a default billing account with a Bill To contact); the harness does not
 create or set up an account. That matters even though this fixture stops at
@@ -175,7 +207,9 @@ bounded to the workshop fixture; a successful plan is not a live run. If it does
 not place the expected record, use the manual path after accounting for any records
 that were created.
 
-**Facilitator prep:** Training orgs last 14 days, so for London (Day 1 on Jan 19, 2027,
+**Facilitator prep:** The CumulusCI flow and tasks named below need a clone with the build
+toolchain (`build`); [Workshop lab fixtures](lab-fixtures.md) says which steps run with
+less. Training orgs last 14 days, so for London (Day 1 on Jan 19, 2027,
 Day 2 on Jan 20) create them no earlier than Jan 7: an org created on Jan 6 can expire on
 Jan 20, during Day 2. Confirm each org's expiry date is after the final session.
 
@@ -286,6 +320,8 @@ orders, draft invoices) and never posts an invoice.
 ## After the workshop
 
 - Re-run any lab on an org you build yourself: see [org operations](../org-operations.md).
+  Building an org needs a clone with the build toolchain (`build`):
+  [local installation](../local-installation.md).
 - Plan a real project with the [outcome guide](../outcome-guide.md) and the
   [implementation-planning skill](../../../.cursor/skills/implementation-planning/SKILL.md).
 - Contribute a skill or a fix: [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the

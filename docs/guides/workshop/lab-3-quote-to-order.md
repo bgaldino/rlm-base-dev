@@ -2,6 +2,10 @@
 
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** 3.1, 3.3 and the browser path of 3.2 need only the skill files and your
+training org in a browser (`knowledge`). The connected-agent path of 3.2 creates its quote
+with the transaction data harness, which needs the Salesforce CLI signed in to your training org, Python and the repository's files from a plugin install or a clone (`workstation`).
+
 Multi-year deals, sign-off rules and mid-term changes are where Revenue Cloud projects get
 hard. This lab takes you through them: a prediction for a three-year ramp with compounding
 uplift, an approval driven by both discount and payment terms, and an order taken to an

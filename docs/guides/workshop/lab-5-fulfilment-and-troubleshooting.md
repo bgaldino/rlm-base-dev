@@ -2,6 +2,12 @@
 
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** 5A and 5B need only the skill files and your training org in a browser
+(`knowledge`). The prompts cite the QuantumBit data plans under `datasets/`: a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. The
+harness route to a fallback license order in 5A needs the Salesforce CLI signed in to your training org, Python and the repository's files from a plugin install or a clone (`workstation`). The fixtures a facilitator
+prepares for this lab are in [Workshop lab fixtures](lab-fixtures.md), which says what
+each of its steps needs.
+
 Fulfilment is where the quote's promises become work: provisioning, activation, the first
 invoice. It is also where most day-two problems surface, because a plan that stalls or a
 price that drifts is noticed by the customer, not by the person who configured it. This
@@ -114,7 +120,8 @@ anything inferred or measured on one org.
   `ProductFulfillmentDecompRule.csv`, `ProductFulfillmentScenario.csv`,
   `FulfillmentStepDefinition.csv` and `FulfillmentStepDependencyDef.csv` from the same
   folder.
-- **Agent users:** the agent finds these itself.
+- **Agent users:** the agent finds these itself from a plugin install or a clone; with a
+  zip or installer install, have it read the `datasets/` files on GitHub.
 - **Write your counts down first** (order lines, steps, edges), then verify.
 - **Verify in the org:** Order → **Fulfillment** (some layouts label it
   **Fulfillment Lines**) → **View Orchestration Plan**. Record the order products,

@@ -2,6 +2,13 @@
 
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** 6.1 to 6.4 need only the skill files and your training org in a browser
+(`knowledge`): you make every change in the UI. An agent that runs the read-only queries
+for you needs the Salesforce CLI and a signed-in org (`workstation`; those two parts of it are enough). The connected fixture path under **Before
+you start** runs the transaction data harness, which needs the Salesforce CLI signed in to your training org, Python and the repository's files from a plugin install or a clone (`workstation`). The assets a facilitator
+prepares are in [Workshop lab fixtures](lab-fixtures.md), which says what each of its
+steps needs.
+
 In this lab you reason about what happens to a sold asset after day one. You start with
 an active subscription asset in your own training org and change it: add quantity,
 remove quantity, cancel and renew it. For each change, predict the result with a skill,
@@ -82,8 +89,9 @@ your facilitator prepared on Infinitech.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.
-- **Coding-agent users:** keep the full repository open. If your agent is connected to the
-  org, add "on my org `<alias>`, read-only SOQL only" to the Ask, and make the changes
+- **Coding-agent users:** let the agent find the skills. If your agent is connected to the
+  org (the Salesforce CLI signed in to it), add "on my org `<alias>`,
+  read-only SOQL only" to the Ask, and make the changes
   yourself in the UI. The one exception is the approved fixture run in **Before you
   start**.
 - Name every quote, opportunity or note you create with the prefix `WS-LC`. Do not delete
