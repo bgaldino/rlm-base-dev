@@ -276,42 +276,95 @@ class ValidateSetup(BaseTask):
         nvm_sh, nvm_dir = found
         result = subprocess.run(
             # `;`, not `&&`: Homebrew's nvm.sh returns 1 when it can't create $NVM_DIR or its
-            # symlinks there, after nvm's functions are already loaded.
-            ["bash", "-c", '. "$1" --no-use; nvm version default', "bash", nvm_sh],
+            # symlinks there, after nvm's functions are already loaded. A chain ending in `system`
+            # is reported as `system` even with no system Node, where `nvm version default` says N/A.
+            ["bash", "-c",
+             '. "$1" --no-use; if [ "$(nvm_resolve_alias default 2>/dev/null)" = system ]; then echo system; '
+             'else nvm version default; fi', "bash", nvm_sh],
             capture_output=True, text=True, timeout=30, env={**os.environ, "NVM_DIR": nvm_dir},
         )
         version = result.stdout.strip().splitlines()
         return version[-1].strip() if version else None
 
-    def _nvm_default_note(self, pinned: int) -> Optional[str]:
-        """Why nvm's `default` alias needs fixing, or None when it resolves to the pinned major
-        (or nvm isn't installed: the Node check itself covers that)."""
+    @staticmethod
+    def _system_node_version() -> Optional[str]:
+        """`node --version` of the first node on PATH outside nvm's versions, or None."""
+        for directory in os.environ.get("PATH", "").split(os.pathsep):
+            if "/versions/node/" in directory.replace(os.sep, "/") + "/":
+                continue
+            node = os.path.join(directory or ".", "node")
+            if os.path.isfile(node) and os.access(node, os.X_OK):
+                try:
+                    out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    return None
+                return out.stdout.strip() or None
+        return None
+
+    def _nvm_default_is_system(self) -> bool:
+        """nvm's `default` resolves to `system` (False when nvm can't be asked)."""
+        try:
+            return self._nvm_default_version() == "system"
+        except Exception:
+            return False
+
+    @staticmethod
+    def _system_default_fix(pinned: int) -> str:
+        """What to do about a `system` default whose system Node is missing or off the line: never a
+        floating alias (it moves to whatever nvm installs next, which may have no `sf` yet)."""
+        return (f"Install or update the system Node on line {pinned}, or choose an exact installed nvm "
+                f"version on that line after checking it has your npm globals (`nvm ls {pinned}`, then "
+                f"`nvm alias default v{pinned}.x.y` with that exact version)")
+
+    def _nvm_default_note(self, pinned: int) -> Tuple[Optional[str], Optional[str]]:
+        """(Why nvm's `default` alias needs fixing, or None; a remark that isn't a warning, or None).
+
+        Nothing when it resolves to the pinned major, or nvm isn't installed (the Node check itself
+        covers that). One that resolves to `system`, directly or through another alias, is the
+        owner's choice of the system Node first, which the update script leaves alone: a remark
+        when the system Node is on the pinned line, else a warning about that Node, never one whose
+        fix is to run that script."""
         try:
             default = self._nvm_default_version()
         except Exception:
-            return None
+            return None, None
         if default is None:
-            return None
+            return None, None
+        if default == "system":
+            system = self._system_node_version()
+            choice = "nvm's default alias resolves to 'system', the owner's choice, which the update script leaves alone"
+            if not system:
+                return (f"{choice}; but no node outside nvm is on PATH, so shells outside the repo get none. "
+                        f"{self._system_default_fix(pinned)}"), None
+            m = re.match(r"v?(\d+)\.", system)
+            if m and int(m.group(1)) == pinned:
+                return None, f"{choice}: shells outside the repo run the system Node, {system}"
+            return (f"{choice}; but the system Node, which shells outside the repo run, is {system}, not "
+                    f"the line pinned in .nvmrc ({pinned}). {self._system_default_fix(pinned)}"), None
         m = re.match(r"v?(\d+)\.", default)
         if m and int(m.group(1)) == pinned:
-            return None
+            return None, None
         return (
             f"nvm's default alias resolves to {default or 'nothing'}, not the line pinned in .nvmrc "
             f"({pinned}): shells outside the repo run that Node, and so does a shell started from a repo "
             f"shell when ~/.zshenv prepends it without the template's inherited-Node check "
             f"(docs/guides/dev-environment-setup.md). Run scripts/bash/update-toolchain.sh, which points "
             f"the alias at .nvmrc's line."
-        )
+        ), None
 
     def _check_node(self) -> Dict[str, str]:
         """Node runs, and its major is the line pinned in .nvmrc.
 
         A lower major FAILs: it's below package.json's engines floor, and it's what a shell gets
         when .envrc couldn't select the pinned line and the shell's own default is an old Node.
+        Its fix is the update script, except for a system Node under a `system` default, which
+        that script leaves alone: then the system Node, or a verified exact nvm version.
         A higher major WARNs: it may work (a deliberate test of the next line), but the
         toolchain is verified on the pinned one. nvm's `default` alias resolving to another
         major WARNs too (skipped when nvm isn't installed): the repo shell is right, but a
-        shell outside it, or one whose startup file prepends `default`, isn't.
+        shell outside it, or one whose startup file prepends `default`, isn't. One resolving to
+        `system` is the owner's choice: a remark naming the system Node when it is on the pinned
+        line, a WARN (with no advice to run the update script) when it is not, or is missing.
         """
         label = "Node.js"
         try:
@@ -327,12 +380,22 @@ class ValidateSetup(BaseTask):
                 return self._ok(label, version)
             major = int(m.group(1))
             if major < pinned:
+                running = shutil.which("node") or ""
+                if "/versions/node/" not in running.replace(os.sep, "/") and self._nvm_default_is_system():
+                    return self._fail(
+                        label,
+                        f"{version}, the system Node (nvm's default alias resolves to 'system', which the update "
+                        f"script leaves alone), is below the line pinned in .nvmrc ({pinned}). "
+                        f"{self._system_default_fix(pinned)}; in the repo, `direnv allow` if .envrc is blocked.",
+                    )
                 return self._fail(
                     label,
-                    f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run `nvm install {pinned}` "
-                    "(or scripts/bash/update-toolchain.sh), then `direnv allow` in the repo if .envrc is blocked.",
+                    f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run "
+                    "scripts/bash/update-toolchain.sh, which installs it and sf under it (`nvm install "
+                    f"{pinned}` only on a first-time setup, with no nvm Node yet), then `direnv allow` in the "
+                    "repo if .envrc is blocked.",
                 )
-            note = self._nvm_default_note(pinned)
+            note, remark = self._nvm_default_note(pinned)
             if major > pinned:
                 return self._warn(
                     label,
@@ -341,7 +404,7 @@ class ValidateSetup(BaseTask):
                 )
             if note:
                 return self._warn(label, f"{version}; but {note}")
-            return self._ok(label, version)
+            return self._ok(label, f"{version} ({remark})" if remark else version)
         except FileNotFoundError:
             return self._warn(
                 label,

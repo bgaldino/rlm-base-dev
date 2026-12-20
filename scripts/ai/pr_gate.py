@@ -1326,6 +1326,7 @@ STDLIB_SUITES = [
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",
+    "tests/test_update_toolchain_node.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",

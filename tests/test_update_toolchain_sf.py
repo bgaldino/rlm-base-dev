@@ -99,7 +99,8 @@ class UpdateToolchainSf(unittest.TestCase):
     def run_step(self, *path_dirs):
         prelude = ('set -euo pipefail\nNEW_NODE=v24.0.0\nSTEP_FAILED=()\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
-                   'fail_later() { warn "$*"; STEP_FAILED+=("$*"); }\n')
+                   'fail_later() { warn "$*"; STEP_FAILED+=("$*"); }\n'
+                   'node_settle() { echo NODE_SETTLE; }\n')   # step 3's, tested in test_update_toolchain_node.py
         dirs = [str(d) for d in path_dirs] + [str(self.tools)]
         self.assertFalse(SYSTEM_BINS & set(dirs), "a system bin dir would expose a real sf")
         env = {"PATH": os.pathsep.join(dirs), "HOME": str(self.tmp)}
@@ -122,6 +123,7 @@ class UpdateToolchainSf(unittest.TestCase):
         alias.symlink_to(prefix / "bin")
         out, calls = self.run_step(self.npm_tool(prefix), alias)
         self.assertEqual(calls, ["npm install -g @salesforce/cli@latest"])
+        self.assertEqual(out.split()[-1], "NODE_SETTLE", "step 3's alias move runs last, once sf is in place")
         self.assertNotIn("WARN", out)
 
     def test_standalone_first_is_updated_with_sf_update_and_the_npm_copy_is_named(self):

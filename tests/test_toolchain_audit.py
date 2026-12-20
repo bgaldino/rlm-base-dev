@@ -359,6 +359,15 @@ class NodeChecks(unittest.TestCase):
                                  timeout=60).stdout.strip()
             self.assertEqual(out, f"{nvm24}::/opt/x:{pkg}::{self.bin}:/usr/bin:/bin:{nvm26}", shell)
 
+    def test_nvm_default_names_a_chain_ending_in_system_without_a_system_node(self):
+        # `nvm version default` says N/A with no node outside nvm; the alias's literal end is the
+        # owner's choice, and the row must show it.
+        self.zshenv("")
+        (self.home / ".nvm" / "nvm.sh").write_text(
+            'nvm_alias() { echo mine; }\nnvm_resolve_alias() { echo system; }\n'
+            'nvm() { [ "$1" = version ] && echo N/A; }\n')
+        self.assertIn("default -> mine -> system", self.run_check("nvm-default"))
+
     def test_nvm_default_shows_the_alias_and_what_it_resolves_to(self):
         self.zshenv("")
         self.assertIn("nvm not found", self.run_check("nvm-default"))

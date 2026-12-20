@@ -120,13 +120,24 @@ new line before its repo shells work again. Until then `.envrc` warns that
 
 - `.envrc` doesn't change for a Node bump, so no `direnv allow` is needed.
 - With the owner's OK, run `update-toolchain.sh` once (procedure step 5). It installs
-  the new line, moves nvm's `default` alias to it, and carries `sf` and the other
-  npm globals over from the old Node. Never run `nvm alias default <new>` by hand
-  before the PR merges: `default` and `.nvmrc` must move together.
+  the new line and the repo's own tools: step 4 puts `sf` under the new Node, and
+  once `sf --version` works there it moves nvm's `default` alias to the new exact
+  version. Your other npm globals are listed, not moved: the run's notices name
+  the ones the new Node lacks, registry packages with their `npm install -g`,
+  linked ones with the `npm link` to run from their directory, dangling links with
+  their `rm`. It pins `default` to the old Node's exact version before installing,
+  so if `sf` doesn't run under the new Node, or the run is stopped part-way, new
+  shells keep the Node they had. Don't `nvm install` the new line by hand first: a
+  floating `default` would move new shells to a Node without `sf`. A `default` that
+  resolves to `system` is the owner's choice and is never written. Never run
+  `nvm alias default <new>` by hand before the PR merges: `default` and `.nvmrc`
+  must move together.
 - Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
   `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an
   audit there can still report the old line. Run the audit's §3 (`--section 3`).
-  `node`, `nvm-default` and `node-nested-shell` must all name the new line.
+  `node`, `nvm-default` and `node-nested-shell` must all name the new line, except
+  that `nvm-default` names `system` where the owner chose it (a pass; the update
+  script leaves it alone).
 - The old line can be uninstalled (`nvm uninstall <version>`) once nothing still
   uses it. First check that no other global package or `corepack enable` shim
   (`pnpm`, `pnpx`) exists only under it. Apps that capture PATH when they launch,
@@ -155,7 +166,7 @@ TUI venvs                      | pass   | 3.13.x in each checkout that has one, 
 pipx shared venv               | pass   | on 3.13.x, lib python3.13; every app's pipx_shared.pth matches
 openssl@3                      | pass   | Installed (on request); _ssl links openssl@3
 node / sf / sfdmu              | pass   | v26.x (nvm; the line in .nvmrc) / 2.x / 5.x (≥ 5.6.4)
-nvm default / nested shell     | pass   | default -> 26 -> v26.x / nested shell: same node path and nvm dirs as the repo shell
+nvm default / nested shell     | pass   | default -> v26.x -> v26.x (an exact alias) / nested shell: same node path and nvm dirs as the repo shell
 .envrc + .env.local            | pass   | allowed; keys: <names only, or no .env.local>
 PATH (cd in from outside)      | pass   | pyenv shim, nvm node
 NODE_EXTRA_CA_CERTS            | n.a.   | plain workstation; no corporate CA needed

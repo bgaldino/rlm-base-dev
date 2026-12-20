@@ -112,7 +112,10 @@ elif [ -n "${XDG_CONFIG_HOME:-}" ] && [ -s "$XDG_CONFIG_HOME/nvm/nvm.sh" ]; then
 [ -n "$s" ] || { echo "nvm not found"; exit 0; }
 export NVM_DIR; . "$s" --no-use
 if typeset -f nvm_alias >/dev/null; then a="$(nvm_alias default 2>/dev/null)" || a="(unset)"; else a="(this nvm has no nvm_alias)"; fi
-echo "default -> $a -> $(nvm version default 2>&1)"
+# A chain ending in `system` is the owner's choice: nvm version default says N/A for
+# it when no node outside nvm is on PATH, so the alias's literal end is shown.
+if [ "$(nvm_resolve_alias default 2>/dev/null)" = system ]; then r=system; else r="$(nvm version default 2>&1)"; fi
+echo "default -> $a -> $r"
 c="${XDG_CACHE_HOME:-$HOME/.cache}/nvm-default-version"
 if [ -r "$c" ]; then o=""
   if [ "$NVM_DIR/versions/node" -nt "$c" ] || [ -n "$(find "$NVM_DIR/alias" -newer "$c" 2>/dev/null)" ]; then o=" (outdated: the next shell not started from a repo shell looks it up again)"; fi

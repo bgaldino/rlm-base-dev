@@ -122,11 +122,16 @@ step 3.
 # Load the new ~/.zshenv into this shell
 source ~/.zshenv
 
-# Install the repo's Node line (the major in .nvmrc) — the newest 26.x
+# FIRST-TIME SETUP ONLY (nvm has no Node yet): install the repo's Node line (the
+# major in .nvmrc), the newest 26.x. nvm also makes it the default for new shells.
+# On a machine where nvm already has a Node, don't run this: run
+# scripts/bash/update-toolchain.sh instead (Ongoing toolchain maintenance), which
+# installs Node and the repo's sf under it, then points nvm's default at that exact
+# version. A standalone install there can move a floating default to a Node that
+# has no sf yet. Your other npm globals stay where they are: the script lists the
+# ones the new Node lacks, with the command for each. Don't set nvm's default by
+# hand either.
 nvm install 26
-
-# Make it the default for all new shells
-nvm alias default 26
 
 # Verify
 # Should show v26.x
@@ -300,7 +305,7 @@ sf --version
 
 > **After switching from Homebrew sf to npm:** If you previously had `brew install --cask sf` or `brew install sf`, remove it first: `brew uninstall sf`.
 
-> **npm globals and nvm versions:** npm global packages (like `@salesforce/cli`) are installed per nvm Node version. If you switch Node versions with `nvm use`, run `npm install -g @salesforce/cli` again in the new version, or use `nvm reinstall-packages <old-version>` to copy all globals.
+> **npm globals and nvm versions:** npm global packages (like `@salesforce/cli`) are installed per nvm Node version. If you switch Node versions with `nvm use`, run `npm install -g @salesforce/cli` again in the new version, and install any other global you still want there the same way, one at a time (`npm install -g <name>`). Don't copy them all at once: a bulk copy also takes along any `npm link` whose project directory is gone, and npm lists that link by bare name, so the copy asks the registry for whatever package now has that name. A package you linked yourself (`npm link`) isn't a registry package: run `npm link` again from its project directory under the new version, never `npm install -g` with its name, which would fetch an unrelated package that happens to have it.
 
 ### Step 9 — Install SFDMU plugin (v5.6.4+)
 
@@ -398,7 +403,7 @@ Node 26 refreshes, sf/CCI/SFDMU upgrades) are handled by a single script:
 scripts/bash/update-toolchain.sh
 ```
 
-It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated) → CCI reinstall/upgrade → Robot pins reinstalled (`pipx runpip`) → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
+It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated), then nvm's default moved to the new exact Node once `sf` runs under it, and your other npm globals listed, not moved → CCI reinstall/upgrade → Robot pins reinstalled (`pipx runpip`) → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
 
 For the full architecture — shell config responsibilities, the per-project `.envrc` pattern via [direnv](https://direnv.net/), troubleshooting, and instructions for replicating on a new workstation — see [`docs/guides/dev-environment-setup.md`](dev-environment-setup.md).
 
@@ -447,7 +452,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
 7. **Node.js** — required by the `sf` CLI and SFDMU plugin
    - Use **Node 26**, the line pinned in `.nvmrc` (`package.json` declares `engines.node: >=26`; the Docker image and the build workflow use 26)
-   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) — see Step 3 in the macOS setup guide
+   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) on a first-time setup; once nvm has a Node, run `scripts/bash/update-toolchain.sh` instead — see Step 3 in the macOS setup guide
    - Verify: `node --version`
 
 8. **Python** (for custom tasks and the repo's AI/schema-diff scripts)
