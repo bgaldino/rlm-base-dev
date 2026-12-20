@@ -220,6 +220,16 @@ than skip. Inspect every result, including skips. Run locally even though CI
 runs the same gate. Detailed procedures, generator behavior and enforcement
 history: [.cursor/skills/audit-review/merge-and-review-procedures.md](.cursor/skills/audit-review/merge-and-review-procedures.md).
 
+### Blind review pass before every push
+
+After the gate and before each push to a PR branch, the first push and every push of
+review fixes included, run a **blind review pass**: a fresh agent with no history of the
+work reads the diff against the base and the **whole of each changed file**. Fix what it
+finds and repeat until a pass returns nothing but nits. A local commit made after a pass
+needs another pass. **Documentation-only changes are not exempt**: also search the other
+docs for every statement the change makes false, by the claim and not by its expected
+wording. Procedure: [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
+
 ### Required CI check
 
 `Mechanical checks` from the GitHub Actions app is required on `main`, `preview/*`

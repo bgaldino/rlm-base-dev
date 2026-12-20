@@ -151,6 +151,7 @@ Neither improves with more pushes. So:
 - Take **all** findings from a round, fix them, verify locally, push **once**.
 - Multiple commits are fine — just do not push between them.
 - Finish local verification *before* pushing, not between pushes.
+- AI agents: run the blind pass below before each push.
 - Never push a lone typo or comment fix; fold it into the next batch.
 - **Request a re-review only at zero unresolved.** Do not post `@codex review` or
   re-request Copilot until every thread from the round is replied to and resolved
@@ -162,12 +163,39 @@ truncating or skipping. A PR that outgrows review is a PR that ships unreviewed.
 
 ---
 
+## Blind pass before pushing
+
+Required of every AI agent, on every push to a PR branch: the first push, and each push
+of review fixes. A contributor working without an agent is asked to do the same read by
+hand, and is not blocked for lacking the tooling.
+
+A blind pass is one fresh reviewer that has seen none of the work: no history of earlier
+rounds, no list of what was already fixed. A model reviewing its own output carries the
+blind spots it had while writing, so the author's own re-read does not count.
+
+1. Give it the diff against the PR's base, and the repository.
+2. Have it read the **whole of each changed file**, not only the changed lines. Most of
+   what a hosted reviewer finds on a small change is an unchanged line the change made
+   false.
+3. Have it report only real defects: a statement that contradicts another, a claim
+   broader than its evidence, a broken link, a missed instance of a class.
+4. Fix what it finds, then run another pass with a new reviewer. Any local commit after a
+   pass needs another pass.
+5. Stop when a pass returns nothing but nits. Then run the gate and push once.
+
+**Documentation-only changes are not exempt.** They are where this is skipped, and where
+it pays most: the mechanical checks verify links, tables and counts, not whether two
+sentences agree. For a docs change, also search the other docs for every statement the
+change makes false. Search for the claim, not for the wording you expect: "not yet
+verified" and "the only route tried so far" say the same thing.
+
+Size the pass to the change. One reviewer at ordinary effort is the rule; a panel of many
+is not.
+
 ## Optional accelerators
 
 Not required, and not available to every contributor. Use them where you have them.
 
-- **Local AI review before pushing.** Reviewing your own diff locally costs nothing
-  against a PR-review budget and removes most findings before a hosted reviewer runs.
 - **A second, independent reviewer.** Coverage comes from *different* reviewers, not
   more passes from one — a model reviewing its own output carries the same blind spots
   it had while writing. If you have two, run the cheaper one first and reserve the other
