@@ -7,10 +7,11 @@
 and the Help snapshot): a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. A few exercises run or name something
 that needs more:
 
-- **P4, C2, and X1's Go further** run repository scripts, and **U2** names an Apex script:
+- **P4, C2, and X1's Go further** run repository scripts:
   the Salesforce CLI signed in to your org, Python and the repository's files from a
   plugin install or a clone (`workstation`). C2's scripts also need the packages in `scripts/docgen/requirements.txt`.
-  X3's `sf` checks need only the Salesforce CLI and a signed-in org.
+  X3's `sf` checks, and the Apex script **U2** names (a repository file), need only the Salesforce CLI and a
+  signed-in org.
 - **D4** (`validate_cml`) and **X3** (`validate_setup`) run CumulusCI tasks: a clone with
   the build toolchain (`build`).
 - **P3** needs the Lab 5 T1 stale fixture, which a CumulusCI task makes

@@ -22,7 +22,7 @@ mismatch to find.
 
 ## The three parts
 
-All three need a clone with the build toolchain (`build`).
+As written, all three need a clone with the build toolchain (`build`).
 
 | Part | Run it | Creates |
 |---|---|---|

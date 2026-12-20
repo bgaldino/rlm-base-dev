@@ -4,7 +4,7 @@
 
 **Needs:** only the skill files and your training org in a browser (`knowledge`): paste
 the skills into a chat assistant, or install them in a coding agent without a clone. The
-prompts also cite repository files outside the skills (data plans, the pricing procedure
+prompts also cite repository files outside the skills (the pricing procedure
 metadata and the Help snapshot): a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. An agent that runs the queries for you, instead
 of you running them in the org's console, needs the Salesforce CLI and a signed-in org
 (`workstation`; those two parts of it are enough).

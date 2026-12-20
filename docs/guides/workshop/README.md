@@ -58,7 +58,9 @@ Then choose how you work in the labs:
 - **Connected agent** (needs the Salesforce CLI signed in to your assigned org, Python and
   the repository's files from a plugin install or a clone, `workstation`): Authenticate the
   Salesforce CLI to your assigned disposable workshop org
-  ([org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template)). Discover and read the
+  with the `sf org login web` step in
+  [org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template); the
+  rest of that section needs the build toolchain and is not for attendees. Discover and read the
   same skills, then use an approved harness scenario to create a fixture where a lab
   offers one. Use the UI for hands-on configure/save/reopen, real approval decisions
   and other actions not covered by the named harness stage. You can switch to the UI
