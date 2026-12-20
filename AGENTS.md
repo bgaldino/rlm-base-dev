@@ -20,7 +20,8 @@
 5. [`.agents/README.md`](.agents/README.md) describes routing, model guidance and
    project context; its adapters do not override this contract. Native discovery
    links under `.agents/skills/` and `.claude/skills/` share `.cursor/skills/`
-   content. [Discovery setup and fallback](docs/guides/agent-skill-discovery.md).
+   content. [Discovery, no-clone installs](docs/guides/agent-skill-discovery.md);
+   `setup-tiers` says what a setup can run.
 
 ## Project Overview
 

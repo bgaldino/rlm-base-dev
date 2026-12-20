@@ -7,12 +7,16 @@ reasons but have no Cursor-specific dependencies.
 
 ## Start here
 
-Read [AGENTS.md](../../AGENTS.md) for the shared safety rules, then choose a
-capability below. Keep the full repository available: skills link to reference
-material, scripts, metadata and datasets outside their own directories.
+In a clone, read [AGENTS.md](../../AGENTS.md) for the shared safety rules, then choose a
+capability below. Not sure what your setup can run? Start with
+[setup-tiers](setup-tiers/SKILL.md): it checks what you have and says which skills are
+usable.
 
-You can read the checked-in guides without an org connection. Running a tool or
-changing an org requires the prerequisites and verification in the selected skill.
+Most skills can be read and planned from with the skill files alone, and no org connection;
+a skill's **Needs** line says when it asks for more, even to plan.
+Running a tool or changing an org needs what that line names, which is
+often the repository's scripts, metadata and datasets outside the skill's own folder: a
+plugin install or a clone carries those, a zip or installer copy of the skills does not.
 Private artifacts and PMOS are optional; neither is needed to use this catalog.
 
 ## Skill Router

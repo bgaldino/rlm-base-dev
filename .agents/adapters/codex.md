@@ -9,6 +9,8 @@ project contract for every task in this repository.
   directory. Use `/skills` or `$skill-name` in Codex CLI. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md) for tested
   versions and the catalog fallback.
+- **Outside a clone:** a Codex plugin manifest ships but has not been verified in Codex; the
+  zip and the installer carry the skill files alone and are not yet verified in any client. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** read and obey `AGENTS.md` first.
 - **Task-specific skills:** pick a skill by task in the router,
   `.cursor/skills/README.md` (the `AGENTS.md` Skill Index lists every skill by

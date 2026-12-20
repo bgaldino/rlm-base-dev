@@ -4,20 +4,35 @@
 
 ## Start here
 
+Using the skills on an org somebody else built starts with no clone and no build tools.
+Each skill's "Needs" line says what its steps ask for beyond that:
+
 | Goal | Guide |
 |---|---|
-| Use a coding agent with this repository | [Skills quick start](../README.md#start-with-a-skill) |
-| Copy a starter prompt for your agent | [Example prompts](guides/example-prompts.md) |
-| Prepare for a partner enablement workshop | [Partner workshop prep](guides/partner-workshop-prep.md) |
-| See what changed since the last release tag | [What's new](guides/whats-new.md) |
+| Install the skills in your coding agent, with no clone | [Use the skills in your coding agent](guides/agent-skill-discovery.md) |
+| Find out what your setup can run, and what the rest would take | [Setup tiers skill](../.cursor/skills/setup-tiers/SKILL.md) |
+| Give your agent a first task | [Skills quick start](../README.md#start-with-a-skill) |
 | Find the skill for an outcome, and the order to chain them | [Outcome guide](guides/outcome-guide.md) |
-| Enable native skill discovery or use the catalog fallback | [Agent skill discovery](guides/agent-skill-discovery.md) |
-| Install tools and connect an org | [Local installation](guides/local-installation.md) |
-| Use the container or a devcontainer | [Docker environment](../docker/README.md) |
-| Build, configure or troubleshoot an org | [Org operations](guides/org-operations.md) |
-| Understand the environment build | [Build process](guides/prepare-rlm-org-build-guide.md) |
+| Prepare for a partner enablement workshop (browser path: no install; connected-agent path: a clone) | [Partner workshop prep](guides/partner-workshop-prep.md) |
+
+Guides that assume the repository's files (a clone, or a plugin install), and references:
+
+| Goal | Guide |
+|---|---|
+| Copy a starter prompt for your agent | [Example prompts](guides/example-prompts.md) |
+| Enable native skill discovery in a clone, or use the catalog fallback | [Use the skills in your coding agent](guides/agent-skill-discovery.md#use-a-clone) |
+| See what changed since the last release tag | [What's new](guides/whats-new.md) |
 | Browse or validate datasets | [Data plans](guides/data-plans.md) |
 | Find source files and generated outputs | [Repository layout](references/repository-layout.md) |
+
+Building an org is the advanced path, and needs a clone with the build toolchain:
+
+| Goal | Guide |
+|---|---|
+| Install the build toolchain | [Local installation](guides/local-installation.md) |
+| Use the container or a devcontainer | [Docker environment](../docker/README.md) |
+| Build, configure or troubleshoot an org, or connect one spun from a template | [Org operations](guides/org-operations.md) |
+| Understand the environment build | [Build process](guides/prepare-rlm-org-build-guide.md) |
 
 ## CumulusCI references
 
