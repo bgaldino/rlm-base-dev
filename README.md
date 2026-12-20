@@ -46,8 +46,9 @@ You do not need to clone this repository to use the skills. In Claude Code, add 
 marketplace source, not yet from GitHub; the installed copy is large). In any client,
 `npx skills add bgaldino/rlm-base-dev` (needs Node.js; the guide gives the version) installs the skill files alone,
 as does the skills zip from a `skills-v<version>` release on the
-[Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed; neither
-has been tried in a client yet. Every route and its details are in the
+[Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed. The zip
+has been tried in Claude Code, Codex and GitHub Copilot; the installer in a clean container, where
+the GitHub Copilot CLI listed every skill. Every route and its details are in the
 [install guide](docs/guides/agent-skill-discovery.md).
 
 What you can run depends on your setup. The skills name four setups:

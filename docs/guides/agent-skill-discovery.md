@@ -11,10 +11,12 @@ repository.
 There are four ways to get the skills: the zip, the installer, the plugin and a clone.
 Three avoid a clone.
 
-- **Claude Code:** the plugin. It is the only route tried so far, and the one that brings
-  the scripts.
+- **Claude Code:** the plugin. It is the one route that brings the scripts without a
+  clone, and has been tried only with a local folder as its source.
 - **You need the scripts on another client:** clone.
 - **Skills only, any client:** the zip (about 1.6 MB) or the installer.
+
+Which routes have been tried in which client is in [What was verified](#what-was-verified).
 
 ## Install routes
 
@@ -39,8 +41,8 @@ The zip, `rlm-base-skills-<version>.zip`, is attached to releases tagged
 [Releases page](https://github.com/bgaldino/rlm-base-dev/releases). If no such
 release is listed there yet, use another route. Unzip it so each skill folder sits
 directly inside your client's skills folder (the folders below are the ones the
-installer's and Copilot's documentation name, read 2026-12-18; placing the zip there
-has not been tried in any client):
+installer's and Copilot's documentation name, read 2026-12-18; which of them have been
+tried with the zip is in [What was verified](#what-was-verified)):
 
 | Client | Personal skills folder (all your projects) | Project skills folder (inside the repository) |
 |--------|-----------------------------------------------|-------------------------------------------------|
@@ -50,9 +52,9 @@ has not been tried in any client):
 
 The personal and project folders are not interchangeable: do not derive one from the
 other by adding or dropping `~/`. `~/.copilot/skills` is listed as a personal folder only;
-`.copilot/skills` is not listed as a project folder because no source for it was found. Other project folders a client may
-read (a reviewer reports `.github/skills` for Copilot) have not been checked here, so
-none is listed.
+`.copilot/skills` is not listed as a project folder because no source for it was found. The GitHub Copilot CLI's own
+help (`1.0.129`) also names `.github/skills` and `.claude/skills` as project folders; only
+`.agents/skills` was tried here, so only it is listed.
 
 The zip holds one folder per skill and, at its root beside them, the repository's `LICENSE.txt`
 (Apache-2.0, which requires passing a copy to recipients), and `NOTICE` if the repository has one.
@@ -67,9 +69,12 @@ repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
 npx skills add bgaldino/rlm-base-dev
 ```
 
-Per the installer's own documentation (read 2026-12-18; not tried here), it puts
+Per the installer's own documentation (read 2026-12-18), it puts
 skills in `.claude/skills` for Claude Code and in `.agents/skills` for Codex,
-Cursor and Copilot, per project or per user.
+Cursor and Copilot, per project or per user. Run per user and without prompts
+(`--all -y -g`) in a clean container, it put the skill folders in `~/.agents/skills` and
+links to them in `~/.claude/skills`; the per-project form was not tried
+([What was verified](#what-was-verified)).
 
 ### 3. Plugin
 
@@ -118,16 +123,27 @@ through the connector. It does not depend on the route, and no other setup impli
 ## What was verified
 
 Only this has been run. Anything not listed is not yet verified, and the guide
-makes no claim about it. Not tried: installing from the GitHub source, the zip, the
-installer, Codex, Copilot, Cursor, Windows, and the release workflow on GitHub.
+makes no claim about it. Not tried: the plugin installed from the GitHub source, the Codex
+plugin, Cursor, Windows, and a published release of the zip (the zip tested here was built
+by the release workflow run by hand, which keeps it as a workflow artifact).
+
+The zip and installer rows were run on 2026-12-20 with the 53 skills the zip held: the zip
+rows on macOS, except where a row says a container; the installer row in a Linux container.
+"All found" means the client listed every one of them by name, none missing. "Setup
+question" means that, asked what a person with only the skills and a browser sign-in to an
+org can do, the session used `setup-tiers` without being told to and gave its answer.
 
 | Route and client | Status |
 |------------------|--------|
 | Plugin, Claude Code `2.1.353`, 2026-12-18 (installed at project scope, with a local folder as the marketplace source) | `claude plugin validate .` passes with warnings. The install succeeds and its version is the commit. A new session lists 52 skills under the plugin's name, none twice, and picks `odt-authoring` for a data-mapper question. The installed copy is about 155 MB. From your own folder the documented commands (`python <install folder>/scripts/verify_org_state.py --help` and `PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help`) run; run from inside the install folder, a script stops with one line telling you to run it from your own folder |
 | Plugin, Codex | Manifest ships; whether Codex honours a hidden-folder skills path is not yet verified |
-| Zip, any client | Not yet verified in any client |
-| `npx skills add`, any client | Not yet verified in any client |
-| GitHub Copilot, Cursor, Windows | Not yet verified for the zip, installer and plugin routes |
+| Zip, Claude Code `2.1.353` (personal skills folder of a fresh profile, run from an empty folder) | All found, `odt-authoring` once. Setup question passed. Asked to run a script the zip does not carry, it named the missing files and pointed to a clone |
+| Zip, Codex CLI `0.179.0` (a project's `.agents/skills`) | All found. Setup question passed. The personal folder was not tried |
+| Zip, GitHub Copilot CLI `1.0.129` (a project's `.agents/skills`; and `~/.copilot/skills` in a clean container) | All found in both places by `copilot skill list`. Setup question passed at project scope |
+| Zip, GitHub Copilot desktop app (a project's `.agents/skills`; version not recorded) | All found. Setup question passed |
+| `npx skills add bgaldino/rlm-base-dev --all -y -g`, clean container with Node 22 and no clone | Ran without prompts. 53 skill folders in `~/.agents/skills` (5 MB), with links to them in `~/.claude/skills`. `copilot skill list` found all 53. `setup-tiers`' script is included and, with nothing else installed, reported `knowledge` yes, `workstation` partly, `build` no. No Claude Code or Codex session was run after the installer |
+| Microsoft Copilot app (chat) | Cannot open a folder on your computer, so it cannot load a skills folder. It is a different product from GitHub Copilot |
+| Cursor, Windows | Not yet verified for the zip, installer and plugin routes |
 | Clone | See the [verification coverage](#verification-coverage) table below |
 
 ## Files outside a skill
@@ -224,7 +240,7 @@ The following checks were run on macOS for this adapter change:
 | Codex CLI `0.154.0-alpha.6.2` | Native inventory found all 32 repository skills (the count when tested; the library has since grown) once each; explicit `$odt-authoring` invocation passed |
 | Claude Code `2.1.69` | Native inventory found all 32 repository skills (the count when tested) once each; explicit `/odt-authoring` invocation passed |
 | Cursor Agent CLI `2026.05.01-eea359f` | Invocation could not run without authentication; discovery and duplicate handling remain unverified |
-| GitHub Copilot | No local client test; native discovery and duplicate handling remain unverified |
+| GitHub Copilot | Not run from a clone. For the zip and the installer, see [What was verified](#what-was-verified) |
 
 These results cover discovery and one read-only invocation, not every workflow
 or client version. Keep the catalog fallback below available.
@@ -250,7 +266,7 @@ checkout requires OS support/permission as well as Git's `core.symlinks`
 setting; changing the setting alone does not repair an existing checkout.
 Use a fresh clone in a symlink-capable environment (such as WSL), take the
 [zip route](#1-zip-no-prerequisites) once a release carries the zip (it contains no
-symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows and archive extraction have not been client-tested.
+symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows has not been client-tested.
 
 From the repository root, verify the shape of one link:
 
