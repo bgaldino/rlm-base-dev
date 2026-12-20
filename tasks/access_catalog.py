@@ -141,8 +141,8 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
                    org: Dict[str, Any], tasks: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Every (kind, name, assignee) the root flow would assign, with whether its steps run.
 
-    Walks `root_flow` and the flows it calls. A step's condition is its own `when:` and those of
-    every flow step above it. A name assigned by several steps is active if any of them runs,
+    Walks `root_flow` and the flows it calls. A step's condition is its own `when:` only: a `when:`
+    on a step that calls a flow is dropped, as CumulusCI drops it. A name assigned by several steps is active if any of them runs,
     undetermined if none runs but one could not be told, and otherwise off. `tasks` is the
     project's task section: a task registered there on one of the assignment classes counts, and
     its own options apply under the step's.
