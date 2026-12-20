@@ -34,8 +34,11 @@ Exit codes:
   skipped)`; `--json` carries `checked` and `skipped`. They count balance-check
   results: one per invoice for `invoice_balance`, one per line when
   `invoice_line_balance` runs and one per invoice when it skips (or when it fails
-  because no lines could be read, counted as checked), and one per payment for
-  `payment_balance`.
+  because no lines could be read, counted as checked), one per payment for
+  `payment_balance`, one per credit memo for `credit_memo_balance`, one per refund for
+  `refund_balance`, one per invoice with a `WriteOffStatus` or a write-off credit memo
+  for `invoice_write_off`, and one per payment schedule asked for, for
+  `payment_schedule`.
 - **1**: at least one check failed. `--json` prints every result with its check name,
   subject id, status and detail.
 - **2**: no report, because the input or a Salesforce request was bad: a malformed,
