@@ -840,6 +840,8 @@ foundations:
         - .cursor/skills/toolchain/managed-workstations.md
         - .cursor/skills/toolchain/verification-handoff.md
         - .cursor/skills/toolchain/sandboxed-agents.md
+      related_skills:
+        - setup-tiers
       tooling:
         - scripts/bash/update-toolchain.sh
         - scripts/ai/gate_python.py
@@ -1018,6 +1020,9 @@ foundations:
       consumed_by_pmos: []
       sub_skills:
         - .cursor/skills/skill-authoring/cursor-rules-and-consumption.md
+      related_skills:
+        - mcp-integration
+        - setup-tiers
       governs:
         - AGENTS.md
         - .cursor/skills/README.md

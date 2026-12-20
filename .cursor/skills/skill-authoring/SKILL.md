@@ -467,6 +467,21 @@ Also update the "How Skills Are Structured" section if the required skill
 structure changes, and update the Cursor rules table when adding or removing a
 rule.
 
+### What the skill needs, and where it installs
+
+- Set `min_door` and `full_doors` from what the skill's steps run (see
+  [Index metadata](#index-metadata)), then regenerate: the **Needs** line under the
+  title and the router's *Needs* column come from them. Do not describe a skill's
+  needs anywhere else in prose; guides point at the Needs line and at
+  [`setup-tiers`](../setup-tiers/SKILL.md).
+- List `mcp` only with a dated `mcp_measured`: the live check that showed the skill works
+  through a Salesforce MCP Server connector. What has been measured is in
+  [`mcp-door.md`](../mcp-integration/mcp-door.md).
+- A skill is also installed without the repository (zip, installer) and inside a plugin.
+  Keep every file a reader needs in order to plan inside the skill's folder, and run `python scripts/ai/check_skill_packaging.py`.
+  [Testing a no-clone install](cursor-rules-and-consumption.md#testing-a-no-clone-install)
+  has the check.
+
 ### `AGENTS.md`
 
 Update `AGENTS.md` for:
@@ -547,7 +562,8 @@ Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#tes
 ## Sub-files
 
 - [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md): read when adding a Cursor rule that
-  injects a skill by file pattern, or when testing that a non-Cursor tool consumes a skill.
+  injects a skill by file pattern, when testing that a non-Cursor tool consumes a skill, or
+  when checking that a skill still works from a zip, installer or plugin install.
 
 ## Examples
 
