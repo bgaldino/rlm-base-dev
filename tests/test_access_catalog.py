@@ -322,6 +322,9 @@ class ShippedFiles(unittest.TestCase):
         for kind in ac.KINDS:
             names = baseline["unnamed_available"][kind]
             self.assertEqual(names, sorted(names))
+            # An entry is as the org spells it. A namespaced one (ns__Name) is compared as written:
+            # whether a bare name stands for it depends on the org having no bare item of that name,
+            # which only the live run that regenerates the baseline can tell.
             for name in names:
                 self.assertNotIn((kind, name), named)
                 self.assertNotIn(self.catalog[kind].get(name, {}).get("tier"), ("implied", "ignored"), name)

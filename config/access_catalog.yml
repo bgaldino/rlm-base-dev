@@ -13,7 +13,8 @@
 #   ignored         Known and deliberately not assigned. Never reported as unnamed.
 #
 # kind is one of: license (PermissionSetLicense.DeveloperName), permission_set
-# (PermissionSet.Name), group (PermissionSetGroup.DeveloperName).
+# (PermissionSet.Name), group (PermissionSetGroup.DeveloperName). A set or group in a namespace
+# may be written namespace__Name to mean that one only.
 # Guide: docs/references/org-access-report.md
 version: 1
 
