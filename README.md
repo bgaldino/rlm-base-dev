@@ -25,6 +25,8 @@ data, running a build task) still need a clone with the build toolchain.
 1. [Install the skills](#install-the-skills) in your coding agent.
 2. If you have the Salesforce CLI and are not signed in to the org yet:
    `sf org login web --alias <sf-alias> --instance-url <your org's URL>`.
+   If you do not have the CLI, the [`setup-tiers` skill](.cursor/skills/setup-tiers/SKILL.md)
+   points you to Salesforce's [install page](https://developer.salesforce.com/tools/salesforcecli).
    An org spun from a template also needs a one-time refresh of its decision tables and
    search index. Ask whoever gave you the org whether it was done. If it was not, you do
    not need the build toolchain for it: on a QuantumBit build it can be done from inside the org

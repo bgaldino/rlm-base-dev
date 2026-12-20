@@ -89,10 +89,11 @@ Install it with [local installation](local-installation.md), or use the
 Everything in Quick Start needs the build toolchain (`build`), except where a step says
 otherwise.
 
-`cci flow run prepare_rlm_org` on this page is the flow a full build runs. To build a
-fresh org, prefer the [build harness](#build-harness-and-tui): it runs the same flow,
-records each step and can resume a failed or interrupted build. An AI agent must use the
-harness for a full build ([AGENTS.md](../../AGENTS.md), DO NOT 10).
+A full build goes through the [build harness](#build-harness-and-tui). It creates the
+scratch org, runs the `prepare_rlm_org` flow, records each step and can resume a failed
+or interrupted build. Do not build a fresh org with a bare `cci flow run prepare_rlm_org`
+([AGENTS.md](../../AGENTS.md), DO NOT 10). Running the flow on an org you already have
+is covered under [Deploy to an Existing Org](#deploy-to-an-existing-org).
 
 ### Create a Scratch Org
 
@@ -105,20 +106,24 @@ config requests when `org-api-version` is set, so unset it for this check [infer
 release is not supported by this branch.
 
 ```bash
-# Create an enterprise scratch org with the full Revenue Cloud feature set
-# (the shape for a full build)
-cci org scratch ent <org-alias>
-
-# Or a Developer Edition scratch org
-cci org scratch dev <org-alias>
-
-# Then build it (roughly 45 to 75 minutes [inferred])
-cci flow run prepare_rlm_org --org <org-alias>
+# Create the scratch org and build it (roughly 45 to 75 minutes [inferred]).
+# ent is the enterprise shape with the full Revenue Cloud feature set.
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+python scripts/build_harness/harness.py report --run-id <run_id>
 ```
 
-Use `ent` unless you need Developer Edition; [`orgs/README.md`](../../orgs/README.md) compares
+Use `ent-default` unless you need Developer Edition (`dev-default`); the scenarios are in
+`scripts/build_harness/scenarios.json` and [`orgs/README.md`](../../orgs/README.md) compares
 the shapes. The `orgs/internal/` shapes pin a Salesforce instance that a typical
-Dev Hub cannot create orgs on; do not use them. After the flow ends, [verify the org](#verify-your-org).
+Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
+`prepare_rlm_org`. After the build ends, [verify the org](#verify-your-org).
+
+**The org lasts one day.** Every scenario in `scenarios.json` sets `days` to `1`, and
+`--keep-orgs` only stops the harness deleting the org after a successful build; it does
+not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
+raise `days` on the scenario and pass `--scenarios-file <copy>`; the
+[build-harness skill](../../.cursor/skills/build-harness/SKILL.md) has the recipe under
+"Keep an org for a multi-day build". The Build Manager TUI defaults to 30 days.
 
 ### Deploy to an Existing Org
 
@@ -130,23 +135,25 @@ cci org connect <cci-alias>
 # Set default org (an SF CLI alias alone cannot be used here)
 cci org default <cci-alias>
 
-# Run the main deployment flow
-cci flow run prepare_rlm_org
+# Run the main deployment flow on that org
+cci flow run prepare_rlm_org --org <cci-alias>
 ```
 
-### Reset default or target scratch org and run full flow
+The harness builds a scratch org it creates itself and does not take an org you already
+have. So for an existing org, run the flow directly as shown here.
 
-To remove your current default (or target) scratch org, create a new one, and run the full RLM prepare flow (includes billing data when applicable), use your scratch org config and alias (e.g. `beta`, `dev`, `ent`—see `orgs/` and `cumulusci.yml` under `orgs.scratch`):
+### Replace a scratch org and rebuild
+
+To replace a scratch org with a fresh full build (billing data included when applicable),
+delete the old org, then run the harness again with a new run id. The harness creates the
+new org, which lasts one day unless you use a scenarios file with a longer lifetime (see
+[Create a Scratch Org](#create-a-scratch-org)):
 
 ```bash
 # Delete existing scratch org (use the same alias you created it with)
 cci org scratch_delete <org-alias>
 
-# Create a new scratch org (config name and alias; set as default if desired)
-cci org scratch <config-name> <org-alias> --default --days 30
-
-# Run the full prepare flow on that org
-cci flow run prepare_rlm_org --org <org-alias>
+python scripts/build_harness/harness.py run --scenario ent-default --run-id <new_run_id> --keep-orgs
 ```
 
 Decision tables under `unpackaged/pre/5_decisiontables` are deployed by this flow. When a table is already Active and the repo carries a structural change to it, `deactivate_changed_decision_tables` (run just before `deploy_pre`) deactivates that table and deploys the change, which reactivates it; unchanged and non-structural redeploys apply in place. Permission set groups are recalculated only when they are in **Outdated** state; if all are already **Updated**, the recalc step exits without waiting.
@@ -171,10 +178,11 @@ from inside it. Ask whoever provisioned the org whether the post-spin checks wer
 run. If they were not:
 
 - **In the org.** A QuantumBit build puts two utilities on its Home page: **Decision
-  Tables** (refresh the tables shown, and read each one as Fresh, Stale or Not comparable)
-  and **Catalog Index** (build the search index). The workshop's
+  Tables** (refresh the tables shown, and read each one as Fresh, Stale, Not comparable or
+  Unknown) and **Catalog Index** (build the search index). The workshop's
   [environment check](workshop/block-0-environment-check.md#refresh-decision-tables-and-build-the-catalog-index)
-  has the click path and how to check the result. Refreshing needs an admin user: the
+  has the click path, and its [section 0.2](workshop/block-0-environment-check.md#02-verify-in-the-org)
+  has the check. Refreshing needs an admin user: the
   refresh is refused without Modify All Data and Customize Application.
 - **Decision tables with the Salesforce CLI.** With the repository's files,
   `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
@@ -329,23 +337,17 @@ For detailed examples and usage, see:
 ### Full Org Setup
 
 ```bash
-# 1. Create a scratch org from a definition under orgs/ (needs a connected Dev Hub)
-cci org scratch ent my-org
-
-# 2. Set as default
-cci org default my-org
-
-# 3. Run full deployment flow
-cci flow run prepare_rlm_org
+# Creates the scratch org (needs a connected Dev Hub) and runs the prepare_rlm_org flow
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
 
 ### Skip UX Assembly
 
 ```bash
 # Set ux: false under project.custom in cumulusci.yml first (flags are not -o options;
-# revert the edit afterwards), then run the full flow without assembling/deploying UX
+# revert the edit afterwards), then run the full build without assembling/deploying UX
 # metadata (useful for isolated testing)
-cci flow run prepare_rlm_org
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
 
 ### Assemble and Deploy UX Metadata
@@ -368,8 +370,11 @@ cci task run assemble_and_deploy_ux -o metadata_type layouts -o deploy false
 ### Deploy Specific Features
 
 ```bash
-# Enable a feature flag in cumulusci.yml, then:
-cci flow run prepare_rlm_org
+# Enable a feature flag in cumulusci.yml, then build a fresh org with it:
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+
+# Or run the flow again on an org you already have:
+cci flow run prepare_rlm_org --org <cci-alias>
 ```
 
 ### Prepare Constraints (with Data)

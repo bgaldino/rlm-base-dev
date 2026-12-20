@@ -12,7 +12,7 @@ Other changes since the tag are in the commit log until the next release section
 
 ### Highlights
 
-- **Use the skills without cloning.** Three install routes need no clone: a zip of the
+- **Start with no clone.** Three install routes need no clone: a zip of the
   skill folders, the `npx skills add` installer, and a plugin (Claude Code; a Codex
   manifest ships). The [install guide](agent-skill-discovery.md) has the commands, what
   each route carries and what has been verified. So far only the Claude Code plugin,
