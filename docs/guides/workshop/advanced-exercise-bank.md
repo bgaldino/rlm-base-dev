@@ -2,23 +2,26 @@
 
 [Workshop index](README.md) · [Keep learning](keep-learning.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
-**Needs:** unless it is listed below, an exercise's prompt and org check need the skill
-files and an org you own in a browser (`knowledge`); each skill's Needs line says what its steps ask for. Their prompts cite repository files outside the skills (data plans, guides
-and the Help snapshot): a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. A few exercises run or name something
-that needs more:
+**Needs:** you can start with no clone and no build tools: an exercise's prompt goes to
+an assistant that has the skill files, and most org checks are a click path or a query in
+an org you own. Each exercise names its skills, and each skill's Needs line says what its
+steps ask for; the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill
+says what your setup can run. The exercises' prompts also cite repository files outside
+the skills (data plans, guides and the Help snapshot): a zip or installer install does not
+have them, so read or paste them from GitHub, or use a plugin install or a clone.
+Exercises that run or need something more include:
 
-- **P4, C2, and X1's Go further** run repository scripts:
-  the Salesforce CLI signed in to your org, Python and the repository's files from a
-  plugin install or a clone (`workstation`). C2's scripts also need the packages in `scripts/docgen/requirements.txt`.
-  X3's `sf` checks, and the Apex script **U2** names (a repository file), need only the Salesforce CLI and a
-  signed-in org.
-- **D4** (`validate_cml`) and **X3** (`validate_setup`) run CumulusCI tasks: a clone with
-  the build toolchain (`build`).
-- **P3** needs the Lab 5 T1 stale fixture, which a CumulusCI task makes
-  ([Workshop lab fixtures](lab-fixtures.md)), and turning on a feature flag that is off by
-  default (see the flags table below) means building an org: both need a clone with the
-  build toolchain (`build`).
-- **I3** edits a branch of your own clone.
+- **Repository scripts (P4, C2, X1's Go further):** the Salesforce CLI signed in to your
+  org, Python and the repository's files from a plugin install or a clone (`workstation`).
+  C2's scripts also need the packages in `scripts/docgen/requirements.txt`. X3's `sf`
+  checks use the same CLI and org; U2 names an Apex script from the repository's files.
+- **CumulusCI tasks (D4's `validate_cml`, X3's `validate_setup`):** a clone with the build
+  toolchain (`build`).
+- **A prepared fixture (P3, Q3, A2, A3):** made by the steps in
+  [Workshop lab fixtures](lab-fixtures.md), which says what each of them needs.
+- **An org you build, or a feature flag that is off by default (D3, I2, the flags table
+  below):** building an org needs a clone with the build toolchain (`build`).
+- **Your own clone (I3):** the exercise edits a branch of it.
 
 Forty-one self-paced exercises for partners who already know Revenue Cloud. They go
 beyond the workshop labs: they cross domains, they ask you to predict before you look,
