@@ -452,8 +452,9 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
             RLM_ExpressionSetManagerController.assertWithinConstraintLimit(11);
             Assert.fail('11 constraint versions must be refused');
         } catch (AuraHandledException e) {
-            Assert.isTrue(true);
+            Assert.isNotNull(e, 'Refused before anything is queued');
         }
+        RLM_ExpressionSetManagerController.assertWithinConstraintLimit(0);
     }
 
     @IsTest
@@ -472,10 +473,11 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
     @IsTest
     static void partialMessage_saysHowManyAndKeepsTheCause() {
         String msg = RLM_ExpressionSetManagerController.partialMessage(
-            2, 'deactivated', 'No other version was changed.', new CalloutException('boom')
+            2, 'deactivated', 'nothing else changed.', new CalloutException('boom')
         );
-        Assert.isTrue(msg.startsWith('Operation partially applied: 2 constraint model version(s) were deactivated'), msg);
+        Assert.isTrue(msg.startsWith('Partially applied: 2 constraint model version(s) deactivated; '), msg);
         Assert.isTrue(msg.endsWith('boom'), msg);
+        Assert.isTrue(msg.length() - 'boom'.length() < 120, 'The fixed part must leave room for the cause in 255 characters: ' + msg);
     }
 
     // --- Version choice (issue 305) ---

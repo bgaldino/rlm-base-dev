@@ -479,7 +479,7 @@ public with sharing class RLM_ExpressionSetManagerController {
                         throw new CalloutException('Nothing was changed. ' + e.getMessage());
                     }
                     throw new CalloutException(partialMessage(
-                        switched, 'deactivated', 'No other version or Context Definition link was changed.', e
+                        switched, 'deactivated', 'nothing else changed.', e
                     ));
                 }
                 switched++;
@@ -493,7 +493,7 @@ public with sharing class RLM_ExpressionSetManagerController {
                     }
                     throw new CalloutException(partialMessage(
                         switched, 'deactivated',
-                        'The other versions and the Context Definition links were not changed.', e
+                        'the other changes were not made.', e
                     ));
                 }
             }
@@ -598,9 +598,7 @@ public with sharing class RLM_ExpressionSetManagerController {
                     }
                     throw new CalloutException(partialMessage(
                         switched, 'activated',
-                        subrequests.isEmpty()
-                            ? 'Nothing else was changed.'
-                            : 'The other versions and the Context Definition links were already saved.',
+                        subrequests.isEmpty() ? 'nothing else changed.' : 'the other changes were saved.',
                         e
                     ));
                 }
@@ -872,9 +870,9 @@ public with sharing class RLM_ExpressionSetManagerController {
 
     @TestVisible
     private static String partialMessage(Integer switched, String verb, String rest, Exception cause) {
-        return 'Operation partially applied: ' + switched
-            + ' constraint model version(s) were ' + verb + ' before a step failed. ' + rest
-            + ' Refresh to see current state. ' + cause.getMessage();
+        // Kept short and ahead of the cause: AsyncApexJob.ExtendedStatus holds 255 characters.
+        return 'Partially applied: ' + switched + ' constraint model version(s) ' + verb + '; '
+            + rest + ' Refresh. ' + cause.getMessage();
     }
 
     /**
@@ -1036,9 +1034,9 @@ public with sharing class RLM_ExpressionSetManagerController {
     }
 
     // Sends one operation as ONE allOrNone Composite request. The @AuraEnabled methods
-    // already refuse a selection over the limit; this guard covers what changed between
-    // the request and the job (say, versions activated meanwhile), so an operation is
-    // never split into separately committed requests.
+    // already refuse a selection over the limit, and each job checks again (assertSendable)
+    // before its first callout; this guard stays so that no caller can ever split an
+    // operation into separately committed requests.
     @TestVisible
     private static void sendCompositeAtomic(String baseUrl, String sessionId, List<Object> subrequests) {
         if (subrequests.size() > COMPOSITE_SUBREQUEST_LIMIT) {
