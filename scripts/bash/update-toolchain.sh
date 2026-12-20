@@ -380,7 +380,8 @@ if command -v brew >/dev/null 2>&1; then
 fi
 if [ "${NODE_WANTS_SF:-0}" -eq 1 ]; then   # step 3's: the old Node had the npm sf
   log "sf CLI: $OLD_NODE had the npm sf CLI and $NEW_NODE has none — installing it there"
-  npm install -g @salesforce/cli@latest || fail_later "sf CLI install failed — try: npm install -g @salesforce/cli@latest"
+  # No bare npm command here: the owner's shell still has $OLD_NODE first, so it would install there.
+  npm install -g @salesforce/cli@latest || fail_later "sf CLI install under $NEW_NODE failed — fix the cause and rerun this script, which installs it there"
 elif [ -z "$RUN_SF" ]; then
   warn "sf not found on PATH for $NEW_NODE — installing"
   npm install -g @salesforce/cli@latest || fail_later "sf CLI install failed — try: npm install -g @salesforce/cli@latest"
