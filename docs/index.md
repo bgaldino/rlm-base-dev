@@ -4,8 +4,8 @@
 
 ## Start here
 
-Using the skills on an org somebody else built needs no build tools. Running the
-repository's scripts needs the plugin (Claude Code) or a clone; reading and planning does not:
+Using the skills on an org somebody else built starts with no clone and no build tools.
+Each skill's "Needs" line says what its steps ask for beyond that:
 
 | Goal | Guide |
 |---|---|
@@ -15,7 +15,7 @@ repository's scripts needs the plugin (Claude Code) or a clone; reading and plan
 | Find the skill for an outcome, and the order to chain them | [Outcome guide](guides/outcome-guide.md) |
 | Prepare for a partner enablement workshop (browser path: no install; connected-agent path: a clone) | [Partner workshop prep](guides/partner-workshop-prep.md) |
 
-With the repository's files available (a clone, or a plugin install):
+Guides that assume the repository's files (a clone, or a plugin install), and references:
 
 | Goal | Guide |
 |---|---|
@@ -31,7 +31,7 @@ Building an org is the advanced path, and needs a clone with the build toolchain
 |---|---|
 | Install the build toolchain | [Local installation](guides/local-installation.md) |
 | Use the container or a devcontainer | [Docker environment](../docker/README.md) |
-| Build or configure an org, or connect one spun from a template | [Org operations](guides/org-operations.md) |
+| Build, configure or troubleshoot an org, or connect one spun from a template | [Org operations](guides/org-operations.md) |
 | Understand the environment build | [Build process](guides/prepare-rlm-org-build-guide.md) |
 
 ## CumulusCI references

@@ -18,8 +18,8 @@ or changing an org requires the setup and access described in the chosen skill.
 
 The steps above are for work in a clone. The skills also install with no clone
 (plugin, installer or zip: see the [setup guide](../docs/guides/agent-skill-discovery.md)).
-When a person only wants to use the skills on an org they were given, do not send them
-through the build toolchain: the [setup-tiers](../.cursor/skills/setup-tiers/SKILL.md)
+When a person only wants to use the skills on an org they were given, do not start them
+on the build toolchain: the [setup-tiers](../.cursor/skills/setup-tiers/SKILL.md)
 skill says what their setup can run and what the rest would take.
 For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
 

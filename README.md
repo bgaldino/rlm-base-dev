@@ -18,9 +18,9 @@ choosing an org or release.
 ## Start here
 
 **You were given an org** (a workshop, a demo org, day-to-day work on an org somebody
-else built): you need no build tools. You need a clone only to run this repository's
-scripts from a client with no working plugin: today only Claude Code's has been tried (a
-Codex plugin ships unverified, and there is none for Copilot or Cursor).
+else built): you can start with no clone and no build tools. What you can then run depends
+on the skill: each one's "Needs" line says what its steps ask for, and some steps (loading
+data, running a build task) still need a clone with the build toolchain.
 
 1. [Install the skills](#install-the-skills) in your coding agent.
 2. If you have the Salesforce CLI and are not signed in to the org yet:
@@ -41,7 +41,7 @@ You do not need to clone this repository to use the skills. In Claude Code, add 
 `claude plugin marketplace add bgaldino/rlm-base-dev`, then
 `claude plugin install revenue-cloud-foundations@rlm-base` (tried with a local folder as the
 marketplace source, not yet from GitHub; the installed copy is large). In any client,
-`npx skills add bgaldino/rlm-base-dev` (Node 22.20 or later) installs the skill files alone,
+`npx skills add bgaldino/rlm-base-dev` (needs Node.js; the guide gives the version) installs the skill files alone,
 as does the skills zip from a `skills-v<version>` release on the
 [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed; neither
 has been tried in a client yet. Every route and its details are in the
