@@ -102,7 +102,7 @@ project:
 
     # ── Core Revenue Cloud Features ────────────────────────────────────────────
     billing: true             # Billing
-    billing_ui: true          # Billing UI LWC components (post_billing_ui)
+    billing_ui: true          # Billing UI LWC components (post_billing_ui). Off with billing on: the billing pages get the platform's own components instead (Billing Schedule Details, Invoice Aging, Billing Schedule Groups Overview)
     billing_portal: false     # Self-Service Billing Portal community
     billing_portal_deploy: true  # Deploy post_billing_portal site content (requires billing_portal)
     payments: true            # Payments

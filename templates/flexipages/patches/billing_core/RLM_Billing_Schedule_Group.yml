@@ -1,0 +1,13 @@
+feature: billing_core
+feature_flag: billing
+# Billing without the custom billing components (billing=true, billing_ui=false): adds the
+# platform's Billing Schedule Details component (summary tiles and a timeline of the group's
+# billing schedules) above the Billing Schedules related list. With billing_ui=true the
+# Billing console uses RLM_Billing_Schedule_Group_Record_Page and its rlm* components
+# instead, and this patch is not applied.
+patches:
+  - type: add_component
+    region: main
+    component: runtime_revenue_billingschedules:billingScheduleDetails
+    identifier: runtime_revenue_billingschedules_billingScheduleDetails
+    before_identifier: lst_dynamicRelatedList
