@@ -13,7 +13,8 @@ as it is written and watch the pack fill in as the build runs. Do it before the 
 starts: it takes about five minutes.
 
 **You need:** a coding agent (Claude Code, Cursor, Codex or Copilot) and the workbook
-file from your facilitator. Planning itself needs only the skill files (`knowledge`). The
+file from your facilitator. The implementation-planning skill's Needs line asks for the skill files alone to read and
+plan (`knowledge`). The
 setup script in step 1 is one of the repository's files, and this page is written for,
 and has been tried from, a clone ([discovery guide](../agent-skill-discovery.md), "Use a clone"). You do not
 need the build toolchain to plan; a build that follows an approved plan needs what each

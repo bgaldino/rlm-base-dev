@@ -53,7 +53,8 @@ No tags? Ask "what is each claim based on, and which are inferred?"
   what happened and why it differs. A harness manifest is not a substitute for
   checking live records. Never post an invoice or skip a human approval.
 - **Not sure what your setup can run?** Ask your agent to use the
-  [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill. No path needs a clone to read the skills.
+  [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill. You can start with
+  no clone and no build tools; each skill's Needs line says what its steps ask for.
 
 ## Where things are in the org
 

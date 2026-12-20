@@ -97,7 +97,7 @@ docker run --rm -it -v rlm-state:/home/rlm/.rlm-state -e ANTHROPIC_API_KEY=sk-an
 Without a key it stops with "The AI assistant isn't signed in yet" and tells you what to set.
 Status: not-signed-in message tested-on-macOS; a real session not tested.
 
-**With your own agent (Cursor, Claude Code, Codex, Copilot):** you do not need a clone to use the skills. Install them with one of the routes in the [discovery guide](../agent-skill-discovery.md) that need no clone (the skill files are enough for the labs, `knowledge`), then ask the agent to use the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill to see what your setup can run.
+**With your own agent (Cursor, Claude Code, Codex, Copilot):** you can start with no clone and no build tools. Install the skills with one of the routes in the [discovery guide](../agent-skill-discovery.md) that need no clone, then ask the agent to use the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill to see what your setup can run. Each skill's Needs line says what its steps ask for.
 Status: no install route has been tried on Windows.
 
 A clone is needed for the next step (working on the repository's files inside the container) and for building an org; make it inside WSL (recommended) with the clone step in [local installation](../local-installation.md#step-5--clone-the-repository), and open the folder in your agent ([discovery guide](../agent-skill-discovery.md#use-a-clone)). In a clone, the skills are found through `.claude/skills/<name>` and `.agents/skills/<name>`. Both are symlinks to `.cursor/skills/<name>`.

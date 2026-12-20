@@ -2,8 +2,8 @@
 
 [Workshop index](README.md) · [Keep learning](keep-learning.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
-**Needs:** most exercises need only the skill files and an org you own in a browser
-(`knowledge`). Their prompts cite repository files outside the skills (data plans, guides
+**Needs:** unless it is listed below, an exercise's prompt and org check need the skill
+files and an org you own in a browser (`knowledge`); each skill's Needs line says what its steps ask for. Their prompts cite repository files outside the skills (data plans, guides
 and the Help snapshot): a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. A few exercises run or name something
 that needs more:
 
