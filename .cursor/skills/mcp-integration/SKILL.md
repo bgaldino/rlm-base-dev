@@ -39,7 +39,8 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   org gets it, agent registration and client connection are in
   [salesforce-mcp-server.md](salesforce-mcp-server.md). The build does not activate this
   server or register an agent. Measured through the connector so far: SOQL reads and one
-  record create; update and delete are not measured (`mcp-door.md`).
+  record create, on one scratch org with one client; update and delete are not measured
+  (`mcp-door.md`).
 - **The build's `mcp` flag surface** is the pre-264.15 path, off by default: the
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
   `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in `scripts/mcp/`
@@ -47,8 +48,8 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   `write_connector_config.py`). See `scripts/mcp/README.md`. Standing it up needs a full
   clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
   CLI. Its ECA deploy is refused on an org created on
-  264.15 or later (Quick Rule 1). Everything from *The Surface* on is about this path,
-  except *The Salesforce MCP Server (264.15 and later)*.
+  264.15 or later (Quick Rule 1). From *The Surface* on, the sections are about this
+  path unless they name the Salesforce MCP Server.
 
 Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
@@ -56,7 +57,7 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
 1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface,
    not the Salesforce MCP Server** (Quick Rule 10), which no flow or task here activates.
-   It is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
+   `prepare_mcp` is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
    `wait_for_org_readiness` follow), gated on the `mcp` feature flag, which defaults to
    **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
    (or Slack for Revenue), which not every org shape has, and the flow cannot finish the
