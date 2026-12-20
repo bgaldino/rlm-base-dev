@@ -24,6 +24,11 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone; this skill sets up the build toolchain. Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
+This skill is for someone who builds orgs or contributes. Someone who only wants to use the
+skills on an org they were given does not start here: the
+[`setup-tiers`](../setup-tiers/SKILL.md) skill says what their setup can already run and
+what the rest would take.
+
 The setup guides describe the toolchain:
 [local-installation.md](../../../docs/guides/local-installation.md) installs it step
 by step, and [dev-environment-setup.md](../../../docs/guides/dev-environment-setup.md)

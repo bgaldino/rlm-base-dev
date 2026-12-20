@@ -56,6 +56,11 @@ The core lookup: **when X changes, verify Y**.
 | `robot/**` (new suite, renamed keyword) | `robot-testing/SKILL.md` task tables, `patterns.md`, `docs/guides/org-operations.md` troubleshooting |
 | `templates/` or UX assembly logic | `ux-assembly-retrieve.md`, `docs/features/dynamic-ux-assembly.md` |
 | New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry); for a new *top-level* skill, its `metadata` frontmatter, then `python scripts/ai/generate_skill_manifest.py` (writes the manifest and both skill indexes) |
+| A skill's `min_door`, `full_doors` or `mcp_measured` | Run `generate_skill_manifest.py` (Needs line, router *Needs* column, manifest); then any guide that names that skill's setup, which should point at the Needs line and not restate it |
+| `.claude-plugin/`, `.codex-plugin/` or `skills.sh.json` | `check_skill_packaging.py`; `docs/guides/agent-skill-discovery.md` (routes and the verified table); the *Outside a clone* line in each `.agents/adapters/*.md` |
+| `scripts/ai/build_skills_zip.py` or `.github/workflows/skills-zip.yml` | `docs/guides/agent-skill-discovery.md` (what the zip carries, where a release is found); `scripts/ai/README.md`; `README.md` *Install the skills* |
+| `scripts/ai/check_mirror_safety.py` or what it refuses | `skill-authoring/SKILL.md` (evidence tags), `CONTRIBUTING.md` check list, `scripts/ai/README.md` |
+| How to get the skills, which setups exist, connecting an org, or installing the build toolchain | One canonical page each: `docs/guides/agent-skill-discovery.md`; `setup-tiers/SKILL.md`; `docs/guides/org-operations.md`; `docs/guides/local-installation.md` (with `dev-environment-setup.md`). Every other doc carries at most three lines and a link; `README.md`, `docs/index.md` and the workshop README are the ones that drift |
 | `orgs/*.json` (scratch org definitions) | `docs/guides/org-operations.md` Quick Start if it names specific configs |
 | `scripts/apex/*.apex` | `troubleshooting/SKILL.md` if it references the script |
 | `.forceignore` | No doc update, but verify retrieve/deploy intent is consistent |
