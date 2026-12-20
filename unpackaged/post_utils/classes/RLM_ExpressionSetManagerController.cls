@@ -14,7 +14,7 @@
  * Error text: every failure's own text reaches the screen, not only fixed sentences. A failed
  * Queueable's exception message becomes AsyncApexJob.ExtendedStatus, getJobStatus returns it,
  * and the component shows it in its error banner (setPreviousError). That covers the rethrown
- * junction-delete and chunk errors, the partially-applied messages that append them, and the
+ * junction-delete and Composite errors, the partially-applied message that appends them, and the
  * Composite messages built from the response ("HTTP <code>" plus the REST error text, which can
  * name objects, fields and record ids). The synchronous methods let a user-mode query's
  * exception through as well, and that text names the object or field the caller cannot read.
@@ -24,14 +24,23 @@
  * assign the permission set to end users without first replacing that text with fixed sentences.
  * Owner decision (todo 433, 2026-11-25): confirmed as raw text by design; it holds only while the set stays admin-only.
  *
- * ⚠ Atomicity: a bulk action is NOT one transaction. Each Composite request is
- * sent with allOrNone=true, and each sObject-Collections delete batch likewise,
- * so an individual request rolls back on failure — but a selection that
- * generates more than 25 subrequests is split across several requests, and
- * chunks that already succeeded stay committed. sendCompositeInChunks reports
- * how much was applied when it fails past the first chunk, and the LWC's status
- * poll reloads true per-row state. Capping an operation at a single transaction
- * (or adding resume/compensation) is tracked in issue #305.
+ * Version choice: activation never picks a version on its own. For each requested set that has
+ * no active version, activateExpressionSets resolves the version to activate before any job is
+ * queued: the set's only inactive version, or, when it has more than one, the version the caller
+ * named (an inactive version of that same set); with several and no valid choice it refuses with
+ * a fixed sentence. ActivateQueueable re-reads each resolved version at run time and changes
+ * nothing if one is no longer inactive or its set has gained an active version.
+ *
+ * Atomicity: every Composite request is sent with allOrNone=true, and an operation is never
+ * split across Composite requests. activateExpressionSets and deactivateExpressionSets count
+ * the subrequests the job will send (activate: junction POSTs plus version PATCHes; deactivate:
+ * version PATCHes) and refuse a selection that needs more than the Composite limit of 25 before
+ * anything is queued; sendCompositeAtomic refuses again at send time rather than chunk. So an
+ * activation (junction POSTs and version PATCHes in one request) applies completely or not at
+ * all. Deactivation is the exception: for Constraint sets the context junctions are removed by a
+ * separate sObject Collections DELETE (allOrNone=true per batch of 200) after the version
+ * PATCHes have committed, so if that delete fails the versions stay inactive with the link in
+ * place, and the job reports the operation as partially applied (issue #305).
  */
 public with sharing class RLM_ExpressionSetManagerController {
 
@@ -40,6 +49,9 @@ public with sharing class RLM_ExpressionSetManagerController {
     private static final String OPERATION_MAKE_INACTIVE = 'make_inactive';
     private static final Set<String> RUNNING_JOB_STATUSES = new Set<String>{ 'Queued', 'Preparing', 'Processing', 'Holding' };
     private static final Set<String> FAILED_JOB_STATUSES = new Set<String>{ 'Failed', 'Aborted' };
+    // Composite REST API maximum subrequests per request. One operation is one request.
+    @TestVisible
+    private static final Integer COMPOSITE_SUBREQUEST_LIMIT = 25;
 
     @AuraEnabled(cacheable=true)
     public static List<ContextDefinitionWrapper> getContextDefinitions() {
@@ -122,45 +134,21 @@ public with sharing class RLM_ExpressionSetManagerController {
             setByDefId.put(es.ExpressionSetDefinitionId, es);
         }
 
-        Map<Id, Boolean> hasActiveBySetId = new Map<Id, Boolean>();
-        for (AggregateResult ar : [
-            SELECT ExpressionSetId setId, COUNT(Id) activeCount
-            FROM ExpressionSetVersion
-            WHERE ExpressionSetId IN :setIds
-            AND IsActive = true
-            WITH USER_MODE
-            GROUP BY ExpressionSetId
-        ]) {
-            hasActiveBySetId.put((Id) ar.get('setId'), ((Integer) ar.get('activeCount')) > 0);
-        }
-
-        Map<Id, Integer> latestVersionNumberBySetId = new Map<Id, Integer>();
-        Set<Integer> latestVersionNumbers = new Set<Integer>();
-        for (AggregateResult ar : [
-            SELECT ExpressionSetId setId, MAX(VersionNumber) latestVersionNumber
+        // Every version of every listed set, ascending by number: the row needs the
+        // latest version, the active version(s) and the inactive versions the caller
+        // can choose from when activating.
+        Map<Id, List<ExpressionSetVersion>> versionsBySetId = new Map<Id, List<ExpressionSetVersion>>();
+        for (ExpressionSetVersion v : [
+            SELECT Id, ExpressionSetId, VersionNumber, IsActive
             FROM ExpressionSetVersion
             WHERE ExpressionSetId IN :setIds
             WITH USER_MODE
-            GROUP BY ExpressionSetId
+            ORDER BY ExpressionSetId, VersionNumber ASC
         ]) {
-            Integer latestVersionNumber = Integer.valueOf(String.valueOf(ar.get('latestVersionNumber')));
-            latestVersionNumberBySetId.put((Id) ar.get('setId'), latestVersionNumber);
-            latestVersionNumbers.add(latestVersionNumber);
-        }
-
-        Map<Id, ExpressionSetVersion> latestVersionBySetId = new Map<Id, ExpressionSetVersion>();
-        if (!latestVersionNumbers.isEmpty()) {
-            for (ExpressionSetVersion v : [
-                SELECT Id, ExpressionSetId, VersionNumber
-                FROM ExpressionSetVersion
-                WHERE ExpressionSetId IN :setIds
-                AND VersionNumber IN :latestVersionNumbers
-                WITH USER_MODE
-            ]) {
-                if (v.VersionNumber == latestVersionNumberBySetId.get(v.ExpressionSetId)) {
-                    latestVersionBySetId.put(v.ExpressionSetId, v);
-                }
+            if (!versionsBySetId.containsKey(v.ExpressionSetId)) {
+                versionsBySetId.put(v.ExpressionSetId, new List<ExpressionSetVersion>());
             }
+            versionsBySetId.get(v.ExpressionSetId).add(v);
         }
 
         List<ExpressionSetInfo> results = new List<ExpressionSetInfo>();
@@ -176,18 +164,27 @@ public with sharing class RLM_ExpressionSetManagerController {
             // 'complete' and the LWC would poll to the domain timeout.
             if (es == null) continue;
 
-            Id setId = es.Id;
-            ExpressionSetVersion latestVersion = latestVersionBySetId.get(setId);
-            Boolean hasActive = hasActiveBySetId.containsKey(setId);
+            List<ExpressionSetVersion> setVersions = versionsBySetId.containsKey(es.Id)
+                ? versionsBySetId.get(es.Id)
+                : new List<ExpressionSetVersion>();
+            ExpressionSetVersion latestVersion = setVersions.isEmpty() ? null : setVersions[setVersions.size() - 1];
+            Boolean hasActive = false;
+            for (ExpressionSetVersion v : setVersions) {
+                if (v.IsActive == true) {
+                    hasActive = true;
+                }
+            }
 
-            results.add(new ExpressionSetInfo(
+            ExpressionSetInfo info = new ExpressionSetInfo(
                 def,
-                setId,
+                es.Id,
                 es.UsageType,
                 latestVersion,
                 hasActive,
                 linkedDefIds.contains(defId)
-            ));
+            );
+            info.addVersionDetail(setVersions);
+            results.add(info);
         }
         return results;
     }
@@ -239,6 +236,17 @@ public with sharing class RLM_ExpressionSetManagerController {
             throw RLM_UtilsAuraErrors.handled('Insufficient access to deactivate Expression Sets.');
         }
         List<Id> validatedDefinitionIds = validateDefinitionIds(contextDefinitionId, definitionIds, OPERATION_MAKE_INACTIVE);
+        // The job sends one version PATCH per active version (a set can carry several),
+        // all in one Composite request; the junction deletes are a separate call.
+        Set<Id> setIds = getExpressionSetIds(validatedDefinitionIds);
+        Integer activeVersionCount = [
+            SELECT COUNT()
+            FROM ExpressionSetVersion
+            WHERE ExpressionSetId IN :setIds
+            AND IsActive = true
+            WITH USER_MODE
+        ];
+        assertWithinCompositeLimit(activeVersionCount);
         String sessionId = getApiSessionId();
         Set<Id> constraintDefIds = getConstraintDefIds(validatedDefinitionIds);
         return System.enqueueJob(new DeactivateQueueable(contextDefinitionId, validatedDefinitionIds, constraintDefIds, sessionId));
@@ -265,8 +273,16 @@ public with sharing class RLM_ExpressionSetManagerController {
         return 'complete';
     }
 
+    /**
+     * versionChoices maps an Expression Set Definition id to the ExpressionSetVersion id to
+     * activate for it (both as strings, the shape an LWC object literal arrives in). It may be
+     * null or omit sets: a set with exactly one inactive version needs no choice. A set with
+     * more than one inactive version and no active version must be named here, with an inactive
+     * version of that same set. A choice for a set that already has an active version is ignored
+     * (that set is linked only). Choices for definitions outside definitionIds are ignored.
+     */
     @AuraEnabled
-    public static Id activateExpressionSets(Id contextDefinitionId, List<Id> definitionIds) {
+    public static Id activateExpressionSets(Id contextDefinitionId, List<Id> definitionIds, Map<String, String> versionChoices) {
         // See deactivateExpressionSets — junction is mutated via Composite REST,
         // not Apex DML, so we only guard the field we actually update from Apex.
         if (!ExpressionSetVersion.SObjectType.getDescribe().isUpdateable()
@@ -274,7 +290,47 @@ public with sharing class RLM_ExpressionSetManagerController {
             throw RLM_UtilsAuraErrors.handled('Insufficient access to activate Expression Sets.');
         }
         List<Id> validatedDefinitionIds = validateDefinitionIds(contextDefinitionId, definitionIds, OPERATION_MAKE_ACTIVE);
-        String sessionId = getApiSessionId();
+        Map<Id, Id> chosenVersionByDefId = parseVersionChoices(versionChoices);
+
+        Map<Id, Id> setIdByDefId = new Map<Id, Id>();
+        for (ExpressionSet es : [
+            SELECT Id, ExpressionSetDefinitionId
+            FROM ExpressionSet
+            WHERE ExpressionSetDefinitionId IN :validatedDefinitionIds
+            WITH USER_MODE
+        ]) {
+            setIdByDefId.put(es.ExpressionSetDefinitionId, es.Id);
+        }
+        Map<Id, String> labelByDefId = new Map<Id, String>();
+        for (ExpressionSetDefinition def : [
+            SELECT Id, MasterLabel
+            FROM ExpressionSetDefinition
+            WHERE Id IN :validatedDefinitionIds
+            WITH USER_MODE
+        ]) {
+            labelByDefId.put(def.Id, def.MasterLabel);
+        }
+        // The selected sets' versions, plus any chosen version (so a choice that
+        // belongs to another set is recognised as such rather than as missing).
+        Set<Id> setIds = new Set<Id>(setIdByDefId.values());
+        Set<Id> chosenVersionIds = new Set<Id>(chosenVersionByDefId.values());
+        Map<Id, Id> setIdByVersionId = new Map<Id, Id>();
+        Set<Id> activeVersionIds = new Set<Id>();
+        for (ExpressionSetVersion v : [
+            SELECT Id, ExpressionSetId, IsActive
+            FROM ExpressionSetVersion
+            WHERE ExpressionSetId IN :setIds OR Id IN :chosenVersionIds
+            WITH USER_MODE
+        ]) {
+            setIdByVersionId.put(v.Id, v.ExpressionSetId);
+            if (v.IsActive == true) {
+                activeVersionIds.add(v.Id);
+            }
+        }
+        Map<Id, Id> versionIdByDefId = resolveVersionsToActivate(
+            validatedDefinitionIds, setIdByDefId, labelByDefId, setIdByVersionId, activeVersionIds, chosenVersionByDefId
+        );
+
         Set<Id> existingDefIds = new Set<Id>();
         for (ExpressionSetDefinitionContextDefinition j : [
             SELECT ExpressionSetDefinitionId
@@ -291,7 +347,16 @@ public with sharing class RLM_ExpressionSetManagerController {
                 needsJunction.add(defId);
             }
         }
-        return System.enqueueJob(new ActivateQueueable(contextDefinitionId, validatedDefinitionIds, needsJunction, sessionId));
+        // One junction POST per missing link plus one PATCH per version to activate,
+        // all in the job's single Composite request.
+        assertWithinCompositeLimit(needsJunction.size() + versionIdByDefId.size());
+
+        Map<Id, String> labelByVersionId = new Map<Id, String>();
+        for (Id defId : versionIdByDefId.keySet()) {
+            labelByVersionId.put(versionIdByDefId.get(defId), labelFor(labelByDefId, defId));
+        }
+        String sessionId = getApiSessionId();
+        return System.enqueueJob(new ActivateQueueable(contextDefinitionId, needsJunction, labelByVersionId, sessionId));
     }
 
     @AuraEnabled
@@ -341,7 +406,7 @@ public with sharing class RLM_ExpressionSetManagerController {
                 for (Integer i = 0; i < activeVersions.size(); i++) {
                     subrequests.add(buildVersionPatch(activeVersions[i].Id, false, null, i));
                 }
-                sendCompositeInChunks(baseUrl, sessionId, subrequests);
+                sendCompositeAtomic(baseUrl, sessionId, subrequests);
             }
 
             // Delete junctions for Constraint types (platform requires this)
@@ -363,8 +428,8 @@ public with sharing class RLM_ExpressionSetManagerController {
                         // The version PATCHes above have already committed, so a
                         // junction-delete failure leaves the operation partially
                         // applied — report that explicitly rather than surfacing
-                        // only the delete error. Same communicate-not-atomic
-                        // stance as sendCompositeInChunks (cap/compensation → #305).
+                        // only the delete error. Folding the deletes into the same
+                        // allOrNone Composite request is tracked in #305.
                         if (!activeVersions.isEmpty()) {
                             throw new CalloutException(
                                 'Operation partially applied: the selected Expression Set version(s) were '
@@ -379,81 +444,113 @@ public with sharing class RLM_ExpressionSetManagerController {
         }
     }
 
+    /**
+     * Sends the junction POSTs and the version PATCHes resolved by activateExpressionSets in one
+     * allOrNone Composite request. labelByVersionId holds exactly the versions to activate (keys)
+     * and their Expression Set labels (for the refusal message); the job activates nothing else.
+     */
     public with sharing class ActivateQueueable implements Queueable, Database.AllowsCallouts {
         private Id contextDefinitionId;
-        private List<Id> definitionIds;
         private Set<Id> needsJunction;
+        private Map<Id, String> labelByVersionId;
         private String sessionId;
 
-        public ActivateQueueable(Id contextDefinitionId, List<Id> definitionIds, Set<Id> needsJunction, String sessionId) {
+        public ActivateQueueable(Id contextDefinitionId, Set<Id> needsJunction, Map<Id, String> labelByVersionId, String sessionId) {
             this.contextDefinitionId = contextDefinitionId;
-            this.definitionIds = definitionIds;
             this.needsJunction = needsJunction;
+            this.labelByVersionId = labelByVersionId == null ? new Map<Id, String>() : labelByVersionId;
             this.sessionId = sessionId;
         }
 
         public void execute(QueueableContext ctx) {
             String baseUrl = System.Url.getOrgDomainUrl().toExternalForm();
 
-            List<Object> subrequests = new List<Object>();
-            Integer refIdx = 0;
+            Map<Id, Integer> rankByVersionId = new Map<Id, Integer>();
+            if (!labelByVersionId.isEmpty()) {
+                // Re-check at run time: between the request and this job another user
+                // can activate the chosen version, or another version of its set. Then
+                // the request no longer describes the org; change nothing rather than
+                // activate a version beside one that is already active.
+                Map<Id, Id> setIdByVersionId = new Map<Id, Id>();
+                Set<Id> activeVersionIds = new Set<Id>();
+                for (ExpressionSetVersion v : [
+                    SELECT Id, ExpressionSetId, IsActive, Rank
+                    FROM ExpressionSetVersion
+                    WHERE Id IN :labelByVersionId.keySet()
+                    WITH USER_MODE
+                ]) {
+                    setIdByVersionId.put(v.Id, v.ExpressionSetId);
+                    rankByVersionId.put(v.Id, v.Rank);
+                    if (v.IsActive == true) {
+                        activeVersionIds.add(v.Id);
+                    }
+                }
+                Set<Id> setIds = new Set<Id>(setIdByVersionId.values());
+                Set<Id> setsWithActiveVersion = new Set<Id>();
+                for (AggregateResult ar : [
+                    SELECT ExpressionSetId setId
+                    FROM ExpressionSetVersion
+                    WHERE ExpressionSetId IN :setIds
+                    AND IsActive = true
+                    WITH USER_MODE
+                    GROUP BY ExpressionSetId
+                ]) {
+                    setsWithActiveVersion.add((Id) ar.get('setId'));
+                }
 
-            for (Id defId : needsJunction) {
-                Map<String, Object> sub = new Map<String, Object>();
-                sub.put('method', 'POST');
-                sub.put('url', '/services/data/' + API_VERSION + '/sobjects/ExpressionSetDefinitionContextDefinition');
-                sub.put('referenceId', 'junction_' + refIdx);
-                sub.put('body', new Map<String, Object>{
-                    'ExpressionSetDefinitionId' => defId,
-                    'ContextDefinitionId' => contextDefinitionId
-                });
-                subrequests.add(sub);
-                refIdx++;
-            }
-
-            Set<Id> setIds = getExpressionSetIds(definitionIds);
-
-            // Sets that already have an active version only need their junction
-            // created (an unlinked Constraint linked to another context is
-            // submitted for link-only). Do NOT activate one of their inactive
-            // versions — that would promote an inactive draft (or fail against the
-            // already-active version).
-            Set<Id> setsWithActiveVersion = new Set<Id>();
-            for (AggregateResult ar : [
-                SELECT ExpressionSetId setId
-                FROM ExpressionSetVersion
-                WHERE ExpressionSetId IN :setIds
-                AND IsActive = true
-                WITH USER_MODE
-                GROUP BY ExpressionSetId
-            ]) {
-                setsWithActiveVersion.add((Id) ar.get('setId'));
-            }
-
-            List<ExpressionSetVersion> allVersions = [
-                SELECT Id, ExpressionSetId, VersionNumber, Rank
-                FROM ExpressionSetVersion
-                WHERE ExpressionSetId IN :setIds
-                AND IsActive = false
-                WITH USER_MODE
-                ORDER BY ExpressionSetId, VersionNumber DESC
-            ];
-
-            Set<Id> activated = new Set<Id>();
-            for (ExpressionSetVersion v : allVersions) {
-                if (!setsWithActiveVersion.contains(v.ExpressionSetId)
-                        && !activated.contains(v.ExpressionSetId)) {
-                    subrequests.add(buildVersionPatch(v.Id, true, v.Rank, refIdx));
-                    activated.add(v.ExpressionSetId);
-                    refIdx++;
+                List<String> ineligible = findIneligibleChoices(
+                    labelByVersionId, setIdByVersionId, activeVersionIds, setsWithActiveVersion
+                );
+                if (!ineligible.isEmpty()) {
+                    throw new OperationRefusedException(
+                        'Nothing was changed. Since the request was made, the version chosen for '
+                        + String.join(ineligible, ', ')
+                        + ' was activated or removed, or another version of its Expression Set was activated. '
+                        + 'Refresh and choose again.'
+                    );
                 }
             }
 
+            List<Object> subrequests = buildActivateSubrequests(
+                contextDefinitionId, needsJunction, new List<Id>(labelByVersionId.keySet()), rankByVersionId
+            );
             if (!subrequests.isEmpty()) {
-                sendCompositeInChunks(baseUrl, sessionId, subrequests);
+                sendCompositeAtomic(baseUrl, sessionId, subrequests);
             }
         }
     }
+
+    // The activation's single Composite body: a junction POST per missing link, then a
+    // version PATCH for exactly the versions given, and nothing else.
+    @TestVisible
+    private static List<Object> buildActivateSubrequests(
+        Id contextDefinitionId,
+        Set<Id> needsJunction,
+        List<Id> versionIds,
+        Map<Id, Integer> rankByVersionId
+    ) {
+        List<Object> subrequests = new List<Object>();
+        Integer refIdx = 0;
+        for (Id defId : needsJunction) {
+            Map<String, Object> sub = new Map<String, Object>();
+            sub.put('method', 'POST');
+            sub.put('url', '/services/data/' + API_VERSION + '/sobjects/ExpressionSetDefinitionContextDefinition');
+            sub.put('referenceId', 'junction_' + refIdx);
+            sub.put('body', new Map<String, Object>{
+                'ExpressionSetDefinitionId' => defId,
+                'ContextDefinitionId' => contextDefinitionId
+            });
+            subrequests.add(sub);
+            refIdx++;
+        }
+        for (Id versionId : versionIds) {
+            subrequests.add(buildVersionPatch(versionId, true, rankByVersionId.get(versionId), refIdx));
+            refIdx++;
+        }
+        return subrequests;
+    }
+
+    public class OperationRefusedException extends Exception {}
 
     // --- Shared Helpers ---
 
@@ -538,6 +635,128 @@ public with sharing class RLM_ExpressionSetManagerController {
                 String action = operationMode == OPERATION_MAKE_ACTIVE ? 'activate' : 'deactivate';
                 throw RLM_UtilsAuraErrors.handled('You can only ' + action + ' Expression Sets available for the selected Context Definition.');
             }
+        }
+    }
+
+    // Parses the LWC's { definitionId: versionId } object. Blank values mean "no choice".
+    @TestVisible
+    private static Map<Id, Id> parseVersionChoices(Map<String, String> versionChoices) {
+        Map<Id, Id> chosenVersionByDefId = new Map<Id, Id>();
+        if (versionChoices == null) {
+            return chosenVersionByDefId;
+        }
+        for (String defKey : versionChoices.keySet()) {
+            String versionValue = versionChoices.get(defKey);
+            if (String.isBlank(versionValue)) {
+                continue;
+            }
+            try {
+                chosenVersionByDefId.put(Id.valueOf(defKey), Id.valueOf(versionValue));
+            } catch (Exception e) {
+                throw RLM_UtilsAuraErrors.handled('The version choices contain an invalid id. Refresh and choose again.');
+            }
+        }
+        return chosenVersionByDefId;
+    }
+
+    /**
+     * Decides, without querying, which version to activate for each requested definition.
+     * Inputs are what activateExpressionSets read: the requested definitions, each one's
+     * ExpressionSet, labels for messages, the set of every version read (the requested sets'
+     * versions and any chosen version) with which of them are active, and the caller's choices.
+     *
+     * Per definition whose set has no active version: a valid choice (a version of that same
+     * set; it is inactive, since the set has none active) is used; else the set's only inactive
+     * version; several and no choice is refused; none leaves the set without a PATCH, as
+     * before. A set that already has an active version is linked only: its choice is ignored.
+     * Returns definition id to version id, only for sets that get a version PATCH.
+     */
+    @TestVisible
+    private static Map<Id, Id> resolveVersionsToActivate(
+        List<Id> definitionIds,
+        Map<Id, Id> setIdByDefId,
+        Map<Id, String> labelByDefId,
+        Map<Id, Id> setIdByVersionId,
+        Set<Id> activeVersionIds,
+        Map<Id, Id> chosenVersionByDefId
+    ) {
+        Set<Id> setsWithActiveVersion = new Set<Id>();
+        Map<Id, List<Id>> inactiveVersionIdsBySetId = new Map<Id, List<Id>>();
+        for (Id versionId : setIdByVersionId.keySet()) {
+            Id setId = setIdByVersionId.get(versionId);
+            if (activeVersionIds.contains(versionId)) {
+                setsWithActiveVersion.add(setId);
+            } else {
+                if (!inactiveVersionIdsBySetId.containsKey(setId)) {
+                    inactiveVersionIdsBySetId.put(setId, new List<Id>());
+                }
+                inactiveVersionIdsBySetId.get(setId).add(versionId);
+            }
+        }
+
+        Map<Id, Id> versionIdByDefId = new Map<Id, Id>();
+        for (Id defId : definitionIds) {
+            Id setId = setIdByDefId.get(defId);
+            if (setId == null || setsWithActiveVersion.contains(setId)) {
+                // No runtime set (rejected earlier by validation), or link-only: do NOT
+                // activate one of its inactive versions — that would promote an inactive
+                // draft beside the active one.
+                continue;
+            }
+            Id chosen = chosenVersionByDefId == null ? null : chosenVersionByDefId.get(defId);
+            List<Id> inactive = inactiveVersionIdsBySetId.containsKey(setId)
+                ? inactiveVersionIdsBySetId.get(setId)
+                : new List<Id>();
+            if (chosen != null) {
+                if (setIdByVersionId.get(chosen) != setId) {
+                    throw RLM_UtilsAuraErrors.handled('The version chosen for ' + labelFor(labelByDefId, defId)
+                        + ' is not one of its inactive versions. Refresh and choose again.');
+                }
+                versionIdByDefId.put(defId, chosen);
+            } else if (inactive.size() == 1) {
+                versionIdByDefId.put(defId, inactive[0]);
+            } else if (inactive.size() > 1) {
+                throw RLM_UtilsAuraErrors.handled('Choose which version of ' + labelFor(labelByDefId, defId) + ' to activate.');
+            }
+        }
+        return versionIdByDefId;
+    }
+
+    /**
+     * The run-time re-check in ActivateQueueable, without querying: returns the labels of the
+     * versions that may no longer be activated — gone, now active, or their set now has an
+     * active version. setIdByVersionId holds only the versions still found.
+     */
+    @TestVisible
+    private static List<String> findIneligibleChoices(
+        Map<Id, String> labelByVersionId,
+        Map<Id, Id> setIdByVersionId,
+        Set<Id> activeVersionIds,
+        Set<Id> setsWithActiveVersion
+    ) {
+        List<String> ineligible = new List<String>();
+        for (Id versionId : labelByVersionId.keySet()) {
+            Id setId = setIdByVersionId.get(versionId);
+            if (setId == null || activeVersionIds.contains(versionId) || setsWithActiveVersion.contains(setId)) {
+                ineligible.add(labelByVersionId.get(versionId));
+            }
+        }
+        ineligible.sort();
+        return ineligible;
+    }
+
+    private static String labelFor(Map<Id, String> labelByDefId, Id defId) {
+        String label = labelByDefId == null ? null : labelByDefId.get(defId);
+        return String.isBlank(label) ? 'the selected Expression Set' : label;
+    }
+
+    // Refuses, before anything is queued, an operation that one Composite request cannot carry.
+    @TestVisible
+    private static void assertWithinCompositeLimit(Integer subrequestCount) {
+        if (subrequestCount > COMPOSITE_SUBREQUEST_LIMIT) {
+            throw RLM_UtilsAuraErrors.handled('This selection needs ' + subrequestCount
+                + ' changes, and one operation can make at most ' + COMPOSITE_SUBREQUEST_LIMIT
+                + '. Select fewer Expression Sets.');
         }
     }
 
@@ -627,35 +846,18 @@ public with sharing class RLM_ExpressionSetManagerController {
         }
     }
 
+    // Sends one operation as ONE allOrNone Composite request. The @AuraEnabled methods
+    // already refuse a selection over the limit; this guard covers what changed between
+    // the request and the job (say, versions activated meanwhile), so an operation is
+    // never split into separately committed requests.
     @TestVisible
-    private static void sendCompositeInChunks(String baseUrl, String sessionId, List<Object> subrequests) {
-        Integer sentSoFar = 0;
-        for (Integer i = 0; i < subrequests.size(); i += 25) {
-            Integer chunkEnd = Math.min(i + 25, subrequests.size());
-            List<Object> chunk = new List<Object>();
-            for (Integer j = i; j < chunkEnd; j++) {
-                chunk.add(subrequests[j]);
-            }
-            try {
-                sendComposite(baseUrl, sessionId, chunk);
-            } catch (Exception e) {
-                // allOrNone=true rolls back only the composite request that
-                // failed. Chunks already sent are committed, so past the first
-                // chunk the operation is partially applied — say so instead of
-                // implying the bulk action was atomic. Capping an operation at a
-                // single transaction (or adding resume/compensation) is tracked
-                // in issue #305.
-                if (sentSoFar > 0) {
-                    throw new CalloutException(
-                        'Operation partially applied: ' + sentSoFar + ' of ' + subrequests.size()
-                        + ' change(s) were already committed before this failure, and are not rolled back. '
-                        + 'Refresh to see current state. ' + e.getMessage()
-                    );
-                }
-                throw e;
-            }
-            sentSoFar = chunkEnd;
+    private static void sendCompositeAtomic(String baseUrl, String sessionId, List<Object> subrequests) {
+        if (subrequests.size() > COMPOSITE_SUBREQUEST_LIMIT) {
+            throw new OperationRefusedException('Nothing was changed. This operation now needs '
+                + subrequests.size() + ' changes, and one operation can make at most '
+                + COMPOSITE_SUBREQUEST_LIMIT + '. Refresh and select fewer Expression Sets.');
         }
+        sendComposite(baseUrl, sessionId, subrequests);
     }
 
     private static void sendComposite(String baseUrl, String sessionId, List<Object> subrequests) {
@@ -810,6 +1012,13 @@ public with sharing class RLM_ExpressionSetManagerController {
         @AuraEnabled public Id latestVersionId;
         @AuraEnabled public Integer latestVersionNumber;
         @AuraEnabled public List<VersionInfo> versions;
+        // Inactive versions, ascending by number: what activation may choose from.
+        @AuraEnabled public List<VersionInfo> inactiveVersions;
+        // Active version numbers, ascending (a set can carry several; Rank decides
+        // which runs). activeVersionNumber/activeVersionId are the highest-numbered one.
+        @AuraEnabled public List<Integer> activeVersionNumbers;
+        @AuraEnabled public Integer activeVersionNumber;
+        @AuraEnabled public Id activeVersionId;
 
         public ExpressionSetInfo(ExpressionSetDefinition def, Id esId, String usageType, ExpressionSetVersion latestVersion, Boolean hasActive, Boolean isLinked) {
             this.definitionId = def.Id;
@@ -820,10 +1029,25 @@ public with sharing class RLM_ExpressionSetManagerController {
             this.hasActiveVersion = hasActive;
             this.isLinked = isLinked;
             this.versions = new List<VersionInfo>();
+            this.inactiveVersions = new List<VersionInfo>();
+            this.activeVersionNumbers = new List<Integer>();
             if (latestVersion != null) {
                 this.latestVersionId = latestVersion.Id;
                 this.latestVersionNumber = latestVersion.VersionNumber;
                 this.versions.add(new VersionInfo(latestVersion));
+            }
+        }
+
+        // versionsAscending: every version of this row's set, ascending by VersionNumber.
+        public void addVersionDetail(List<ExpressionSetVersion> versionsAscending) {
+            for (ExpressionSetVersion v : versionsAscending) {
+                if (v.IsActive == true) {
+                    this.activeVersionNumbers.add(v.VersionNumber);
+                    this.activeVersionNumber = v.VersionNumber;
+                    this.activeVersionId = v.Id;
+                } else {
+                    this.inactiveVersions.add(new VersionInfo(v));
+                }
             }
         }
     }
