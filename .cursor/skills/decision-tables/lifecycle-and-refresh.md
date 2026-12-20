@@ -601,7 +601,7 @@ sf data query -q "SELECT MAX(LastModifiedDate) newest FROM ContractItemPriceAdjT
 A table whose latest sync (the later of the two dates) is **earlier** than its own source's `newest` is stale, and the
 contract's negotiated price is not being applied. The contract tier tables filter on the contract's status, so
 after an activation count only a **full** sync: an incremental can advance its stamp without moving the tier rows
-(*Release 264 chooses the refresh type* above). A `null` `newest` means that source has no
+(*Release 264 chooses the refresh type* above). [inferred from the custom-table measurement there] A `null` `newest` means that source has no
 qualifying rows, so its tables cannot be stale.
 
 Generalising: read the table's real filter out of the org rather than assuming it has none —
