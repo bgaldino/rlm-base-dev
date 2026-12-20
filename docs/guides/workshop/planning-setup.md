@@ -15,8 +15,11 @@ starts: it takes about five minutes.
 **You need:** a coding agent (Claude Code, Cursor, Codex or Copilot) and the workbook
 file from your facilitator. The implementation-planning skill's Needs line asks for the skill files alone to read and
 plan (`knowledge`). The
-setup script in step 1 is one of the repository's files, and this page is written for,
-and has been tried from, a clone ([discovery guide](../agent-skill-discovery.md), "Use a clone"). You do not
+setup script in step 1 is one of the repository's files, so it comes with a clone or a
+plugin install, and not with the skills zip or the installer
+([discovery guide](../agent-skill-discovery.md)). It has been run from a clone, and from
+a copy of the repository with no git data, which is how a plugin install keeps it. It has
+not been run from a real plugin install. You do not
 need the build toolchain to plan; a build that follows an approved plan needs what each
 skill it uses says on its Needs line. On Windows, work inside WSL, as for the rest of the
 workshop.
@@ -35,6 +38,21 @@ It creates `qb-workshop-pack` **beside** your clone, never inside it. For a clon
 `~/Documents/GitHub/qb-workshop-pack`. The last line it prints is the pack's full path:
 keep it, you need it in steps 2 and 3. To put the pack somewhere else, pass the folder as
 a second argument.
+
+**From a plugin install** there is no clone to put the pack beside, so the folder is
+required. Run the script by its full path under the plugin's install folder (ask your
+agent where the plugin is installed) and give the pack folder:
+
+```bash
+"<install folder>/scripts/bash/setup-workshop-pack.sh" "<path to the workbook .xlsx>" "$HOME/qb-workshop-pack"
+```
+
+Without the second argument it stops and asks for one. It writes nothing into the install
+folder. Wherever this page says "your Foundations clone", read "the session where the
+plugin is installed".
+
+**With only the skill files** (the zip or the installer) the script is not there. Use a
+plugin install or a clone for this page.
 
 The script:
 

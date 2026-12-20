@@ -111,7 +111,7 @@ Every exercise follows this pattern:
 | Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice (optional demo: quote, order and draft on Infinitech) |
 | Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
 | Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
-| Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder; the page is written for a clone, which the labs do not need) |
+| Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder; needs the repository's files from a clone or a plugin install, which the labs do not) |
 
 Each session file says near its top what it needs.
 
