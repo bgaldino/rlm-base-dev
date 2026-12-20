@@ -242,8 +242,9 @@ class Manifest:
     # credit_application_ids / payment_application_ids, flagged unapplied.
     unapplied_row_ids: list[str] = field(default_factory=list)
     # The resolved file this manifest was loaded from (set by load_manifest, never saved):
-    # write_manifest saves back to it. None for a new run.
-    source_path: Optional[Path] = field(default=None, init=False, repr=False, compare=False)
+    # write_manifest saves back to it. None for a new run. An init field, so a
+    # dataclasses.replace() copy keeps it; to_dict/from_dict never carry it.
+    source_path: Optional[Path] = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         data = dict(self.__dict__)
@@ -252,7 +253,7 @@ class Manifest:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Manifest":
-        known = {f.name for f in cls.__dataclass_fields__.values() if f.init}
+        known = {f.name for f in cls.__dataclass_fields__.values()} - {"source_path"}
         return cls(**{k: v for k, v in data.items() if k in known})
 
 

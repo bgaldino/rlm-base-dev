@@ -167,14 +167,17 @@ def test_unapply_records_the_new_row_in_the_file_it_was_given(tmp_path: Path) ->
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
-def test_unapply_with_a_read_only_destination_stops_before_the_org(tmp_path: Path) -> None:
+@pytest.mark.parametrize("what", ["file", "folder"])
+def test_unapply_with_a_read_only_destination_stops_before_the_org(
+        tmp_path: Path, what: str) -> None:
     source = _manifest(tmp_path / "runs" / f"{RUN}.json", reached_stage="payment_applied",
                        payment_ids=["0a1"], payment_application_ids=["0b1"])
-    source.parent.chmod(0o500)
+    target = source if what == "file" else source.parent
+    target.chmod(0o400 if what == "file" else 0o500)
     try:
         run, calls = _cli(["unapply", "--org", "x", "--manifest", str(source)], tmp_path)
     finally:
-        source.parent.chmod(0o700)
+        target.chmod(0o600 if what == "file" else 0o700)
     assert run.returncode == 2, (run.stdout, run.stderr)
     assert calls == []
     assert str(source.resolve()) in run.stderr
@@ -208,3 +211,43 @@ def test_a_missing_manifest_stops_in_one_line_before_the_org(tmp_path: Path) -> 
     assert run.returncode == 1 and calls == [], (run.stdout, run.stderr)
     lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
     assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
+def test_a_step_with_nothing_left_runs_on_a_read_only_manifest(tmp_path: Path) -> None:
+    """Nothing runs, so nothing is saved: the summary prints and the exit is 0, as before."""
+    source = _manifest(tmp_path / "runs" / f"{RUN}.json", reached_stage="invoice_posted")
+    source.chmod(0o400)
+    try:
+        run, calls = _step(str(source), tmp_path)
+    finally:
+        source.chmod(0o600)
+    assert run.returncode == 0, (run.stdout, run.stderr)
+    assert _stages(calls) == []
+    assert json.loads(run.stdout)["reached_stage"] == "invoice_posted"
+
+
+def test_a_save_keeps_the_file_mode_the_user_chose(tmp_path: Path) -> None:
+    from scripts.txn_data_harness.manifests import load_manifest, write_manifest
+
+    source = _manifest(tmp_path / "runs" / f"{RUN}.json")
+    source.chmod(0o600)
+    m = load_manifest(str(source))
+    m.reached_stage = "invoice_posted"
+    assert write_manifest(m) == source.resolve()
+    assert (source.stat().st_mode & 0o777) == 0o600
+    assert json.loads(source.read_text())["reached_stage"] == "invoice_posted"
+
+
+def test_a_copy_of_a_loaded_manifest_keeps_its_file(tmp_path: Path) -> None:
+    import dataclasses
+
+    from scripts.txn_data_harness.manifests import load_manifest
+    from scripts.txn_data_harness.models import Manifest
+
+    source = _manifest(tmp_path / f"{RUN}.json")
+    m = load_manifest(str(source))
+    assert dataclasses.replace(m).source_path == source.resolve()
+    assert dataclasses.replace(m, reached_stage="invoice_posted").source_path == source.resolve()
+    # A saved manifest never carries the field, and from_dict ignores one that does.
+    assert Manifest.from_dict({**m.to_dict(), "source_path": "/elsewhere"}).source_path is None

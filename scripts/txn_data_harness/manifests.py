@@ -7,6 +7,7 @@ import errno
 import json
 import os
 import re
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -58,8 +59,9 @@ def manifest_dir_problem(create: bool = False) -> str | None:
     With ``create=True`` the folder is also made (parents included) and checked for write
     access, so a file in the way at any level, a read-only parent or a permission error shows
     up here, as the same one line, instead of at the first manifest write. Every command that
-    writes a manifest passes ``create=True`` before its first org call: a run that creates
-    records in an org without a writable manifest leaves nothing to clean them up with.
+    starts a new run passes ``create=True`` before its first org call (a resumed run checks its
+    own file through :func:`save_problem` instead): a run that creates records in an org
+    without a writable manifest leaves nothing to clean them up with.
     """
     if MANIFEST_DIR_ERROR is not None:
         configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
@@ -123,6 +125,12 @@ def write_json(path: Path, payload: Any) -> Path:
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")
+    # A replaced file keeps its own permissions (a 0600 manifest holds org data); a new one
+    # gets the umask default.
+    try:
+        os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
+    except FileNotFoundError:
+        pass
     os.replace(tmp, path)
     return path
 

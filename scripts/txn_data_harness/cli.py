@@ -200,7 +200,15 @@ def _cmd_step(args: argparse.Namespace) -> int:
     except OSError as exc:
         print(f"ERROR: step: {_error_message(exc)}", file=sys.stderr)
         return 1
-    problem = save_problem(manifest)  # before any org call: an unsaved stage repeats
+    # Before any org call: an unsaved stage repeats. Skipped when nothing would run even to the
+    # requested stage (the account's cap only lowers it), since then nothing is saved.
+    handler_now = SCENARIO_HANDLERS.get(manifest.kind)
+    try:
+        nothing_left = handler_now is not None and not handler_now.remaining_steps(
+            manifest.reached_stage, args.to_stage, args.with_opportunity)
+    except ValueError:
+        nothing_left = False  # reported below, after the usual checks
+    problem = None if nothing_left else save_problem(manifest)
     if problem:
         print(f"ERROR: {problem}", file=sys.stderr)
         return 1
