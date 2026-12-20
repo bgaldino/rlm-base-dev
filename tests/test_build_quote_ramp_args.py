@@ -66,4 +66,14 @@ expect("a line ramp across 29 February is fine",
 expect("a group ramp whose later year has 29 February is fine (measured)",
        refused(*RAMP, "--ramp-kind", "group", "--start", "2026-05-01", "--end", "2028-04-30"), False)
 
+# --record-name names one account's opportunity and quote, so it refuses several accounts.
+expect("--record-name with two accounts", refused("--record-name", "WS-FIX", "--accounts", "A,B"), True)
+expect("--record-name with one account is fine", refused("--record-name", "WS-FIX"), False)
+expect("--record-name sets both names", bq.record_names("WS-FIX", "A"), ("WS-FIX Opportunity", "WS-FIX Quote"))
+expect("without it the defaults stay", bq.record_names("", "A"), ("New Opportunity for A", "New Quote For A"))
+expect("the opportunity Apex takes the name as an escaped literal",
+       bq.opportunity_name_apex("O'Brien"), "'" + bq.esc("O'Brien Opportunity") + "'")
+expect("the default opportunity Apex is unchanged",
+       bq.opportunity_name_apex(""), "'New Opportunity for ' + acct.Name")
+
 sys.exit(harness.finish())

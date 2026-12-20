@@ -542,6 +542,31 @@ def test_generate_invoice_posts_draft_request_and_polls_by_billing_schedule(fake
     assert "InvoiceLine WHERE BillingScheduleId IN ('BS-1', 'BS-2')" in fake_client.queries[0]
 
 
+def test_generate_invoice_retry_is_the_callers_choice(fake_client) -> None:
+    """By default the draft request keeps the transport's retry, as the harness's invoice
+    stage relies on; ``retry=False`` sends it once, for a caller with no stage retry to
+    fall back on (``generate`` has no idempotency key, so a resend after a committed 5xx
+    drafts a second invoice)."""
+    sent: list[dict] = []
+    real_post = fake_client.post
+
+    def post(path, body, **kwargs):
+        sent.append(kwargs)
+        return real_post(path, body)
+
+    fake_client.post = post
+    for retry in (None, False):
+        fake_client.query_responses.append([])
+        fake_client.post_responses.append({"success": True, "requestIdentifier": "REQ-1"})
+        fake_client.query_responses.append([
+            {"InvoiceId": "INV-ID", "Invoice": {"Status": "Draft", "InvoiceNumber": None}}
+        ])
+        kwargs = {} if retry is None else {"retry": retry}
+        generate_invoice(fake_client, ["BS-1"], "DEMO-ONCE", timeout=1, **kwargs)
+
+    assert sent == [{"retry": True}, {"retry": False}]
+
+
 def test_generate_invoice_skips_post_when_invoice_already_exists(fake_client) -> None:
     """Retry-safe: if a prior POST committed (a transient blip hit the follow-up
     poll), the pre-POST probe finds the invoice and the function must NOT re-POST
