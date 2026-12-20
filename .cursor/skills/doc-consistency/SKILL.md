@@ -8,9 +8,15 @@ metadata:
   area: maintenance
   title: "Doc Consistency"
   router: "Review docs before merge"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Documentation Consistency — Pre-Merge Doc Review
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill **before marking a PR ready** to verify that all affected
 documentation stays aligned with code changes. It replaces multi-round

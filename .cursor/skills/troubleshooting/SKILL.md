@@ -10,9 +10,15 @@ metadata:
   title: "Troubleshooting"
   router: "Debug a build/deploy failure"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Troubleshooting & Common Errors
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when diagnosing failures in the rlm-base-dev build pipeline,
 data loading, metadata deployment, or local environment setup. To audit, update

@@ -323,7 +323,7 @@ top-level skill, by area:
 - **Knowledge and APIs:** `revenue-cloud-data-model`, `revenue-cloud-docs`, `rlm-business-apis`, `salesforce-contracts`
 - **Configuration and pricing:** `constraint-models`, `context-service`, `decision-tables`, `expression-sets`, `pricing-procedures`, `pricing-setup`, `pricing-wiring`, `product-catalog-modeling`, `promotions`
 - **Transactions, usage and documents:** `advanced-approvals`, `asset-lifecycle-changes`, `billing-operations`, `billing-setup`, `collections`, `document-generation`, `dro-plans`, `odt-authoring`, `quote-negotiation-rounds`, `ramped-quotes`, `rate-management`, `renewal-asset-creation`, `transaction-line-editor`, `txn-data-harness`, `usage-consumption`
-- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
+- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `setup-tiers`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
 - **Demos and enablement:** `df-workshop-setup`, `implementation-planning`, `qb-demo-script`, `release-enablement`
 - **Repository maintenance:** `audit-review`, `doc-consistency`, `skill-authoring`
 - **Maintainer integrations:** `pmos-integration`, `todo-tracker`
@@ -356,6 +356,8 @@ Read it rather than guessing flags:
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
+| `.cursor/skills/setup-tiers/scripts/*` | `setup-tiers` |
+| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

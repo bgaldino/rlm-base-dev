@@ -11,9 +11,15 @@ metadata:
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when reading or mutating a BRE **Expression Set** (pricing
 procedure, constraint procedure, qualification/discovery/rating procedure, …)
