@@ -68,7 +68,7 @@ The core lookup: **when X changes, verify Y**.
 | **New** `scripts/<dir>/` with a `README.md` | An `AGENTS.md` **Script Reference** row naming its owning skill, or an entry with its reason in `SCRIPT_REFERENCE_EXEMPT` (`scripts/ai/analyze_agent_tooling.py`). `analyze_agent_tooling.py check` fails on a missing row |
 | **New** `scripts/*.py` (top level) | `AGENTS.md` Repository Layout — top-level utilities are easy to add and never document |
 | **New** `scripts/apex/*.apex` | `troubleshooting/SKILL.md` (if it diagnoses a failure) and `.cursor/rules/apex-scripts.mdc` (if it establishes a pattern) |
-| **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible |
+| **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible (gated: `scripts/ai/check_docs_entry_paths.py`, which also keeps a `git clone` command and the retired hosted-MCP product name to their allowed files) |
 | `unpackaged/**/classes/*.cls` behavior change | `docs/references/revenue-cloud-permissions.md` if the class is permission-gated — especially when its **destructive scope** grows |
 | A **product/SKU added** to any dataset | *Every* plan CSV that carries that SKU, and each of their READMEs — see below |
 | `scripts/build_harness/harness/` or `harness.py` | `.cursor/skills/build-harness/SKILL.md`, `docs/guides/build-harness.md` |

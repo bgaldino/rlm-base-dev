@@ -940,6 +940,7 @@ AGENTS_MAX_BYTES = 25_000
 NAVIGATION_ROOTS = (
     "README.md", "AGENTS.md", ".agents/README.md",
     ".github/copilot-instructions.md", "docs/guides/agent-skill-discovery.md",
+    "docs/index.md", "docs/guides/workshop/README.md",
 )
 
 
