@@ -143,7 +143,7 @@ project:
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
-    mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
+    mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; not activated by the build): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
@@ -1668,8 +1668,10 @@ tasks:
     description: >
       Deploy the MCP client identity — the RLM_McpClient External Client
       Application (5 components: app, global OAuth settings, OAuth settings, and
-      the two policy sets). Needed by every MCP setup, with or without the custom
-      server.
+      the two policy sets). Needed by the build's MCP setup, with or without the
+      custom server; not by the GA Salesforce MCP Server (platform/headless), which
+      authenticates a registered agent. Refused on an org created on 264.15 or
+      later, where a new ECA cannot add the mcp_api scope.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_mcp
@@ -1689,7 +1691,9 @@ tasks:
   configure_mcp_servers:
     group: Revenue Lifecycle Management
     description: >
-      Activate the hosted Salesforce MCP servers (McpServerAccess) and build the
+      Activate the hosted Revenue Cloud MCP servers in the task's list
+      (McpServerAccess; not the GA Salesforce MCP Server, platform/headless, which
+      this task does not activate) and build the
       custom RLMSalesTransactions server — McpServerDefinition plus two
       McpServerToolDefinition tools and their McpServerToolApiDefinition
       bindings — via the Tooling API. McpServerDefinition metadata can carry
@@ -1699,7 +1703,8 @@ tasks:
       -o operation list to report the org's surface without changing it,
       -o dry_run True to preview, and -o platform_servers True to also activate
       sobject-all and headless-360 (off by default: sobject-all grants read/write
-      across every object; headless-360 retires 2027-03-08). The custom server follows the mcp_custom_server
+      across every object; headless-360 is the Beta server that retires 2027-03-08).
+      The custom server follows the mcp_custom_server
       flag unless -o custom_server is passed. A hosted server the org is not
       offered is reported as NOT OFFERED and skipped; the others still configure.
     class_path: tasks.rlm_mcp.ConfigureMcpServers
@@ -4428,7 +4433,8 @@ flows:
   prepare_mcp:
     group: Revenue Lifecycle Management
     description: >
-      Stand up the org-side MCP surface: deploy the ECA, then (with the
+      Stand up the build's org-side MCP surface, which predates the GA Salesforce
+      MCP Server (platform/headless) and does not activate it: deploy the ECA, then (with the
       mcp_custom_server flag on) the clone invocable and its permission set,
       assign that permission set to the running user, and activate the servers.
       Every step is gated on the mcp feature flag. This leaves one manual step per

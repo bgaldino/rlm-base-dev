@@ -1,13 +1,14 @@
 ---
 name: mcp-integration
 description: >-
-  The MCP surface on a Foundations-built org and the client tooling that talks to it —
-  the hosted Salesforce MCP servers, the GA Salesforce MCP Server (platform/headless, 264.15+)
-  with the Headless Toolkit and registered agents that replace mcp_api ECAs, the custom rlm-sales-transactions server and its two
-  tool bindings, the External Client Application (RLM_McpClient) that authenticates them,
-  the clone invocable behind the CLASSIC-bound tool, gateway endpoint URLs, and the
-  scripts/mcp/ login, proxy and connector-config tools. Use when asked what MCP servers
-  an org has, how to stand them up or connect a client, why a gateway call returns 401,
+  The MCP surface on a Foundations-built org and the clients that talk to it: the GA
+  Salesforce MCP Server (platform/headless, 264.15+) with the Headless Toolkit and registered
+  agents, reading an org and the one measured create through its connector with no local
+  toolchain (mcp-door.md), and the build's pre-264.15 surface: the mcp_api External Client Application
+  (RLM_McpClient), hosted server activations, the custom rlm-sales-transactions server with
+  its tool bindings and clone invocable, gateway URLs, and the scripts/mcp/ login, proxy and
+  connector-config tools. Use when asked what MCP servers an org has, how to connect a
+  client or stand the surface up, why a gateway call returns 401,
   why the clone invocable needs a 264 org, why server activation (McpServerAccess) is a Tooling API record
   instead of metadata, how to design or bind a tool (one intent, confirm input, API_CATALOG
   `aa:apex-` binding), why an org or a Trialforce spin lacks the Headless Toolkit, or when a
@@ -15,7 +16,7 @@ description: >-
 metadata:
   area: builds
   title: "MCP Integration"
-  router: "Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy)"
+  router: "Reach an org through the Salesforce MCP Server connector (`mcp-door.md`), or stand up / inspect / debug the build's MCP surface (hosted + custom servers, ECA, proxy)"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -27,17 +28,36 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Foundations builds the org **and** owns its whole MCP surface: the org-side artifacts
-(`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`, `tasks/rlm_mcp.py`, the
-`prepare_mcp` flow) and the client
-tooling in `scripts/mcp/` (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login,
-`mcp_multiplex_proxy.py`, `write_connector_config.py`). See `scripts/mcp/README.md`.
+An agent reaches an org over MCP by one of two paths, and this skill covers both:
+
+- **The Salesforce MCP Server (`platform/headless`, GA from 264.15)** is the
+  registered-agent path (Quick Rule 10). A person with a Salesforce MCP Server connector
+  on a prepared org and no local toolchain uses it as [mcp-door.md](mcp-door.md)
+  describes. That setup is the one the skill router labels `mcp`; the label is not the
+  `mcp` build flag below, which does not set this server up. "Prepared" means the org has
+  the Headless Toolkit, a registered agent and the server activated. How an
+  org gets it, agent registration and client connection are in
+  [salesforce-mcp-server.md](salesforce-mcp-server.md). The build does not activate this
+  server or register an agent. Measured through the connector so far: SOQL reads and one
+  record create, on one scratch org with one client; update and delete are not measured
+  (`mcp-door.md`).
+- **The build's `mcp` flag surface** is the pre-264.15 path, off by default: the
+  org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
+  `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in `scripts/mcp/`
+  (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login, `mcp_multiplex_proxy.py`,
+  `write_connector_config.py`). See `scripts/mcp/README.md`. Standing it up needs a full
+  clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
+  CLI. Its ECA deploy is refused on an org created on
+  264.15 or later (Quick Rule 1). From *The Surface* on, the sections are about this
+  path unless they name the Salesforce MCP Server.
+
 Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
 ## Quick Rules
 
-1. **`cci flow run prepare_mcp --org <alias>` stands up the whole org-side surface.**
-   It is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
+1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface,
+   not the Salesforce MCP Server** (Quick Rule 10), which no flow or task here activates.
+   `prepare_mcp` is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
    `wait_for_org_readiness` follow), gated on the `mcp` feature flag, which defaults to
    **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
    (or Slack for Revenue), which not every org shape has, and the flow cannot finish the
@@ -113,7 +133,8 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
     264.15, lacked it; that a spin copies the template's org permissions is inferred, not
     traced. Check the TSO for `HeadlessToolkitManage` before capturing a template. Nobody has `HeadlessToolkitManage` by
     default. Agent registration is app-only; no API or metadata route is known. See
-    `salesforce-mcp-server.md`.
+    `salesforce-mcp-server.md` for setup, and `mcp-door.md` for using the connector once
+    it is set up.
 
 ## DO NOT
 
@@ -177,6 +198,13 @@ the Headless Toolkit and why a Trialforce spin can lack it, the billing rule for
 orgs, agent registration and client connection, and what it means for `RLM_McpClient` and
 the server lists.
 
+`mcp-door.md` is for the person on the other side of that setup: an agent with the
+connector and no `sf` or `cci`. Read it before a read or a write through the connector.
+It covers the order of the server's tools, running a SOQL query when discovery offers no
+tool for the task, what to tell the person and wait for before a write, the read-back,
+and which of these were measured. No skill is labelled with an `mcp` door on the
+strength of it.
+
 ## Writing a Tool
 
 `tool-design.md` covers how to design an invocable as a tool (one intent, a confirm input
@@ -196,6 +224,14 @@ a caller who still needs one — a null `trackerId` invites a caller, especially
 driving this as an MCP tool, to poll a handle that will never exist.
 
 ## Standing It Up
+
+This section is the build path, from a full clone with the build toolchain (`build`). A
+new `RLM_McpClient` deploy is refused on an org created on 264.15 or later [Measured:
+2026-12-18, `ent-r0` scratch org], and from 264.15 a new ECA cannot add the `mcp_api`
+scope [Platform roadmap, not measured]; where the ECA is already deployed it works until
+2027-12-08 (`salesforce-mcp-server.md`, *Timeline*). The Salesforce MCP Server has no repo step to run: its agent
+is registered in the Headless Toolkit app and the server is activated in Setup
+(`salesforce-mcp-server.md`, *Registering an agent and connecting a client*).
 
 ```bash
 # Org side, from this repo. Needs the mcp feature flag on for the flow path:

@@ -447,7 +447,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 
 ### `prepare_mcp`
 
-Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. Every step is gated on the mcp feature flag. This leaves one manual step per person — the browser OAuth login — which no flow can do for them; see .cursor/skills/mcp-integration/SKILL.md.
+Stand up the build's org-side MCP surface, which predates the GA Salesforce MCP Server (platform/headless) and does not activate it: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. Every step is gated on the mcp feature flag. This leaves one manual step per person — the browser OAuth login — which no flow can do for them; see .cursor/skills/mcp-integration/SKILL.md.
 
 **Steps:**
 

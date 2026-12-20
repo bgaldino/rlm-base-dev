@@ -141,7 +141,8 @@ Re-check any tool name written into a prompt, a connector config or a skill once
    - Claude Code: `claude mcp add --transport http --client-id <Agent ID> --callback-port 8080 <name> <url>`,
      then `claude mcp login`. The server exposes `discover`, `describe`, `dispatch`,
      `dispatch_readonly` and `display_widget`. A `dispatch_readonly` SOQL count matched
-     `sf`. [Measured]
+     `sf`. [Measured] How to use the tools for reads and writes once connected, and what
+     was measured through them: [mcp-door.md](mcp-door.md).
 
 ## What this means for the repo
 
