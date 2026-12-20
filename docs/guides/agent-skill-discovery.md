@@ -174,7 +174,7 @@ outside the repository root; else the repository root. A clone run from its own 
 folder inside it writes where it always did; run from any other folder, output goes to that
 folder. A script that has to write while
 you are inside a plugin cache copy, with `RLM_OUTPUT_ROOT` unset, stops with an error and
-writes nothing. A plugin cache copy is replaced when the plugin updates. The script
+writes nothing. In Claude Code a plugin cache copy is replaced when the plugin updates. The script
 recognises a plugin copy by the shape of its path (`plugins/cache`), which both Claude
 Code's and Codex's install folders have: the rule was called from inside each (2026-12-20)
 and stopped in both.
