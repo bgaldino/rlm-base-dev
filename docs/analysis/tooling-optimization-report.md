@@ -8,9 +8,9 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **259** Markdown files under `.cursor/skills/`
+- Skills inventoried: **277** Markdown files under `.cursor/skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
-- AGENTS.md skill references: **7** checked, **0** missing
+- AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
 - Errors: **0**
 - Warnings: **0**
@@ -36,9 +36,12 @@
 - `.cursor/skills/apex-authoring/SKILL.md`
 - `.cursor/skills/apex-security-hardening/SKILL.md`
 - `.cursor/skills/asset-lifecycle-changes/SKILL.md`
+- `.cursor/skills/asset-lifecycle-changes/amend-contract-assets.md`
 - `.cursor/skills/asset-lifecycle-changes/amendments-and-attributes.md`
 - `.cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md`
 - `.cursor/skills/asset-lifecycle-changes/change-policy-mapping.md`
+- `.cursor/skills/asset-lifecycle-changes/group-continuity.md`
+- `.cursor/skills/asset-lifecycle-changes/lifecycle-recipes.md`
 - `.cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md`
 - `.cursor/skills/asset-lifecycle-changes/verification.md`
 - `.cursor/skills/audit-review/SKILL.md`
@@ -49,6 +52,7 @@
 - `.cursor/skills/billing-operations/invoicing.md`
 - `.cursor/skills/billing-operations/open-questions.md`
 - `.cursor/skills/billing-operations/payments-and-credits.md`
+- `.cursor/skills/billing-operations/scheduler-and-invoice-measured.md`
 - `.cursor/skills/billing-operations/tax.md`
 - `.cursor/skills/billing-operations/verification.md`
 - `.cursor/skills/billing-setup/SKILL.md`
@@ -77,10 +81,13 @@
 - `.cursor/skills/constraint-models/cml-examples.md`
 - `.cursor/skills/constraint-models/computed-attribute-and-setup.md`
 - `.cursor/skills/constraint-models/configurator-behavior.md`
+- `.cursor/skills/constraint-models/configurator-ui-and-flows.md`
 - `.cursor/skills/constraint-models/import-and-deploy.md`
+- `.cursor/skills/constraint-models/measured-cml-behavior.md`
 - `.cursor/skills/constraint-models/quantities-from-attributes.md`
 - `.cursor/skills/constraint-models/ramp-groups.md`
 - `.cursor/skills/constraint-models/size-and-limits.md`
+- `.cursor/skills/constraint-models/tables-and-domains.md`
 - `.cursor/skills/constraint-models/tooling.md`
 - `.cursor/skills/context-service/SKILL.md`
 - `.cursor/skills/context-service/authoring-and-lifecycle.md`
@@ -131,6 +138,9 @@
 - `.cursor/skills/implementation-planning/session-orchestration.md`
 - `.cursor/skills/lwc-authoring/SKILL.md`
 - `.cursor/skills/mcp-integration/SKILL.md`
+- `.cursor/skills/mcp-integration/mcp-door.md`
+- `.cursor/skills/mcp-integration/salesforce-mcp-server.md`
+- `.cursor/skills/mcp-integration/tool-design.md`
 - `.cursor/skills/odt-authoring/SKILL.md`
 - `.cursor/skills/overlay-pack/SKILL.md`
 - `.cursor/skills/pde-org-build/SKILL.md`
@@ -193,8 +203,10 @@
 - `.cursor/skills/pricing-wiring/price-revision-cpi.md`
 - `.cursor/skills/pricing-wiring/procedure-plans-and-overlays.md`
 - `.cursor/skills/product-catalog-modeling/SKILL.md`
+- `.cursor/skills/product-catalog-modeling/attribute-measured-behavior.md`
 - `.cursor/skills/product-catalog-modeling/attributes-and-classifications.md`
 - `.cursor/skills/product-catalog-modeling/bundles-and-cardinality.md`
+- `.cursor/skills/product-catalog-modeling/catalog-measured-behavior.md`
 - `.cursor/skills/product-catalog-modeling/catalogs-and-loading.md`
 - `.cursor/skills/product-catalog-modeling/commercial-patterns.md`
 - `.cursor/skills/product-catalog-modeling/discovery-and-clone.md`
@@ -204,6 +216,7 @@
 - `.cursor/skills/promotions/create-apply-verify.md`
 - `.cursor/skills/promotions/matching-and-tie-rules.md`
 - `.cursor/skills/promotions/post-spin-runbook.md`
+- `.cursor/skills/promotions/promotion-execution-and-side-panel.md`
 - `.cursor/skills/qb-demo-script/SKILL.md`
 - `.cursor/skills/quote-negotiation-rounds/SKILL.md`
 - `.cursor/skills/quote-negotiation-rounds/deep-clone.md`
@@ -215,6 +228,7 @@
 - `.cursor/skills/ramped-quotes/custom-ramp-flow.md`
 - `.cursor/skills/ramped-quotes/field-legality.md`
 - `.cursor/skills/ramped-quotes/pitfalls.md`
+- `.cursor/skills/ramped-quotes/segment-editing-and-recipes.md`
 - `.cursor/skills/ramped-quotes/ui-group-ramp.md`
 - `.cursor/skills/ramped-quotes/verify-and-discover.md`
 - `.cursor/skills/rate-management/SKILL.md`
@@ -241,6 +255,7 @@
 - `.cursor/skills/revenue-cloud-docs/SKILL.md`
 - `.cursor/skills/rlm-business-apis/SKILL.md`
 - `.cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md`
+- `.cursor/skills/rlm-business-apis/measured-api-recipes.md`
 - `.cursor/skills/robot-testing/SKILL.md`
 - `.cursor/skills/robot-testing/live-ui-checks.md`
 - `.cursor/skills/robot-testing/patterns.md`
@@ -253,6 +268,7 @@
 - `.cursor/skills/salesforce-contracts/sharing-and-access.md`
 - `.cursor/skills/schema-validation/SKILL.md`
 - `.cursor/skills/schema-validation/release-data-plan-audit.md`
+- `.cursor/skills/setup-tiers/SKILL.md`
 - `.cursor/skills/sfdmu-data-plans/SKILL.md`
 - `.cursor/skills/sfdmu-data-plans/csv-locations-and-remedies.md`
 - `.cursor/skills/sfdmu-data-plans/object-plan-mapping.md`
@@ -272,6 +288,8 @@
 - `.cursor/skills/transaction-line-editor/page-configuration.md`
 - `.cursor/skills/transaction-line-editor/quoting-agent.md`
 - `.cursor/skills/transaction-line-editor/runtime-behavior.md`
+- `.cursor/skills/transaction-line-editor/stle-measured-behaviour.md`
+- `.cursor/skills/transaction-line-editor/ui-checks.md`
 - `.cursor/skills/troubleshooting/SKILL.md`
 - `.cursor/skills/troubleshooting/data-and-deploy-errors.md`
 - `.cursor/skills/troubleshooting/feature-and-transaction-errors.md`
@@ -305,11 +323,13 @@
 
 - ✅ `.cursor/skills/README.md`
 - ✅ `.cursor/skills/audit-review/SKILL.md`
+- ✅ `.cursor/skills/build-harness/SKILL.md`
 - ✅ `.cursor/skills/cci-orchestration/custom-task-authoring.md`
 - ✅ `.cursor/skills/doc-consistency/SKILL.md`
 - ✅ `.cursor/skills/repo-integration/ux-assembly-retrieve.md`
 - ✅ `.cursor/skills/robot-testing/SKILL.md`
 - ✅ `.cursor/skills/sfdmu-data-plans/SKILL.md`
+- ✅ `.cursor/skills/skill-authoring/SKILL.md`
 
 ## Cursor Rule Coverage
 
@@ -330,16 +350,16 @@ Each `.cursor/rules/*.mdc` is checked against the `.cursor/skills/README.md` Fil
 
 ## Generated CCI Reference Files
 
-- ✅ `.cursor/skills/cci-orchestration/tasks-reference.md` — Found .cursor/skills/cci-orchestration/tasks-reference.md
-- ✅ `.cursor/skills/cci-orchestration/flows-reference.md` — Found .cursor/skills/cci-orchestration/flows-reference.md
 - ✅ `.cursor/skills/cci-orchestration/feature-flags.md` — Found .cursor/skills/cci-orchestration/feature-flags.md
+- ✅ `.cursor/skills/cci-orchestration/flows-reference.md` — Found .cursor/skills/cci-orchestration/flows-reference.md
+- ✅ `.cursor/skills/cci-orchestration/tasks-reference.md` — Found .cursor/skills/cci-orchestration/tasks-reference.md
 
 ## Skill Manifest Snapshot
 
 - Present: **True**
 - Manifest version: `2`
 - Last verified: `2026-11-24`
-- Manifest skill count: **52**
+- Manifest skill count: **53**
   - `advanced-approvals`
   - `apex-authoring`
   - `apex-security-hardening`
@@ -384,6 +404,7 @@ Each `.cursor/rules/*.mdc` is checked against the `.cursor/skills/README.md` Fil
   - `robot-testing`
   - `salesforce-contracts`
   - `schema-validation`
+  - `setup-tiers`
   - `sfdmu-data-plans`
   - `skill-authoring`
   - `todo-tracker`
