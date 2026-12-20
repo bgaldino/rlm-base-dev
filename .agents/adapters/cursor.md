@@ -6,8 +6,9 @@ file-pattern rule files in this repository.
 ## Instruction mapping
 
 - **Discovery coverage:** compatible skill roots may be scanned alongside
-  `.cursor/skills/`. Cursor duplicate handling for this layout has not been
-  client-verified; use the canonical catalog paths if needed. See the
+  `.cursor/skills/`. In the Cursor desktop app (3.35.4, checked
+  2026-12-20) the agent listed each repository skill once; the Cursor Agent CLI was not
+  checked. Use the canonical catalog paths if needed. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md).
 - **Outside a clone:** the zip and the installer carry the skill files alone, not yet verified
   in Cursor. See the [install guide](../../docs/guides/agent-skill-discovery.md).

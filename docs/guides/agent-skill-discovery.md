@@ -20,8 +20,9 @@ Which routes have been tried in which client is in [What was verified](#what-was
 
 ## Install routes
 
-Each of the four reads the one copy of the skills in `.cursor/skills/`. Nothing is
-duplicated.
+Each of the four is made from the one copy of the skills in the repository,
+`.cursor/skills/`: nothing is duplicated there. What a route puts on your computer can
+hold more than one copy (the installer's per-project run left two: see below).
 
 | Route | Needs | What it carries | What that lets you do |
 |-------|-------|-----------------|-----------------------|
@@ -73,8 +74,9 @@ Per the installer's own documentation (read 2026-12-18), it puts
 skills in `.claude/skills` for Claude Code and in `.agents/skills` for Codex,
 Cursor and Copilot, per project or per user. Run per user and without prompts
 (`--all -y -g`) in a clean container, it put the skill folders in `~/.agents/skills` and
-links to them in `~/.claude/skills`; the per-project form was not tried
-([What was verified](#what-was-verified)).
+links to them in `~/.claude/skills`. Run per project (`--all -y`), it put them in the
+project's `.agents/skills`, with links in `.claude/skills`, a second copy in `agent/skills`
+and a `skills-lock.json` file ([What was verified](#what-was-verified)).
 
 ### 3. Plugin
 
@@ -103,7 +105,8 @@ by default for third-party marketplaces: run `claude plugin update revenue-cloud
 to get the latest skills. Each version gets a new cache folder and old ones are removed after
 14 days, so files a script wrote into the install folder are not carried over: see
 [Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
-Claude Code; how Codex updates an installed plugin was not checked. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
+Claude Code. In Codex, `codex plugin marketplace upgrade rlm-base` moved the installed copy to the
+newest commit, in the same `local` folder. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
 2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
 and ours are in `.cursor/skills/`. Copilot users take the zip, the installer or a
 clone.
@@ -129,25 +132,26 @@ through the connector. It does not depend on the route, and no other setup impli
 ## What was verified
 
 Only this has been run. Anything not listed is not yet verified, and the guide
-makes no claim about it. Not tried: Cursor, Windows, a plugin update in either client, and a
+makes no claim about it. Not tried: Cursor with the zip, installer or plugin, Windows, and a
 published release of the zip (the zip tested here was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
 The plugin, zip and installer rows were run on 2026-12-20 with the 53 skills the library held: the plugin and zip
-rows on macOS, except where a row says a container; the installer row in a Linux container.
+rows on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
 org can do, the session used `setup-tiers` without being told to and gave its answer.
 
 | Route and client | Status |
 |------------------|--------|
-| Plugin, Claude Code `2.1.353` (installed from the GitHub source for the user, in a fresh profile, run from an empty folder) | Both commands succeed and the installed version is the commit. All found under the plugin's name, none twice. A session picked `odt-authoring` for a data-mapper question. From your own folder, `scripts/ai/query_erd.py describe Quote` and the two documented `--help` commands run and write nothing into the install folder. Called from inside the install folder, the scripts' output rule stops. The setup question was not asked |
-| Plugin, Codex CLI `0.179.0` (installed from the GitHub source into a fresh Codex home, run from an empty folder) | Both commands succeed and `codex plugin list` shows it installed and enabled, with `local` as its version. All found under the plugin's name, none twice. Asked which setup tiers the computer supports, the session used `setup-tiers` without being told to. The two documented `--help` commands run from your own folder. Called from inside the install folder, the scripts' output rule stops |
+| Plugin, Claude Code `2.1.353` (installed from the GitHub source for the user, in a fresh profile, run from an empty folder) | Both commands succeed and the installed version is the commit. All found under the plugin's name, none twice. A session picked `odt-authoring` for a data-mapper question. From your own folder, `scripts/ai/query_erd.py describe Quote` and the two documented `--help` commands run and write nothing into the install folder. Called from inside the install folder, the scripts' output rule stops. The setup question was not asked. After a later commit, `claude plugin marketplace update rlm-base` and then `claude plugin update revenue-cloud-foundations@rlm-base` moved the install to that commit, and a new session found all of them again |
+| Plugin, Codex CLI `0.179.0` (installed from the GitHub source into a fresh Codex home, run from an empty folder) | Both commands succeed and `codex plugin list` shows it installed and enabled, with `local` as its version. All found under the plugin's name, none twice. Asked which setup tiers the computer supports, the session used `setup-tiers` without being told to. The two documented `--help` commands run from your own folder. Called from inside the install folder, the scripts' output rule stops. After a later commit, `codex plugin marketplace upgrade rlm-base` moved the installed copy to that commit; no session was run after it |
 | Zip, Claude Code `2.1.353` (personal skills folder of a fresh profile, run from an empty folder) | All found, `odt-authoring` once. Setup question passed. Asked to run a script the zip does not carry, it named the missing files and pointed to a clone |
 | Zip, Codex CLI `0.179.0` (a project's `.agents/skills`) | All found. Setup question passed. The personal folder was not tried |
 | Zip, GitHub Copilot CLI `1.0.129` (a project's `.agents/skills`; and `~/.copilot/skills` in a clean container) | All found in both places by `copilot skill list`. Setup question passed at project scope |
 | Zip, GitHub Copilot desktop app (a project's `.agents/skills`; version not recorded) | All found. Setup question passed |
-| `npx skills add bgaldino/rlm-base-dev --all -y -g`, clean container with Node 22 and no clone | Ran without prompts. 53 skill folders in `~/.agents/skills` (5 MB), with links to them in `~/.claude/skills`. `copilot skill list` found all 53. `setup-tiers`' script is included and, with nothing else installed, reported `knowledge` yes, `workstation` partly, `build` no. No Claude Code or Codex session was run after the installer |
+| `npx skills add bgaldino/rlm-base-dev --all -y -g`, clean container with Node 22 and no clone | Ran without prompts. 53 skill folders in `~/.agents/skills` (5 MB), with links to them in `~/.claude/skills`. `copilot skill list` found all 53. `setup-tiers`' script is included and, with nothing else installed, reported `knowledge` yes, `workstation` partly, `build` no |
+| `npx skills add bgaldino/rlm-base-dev --all -y` (per project), clean container with Node 22 and no clone; then Claude Code `2.1.353` and Codex CLI `0.179.0` opened in that project on macOS, with no plugin | Ran without prompts. 53 skill folders in the project's `.agents/skills` (5 MB), links to them in `.claude/skills`, a second copy in `agent/skills`, and a `skills-lock.json` file. Both clients found all of them, and both passed the setup question. In the container, `setup-tiers`' script gave the same three answers with nothing else installed and with only the Salesforce CLI added (no org signed in) |
 | Microsoft Copilot app (chat) | Cannot open a folder on your computer, so it cannot load a skills folder. It is a different product from GitHub Copilot |
 | Cursor, Windows | Not yet verified for the zip, installer and plugin routes |
 | Clone | See the [verification coverage](#verification-coverage) table below |
@@ -246,6 +250,7 @@ The following checks were run on macOS for this adapter change:
 | Codex CLI `0.154.0-alpha.6.2` | Native inventory found all 32 repository skills (the count when tested; the library has since grown) once each; explicit `$odt-authoring` invocation passed |
 | Claude Code `2.1.69` | Native inventory found all 32 repository skills (the count when tested) once each; explicit `/odt-authoring` invocation passed |
 | Cursor Agent CLI `2026.05.01-eea359f` | Invocation could not run without authentication; discovery and duplicate handling remain unverified |
+| Cursor desktop app `3.35.4` (installed under the name Grok Build; the version its agent reported; checked 2026-12-20 with the 53 skills the library held) | Asked to list its skills, the agent named all 53 repository skills once each, beside its own. No invocation was tried |
 | GitHub Copilot | Not run from a clone. For the zip and the installer, see [What was verified](#what-was-verified) |
 
 These results cover discovery and one read-only invocation, not every workflow
