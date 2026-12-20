@@ -13,8 +13,13 @@ This document captures **two layers**:
 The goal is one inventory you can share with teammates so every workstation
 ends up with the same layered structure — not the same exact patch versions.
 
-> **Audience:** new contributors bootstrapping a workstation, or existing
-> contributors replicating the setup on a second machine. For the very first
+> **Audience:** people who build orgs with this repository or contribute to it:
+> new contributors bootstrapping a workstation, or existing
+> contributors replicating the setup on a second machine. This is the advanced
+> path: a clone with the build toolchain (`build`). If you only use the skills, or work in an org somebody else
+> built, you can start without it: see the [install guide](agent-skill-discovery.md)
+> and the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill, which says
+> what your setup can run. For the very first
 > install steps (Homebrew, git, nvm, pyenv), follow the
 > [local installation guide](local-installation.md#macos-environment-setup-homebrew--pyenv--nvm)
 > (Steps 1–11). This doc describes the **target

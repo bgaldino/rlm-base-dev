@@ -165,7 +165,13 @@ python scripts/ai/check_plan_readme_consistency.py         # plan README ↔ exp
 python scripts/validate_sfdmu_v5_datasets.py               # SFDMU v5 plan compliance — see the baseline note
 python tests/<name>.py                                     # top-level suites — run directly, never via pytest
 python -m pytest tests/build_harness tests/txn_data_harness # harness suites — pytest-collected
+python scripts/ai/check_mirror_safety.py --base origin/main # no internal-source citations in the files you changed (exit 0)
 ```
+
+The last one matters for every change, docs included: every tracked file is published to a
+public mirror, so a file that cites an internal source fails it. The pre-merge gate
+(`scripts/ai/pr_gate.py`) runs the same check, over every file, on every run. Rules and options:
+[`scripts/ai/README.md`](scripts/ai/README.md#check_mirror_safetypy).
 
 `pyproject.toml` explains the split: top-level `tests/*.py` use a self-contained
 `check()` aggregator and would false-pass under pytest, so they are run directly;

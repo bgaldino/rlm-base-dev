@@ -1,8 +1,10 @@
 # Use the skills in your coding agent
 
-You can use the skills without cloning the repository. Pick an install route, then
-check what your setup can do with the four doors below. A clone stays the route
-for anyone who builds orgs or edits this repository.
+This is the page for getting the skills into your coding agent. You can use them
+without cloning the repository: pick an install route below, then ask your agent to
+use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill to see what
+your setup can run. A clone stays the route for anyone who builds orgs or edits this
+repository.
 
 ## Which route
 
@@ -19,12 +21,16 @@ Three avoid a clone.
 Each of the four reads the one copy of the skills in `.cursor/skills/`. Nothing is
 duplicated.
 
-| Route | Needs | What you get |
-|-------|-------|--------------|
-| **Zip** | Nothing installed. Download, unzip | A folder per skill |
-| **`npx skills add`** | Node 22.20 or later | The same skills, installed per project or per user |
-| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | The skills, plus this repository's scripts and data in the plugin cache (large; [size](#3-plugin)) |
-| **Clone** | Git, symlink support | Everything, including the build toolchain |
+| Route | Needs | What it carries | What that lets you do |
+|-------|-------|-----------------|-----------------------|
+| **Zip** | Nothing installed. Download, unzip | A folder per skill and `LICENSE.txt`. No `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read and plan with the skills that need only their own files, which is most of them (`knowledge`); each skill's Needs line says |
+| **`npx skills add`** | Node 22.20 or later | The same skill folders, installed per project or per user | The same as the zip |
+| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | A copy of the whole repository in the plugin cache: the skills plus its scripts, docs and data (large; [size](#3-plugin)) | Also run the repository's read and verify scripts against an org, once you have the Salesforce CLI, Python and a signed-in org (`workstation`) |
+| **Clone** | Git, symlink support | Everything, under git | All of the above; with the build toolchain installed, build orgs and load data (`build`); contribute changes |
+
+A skills-only copy (zip or installer) still lets a skill name a script or a doc: see
+[Files outside a skill](#files-outside-a-skill) for where to read it. Installing the build
+toolchain is its own step: [local installation](local-installation.md).
 
 ### 1. Zip (no prerequisites)
 
@@ -97,17 +103,17 @@ Follow [Use a clone](#use-a-clone) below.
 
 ## Four doors: what each setup can do
 
-Every skill states what it needs in a "Needs" line under its title, and the
-[skill catalog](../../.cursor/skills/README.md) repeats it in a Needs column.
+Every skill states the setup it needs in a "Needs" line under its title, and the
+[skill catalog](../../.cursor/skills/README.md) repeats it in a Needs column. The library
+calls each setup a door. The [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
+skill defines the four (the build toolchain setup includes the workstation one), checks
+which you have, and names the next step for one you lack.
+Ask your agent: "Use the setup-tiers skill. What can I do here?"
 
-| Door | You have | You can |
-|------|----------|---------|
-| `knowledge` | The skill files only | Read and plan. No org access |
-| `mcp` | A Salesforce MCP Server connector on a prepared org ([how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md)) | Read and act on that org through the connector |
-| `workstation` | The `sf` CLI, Python and this repository's files (plugin or clone) | Run the repository's read and verify scripts against an org |
-| `build` | A full clone with the build toolchain (the [`toolchain`](../../.cursor/skills/toolchain/SKILL.md) skill) | Build orgs and load data |
-
-`build` includes `workstation`. Neither implies `mcp`.
+The install route is part of three of them (the table above). The fourth, a Salesforce
+MCP Server connector on a prepared org (`mcp`), lets an agent read and act on that org
+through the connector. It does not depend on the route, and no other setup implies it: see
+[how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md).
 
 ## What was verified
 
@@ -168,12 +174,20 @@ a git repository.
 
 ## Use a clone
 
-Clone the **full repository**, preserve symbolic links, and open the repository
-root in your agent. Skills use the scripts, data, documentation, and safety
-rules shipped alongside them; copying an individual skill folder is not a
-standalone installation.
+A clone is the route for building orgs and for contributing. Clone the full
+repository ([local installation, Step 5](local-installation.md#step-5--clone-the-repository)),
+preserve symbolic links, and open the repository root in your agent. A clone carries
+everything a skill can point at: the scripts, data, documentation and the
+repository-wide rules in [`AGENTS.md`](../../AGENTS.md).
+
+To build orgs from it, install the build toolchain:
+[local installation](local-installation.md). Start builds from the clone itself, not from
+a git worktree: the [`build-harness`](../../.cursor/skills/build-harness/SKILL.md) skill
+says why under "Where to run a build".
 
 ## Shared content and discovery paths
+
+In a clone, each client finds the skills through its own project folder:
 
 | Path | Role |
 |------|------|
@@ -189,7 +203,7 @@ these native discovery paths.
 
 ## Try discovery
 
-Start a new session after cloning or updating the repository. Use the client's
+Start a new session after installing, cloning or updating. Use the client's
 skill picker to find `odt-authoring`, then try this read-only prompt:
 
 ```text
@@ -222,8 +236,10 @@ Official references describe the respective discovery locations:
 [Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills).
 Some clients scan several compatible roots. If a client shows duplicate names,
 they may point to the same canonical content; use the catalog path to select
-the intended skill. Avoid installing another personal copy of this library
-unless you deliberately want it available across repositories.
+the intended skill. A personal copy (zip, installer or plugin) is how you use the
+skills outside a clone. If you also work in a clone, the client may then list each
+skill twice, once from each copy, and the two can differ: inside the clone, use the
+clone's copy, which matches the checkout.
 
 ## Windows, downloads, and missing skills
 
@@ -232,8 +248,9 @@ and archive extraction tools instead produce small text files containing the
 link target. Those files do not provide native discovery. Windows symlink
 checkout requires OS support/permission as well as Git's `core.symlinks`
 setting; changing the setting alone does not repair an existing checkout.
-Use a fresh clone in a symlink-capable environment (such as WSL), or use the
-fallback below. Windows and archive extraction have not been client-tested.
+Use a fresh clone in a symlink-capable environment (such as WSL), take the
+[zip route](#1-zip-no-prerequisites) once a release carries the zip (it contains no
+symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows and archive extraction have not been client-tested.
 
 From the repository root, verify the shape of one link:
 
