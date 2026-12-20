@@ -79,12 +79,13 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
     static void activateExpressionSets_unscopedDefinition_rejected() {
         try {
             RLM_ExpressionSetManagerController.activateExpressionSets(
-                FAKE_CONTEXT_ID, new List<Id>{ FAKE_DEF_ID }
+                FAKE_CONTEXT_ID, new List<Id>{ FAKE_DEF_ID }, null
             );
             System.assert(false, 'Unscoped definition ids should be rejected before enqueue');
         } catch (AuraHandledException e) {
             System.assertNotEquals(null, e, 'Expected activate scope rejection');
         }
+        Assert.areEqual(0, Limits.getQueueableJobs(), 'A rejected request must not enqueue a job');
     }
 
     @IsTest
@@ -187,14 +188,15 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
 
     @IsTest
     static void activateQueueable_noData_runsWithoutCallout() {
-        Test.setMock(HttpCalloutMock.class, new CompositeMock());
+        RecordingHttpMock mock = new RecordingHttpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
         new RLM_ExpressionSetManagerController.ActivateQueueable(
             FAKE_CONTEXT_ID,
-            new List<Id>{ FAKE_DEF_ID },
             new Set<Id>(),
+            new Map<Id, String>(),
             'fake-session-id'
         ).execute(null);
-        // No matching versions/junctions → queueable exits cleanly without callouts.
+        Assert.areEqual(0, mock.requests.size(), 'Nothing to link or activate means no callout');
     }
 
     @IsTest
@@ -203,8 +205,8 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
         Test.setMock(HttpCalloutMock.class, mock);
         new RLM_ExpressionSetManagerController.ActivateQueueable(
             FAKE_CONTEXT_ID,
-            new List<Id>{ FAKE_DEF_ID },
             new Set<Id>{ FAKE_DEF_ID },
+            new Map<Id, String>(),
             'fake-session-id'
         ).execute(null);
 
@@ -265,12 +267,9 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
         );
     }
 
-    @IsTest
-    static void sendCompositeInChunks_splitsAtCompositeSubrequestLimit() {
-        RecordingHttpMock mock = new RecordingHttpMock();
-        Test.setMock(HttpCalloutMock.class, mock);
+    private static List<Object> patchSubrequests(Integer count) {
         List<Object> subrequests = new List<Object>();
-        for (Integer i = 0; i < 26; i++) {
+        for (Integer i = 0; i < count; i++) {
             subrequests.add(new Map<String, Object>{
                 'method' => 'PATCH',
                 'url' => '/services/data/v68.0/sobjects/ExpressionSetVersion/a00000000000000AAA',
@@ -278,21 +277,36 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
                 'body' => new Map<String, Object>{ 'IsActive' => true }
             });
         }
+        return subrequests;
+    }
 
-        RLM_ExpressionSetManagerController.sendCompositeInChunks(
-            'https://example.my.salesforce.com',
-            'fake-session-id',
-            subrequests
+    @IsTest
+    static void sendCompositeAtomic_overLimit_refusedWithoutCallout() {
+        RecordingHttpMock mock = new RecordingHttpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        try {
+            RLM_ExpressionSetManagerController.sendCompositeAtomic(
+                'https://example.my.salesforce.com', 'fake-session-id', patchSubrequests(26)
+            );
+            Assert.fail('26 subrequests must be refused, not split into separately committed requests');
+        } catch (RLM_ExpressionSetManagerController.OperationRefusedException e) {
+            Assert.isTrue(e.getMessage().startsWith('Nothing was changed.'), e.getMessage());
+            Assert.isTrue(e.getMessage().contains('26'), 'The refusal should say how many changes: ' + e.getMessage());
+        }
+        Assert.areEqual(0, mock.requests.size(), 'Nothing may be sent for a refused operation');
+    }
+
+    @IsTest
+    static void sendCompositeAtomic_atLimit_sendsOneRequest() {
+        RecordingHttpMock mock = new RecordingHttpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        RLM_ExpressionSetManagerController.sendCompositeAtomic(
+            'https://example.my.salesforce.com', 'fake-session-id', patchSubrequests(25)
         );
-
-        // Assert the actual chunking, not just that nothing threw — otherwise the
-        // test would still pass if the 26th subrequest were silently dropped.
-        System.assertEquals(2, mock.requests.size(),
-            '26 subrequests should split into two composite callouts');
-        System.assertEquals(25, subrequestCount(mock.requests[0]),
-            'First chunk should carry the 25-subrequest Composite API maximum');
-        System.assertEquals(1, subrequestCount(mock.requests[1]),
-            'Second chunk should carry the remaining subrequest');
+        Assert.areEqual(1, mock.requests.size(), '25 subrequests go out as one Composite request');
+        Assert.areEqual(25, subrequestCount(mock.requests[0]), 'All 25 subrequests in the one request');
+        Map<String, Object> body = (Map<String, Object>) JSON.deserializeUntyped(mock.requests[0].getBody());
+        Assert.areEqual(true, body.get('allOrNone'), 'The one request must be allOrNone');
     }
 
     private static Integer subrequestCount(HttpRequest req) {
@@ -301,10 +315,10 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
     }
 
     @IsTest
-    static void sendCompositeInChunks_httpFailure_throws() {
+    static void sendCompositeAtomic_httpFailure_throws() {
         Test.setMock(HttpCalloutMock.class, new HttpFailureMock());
         try {
-            RLM_ExpressionSetManagerController.sendCompositeInChunks(
+            RLM_ExpressionSetManagerController.sendCompositeAtomic(
                 'https://example.my.salesforce.com',
                 'fake-session-id',
                 new List<Object>{ new Map<String, Object>{ 'method' => 'PATCH', 'url' => '/services/data/v68.0/sobjects/ExpressionSetVersion/a00000000000000AAA' } }
@@ -340,6 +354,315 @@ private with sharing class RLM_ExpressionSetManagerControllerTest {
             System.assert(e.getMessage().contains('Composite delete failed'),
                 'Expected HTTP-level delete failure: ' + e.getMessage());
         }
+    }
+
+    // --- Version choice (issue 305) ---
+    //
+    // ExpressionSetVersion rows cannot be inserted in a unit test, so the decision
+    // logic is exercised through resolveVersionsToActivate / findIneligibleChoices,
+    // which take the values activateExpressionSets and ActivateQueueable read.
+
+    private static final Id DEF_A = '11N000000000001';
+    private static final Id DEF_B = '11N000000000002';
+    private static final Id SET_A = '9QL000000000001';
+    private static final Id SET_B = '9QL000000000002';
+    private static final Id A_V1 = '9QM000000000001';
+    private static final Id A_V2 = '9QM000000000002';
+    private static final Id B_V1 = '9QM000000000003';
+    private static final Id B_V2 = '9QM000000000004';
+
+    private static Map<Id, Id> setIdByDefId() {
+        return new Map<Id, Id>{ DEF_A => SET_A, DEF_B => SET_B };
+    }
+
+    private static Map<Id, String> labels() {
+        return new Map<Id, String>{ DEF_A => 'Set A', DEF_B => 'Set B' };
+    }
+
+    // Set A: v1 and v2 inactive. Set B: v1 inactive, v2 per bActive.
+    private static Map<Id, Id> setIdByVersionId() {
+        return new Map<Id, Id>{ A_V1 => SET_A, A_V2 => SET_A, B_V1 => SET_B, B_V2 => SET_B };
+    }
+
+    private static String handledMessage(AuraHandledException e) {
+        // RLM_UtilsAuraErrors.handled sets the message so getMessage returns it.
+        return e.getMessage();
+    }
+
+    @IsTest
+    static void resolveVersions_twoInactiveNoChoice_refusedNamingTheSet() {
+        try {
+            RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+                new List<Id>{ DEF_A }, setIdByDefId(), labels(), setIdByVersionId(),
+                new Set<Id>(), new Map<Id, Id>()
+            );
+            Assert.fail('Two inactive versions and no choice must be refused');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('Choose which version of Set A to activate.', handledMessage(e));
+        }
+        Assert.areEqual(0, Limits.getQueueableJobs(), 'Refused before any job is enqueued');
+    }
+
+    @IsTest
+    static void resolveVersions_validChoice_usesExactlyThatVersion() {
+        Map<Id, Id> resolved = RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+            new List<Id>{ DEF_A }, setIdByDefId(), labels(), setIdByVersionId(),
+            new Set<Id>(), new Map<Id, Id>{ DEF_A => A_V1 }
+        );
+        Assert.areEqual(1, resolved.size(), 'One set, one version');
+        Assert.areEqual(A_V1, resolved.get(DEF_A), 'The chosen (lower-numbered) version, not the highest');
+    }
+
+    @IsTest
+    static void validChoice_compositeBodyPatchesExactlyTheChosenVersion() {
+        Map<Id, Id> resolved = RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+            new List<Id>{ DEF_A }, setIdByDefId(), labels(), setIdByVersionId(),
+            new Set<Id>(), new Map<Id, Id>{ DEF_A => A_V1 }
+        );
+        List<Object> subrequests = RLM_ExpressionSetManagerController.buildActivateSubrequests(
+            FAKE_CONTEXT_ID, new Set<Id>(), resolved.values(), new Map<Id, Integer>{ A_V1 => 2 }
+        );
+        Assert.areEqual(1, subrequests.size(), 'Exactly one version PATCH');
+        Map<String, Object> sub = (Map<String, Object>) subrequests[0];
+        Assert.areEqual('PATCH', sub.get('method'));
+        Assert.isTrue(String.valueOf(sub.get('url')).endsWith('/sobjects/ExpressionSetVersion/' + A_V1),
+            'PATCH must target the chosen version: ' + sub.get('url'));
+        String body = JSON.serialize(subrequests);
+        Assert.isFalse(body.contains(String.valueOf(A_V2)), 'The other inactive version must not be touched');
+    }
+
+    @IsTest
+    static void buildActivateSubrequests_junctionsThenVersions() {
+        List<Object> subrequests = RLM_ExpressionSetManagerController.buildActivateSubrequests(
+            FAKE_CONTEXT_ID, new Set<Id>{ DEF_A }, new List<Id>{ A_V1, B_V1 }, new Map<Id, Integer>()
+        );
+        Assert.areEqual(3, subrequests.size(), 'One junction POST plus two version PATCHes');
+        Assert.areEqual('POST', ((Map<String, Object>) subrequests[0]).get('method'), 'Junction first');
+        Assert.areEqual('activate_1', ((Map<String, Object>) subrequests[1]).get('referenceId'));
+        Assert.areEqual('activate_2', ((Map<String, Object>) subrequests[2]).get('referenceId'));
+    }
+
+    @IsTest
+    static void resolveVersions_choiceFromAnotherSet_refused() {
+        try {
+            RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+                new List<Id>{ DEF_A }, setIdByDefId(), labels(), setIdByVersionId(),
+                new Set<Id>(), new Map<Id, Id>{ DEF_A => B_V1 }
+            );
+            Assert.fail('A version of another set must be refused');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('The version chosen for Set A is not one of its inactive versions. Refresh and choose again.',
+                handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void resolveVersions_choiceAlreadyActiveInAnotherSet_refused() {
+        // B_V2 is active, so set B has an active version; choosing it for set A
+        // (no active version) is refused as not one of A's inactive versions.
+        try {
+            RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+                new List<Id>{ DEF_A }, setIdByDefId(), labels(), setIdByVersionId(),
+                new Set<Id>{ B_V2 }, new Map<Id, Id>{ DEF_A => B_V2 }
+            );
+            Assert.fail('An active version must be refused as a choice');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(handledMessage(e).startsWith('The version chosen for Set A'), handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void resolveVersions_choiceUnknownVersion_refused() {
+        // A version that was not read (deleted, or not visible to the user).
+        try {
+            RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+                new List<Id>{ DEF_A }, setIdByDefId(), labels(), setIdByVersionId(),
+                new Set<Id>(), new Map<Id, Id>{ DEF_A => '9QM000000000099' }
+            );
+            Assert.fail('An unknown version must be refused');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(handledMessage(e).startsWith('The version chosen for Set A'), handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void resolveVersions_singleInactive_usedWithoutChoice() {
+        // Set B has only v1 (v2 is not in its version list here).
+        Map<Id, Id> resolved = RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+            new List<Id>{ DEF_B }, setIdByDefId(), labels(),
+            new Map<Id, Id>{ B_V1 => SET_B }, new Set<Id>(), null
+        );
+        Assert.areEqual(B_V1, resolved.get(DEF_B), 'The only inactive version is used without a choice');
+    }
+
+    @IsTest
+    static void resolveVersions_setWithActiveVersion_linkOnlyChoiceIgnored() {
+        // Set B has v2 active: it is linked only; its inactive v1 is not promoted,
+        // even when named, and its own active version as a choice is ignored too.
+        Map<Id, Id> resolved = RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+            new List<Id>{ DEF_B }, setIdByDefId(), labels(), setIdByVersionId(),
+            new Set<Id>{ B_V2 }, new Map<Id, Id>{ DEF_B => B_V1 }
+        );
+        Assert.isTrue(resolved.isEmpty(), 'A set with an active version gets no version PATCH');
+        resolved = RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+            new List<Id>{ DEF_B }, setIdByDefId(), labels(), setIdByVersionId(),
+            new Set<Id>{ B_V2 }, new Map<Id, Id>{ DEF_B => B_V2 }
+        );
+        Assert.isTrue(resolved.isEmpty(), 'Naming the already-active version changes nothing');
+    }
+
+    @IsTest
+    static void resolveVersions_noInactiveVersions_noPatch() {
+        Map<Id, Id> resolved = RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+            new List<Id>{ DEF_A }, setIdByDefId(), labels(), new Map<Id, Id>(), new Set<Id>(), null
+        );
+        Assert.isTrue(resolved.isEmpty(), 'A set with no versions gets no version PATCH, as before');
+    }
+
+    @IsTest
+    static void resolveVersions_mixedSelection_oneMissingChoice_refusesWhole() {
+        try {
+            RLM_ExpressionSetManagerController.resolveVersionsToActivate(
+                new List<Id>{ DEF_B, DEF_A }, setIdByDefId(), labels(),
+                new Map<Id, Id>{ B_V1 => SET_B, A_V1 => SET_A, A_V2 => SET_A }, new Set<Id>(), null
+            );
+            Assert.fail('A selection with one unresolved set must be refused as a whole');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('Choose which version of Set A to activate.', handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void parseVersionChoices_parsesAndSkipsBlank() {
+        Map<Id, Id> parsed = RLM_ExpressionSetManagerController.parseVersionChoices(
+            new Map<String, String>{ String.valueOf(DEF_A) => String.valueOf(A_V1), String.valueOf(DEF_B) => '' }
+        );
+        Assert.areEqual(1, parsed.size(), 'Blank choices are no choice');
+        Assert.areEqual(A_V1, parsed.get(DEF_A));
+        Assert.isTrue(RLM_ExpressionSetManagerController.parseVersionChoices(null).isEmpty(), 'Null is no choices');
+    }
+
+    @IsTest
+    static void parseVersionChoices_invalidId_refused() {
+        try {
+            RLM_ExpressionSetManagerController.parseVersionChoices(
+                new Map<String, String>{ String.valueOf(DEF_A) => 'not-an-id' }
+            );
+            Assert.fail('A malformed id must be refused');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('The version choices contain an invalid id. Refresh and choose again.', handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void compositeLimit_26Refused_25Accepted() {
+        RLM_ExpressionSetManagerController.assertWithinCompositeLimit(25);
+        try {
+            RLM_ExpressionSetManagerController.assertWithinCompositeLimit(26);
+            Assert.fail('26 subrequests must be refused');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('This selection needs 26 changes, and one operation can make at most 25. Select fewer Expression Sets.',
+                handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void activationCount_junctionsPlusVersions_matchesWhatTheJobSends() {
+        // 13 junction POSTs + 12 version PATCHes = 25: one request, accepted.
+        Set<Id> junctions = new Set<Id>();
+        List<Id> versions = new List<Id>();
+        for (Integer i = 0; i < 13; i++) {
+            junctions.add(Id.valueOf('11N0000000001' + String.valueOf(i).leftPad(2, '0')));
+        }
+        for (Integer i = 0; i < 12; i++) {
+            versions.add(Id.valueOf('9QM0000000001' + String.valueOf(i).leftPad(2, '0')));
+        }
+        List<Object> subrequests = RLM_ExpressionSetManagerController.buildActivateSubrequests(
+            FAKE_CONTEXT_ID, junctions, versions, new Map<Id, Integer>()
+        );
+        Assert.areEqual(junctions.size() + versions.size(), subrequests.size(),
+            'The count activateExpressionSets checks is exactly what the job sends');
+        RLM_ExpressionSetManagerController.assertWithinCompositeLimit(subrequests.size());
+        versions.add('9QM000000000199');
+        try {
+            RLM_ExpressionSetManagerController.assertWithinCompositeLimit(junctions.size() + versions.size());
+            Assert.fail('26 must be refused');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(handledMessage(e).contains('26'), handledMessage(e));
+        }
+    }
+
+    @IsTest
+    static void findIneligibleChoices_flagsChangedVersions() {
+        Map<Id, String> labelByVersionId = new Map<Id, String>{ A_V1 => 'Set A', B_V1 => 'Set B' };
+        // All still eligible.
+        Assert.isTrue(RLM_ExpressionSetManagerController.findIneligibleChoices(
+            labelByVersionId, new Map<Id, Id>{ A_V1 => SET_A, B_V1 => SET_B }, new Set<Id>(), new Set<Id>()
+        ).isEmpty(), 'Unchanged choices are eligible');
+        // Chosen version itself was activated meanwhile.
+        Assert.areEqual(new List<String>{ 'Set A' }, RLM_ExpressionSetManagerController.findIneligibleChoices(
+            labelByVersionId, new Map<Id, Id>{ A_V1 => SET_A, B_V1 => SET_B }, new Set<Id>{ A_V1 }, new Set<Id>{ SET_A }
+        ));
+        // Another version of set B was activated meanwhile.
+        Assert.areEqual(new List<String>{ 'Set B' }, RLM_ExpressionSetManagerController.findIneligibleChoices(
+            labelByVersionId, new Map<Id, Id>{ A_V1 => SET_A, B_V1 => SET_B }, new Set<Id>(), new Set<Id>{ SET_B }
+        ));
+        // Chosen version no longer found (deleted).
+        Assert.areEqual(new List<String>{ 'Set A' }, RLM_ExpressionSetManagerController.findIneligibleChoices(
+            labelByVersionId, new Map<Id, Id>{ B_V1 => SET_B }, new Set<Id>(), new Set<Id>()
+        ));
+    }
+
+    @IsTest
+    static void activateQueueable_chosenVersionNoLongerEligible_changesNothing() {
+        // The version id is not in the org (as if deleted after the request), so the
+        // run-time re-check refuses the whole operation: not even the junction POST
+        // goes out, and no other version is activated in its place.
+        RecordingHttpMock mock = new RecordingHttpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        try {
+            new RLM_ExpressionSetManagerController.ActivateQueueable(
+                FAKE_CONTEXT_ID,
+                new Set<Id>{ FAKE_DEF_ID },
+                new Map<Id, String>{ '9QM000000000099' => 'Set A' },
+                'fake-session-id'
+            ).execute(null);
+            Assert.fail('An ineligible chosen version must stop the job');
+        } catch (RLM_ExpressionSetManagerController.OperationRefusedException e) {
+            Assert.isTrue(e.getMessage().startsWith('Nothing was changed.'), e.getMessage());
+            Assert.isTrue(e.getMessage().contains('Set A'), 'The refusal names the set: ' + e.getMessage());
+        }
+        Assert.areEqual(0, mock.requests.size(), 'Nothing may be sent when the re-check fails');
+    }
+
+    @IsTest
+    static void expressionSetInfo_versionDetail_listsInactiveAscendingAndActive() {
+        ExpressionSetDefinition def = new ExpressionSetDefinition(DeveloperName = 'D', MasterLabel = 'D');
+        List<ExpressionSetVersion> versions = new List<ExpressionSetVersion>{
+            new ExpressionSetVersion(VersionNumber = 1, IsActive = true),
+            new ExpressionSetVersion(VersionNumber = 2, IsActive = false),
+            new ExpressionSetVersion(VersionNumber = 3, IsActive = false)
+        };
+        RLM_ExpressionSetManagerController.ExpressionSetInfo info =
+            new RLM_ExpressionSetManagerController.ExpressionSetInfo(def, null, 'Pricing', versions[2], true, true);
+        info.addVersionDetail(versions);
+        Assert.areEqual(1, info.activeVersionNumber, 'Active version number');
+        Assert.areEqual(new List<Integer>{ 1 }, info.activeVersionNumbers);
+        Assert.areEqual(2, info.inactiveVersions.size(), 'Both inactive versions');
+        Assert.areEqual(2, info.inactiveVersions[0].versionNumber, 'Ascending by number');
+        Assert.areEqual(3, info.inactiveVersions[1].versionNumber, 'Ascending by number');
+        Assert.areEqual(3, info.latestVersionNumber, 'Latest version still reported');
+    }
+
+    @IsTest
+    static void expressionSetInfo_noActiveVersion_activeFieldsEmpty() {
+        ExpressionSetDefinition def = new ExpressionSetDefinition(DeveloperName = 'D', MasterLabel = 'D');
+        RLM_ExpressionSetManagerController.ExpressionSetInfo info =
+            new RLM_ExpressionSetManagerController.ExpressionSetInfo(def, null, 'Pricing', null, false, true);
+        info.addVersionDetail(new List<ExpressionSetVersion>());
+        Assert.isNull(info.activeVersionNumber, 'No active version');
+        Assert.isTrue(info.activeVersionNumbers.isEmpty());
+        Assert.isTrue(info.inactiveVersions.isEmpty());
     }
 
     /**

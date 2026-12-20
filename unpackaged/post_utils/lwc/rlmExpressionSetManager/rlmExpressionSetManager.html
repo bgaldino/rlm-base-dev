@@ -82,11 +82,70 @@
                                     label="Activate"
                                     onclick={handleActivate}
                                     disabled={bulkActionDisabled}
-                                    icon-name="utility:check">
+                                    icon-name="utility:check"
+                                    data-activate-button>
                                 </lightning-button>
                             </lightning-button-group>
                         </div>
                     </div>
+
+                    <template lwc:if={isChoosingVersions}>
+                        <section
+                            class="slds-box slds-theme_shade slds-m-bottom_small"
+                            aria-labelledby="version-choice-heading"
+                            data-version-choice>
+                            <h3
+                                id="version-choice-heading"
+                                class="slds-text-heading_small slds-m-bottom_x-small"
+                                tabindex="-1"
+                                data-version-choice-heading>
+                                Choose the versions to activate
+                            </h3>
+                            <p class="slds-text-body_small slds-m-bottom_small">
+                                Some selected Expression Sets have more than one inactive version.
+                                Choose the version to activate for each of them. Nothing is changed until you select
+                                Activate Versions.
+                            </p>
+                            <ul class="slds-m-bottom_small">
+                                <template for:each={versionChoiceRows} for:item="row">
+                                    <li key={row.definitionId} class="slds-m-bottom_x-small">
+                                        <template lwc:if={row.needsChoice}>
+                                            <lightning-combobox
+                                                label={row.fieldLabel}
+                                                placeholder="Choose a version..."
+                                                options={row.options}
+                                                value={row.chosenVersionId}
+                                                required
+                                                data-definition-id={row.definitionId}
+                                                onchange={handleVersionChoiceChange}>
+                                            </lightning-combobox>
+                                        </template>
+                                        <template lwc:else>
+                                            <p class="slds-text-body_regular" data-single-version>
+                                                {row.label}: version {row.versionNumber} will be activated (its only inactive version).
+                                            </p>
+                                        </template>
+                                    </li>
+                                </template>
+                            </ul>
+                            <div class="slds-grid slds-grid_align-end">
+                                <lightning-button
+                                    label="Cancel"
+                                    variant="neutral"
+                                    class="slds-m-right_x-small"
+                                    onclick={handleCancelVersionChoice}
+                                    data-cancel-version-choice>
+                                </lightning-button>
+                                <lightning-button
+                                    label="Activate Versions"
+                                    variant="brand"
+                                    onclick={handleConfirmActivate}
+                                    disabled={confirmActivateDisabled}
+                                    data-confirm-activate>
+                                </lightning-button>
+                            </div>
+                        </section>
+                    </template>
 
                     <lightning-datatable
                         key-field="definitionId"

@@ -51,6 +51,20 @@ const COLUMNS = [
         }
     },
     {
+        label: 'Active Version',
+        fieldName: 'activeVersionUrl',
+        type: 'url',
+        typeAttributes: { label: { fieldName: 'activeVersionLabel' }, target: '_blank' },
+        sortable: true,
+        sortingFieldName: 'activeVersionNumber'
+    },
+    {
+        label: 'Inactive Versions',
+        fieldName: 'inactiveVersionsText',
+        type: 'text',
+        wrapText: true
+    },
+    {
         label: 'Latest Version',
         fieldName: 'latestVersionUrl',
         type: 'url',
@@ -80,6 +94,12 @@ export default class RlmExpressionSetManager extends LightningElement {
     _focusErrorOnRender = false
     _loadRequestId = 0
     _pollRequestId = 0
+    // Version choice step: shown when an activation includes a set with more than one
+    // inactive version. Nothing is sent until every such set has a chosen version.
+    versionChoiceRows = []
+    _pendingActivation = null
+    _focusChoiceOnRender = false
+    _focusActivateOnRender = false
 
     @wire(getContextDefinitions)
     wiredContextDefinitions(result) {
@@ -120,7 +140,15 @@ export default class RlmExpressionSetManager extends LightningElement {
         // and the previous selection survives until that resolves. Without this
         // the buttons briefly re-enable over stale rows, allowing a duplicate
         // operation against outdated state.
-        return this.isActing || this.isLoading || this.selectedRowIds.length === 0
+        return this.isActing || this.isLoading || this.isChoosingVersions || this.selectedRowIds.length === 0
+    }
+
+    get isChoosingVersions() {
+        return this.versionChoiceRows.length > 0
+    }
+
+    get confirmActivateDisabled() {
+        return this.isActing || this.versionChoiceRows.some(row => row.needsChoice && !row.chosenVersionId)
     }
 
     get selectedContext() {
@@ -176,6 +204,20 @@ export default class RlmExpressionSetManager extends LightningElement {
     }
 
     renderedCallback() {
+        if (this._focusChoiceOnRender && this.isChoosingVersions) {
+            this._focusChoiceOnRender = false
+            const heading = this.template.querySelector('[data-version-choice-heading]')
+            if (heading) {
+                heading.focus()
+            }
+        }
+        if (this._focusActivateOnRender) {
+            this._focusActivateOnRender = false
+            const activate = this.template.querySelector('[data-activate-button]')
+            if (activate) {
+                activate.focus()
+            }
+        }
         if (this._focusErrorOnRender && this.previousError) {
             this._focusErrorOnRender = false
             const alert = this.template.querySelector('[data-error-alert]')
@@ -196,6 +238,7 @@ export default class RlmExpressionSetManager extends LightningElement {
         // timers, so on an A -> B -> A switch a pending check would find both
         // requestId and contextId unchanged and could still fire its callback.
         this.stopPolling()
+        this.closeVersionChoice()
         this.selectedContextId = event.detail.value
         this.selectedRowIds = []
         this.loadExpressionSets()
@@ -203,6 +246,11 @@ export default class RlmExpressionSetManager extends LightningElement {
 
     handleRowSelection(event) {
         this.selectedRowIds = event.detail.selectedRows.map(r => r.definitionId)
+        // The choice step describes the selection it was opened for; a different
+        // selection must start again from the Activate button.
+        if (this.isChoosingVersions) {
+            this.closeVersionChoice()
+        }
     }
 
     handleSort(event) {
@@ -302,21 +350,95 @@ export default class RlmExpressionSetManager extends LightningElement {
         }
 
         const defIds = eligible.map(es => es.definitionId)
+        const plan = this.buildActivationPlan(eligible)
 
         // See handleDeactivate — capture the submitted context so a switch during
         // the pending enqueue promise abandons this continuation instead of
         // polling the old job against the newly selected context.
         const actionContextId = this.selectedContextId
 
+        if (plan.some(row => row.needsChoice)) {
+            // Never pick a version on the user's behalf: ask, with nothing preselected.
+            this._pendingActivation = { contextId: actionContextId, defIds }
+            this.versionChoiceRows = plan
+            this._focusChoiceOnRender = true
+            return
+        }
+        await this.sendActivation(actionContextId, defIds, plan)
+    }
+
+    // One row per eligible set that will get a version activated (no active version and at
+    // least one inactive version). A set with exactly one inactive version is settled; a set
+    // with several needs the user's choice. Link-only sets (already active) are left out.
+    buildActivationPlan(eligibleRows) {
+        const plan = []
+        eligibleRows.forEach(es => {
+            const inactive = es.inactiveVersions || []
+            if (es.hasActiveVersion || inactive.length === 0) return
+            const needsChoice = inactive.length > 1
+            plan.push({
+                definitionId: es.definitionId,
+                label: es.label,
+                needsChoice,
+                versionNumber: needsChoice ? null : inactive[0].versionNumber,
+                chosenVersionId: needsChoice ? null : inactive[0].versionId,
+                fieldLabel: `Version of ${es.label} to activate`,
+                versions: inactive,
+                options: inactive.map(v => ({ label: `Version ${v.versionNumber}`, value: v.versionId }))
+            })
+        })
+        return plan
+    }
+
+    handleVersionChoiceChange(event) {
+        const definitionId = event.target.dataset.definitionId
+        const versionId = event.detail.value
+        this.versionChoiceRows = this.versionChoiceRows.map(row => {
+            return row.definitionId === definitionId ? { ...row, chosenVersionId: versionId } : row
+        })
+    }
+
+    handleCancelVersionChoice() {
+        this.closeVersionChoice()
+        this._focusActivateOnRender = true
+    }
+
+    async handleConfirmActivate() {
+        if (!this._pendingActivation || this.confirmActivateDisabled) return
+        const { contextId, defIds } = this._pendingActivation
+        const plan = this.versionChoiceRows
+        this.closeVersionChoice()
+        if (contextId !== this.selectedContextId) return
+        await this.sendActivation(contextId, defIds, plan)
+    }
+
+    closeVersionChoice() {
+        this.versionChoiceRows = []
+        this._pendingActivation = null
+        this._focusChoiceOnRender = false
+    }
+
+    async sendActivation(actionContextId, defIds, plan) {
+        // Name every version the user saw, single-version sets included, so the server
+        // activates exactly what was shown (it refuses a set that gained versions meanwhile
+        // only when it has no valid choice).
+        const versionChoices = {}
+        plan.forEach(row => {
+            if (row.chosenVersionId) {
+                versionChoices[row.definitionId] = row.chosenVersionId
+            }
+        })
+
         this.isActing = true
         this.previousError = ''
         try {
             const jobId = await activateExpressionSets({
                 contextDefinitionId: actionContextId,
-                definitionIds: defIds
+                definitionIds: defIds,
+                versionChoices
             })
             if (actionContextId !== this.selectedContextId) return
-            this.showToast('Activating', `Activating ${defIds.length} Expression Set(s)...`, 'info')
+            this.showToast('Activating', this.activatingMessage(defIds, plan), 'info')
             this.pollStatus(jobId, getActivateStatus, actionContextId, defIds, ACTIVATE_DELAY, () => {
                 this.showToast('Activated', 'Expression Sets activated successfully.', 'success')
                 // Activation creates a context junction for unlinked Constraint sets,
@@ -329,6 +451,17 @@ export default class RlmExpressionSetManager extends LightningElement {
             this.isActing = false
             this.showToast('Error', this.reduceErrors(error), 'error')
         }
+    }
+
+    activatingMessage(defIds, plan) {
+        const versions = plan
+            .filter(row => row.chosenVersionId)
+            .map(row => {
+                const chosen = row.versions.find(v => v.versionId === row.chosenVersionId)
+                return chosen ? `${row.label} v${chosen.versionNumber}` : row.label
+            })
+        const base = `Activating ${defIds.length} Expression Set(s)`
+        return versions.length > 0 ? `${base}: ${versions.join(', ')}.` : `${base}...`
     }
 
     // --- Data Loading ---
@@ -353,6 +486,7 @@ export default class RlmExpressionSetManager extends LightningElement {
             const rows = data.map(es => this.decorateExpressionSetRow(es))
             this.expressionSets = this.applySort(rows)
             this.selectedRowIds = []
+            this.closeVersionChoice()
         } catch (error) {
             if (requestId !== this._loadRequestId || contextDefinitionId !== this.selectedContextId) return
             this.expressionSets = []
@@ -378,18 +512,21 @@ export default class RlmExpressionSetManager extends LightningElement {
             statusText: es.hasActiveVersion ? 'Active' : 'Inactive',
             statusIcon: es.hasActiveVersion ? 'action:approval' : 'action:close',
             statusClass: es.hasActiveVersion ? 'slds-text-color_success' : 'slds-text-color_error',
+            activeVersionLabel: (es.activeVersionNumbers || []).map(n => `v${n}`).join(', '),
+            activeVersionUrl: this.buildVersionUrl(es, es.activeVersionId, es.activeVersionNumber),
+            inactiveVersionsText: (es.inactiveVersions || []).map(v => `v${v.versionNumber}`).join(', '),
             latestVersionLabel: es.latestVersionNumber ? `v${es.latestVersionNumber}` : '',
-            latestVersionUrl: this.buildVersionUrl(es)
+            latestVersionUrl: this.buildVersionUrl(es, es.latestVersionId, es.latestVersionNumber)
         }
     }
 
-    buildVersionUrl(es) {
-        if (!es.latestVersionId) return ''
+    buildVersionUrl(es, versionId, versionNumber) {
+        if (!versionId) return ''
         if (es.usageType === 'Constraint') {
-            const versionName = encodeURIComponent(`${es.label} V${es.latestVersionNumber}`)
-            return `/builder_industries_constraints/constraintBuilder.app?constraintId=${es.expressionSetId}&versionId=${es.latestVersionId}&versionName=${versionName}&contextId=${this.selectedContextId}`
+            const versionName = encodeURIComponent(`${es.label} V${versionNumber}`)
+            return `/builder_industries_constraints/constraintBuilder.app?constraintId=${es.expressionSetId}&versionId=${versionId}&versionName=${versionName}&contextId=${this.selectedContextId}`
         }
-        return `/builder_industries_interaction_rule/ruleBuilder.app?ruleId=${es.latestVersionId}`
+        return `/builder_industries_interaction_rule/ruleBuilder.app?ruleId=${versionId}`
     }
 
     // --- Polling ---
