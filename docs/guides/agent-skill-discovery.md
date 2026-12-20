@@ -97,8 +97,8 @@ run this repository's scripts and read its data. Measured from the GitHub source
 2026-12-20: about 155 MB in Claude Code, which also keeps a clone of the marketplace (about
 235 MB), and about 425 MB in Codex, whose copy keeps the git history.
 
-**Updating.** The plugin manifests set no `version`, so the commit is the version and each
-new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
+**Updating.** The plugin manifests set no `version`, so in Claude Code the commit is the
+version and each new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
 by default for third-party marketplaces: run `claude plugin update revenue-cloud-foundations@rlm-base`
 to get the latest skills. Each version gets a new cache folder and old ones are removed after
 14 days, so files a script wrote into the install folder are not carried over: see
@@ -141,8 +141,8 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 
 | Route and client | Status |
 |------------------|--------|
-| Plugin, Claude Code `2.1.353` (installed from the GitHub source for the user, in a fresh profile, run from an empty folder) | Both commands succeed and the installed version is the commit. All found under the plugin's name, none twice. A session picked `odt-authoring` for a data-mapper question. From your own folder, `scripts/ai/query_erd.py describe Quote` and the two documented `--help` commands run and write nothing into the install folder. The setup question was not asked |
-| Plugin, Codex CLI `0.179.0` (installed from the GitHub source into a fresh Codex home, run from an empty folder) | Both commands succeed and `codex plugin list` shows it installed and enabled. All found under the plugin's name, none twice. Asked which setup tiers the computer supports, the session used `setup-tiers` without being told to. The two documented `--help` commands run from your own folder |
+| Plugin, Claude Code `2.1.353` (installed from the GitHub source for the user, in a fresh profile, run from an empty folder) | Both commands succeed and the installed version is the commit. All found under the plugin's name, none twice. A session picked `odt-authoring` for a data-mapper question. From your own folder, `scripts/ai/query_erd.py describe Quote` and the two documented `--help` commands run and write nothing into the install folder. Called from inside the install folder, the scripts' output rule stops. The setup question was not asked |
+| Plugin, Codex CLI `0.179.0` (installed from the GitHub source into a fresh Codex home, run from an empty folder) | Both commands succeed and `codex plugin list` shows it installed and enabled, with `local` as its version. All found under the plugin's name, none twice. Asked which setup tiers the computer supports, the session used `setup-tiers` without being told to. The two documented `--help` commands run from your own folder. Called from inside the install folder, the scripts' output rule stops |
 | Zip, Claude Code `2.1.353` (personal skills folder of a fresh profile, run from an empty folder) | All found, `odt-authoring` once. Setup question passed. Asked to run a script the zip does not carry, it named the missing files and pointed to a clone |
 | Zip, Codex CLI `0.179.0` (a project's `.agents/skills`) | All found. Setup question passed. The personal folder was not tried |
 | Zip, GitHub Copilot CLI `1.0.129` (a project's `.agents/skills`; and `~/.copilot/skills` in a clean container) | All found in both places by `copilot skill list`. Setup question passed at project scope |
