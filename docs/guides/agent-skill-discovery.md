@@ -20,8 +20,9 @@ Which routes have been tried in which client is in [What was verified](#what-was
 
 ## Install routes
 
-Each of the four reads the one copy of the skills in `.cursor/skills/`. Nothing is
-duplicated.
+Each of the four is made from the one copy of the skills in the repository,
+`.cursor/skills/`: nothing is duplicated there. What a route puts on your computer can
+hold more than one copy (the installer's per-project run left two: see below).
 
 | Route | Needs | What it carries | What that lets you do |
 |-------|-------|-----------------|-----------------------|
