@@ -101,7 +101,6 @@ hook lets the tool call through unchecked.
 """
 from __future__ import annotations
 
-import codecs
 import fnmatch
 import json
 import os
@@ -388,6 +387,9 @@ class Lexer:
     def dollar(self, i: int, w: Word, quoted: bool) -> int:
         """Read an expansion starting at `$`; returns the index after it."""
         s, nxt = self.s, self.s[i + 1:i + 2]
+        if self.s[i + 1:i + 3] == "\\\n":
+            # bash joins the lines first, so `$\<newline>(…)` is a command substitution.
+            raise Unparsable("a line continuation after `$`")
         if nxt == "(":  # `$(…)`, and `$((…))`, whose inner `(…)` the lexer pairs
             w.dynamic = True
             inner, i = self.lex(i + 2, ")")
@@ -596,17 +598,44 @@ def brace_variants(text: str, limit: int = 256) -> Optional[List[str]]:
     return done
 
 
+ANSI_C_SIMPLE = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
+                 "r": "\r", "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
+ANSI_C_NUMBER = re.compile(r"x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})"
+                           r"|([0-7]{1,3})")
+
+
 def decode_ansi_c(text: str) -> str:
-    """`text` with each `$'…'` replaced by what it decodes to (`$'\x70ush'` is `push`)."""
+    r"""`text` with each `$'…'` replaced by what bash decodes it to (`$'\x70ush'` is `push`):
+    `\xH`, `\uH`, `\UH` and `\NNN` take as few digits as are there, `\cX` is a control
+    character, and the fragment ends at its first NUL (`$'git\0x'`, `$'git\x0x'` and
+    `$'git\c@x'` are all `git`)."""
     def ansi_c(m: "re.Match[str]") -> str:
-        # bash and zsh take 1-4 hex digits after `\u` and 1-8 after `\U`; Python needs all.
-        body = re.sub(r"\\u([0-9A-Fa-f]{1,4})|\\U([0-9A-Fa-f]{1,8})",
-                      lambda h: chr(min(int(h.group(1) or h.group(2), 16), 0x10FFFF)), m.group(1))
-        try:
-            decoded = codecs.decode(body.encode("latin-1", "backslashreplace"), "unicode_escape")
-            return decoded.split("\0", 1)[0]  # bash ends the fragment at its first NUL
-        except (UnicodeDecodeError, ValueError):
-            return m.group(1)
+        body, out, i = m.group(1), [], 0
+        while i < len(body):
+            c, nxt = body[i], body[i + 1:i + 2]
+            if c != "\\" or not nxt:
+                out.append(c)
+                i += 1
+            elif nxt in ANSI_C_SIMPLE:
+                out.append(ANSI_C_SIMPLE[nxt])
+                i += 2
+            elif nxt == "c" and body[i + 2:i + 3]:
+                out.append(chr((ord(body[i + 2].upper()) ^ 0x40) & 0x7F))
+                i += 3
+            else:
+                number = ANSI_C_NUMBER.match(body, i + 1)
+                if not number:
+                    out.append(c)  # bash keeps the backslash of an escape it doesn't know
+                    i += 1
+                    continue
+                digits = number.group(1) or number.group(2) or number.group(3)
+                value = int(digits, 16) if digits else int(number.group(4), 8)
+                out.append(chr(min(value, 0x10FFFF)))
+                i = number.end()
+            if out[-1] == "\0":
+                out.pop()
+                break
+        return "".join(out)
     return re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)
 
 
@@ -653,11 +682,17 @@ def names_git(text: str) -> bool:
     return False
 
 
+# A `$'…'` that spells characters by number (`\\x67`, `\\147`, `\\u67`, `\\cG`): shells differ
+# in how they read these (digits taken, wrapping, NUL), so one may spell git or a push.
+ENCODED_ANSI_C = re.compile(r"\$'(?:[^'\\]|\\[^xuUc0-7])*\\[xuUc0-7]")
+
+
 def unreadable_pushes(text: str) -> bool:
     """Whether a command the lexer can't read may push: it runs git, whose subcommand may be
     computed, an alias or autocorrected, none of which can be checked without reading it; or
-    it spells a push (a git spelled as a glob or an expansion, `/usr/bin/g?t push`)."""
-    return names_git(text) or spells_push(text)
+    it spells a push (a git spelled as a glob or an expansion, `/usr/bin/g?t push`); or a
+    `$'…'` in it spells characters by number, which may spell either."""
+    return bool(names_git(text) or spells_push(text) or ENCODED_ANSI_C.search(text))
 
 
 def gitlike(word: Word) -> bool:
@@ -892,7 +927,8 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
     except Unparsable as exc:
         if unreadable_pushes(command):
             return "deny", (f"the push guard doesn't read this command's syntax ({exc}), and it "
-                            "runs git or mentions a push, so whether it pushes can't be checked; "
+                            "runs git, mentions a push or spells characters by number, so whether it "
+                            "pushes can't be checked; "
                             f"run the git command on its own, without that syntax; {ACCEPTED}")
         return "allow", ""
     lead, target = leading_cd(items, cwd)

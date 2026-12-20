@@ -614,6 +614,14 @@ class PushGuard(unittest.TestCase):
                 "P=pu; /usr/bin/[g]it ${P}sh origin main; echo $'x'",
                 # bash ends a `$'…'` fragment at its first NUL.
                 "P=pu; $'git\\0suffix' ${P}sh origin main",
+                "P=pu; $'git\\x0suffix' ${P}sh origin main",
+                # Characters spelled by number are not decoded: bash wraps `\\547` to `g`.
+                "$'\\547it' $'\\560ush' origin main",
+                "$'g\\Uffffffffit' $'\\560ush' origin main",
+                "P=pu; $'git\\c@suffix' ${P}sh origin main",
+                # A backslash-newline after `$` still starts a command substitution.
+                'echo "$\\\n(git push origin main)"',
+                "$\\\n(printf git) push origin main",
                 # A computed word in a companion may be an option that writes a file.
                 "git log -1 feature '--format=ref: refs/heads/main' "
                 "--$(echo output=.git/HEAD) && git push",
