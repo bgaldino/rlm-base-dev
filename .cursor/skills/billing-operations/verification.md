@@ -1,10 +1,13 @@
 # Billing Operations — Verifying Balances and Applications
 
-Read this when checking, without writing anything, that invoices, invoice lines and
-payments agree with the payments and credits applied to them. Parent:
-[SKILL.md](SKILL.md). What the application levels do and how they were measured is in
-[payments-and-credits.md](payments-and-credits.md) → *Measured: Line Level application*;
-this page does not repeat it.
+Read this when checking, without writing anything, that invoices, invoice lines,
+payments, credit memos, refunds, write-offs and payment schedules agree with the rows
+applied to them. Parent: [SKILL.md](SKILL.md). What the application levels do and how
+they were measured is in [payments-and-credits.md](payments-and-credits.md) →
+*Measured: Line Level application*, and for Header Level in the harness's
+`docs/contracts-billing-settlement.md` → *Header Level*
+[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md]; this page does not
+repeat it.
 
 ## The verifier
 
@@ -14,7 +17,8 @@ below. It only runs SOQL queries [Repo: scripts/txn_data_harness/verify.py].
 ```bash
 # ids from a harness manifest (repeat --manifest for several; --latest reads only the newest)
 python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run-id-or-path>
-# ids by hand; add --payment-ids for a payment with no applications
+# ids by hand; add --payment-ids for a payment with no applications, --credit-memo-ids
+# for a memo applied to nothing, --payment-schedule-ids for payment schedules
 python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId> --json
 # force the level, for example as a negative control
@@ -30,8 +34,11 @@ Exit codes:
   skipped)`; `--json` carries `checked` and `skipped`. They count balance-check
   results: one per invoice for `invoice_balance`, one per line when
   `invoice_line_balance` runs and one per invoice when it skips (or when it fails
-  because no lines could be read, counted as checked), and one per payment for
-  `payment_balance`.
+  because no lines could be read, counted as checked), one per payment for
+  `payment_balance`, one per credit memo for `credit_memo_balance`, one per refund for
+  `refund_balance`, one per invoice with a `WriteOffStatus` or a write-off credit memo
+  for `invoice_write_off`, and one per payment schedule asked for, for
+  `payment_schedule`.
 - **1**: at least one check failed. `--json` prints every result with its check name,
   subject id, status and detail.
 - **2**: no report, because the input or a Salesforce request was bad: a malformed,
@@ -69,34 +76,41 @@ decimal places is checked as it is stored. The net of a set of application rows 
 sum of the Applied amounts less the Unapplied amounts. A null `Balance` fails wherever the check runs.
 
 **Only what was measured is checked.** The balance checks run only on records inside
-one allow-list, the cases measured on a Line Level 264 org. Anything outside it is
-skipped with the first cause found; nothing is guessed.
+one allow-list, the cases measured on 264 orgs at Line Level and at Header Level.
+Anything outside it is skipped with the first cause found; nothing is guessed.
 
 | Record | Measured when |
 | ------ | ------------- |
-| Application row | `Type` Applied, and no unapplied flag (`UnappliedStatus`, `HasBeenUnapplied`) is `Yes`. Both flags are picklists of No, Yes and NA [Measured: 2026-11-25, 264, scratch org, API 68.0]. Or, at Line Level, an unapplied pair: the Applied row flagged `UnappliedStatus` Yes and the one `Type` Unapplied row (its own `UnappliedStatus` NA) whose `RelatedPaymentLineInvcLineId` / `RelatedCrMemoLineInvcLineId` names it, on the same invoice line and payment or credit memo line, with the same `Amount` [Measured: 2026-11-26, 264, scratch org, API 68.0]. Rows net as Applied minus Unapplied, so a pair nets to zero, as the rollups did. |
-| Invoice line | `Type` Charge (Tax, Adjustment, null or any other value is not), and `ConvertedNegAmount`, `ChargeConvertedNegAmount` and `AdjustmentAmount` null or zero. |
-| Invoice | `Status` Posted; no header evidence (no header application rows, `SettlementLevel` not `Invoice`); no `WriteOffStatus`; `TotalConvertedNegAmount`, `WriteOffTotalChargeAmount`, `WriteOffTotalTaxAmount`, `TotalAdjustmentAmount` and `TotalTaxesCapturedAtHeader` null or zero; every line and every application row measured. |
-| Payment | `Status` Processed with application rows, or Canceled with none; no header-level application rows; `NetRefundApplied` and `NetPaymentCreditApplied` null or zero; every application row measured. |
-| Credit memo | `Status` Posted (Draft, Pending, Void In Progress, Canceled, Error and Voided are not). Every memo on the measured org was Posted. Read by the ids on the credit application rows (through `CreditMemoLine` for line rows). |
+| Application row | `Type` Applied, and no unapplied flag (`UnappliedStatus`, `HasBeenUnapplied`) is `Yes`. Both flags are picklists of No, Yes and NA [Measured: 2026-11-25, 264, scratch org, API 68.0]. Or a reversed pair: the Applied row flagged Yes and the one `Type` Unapplied row (its own flag NA) that names it, on the same invoice or invoice line and the same payment, credit memo or credit memo line, with the same `Amount`. The naming field is `RelatedPaymentLineInvcLineId` / `RelatedCrMemoLineInvcLineId` on line rows [Measured: 2026-11-26, 264, scratch org, API 68.0, Line Level] and `AssociatedPaymentLineId` / `AssociatedLineId` on header rows [Measured: 2026-11-28, 264, fresh scratch org, API 68.0, Header Level]. Rows net as Applied minus Unapplied, so a pair nets to zero, as the rollups did. |
+| Refund row | `RefundLinePayment`: `Type` Applied with `HasBeenUnapplied` No, or a reversed pair whose Unapplied row's `AssociatedRefundLinePaymentId` names the Applied one (same payment, refund and amount). `CreditMemoLineRefund`: `Type` Applied with `UnappliedStatus` No. [Measured: 2026-11-28, 264, scratch org, API 68.0, Line Level] |
+| Invoice line | `Type` Charge (Tax, Adjustment, null or any other value is not); `AdjustmentAmount` null or zero; and nothing converted, or a negative line converted whole with no tax part (`ConvertedNegAmount` = `ChargeConvertedNegAmount` = `-LineAmount`). |
+| Invoice | `Status` Posted; its own evidence is not both levels; no `WriteOffStatus`, or Completed with at most one write-off credit memo; `WriteOffTotalChargeAmount` null or zero unless `WriteOffStatus` is set; `WriteOffTotalTaxAmount`, `TotalAdjustmentAmount` and `TotalTaxesCapturedAtHeader` null or zero; `TotalConvertedNegAmount` equal to the sum of its lines' `ConvertedNegAmount`; every line and every application row measured. |
+| Payment | `Status` Processed with application or refund rows, or Canceled with neither; application rows of one level only; `NetPaymentCreditApplied` null or zero; every application and refund row measured. |
+| Credit memo | `Status` Posted, or Draft with no application or refund rows (Pending, Void In Progress, Canceled, Error and Voided are not); application rows of one level only; no header-level refund rows (`CreditMemoRefund`, not measured); every application and refund row measured. Read by the ids on the credit application rows (through `CreditMemoLine` for line rows), or passed with `--credit-memo-ids`. |
+| Refund | `Status` Processed; no `CreditMemoRefund` rows; every row measured. Refunds are found through the refund rows of the payments and credit memos read. A refund's skip does not reach its payment or credit memo: each checks its own rows. |
 
 An invoice and a payment or credit memo joined by an application row, both read, are
 measured only together: when either is outside the allow-list, the other is skipped too,
 and this repeats until nothing changes, so a payment or memo applied to two invoices
 links them. At every hop the skip names the neighbour and the origin record with its
 cause, for example `linked payment 0aQ...; origin invoice 3tt...: Status Draft; ...`.
-Invoices and payments outside the set are not read, so they do not propagate. Header
-Level was never measured, so every record with header evidence (header rows or
-`SettlementLevel` `Invoice`) skips its balance checks; an unpaid invoice with no
-evidence still gets `invoice_balance`, as the table says, and `application_level`
-still runs.
+Invoices and payments outside the set are not read, so they do not propagate. At Header
+Level the invoice, payment and credit memo balances are checked against the header
+rows; the invoice line balances are skipped, because Header Level leaves the line
+rollups at zero, and so is `invoice_write_off`, which was measured at Line Level only.
+An unpaid invoice with no evidence still gets `invoice_balance`, and
+`application_level` still runs.
 
 | Check | Passes when |
 | ----- | ----------- |
 | `application_level` | The invoice has no application rows of the other level, and its `SettlementLevel` does not name the other level. Line rows: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`. Header rows: `PaymentLineInvoice`, `CreditMemoInvApplication`. Skipped for an invoice with neither application rows nor a `SettlementLevel`, whether the level was detected or forced with `--expect-level`. Not gated by the allow-list. |
-| `invoice_balance` | On a measured invoice: `Balance = TotalAmountWithTax - NetCreditsApplied - NetPaymentsApplied`, and each rollup equals the net of the invoice's line-level credit or payment rows. An unpaid invoice with no rows and no `SettlementLevel` is measured. |
-| `invoice_line_balance` | On a measured invoice whose own evidence is line level (line rows or `SettlementLevel` `InvoiceLine`; an invoice with no evidence is skipped): per line, `Balance = LineAmount - NetCreditsApplied - NetPaymentsApplied`, and each rollup equals the net of that line's rows. An invoice with no readable lines fails. |
-| `payment_balance` | On a measured payment: `Balance = Amount - NetApplied - NetRefundApplied`, `NetApplied` equals the net of the payment's rows on any invoice, and `NetRefundApplied` the net of its `RefundLinePayment` rows. |
+| `invoice_balance` | On a measured invoice: `Balance = TotalAmountWithTax - NetCreditsApplied - NetPaymentsApplied + TotalConvertedNegAmount`, and each rollup equals the net of the invoice's credit or payment rows at its own level (header rows when its evidence is header level, otherwise line rows). An unpaid invoice with no rows and no `SettlementLevel` is measured. A write-off credit memo's rows count in `NetCreditsApplied`, so the formula is the same for a written-off invoice. |
+| `invoice_line_balance` | On a measured invoice whose own evidence is line level (line rows or `SettlementLevel` `InvoiceLine`; an invoice with no evidence is skipped, and so is a header-level one): per line, `Balance = LineAmount - NetCreditsApplied - NetPaymentsApplied + ConvertedNegAmount`, and each rollup equals the net of that line's rows. An invoice with no readable lines fails. |
+| `payment_balance` | On a measured payment: `Balance = Amount - NetApplied - NetRefundApplied`, `NetApplied` equals the net of the payment's application rows on any invoice, and `NetRefundApplied` the net of its `RefundLinePayment` rows. |
+| `credit_memo_balance` | On a measured credit memo: `Balance = TotalAmountWithTax - NetCreditsApplied - NetRefundsApplied`, `NetCreditsApplied` equals the net of the memo's application rows on any invoice, and `NetRefundsApplied` the net of the `CreditMemoLineRefund` rows on its lines. |
+| `refund_balance` | On a measured refund: `Balance = Amount - NetApplied`, and `NetApplied` equals the net of the refund's rows on any payment or credit memo line. |
+| `invoice_write_off` | Only for an invoice with a `WriteOffStatus` or a write-off credit memo (`SourceAction` `WriteOffPostedInvoice`, `ReferenceEntityId` the invoice): `WriteOffStatus` is Completed, and `WriteOffTotalChargeAmount`, the memo's `TotalAmountWithTax` and the net of the memo's rows on the invoice are equal. Skipped at Header Level. |
+| `payment_schedule` | Only for the schedules passed with `--payment-schedule-ids`: `TotalPaymentScheduleItemAmount` equals the net of its items' `RequestedAmount` (Canceled items left out), `TotalCanceledAmount` the Canceled items' amount (null when there are none), `AvailableRequestedAmount = TotalRequestedAmount - TotalPaymentScheduleItemAmount`, and `RemainingAmountToBeProcessed = TotalPaymentScheduleItemAmount - TotalProcessedAmount`. Measured only for a schedule in Draft, Open or Canceled whose items are Draft or Canceled and name no payment (no payment run has run, which needs a payment gateway); any other schedule skips. |
 
 The level to expect comes from `--expect-level`, or else from the records: application
 rows of one level, or a `SettlementLevel` of `InvoiceLine` or `Invoice`. An invoice with
@@ -123,27 +137,47 @@ posting and two credit memos applied to one line:
   `LineAmount` less its `NetCreditsApplied` and `NetPaymentsApplied`.
 - A Canceled payment with no applications kept `Balance` equal to `Amount`.
 
-Not measured, so outside the allow-list: Header Level, unapplied rows other than the
-measured line-level pair (an unapply is always whole; `cli unapply` and the
-measurements are in the harness's `docs/contracts-billing-settlement.md` → *Unapply*),
-credit memos in any status other than
-Posted, how
-`NetRefundApplied` and `NetPaymentCreditApplied` change a payment's `Balance` (both were
-0 on every payment read), how converted negative amounts, write-offs and adjustments
-change an invoice's or line's `Balance` (each field listed in the table above was 0 or
-null on every invoice and line read), invoices with header-level tax or separate tax
-lines (every line read was `Type` Charge and `TotalTaxesCapturedAtHeader` was null, so
-both are skipped), and payments in any status other than Processed or Canceled. A failure
-in one of those cases may be the formula, not the data; measure the fields with SOQL
-before changing either.
+[Measured: 2026-11-28, 264, fresh scratch org, API 68.0, Header Level]:
+
+- Every application was a header row and `Invoice.SettlementLevel` read `Invoice`. The
+  invoice, payment and credit memo balances followed the same formulas, each rollup the
+  net of the header rows. The invoice lines kept `Balance` = `LineAmount` with both
+  rollups 0, and the credit memo lines kept `NetCreditsApplied` 0.
+
+[Measured: 2026-11-28, 264, scratch org, API 68.0, Line Level], each in the harness's
+`docs/contracts-billing-settlement.md` under the section named:
+
+- *Negative invoice lines*: a negative line converted whole adds back through
+  `ConvertedNegAmount` on the line and `TotalConvertedNegAmount` on the invoice.
+- *Standalone credit memo*: a memo's `NetCreditsApplied` is the net of its application
+  rows on any invoice.
+- *Invoice write-off*: a write-off makes one credit memo whose rows count in the
+  invoice's `NetCreditsApplied`.
+- *Refunds without a gateway*: `NetRefundApplied` on a payment and `NetRefundsApplied`
+  on a credit memo are the net of their refund rows.
+- *Payment schedules*: the four schedule totals above, before any payment run.
+
+Not measured, so outside the allow-list: unapplied rows other than the measured reversed
+pair (an unapply is always whole; `cli unapply` and the measurements are in
+`docs/contracts-billing-settlement.md` → *Unapply* and → *Header Level*), an invoice
+whose own evidence shows both levels, write-offs at Header Level or with more than one
+write-off credit memo, header-level refund rows (`CreditMemoRefund`), a partly converted
+negative line or one with a tax part, how `NetPaymentCreditApplied` and adjustments
+change a `Balance`, invoices with header-level tax or separate tax lines, credit memos
+in any status other than Posted or an unapplied Draft, payments in any status other than
+Processed or Canceled, refunds in any status other than Processed, and payment schedules
+after a payment run. A failure in one of those cases may be the formula, not the data;
+measure the fields with SOQL before changing either.
 
 ## Validation Checks
 
 - `python -m pytest tests/txn_data_harness/test_verify_billing.py` runs every check
   against recorded query results, plus one failing case per check. The line-level
-  fixture exercises the balance checks; the header-level fixture asserts that they skip
-  for its records with header evidence, that its unpaid invoice with no evidence still
-  gets `invoice_balance`, and that `application_level` still runs.
+  fixture exercises the balance checks; the header-level fixture asserts that the
+  invoice, payment and credit memo balances pass against the header rows, that the line
+  check skips, and that its unpaid invoice with no evidence still gets
+  `invoice_balance`. A separate test holds an invoice with `SettlementLevel` `Invoice`
+  and no rows to the invoice formula.
 - On a live org, `--expect-level` set to the wrong level must exit 1 naming
   `application_level`. Use an invoice with application rows or a `SettlementLevel`: an
   invoice with neither is skipped, so it cannot fail.

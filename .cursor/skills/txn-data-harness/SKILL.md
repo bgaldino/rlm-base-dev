@@ -100,8 +100,9 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
     Credit, Payment and Refund Application Level is read once (Billing
     Settings) by the payment stage and recorded on the manifest: Line Level
     applies the payment to invoice lines, Header Level to the invoice (the
-    credit stage needs no level). **Only Line Level is live-verified**
-    (264). Posting an invoice through the post action applied the account's open
+    credit stage needs no level). Both levels are live-verified on 264
+    (Header Level on 2026-11-28: `docs/contracts-billing-settlement.md` →
+    *Header Level*). Posting an invoice through the post action applied the account's open
     payment and credit balances to it, so the harness creates its payment
     after the post, records what was already applied in
     `settlement_baseline`, and reads back what it applied to this invoice.
@@ -167,8 +168,9 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
   apply a payment to the invoice id without knowing the org is at Header
   Level: posting can absorb open balances, and Line Level refuses an invoice
   id. Use the settlement stages, which handle both.
-- **DO NOT** present Header Level settlement as verified; it has only been
-  tested offline.
+- **DO NOT** present a Header Level write-off or credit-memo refund as verified:
+  settlement, unapply and rule-based application were measured at Header Level,
+  those two were not, and `cli verify` skips them there.
 - **DO NOT** copy org aliases, run ids, invoice numbers, or order numbers from
   `CONTRACTS.md` / `docs/followups.md` into operator docs. Those files are
   evidence notebooks; reusable docs should use placeholders or explicitly
@@ -180,7 +182,7 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
 | ----------- | --------------- | ----- |
 | Generate Sales/Revenue Cloud demo transactions | Yes | Plan first, then run one smoke scenario. |
 | Mint standalone-billing Draft or Posted invoices (no PST chain) | Yes | Use `scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft), `15-standalone-billing.yaml` (non-taxable Posted; needs an active non-taxable `TaxTreatment`), or `15-standalone-billing-taxable.yaml` (tax-on Posted; additionally needs an active taxable `TaxTreatment`). |
-| Credit or pay demo invoices (partial, exact, over-payment) | Yes | `target_stage: payment_applied` with a `settlement:` block; see `scenarios/*/17-settlement.yaml`. Line Level verified; Header Level not. |
+| Credit or pay demo invoices (partial, exact, over-payment) | Yes | `target_stage: payment_applied` with a `settlement:` block; see `scenarios/*/17-settlement.yaml`. Both levels verified on 264. |
 | Inspect or continue a partial harness run | Yes | Use manifest-driven `inspect` / `step`. |
 | Verify orders/invoices created by the harness | Yes | Query by manifest ids. |
 | Clean up harness-created records | Yes | Explain non-deletable leftovers. |
@@ -238,7 +240,7 @@ before adding any quote-creation path to either tool.
 | Start usage rating after `target_stage: usage_upload` | `python -m scripts.txn_data_harness.cli rate ...` |
 | Check invoice, line and payment balances against their applications (read-only) | `python -m scripts.txn_data_harness.cli verify ...` |
 | Prove an org can carry a quote to an applied payment (writes records) | `python -m scripts.txn_data_harness.cli quote-to-cash ...`, or `cci task run verify_quote_to_cash` |
-| Reverse a settled run's payment and credit applications (Line Level; writes records) | `python -m scripts.txn_data_harness.cli unapply ...` |
+| Reverse a settled run's payment and credit applications (either level; writes records) | `python -m scripts.txn_data_harness.cli unapply ...` |
 | Apply an account's open payments and credits by the Billing Settings rules, then verify (writes records) | `python -m scripts.txn_data_harness.cli apply-rules ...` |
 
 ## Standard Workflow
@@ -286,7 +288,7 @@ before adding any quote-creation path to either tool.
 1. For invoices with payments or credits applied, run the read-only billing checks
    (exit 1 on a failed check, 2 on bad input; formulas in `billing-operations` →
    `verification.md`; anything unmeasured, such as unapplied rows other than the
-   measured line-level pair `cli unapply` leaves, is skipped with a reason, not
+   measured reversed pair `cli unapply` leaves, is skipped with a reason, not
    failed). `--latest` checks only the newest manifest; after a batch of
    several scenarios, pass each one with `--manifest` (repeatable) or the ids with
    `--invoice-ids`:

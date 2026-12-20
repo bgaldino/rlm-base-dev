@@ -125,7 +125,8 @@ otherwise. Ask what the customer's finance team expects for unreferenced cash
 
 What the APIs did with Credit, Payment and Refund Application Level set to Line Level. Each was
 observed on the build(s) its tags name, so re-measure on the release patch in hand before relying on it; error text
-and object names may change between patches. Header Level was not measured.
+and object names may change between patches. Header Level was measured later, by the harness
+[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Header Level].
 [Measured: 2026-10-15, 264, harness build, API 68.0, Line Level]
 [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0, Line Level] Details first recorded on 2026-11-24 carry their own tag.
 
@@ -171,8 +172,8 @@ Read-back after any of these: query the line-level junction (`PaymentLineInvoice
 
 The first measurement was by the harness
 [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Unapply]; the tags below say
-which run showed each fact. Header Level unapply, reapplying with the explicit apply action after an
-unapply, and voiding a credit memo were not measured.
+which run showed each fact. Header Level unapply is in the same file → Header Level. Reapplying with
+the explicit apply action after an unapply, and voiding a credit memo, were not measured.
 
 - **Endpoints.** `POST /services/data/v68.0/commerce/billing/payments/{PaymentId}/paymentlines/{PaymentLineInvoiceLine Id}/actions/unapply`
   (body `{"comments": ...}`) and
@@ -233,8 +234,9 @@ The harness wraps this as `cli unapply` (`txn-data-harness`).
 - **Post-time absorption.** Help's worked example has the rules run when invoices post; whether the
   absorption measured at posting follows them: [Open: post an invoice with an open payment and
   compare to a rule-based call on the same data].
-- Not measured: ties on Match Balance, Credits First, Match ID, a credit memo alone, Header Level,
-  more than 2,000 invoices.
+- Not measured: ties on Match Balance, Credits First, Match ID, a credit memo alone, more than
+  2,000 invoices. At Header Level the harness measured the rule-based call writing header rows only
+  [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Header Level].
 
 The harness wraps this as `cli apply-rules` (`txn-data-harness`).
 
