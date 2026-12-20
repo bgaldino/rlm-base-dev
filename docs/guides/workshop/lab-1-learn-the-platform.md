@@ -2,6 +2,13 @@
 
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** only the skill files and your training org in a browser (`knowledge`): paste
+the skills into a chat assistant, or install them in a coding agent without a clone. The
+prompts also cite repository files outside the skills (data plans, the pricing procedure
+metadata and the Help snapshot): a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. An agent that runs the queries for you, instead
+of you running them in the org's console, needs the Salesforce CLI and a signed-in org
+(`workstation`).
+
 In this lab you build a mental model of Revenue Cloud before you change anything. You
 trace a price from the quote line back to the records that set it, follow that price
 through the pricing procedure step by step, test a colleague's claim against the
@@ -42,8 +49,11 @@ an assistant's answer stops being something you trust and becomes something you 
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.
-- **Coding-agent users:** keep the full repository open and let the agent find the files.
-  If your agent is connected to the org, add "on my org `<alias>`, read-only SOQL only".
+- **Coding-agent users:** let the agent find the files. With a zip or installer install,
+  the files a prompt cites outside the skills are not on disk: have the agent read them
+  on GitHub, or use a plugin install or a clone.
+  If your agent is connected to the org (the Salesforce CLI signed in to it,
+  `workstation`), add "on my org `<alias>`, read-only SOQL only".
 - Keep a note of every claim the org contradicts or forces you to qualify. You use the
   notes in the debrief and on Day 2 in the roadmap session.
 

@@ -5,12 +5,23 @@ assets and invoices that Labs 3 to 6 and the [advanced exercise bank](advanced-e
 start from. This page is for facilitators: it lists what the opt-in workshop setup creates,
 when to run each part, and what still has to be prepared by hand.
 
+**Needs:** every `cci flow run` and `cci task run` step on this page needs a clone with
+the build toolchain (`build`), run from a regular clone, not a git worktree
+([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). Fixture seeding alone also has a route without CumulusCI, under
+[The fixtures](#the-fixtures): it needs the Salesforce CLI signed in to the org, Python
+with `requests` and the repository's files (`workstation`), and has been run that way as
+a dry run from a clone only. The `sf api request` check by hand needs the Salesforce CLI
+and a signed-in org. This page gives no route without CumulusCI for the flow, the stale
+task, the approver task or the readiness checks.
+
 Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun, with one
 exception: a second `stale_workshop_practice_entry` run with no refresh in between moves the
 practice entry back to its refreshed price, so the table still reads Stale but T1 has no
 mismatch to find.
 
 ## The three parts
+
+All three need a clone with the build toolchain (`build`).
 
 | Part | Run it | Creates |
 |---|---|---|
@@ -82,7 +93,8 @@ which this task does not give.
 Plan first with `-o dry_run true`: it makes the write run's read-only checks, so it exits 1
 when a fixture is unfinished or failed, as the write run would. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
 (an unset shell variable, say) is refused rather than read as all.
-From a checkout without CumulusCI, run the script with an `sf` alias:
+From a clone without CumulusCI (the Salesforce CLI signed in to the org, Python and the
+repository's files, `workstation`), run the script with an `sf` alias:
 `python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
 It needs `requests`, as `pyproject.toml` notes for the transaction data harness it drives;
 a Python without it stops with `ModuleNotFoundError: No module named 'requests'`. Use the

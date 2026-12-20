@@ -51,6 +51,13 @@ people's index is `docs/guides/outcome-guide.md`. Starter prompts are in
 `docs/guides/example-prompts.md`. The Help snapshot for the release is under
 `docs/salesforce/264/help/articles/`, reached through the `revenue-cloud-docs` skill.
 
+These are repository paths. You do not need a clone to follow the tracks: the skill
+files are enough (`knowledge`), installed by any route in the
+[discovery guide](../agent-skill-discovery.md). A zip or installer install has the skill folders only, so read
+the other paths on GitHub, or use a plugin install or a clone, which have them. The
+[exercise bank](advanced-exercise-bank.md) says which exercises need more, and the
+[`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill says what your setup can run.
+
 Training orgs carry release 264 and QuantumBit sample data (QB-COMPLETE, QB-API, QB-DB,
 QB-DB-TOKEN, QB-MSG-STRT; the Infinitech account). On another release, treat every
 measured figure as a hypothesis.
@@ -243,8 +250,8 @@ the skill and sub-file, the sentence you tested, what the org showed, the releas
 query or click path that shows it, and your confidence. A disagreement that you can
 reproduce is more useful than a suggestion.
 
-**4. Contribute.** Read `CONTRIBUTING.md` and `REVIEW.md`, then the `skill-authoring`
-skill. A change goes on a branch and through a pull request, never directly to `main`.
+**4. Contribute.** This is the step that needs a clone. Read `CONTRIBUTING.md` and
+`REVIEW.md`, then the `skill-authoring` skill. A change goes on a branch and through a pull request, never directly to `main`.
 New skills need Quick Rules, DO NOT, Entry Conditions, Examples and Validation Checks,
 and their metadata must regenerate the manifest and router. Tag your claim
 `[Measured: date, release, org kind]` and add the verify query. Exercise I3 is a practice

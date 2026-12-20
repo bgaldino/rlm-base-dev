@@ -2,6 +2,18 @@
 
 [Workshop index](README.md) · [Keep learning](keep-learning.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
+**Needs:** most exercises need only the skill files and an org you own in a browser
+(`knowledge`). Their prompts cite repository files outside the skills (data plans, guides
+and the Help snapshot): a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. A few **Verify** or **Go further** lines run something
+and need more:
+
+- **P4, C2, and X1's Go further** run repository scripts, and **U2** names an Apex script:
+  the Salesforce CLI signed in to your org, Python and the repository's files from a
+  plugin install or a clone (`workstation`). X3's `sf` checks need the same CLI.
+- **D4** (`validate_cml`) and **X3** (`validate_setup`) run CumulusCI tasks: a clone with
+  the build toolchain (`build`).
+- **I3** edits a branch of your own clone.
+
 Forty-one self-paced exercises for partners who already know Revenue Cloud. They go
 beyond the workshop labs: they cross domains, they ask you to predict before you look,
 and they end with a measurement in your own org. Use them after the workshop, on a
@@ -37,8 +49,8 @@ credentials or customer data.
    and DO NOT, then the sub-file named.
 2. Write your prediction down before you ask or look. A prediction you did not write
    down cannot be wrong.
-3. Run the prompt. Chat-assistant users paste the skill files; coding-agent users keep
-   the repository open.
+3. Run the prompt. Chat-assistant users paste the skill files; coding-agent users let
+   the agent find them (what each exercise needs is under **Needs** at the top).
 4. Verify in the org with the click path or query given. Compare with "what a strong
    answer includes".
 5. Note every difference. Try the "go further" line when time allows.

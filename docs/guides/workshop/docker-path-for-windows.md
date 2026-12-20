@@ -97,14 +97,11 @@ docker run --rm -it -v rlm-state:/home/rlm/.rlm-state -e ANTHROPIC_API_KEY=sk-an
 Without a key it stops with "The AI assistant isn't signed in yet" and tells you what to set.
 Status: not-signed-in message tested-on-macOS; a real session not tested.
 
-**With your own agent (Cursor, Claude Code, Codex, Copilot):** use a full clone with symlinks, not the ZIP.
+**With your own agent (Cursor, Claude Code, Codex, Copilot):** you do not need a clone to use the skills. Install them with one of the routes in the [discovery guide](../agent-skill-discovery.md) that need no clone (the skill files only, `knowledge`), then ask the agent to use the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill to see what your setup can run.
+Status: no install route has been tried on Windows.
 
-```powershell
-# in WSL (recommended): git clone https://github.com/SalesforceLabs/revenue-cloud-foundations
-```
-
-Open the folder in your agent. The skills are found through `.claude/skills/<name>` and `.agents/skills/<name>`. Both are symlinks to `.cursor/skills/<name>`.
-Status: links resolve tested-on-macOS. **On Windows**, a native git clone turns them into text files unless Developer Mode is on and you run `git clone -c core.symlinks=true ...`; the GitHub ZIP always breaks them. Clone inside WSL, or ask your agent to read `.cursor/skills/README.md` directly (the skill index works without links). untested-on-Windows.
+A clone is needed for the next step (working on the repository's files inside the container) and for building an org; the [discovery guide](../agent-skill-discovery.md) covers it under "Use a clone". In a clone, the skills are found through `.claude/skills/<name>` and `.agents/skills/<name>`. Both are symlinks to `.cursor/skills/<name>`.
+Status: links resolve tested-on-macOS. **On Windows**, a native git clone turns them into text files unless Developer Mode is on and you run `git clone -c core.symlinks=true ...`; GitHub's "Download ZIP" of the repository always breaks them. Clone inside WSL, or ask your agent to read `.cursor/skills/README.md` directly (the skill index works without links). untested-on-Windows.
 
 **Work on a clone inside the container** (agent and tools see the same files):
 
