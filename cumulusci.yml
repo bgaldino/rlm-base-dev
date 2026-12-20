@@ -4748,8 +4748,8 @@ flows:
       Create Self-Service Billing Portal community and optionally deploy site content.
       Every step is gated on both billing and billing_portal, so with billing false this
       flow is a no-op. When billing and billing_portal are both true, creates the community;
-      when billing_portal_deploy is also true, patches the network email placeholder, deploys
-      unpackaged/post_billing_portal, and reverts the placeholder before publishing. When
+      when billing_portal_deploy is also true, deploys unpackaged/post_billing_portal (the
+      deploy package carries the Network's own sender address) before publishing. When
       billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax,
       sample_data, not refresh), it then
       creates a sample portal user and assigns it the Billing Experience Cloud User license

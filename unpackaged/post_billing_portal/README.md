@@ -50,8 +50,8 @@ All three committed files must agree with the Network Name: the `networks/*.netw
 
 ## Deployment
 
-Use the `prepare_billing_portal` flow so community creation, the required Network email patch,
-metadata deployment, placeholder restoration, publication and the sample portal user run in the
+Use the `prepare_billing_portal` flow so community creation,
+metadata deployment, publication and the sample portal user run in the
 correct order. The flow is also invoked as the last step of `prepare_billing`. Every step requires
 both `billing` and `billing_portal`:
 
@@ -62,9 +62,7 @@ cci flow run prepare_billing_portal --org <org-alias>
 The `prepare_billing_portal` flow runs the following numbered steps:
 
 1. Create Self-Service Billing Portal community (`create_billing_portal`)
-1. Patch network metadata (email placeholder) — only when `billing_portal_deploy` is also true
 1. Deploy `post_billing_portal` metadata — only when `billing_portal_deploy` is also true
-1. Revert network metadata — only when `billing_portal_deploy` is also true
 1. Publish Self-Service Billing Portal community
 1. Create the sample portal user (`create_billing_portal_sample_user`)
 1. Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_permission_set_licenses`)
@@ -149,7 +147,7 @@ project_config:
 ## Testing
 
 ```bash
-# Run the full flow (create, patch, deploy, revert, publish, and the sample portal user when its flags are on)
+# Run the full flow (create, deploy, publish, and the sample portal user when its flags are on)
 cci flow run prepare_billing_portal --org dev
 
 # Verify the Network exists with the expected name (Status Live when billing_portal_deploy is true)
@@ -158,7 +156,7 @@ sf data query --query "SELECT Name, Status, UrlPathPrefix FROM Network WHERE Url
 # The sample portal user holds the Billing Experience Cloud User permission set (1 row; steps 6-8 ran)
 sf data query --query "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name = 'BillingExperienceCloudUser' AND Assignee.Alias = 'billport'" --target-org rlm-base__dev
 
-# Confirm the repo file was reverted to the placeholder (should show no diff)
+# The deploy writes no repo file (should show no diff)
 git diff --stat unpackaged/post_billing_portal/force-app/main/default/networks/
 ```
 
@@ -171,7 +169,7 @@ git diff --stat unpackaged/post_billing_portal/force-app/main/default/networks/
 
 ## References
 
-- Structural precedent: `unpackaged/post_prm/README.md` (same Aura ExperienceBundle architecture, same email-placeholder pattern)
+- Structural precedent: `unpackaged/post_prm/README.md` (same Aura ExperienceBundle architecture, same placeholder sender address, substituted in the deploy package)
 
 ## Related Documentation
 
