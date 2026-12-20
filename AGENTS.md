@@ -220,7 +220,7 @@ than skip. Inspect every result, including skips. Run locally even though CI
 runs the same gate. Detailed procedures, generator behavior and enforcement
 history: [.cursor/skills/audit-review/merge-and-review-procedures.md](.cursor/skills/audit-review/merge-and-review-procedures.md).
 
-**Before each push, docs-only included, run a blind review pass:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
+**Before each push, docs-only included, run a blind review pass, then the gate again:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
 ### Required CI check
 
