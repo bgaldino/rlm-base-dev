@@ -249,7 +249,7 @@ The following checks were run on macOS for this adapter change:
 | Codex CLI `0.154.0-alpha.6.2` | Native inventory found all 32 repository skills (the count when tested; the library has since grown) once each; explicit `$odt-authoring` invocation passed |
 | Claude Code `2.1.69` | Native inventory found all 32 repository skills (the count when tested) once each; explicit `/odt-authoring` invocation passed |
 | Cursor Agent CLI `2026.05.01-eea359f` | Invocation could not run without authentication; discovery and duplicate handling remain unverified |
-| Cursor desktop app `3.35.4` (the version its agent reported; checked 2026-12-20 on a checkout that held 52 skills) | Asked to list its skills, the agent named all 52 repository skills once each, beside its own. No invocation was tried |
+| Cursor desktop app `3.35.4` (installed under the name Grok Build; the version its agent reported; checked 2026-12-20 with the 53 skills the library held) | Asked to list its skills, the agent named all 53 repository skills once each, beside its own. No invocation was tried |
 | GitHub Copilot | Not run from a clone. For the zip and the installer, see [What was verified](#what-was-verified) |
 
 These results cover discovery and one read-only invocation, not every workflow
