@@ -6,19 +6,19 @@
 an assistant that has the skill files, and most org checks are a click path or a query in
 an org you own. Each exercise names its skills, and each skill's Needs line says what its
 steps ask for; the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill
-says what your setup can run. The exercises' prompts also cite repository files outside
+says what your setup can run. The exercises also cite repository files outside
 the skills (data plans, guides and the Help snapshot): a zip or installer install does not
 have them, so read or paste them from GitHub, or use a plugin install or a clone.
 Exercises that run or need something more include:
 
 - **Repository scripts (P4, C2, X1's Go further):** the Salesforce CLI signed in to your
   org, Python and the repository's files from a plugin install or a clone (`workstation`).
-  C2's scripts also need the packages in `scripts/docgen/requirements.txt`. X3's `sf`
+  Some `scripts/docgen` scripts also need the packages in `scripts/docgen/requirements.txt`. X3's `sf`
   checks use the same CLI and org; U2 names an Apex script from the repository's files.
 - **CumulusCI tasks (D4's `validate_cml`, X3's `validate_setup`):** a clone with the build
   toolchain (`build`).
 - **A prepared fixture (P3, Q3, A2, A3):** made by the steps in
-  [Workshop lab fixtures](lab-fixtures.md), which says what each of them needs.
+  [Workshop lab fixtures](lab-fixtures.md), which says what each step needs.
 - **An org you build, or a feature flag that is off by default (D3, I2, the flags table
   below):** building an org needs a clone with the build toolchain (`build`).
 - **Your own clone (I3):** the exercise edits a branch of it.
@@ -328,7 +328,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** this is Lab 5 T1 with a quote left open. It needs the Lab 5 T1
-  stale fixture (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; steps not written yet). See Lab 5 for the
+  stale fixture (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; [Workshop lab fixtures](lab-fixtures.md) has the steps). See Lab 5 for the
   steps. Add: check `SELECT DeveloperName, Status, LastSyncDate FROM DecisionTable WHERE
   DeveloperName = 'Price_Book_Entry_Decision_Table_v2'` before and after.
 - **A strong answer includes:** a changed source row prices at its old value until the
