@@ -16,7 +16,7 @@ ends up with the same layered structure — not the same exact patch versions.
 > **Audience:** people who build orgs with this repository or contribute to it:
 > new contributors bootstrapping a workstation, or existing
 > contributors replicating the setup on a second machine. This is the advanced
-> path (`build`). If you only use the skills, or work in an org somebody else
+> path: a clone with the build toolchain (`build`). If you only use the skills, or work in an org somebody else
 > built, you need none of it: see the [install guide](agent-skill-discovery.md)
 > and the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill. For the very first
 > install steps (Homebrew, git, nvm, pyenv), follow the

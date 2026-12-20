@@ -18,7 +18,7 @@ Both use the same skills and the same live checks; the browser path needs no ins
 | **Required** | A laptop with a current browser, and access to github.com |
 | **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no local install or Dev Hub admin role needed |
 | **Recommended** | An AI assistant your employer allows you to use for work (a chat assistant is enough). If you have none, pair with a neighbour |
-| **Connected-agent path only** | A coding agent, the Salesforce CLI signed in to the assigned org, Python with `requests` and `PyYAML`, and the repository's files (`workstation`). The labs were written for a full Git checkout (preserve symbolic links); the [install guide](agent-skill-discovery.md) lists the other routes and what has been verified. Use browser sign-in with the CLI for the assigned org; never show an auth URL or token. |
+| **Connected-agent path only** | A coding agent, the Salesforce CLI signed in to the assigned org, Python with `requests` and `PyYAML`, and a full Git checkout of this repository (preserve symbolic links); together that is the workstation setup (`workstation`). See the [install guide](agent-skill-discovery.md). Use browser sign-in with the CLI for the assigned org; never show an auth URL or token. |
 
 Your assigned training persona still needs the in-org permissions to refresh lookups,
 run queries and use the named lab actions. Ask the facilitator if one is unavailable.
@@ -65,7 +65,7 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
   [install guide](agent-skill-discovery.md) has the commands, what each route carries
   and what has been verified. A skills-only install has no scripts or data, so ask the
   facilitators before relying on a skill that runs a script; the connected-agent path
-  needs the repository's files.
+  needs a full checkout.
 - To see what your setup can run, ask the agent to use the
   [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill.
 

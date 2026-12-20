@@ -220,8 +220,9 @@ to capture without making any writes. Create the same quote in the UI and use th
 
 ## With an org connected
 
-Needs: the Salesforce CLI signed in to the org (`workstation`; add Python and the
-repository's files, from a plugin install or a clone, when the skill runs a script). An
+Needs: the Salesforce CLI signed in to the org, plus Python and the repository's files
+(from a plugin install or a clone) when the skill runs a script; all three together are
+the workstation setup (`workstation`). An
 org you were given is enough: nothing here builds one. To sign in, see
 [Connect an org you were given](org-operations.md#connect-an-org-you-were-given). Where
 a skill's own Needs line asks for the build toolchain for a step (promotions does), ask

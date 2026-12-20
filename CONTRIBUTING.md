@@ -170,7 +170,7 @@ python scripts/ai/check_mirror_safety.py --base origin/main # no internal-source
 
 The last one matters for every change, docs included: every tracked file is published to a
 public mirror, so a file that cites an internal source fails it. The pre-merge gate
-(`scripts/ai/pr_gate.py`) runs the same check on every run. Rules and options:
+(`scripts/ai/pr_gate.py`) runs the same check, over every file, on every run. Rules and options:
 [`scripts/ai/README.md`](scripts/ai/README.md#check_mirror_safetypy).
 
 `pyproject.toml` explains the split: top-level `tests/*.py` use a self-contained

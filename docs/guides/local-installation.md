@@ -219,9 +219,10 @@ pyenv exec python --version
 
 ### Step 5 — Clone the repository
 
-Builds and the pre-merge gate run from a regular clone, not from a zip download, a plugin
-install or a git worktree (the [`build-harness`](../../.cursor/skills/build-harness/SKILL.md)
-skill explains the worktree rule under "Where to run a build").
+Builds and the pre-merge gate need a git checkout, not a zip download or a plugin
+install. Builds also need a regular clone rather than a git worktree (the
+[`build-harness`](../../.cursor/skills/build-harness/SKILL.md) skill explains why under
+"Where to run a build"); the gate runs from a worktree too.
 
 ```bash
 git clone <repository-url>

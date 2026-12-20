@@ -23,7 +23,7 @@ duplicated.
 
 | Route | Needs | What it carries | What that lets you do |
 |-------|-------|-----------------|-----------------------|
-| **Zip** | Nothing installed. Download, unzip | A folder per skill and `LICENSE.txt`. No `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read and plan with every skill (`knowledge`) |
+| **Zip** | Nothing installed. Download, unzip | A folder per skill and `LICENSE.txt`. No `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read and plan with the skills that need only their own files, which is most of them (`knowledge`); each skill's Needs line says |
 | **`npx skills add`** | Node 22.20 or later | The same skill folders, installed per project or per user | The same as the zip |
 | **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | A copy of the whole repository in the plugin cache: the skills plus its scripts, docs and data (large; [size](#3-plugin)) | Also run the repository's read and verify scripts against an org, once you have the Salesforce CLI, Python and a signed-in org (`workstation`) |
 | **Clone** | Git, symlink support | Everything, under git | All of the above; with the build toolchain installed, build orgs and load data (`build`); contribute changes |
@@ -109,9 +109,10 @@ calls each setup a door. The [`setup-tiers`](../../.cursor/skills/setup-tiers/SK
 skill defines the four, checks which you have, and names the next step for one you lack.
 Ask your agent: "Use the setup-tiers skill. What can I do here?"
 
-The install route decides three of them (the table above). The fourth, reaching an org
-through a Salesforce MCP Server connector on a prepared org (`mcp`), does not depend on
-the route: see [how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md).
+The install route is part of three of them (the table above). The fourth, a Salesforce
+MCP Server connector on a prepared org (`mcp`), lets an agent read and act on that org
+through the connector. It does not depend on the route, and no other setup implies it: see
+[how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md).
 
 ## What was verified
 
@@ -247,8 +248,8 @@ link target. Those files do not provide native discovery. Windows symlink
 checkout requires OS support/permission as well as Git's `core.symlinks`
 setting; changing the setting alone does not repair an existing checkout.
 Use a fresh clone in a symlink-capable environment (such as WSL), take the
-[zip route](#1-zip-no-prerequisites), which contains no symbolic links, or use the
-fallback below. Windows and archive extraction have not been client-tested.
+[zip route](#1-zip-no-prerequisites) once a release carries the zip (it contains no
+symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows and archive extraction have not been client-tested.
 
 From the repository root, verify the shape of one link:
 

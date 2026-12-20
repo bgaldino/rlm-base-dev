@@ -7,8 +7,8 @@ troubleshoot it. What you can run depends on what you have installed.
 
 | You have | You can | Start at |
 |----------|---------|----------|
-| An org somebody else built, and an agent with the skills (`knowledge`) | Read and plan with every skill, and check the answers in the org's UI | [Get the skills](agent-skill-discovery.md) |
-| Also the Salesforce CLI, signed in to that org (with Python and the repository's files: `workstation`) | Query the org and run the checks that need no CumulusCI | [Connect an org you were given](#connect-an-org-you-were-given) |
+| An org somebody else built, and an agent with the skill files only (`knowledge`) | Read and plan with most skills (each skill's Needs line says), and check the answers in the org's UI | [Get the skills](agent-skill-discovery.md) |
+| Also the Salesforce CLI, signed in to that org; with Python and the repository's files as well, that is the full workstation setup (`workstation`) | Query the org and run the checks that need no CumulusCI | [Connect an org you were given](#connect-an-org-you-were-given) |
 | A clone of this repository with the build toolchain: CumulusCI and SFDMU (`build`) | Everything on this page | [Local installation](local-installation.md), then [Quick start](#quick-start) |
 
 Not sure which row you are in? Ask your agent to use the
@@ -69,14 +69,16 @@ CumulusCI), the scripts that go through the Salesforce CLI run too. For example,
 [decision table toolkit](../../scripts/decision_tables/README.md)
 (`python scripts/decision_tables/list_decision_tables.py --target-org <sf-alias>`), the
 read-back check `scripts/verify_org_state.py`, and the
-[transaction data harness](txn-data-harness.md). From a plugin install, run them as
+[transaction data harness](txn-data-harness.md) (which also needs the `requests` and
+`PyYAML` packages). From a plugin install, run them as
 [Running scripts from a plugin install](agent-skill-discovery.md#running-scripts-from-a-plugin-install)
 describes.
 
 **What needs the build toolchain (`build`):** every `cci` command on this page. That is
 all of [Quick start](#quick-start) (creating a scratch org, deploying a build, the
-post-spin checks for a Trialforce-spun org and the `cci` steps of
-[Verify your org](#verify-your-org)), the
+`cci` post-spin commands for a
+[Trialforce-spun org](#use-an-org-spun-from-a-trialforce-template), which says what has
+another route, and the `cci` steps of [Verify your org](#verify-your-org)), the
 [build harness](#build-harness-and-tui), the [task examples](#using-custom-tasks), the
 [common workflows](#common-workflows) and most of [Troubleshooting](#troubleshooting).
 Install it with [local installation](local-installation.md), or use the
@@ -157,18 +159,28 @@ Which step needs what:
 |------|-------|
 | Sign in (`sf org login web`) | The Salesforce CLI only |
 | Register the org with CumulusCI (`cci org connect`, `cci org default`) | The build toolchain (`build`) |
-| Rebuild the decision tables and the search index, then check them (`refresh_all_decision_tables`, `rebuild_search_index`, `check_org_readiness`) | The build toolchain (`build`) |
+| Rebuild the decision tables and the search index, then check them (`refresh_all_decision_tables`, `rebuild_search_index`, `check_org_readiness`) | The build toolchain (`build`) for these commands; see below for the parts that have another route |
 
-**Without CumulusCI** you can sign in, open the org and work in it, but the post-spin
-checks below have no shipped equivalent: nothing here rebuilds the search index or runs
-`check_org_readiness` without the toolchain. Ask whoever provisioned the org whether the
-post-spin checks were run on it; if they were not, ask them to run them, or install the
-toolchain ([local installation](local-installation.md)). One part has another route: the
-[headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
-queues a refresh of the Active decision tables with anonymous Apex and gives a separate
-verify snippet. It does not cover the search index. The note below about a table that
-still reads Stale after a refresh is about the platform's choice of refresh type, so expect
-it on that route as well [inferred].
+**Without CumulusCI** you can sign in, open the org and work in it. Ask whoever
+provisioned the org whether the post-spin checks were run on it. If they were not, the
+commands below need the toolchain ([local installation](local-installation.md)), and
+only the read-only check `check_org_readiness` has no other route. The two rebuilds do,
+though none of these routes has been tried on a spun org:
+
+- **In the org.** A QuantumBit build puts two admin components on its Home page
+  (`RLM_Home_Page_Default`): the Decision Table Manager, which refreshes tables in bulk,
+  and Rebuild Search Index. They need the `RLM_DecisionTableManager` and
+  `RLM_RebuildSearchIndex` permission sets
+  ([utilities bundle](../../unpackaged/post_utils/README.md)).
+- **Decision tables with the Salesforce CLI.** With the repository's files,
+  `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
+  ([toolkit](../../scripts/decision_tables/README.md)). Without them, the
+  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
+  queues a refresh of the Active tables with anonymous Apex and gives a separate verify
+  snippet.
+
+The note below about a table that still reads Stale after a refresh is about the
+platform's choice of refresh type, so expect it on these routes as well [inferred].
 
 With the toolchain:
 
@@ -207,9 +219,10 @@ until an admin has run the rules once; see the
 
 ### Verify your org
 
-Run these after a build, or after the post-spin checks above. Use the CCI alias. Steps 1,
-2 and 4 use `cci` and need the build toolchain (`build`); without it, do step 3 with
-`sf org open --target-org <sf-alias>`.
+Run these after a build, or after the post-spin checks above. Use the CCI alias. Steps 1
+and 2, and the `cci` task in step 4, need the build toolchain (`build`). Without it, do
+step 3 with `sf org open --target-org <sf-alias>`; the quote-to-cash runbook in step 4
+runs with the Salesforce CLI, Python and the repository's files.
 
 1. **The flow finished.** `cci flow run prepare_rlm_org` ends with `Ran prepare_rlm_org in <duration>` and
    exit code 0. A harness build prints a `Ran <flow> in <duration>` line per sub-flow instead, and ends with
