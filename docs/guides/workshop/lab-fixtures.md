@@ -79,7 +79,7 @@ which this task does not give.
 
 `seed_workshop_lab_fixtures` runs
 [`scripts/partner_workshop/seed_lab_fixtures.py`](../../../scripts/partner_workshop/seed_lab_fixtures.py).
-Plan first with `-o dry_run true`: it makes the write run's read-only check, so it exits 1
+Plan first with `-o dry_run true`: it makes the write run's read-only checks, so it exits 1
 when a fixture is unfinished or failed, as the write run would. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
 (an unset shell variable, say) is refused rather than read as all.
 From a checkout without CumulusCI, run the script with an `sf` alias:
@@ -111,7 +111,7 @@ and a rerun builds the named one. Two renewal opportunities named
 created them was not measured.
 
 One read-only check decides every run. A fixture is in place when its named quote has an
-activated order (the ramp's with three segments at quantities 1, 2 and 3), that order has an
+activated order (the ramp's with three segments at exactly 1, 2 and 3, in start-date order), that order has an
 asset for every product the fixture needs (every line, bundle children included), and,
 for `lab6-evergreen`, its billing schedules have a Draft invoice. Anything less is unfinished
 and reported (`SKIPPED`), never placed twice: a quote without an activated order, an
@@ -120,9 +120,15 @@ evergreen order without a Draft. An order whose asset poll times out, or that ha
 product, is `FAILED`, because the labs amend, renew and cancel those assets. A
 `SKIPPED` or `FAILED` fixture is not in place, so the run exits 1 and the CCI task fails until
 you finish or delete it. A fixture is built only when neither its quote nor its opportunity
-exists, and the build counts only once the same check reads in place. The dry run makes the same
-check, so it reports what a write run would. A cloned quote keeps its name, so when more than
-one named quote or activated order exists the oldest is used and the report names the count.
+exists, and the build counts only once the same check reads in place; after a build only, that
+check keeps reading the order's assets, within the same 300-second deadline, until every product
+has one, because a bundle's components can land after its root. The dry run makes the same
+check, and for an absent fixture the same read-only lookups the build makes first (each line's
+product and, for a bundle, each child's component relationship), so it reports what a write run
+would and counts each fixture once: in place, would be built, unfinished or failed. A cloned
+quote keeps its name, so the oldest named quote is the fixture, its own orders are the only ones
+read, and the report names the count of named quotes or activated orders when there is more
+than one.
 
 `lab6-evergreen`'s Draft invoice is requested only by the run that activates its order, once,
 without transport retries. A rerun looks for a Draft invoice (`Draft` or `Split Draft`) on the order's billing schedules and sends no request: the request has no
@@ -172,11 +178,14 @@ no invoice change. A second dry run and write run reported all seven in place wi
 further changed, and a dry run of `lab6-evergreen` alone found its Draft invoice without
 sending a request. The old default-named ramp stayed beside the new one. The later commits
 differ only by the removed quantity rule, the oldest-first ordering with its count in the report,
-and the output fixes; those were not rerun live.
+the output fixes, and the changes below; none was rerun live.
 
 Not yet run live: a first build of the six line fixtures with the current code, the report of
-an invoice that is no longer a Draft, the unfinished paths, a second approver username, and the
-readiness check passing before staling.
+an invoice that is no longer a Draft, the unfinished paths, a second approver username, the
+readiness check passing before staling, and these later changes: orders read for the oldest
+named quote only, the ramp's segment quantities compared exactly in `ServiceDate` order, the
+check after a build reading the assets again until every product has one, and the dry run's
+bundle component check.
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:
@@ -195,8 +204,8 @@ On a fresh Release 264 Enterprise scratch org from the default build
 - `stale_workshop_practice_entry`: the entry moved 100 to 101, then back to 100, and the table
   read Stale after both runs.
 - `assign_approver_group_members` with an unknown username failed with no member added.
-- The script without CumulusCI, `--dry-run`: it stops without `requests`, and with it reports
-  all seven fixtures in place.
+- The script without CumulusCI, `--dry-run`, at commit 7536aec36: it stops without `requests`,
+  and with it reports all seven fixtures in place.
 
 On a Release 264 non-scratch org spun from the workshop template, before its post-spin refresh
 [Measured: 2026-12-19, 264, non-scratch org spun from the workshop template], each step was
@@ -220,6 +229,9 @@ Still open:
 
 - The check does not detect a fixture whose assets were cancelled after seeding: it needs only
   an asset on the order for each product.
+- The fixtures are seeded for a workshop run within the seeded billing period. The check finds
+  `lab6-evergreen`'s Draft but not its dates, so on an org reused in a later period check the
+  Draft's dates by hand, or reseed.
 - The practice item has not been checked in the UI, neither on a quote nor in Product
   Discovery. Check both on the template org before capture.
 - **Generate Invoices** after seeding has not been run. Every fixture's billing schedules were

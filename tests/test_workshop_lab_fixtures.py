@@ -166,11 +166,18 @@ class FakeLifecycle:
 
     def __init__(self, poll, schedules=("0bsE",), invoice=("3ttE", "INV-1")):
         self.poll, self.schedules, self.invoice = poll, list(schedules), invoice
-        self.polled, self.generated, self.tagged, self.generate_kwargs = [], [], [], []
+        self.polled, self.generated, self.tagged, self.generate_kwargs, self.timeouts = [], [], [], [], []
+        self.missing_component = None
 
     def poll_assets(self, client, order_id, timeout=None):
         self.polled.append(order_id)
+        self.timeouts.append(timeout)
         return self.poll
+
+    def resolve_bundle_links(self, client, lines):
+        if self.missing_component:
+            raise RuntimeError(f"{self.missing_component} is not a component of the root")
+        return ["link"] * (len(lines) - 1)
 
     def count_order_items(self, client, order_id):
         return len(self.schedules)
@@ -199,8 +206,11 @@ def _assets(*skus):
     return ("FROM Asset", [{"Id": f"02i{i}", "Product2": {"StockKeepingUnit": sku}} for i, sku in enumerate(skus)])
 
 
-def _ramp_order(order_id="801R", quantities=(1, 2, 3)):
-    return ("FROM OrderItem", [{"OrderId": order_id, "Quantity": float(q)} for q in quantities])
+def _ramp_order(order_id="801R", quantities=(1, 2, 3), years=None):
+    """TEST-SUB order lines, one per segment, starting in successive years unless ``years`` says."""
+    years = years or range(2027, 2027 + len(quantities))
+    return ("FROM OrderItem", [{"OrderId": order_id, "Quantity": float(q), "ServiceDate": f"{y}-01-19"}
+                               for q, y in zip(quantities, years)])
 
 
 ACCOUNT = type("Account", (), {"id": "001A", "currency_iso_code": "USD"})()
@@ -227,7 +237,7 @@ def test_fixture_state():
     check("only an activated order counts", "Status = 'Activated'" in done.queries[1])
     check("the oldest named quote wins", "ORDER BY CreatedDate, Id" in done.queries[0], done.queries[0])
     check("and the oldest activated order", "ORDER BY CreatedDate, Id" in done.queries[1]
-          and "QuoteId IN ('0Q0A')" in done.queries[1], done.queries[1])
+          and "QuoteId = '0Q0A'" in done.queries[1], done.queries[1])
     with _fake_lifecycle(Poll(["02iA"], "converged")) as polled:
         fx.fixture_state(FakeClient(done.answers), fx.FIXTURES_BY_KEY["lab6-renewal"], "001A")
     equal("assets are polled for that order only", polled, ["801A"])
@@ -237,6 +247,17 @@ def test_fixture_state():
     state = _state(twice, "lab6-renewal")
     equal("two named quotes: the oldest's order is the fixture's", state[:2], ("done", "801A"))
     check("and the report names both counts", "2 quotes" in state.note and "2 activated orders" in state.note, state.note)
+    check("orders are read for the oldest quote only, not its clones",
+          "QuoteId = '0Q0A'" in twice.queries[1] and "0Q0B" not in twice.queries[1], twice.queries[1])
+    clone_only = FakeClient([("FROM Quote", [{"Id": "0Q0A"}, {"Id": "0Q0B"}])])
+    state = _state(clone_only, "lab6-renewal")
+    equal("an order on a newer clone does not make the oldest quote done", state[:2], ("unfinished", "0Q0A"))
+    check("and the unfinished note names the count", "2 quotes" in state.note, state.note)
+    try:
+        _state(FakeClient(twice.answers), "lab6-renewal", Poll([], "timeout_empty"))
+        check("a failed asset check names the count", False)
+    except RuntimeError as exc:
+        check("a failed asset check names the count", "2 quotes" in str(exc), str(exc))
     orphan = FakeClient([("FROM Opportunity", [{"Id": "006A"}])])
     equal("an opportunity with no quote: unfinished", _state(orphan, "lab6-renewal")[:2], ("unfinished", "006A"))
     check("the opportunity is found by name on the account",
@@ -318,13 +339,21 @@ def test_ramp_identity_is_its_name():
           "Name = 'WS-FIX-LAB6-RAMP Quote'" in named.queries[0] and "QuoteAccountId = '001A'" in named.queries[0])
     check("the segment check names TEST-SUB", "'TEST-SUB'" in named.queries[1])
     check("and only activated orders from the named quote",
-          "Order.Status = 'Activated'" in named.queries[1] and "Order.QuoteId IN ('0Q0R')" in named.queries[1],
+          "Order.Status = 'Activated'" in named.queries[1] and "Order.QuoteId = '0Q0R'" in named.queries[1],
           named.queries[1])
     check("oldest first", "ORDER BY Order.CreatedDate, OrderId" in named.queries[1], named.queries[1])
     equal("the named ramp with no activated order: unfinished",
           _state(FakeClient([_ramp_quote()]), ramp)[:2], ("unfinished", "0Q0R"))
     equal("the named ramp ordered without its three segments: unfinished",
           _state(FakeClient([_ramp_quote(), _ramp_order(quantities=(1, 1))]), ramp)[:2], ("unfinished", "801R"))
+    equal("fractional segments are not the fixture's 1, 2, 3",
+          _state(FakeClient([_ramp_quote(), _ramp_order(quantities=(1.5, 2, 3))]), ramp)[0], "unfinished")
+    equal("segments 3, 2, 1 in start-date order are not the fixture's",
+          _state(FakeClient([_ramp_quote(), _ramp_order(quantities=(3, 2, 1))]), ramp)[0], "unfinished")
+    shuffled = FakeClient([_ramp_quote(), _ramp_order(quantities=(3, 1, 2), years=(2029, 2027, 2028)),
+                           _assets("TEST-SUB")])
+    equal("rows read out of date order still check in start-date order", _state(shuffled, ramp)[:2], ("done", "801R"))
+    check("the segments are read with their start dates", "ServiceDate" in shuffled.queries[1], shuffled.queries[1])
     orphan = FakeClient([("FROM Opportunity", [{"Id": "006R"}])])
     equal("the ramp's opportunity with no quote: unfinished", _state(orphan, ramp)[:2], ("unfinished", "006R"))
     # The name is the ramp's only identity: an unnamed ramp quote (an attendee's own, or one a
@@ -347,14 +376,61 @@ def test_output_is_flushed_before_the_ramp_builder_runs():
         def flush(self):
             events.append("flush")
 
-    real_stdout, real_run = sys.stdout, fx.subprocess.run
+    real_stdout, real_run, real_precheck = sys.stdout, fx.subprocess.run, fx.precheck
     sys.stdout = Out()
     fx.subprocess.run = lambda cmd, cwd=None: events.append("run") or type("R", (), {"returncode": 0})()
+    fx.precheck = lambda client, fixture, account: (None, None)
     try:
         fx.build_fixture(FakeClient([]), None, ACCOUNT, fx.FIXTURES_BY_KEY["lab6-ramp"], "org")
     finally:
-        sys.stdout, fx.subprocess.run = real_stdout, real_run
+        sys.stdout, fx.subprocess.run, fx.precheck = real_stdout, real_run, real_precheck
     equal("the script's own lines are flushed before the builder writes", events[-2:], ["flush", "run"])
+
+
+class _ArrivingAssets(FakeClient):
+    """A client whose asset query sees the bundle root first and its components on a later read."""
+
+    def __init__(self, answers, waves):
+        super().__init__(answers)
+        self.waves = list(waves)
+
+    def query(self, soql):
+        if "FROM Asset" in soql and self.waves:
+            self.queries.append(soql)
+            return self.waves.pop(0) if len(self.waves) > 1 else self.waves[0]
+        return super().query(soql)
+
+
+def test_post_build_check_waits_for_every_product():
+    bundle = fx.FIXTURES_BY_KEY["lab5-bundle"]
+    root = _assets("QB-COMPLETE")[1]
+    every = _assets(*sorted(bundle.skus))[1]
+    built = [("FROM Quote WHERE", [{"Id": "0Q0B"}]), ("FROM Order", [{"Id": "801B"}])]
+    answers = []
+
+    def build_it(client, ctx, account, fixture, org):
+        answers[:] = built
+    real_build, real_sleep = fx.build_fixture, fx.ASSET_RETRY_SECONDS
+    fx.build_fixture, fx.ASSET_RETRY_SECONDS = build_it, 0
+    try:
+        fake = FakeLifecycle(Poll(["02i0"], "converged"))
+        with _fake_modules(lifecycle=fake):
+            note = fx.run_fixture(_ArrivingAssets(answers, [root, root, every]), None, ACCOUNT, bundle, "org")
+        check("a fresh bundle whose components arrive after its root is reported built", note.startswith("built"), note)
+        check("the post-build check reads again within the one deadline",
+              len(fake.timeouts) > 1 and max(fake.timeouts) <= fx.POLL_TIMEOUT, fake.timeouts)
+        # A rerun or dry run of a finished fixture reads quickly: a short deadline, then report what is missing.
+        fake = FakeLifecycle(Poll(["02i0"], "converged"))
+        with _fake_modules(lifecycle=fake):
+            try:
+                fx.fixture_state(_ArrivingAssets(list(built), [root]), bundle, "001A")
+                check("a state read of a bundle with only its root fails", False)
+            except RuntimeError as exc:
+                check("a state read of a bundle with only its root fails", "QB-DB" in str(exc), str(exc))
+        check("and polls once, so a rerun or dry run does not wait out the deadline", len(fake.timeouts) == 1,
+              fake.timeouts)
+    finally:
+        fx.build_fixture, fx.ASSET_RETRY_SECONDS = real_build, real_sleep
 
 
 def test_ramp_command_names_the_records():
@@ -492,6 +568,35 @@ def test_dry_run_counts_unfinished_and_resolves_the_ramp():
     check("and names the posted invoice", "INV-2" in output[0] and "Posted" in output[0], output[0])
     equal("the dry run sends no draft request", lifecycle.generated, [])
     equal("and builds nothing", built, [])
+
+
+def test_dry_run_buckets_sum_to_the_selection():
+    """Each fixture lands in exactly one bucket, and a bundle the write run would stop on before
+    building (a missing component) is failed, not 'would be built'."""
+    import re
+    run, output, resolved, built, lifecycle = _main_runner()
+
+    def buckets():
+        line = output[0].strip().splitlines()[-1]
+        m = re.match(r"(-?\d+) of (\d+) fixture\(s\) in place, (-?\d+) would be built", line)
+        unfinished = re.search(r"(\d+) unfinished", line)
+        failed = re.search(r"(\d+) failed", line)
+        return (int(m.group(1)), int(m.group(3)), int(unfinished.group(1)) if unfinished else 0,
+                int(failed.group(1)) if failed else 0), int(m.group(2)), line
+
+    lifecycle.missing_component = "QB-DB"
+    code = run([], "lab5-bundle,lab6-renewal")
+    lifecycle.missing_component = None
+    counts, total, line = buckets()
+    equal("a bundle with a missing component fails the dry run", code, 1)
+    equal("and is counted failed while the plain fixture would be built", counts, (0, 1, 0, 1))
+    check("the buckets sum to the selection", sum(counts) == total and min(counts) >= 0, line)
+    cases = ([], [("FROM Quote WHERE", [{"Id": "0Q0A"}])],
+             [("FROM Quote WHERE", [{"Id": "0Q0A"}]), ("FROM Order", [{"Id": "801A"}]), _assets("QB-API-PROD")])
+    for answers in cases:
+        run(list(answers), "lab6-renewal,lab6-cancel,lab6-ramp")
+        counts, total, line = buckets()
+        check(f"buckets sum to the selection ({line})", sum(counts) == total == 3 and min(counts) >= 0, line)
 
 
 def test_dry_run_agrees_with_a_write_rerun():

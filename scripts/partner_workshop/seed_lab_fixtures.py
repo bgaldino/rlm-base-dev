@@ -70,6 +70,7 @@ import argparse
 import datetime as dt
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Optional, Tuple
@@ -83,6 +84,7 @@ RUN_PREFIX = "WS-FIX"
 RAMP_SKU = "TEST-SUB"
 RAMP_QUANTITIES = (1, 2, 3)
 POLL_TIMEOUT = 300
+ASSET_RETRY_SECONDS = 5  # between asset reads while the check after a build waits for every product
 
 
 @dataclass(frozen=True)
@@ -257,7 +259,7 @@ class State(NamedTuple):
     note: str = ""
 
 
-def fixture_state(client, fixture: Fixture, account_id: str) -> State:
+def fixture_state(client, fixture: Fixture, account_id: str, wait: bool = False) -> State:
     """The one read-only verdict on a fixture, for the write run, the check after a build and the dry run.
 
     A fixture is found by name only: its quote ``WS-FIX-<KEY> Quote`` (the ramp's builder names
@@ -268,7 +270,8 @@ def fixture_state(client, fixture: Fixture, account_id: str) -> State:
     interrupted run, or a change since seeding, leaves; it is reported, never built again.
     Absent: neither record exists. An order whose assets are missing raises. A cloned quote
     keeps its name, so the oldest named quote and activated order win, and more than one is
-    counted in the note rather than blocking.
+    counted in the note rather than blocking. ``wait`` (the check after a build only) keeps
+    reading the order's assets within POLL_TIMEOUT until every product has one.
     """
     account = _quote(account_id)
     quotes = [q["Id"] for q in client.query(
@@ -283,48 +286,50 @@ def fixture_state(client, fixture: Fixture, account_id: str) -> State:
             return State("unfinished", opportunity, f"an earlier run left opportunity {opportunity} for "
                          f"{fixture.key} with no quote. Delete it, then rerun.")
         return State("absent")
-    ids = ", ".join(_quote(q) for q in quotes)
+    # A cloned quote keeps its name: the oldest is the fixture, and the others are only counted.
+    quote_id = _quote(quotes[0])
     extra = [f"{len(quotes)} quotes named {fixture.quote_name}"] if len(quotes) > 1 else []
+
+    def counted(text: str) -> str:
+        return text + (f" (note: {', '.join(extra)} on the account, the oldest used)" if extra else "")
+
     if fixture.ramp:
         rows = client.query(
-            "SELECT OrderId, Quantity FROM OrderItem WHERE Order.Status = 'Activated' "
-            f"AND Order.QuoteId IN ({ids}) AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)} "
-            "ORDER BY Order.CreatedDate, OrderId")
-        segments: dict[str, list[int]] = {}
+            "SELECT OrderId, Quantity, ServiceDate FROM OrderItem WHERE Order.Status = 'Activated' "
+            f"AND Order.QuoteId = {quote_id} AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)} "
+            "ORDER BY Order.CreatedDate, OrderId, ServiceDate")
+        segments: dict[str, list] = {}
         for row in rows:
-            segments.setdefault(row["OrderId"], []).append(int(float(row.get("Quantity") or 0)))
-        matching = [o for o, q in segments.items() if sorted(q) == sorted(RAMP_QUANTITIES)]
-        order_id = matching[0] if matching else None
-        if len(matching) > 1:
-            extra.append(f"{len(matching)} activated orders")
-        if order_id is None:
+            segments.setdefault(row["OrderId"], []).append(
+                (row.get("ServiceDate") or "", float(row.get("Quantity") or 0)))
+        # Exact quantities in start-date order: 1.5, 2, 3 or 3, 2, 1 is not the fixture.
+        matching = [o for o, segs in segments.items()
+                    if [q for _, q in sorted(segs)] == [float(q) for q in RAMP_QUANTITIES]]
+        if not matching:
             record = next(iter(segments), quotes[0])
-            return State("unfinished", record, f"ramp {record} has no activated order with three "
-                         "segments at quantities 1, 2 and 3. Finish it in the UI or delete it, then rerun.")
+            return State("unfinished", record, counted(
+                f"ramp {record} has no activated order with three segments at quantities 1, 2 and 3 "
+                "in start-date order. Finish it in the UI or delete it, then rerun."))
+        orders = matching
     else:
-        orders = client.query(f"SELECT Id FROM Order WHERE QuoteId IN ({ids}) AND Status = 'Activated' "
-                              "ORDER BY CreatedDate, Id")
+        orders = [o["Id"] for o in client.query(
+            f"SELECT Id FROM Order WHERE QuoteId = {quote_id} AND Status = 'Activated' ORDER BY CreatedDate, Id")]
         if not orders:
-            return State("unfinished", quotes[0], f"an earlier run left quote {quotes[0]} for "
-                         f"{fixture.quote_name} with no activated order. Finish it in the UI, or delete "
-                         "it and the fixture's opportunity, then rerun.")
-        order_id = orders[0]["Id"]
-        if len(orders) > 1:
-            extra.append(f"{len(orders)} activated orders")
-
-    # Imported once a quote exists: lifecycle pulls in requests, and the paths above stay
-    # stdlib-only for tests/test_workshop_lab_fixtures.py.
-    from scripts.txn_data_harness import lifecycle
-
-    count = require_assets(order_id, lifecycle.poll_assets(client, order_id, timeout=POLL_TIMEOUT),
-                           client, fixture.skus)
-    note = f"order {order_id}, {count} asset(s)"
-    if extra:
-        note += f"; note: {', '.join(extra)} on the account, the oldest used"
+            return State("unfinished", quotes[0], counted(
+                f"an earlier run left quote {quotes[0]} for {fixture.quote_name} with no activated order. "
+                "Finish it in the UI, or delete it and the fixture's opportunity, then rerun."))
+    order_id = orders[0]
+    if len(orders) > 1:
+        extra.append(f"{len(orders)} activated orders")
+    try:
+        count = order_assets(client, order_id, fixture.skus, wait)
+    except RuntimeError as exc:
+        raise RuntimeError(counted(str(exc))) from exc
+    note = counted(f"order {order_id}, {count} asset(s)")
     if fixture.draft_invoice:
         ok, invoice = find_draft_invoice(client, order_id)
         if not ok:
-            return State("unfinished", order_id, invoice)
+            return State("unfinished", order_id, counted(invoice))
         note += "; " + invoice
     return State("done", order_id, note)
 
@@ -398,6 +403,29 @@ def draft_invoice(client, fixture: Fixture, order_id: str) -> None:
     lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
 
 
+def order_assets(client, order_id: str, skus, wait: bool = False) -> int:
+    """The order's asset count; raise as require_assets does when a product has none.
+
+    A state read (``wait`` false) polls once, so a rerun or dry run of a finished fixture with a
+    product missing reports it at once. After a build (``wait`` true) a missing product is polled
+    again within the same POLL_TIMEOUT deadline: poll_assets converges once the same ids recur, which a
+    bundle can do on its root before its components land.
+    """
+    # Imported here: lifecycle pulls in requests, and the read-only paths before an order is
+    # found stay stdlib-only for tests/test_workshop_lab_fixtures.py.
+    from scripts.txn_data_harness import lifecycle
+
+    deadline = time.monotonic() + POLL_TIMEOUT
+    while True:
+        result = lifecycle.poll_assets(client, order_id, timeout=max(1, round(deadline - time.monotonic())))
+        try:
+            return require_assets(order_id, result, client, skus)
+        except RuntimeError:
+            if not wait or time.monotonic() + ASSET_RETRY_SECONDS >= deadline:
+                raise
+            time.sleep(ASSET_RETRY_SECONDS)
+
+
 def require_assets(order_label: str, result, client=None, skus=()) -> int:
     """The asset count of a converged poll; raise when the order's assets are incomplete.
 
@@ -427,8 +455,23 @@ def require_assets(order_label: str, result, client=None, skus=()) -> int:
     return len(asset_ids)
 
 
+def precheck(client, fixture: Fixture, account):
+    """The read-only lookups a build needs first, raising where the build would stop: each line's
+    price book entry and, for a bundle, every child's component relationship. Returns the lines
+    and bundle links (None for the ramp, whose builder places its own line)."""
+    from scripts.txn_data_harness import discovery, lifecycle
+
+    if fixture.ramp:
+        discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
+                                  currency=account.currency_iso_code)
+        return None, None
+    lines = build_lines(client, fixture, account.currency_iso_code)
+    return lines, (lifecycle.resolve_bundle_links(client, lines) if fixture.bundle else None)
+
+
 def build_fixture(client, ctx, account, fixture: Fixture, org: str) -> None:
     """Create an absent fixture: the ramp through build_quote_to_asset.py, the rest through the harness."""
+    lines, links = precheck(client, fixture, account)
     if fixture.ramp:
         sys.stdout.flush()  # so this script's lines come before the builder's in a captured log
         returncode = subprocess.run(ramp_command(sys.executable, org, dt.date.today()), cwd=REPO_ROOT).returncode
@@ -437,8 +480,6 @@ def build_fixture(client, ctx, account, fixture: Fixture, org: str) -> None:
         return
     from scripts.txn_data_harness import lifecycle
 
-    lines = build_lines(client, fixture, account.currency_iso_code)
-    links = lifecycle.resolve_bundle_links(client, lines) if fixture.bundle else None
     opportunity_id = None
     if ctx.opportunity_stage:
         opportunity_id = lifecycle.create_opportunity(
@@ -463,7 +504,7 @@ def run_fixture(client, ctx, account, fixture: Fixture, org: str) -> str:
     build_fixture(client, ctx, account, fixture, org)
     # The builder's own polls match by account and product, so a concurrent activation could
     # satisfy them: success is the rerun's check on the named quote's own order.
-    state = fixture_state(client, fixture, account.id)
+    state = fixture_state(client, fixture, account.id, wait=True)
     if state.kind != "done":
         raise RuntimeError("built, but the fixture is not in place: "
                            + (state.note or f"no {fixture.quote_name} on the account"))
@@ -529,15 +570,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"   state: {state.kind}" + (f" ({state.note})" if state.note else ""))
             if state.kind == "unfinished":  # the write run reports it SKIPPED, so the plan must not read ok
                 unfinished += 1
-            elif state.kind == "absent":  # proves the products resolve, as the build will need
+            elif state.kind == "absent":
+                # The build's own read-only precheck: a lookup it would stop on fails the plan too,
+                # and the fixture counts as buildable only once that passes (one bucket each).
+                precheck(client, fixture, account)
                 would_build += 1
-                if fixture.ramp:
-                    discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
-                                              currency=account.currency_iso_code)
-                    print("   would run: " + " ".join(ramp_command("python", args.org, dt.date.today())[1:]))
-                else:
-                    build_lines(client, fixture, account.currency_iso_code)
-                    print("   would create it")
+                print("   would run: " + " ".join(ramp_command("python", args.org, dt.date.today())[1:])
+                      if fixture.ramp else "   would create it")
         except Exception as exc:  # noqa: BLE001 - report and carry on with the next fixture
             failures += 1
             print(f"   FAILED: {exc}")
