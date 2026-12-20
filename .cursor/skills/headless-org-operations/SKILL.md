@@ -94,7 +94,7 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
 | Operate many repo-built orgs from an Apex or `sf` runner with no checkout | Yes | The reason this skill exists. |
-| Read or change one built org with only a Salesforce MCP Server connector, no runner and no `sf` (`mcp`) | No | [mcp-door.md](../mcp-integration/mcp-door.md) in `mcp-integration`; see **A third route** below for what was measured. |
+| Read or change one built org with only a Salesforce MCP Server connector, no runner and no `sf` (`mcp`) | No | [mcp-door.md](../mcp-integration/mcp-door.md) in `mcp-integration`; see **A third route: the Salesforce MCP Server connector** below for what was measured. |
 | Refresh decision tables where CCI is available | No | `cci task run` per [decision-tables](../decision-tables/SKILL.md). |
 | Why a refresh or freshness reading is wrong | No | [decision-tables](../decision-tables/SKILL.md) `lifecycle-and-refresh.md`. |
 | Prepare one clone for a Hands-On workshop | No | [df-workshop-setup](../df-workshop-setup/SKILL.md). |
@@ -182,15 +182,15 @@ does not restate them. As far as `mcp-door.md` supports, on one scratch org with
 
 | Step | Through the connector | Source |
 |------|-----------------------|--------|
-| SOQL read (the **Discovery** queries are of this kind) | Measured for two other queries, which matched `sf data query`; none of this skill's queries was run this way | `mcp-door.md`, *Reads* |
+| SOQL read (the **Discovery** queries are of this kind) | Measured for two other queries, which matched `sf data query`; none of this skill's queries was run this way | `mcp-door.md`, *Reads: SOQL on the REST query path* |
 | Create one record | Measured once | `mcp-door.md`, *Writes* |
 | Update or delete a record | Not measured | `mcp-door.md`, *Writes* |
 | Anonymous Apex, the refresh controller, Profile or Settings metadata, permission and license assignment | Not measured; use a runner or `sf` | Not covered by `mcp-door.md` |
 
 A connector talks to exactly one org, so it is not a fleet route. Before any write through it, follow
-`mcp-door.md`: confirm the org with the person, tell them the object, fields and values, wait for their
-yes, and read the write back. This skill keeps `workstation` as the setup its steps need; it has no `mcp`
-door.
+`mcp-door.md`, *Writes* and *Org read-back*; its preconditions are not repeated here. The setup this
+skill's steps need is still the `sf` CLI or Python and the repository files a step names
+(`workstation`); the skill is not labelled for the connector route (`mcp`).
 
 ## Sub-files
 

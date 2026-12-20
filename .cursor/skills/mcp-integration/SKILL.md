@@ -3,8 +3,8 @@ name: mcp-integration
 description: >-
   The MCP surface on a Foundations-built org and the clients that talk to it: the GA
   Salesforce MCP Server (platform/headless, 264.15+) with the Headless Toolkit and registered
-  agents, reading and writing an org through its connector with no local toolchain
-  (mcp-door.md), and the build's pre-264.15 surface: the mcp_api External Client Application
+  agents, reading an org and the one measured create through its connector with no local
+  toolchain (mcp-door.md), and the build's pre-264.15 surface: the mcp_api External Client Application
   (RLM_McpClient), hosted server activations, the custom rlm-sales-transactions server with
   its tool bindings and clone invocable, gateway URLs, and the scripts/mcp/ login, proxy and
   connector-config tools. Use when asked what MCP servers an org has, how to connect a
@@ -35,15 +35,16 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   (`mcp`) and no local toolchain uses it as [mcp-door.md](mcp-door.md) describes. How an
   org gets it, agent registration and client connection are in
   [salesforce-mcp-server.md](salesforce-mcp-server.md). The build does not activate this
-  server or register an agent.
+  server or register an agent. Measured through the connector so far: SOQL reads and one
+  record create; update and delete are not measured (`mcp-door.md`).
 - **The build's `mcp` flag surface** is the pre-264.15 path, off by default: the
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
   `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in `scripts/mcp/`
   (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login, `mcp_multiplex_proxy.py`,
   `write_connector_config.py`). See `scripts/mcp/README.md`. It needs a full clone with
   the build toolchain (`build`), and its ECA deploy is refused on an org created on
-  264.15 or later (Quick Rule 1). Most of this file, from *The Surface* through
-  *Verification Status*, is about this path.
+  264.15 or later (Quick Rule 1). Everything from *The Surface* on is about this path,
+  except *The Salesforce MCP Server (264.15 and later)*.
 
 Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
@@ -219,8 +220,11 @@ driving this as an MCP tool, to poll a handle that will never exist.
 
 ## Standing It Up
 
-This section is the build path: an org created before 264.15, from a full clone with the
-build toolchain (`build`). The Salesforce MCP Server has no repo step to run: its agent
+This section is the build path, from a full clone with the build toolchain (`build`). A
+new `RLM_McpClient` deploy is refused on an org created on 264.15 or later [Measured:
+2026-12-18, `ent-r0` scratch org], and from 264.15 a new ECA cannot add the `mcp_api`
+scope [Platform roadmap, not measured]; where the ECA is already deployed it works until
+2027-12-08 (`salesforce-mcp-server.md`, *Timeline*). The Salesforce MCP Server has no repo step to run: its agent
 is registered in the Headless Toolkit app and the server is activated in Setup
 (`salesforce-mcp-server.md`, *Registering an agent and connecting a client*).
 
