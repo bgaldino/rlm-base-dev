@@ -118,6 +118,13 @@ the shapes. The `orgs/internal/` shapes pin a Salesforce instance that a typical
 Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
 `prepare_rlm_org`. After the build ends, [verify the org](#verify-your-org).
 
+**The org lasts one day.** Every scenario in `scenarios.json` sets `days` to `1`, and
+`--keep-orgs` only stops the harness deleting the org after a successful build; it does
+not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
+raise `days` on the scenario and pass `--scenarios-file <copy>`; the
+[build-harness skill](../../.cursor/skills/build-harness/SKILL.md) has the recipe under
+"Keep an org for a multi-day build". The Build Manager TUI defaults to 30 days.
+
 ### Deploy to an Existing Org
 
 ```bash
@@ -139,7 +146,8 @@ have. So for an existing org, run the flow directly as shown here.
 
 To replace a scratch org with a fresh full build (billing data included when applicable),
 delete the old org, then run the harness again with a new run id. The harness creates the
-new org:
+new org, which lasts one day unless you use a scenarios file with a longer lifetime (see
+[Create a Scratch Org](#create-a-scratch-org)):
 
 ```bash
 # Delete existing scratch org (use the same alias you created it with)
