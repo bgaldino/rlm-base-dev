@@ -352,6 +352,21 @@ class Cli(unittest.TestCase):
                                      ("untracked-link.md", "symlink")])
             self.assertEqual(strict, [("out-link.md", "symlink")])
 
+    def test_a_staged_file_replaced_by_a_link_in_the_working_tree_is_still_scanned(self):
+        """The staged blob is what a commit takes: a link put in its place locally must not hide it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"clean.md": b"fine\n", "note.md": b"see W-1234567\n"})
+            (repo / "note.md").unlink()
+            os.symlink("clean.md", repo / "note.md")  # not staged: the index still holds the text
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_files(["note.md"], strict=True)],
+                                 [("note.md", 1)])
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_files(cms.tracked_scope())],
+                                 [("note.md", 1)])
+            self.git(repo, "add", "note.md")  # now the index holds the link itself: nothing to report
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
+
     def test_a_citation_removed_only_in_the_working_tree_is_still_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self.repo_with(tmp, {"a.md": b"see W-1234567\n"})

@@ -403,6 +403,12 @@ def scan_files(paths, strict: bool = False):
                     tracked = set()  # no index to vouch for the target: the link is a finding
             for number, rule, shown in symlink_findings(rel, tracked):
                 yield rel, number, rule, shown
+            # A staged blob still goes into the commit when only the working tree became a
+            # link: scan it too, unless it is this same link (git stores a link as its text).
+            link_text = os.readlink(REPO / rel).encode("utf-8", "surrogateescape")
+            for number, rule, shown in ([] if staged.get(rel) in (None, link_text)
+                                        else scan_text(rel, staged[rel], strict)):
+                yield rel, number, rule, shown
             continue
         texts = contents(rel, staged)
         if not texts and strict and not (rel in staged and staged[rel] is None):
