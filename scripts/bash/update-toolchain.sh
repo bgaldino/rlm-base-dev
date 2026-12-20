@@ -14,8 +14,9 @@
 #      Homebrew's, or nvm's own installer's), first on PATH for the rest of the
 #      run whatever `node` was ahead of it. Node only: other npm globals are
 #      listed after step 4, not moved
-#   4. sf CLI — the one that runs: npm install -g for an npm global (under the
-#      new Node when it has none), nothing for Homebrew's (step 1's brew upgrade
+#   4. sf CLI — under the new Node when the old one had the npm sf and the new
+#      one has none; else the one that runs: npm install -g for an npm global (or
+#      none on PATH), nothing for Homebrew's (step 1's brew upgrade
 #      covers it unless pinned), else `sf update`. Other copies on PATH are named;
 #      this step updates none of them. Once sf runs, nvm's `default` alias moves
 #      to the new exact Node (until then it stays on the old one; `system` is
@@ -291,18 +292,32 @@ if [ "$NODE_RUNS" != "$NEW_BIN/node" ] || [ "$NODE_REPORTS" != "$NEW_NODE" ]; th
   node_stop "$NEW_NODE is first on PATH, but node runs from ${NODE_RUNS:-nowhere} and reports ${NODE_REPORTS:-no version}, so the later steps would run npm under it"
 fi
 log "Node: now on $NEW_NODE ($NODE_RUNS)"
+# The old Node's npm sf is the one the owner relied on: step 4 installs it under
+# the new Node even when another sf (standalone, Homebrew) is also on PATH, and
+# node_settle then wants that one.
+NODE_WANTS_SF=0
+if [ -n "$OLD_NODE" ] && [ -e "$NVM_DIR/versions/node/$OLD_NODE/lib/node_modules/@salesforce/cli" ] && [ ! -e "$NEW_BIN/sf" ]; then
+  NODE_WANTS_SF=1
+fi
 
 # Run at the end of step 4, which puts the repo's sf CLI under the new Node.
 # `default` moves to the exact new version only once that sf runs (`system` is
-# never written); otherwise it stays where it is, and the run fails. Then the
-# other npm globals of the newest version older than the new one, that the new
-# one has none of by name, are listed: never installed or moved, and listing them
-# never fails the run (npm and corepack come with Node and aren't listed).
+# never written): $NEW_BIN/sf when the old Node had the npm sf, else the first on
+# PATH. Otherwise it stays where it is, and the run fails. Then the other npm
+# globals of the old Node, when it isn't the new one, that the new one has none
+# of by name, are listed: never installed or moved, and listing them never fails
+# the run (npm and corepack come with Node and aren't listed).
 node_settle() {
+  local sf="sf"
+  [ "$NODE_WANTS_SF" -eq 0 ] || sf="$NEW_BIN/sf"
   if [ "$NODE_SYSTEM" -eq 1 ]; then
     notice_later "Node: nvm's default alias resolves to 'system', so shells outside nvm keep the system Node; left alone. $NEW_NODE is installed for the repo's .envrc"
-  elif ! command -v sf >/dev/null 2>&1 || ! sf --version >/dev/null 2>&1; then
-    fail_later "Node: nvm's default alias is left at '$(node_alias)': the sf CLI doesn't run with $NEW_NODE first on PATH (step 4's output above), so new shells keep the Node they had"
+  elif ! command -v "$sf" >/dev/null 2>&1 || ! "$sf" --version >/dev/null 2>&1; then
+    if [ -n "$OLD_NODE" ]; then
+      fail_later "Node: nvm's default alias is left at '$(node_alias)': the sf CLI doesn't run ($sf, with $NEW_NODE first on PATH; step 4's output above), so new shells keep the Node they had"
+    else
+      fail_later "Node: nvm's default alias is left at '$(node_alias || true)', as nvm's first install set it: the sf CLI doesn't run with $NEW_NODE first on PATH (step 4's output above)"
+    fi
   elif ! node_alias_is "$NEW_NODE" && ! nvm alias default "$NEW_NODE" >/dev/null; then
     fail_later "Node: couldn't point nvm's default alias at $NEW_NODE (it is $(node_alias || true))"
   elif [[ "$NODE_DEFAULT" =~ $NODE_EXACT_RE ]] && [ "v${NODE_DEFAULT#v}" = "$NEW_NODE" ]; then
@@ -315,14 +330,9 @@ node_settle() {
   node_others || true
 }
 node_others() {
-  local other="" ok=-1 nk k v d p n root reg="" lnk="" dead="" cmds="" msg=""
-  nk="$(node_key "$NEW_NODE" || echo -1)"
-  for d in "$NVM_DIR"/versions/node/v*; do
-    v="${d##*/}"
-    node_installed "$v" && k="$(node_key "$v")" || continue
-    if [ "$k" -lt "$nk" ] && [ "$k" -gt "$ok" ]; then other="$v" ok="$k"; fi
-  done
-  [ -n "$other" ] || return 0
+  local other="$OLD_NODE" d p n root reg="" lnk="" dead="" cmds="" msg="" bin
+  [ -n "$other" ] && [ "$other" != "$NEW_NODE" ] || return 0
+  bin="$(node_quote "$NEW_BIN")"
   root="$NVM_DIR/versions/node/$other/lib/node_modules"
   for p in "$root"/* "$root"/@*/*; do
     [ -e "$p" ] || [ -L "$p" ] || continue
@@ -331,15 +341,16 @@ node_others() {
     [ ! -e "$NVM_DIR/versions/node/$NEW_NODE/lib/node_modules/$n" ] || continue
     if [ ! -L "$p" ]; then
       reg="$reg, $n"
-    elif d="$(cd -P "$p" 2>/dev/null && pwd)"; then
-      lnk="$lnk, $n" cmds="$cmds"$'\n'"  (cd $(node_quote "$d") && PATH=\"$NEW_BIN:\$PATH\" npm link)"
-    else
+    elif [ ! -e "$p" ]; then
       dead="$dead, $n" cmds="$cmds"$'\n'"  rm $(node_quote "$p")"
+    else   # its directory, or for a link cd can't enter, the link's own path
+      d="$(cd -P "$p" 2>/dev/null && pwd)" || d="$p"
+      lnk="$lnk, $n" cmds="$cmds"$'\n'"  (cd $(node_quote "$d") && PATH=$bin:\"\$PATH\" npm link)"
     fi
   done
-  [ -z "$reg" ] || msg="$msg From the registry: ${reg#, }. Install each one you want under $NEW_NODE with: (PATH=\"$NEW_BIN:\$PATH\"; npm install -g <name>)."
+  [ -z "$reg" ] || msg="$msg From the registry: ${reg#, }. Install each one you want under $NEW_NODE with: (PATH=$bin:\"\$PATH\"; npm install -g <name>)."
   [ -z "$lnk" ] || msg="$msg Linked (npm link) to a project directory on this machine: ${lnk#, }. Link each one you want with its line below, from its own directory; never npm install -g its name, which fetches whatever registry package has it."
-  [ -z "$dead" ] || msg="$msg Dangling (npm link to a directory that is gone): ${dead#, }. Nothing to install; remove each with its rm line below."
+  [ -z "$dead" ] || msg="$msg Dangling (npm link to a path that is gone): ${dead#, }. Nothing to install; remove each with its rm line below."
   [ -z "$msg" ] || notice_later "Node: other npm globals of $other that $NEW_NODE lacks are listed here, not moved.$msg$cmds"
 }
 
@@ -367,7 +378,10 @@ if command -v brew >/dev/null 2>&1; then
   HB_PREFIX="$(brew --prefix sf 2>/dev/null || true)"
   if [ -n "$HB_PREFIX" ]; then HB_SF="$HB_PREFIX/bin/sf"; fi
 fi
-if [ -z "$RUN_SF" ]; then
+if [ "${NODE_WANTS_SF:-0}" -eq 1 ]; then   # step 3's: the old Node had the npm sf
+  log "sf CLI: $OLD_NODE had the npm sf CLI and $NEW_NODE has none — installing it there"
+  npm install -g @salesforce/cli@latest || fail_later "sf CLI install failed — try: npm install -g @salesforce/cli@latest"
+elif [ -z "$RUN_SF" ]; then
   warn "sf not found on PATH for $NEW_NODE — installing"
   npm install -g @salesforce/cli@latest || fail_later "sf CLI install failed — try: npm install -g @salesforce/cli@latest"
 elif [ -n "$NPM_SF" ] && [ "$RUN_SF" -ef "$NPM_SF" ]; then

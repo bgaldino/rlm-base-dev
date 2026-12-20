@@ -163,9 +163,10 @@ the procedure and collect one report per machine.
   installed and no global moved, a failed pin, a failed `nvm install` and a Node
   failing its check each ending the run before step 4 (repeating earlier steps'
   failures), `default` pinned to the old Node before `nvm install` (an interrupted
-  run leaves it there), `default` moved only once `sf` runs under the new Node,
+  run leaves it there), `default` moved only once `sf` runs under the new Node
+  (the old Node's npm `sf` reinstalled there even with another `sf` on PATH),
   the listing of other globals (registry, linked and dangling apart, each printed
-  command run as printed; only the newest older version; never a failure), and
+  command run as printed; only the old default's version; never a failure), and
   every `default` alias case (exact, floating, none, `system` directly or through
   an alias, with or without a system Node on PATH, already current).
 - For any change to this skill or the guides, all of these pass:

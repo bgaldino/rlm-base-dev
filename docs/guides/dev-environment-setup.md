@@ -488,18 +488,23 @@ The script handles:
    its own. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that, nvm's
    own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`); `.envrc`
    finds it the same way
-4. Updates the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`
-   when that is nvm's npm global (installed under the new Node when it has none),
-   since `sf update` refuses npm-based installs, or `sf update` for an
-   installer-based `sf`. It then names any other `sf` on PATH, which no update
-   reaches (see Troubleshooting → More than one `sf` install).
+4. If `<old>` had the npm `sf` (`@salesforce/cli` among its globals) and the new
+   Node has none, `npm install -g @salesforce/cli@latest` under the new Node, even
+   when another `sf` (standalone, Homebrew) is also on PATH. Otherwise it updates
+   the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`
+   when that is nvm's npm global (or there is none), since `sf update` refuses
+   npm-based installs, or `sf update` for an installer-based `sf`. It then names
+   any other `sf` on PATH, which no update reaches (see Troubleshooting → More
+   than one `sf` install).
    Then nvm's `default` alias. It is kept on one **exact** version (`v26.15.1`), and
    only this script moves it. Before `nvm install` (step 3), the script pins it to
    `<old>`'s exact version (nothing changes when it already names it): a floating,
    missing or uninstalled one would resolve to the new Node the moment it exists.
-   Once `sf --version` works with the new Node first on PATH, `default` moves to
-   the new exact version; until then it stays on `<old>`, the step fails saying so,
-   and new shells keep the Node they had. An exact `default` already on the new
+   Once `sf --version` works with the new Node first on PATH (the new Node's own
+   `sf` when `<old>` had the npm one; otherwise the first `sf` on PATH), `default`
+   moves to the new exact version; until then it stays on `<old>`, the step fails
+   saying so, and new shells keep the Node they had (on a first install, with no
+   `<old>`, it stays as nvm set it). An exact `default` already on the new
    version is left as written. A floating one (`26`, `node`, `lts/*`, such as the
    `26` nvm sets on its first install) is named in the run's notices and replaced
    by the exact version; without one, the exact version is set. A `default` that
@@ -507,14 +512,14 @@ The script handles:
    named: it means the system Node first outside nvm. It is read from the alias
    itself, so it holds even with no system Node on PATH (where `nvm version default`
    says `N/A`).
-   Last, a notice lists the npm globals of the newest installed version older than
-   the new one that the new one has none of by name (npm and corepack, which come
-   with Node, aren't listed). Only that one version is compared; older ones, and a
-   newer major installed beside this one, stay quiet. Registry packages are named
+   Last, when `<old>` isn't the new version, a notice names `<old>` and lists its
+   npm globals that the new one has none of by name (npm and corepack, which come
+   with Node, aren't listed). No other installed version is compared. Registry packages are named
    with the `npm install -g <name>` that installs one under the new Node; linked
    ones (`npm link`) with the directory each points at and the `npm link` to run
-   there under the new Node, never a registry install of a linked name; dangling
-   links (whose directory is gone) with the exact `rm` of that one symlink. Nothing
+   there under the new Node (a link to something `cd` can't enter is given its own
+   path), never a registry install of a linked name; dangling links (whose target
+   is gone) with the exact `rm` of that one symlink. Nothing
    is installed for you, and the listing never fails the run
 5. `pipx reinstall cumulusci --python <new patch>` (if Python patch bumped, or
    CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —

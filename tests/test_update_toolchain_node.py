@@ -524,7 +524,7 @@ exit 0
         self.assertIn(f"of {OLD} that {NEW} lacks", notice)
         self.assertRegex(notice, r"From the registry: typescript\.")
         self.assertRegex(notice, r"Linked \(npm link\)[^.]*: my-tool\.")
-        self.assertRegex(notice, r"Dangling \(npm link to a directory that is gone\): gone-tool, @scope/it's\.")
+        self.assertRegex(notice, r"Dangling \(npm link to a path that is gone\): gone-tool, @scope/it's\.")
         self.assertNotIn(SF, notice, "step 4 put sf under the new Node")
         self.assertNotRegex(notice, r"\bnpm\b,|corepack")
         self.assertNotIn("npm install -g my-tool", out)
@@ -546,29 +546,34 @@ exit 0
         self.assertTrue(project.is_dir(), "rm touches only the dangling links")
         self.assertEqual(self.globals_of(self.managed), [])
 
-    def test_the_listing_names_only_the_newest_older_version_and_only_what_the_new_one_lacks(self):
-        for label, others, new_has, expect in (
-                ("a newer major beside the new one", {"v27.1.0": ("typescript",), OLD: (SF,)}, (SF,), None),
-                ("an even older version", {"v26.10.0": ("typescript",), OLD: (SF,)}, (SF,), None),
-                ("the new one has them all", {OLD: (SF, "typescript")}, (SF, "typescript"), None),
-                ("some missing", {OLD: (SF, "typescript", "eslint")}, (SF, "eslint"), "typescript")):
+    def test_the_listing_compares_the_old_default_and_only_what_the_new_one_lacks(self):
+        # The version `default` named before the run, whichever it is; nothing when that is the new
+        # version. Other installed versions stay quiet.
+        for label, others, default, new_has, expect in (
+                ("the default names an even older version", {"v26.10.0": ("typescript",), OLD: ("eslint",)}, "v26.10.0", (SF,), "typescript"),
+                ("the default names a newer major", {"v27.1.0": (SF, "typescript")}, "v27.1.0", (SF,), "typescript"),
+                ("the default is already the new version", {OLD: ("typescript",)}, NEW, (SF,), None),
+                ("the new one has them all", {OLD: (SF, "typescript")}, OLD, (SF, "typescript"), None),
+                ("some missing", {OLD: (SF, "typescript", "eslint")}, OLD, (SF, "eslint"), "typescript")):
             with self.subTest(label):
                 self.setUp()
                 for version, globals_ in others.items():
                     self.installed(version, globals_=globals_)
                 self.installed(NEW, globals_=new_has)
-                self.default(OLD)
-                out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+                self.default(default)
+                out, _ = self.run_step(self.local_bin, self.vbin(default))
                 self.assertIn("FAILED=0", out)
                 notice, _ = self.listing(out)
                 if expect is None:
                     self.assertIsNone(notice, out)
                 else:
+                    self.assertIn(f"of {default} that {NEW} lacks", notice, "names the compared version")
                     self.assertRegex(notice, rf"From the registry: {expect}\.")
 
     def test_a_listing_that_hits_an_odd_entry_never_fails_the_run(self):
-        # A link to a file (not a project directory) and an unreadable scope: listed or skipped,
-        # never a failure, and `default` still moves.
+        # A link to a file (not a project directory) is a link whose target exists, so it is listed
+        # as linked, with its own path, never as dangling with an `rm`; an unreadable scope is
+        # skipped. Never a failure, and `default` still moves.
         old = self.installed(OLD)
         mods = old / "lib" / "node_modules"
         (self.tmp / "a-file").write_text("not a directory\n")
@@ -582,8 +587,46 @@ exit 0
         self.assertIn("FAILED=0", out)
         self.assertEqual(self.alias(), NEW)
         notice, cmds = self.listing(out)
-        self.assertIn("a-file-tool", notice)
+        self.assertRegex(notice, r"Linked \(npm link\)[^.]*: a-file-tool\.")
+        self.assertNotIn("Dangling", notice)
+        self.assertEqual(cmds, [f"(cd '{mods / 'a-file-tool'}' && PATH='{self.vbin(NEW)}':\"$PATH\" npm link)"])
         self.assertNotIn("npm install -g a-file-tool", out)
+
+    def test_the_old_nodes_npm_sf_comes_back_under_the_new_node_even_with_another_sf_on_path(self):
+        # Another sf (standalone, Homebrew) on PATH too. When the old Node had the npm sf, step 4
+        # installs it under the new Node and `default` moves only once that one runs; when it had
+        # none, the other sf is the owner's, step 4 updates it, and `default` moves on it.
+        for label, old_npm_sf, drop, moves in (("old Node had the npm sf", True, False, True),
+                                               ("its install under the new Node fails", True, True, False),
+                                               ("old Node had none", False, False, True)):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(OLD, globals_=(SF,) if old_npm_sf else ())
+                other = executable(self.tmp / "standalone" / "bin" / "sf",
+                                   'echo "sf $*" >> "$FAKE_CALLS"\n' + FAKE_SF)
+                self.default("26.14.0")
+                out, calls = self.run_step(self.local_bin, self.vbin(OLD), other.parent,
+                                           env_extra={"FAKE_DROP": SF} if drop else {})
+                npm_sf = [c for c in calls if c.startswith(f"npm install -g {SF}")]
+                self.assertEqual(bool(npm_sf), old_npm_sf, calls)
+                for c in npm_sf:
+                    self.assertIn(f"prefix={self.vbin(NEW).parent}", c)
+                self.assertEqual("sf update" in calls, not old_npm_sf, calls)
+                if moves:
+                    self.assertEqual(self.alias(), NEW)
+                    self.assertIn("FAILED=0", out)
+                else:
+                    self.assertEqual(self.alias(), "26.14.0", "the other sf runs, but it isn't the one relied on")
+                    failure = self.lines(out, "WARN", "Node:", "default")[-1]
+                    self.assertIn(f"{self.vbin(NEW)}/sf", failure)
+
+    def test_a_first_install_without_a_working_sf_names_nvms_own_alias(self):
+        # No earlier nvm Node: there is no Node new shells "had" to keep.
+        out, _ = self.run_step(self.local_bin, env_extra={"FAKE_DROP": SF})
+        self.assertIn("FAILED=1", out)
+        failure = self.lines(out, "WARN", "Node:", "default")[-1]
+        self.assertIn("as nvm's first install set it", failure)
+        self.assertNotIn("keep the Node they had", failure)
 
     def test_an_inherited_nvm_bin_is_not_left_stale(self):
         stale = {"NVM_BIN": str(self.tmp / "stale" / "bin"), "NVM_INC": str(self.tmp / "stale" / "inc")}
