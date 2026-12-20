@@ -7,7 +7,8 @@ description: >-
   governor and bulk safety, and three worked operations: refresh Active decision tables, set the System
   Administrator default app, and enable Einstein and Agentforce platform settings with the scriptable
   Coworker permissions. Use when CCI tasks and repo scripts are unavailable. Decision table refresh
-  internals: decision-tables. Workshop clone preparation: df-workshop-setup.
+  internals: decision-tables. Workshop clone preparation: df-workshop-setup. With only a Salesforce MCP
+  Server connector and neither a runner nor sf: mcp-integration (mcp-door.md).
 metadata:
   area: builds
   title: "Headless Org Operations"
@@ -28,6 +29,10 @@ CCI tasks, `scripts/`, the decision-table toolkit and `assemble_and_deploy_ux` a
 only tools are **anonymous Apex** and the **`sf` CLI**, often run against many orgs at once. It teaches the
 shape of a snippet that survives that: self-contained, discovers names from the org it runs in, and fails
 softly on orgs that differ. Any agent can consume it; the snippets paste into any anonymous-Apex runner.
+
+A third route to a built org exists for a person with neither a runner nor the `sf` CLI: an agent with a
+Salesforce MCP Server connector on a prepared org (`mcp`). This skill's snippets and operations were not
+run through it. See **A third route: the Salesforce MCP Server connector** for how far it reaches.
 
 This skill owns the **no-repo, paste-into-runner** shape only. It routes, and does not restate, decision
 table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or workshop clone preparation
@@ -89,6 +94,7 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
 | Operate many repo-built orgs from an Apex or `sf` runner with no checkout | Yes | The reason this skill exists. |
+| Read or change one built org with only a Salesforce MCP Server connector, no runner and no `sf` (`mcp`) | No | [mcp-door.md](../mcp-integration/mcp-door.md) in `mcp-integration`; see **A third route** below for what was measured. |
 | Refresh decision tables where CCI is available | No | `cci task run` per [decision-tables](../decision-tables/SKILL.md). |
 | Why a refresh or freshness reading is wrong | No | [decision-tables](../decision-tables/SKILL.md) `lifecycle-and-refresh.md`. |
 | Prepare one clone for a Hands-On workshop | No | [df-workshop-setup](../df-workshop-setup/SKILL.md). |
@@ -165,6 +171,26 @@ org where Coworker was off, and a fresh repo-built org, had none of the `AISearc
 
 Choose `sf` over Apex when the runner already holds an authenticated alias per org and the step is a
 metadata deploy or retrieve; choose Apex when the runner can only execute anonymous Apex.
+
+### A third route: the Salesforce MCP Server connector
+
+An agent that has a Salesforce MCP Server connector on a prepared org (`mcp`) can reach that one org with
+no runner and no `sf` CLI. How to use it, and every measurement behind it, are in
+[mcp-door.md](../mcp-integration/mcp-door.md); setup is in
+[salesforce-mcp-server.md](../mcp-integration/salesforce-mcp-server.md). This skill links to them and
+does not restate them. As far as `mcp-door.md` supports, on one scratch org with one client:
+
+| Step | Through the connector | Source |
+|------|-----------------------|--------|
+| SOQL read (the **Discovery** queries are of this kind) | Measured for two other queries, which matched `sf data query`; none of this skill's queries was run this way | `mcp-door.md`, *Reads* |
+| Create one record | Measured once | `mcp-door.md`, *Writes* |
+| Update or delete a record | Not measured | `mcp-door.md`, *Writes* |
+| Anonymous Apex, the refresh controller, Profile or Settings metadata, permission and license assignment | Not measured; use a runner or `sf` | Not covered by `mcp-door.md` |
+
+A connector talks to exactly one org, so it is not a fleet route. Before any write through it, follow
+`mcp-door.md`: confirm the org with the person, tell them the object, fields and values, wait for their
+yes, and read the write back. This skill keeps `workstation` as the setup its steps need; it has no `mcp`
+door.
 
 ## Sub-files
 

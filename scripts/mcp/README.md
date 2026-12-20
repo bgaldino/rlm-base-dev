@@ -1,10 +1,30 @@
-# MCP client tooling
+# MCP client tooling (build path)
 
-The org-side MCP surface — the External Client Application, the clone invocable, the
-server activations — is built by this repo: `unpackaged/post_mcp/`,
-`unpackaged/post_mcp_custom/` and `tasks/rlm_mcp.py`, orchestrated by the `prepare_mcp` flow. That gets an org *serving* MCP. These scripts are what makes a workstation able to
-*talk* to it: resolve an org, authenticate, and present several servers to an agent as
-one connector.
+These scripts belong to the build path. They need a clone of this repository, the `sf`
+CLI, and an org built with the `mcp` feature flag on, which is off by default.
+
+**They do not set up the Salesforce MCP Server** (`platform/headless`, GA from 264.15),
+and a client does not need them to reach it. That server authenticates a registered
+agent, created in the org's Headless Toolkit app, and the client connects to the server's
+endpoint itself. Setup is in
+[salesforce-mcp-server.md](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md);
+using the connector once it is set up is in
+[mcp-door.md](../../.cursor/skills/mcp-integration/mcp-door.md).
+
+What these scripts set up is the client side of the surface the build's `mcp` flag
+creates. The org side — the `RLM_McpClient` External Client Application, the clone
+invocable, the server activations — comes from `unpackaged/post_mcp/`,
+`unpackaged/post_mcp_custom/` and `tasks/rlm_mcp.py`, orchestrated by the `prepare_mcp`
+flow. That gets an org *serving* the hosted `revenue-cloud` server and the custom
+`RLMSalesTransactions` server. These scripts are what makes a workstation able to *talk*
+to them: resolve an org, authenticate against the ECA, and present several servers to an
+agent as one connector.
+
+This is the pre-264.15 path. `RLM_McpClient` carries the `mcp_api` scope: its deploy is
+refused on an org created on 264.15 or later, and where it is already deployed it works
+until 2027-12-08. The hosted `revenue-cloud` server is a pilot being withdrawn. Keep
+using these scripts on orgs that have that surface; don't build new client code on them
+(`salesforce-mcp-server.md`, *What this means for the repo*).
 
 Read `.cursor/skills/mcp-integration/SKILL.md` first — it covers the surface, why the
 clone invocable needs a 264 org, and the validation commands.
@@ -122,7 +142,8 @@ key only).
 ## Prerequisites
 
 The org must already have the surface — `cci flow run prepare_mcp --org <cci-alias>`, or
-the tasks individually — and the `mcp` feature flag is **off** by default precisely
+the tasks individually, on an org created before 264.15 (the ECA deploy is refused on a
+later one) — and the `mcp` feature flag is **off** by default precisely
 because the flow cannot perform step 2 above for anyone. `mcp_org.py` fails with a clear
 message when the ECA is not deployed, since that is where it reads the consumer key.
 
