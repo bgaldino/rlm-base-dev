@@ -124,7 +124,11 @@ new line before its repo shells work again. Until then `.envrc` warns that
   once they are all found under the new one, moves nvm's `default` alias to its
   exact version. It pins `default` to the old Node's exact version before
   installing, so if the carry-over fails, or the run is stopped part-way, new
-  shells keep `sf`; rerun once the cause is fixed. A `default` that resolves to
+  shells keep `sf`. The rerun finds the new line already installed and carries
+  nothing into it (packages reach a new Node automatically only when the script
+  installs it): install what it lacks there, as the notice names, and the run after
+  that moves `default`. Don't `nvm install` the new line by hand first, for the
+  same reason. A `default` that resolves to
   `system` is the owner's choice and is never written: a failed carry-over then
   says the packages are still under the old Node, and, when the old one is older,
   later runs name what the new one lacks. Never run `nvm alias default <new>` by hand

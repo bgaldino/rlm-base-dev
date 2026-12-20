@@ -37,7 +37,7 @@ ends up with the same layered structure — not the same exact patch versions.
 | **Homebrew** | macOS pkg installer (one-time) | Package manager for everything below | latest |
 | **direnv** | `brew install direnv` | Per-project env activation on `cd` | latest |
 | **nvm** | `brew install nvm` | Node version manager | latest |
-| **Node.js** | `nvm install 26` | JavaScript runtime for `sf` CLI | major line pinned in `.nvmrc` (`26`) |
+| **Node.js** | `nvm install 26` on a first-time setup only; once nvm has a Node, `scripts/bash/update-toolchain.sh` | JavaScript runtime for `sf` CLI | major line pinned in `.nvmrc` (`26`) |
 | **pyenv** | `brew install pyenv` | Python version manager | latest |
 | **OpenSSL 3** | `brew install openssl@3` | TLS library the pyenv Python 3.13 builds link against | `openssl@3`; keep installed — see [OpenSSL 4 migration](#cci-breaks-after-brew-upgrade-homebrew-openssl-4-migration) |
 | **Python** | `pyenv install $(pyenv latest -k 3.13)` | Runtime for CumulusCI + scripts | major.minor line (`3.13`) |
@@ -471,8 +471,11 @@ The script handles:
    patch is uninstalled
 3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`26`;
    the script stops if `.nvmrc` doesn't hold a bare major). Then, only if the
-   version changed, `nvm reinstall-packages <old>` carries `sf` and other npm
-   globals forward. `<old>` is resolved to an exact version before anything is
+   version changed and this run installed it, `nvm reinstall-packages <old>`
+   carries `sf` and other npm globals forward. **Packages reach a new Node
+   automatically only when this script installs it**: into a version that was
+   already installed before the run (by hand, or by an earlier run that failed),
+   nothing is carried, so its own globals stay as they are. `<old>` is resolved to an exact version before anything is
    installed: the version nvm's `default` alias resolves to, or without one the
    newest Node nvm has installed; never `system`. The script
    doesn't rely on nvm's Node being first on PATH: nvm swaps its own PATH entry
@@ -491,10 +494,14 @@ The script handles:
    version (nothing changes when it already names it): a floating, missing or
    uninstalled one would resolve to the new Node the moment it exists, before its
    globals are verified. Once every global `<old>` held is found under the new
-   version, it moves `default` to the new exact version. If the carry-over or its
+   version, it moves `default` to the new exact version. For a version installed
+   before the run, that is the only test: `default` moves to it if it already has
+   every global `<old>` has, and otherwise stays on `<old>`, with a notice naming
+   what is missing, so a fresh shell keeps working tools. If the carry-over or its
    check fails, or the run is stopped part-way, `default` stays on `<old>`, so new
-   shells keep the Node that has the globals, and rerunning the script carries
-   them over from `<old>` again. An exact `default` already on the new version is
+   shells keep the Node that has the globals. A rerun then finds the new version
+   already installed: install what it lacks there (the notice names it), and the
+   run after that moves `default`. An exact `default` already on the new version is
    left as written. A floating one (`26`, `node`, `lts/*`, such as the `26` nvm
    sets on its first install) is named in the run's notices and replaced by the
    exact version; without one, the exact version is set. A `default` that resolves
@@ -521,11 +528,11 @@ The script handles:
    command. It repeats on each run until the packages are under the new version or
    that version is uninstalled, and never fails the step: `default` already
    resolved to a version without them.
-   A linked global (`npm link`) whose directory is gone fails the step before
-   anything is carried: npm lists it as a bare name, which `nvm reinstall-packages`
-   would install from the registry, whatever package has that name now. The
-   failure names each one and prints the exact `rm` of that one symlink, a line per
-   link; rerun after. The notices also name `corepack enable` shims (`pnpm`,
+   A linked global (`npm link`) of `<old>` whose directory is gone stops the run
+   before anything is installed: npm lists it as a bare name, which
+   `nvm reinstall-packages` (and step 4, for `sf`) would install from the registry,
+   whatever package has that name now. The failure names each one and prints the
+   exact `rm` of that one symlink, a line per link; rerun after. The notices also name `corepack enable` shims (`pnpm`,
    `yarn`, ...) that the old version's bin holds and the new one doesn't, with the
    command that puts them back (newer Node releases no longer bundle corepack, and
    nvm doesn't carry it). nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
@@ -613,14 +620,15 @@ The script handles:
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
-A step that fails without stopping the run (the npm-globals carry-over or its check, a linked global whose directory is gone, the sf
+A step that fails without stopping the run (the npm-globals carry-over or its check, the sf
 update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
 `validate_setup` passed: it can't see every missing update. A few step-3
-failures stop the run instead: `default` can't be pinned before installing,
-`nvm install` fails or leaves no Node, or the selected Node fails its check. The
+failures stop the run instead: `default` can't be pinned before installing, the
+old Node has a linked global whose directory is gone, `nvm install` fails or
+leaves no Node, or the selected Node fails its check. The
 run ends there the same way, with the notices and failures so far, so nothing
 later runs npm under a Node that wasn't verified.
 

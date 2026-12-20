@@ -170,6 +170,7 @@ nvm() {
       # `cd <target> && npm link` for each; a target that is gone fails, and so does the command.
       for n in $links; do
         [ "${n##*/}" = "${FAKE_DROP-}" ] && continue
+        if [ "${n##*/}" = "${FAKE_LINK_AS_COPY-}" ]; then mkdir -p "$(node __prefix__)/lib/node_modules/${n##*/}"; continue; fi
         if [ "${n##*/}" = "${FAKE_DANGLE-}" ]; then ln -s "$FAKE_DIST/nothing" "$(node __prefix__)/lib/node_modules/${n##*/}"; continue; fi
         if [ -d "$n" ] || [ -f "$n" ]; then ln -s "$n" "$(node __prefix__)/lib/node_modules/${n##*/}"; else echo "cd: $n: no such directory" >&2; rc=1; fi
       done
@@ -305,6 +306,21 @@ exit 0
                **(env_extra or {})}
         return subprocess.run([BASH, "-c", script], env=env, capture_output=True, text=True, timeout=60)
 
+    def rerun_keeps_default_until_the_new_node_has_everything(self, missing=SF):
+        """The rerun after a failure that left the new Node installed: no bulk reinstall into it,
+        `default` stays on the old Node with a notice naming what is missing, and moves once the
+        owner installs that under the new Node."""
+        self.calls.write_text("")
+        out, calls = self.run_step(self.local_bin, self.vbin(NEW))
+        self.assertFalse([c for c in calls if c.startswith("nvm reinstall-packages")], calls)
+        self.assertEqual(self.alias(), OLD)
+        self.assertIn("FAILED=0", out)
+        self.assertTrue([ln for ln in out.splitlines() if ln.startswith("NOTICE") and "default" in ln and missing in ln], out)
+        (self.vbin(NEW).parent / "lib" / "node_modules" / missing).mkdir(parents=True, exist_ok=True)
+        out, calls = self.run_step(self.local_bin, self.vbin(NEW))
+        self.assertEqual(self.alias(), NEW)
+        self.assertIn("FAILED=0", out)
+
     def new_shell_node(self):
         """What a new shell outside the repo gets from nvm's `default` (`nvm version default`)."""
         return self.sh(f'. "{self.nvm_dir}/nvm.sh"; nvm version default').stdout.strip()
@@ -420,13 +436,8 @@ exit 0
                 self.assertEqual(self.alias(), OLD, "pinned to the exact old version")
                 self.assertEqual(self.new_shell_node(), OLD, "new shells keep the Node that has the globals")
                 failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and OLD in ln)
-                self.assertIn("rerun", failure.lower())
-                self.calls.write_text("")
-                out, calls = self.run_step(self.local_bin, self.vbin(NEW))
-                self.assertIn(f"nvm reinstall-packages {OLD}", [c.split(" | ")[0] for c in calls], "the rerun retries")
-                self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
-                self.assertEqual(self.alias(), NEW)
-                self.assertIn("FAILED=0", out)
+                self.assertNotIn("carries them over from", failure, "a rerun doesn't carry into a Node it didn't install")
+                self.rerun_keeps_default_until_the_new_node_has_everything()
 
     def test_the_default_is_pinned_to_the_old_node_before_nvm_install(self):
         # A floating, missing or uninstalled default would resolve to the new Node the moment
@@ -445,12 +456,7 @@ exit 0
                 self.assertLess(nvm_calls.index(f"nvm alias default {OLD}"), nvm_calls.index("nvm install 26 --latest-npm"))
                 self.assertEqual(self.alias(), OLD)
                 self.assertEqual(self.new_shell_node(), OLD, "new shells keep the Node that has the globals")
-                self.calls.write_text("")
-                out, calls = self.run_step(self.local_bin, self.vbin(NEW))
-                self.assertIn(f"nvm reinstall-packages {OLD}", [c.split(" | ")[0] for c in calls], "the rerun carries from it")
-                self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
-                self.assertEqual(self.alias(), NEW)
-                self.assertIn("FAILED=0", out)
+                self.rerun_keeps_default_until_the_new_node_has_everything()
 
     def test_a_default_that_resolves_to_system_is_never_written(self):
         # `system` directly, or through another alias. Decided once, on what `default` resolves to.
@@ -581,15 +587,13 @@ exit 0
     def test_a_healthy_linked_global_must_come_back_as_a_link_to_the_same_project(self):
         # nvm re-links a healthy `npm link` global (`cd <target> && npm link`) rather than fetching
         # its name from the registry, so the check wants the same: a link to the same directory.
-        for label, extra, ok in (("re-linked", {}, True), ("a registry copy in its place", {"FAKE_DROP": "my-tool"}, False)):
+        for label, extra, ok in (("re-linked", {}, True), ("a registry copy in its place", {"FAKE_LINK_AS_COPY": "my-tool"}, False)):
             with self.subTest(label):
                 self.setUp()
                 project = self.tmp / "projects" / "my-tool"
                 project.mkdir(parents=True)
                 old = self.installed(OLD)
                 (old / "lib" / "node_modules" / "my-tool").symlink_to(project)
-                if not ok:
-                    self.installed(NEW, globals_=("my-tool",))   # a registry package of that name
                 self.default("26.14.0")
                 out, _ = self.run_step(self.local_bin, self.vbin(OLD), env_extra=extra)
                 if ok:
@@ -618,6 +622,29 @@ exit 0
         self.assertEqual((self.vbin(NEW).parent / "lib" / "node_modules" / "my-tool").resolve(), project.resolve())
         self.assertEqual(self.globals_of(self.managed), [])
 
+    def test_a_node_installed_before_the_run_gets_no_bulk_reinstall(self):
+        # Its own globals stay as they are (a newer typescript, a link of its own). `default` moves
+        # to it only when it already has every global the old default's version has.
+        for label, new_has, moves in (("it has them all", (SF, "typescript"), True),
+                                      ("it lacks sf", ("typescript",), False)):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(OLD, globals_=(SF, "typescript"))
+                new = self.installed(NEW, globals_=new_has)
+                mark = new / "lib" / "node_modules" / "typescript" / "its-own-version"
+                mark.write_text("5\n")
+                self.default("26.14.0")
+                out, calls = self.run_step(self.local_bin, self.vbin(OLD))
+                self.assertFalse([c for c in calls if c.startswith("nvm reinstall-packages")], calls)
+                self.assertTrue(mark.exists(), "its own globals untouched")
+                self.assertIn("FAILED=0", out)
+                if moves:
+                    self.assertEqual(self.alias(), NEW)
+                else:
+                    self.assertEqual(self.alias(), "26.14.0", "a fresh shell keeps working tools")
+                    notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE") and "default" in ln and SF in ln)
+                    self.assertIn("only when this script installs it", notice)
+
     def test_a_system_default_is_left_alone(self):
         # An owner who points nvm's default at the system Node chose system-first on purpose.
         self.installed(OLD)
@@ -630,24 +657,27 @@ exit 0
         self.assertNotIn("floating", out)
         self.assertIn("FAILED=0", out)
 
-    def test_a_dangling_linked_global_stops_the_carry_over_until_it_is_removed(self):
+    def test_a_dangling_linked_global_stops_the_run_before_anything_is_installed(self):
         # `npm link`ed from a project that is gone. npm lists it as a bare `name@`, so nvm would ask
-        # the registry for whatever package has that name: the carry-over must not run.
+        # the registry for whatever package has that name, and so would step 4 for `sf`. The run
+        # stops before `nvm install`, so nothing changes until the link is removed.
         old = self.installed(OLD)
-        link = old / "lib" / "node_modules" / "gone-tool"
+        link = old / "lib" / "node_modules" / "@salesforce" / "cli"
+        shutil.rmtree(link)
         link.symlink_to(self.tmp / "deleted-project")
         self.default("26")
-        out, calls = self.run_step(self.local_bin, self.vbin(OLD))
-        self.assertIn("FAILED=1", out)
-        self.assertFalse([c for c in calls if c.startswith("nvm reinstall-packages")], calls)
-        self.assertFalse((self.vbin(NEW).parent / "lib" / "node_modules" / "gone-tool").exists(),
-                         "nothing fetched from the registry under that name")
+        out, calls = self.run_step(self.local_bin, self.vbin(OLD), expect_exit=1, earlier=True)
+        self.assertNotIn("STEP_4_REACHED", out)
+        self.assertFalse([c for c in calls if c.startswith(("nvm install", "nvm reinstall-packages"))], calls)
+        self.assertFalse((self.nvm_dir / "versions" / "node" / NEW).exists(), "nothing installed")
         self.assertEqual(self.alias(), OLD, "new shells keep the old Node meanwhile")
         # The exact command for each link, one per line: a single symlink path, quoted, no -r, no glob.
         self.assertIn(f"\n  rm '{link}'\n", out + "\n")
+        self.assertGreaterEqual(out.count("EARLIER: step 2 failed"), 2)
         link.unlink()
+        self.installed(OLD)   # its sf back, from the registry
         self.calls.write_text("")
-        out, _ = self.run_step(self.local_bin, self.vbin(NEW))
+        out, _ = self.run_step(self.local_bin, self.vbin(OLD))
         self.assertIn("FAILED=0", out)
         self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
         self.assertEqual(self.alias(), NEW)

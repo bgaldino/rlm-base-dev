@@ -162,13 +162,16 @@ the procedure and collect one report per machine.
   and `npm`, offline: a `node` shim ahead of nvm's on PATH, a failed pin, a failed
   `nvm install` and a Node failing its check each ending the run before step 4
   (repeating earlier steps' failures), `default` pinned to the old Node before
-  `nvm install` (an interrupted run leaves it there), the carry-over and its check
+  `nvm install` (an interrupted run leaves it there), no bulk reinstall into a
+  Node installed before the run (`default` moves to it only if it has every global),
+  a dangling linked global stopping the run before anything is installed, the
+  carry-over and its check
   (a link to nothing isn't carried; a healthy `npm link` global must come back as
   a link to the same project), a failed carry-over and its rerun, globals stranded
   on the newest older version over two runs (named, never a bulk carry-over
   command; linked ones get `npm link` from their directory; a newer major is
-  ignored), a linked global whose directory is gone (listed the way npm 11 lists
-  it, as a bare `name@`), `corepack enable` shims, and every `default` alias case
+  ignored), dangling links listed the way npm 11 lists them (a bare `name@`),
+  `corepack enable` shims, and every `default` alias case
   (exact, floating, none, `system` directly or through an alias, with or without a
   system Node on PATH, already current).
 - For any change to this skill or the guides, all of these pass:

@@ -301,6 +301,21 @@ class ValidateSetup(BaseTask):
                 return out.stdout.strip() or None
         return None
 
+    def _nvm_default_is_system(self) -> bool:
+        """nvm's `default` resolves to `system` (False when nvm can't be asked)."""
+        try:
+            return self._nvm_default_version() == "system"
+        except Exception:
+            return False
+
+    @staticmethod
+    def _system_default_fix(pinned: int) -> str:
+        """What to do about a `system` default whose system Node is missing or off the line: never a
+        floating alias (it moves to whatever nvm installs next, before globals are carried)."""
+        return (f"Install or update the system Node on line {pinned}, or choose an exact installed nvm "
+                f"version on that line after checking it has your npm globals (`nvm ls {pinned}`, then "
+                f"`nvm alias default v{pinned}.x.y` with that exact version)")
+
     def _nvm_default_note(self, pinned: int) -> Tuple[Optional[str], Optional[str]]:
         """(Why nvm's `default` alias needs fixing, or None; a remark that isn't a warning, or None).
 
@@ -320,14 +335,12 @@ class ValidateSetup(BaseTask):
             choice = "nvm's default alias resolves to 'system', the owner's choice, which the update script leaves alone"
             if not system:
                 return (f"{choice}; but no node outside nvm is on PATH, so shells outside the repo get none. "
-                        f"Install a system Node on the line pinned in .nvmrc ({pinned}), or point nvm's "
-                        f"default at that line (`nvm alias default {pinned}`)"), None
+                        f"{self._system_default_fix(pinned)}"), None
             m = re.match(r"v?(\d+)\.", system)
             if m and int(m.group(1)) == pinned:
                 return None, f"{choice}: shells outside the repo run the system Node, {system}"
             return (f"{choice}; but the system Node, which shells outside the repo run, is {system}, not "
-                    f"the line pinned in .nvmrc ({pinned}). Update the system Node, or point nvm's default "
-                    f"at that line (`nvm alias default {pinned}`)"), None
+                    f"the line pinned in .nvmrc ({pinned}). {self._system_default_fix(pinned)}"), None
         m = re.match(r"v?(\d+)\.", default)
         if m and int(m.group(1)) == pinned:
             return None, None
@@ -344,6 +357,8 @@ class ValidateSetup(BaseTask):
 
         A lower major FAILs: it's below package.json's engines floor, and it's what a shell gets
         when .envrc couldn't select the pinned line and the shell's own default is an old Node.
+        Its fix is the update script, except for a system Node under a `system` default, which
+        that script leaves alone: then the system Node, or a verified exact nvm version.
         A higher major WARNs: it may work (a deliberate test of the next line), but the
         toolchain is verified on the pinned one. nvm's `default` alias resolving to another
         major WARNs too (skipped when nvm isn't installed): the repo shell is right, but a
@@ -365,10 +380,20 @@ class ValidateSetup(BaseTask):
                 return self._ok(label, version)
             major = int(m.group(1))
             if major < pinned:
+                running = shutil.which("node") or ""
+                if "/versions/node/" not in running.replace(os.sep, "/") and self._nvm_default_is_system():
+                    return self._fail(
+                        label,
+                        f"{version}, the system Node (nvm's default alias resolves to 'system', which the update "
+                        f"script leaves alone), is below the line pinned in .nvmrc ({pinned}). "
+                        f"{self._system_default_fix(pinned)}; in the repo, `direnv allow` if .envrc is blocked.",
+                    )
                 return self._fail(
                     label,
-                    f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run `nvm install {pinned}` "
-                    "(or scripts/bash/update-toolchain.sh), then `direnv allow` in the repo if .envrc is blocked.",
+                    f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run "
+                    "scripts/bash/update-toolchain.sh, which carries your npm globals over (`nvm install "
+                    f"{pinned}` only on a first-time setup, with no nvm Node yet), then `direnv allow` in the "
+                    "repo if .envrc is blocked.",
                 )
             note, remark = self._nvm_default_note(pinned)
             if major > pinned:

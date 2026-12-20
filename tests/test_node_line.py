@@ -887,6 +887,22 @@ class ValidateSetupNode(unittest.TestCase):
         none = self.task._check_node()
         self.assertEqual(none["status"], WARN, "no system Node for shells outside the repo")
         self.assertNotIn("update-toolchain.sh", none["detail"])
+        # Recovery never suggests a floating alias, which moves before globals are verified.
+        for result in (off_line, none):
+            self.assertNotRegex(result["detail"], r"nvm alias default \d+\b(?!\.)")
+            self.assertIn("exact", result["detail"])
+
+    def test_a_system_node_below_the_line_under_a_system_default_fails_without_the_update_script(self):
+        # The running Node is outside nvm and `default` resolves to `system`: the update script
+        # leaves that alone, so the fix is the system Node, or a verified exact nvm version.
+        self.task._nvm_default_version = lambda: "system"
+        result = self.run_with_node("v22.20.0")   # a node outside nvm's versions
+        self.assertEqual(result["status"], FAIL)
+        self.assertNotIn("update-toolchain.sh", result["detail"])
+        self.assertIn("system Node", result["detail"])
+        self.assertIn("exact", result["detail"])
+        self.task._nvm_default_version = lambda: "v24.15.0"
+        self.assertIn("update-toolchain.sh", self.run_with_node("v22.20.0")["detail"], "otherwise, the updater")
 
     def test_nvm_default_version_says_system_for_an_alias_chain_without_a_system_node(self):
         # nvm's own `version default` says N/A then; nvm_resolve_alias names the choice.

@@ -122,10 +122,14 @@ step 3.
 # Load the new ~/.zshenv into this shell
 source ~/.zshenv
 
-# Install the repo's Node line (the major in .nvmrc) — the newest 26.x. On a first
-# install nvm also makes it the default for new shells. Don't set nvm's default by
-# hand: once setup is done, scripts/bash/update-toolchain.sh (Ongoing toolchain
-# maintenance) points it at the exact version, after carrying your npm globals over.
+# FIRST-TIME SETUP ONLY (nvm has no Node yet): install the repo's Node line (the
+# major in .nvmrc), the newest 26.x. nvm also makes it the default for new shells.
+# On a machine where nvm already has a Node, don't run this: run
+# scripts/bash/update-toolchain.sh instead (Ongoing toolchain maintenance). A
+# standalone install there can move a floating default to the new Node before your
+# npm globals move, and the script carries globals only into a Node it installs
+# itself. Don't set nvm's default by hand either: the script points it at the exact
+# version once the new Node has your npm globals.
 nvm install 26
 
 # Verify
@@ -447,7 +451,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
 7. **Node.js** — required by the `sf` CLI and SFDMU plugin
    - Use **Node 26**, the line pinned in `.nvmrc` (`package.json` declares `engines.node: >=26`; the Docker image and the build workflow use 26)
-   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) — see Step 3 in the macOS setup guide
+   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) on a first-time setup; once nvm has a Node, run `scripts/bash/update-toolchain.sh` instead — see Step 3 in the macOS setup guide
    - Verify: `node --version`
 
 8. **Python** (for custom tasks and the repo's AI/schema-diff scripts)
