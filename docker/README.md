@@ -1,12 +1,19 @@
 # Revenue Cloud Base Foundations — Docker Build Environment
 
-A single Docker image that contains **everything** needed to build and customize
+A single Docker image that contains the whole build toolchain (`build`) for
 Revenue Lifecycle Management (RLM) orgs from this repo — Python + CumulusCI, the
 Salesforce CLI + SFDMU, Robot Framework + a headless browser, a snapshot of the
 repo itself, and an AI assistant grounded in the repo's skills.
 
-You do **not** need to know GitHub, CumulusCI, or the Salesforce CLI. You only
+This is one of the two advanced paths, for people who **build or change orgs**; the
+other is a [local installation](../docs/guides/local-installation.md). On this one
+you do **not** need to know GitHub, CumulusCI, or the Salesforce CLI. You only
 need Docker and a friendly command called `rlm`.
+
+> **Only want to use the skills, or were handed an org that is already built?** You
+> do not need Docker. Install the skills with the
+> [install guide](../docs/guides/agent-skill-discovery.md) and sign in with
+> [Connect an org you were given](../docs/guides/org-operations.md#connect-an-org-you-were-given).
 
 ---
 
@@ -54,6 +61,11 @@ Otherwise jump straight in:
 - **② Customize an org you already have** — sandbox / dev / existing scratch → B below.
 
 In both cases the AI assistant (C) can make changes for you.
+
+If the org you have was already built for you (a training org, or one spun from a
+template), do not run `deploy` on it: `deploy` applies the full build again. Sign in
+with `./docker/rlm login` and use only the assistant (C), or skip Docker as the note
+at the top says.
 
 ### A) Build a brand-new, fully-configured org
 
@@ -121,7 +133,10 @@ deploys metadata **and** data, so point it at a dev/test org, not production.
 
 `rlm ask` / `rlm assist` launch a bundled **Claude Code** agent that reads this
 repo's `CLAUDE.md` and `.cursor/skills/`, so it already knows the project's
-conventions (SFDMU rules, pricing wiring, UX assembly, etc.).
+conventions (SFDMU rules, pricing wiring, UX assembly, etc.). The image carries the
+repository and the toolchain, so a skill can run every step here; to use the same
+skills without the image, see the
+[install guide](../docs/guides/agent-skill-discovery.md).
 
 **Sign the assistant in once** (either option):
 

@@ -2,10 +2,20 @@
 
 [Home](../../README.md) · [Documentation](../index.md) · [Org operations](org-operations.md)
 
-Install the local toolchain and authenticate before running Salesforce workflows.
+This is the advanced path: installing the build toolchain (`build`) on your own machine.
+You need it if you build orgs with this repository (CumulusCI, SFDMU, the build harness)
+or contribute changes to it.
+
+> **Only using the skills, or working in an org somebody else built?** You do not need
+> any of this. Install the skills with the [install guide](agent-skill-discovery.md), sign
+> in with [Connect an org you were given](org-operations.md#connect-an-org-you-were-given),
+> and ask your agent to use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill.
+
 Before cloning, run the bootstrap commands from your chosen workspace directory.
 After cloning, run commands from the repository root unless a step says otherwise.
-For a containerized toolchain, use the [Docker guide](../../docker/README.md).
+For a containerized toolchain, use the [Docker guide](../../docker/README.md). An agent can
+walk you through the install and audit the result: point it at the
+[`toolchain`](../../.cursor/skills/toolchain/SKILL.md) skill.
 
 > **Pasting commands into an interactive zsh?** Run `setopt interactivecomments`
 > first. Without it zsh treats `#` as a command, so a comment line can run or
@@ -208,6 +218,10 @@ pyenv exec python --version
 > **Using multiple Python versions?** You can install additional versions alongside (for example, another 3.12.x or 3.13.x patch) and switch per-project with a `.python-version` file. Keep whichever version you use for CCI consistent with what you pass to `pipx install cumulusci --python`.
 
 ### Step 5 — Clone the repository
+
+Builds and the pre-merge gate run from a regular clone, not from a zip download, a plugin
+install or a git worktree (the [`build-harness`](../../.cursor/skills/build-harness/SKILL.md)
+skill explains the worktree rule under "Where to run a build").
 
 ```bash
 git clone <repository-url>
@@ -469,11 +483,8 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
 ## Installation
 
-1. **Clone the repository:**
-   ```bash
-   git clone <repository-url>
-   cd <repository-directory>
-   ```
+1. **Clone the repository** as in [Step 5](#step-5--clone-the-repository), and run the
+   rest from its root.
 
 2. **Install CumulusCI:**
    ```bash

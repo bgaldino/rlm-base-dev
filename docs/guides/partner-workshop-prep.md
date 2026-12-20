@@ -18,7 +18,7 @@ Both use the same skills and the same live checks; the browser path needs no ins
 | **Required** | A laptop with a current browser, and access to github.com |
 | **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no local install or Dev Hub admin role needed |
 | **Recommended** | An AI assistant your employer allows you to use for work (a chat assistant is enough). If you have none, pair with a neighbour |
-| **Connected-agent path only** | A full Git checkout (preserve symbolic links), Python with `requests` and `PyYAML`, `sf` CLI and a coding agent. See [agent discovery](agent-skill-discovery.md). Use browser sign-in with the CLI for the assigned org; never show an auth URL or token. |
+| **Connected-agent path only** | A coding agent, the Salesforce CLI signed in to the assigned org, Python with `requests` and `PyYAML`, and the repository's files (`workstation`). The labs were written for a full Git checkout (preserve symbolic links); the [install guide](agent-skill-discovery.md) lists the other routes and what has been verified. Use browser sign-in with the CLI for the assigned org; never show an auth URL or token. |
 
 Your assigned training persona still needs the in-org permissions to refresh lookups,
 run queries and use the named lab actions. Ask the facilitator if one is unavailable.
@@ -60,18 +60,14 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
   link to sub-files, data and scripts elsewhere in the repository. Ask the assistant to
   say which linked file it would need, then paste that file too.
   A coding agent with the full repository open does not have this limit.
-- With a coding agent, without a clone: install the skills with the zip from a
-  `skills-v<version>` release on the repository's Releases page (nothing to install
-  first; if no release is listed yet, use another route), `npx skills add bgaldino/rlm-base-dev` (needs Node 22.20 or later),
-  or, in Claude Code, the plugin. The [discovery guide](agent-skill-discovery.md)
-  gives the exact lines and says what has been verified; the zip and
-  `npx skills add` routes have not yet been tried in any client. A skills-only
-  install has the skill files but not the repository's scripts and data: read those
-  at `https://github.com/bgaldino/rlm-base-dev/tree/main/`, and ask the facilitators
-  before relying on a skill that runs a script.
-- With a coding agent and the full repository: clone it, open its root, and use the
-  [discovery guide](agent-skill-discovery.md) for each client. The connected-agent
-  path needs this.
+- With a coding agent: install the skills without a clone (a zip, an installer, or in
+  Claude Code a plugin), or clone the repository. The
+  [install guide](agent-skill-discovery.md) has the commands, what each route carries
+  and what has been verified. A skills-only install has no scripts or data, so ask the
+  facilitators before relying on a skill that runs a script; the connected-agent path
+  needs the repository's files.
+- To see what your setup can run, ask the agent to use the
+  [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill.
 
 ## Skills the labs use
 

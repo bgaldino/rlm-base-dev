@@ -2,12 +2,26 @@
 
 [Home](../../README.md) · [Documentation](../index.md) · [Local installation](local-installation.md)
 
-Commands for building, configuring and troubleshooting Revenue Cloud environments.
-Complete the [installation and access prerequisites](local-installation.md#prerequisites) first,
-then run these commands from the repository root. Use a CumulusCI org alias with
-CCI commands; Salesforce CLI aliases are a separate registry. Commands without
-`--org` use the default CCI org, so confirm it before running a deployment.
+How to connect a Revenue Cloud org and operate it: sign in, check it, build it and
+troubleshoot it. What you can run depends on what you have installed.
 
+| You have | You can | Start at |
+|----------|---------|----------|
+| An org somebody else built, and an agent with the skills (`knowledge`) | Read and plan with every skill, and check the answers in the org's UI | [Get the skills](agent-skill-discovery.md) |
+| Also the Salesforce CLI, signed in to that org (with Python and the repository's files: `workstation`) | Query the org and run the checks that need no CumulusCI | [Connect an org you were given](#connect-an-org-you-were-given) |
+| A clone of this repository with the build toolchain: CumulusCI and SFDMU (`build`) | Everything on this page | [Local installation](local-installation.md), then [Quick start](#quick-start) |
+
+Not sure which row you are in? Ask your agent to use the
+[`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill; it checks and tells you.
+
+From [Quick start](#quick-start) down, every section uses `cci` commands and needs the
+build toolchain (`build`), unless it says otherwise: run those commands from the root of a
+clone, after the [installation and access prerequisites](local-installation.md#prerequisites).
+Use a CumulusCI org alias with CCI commands; Salesforce CLI aliases are a separate
+registry. Commands without `--org` use the default CCI org, so confirm it before running
+a deployment.
+
+- [Connect an org you were given](#connect-an-org-you-were-given)
 - [Quick start](#quick-start)
 - [Build harness and TUI](#build-harness-and-tui)
 - [Task examples](#using-custom-tasks)
@@ -21,7 +35,57 @@ Use the generated [task reference](../../.cursor/skills/cci-orchestration/tasks-
 [feature flags](../../.cursor/skills/cci-orchestration/feature-flags.md) for options,
 flow definitions, and flag conditions.
 
+## Connect an org you were given
+
+This needs the Salesforce CLI
+([install page](https://developer.salesforce.com/tools/salesforcecli)) and the org's login
+from whoever provisioned it. It needs no clone and no CumulusCI.
+
+```bash
+sf org login web --alias <sf-alias>
+# For a sandbox, add --instance-url https://test.salesforce.com
+sf org display --target-org <sf-alias>     # confirms the sign-in
+```
+
+The login opens a browser. Sign in there; never paste a password, token or auth URL into
+an agent's chat.
+
+**What you can do with the Salesforce CLI alone:**
+
+- Open the org and query it: `sf org open --target-org <sf-alias>` and
+  `sf data query --query "<SOQL>" --target-org <sf-alias>`.
+- Give your agent the alias and ask for read-only work with a skill. Each skill's "Needs"
+  line says what its steps use; the [example prompts](example-prompts.md) are grouped the
+  same way.
+- Run anonymous Apex from the
+  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill,
+  which is written for a machine without this repository: it gives paste-ready snippets
+  (refresh the Active decision tables, set the default app) to run with
+  `sf apex run --file <file> --target-org <sf-alias>`. These write to the org; read the
+  skill first.
+
+**With Python and the repository's files as well** (a plugin install or a clone; no
+CumulusCI), the scripts that go through the Salesforce CLI run too. For example, the
+[decision table toolkit](../../scripts/decision_tables/README.md)
+(`python scripts/decision_tables/list_decision_tables.py --target-org <sf-alias>`), the
+read-back check `scripts/verify_org_state.py`, and the
+[transaction data harness](txn-data-harness.md). From a plugin install, run them as
+[Running scripts from a plugin install](agent-skill-discovery.md#running-scripts-from-a-plugin-install)
+describes.
+
+**What needs the build toolchain (`build`):** every `cci` command on this page. That is
+all of [Quick start](#quick-start) (creating a scratch org, deploying a build, the
+post-spin checks for a Trialforce-spun org and the `cci` steps of
+[Verify your org](#verify-your-org)), the
+[build harness](#build-harness-and-tui), the [task examples](#using-custom-tasks), the
+[common workflows](#common-workflows) and most of [Troubleshooting](#troubleshooting).
+Install it with [local installation](local-installation.md), or use the
+[Docker image](../../docker/README.md), which carries it.
+
 ## Quick Start
+
+Everything in Quick Start needs the build toolchain (`build`), except where a step says
+otherwise.
 
 ### Create a Scratch Org
 
@@ -83,9 +147,30 @@ Decision tables under `unpackaged/pre/5_decisiontables` are deployed by this flo
 ### Use an org spun from a Trialforce template
 
 A Trialforce-spun org already carries a finished build (the template was captured from
-one), so **do not run `prepare_rlm_org` on it**. Connect it, then run the post-spin checks.
-You need its login from whoever provisioned it, and the tools from
-[local installation](local-installation.md) first.
+one), so **do not run `prepare_rlm_org` on it**. This is the usual case for someone who
+was handed an org. Connect it, then run the post-spin checks. You need its login from
+whoever provisioned it.
+
+Which step needs what:
+
+| Step | Needs |
+|------|-------|
+| Sign in (`sf org login web`) | The Salesforce CLI only |
+| Register the org with CumulusCI (`cci org connect`, `cci org default`) | The build toolchain (`build`) |
+| Rebuild the decision tables and the search index, then check them (`refresh_all_decision_tables`, `rebuild_search_index`, `check_org_readiness`) | The build toolchain (`build`) |
+
+**Without CumulusCI** you can sign in, open the org and work in it, but the post-spin
+checks below have no shipped equivalent: nothing here rebuilds the search index or runs
+`check_org_readiness` without the toolchain. Ask whoever provisioned the org whether the
+post-spin checks were run on it; if they were not, ask them to run them, or install the
+toolchain ([local installation](local-installation.md)). One part has another route: the
+[headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
+queues a refresh of the Active decision tables with anonymous Apex and gives a separate
+verify snippet. It does not cover the search index. The note below about a table that
+still reads Stale after a refresh is about the platform's choice of refresh type, so expect
+it on that route as well [inferred].
+
+With the toolchain:
 
 ```bash
 sf org login web --alias <sf-alias>
@@ -122,7 +207,9 @@ until an admin has run the rules once; see the
 
 ### Verify your org
 
-Run these after a build, or after the post-spin checks above. Use the CCI alias.
+Run these after a build, or after the post-spin checks above. Use the CCI alias. Steps 1,
+2 and 4 use `cci` and need the build toolchain (`build`); without it, do step 3 with
+`sf org open --target-org <sf-alias>`.
 
 1. **The flow finished.** `cci flow run prepare_rlm_org` ends with `Ran prepare_rlm_org in <duration>` and
    exit code 0. A harness build prints a `Ran <flow> in <duration>` line per sub-flow instead, and ends with
@@ -444,26 +531,18 @@ For project-venv CCI, activate the venv and run `python -m pip install --upgrade
 
 ### CumulusCI Not Found
 
-```bash
-# Install CumulusCI (prefer pipx to avoid global Python install)
-pipx install cumulusci
-# If you don't use pipx, use a virtual environment first, then: pip install cumulusci
-
-# Verify installation
-cci version
-```
+CumulusCI is part of the build toolchain. If you only use the skills on an org you were
+given, you do not need it: see [Connect an org you were given](#connect-an-org-you-were-given).
+To install it, follow [local installation, Step 7](local-installation.md#step-7--install-cumulusci),
+then check with `cci version`.
 
 ### SFDMU Not Found or Outdated
 
-```bash
-# Install or update SFDMU (v5.6.4+ required)
-sf plugins install sfdmu
+SFDMU v5.6.4 or later is required. Install it per
+[local installation, Step 9](local-installation.md#step-9--install-sfdmu-plugin-v564);
+`sf plugins list` shows the installed version. The `validate_setup` task checks SFDMU and
+updates it when `auto_fix=true` (the default):
 
-# Verify installation (should show 5.6.4 or later)
-sf plugins list
-```
-
-The `validate_setup` task checks and auto-updates SFDMU when `auto_fix=true` (the default):
 ```bash
 cci task run validate_setup
 ```

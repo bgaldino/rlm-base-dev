@@ -25,8 +25,17 @@ is its companion for people: it is organized by outcome and says what you get ba
    pattern. Treat `[inferred]` and "not measured" as questions to settle on your org
    before you promise them to a customer.
 
-You can read and plan without an org. Anything that changes or queries an org needs
-the access the skill names.
+You can read and plan with the skill files alone (`knowledge`): no org, no clone. Each
+skill says what its other steps need in a "Needs" line under its title, for example the
+Salesforce CLI and a signed-in org (`workstation`) or the build toolchain (`build`). To
+get the skills, see the [install guide](agent-skill-discovery.md); to find out what your
+setup can run, see [Get set up](#get-set-up) below.
+
+## Get set up
+
+| I want to… | Ask the agent to… | Skill |
+|---|---|---|
+| Know what my setup can run, and what to install for more | Check which setups I have, list the skills I can use, and name the next step for each missing one | [Setup tiers](../../.cursor/skills/setup-tiers/SKILL.md) |
 
 ## What a skill gives you, and what it does not
 
@@ -130,9 +139,13 @@ the invoice. For a step-by-step walk-through, see the
 
 ## Build and run an environment
 
+Building an org is the advanced path: most rows here need a clone with the build
+toolchain (`build`). If you work in an org somebody else built, start from
+[Connect an org you were given](org-operations.md#connect-an-org-you-were-given).
+
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
-| Set up my workstation | Audit and install the toolchain without breaking it | [Toolchain](../../.cursor/skills/toolchain/SKILL.md) |
+| Set up my workstation to build orgs | Audit and install the toolchain without breaking it | [Toolchain](../../.cursor/skills/toolchain/SKILL.md) |
 | Build or change an org | Run, sequence and flag the build flows | [CCI orchestration](../../.cursor/skills/cci-orchestration/SKILL.md) |
 | Repeat a build with progress and resume | Run a harness profile and report | [Build harness](../../.cursor/skills/build-harness/SKILL.md) |
 | Layer a customer-specific pack on a base build | Define or run a private overlay pack: manifest, loader behavior, resume and rerun checks | [Overlay pack](../../.cursor/skills/overlay-pack/SKILL.md) |
