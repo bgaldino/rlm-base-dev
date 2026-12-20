@@ -13,9 +13,10 @@ Three avoid a clone.
 
 - **Claude Code:** the plugin. It is the one route that brings the scripts without a
   clone, and has been tried only with a local folder as its source.
-- Which routes have been tried in which client is in [What was verified](#what-was-verified).
 - **You need the scripts on another client:** clone.
 - **Skills only, any client:** the zip (about 1.6 MB) or the installer.
+
+Which routes have been tried in which client is in [What was verified](#what-was-verified).
 
 ## Install routes
 
