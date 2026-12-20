@@ -622,6 +622,10 @@ class PushGuard(unittest.TestCase):
                 # A backslash-newline after `$` still starts a command substitution.
                 'echo "$\\\n(git push origin main)"',
                 "$\\\n(printf git) push origin main",
+                'echo ${x:-$\\\n(git push origin main)}',
+                'echo "${x:-$\\\n(git push origin main)}"',
+                # A `<<` in `((…))` is a shift, not a heredoc that hides the next line.
+                "((1 << 1))\ngit push origin main",
                 # A computed word in a companion may be an option that writes a file.
                 "git log -1 feature '--format=ref: refs/heads/main' "
                 "--$(echo output=.git/HEAD) && git push",

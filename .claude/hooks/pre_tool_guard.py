@@ -242,6 +242,14 @@ class Lexer:
         read from `i` up to the end, or up to the `)` that closes a `$(…)` when `stop` is `)`."""
         s, items, heredocs = self.s, [], []
         cmd, word, operand, depth = Simple(), None, False, 0
+        if i == 0:
+            # Two things the lexer would misread, refused wherever they sit: bash joins
+            # `$\<newline>(…)` into a command substitution, and a `<<` inside `((…))` is a
+            # shift, not a heredoc that swallows the lines after it.
+            if "$\\\n" in s:
+                raise Unparsable("a line continuation after `$`")
+            if re.search(r"(?<!\$)\(\(", s):
+                raise Unparsable("an arithmetic command `((…))`")
 
         def end_word() -> None:
             nonlocal word, operand
@@ -387,9 +395,6 @@ class Lexer:
     def dollar(self, i: int, w: Word, quoted: bool) -> int:
         """Read an expansion starting at `$`; returns the index after it."""
         s, nxt = self.s, self.s[i + 1:i + 2]
-        if self.s[i + 1:i + 3] == "\\\n":
-            # bash joins the lines first, so `$\<newline>(…)` is a command substitution.
-            raise Unparsable("a line continuation after `$`")
         if nxt == "(":  # `$(…)`, and `$((…))`, whose inner `(…)` the lexer pairs
             w.dynamic = True
             inner, i = self.lex(i + 2, ")")
