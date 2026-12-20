@@ -6,10 +6,11 @@ This is the advanced path: installing the build toolchain (`build`) on your own 
 You need it if you build orgs with this repository (CumulusCI, SFDMU, the build harness)
 or contribute changes to it.
 
-> **Only using the skills, or working in an org somebody else built?** You do not need
-> any of this. Install the skills with the [install guide](agent-skill-discovery.md), sign
+> **Only using the skills, or working in an org somebody else built?** You can start
+> without any of this. Install the skills with the [install guide](agent-skill-discovery.md), sign
 > in with [Connect an org you were given](org-operations.md#connect-an-org-you-were-given),
-> and ask your agent to use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill.
+> and ask your agent to use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
+> skill; each skill's Needs line says what its steps ask for.
 
 Before cloning, run the bootstrap commands from your chosen workspace directory.
 After cloning, run commands from the repository root unless a step says otherwise.

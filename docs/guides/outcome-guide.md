@@ -25,9 +25,10 @@ is its companion for people: it is organized by outcome and says what you get ba
    pattern. Treat `[inferred]` and "not measured" as questions to settle on your org
    before you promise them to a customer.
 
-You can read and plan with the skill files alone (`knowledge`): no org, no clone. Each
-skill says what its other steps need in a "Needs" line under its title, for example the
-Salesforce CLI and a signed-in org (`workstation`) or the build toolchain (`build`). To
+You can start with no org, no clone and no build tools. Each skill says what reading
+and planning from it needs, and what its other steps need, in a "Needs" line under its
+title: for many the skill files alone (`knowledge`), for others the Salesforce CLI,
+Python and the repository's files (`workstation`) or the build toolchain (`build`). To
 get the skills, see the [install guide](agent-skill-discovery.md); to find out what your
 setup can run, see [Get set up](#get-set-up) below.
 

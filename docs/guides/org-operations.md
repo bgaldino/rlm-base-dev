@@ -161,26 +161,28 @@ Which step needs what:
 | Register the org with CumulusCI (`cci org connect`, `cci org default`) | The build toolchain (`build`) |
 | Rebuild the decision tables and the search index, then check them (`refresh_all_decision_tables`, `rebuild_search_index`, `check_org_readiness`) | The build toolchain (`build`) for these commands; see below for the parts that have another route |
 
-**Without CumulusCI** you can sign in, open the org and work in it. Ask whoever
-provisioned the org whether the post-spin checks were run on it. If they were not, the
-commands below need the toolchain ([local installation](local-installation.md)), and
-only the read-only check `check_org_readiness` has no other route. The two rebuilds do,
-though none of these routes has been tried on a spun org:
+**Without CumulusCI** you can sign in, open the org and do the same rebuild and check
+from inside it. Ask whoever provisioned the org whether the post-spin checks were already
+run. If they were not:
 
-- **In the org.** A QuantumBit build puts two admin components on its Home page
-  (`RLM_Home_Page_Default`): the Decision Table Manager, which refreshes tables in bulk,
-  and Rebuild Search Index. They need the `RLM_DecisionTableManager` and
-  `RLM_RebuildSearchIndex` permission sets
-  ([utilities bundle](../../unpackaged/post_utils/README.md)).
+- **In the org.** A QuantumBit build puts two utilities on its Home page: **Decision
+  Tables** (refresh the tables shown, and read each one as Fresh, Stale or Not comparable)
+  and **Catalog Index** (build the search index). The workshop's
+  [environment check](workshop/block-0-environment-check.md#refresh-decision-tables-and-build-the-catalog-index)
+  has the click path and how to check the result. Refreshing needs an admin user: the
+  refresh is refused without Modify All Data and Customize Application.
 - **Decision tables with the Salesforce CLI.** With the repository's files,
   `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
   ([toolkit](../../scripts/decision_tables/README.md)). Without them, the
   [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
   queues a refresh of the Active tables with anonymous Apex and gives a separate verify
-  snippet.
+  snippet; run it as a System Administrator, for the same reason. Neither covers the
+  search index.
 
-The note below about a table that still reads Stale after a refresh is about the
-platform's choice of refresh type, so expect it on these routes as well [inferred].
+The `cci` commands below, `check_org_readiness` included, need the toolchain
+([local installation](local-installation.md)). The note below about a table that still
+reads Stale after a refresh is about the platform's choice of refresh type, so expect it
+on these routes as well [inferred].
 
 With the toolchain:
 
@@ -544,8 +546,9 @@ For project-venv CCI, activate the venv and run `python -m pip install --upgrade
 
 ### CumulusCI Not Found
 
-CumulusCI is part of the build toolchain. If you only use the skills on an org you were
-given, you do not need it: see [Connect an org you were given](#connect-an-org-you-were-given).
+CumulusCI is part of the build toolchain. You can start on an org you were given without
+it: see [Connect an org you were given](#connect-an-org-you-were-given). Each skill's
+Needs line says whether a step asks for it.
 To install it, follow [local installation, Step 7](local-installation.md#step-7--install-cumulusci),
 then check with `cci version`.
 

@@ -106,7 +106,8 @@ Follow [Use a clone](#use-a-clone) below.
 Every skill states the setup it needs in a "Needs" line under its title, and the
 [skill catalog](../../.cursor/skills/README.md) repeats it in a Needs column. The library
 calls each setup a door. The [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
-skill defines the four, checks which you have, and names the next step for one you lack.
+skill defines the four (the build toolchain setup includes the workstation one), checks
+which you have, and names the next step for one you lack.
 Ask your agent: "Use the setup-tiers skill. What can I do here?"
 
 The install route is part of three of them (the table above). The fourth, a Salesforce

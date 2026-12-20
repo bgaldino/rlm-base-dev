@@ -9,8 +9,9 @@ Find your outcome in the [outcome guide](outcome-guide.md) if none of these fit.
 
 ## Before you start
 
-1. Get the skills into your agent. You do not need to clone the repository or build an
-   org: the [install guide](agent-skill-discovery.md) has the routes.
+1. Get the skills into your agent. You can start with no clone and no build tools: the
+   [install guide](agent-skill-discovery.md) has the routes, and each skill's Needs line
+   says what its steps ask for.
 2. Each section below says what it needs under its heading. The sections go from least
    setup to most: the skill files only, then the repository's files, then a signed-in
    org, then the build toolchain. Start at the top. The first prompt tells you how far
@@ -194,7 +195,8 @@ change any files.
 ## Workshop prompt: create one fixture, then prove it
 
 Needs, for the connected agent: the Salesforce CLI signed in to the training org,
-Python and the repository's files (`workstation`). The browser version below needs only
+Python with `requests` and `PyYAML`, and a full checkout of this repository
+(`workstation`). The browser version below needs only
 a chat assistant and the org's UI.
 
 Use the [workshop's single-quote recipe](workshop/README.md#plan-and-run-a-harness-fixture).
@@ -225,7 +227,7 @@ Needs: the Salesforce CLI signed in to the org, plus Python and the repository's
 the workstation setup (`workstation`). An
 org you were given is enough: nothing here builds one. To sign in, see
 [Connect an org you were given](org-operations.md#connect-an-org-you-were-given). Where
-a skill's own Needs line asks for the build toolchain for a step (promotions does), ask
+a skill's own Needs line asks for the build toolchain for a step (promotions, decision-tables and pricing-procedures do), ask
 the agent to stop at that step and tell you.
 
 State the org and what the agent may change. Use a scratch or sandbox org first.

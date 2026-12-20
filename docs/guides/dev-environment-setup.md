@@ -17,8 +17,9 @@ ends up with the same layered structure — not the same exact patch versions.
 > new contributors bootstrapping a workstation, or existing
 > contributors replicating the setup on a second machine. This is the advanced
 > path: a clone with the build toolchain (`build`). If you only use the skills, or work in an org somebody else
-> built, you need none of it: see the [install guide](agent-skill-discovery.md)
-> and the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill. For the very first
+> built, you can start without it: see the [install guide](agent-skill-discovery.md)
+> and the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill, which says
+> what your setup can run. For the very first
 > install steps (Homebrew, git, nvm, pyenv), follow the
 > [local installation guide](local-installation.md#macos-environment-setup-homebrew--pyenv--nvm)
 > (Steps 1–11). This doc describes the **target
