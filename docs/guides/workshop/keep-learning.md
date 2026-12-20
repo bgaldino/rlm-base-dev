@@ -51,8 +51,8 @@ people's index is `docs/guides/outcome-guide.md`. Starter prompts are in
 `docs/guides/example-prompts.md`. The Help snapshot for the release is under
 `docs/salesforce/264/help/articles/`, reached through the `revenue-cloud-docs` skill.
 
-These are repository paths. You do not need a clone to follow the tracks: the skill
-files are enough (`knowledge`), installed by any route in the
+These are repository paths. You do not need a clone to read the skills and follow most
+of the tracks: the skill files are enough (`knowledge`), installed by any route in the
 [discovery guide](../agent-skill-discovery.md). A zip or installer install has the skill folders only, so read
 the other paths on GitHub, or use a plugin install or a clone, which have them. The
 [exercise bank](advanced-exercise-bank.md) says which exercises need more, and the

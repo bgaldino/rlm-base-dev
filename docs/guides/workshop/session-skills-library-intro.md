@@ -6,6 +6,9 @@
 for and what it is not, who it is written for, which setup suits you, and
 how to read a skill well enough to judge an answer built on one. The labs assume this.
 
+**Needs:** nothing installed. This session is a talk and a facilitator demo; follow the
+links in a browser (`knowledge`).
+
 | Amsterdam | Paris | Block |
 |---|---|---|
 | 0–5 | 0–3 | Why a library: an agent without Revenue Cloud context |
@@ -75,7 +78,7 @@ the org confirms it.
 | Point at where the repository already ships the pattern (data plans, flows, templates) | Carry your project's values. Examples use QuantumBit sample data |
 | Cover one release per branch (see the README's branch information) | Apply unchanged to another release. Check the release before you trust a detail |
 | Keep an agent inside safety rules (`AGENTS.md`, each skill's DO NOT) | Make an agent safe on its own. You still read every command before it runs, and you ask for read-only first |
-| Work as plain text in any assistant | Give a full answer from one pasted file. Skills link to sub-files and data; paste what the assistant asks for, or install the skills in a coding agent |
+| Work as plain text in any assistant | Give a full answer from one pasted file. Skills link to sub-files and data; paste what the assistant asks for, or install the skills in a coding agent, which then finds the sub-files itself |
 
 It is also not a replacement for Salesforce Help, Trailhead or product training, and it
 holds no customer data. Your facilitator will say how the library is supported and
@@ -102,26 +105,28 @@ label. The [discovery guide](../agent-skill-discovery.md) has the install routes
 |---|---|---|---|
 | **The skill files only** (`knowledge`) | Either a browser, GitHub access and a chat assistant your employer allows, pasting skills; or a coding agent (Claude Code, Cursor, Codex, Copilot) with the skills installed. No clone | Every lab: ask with a skill, then verify in the org UI. Reading and planning | The assistant cannot see your org. Pasting gives partial context: paste linked files when asked. A zip or installer install has the skills only: the data plans, scripts and Help snapshot they cite are read on GitHub |
 | **A Salesforce MCP Server connector on a prepared org** (`mcp`) | The connector, set up for that org ([how](../../../.cursor/skills/mcp-integration/salesforce-mcp-server.md)) | Not used in these labs. Measured so far: two catalog reads that matched the `sf` CLI, and one record create ([the record](../../../.cursor/skills/mcp-integration/mcp-door.md)) | No lab or skill is verified through it. Do not plan a lab around it |
-| **The Salesforce CLI and a signed-in org** (`workstation`) | The Salesforce CLI signed in to your training org ([org operations](../org-operations.md)), Python, and the repository's files from a plugin install or a clone | The connected-agent path: the agent runs the labs' queries and read-only checks such as decision-table freshness, and the harness fixtures a lab offers | Only the Claude Code plugin has been tried as a no-clone route to the repository's files; on another agent, use a clone. Read every command before it runs |
+| **The Salesforce CLI, a signed-in org and the repository's files** (`workstation`) | The Salesforce CLI signed in to your training org ([org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template)), Python, and the repository's files from a plugin install or a clone | The connected-agent path: the agent runs the labs' queries and the harness fixtures a lab offers | Only the Claude Code plugin has been tried as a no-clone route to the repository's files; on another agent, use a clone. Read every command before it runs |
 | **A clone with the build toolchain** (`build`) | A clone, the toolchain ([local installation](../local-installation.md)) and a Dev Hub | Building orgs from scratch, facilitator fixtures, contributing | Not needed by attendees at this workshop |
 
 **The Docker image** is a way to get the Salesforce CLI, CumulusCI and the skills without
-installing them ([Docker path](docker-path-for-windows.md)). You need Docker Desktop (on
+installing them ([Docker path](docker-path-for-windows.md)): connect your training org, run
+the labs' queries and read-only checks such as decision-table freshness. You need Docker Desktop (on
 Windows, with WSL2) and the published image, pulled before the workshop (about 1 GB, 5+
 minutes). Name your org on every `sf` command (`-o <alias>`). The bundled agent needs your
 own Anthropic API key. On Windows, run plain `docker` commands in PowerShell (the `rlm`
 launcher is a bash script). Browser login from the container is not yet verified on any
-OS, so treat it as optional until your facilitator confirms it.
+OS, so treat the Docker route as optional until your facilitator confirms it.
 
 **If you clone on Windows,** clone inside WSL: a native Windows clone or GitHub's
 "Download ZIP" of the repository turns the skill links into plain text files.
 
 Every lab works with the skill files only. The other setups add depth; the facilitator
-demonstrates the connected-agent path from the front. Day 2's Planning I and II plan with
-the skill files and set up their folder with a script from the repository's files
-([planning setup](planning-setup.md)). No approved assistant? Pair with a neighbour or
+demonstrates the connected-agent path from the front. No approved assistant? Pair with a neighbour or
 write the prediction from those files and compare it with the facilitator’s example.
 Read only unless the exercise names a write; run one SOQL statement at a time.
+
+Day 2's Planning I and II plan with the skill files, and set up their folder with a script
+run from a clone ([planning setup](planning-setup.md)).
 
 ## 6. Demo A
 

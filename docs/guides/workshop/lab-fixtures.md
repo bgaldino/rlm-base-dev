@@ -10,9 +10,10 @@ the build toolchain (`build`), run from a regular clone, not a git worktree
 ([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). Fixture seeding alone also has a route without CumulusCI, under
 [The fixtures](#the-fixtures): it needs the Salesforce CLI signed in to the org, Python
 with `requests` and the repository's files (`workstation`), and has been run that way as
-a dry run from a clone only. The `sf api request` check by hand needs the Salesforce CLI
+a dry run from a clone only. The `sf api request` check by hand needs only the Salesforce CLI
 and a signed-in org. This page gives no route without CumulusCI for the flow, the stale
-task, the approver task or the readiness checks.
+task, the approver task or the `wait_for_org_readiness` and
+`check_search_index_readiness` tasks.
 
 Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun, with one
 exception: a second `stale_workshop_practice_entry` run with no refresh in between moves the

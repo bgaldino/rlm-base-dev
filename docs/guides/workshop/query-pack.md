@@ -2,10 +2,10 @@
 
 [Workshop index](README.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
-**Needs:** a browser and your training org, with nothing installed and no skill
+**Needs:** a browser and your training org, with nothing installed
 (`knowledge`): every statement runs in the org's own console. The `sf sobject describe`
 route under [When a query fails](#when-a-query-fails) needs the Salesforce CLI and a
-signed-in org (`workstation`).
+signed-in org (`workstation`; those two parts of it are enough).
 
 ## Run a query
 

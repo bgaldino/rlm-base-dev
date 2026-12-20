@@ -5,7 +5,8 @@
 **Needs:** only the skill files and your training org in a browser (`knowledge`). You
 create and configure the quotes in the UI on either path. The prompts cite the QuantumBit
 data plans and constraint model under `datasets/`: a zip or installer install does not have them, so read or paste them from GitHub, or use a plugin install or a clone. An agent that runs the
-read-only queries for you needs the Salesforce CLI and a signed-in org (`workstation`).
+read-only queries for you needs the Salesforce CLI and a signed-in org
+(`workstation`; those two parts of it are enough).
 
 You know how to create a product, a price book entry and a bundle. This lab is about what
 those choices *cause*. Every catalog decision has consequences further along: in which

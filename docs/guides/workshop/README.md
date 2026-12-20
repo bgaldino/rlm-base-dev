@@ -53,12 +53,12 @@ Then choose how you work in the labs:
 
 - **Browser/UI** (needs only the skill files, `knowledge`): Use a chat assistant with the
   files in each **Paste** box, or a coding agent with the skills installed, then
-  create and inspect records in Salesforce. No local setup is required. If you have no
+  create and inspect records in Salesforce. A chat assistant needs no local setup. If you have no
   approved assistant, pair up or use the facilitator's prediction and evidence.
 - **Connected agent** (needs the Salesforce CLI signed in to your assigned org, Python and
   the repository's files from a plugin install or a clone, `workstation`): Authenticate the
   Salesforce CLI to your assigned disposable workshop org
-  ([org operations](../org-operations.md)). Discover and read the
+  ([org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template)). Discover and read the
   same skills, then use an approved harness scenario to create a fixture where a lab
   offers one. Use the UI for hands-on configure/save/reopen, real approval decisions
   and other actions not covered by the named harness stage. You can switch to the UI
@@ -106,7 +106,7 @@ Every exercise follows this pattern:
 | Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
 | Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder beside your clone) |
 
-Each session file says at its top what it needs.
+Each session file says near its top what it needs.
 
 **Already working with Revenue Cloud?** The labs are written for you: each one predicts a
 result from the skills, then measures it, and ends with stretches that go into amendments,

@@ -3,7 +3,8 @@
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
 **Needs:** 6.1 to 6.4 need only the skill files and your training org in a browser
-(`knowledge`): you make every change in the UI. The connected fixture path under **Before
+(`knowledge`): you make every change in the UI. An agent that runs the read-only queries
+for you needs the Salesforce CLI and a signed-in org (`workstation`; those two parts of it are enough). The connected fixture path under **Before
 you start** runs the transaction data harness, which needs the Salesforce CLI signed in to your training org, Python and the repository's files from a plugin install or a clone (`workstation`). The assets a facilitator
 prepares are in [Workshop lab fixtures](lab-fixtures.md), which says what each of its
 steps needs.
@@ -88,10 +89,8 @@ your facilitator prepared on Infinitech.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.
-- **Coding-agent users:** let the agent find the files. With a zip or installer install,
-  the files a prompt cites outside the skills are not on disk: have the agent read them
-  on GitHub, or use a plugin install or a clone. If your agent is connected to the
-  org (the Salesforce CLI signed in to it, `workstation`), add "on my org `<alias>`,
+- **Coding-agent users:** let the agent find the skills. If your agent is connected to the
+  org (the Salesforce CLI signed in to it), add "on my org `<alias>`,
   read-only SOQL only" to the Ask, and make the changes
   yourself in the UI. The one exception is the approved fixture run in **Before you
   start**.

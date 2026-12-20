@@ -120,7 +120,8 @@ anything inferred or measured on one org.
   `ProductFulfillmentDecompRule.csv`, `ProductFulfillmentScenario.csv`,
   `FulfillmentStepDefinition.csv` and `FulfillmentStepDependencyDef.csv` from the same
   folder.
-- **Agent users:** the agent finds these itself.
+- **Agent users:** the agent finds these itself from a plugin install or a clone; with a
+  zip or installer install, have it read the `datasets/` files on GitHub.
 - **Write your counts down first** (order lines, steps, edges), then verify.
 - **Verify in the org:** Order → **Fulfillment** (some layouts label it
   **Fulfillment Lines**) → **View Orchestration Plan**. Record the order products,

@@ -7,8 +7,10 @@ refreshed its pricing lookups and catalog index, can find and copy a skill, and 
 the lab loop once: pick the task, ask with a skill, verify in the org.
 
 **Needs:** a browser, your training org and the skill files, pasted into a chat assistant
-or installed in a coding agent without a clone (`knowledge`). Nothing here needs a clone
-or a build tool.
+or installed in a coding agent without a clone (`knowledge`). The connected-agent check
+under **Find the skills and check your setup** is optional and needs the Salesforce CLI
+signed in to your training org, Python and the repository's files from a plugin install
+or a clone (`workstation`). Nothing here needs a build tool.
 
 | Min | Block |
 |---|---|
