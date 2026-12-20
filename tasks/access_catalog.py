@@ -151,18 +151,20 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
         raise CatalogError(f"flow {root_flow!r} is not defined")
     found: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
 
-    def walk(flow_name, inherited, trail):
+    def walk(flow_name, trail):
         if flow_name in trail:
             raise CatalogError(f"flow {flow_name!r} calls itself: {' > '.join(trail + (flow_name,))}")
         steps = (flows.get(flow_name) or {}).get("steps") or {}
         for number, step in steps.items():
             if not isinstance(step, dict):
                 continue
-            state = _and([inherited, evaluate_when(step.get("when"), flags, org)])
             if step.get("flow") and step["flow"] != "None":
+                # CumulusCI reads `when:` on task steps only: one on a step that calls a flow is
+                # dropped, so the called flow's steps run on their own conditions.
                 if step["flow"] in flows:
-                    walk(step["flow"], state, trail + (flow_name,))
+                    walk(step["flow"], trail + (flow_name,))
                 continue
+            state = evaluate_when(step.get("when"), flags, org)
             kind = _task_kind(step.get("task"), tasks)
             if not kind:
                 continue
@@ -176,7 +178,7 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
                 entry["runs"] = _or([entry["runs"], state])
                 if f"{flow_name}/{number}" not in entry["steps"]:
                     entry["steps"].append(f"{flow_name}/{number}")
-    walk(root_flow, True, ())
+    walk(root_flow, ())
     return sorted(found.values(), key=lambda e: (e["kind"], e["name"].lower(), e["assignee"]))
 
 
@@ -222,13 +224,14 @@ def _state(entry, snapshot, catalog):
         return "flag_off"
     if entry["runs"] is UNKNOWN:
         return "undetermined"
-    if name not in available:
+    identities = resolve_name(name, available)
+    if not identities:
         tier = catalog[kind].get(name, {}).get("tier")
         return "skipped_absent" if tier == "when_available" else "missing"
     assigned = snapshot["assigned"].get(assignee)
     if assigned is None:
         return "no_such_user"
-    if name in assigned[kind]:
+    if any(identity in assigned[kind] for identity in identities):
         return "assigned"
     if kind == "license":
         seats = available[name]
@@ -237,26 +240,47 @@ def _state(entry, snapshot, catalog):
     return "not_assigned"
 
 
+def identity(name: str, namespace: Optional[str]) -> str:
+    """How a permission set or group is keyed: its name, prefixed with its namespace when it has one."""
+    return f"{namespace}__{name}" if namespace else name
+
+
+def resolve_name(name: str, available: Dict[str, Dict[str, Any]]) -> List[str]:
+    """The identities on the org a name in a flow or the catalog stands for.
+
+    A name is matched as written first, which is the item with no namespace, or a name written with
+    its prefix. Only when the org has none of that spelling does it stand for the namespaced items
+    of that name, so holding a packaged item cannot pass for holding the local one.
+    """
+    if name in available:
+        return [name]
+    return sorted(key for key, meta in available.items() if meta.get("name") == name)
+
+
 def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, Any]) -> Dict[str, Any]:
     """Compare what the flows assign with what the org offers and what the users hold.
 
-    snapshot: {"available": {kind: {name: {...}}}, "platform": {kind: [names the platform owns]},
-               "assigned": {assignee: {kind: [names]}}}.
+    snapshot: {"available": {kind: {identity: {...}}}, "platform": {kind: [identities the platform
+               owns]}, "assigned": {assignee: {kind: [identities]}}}. See `identity`; an entry of
+               "available" may carry "name", its name without the namespace.
     """
     items = []
     named = {k: set() for k in KINDS}
     for entry in intent:
         named[entry["kind"]].add(entry["name"])
+        named[entry["kind"]].update(resolve_name(entry["name"], snapshot["available"][entry["kind"]]))
         items.append({"kind": entry["kind"], "name": entry["name"], "assignee": entry["assignee"],
                       "state": _state(entry, snapshot, catalog), "steps": entry["steps"]})
     unnamed = {}
     for kind in KINDS:
+        judged = {key for name, meta in catalog[kind].items() if meta["tier"] in ("implied", "ignored")
+                  for key in [name, *resolve_name(name, snapshot["available"][kind])]}
         unnamed[kind] = sorted(
-            name for name in snapshot["platform"][kind]
-            if name not in named[kind] and catalog[kind].get(name, {}).get("tier") not in ("implied", "ignored"))
+            name for name in snapshot["platform"][kind] if name not in named[kind] and name not in judged)
+    named_as_written = {k: {e["name"] for e in items if e["kind"] == k} for k in KINDS}
     stale = sorted(
         f"{kind}:{name}" for kind in KINDS for name, meta in catalog[kind].items()
-        if meta["tier"] == "when_available" and name not in named[kind])
+        if meta["tier"] == "when_available" and name not in named_as_written[kind])
     counts: Dict[str, int] = {}
     for item in items:
         counts[item["state"]] = counts.get(item["state"], 0) + 1

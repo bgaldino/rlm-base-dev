@@ -149,11 +149,11 @@ class CollectIntent(unittest.TestCase):
     def test_a_missing_flag_is_undetermined(self):
         self.assertIs(self.intent[("permission_set", "SetB", ac.RUNNING_USER)]["runs"], ac.UNKNOWN)
 
-    def test_the_calling_step_condition_applies_to_the_called_flow(self):
+    def test_a_condition_on_a_step_that_calls_a_flow_is_ignored_as_cumulusci_ignores_it(self):
         off = {(e["kind"], e["name"]): e["runs"]
                for e in intent_of({**FLAGS, "clm": False})}
-        self.assertIs(off[("group", "GroupA")], False)
-        self.assertIs(off[("permission_set", "SetA")], False)
+        self.assertIs(off[("group", "GroupA")], True)
+        self.assertIs(off[("permission_set", "SetA")], True)
 
     def test_unknown_root_and_recursion_are_refused(self):
         with self.assertRaises(ac.CatalogError):
@@ -207,6 +207,22 @@ class BuildReport(unittest.TestCase):
         s = self.states(self.report({**FLAGS, "tso": True}, snap))
         self.assertEqual(s[("license", "CoreLic")], "missing")
         self.assertEqual(s[("license", "TemplateLic")], "skipped_absent")
+
+    def test_a_packaged_item_does_not_pass_for_the_local_one_of_the_same_name(self):
+        snap = snapshot()
+        snap["available"]["permission_set"]["pkg__SetA"] = {"name": "SetA", "namespace": "pkg", "custom": True}
+        snap["assigned"]["salesrep"]["permission_set"] = ["pkg__SetA"]
+        self.assertEqual(self.states(self.report(snap=snap))[("permission_set", "SetA")], "not_assigned")
+
+    def test_a_name_the_org_has_only_under_a_namespace_resolves_to_it(self):
+        snap = snapshot()
+        del snap["available"]["permission_set"]["SetA"]
+        snap["available"]["permission_set"]["pkg__SetA"] = {"name": "SetA", "namespace": "pkg", "custom": False}
+        snap["platform"]["permission_set"].append("pkg__SetA")
+        snap["assigned"]["salesrep"]["permission_set"] = ["pkg__SetA"]
+        report = self.report(snap=snap)
+        self.assertEqual(self.states(report)[("permission_set", "SetA")], "assigned")
+        self.assertNotIn("pkg__SetA", report["unnamed_available"]["permission_set"])
 
     def test_no_seat_and_no_such_user(self):
         snap = snapshot()
@@ -322,10 +338,13 @@ class Holdings(unittest.TestCase):
     def test_groups_sets_and_licenses_land_on_the_right_assignee(self):
         out = self.fn("U1", [{"Id": "U2", "Alias": "salesrep"}],
                       [{"AssigneeId": "U1", "PermissionSet": {"Name": "SetA"}, "PermissionSetGroup": None},
-                       {"AssigneeId": "U2", "PermissionSet": {"Name": "x"}, "PermissionSetGroup": {"DeveloperName": "G"}}],
+                       {"AssigneeId": "U1", "PermissionSet": {"Name": "SetA", "NamespacePrefix": "pkg"}},
+                       {"AssigneeId": "U2", "PermissionSet": {"Name": "x", "NamespacePrefix": "no"},
+                        "PermissionSetGroup": {"DeveloperName": "G", "NamespacePrefix": "ns"}}],
                       [{"AssigneeId": "U1", "PermissionSetLicense": {"DeveloperName": "Lic"}}])
-        self.assertEqual(out[ac.RUNNING_USER], {"license": ["Lic"], "permission_set": ["SetA"], "group": []})
-        self.assertEqual(out["salesrep"], {"license": [], "permission_set": [], "group": ["G"]})
+        self.assertEqual(out[ac.RUNNING_USER],
+                         {"license": ["Lic"], "permission_set": ["SetA", "pkg__SetA"], "group": []})
+        self.assertEqual(out["salesrep"], {"license": [], "permission_set": [], "group": ["ns__G"]})
 
     def test_an_alias_that_is_the_running_user_gets_the_running_users_holdings(self):
         out = self.fn("U1", [{"Id": "U1", "Alias": "admin"}],

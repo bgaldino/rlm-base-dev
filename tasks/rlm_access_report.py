@@ -11,7 +11,7 @@ from pathlib import Path
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.*` import fails.
 from tasks.access_catalog import (
     KINDS, RUNNING_USER, CatalogError, attention, build_report, collect_intent, compare_baseline, differs,
-    load_catalog, to_baseline,
+    identity, load_catalog, to_baseline,
 )
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 
@@ -58,10 +58,14 @@ def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, reque
     for row in alias_rows:
         holder(row["Id"])
     for row in set_rows:
-        group = (row.get("PermissionSetGroup") or {}).get("DeveloperName")
-        name = group or (row.get("PermissionSet") or {}).get("Name")
+        record = row.get("PermissionSetGroup") or {}
+        group = record.get("DeveloperName")
+        if not group:
+            record = row.get("PermissionSet") or {}
+        name = group or record.get("Name")
         if name:
-            holder(row["AssigneeId"])["group" if group else "permission_set"].add(name)
+            holder(row["AssigneeId"])["group" if group else "permission_set"].add(
+                identity(name, record.get("NamespacePrefix")))
     for row in license_rows:
         name = (row.get("PermissionSetLicense") or {}).get("DeveloperName")
         if name:
@@ -139,7 +143,7 @@ class ReportOrgAccess(BaseSalesforceTask):
         snapshot = self._snapshot(aliases)
         report = build_report(intent, catalog, snapshot)
         try:
-            diff = compare_baseline(report, baseline) if baseline is not None else None
+            diff = compare_baseline(report, baseline) if baseline_file else None
         except CatalogError as exc:
             raise TaskOptionsError(f"{baseline_path}: {exc}") from None
 
@@ -233,10 +237,12 @@ class ReportOrgAccess(BaseSalesforceTask):
         available = {
             "license": {r["DeveloperName"]: {"total": r.get("TotalLicenses"), "used": r.get("UsedLicenses"),
                                              "status": r.get("Status")} for r in licenses},
-            "permission_set": {r["Name"]: {"namespace": r.get("NamespacePrefix"), "custom": bool(r.get("IsCustom"))}
-                               for r in sets},
-            "group": {r["DeveloperName"]: {"namespace": r.get("NamespacePrefix"), "status": r.get("Status")}
-                      for r in groups},
+            "permission_set": {identity(r["Name"], r.get("NamespacePrefix")): {
+                "name": r["Name"], "namespace": r.get("NamespacePrefix"), "custom": bool(r.get("IsCustom"))}
+                for r in sets},
+            "group": {identity(r["DeveloperName"], r.get("NamespacePrefix")): {
+                "name": r["DeveloperName"], "namespace": r.get("NamespacePrefix"), "status": r.get("Status")}
+                for r in groups},
         }
         # What the platform or a package put on the org, as opposed to what this build deployed.
         platform = {
@@ -253,7 +259,8 @@ class ReportOrgAccess(BaseSalesforceTask):
         user_ids = sorted({user_id, *(row["Id"] for row in alias_rows)})
         ids = ", ".join(soql_quote(i) for i in user_ids)
         set_rows = self._query(
-            "SELECT AssigneeId, PermissionSet.Name, PermissionSetGroup.DeveloperName FROM PermissionSetAssignment "
+            "SELECT AssigneeId, PermissionSet.Name, PermissionSet.NamespacePrefix, PermissionSetGroup.DeveloperName, "
+            "PermissionSetGroup.NamespacePrefix FROM PermissionSetAssignment "
             f"WHERE AssigneeId IN ({ids}) AND PermissionSet.IsOwnedByProfile = false")
         license_rows = self._query(
             "SELECT AssigneeId, PermissionSetLicense.DeveloperName FROM PermissionSetLicenseAssign "
