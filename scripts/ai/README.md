@@ -633,13 +633,14 @@ handed an org (the `docs_entry_paths` pr_gate check, which always runs):
    subfolder, such as the workshop's, are reached from their own README and are not required.
 2. The retired name of Salesforce's hosted MCP product appears only in the files on
    `RETIRED_NAME_ALLOWED`: the skill sub-file that records the retirement, and the checker and
-   its test, which hold the pattern. Every tracked UTF-8 file is read except the frozen
-   snapshots under `docs/salesforce/`. The server's API name, written with a hyphen, is not
+   its test, which hold the pattern. Every tracked UTF-8 file is read, a line at a time,
+   except the frozen snapshots under `docs/salesforce/`. The server's API name, written with a hyphen, is not
    the product name and passes.
 3. A `git clone` command appears in Markdown only in the files on `CLONE_ALLOWED`: the install
    guide, the local-installation guide, `CONTRIBUTING.md`, the tracker skill (which clones
-   another repository) and the workshop's Docker page. A command is `git clone` followed by an
-   argument, at the start of a line or of a code span; a sentence that mentions a clone passes.
+   another repository) and the workshop's Docker page. A command is `git clone` at the start of
+   a line or of a code span, followed by an option, a `<placeholder>`, a URL or a path ending in
+   `.git`; a sentence that mentions a clone passes, wherever it wraps.
 
 A path on either list that git no longer tracks is reported, so the lists shrink with the
 tree. To allow a new place, add the path to the list with the reason beside it. If a rule

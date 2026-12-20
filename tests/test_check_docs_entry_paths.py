@@ -116,8 +116,14 @@ def test_clone_command():
     check("a clone command in a code span is reported", len(got) == 1, got)
     got = problems(with_file(PAGE, "    $ git clone <url>\n"))
     check("an indented command with a prompt is reported", len(got) == 1, got)
+    got = problems(with_file(PAGE, "```bash\ngit clone -c core.symlinks=true ...\n```\n"))
+    check("a clone with an option is reported", len(got) == 1, got)
+    got = problems(with_file(PAGE, "git clone git@example.com:o/r.git\n"))
+    check("a clone of an ssh address is reported", len(got) == 1, got)
     for text in ("A regular `git clone` works.\n", "a native git clone turns links into files\n",
-                 "Clone the repository first.\n", "`git clone`\n"):
+                 "Clone the repository first.\n", "`git clone`\n",
+                 "Builds run from a regular\ngit clone with a `.git` directory, not a worktree.\n",
+                 "On Windows, a native\ngit clone turns links into text files.\n"):
         got = problems(with_file(PAGE, text))
         check(f"prose is not a command: {text.strip()!r}", got == [], got)
     for rel in cdp.CLONE_ALLOWED:
@@ -136,8 +142,28 @@ def test_stale_allowance():
               len(got) == 1 and got[0].startswith(f"{rel}: allowed in"), got)
 
 
+def run_cli(files):
+    """The script's exit code and output on a throwaway repository holding `files`."""
+    script = os.path.join(HERE, "..", "scripts", "ai", "check_docs_entry_paths.py")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    with TemporaryDirectory() as root:
+        subprocess.run(["git", "init", "-q", root], check=True, env=env)
+        for rel, text in files.items():
+            path = Path(root, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        subprocess.run(["git", "-C", root, "add", "--", *files], check=True, env=env)
+        run = subprocess.run([sys.executable, script, "--root", root],
+                             capture_output=True, text=True)
+        return run.returncode, run.stdout + run.stderr
+
+
 def test_cli():
     script = os.path.join(HERE, "..", "scripts", "ai", "check_docs_entry_paths.py")
+    code, out = run_cli(GOOD)
+    check("the CLI exits 0 on a tree with no problems", code == 0, out)
+    code, out = run_cli(with_file(PAGE, f"Use {RETIRED} to connect.\n"))
+    check("the CLI exits 1 and prints the problem", code == 1 and f"{PAGE}:1:" in out, out)
     with TemporaryDirectory() as empty:
         run = subprocess.run([sys.executable, script, "--root", empty],
                              capture_output=True, text=True)

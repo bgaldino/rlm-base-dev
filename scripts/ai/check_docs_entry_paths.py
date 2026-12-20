@@ -7,8 +7,9 @@
    described (`RETIRED_NAME_ALLOWED`). Anywhere else it is a stale description of the way in.
 3. A `git clone` command appears only in the pages that own cloning (`CLONE_ALLOWED`). The
    skills install without a clone, so a new clone block elsewhere sends a reader down the build
-   path by accident. Only a command counts: `git clone` followed by an argument, at the start
-   of a line or of a code span. Prose that mentions a clone is not a command.
+   path by accident. Only a command counts: `git clone` at the start of a line or of a code
+   span, followed by an option, a `<placeholder>`, a URL or a path ending in `.git`. Prose that
+   mentions a clone is not a command, even when wrapping puts the words at the start of a line.
 
 A path on either list that is no longer tracked is reported too, so the lists shrink with
 the tree.
@@ -30,7 +31,7 @@ from pathlib import Path
 INDEX = "docs/index.md"
 GUIDES = "docs/guides"
 
-RETIRED_NAME = re.compile(r"headless\s+360", re.IGNORECASE)
+RETIRED_NAME = re.compile(r"headless[ \t]+360", re.IGNORECASE)   # read a line at a time
 RETIRED_NAME_ALLOWED = (
     ".cursor/skills/mcp-integration/salesforce-mcp-server.md",  # the retirement timeline
     "scripts/ai/check_docs_entry_paths.py",
@@ -39,7 +40,10 @@ RETIRED_NAME_ALLOWED = (
 # Per-release Help and developer-guide snapshots are frozen copies of Salesforce's own text.
 RETIRED_NAME_SKIPPED = ("docs/salesforce/",)
 
-CLONE_COMMAND = re.compile(r"(?:^|`)[ \t]*(?:\$ )?git clone[ \t]+[^\s`]", re.MULTILINE)
+# `git clone` followed by something only a command has: an option, a <placeholder>, a URL or a
+# path ending in .git. Prose wrapped so that "git clone with ..." starts a line is not one.
+CLONE_COMMAND = re.compile(
+    r"(?:^|`)[ \t]*(?:\$ )?git clone[ \t]+(?:-|<|https?://|git@|[^\s`]+\.git\b)")
 CLONE_ALLOWED = (
     "docs/guides/agent-skill-discovery.md",  # get the skills, including the clone route
     "docs/guides/local-installation.md",     # install the build toolchain
