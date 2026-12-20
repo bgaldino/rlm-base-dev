@@ -6,6 +6,13 @@ org. Written for SEs and demo users driving the QuantumBit consumption story.
 - **What the scenarios are**, with verified arithmetic → [QB Consumption Demo Scenarios](qb-consumption-demo-scenarios.md)
 - **How to execute one**, start to finish → this document
 
+> **Working with a coding agent?** Use the [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> yours has.
+>
+> Given an org somebody else built? Connect it first:
+> [org operations](org-operations.md#use-an-org-spun-from-a-trialforce-template).
+
 ## The one thing to know first
 
 **Consumption failures are silent.** If you record usage in the wrong order, or into

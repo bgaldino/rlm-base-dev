@@ -10,6 +10,10 @@ to demo.
 ⚠ Scenario 6's drawdown figure predates the current pack grant sizes and is flagged
 inline for re-verification. Everything else reflects the shipped data.
 
+> **Working with a coding agent?** Use the [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> yours has.
+
 Ground records in `docs/enablement/master/qb-scenario-reference.md`. Design-time
 data lives in `datasets/sfdmu/qb/en-US/{qb-rating,qb-rates}` — their READMEs carry
 the platform rules referenced here.

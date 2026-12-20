@@ -26,8 +26,9 @@ data, running a build task) still need a clone with the build toolchain.
 2. If you have the Salesforce CLI and are not signed in to the org yet:
    `sf org login web --alias <sf-alias> --instance-url <your org's URL>`.
    An org spun from a template also needs a one-time refresh of its decision tables and
-   search index, which the documented route runs with the build toolchain: ask whoever gave you the org whether
-   it was done ([what it involves](docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template)).
+   search index. Ask whoever gave you the org whether it was done. If it was not, you do
+   not need the build toolchain for it: it can be done from inside the org
+   ([the routes](docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template)).
 3. Ask your agent **"What can I do here?"** The
    [setup-tiers skill](.cursor/skills/setup-tiers/SKILL.md) checks what your setup has
    and says which skills you can run and what the rest would take.
@@ -47,12 +48,17 @@ as does the skills zip from a `skills-v<version>` release on the
 has been tried in a client yet. Every route and its details are in the
 [install guide](docs/guides/agent-skill-discovery.md).
 
-What you can run depends on your setup. Most skills can be read and planned from with the
-skill files alone (`knowledge`); running the repository's scripts against an org needs the
-Salesforce CLI, Python and the repository's files from the plugin or a clone
-(`workstation`); building an org needs a clone with the build toolchain (`build`). Each
-skill's "Needs" line says which it asks for, to plan and to run, and the [install guide](docs/guides/agent-skill-discovery.md#four-doors-what-each-setup-can-do)
-has the full table, including the Salesforce MCP Server route (`mcp`).
+What you can run depends on your setup. The skills name four setups:
+
+- the skill files alone (`knowledge`): most skills can be read and planned from;
+- the Salesforce MCP Server connected to your org (`mcp`);
+- the Salesforce CLI, Python and the repository's files from the plugin or a clone
+  (`workstation`): running the repository's scripts against an org;
+- a clone with the build toolchain (`build`): building an org.
+
+Each skill's "Needs" line says which it asks for, to plan and to run, and the
+[install guide](docs/guides/agent-skill-discovery.md#four-doors-what-each-setup-can-do)
+has the full table.
 
 ## Start with a skill
 

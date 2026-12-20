@@ -49,7 +49,8 @@ Start the same way on either path. None of these steps needs a clone or a build 
    [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../.cursor/skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available). Chat-assistant users
    can skip this step.
 
-Then choose how you work in the labs:
+Then choose how you work in the labs. If you are unsure, start with Browser/UI: it needs
+nothing beyond the skills and a browser.
 
 - **Browser/UI** (needs only the skill files, `knowledge`): Use a chat assistant with the
   files in each **Paste** box, or a coding agent with the skills installed, then
@@ -74,10 +75,11 @@ record pages. Keep IDs and manifests in your private workshop notes.
 
 Facilitators, and attendees who want to build an org of their own, need more: a clone
 with the build toolchain (`build`), set up in [local installation](../local-installation.md),
-or the Docker image ([docker/README.md](../../../docker/README.md); Windows attendees:
-[Docker path](docker-path-for-windows.md)). Builds run from a regular clone, not a git
-worktree ([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). No lab step
-needs the build toolchain.
+or the Docker image ([docker/README.md](../../../docker/README.md); on Windows, the
+[Docker path](docker-path-for-windows.md) is the way to run a build). Builds run from a
+regular clone, not a git worktree
+([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). No lab step needs the
+build toolchain or Docker.
 
 ## The lab loop
 
@@ -106,7 +108,7 @@ Every exercise follows this pattern:
 | Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice (optional demo: quote, order and draft on Infinitech) |
 | Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
 | Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
-| Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder beside your clone) |
+| Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder; the page is written for a clone, which the labs do not need) |
 
 Each session file says near its top what it needs.
 
@@ -141,7 +143,7 @@ Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and it
 Salesforce CLI signed in to your assigned org, Python (with the packages the
 [prep page](../partner-workshop-prep.md) lists) and the repository's files
 (`workstation`). A clone or a plugin install has those files; a zip or installer install
-does not. The commands below are written for a clone's root; from a plugin install, run
+does not. The commands below are written to run from the root of a clone, if you have one; from a plugin install, run
 them from your own folder as the [discovery guide](../agent-skill-discovery.md) describes
 under "Running scripts from a plugin install". Confirm the connected `sf` alias and org ID
 match the facilitator's assignment before running any command. The target must be an assigned, disposable workshop org

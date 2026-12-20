@@ -16,6 +16,13 @@ prerequisites, flags and the full cleanup recipes; this page is the procedure.
 What the verifier checks, and the formulas, are in the `billing-operations`
 skill: [`verification.md`](../../.cursor/skills/billing-operations/verification.md).
 
+> **Working with a coding agent?** Use the [txn-data-harness](../../.cursor/skills/txn-data-harness/SKILL.md) skill and the [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> yours has.
+>
+> Given an org somebody else built? Connect it first:
+> [org operations](org-operations.md#use-an-org-spun-from-a-trialforce-template).
+
 ## Before you start
 
 - **An `sf` alias or username**, not a CCI alias (CCI `beta` is sf
