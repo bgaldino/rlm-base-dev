@@ -31,11 +31,13 @@ from .lifecycle import LifecycleError, SettlementError
 from .manifests import (
     MANIFEST_DIR,
     list_manifests,
+    manifest_dir_problem,
     load_manifest,
     manifest_path,
     parse_retention,
     prune_old_runs,
     resolve_manifest_path,
+    save_problem,
     summarize_manifest,
     write_manifest,
 )
@@ -193,10 +195,26 @@ def _cmd_rate(args: argparse.Namespace) -> int:
 
 
 def _cmd_step(args: argparse.Namespace) -> int:
+    try:
+        manifest = load_manifest(args.manifest)
+    except OSError as exc:
+        print(f"ERROR: step: {_error_message(exc)}", file=sys.stderr)
+        return 1
+    # Before any org call: an unsaved stage repeats. Skipped when nothing would run even to the
+    # requested stage (the account's cap only lowers it), since then nothing is saved.
+    handler_now = SCENARIO_HANDLERS.get(manifest.kind)
+    try:
+        nothing_left = handler_now is not None and not handler_now.remaining_steps(
+            manifest.reached_stage, args.to_stage, args.with_opportunity)
+    except ValueError:
+        nothing_left = False  # reported below, after the usual checks
+    problem = None if nothing_left else save_problem(manifest)
+    if problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 1
     client = SfRestClient.from_alias(
         args.org, api_version=args.api_version, transport=args.transport
     )
-    manifest = load_manifest(args.manifest)
     account = _resolve_step_account(client, args, manifest)
     ctx = discover(
         client,
@@ -736,6 +754,10 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
     if unfinished:
         print(f"ERROR: unapply: manifest {manifest.run_id} {unfinished}; only a finished "
               "settlement is reversed", file=sys.stderr)
+        return 2
+    problem = save_problem(manifest)
+    if problem:
+        print(f"ERROR: unapply: {problem}", file=sys.stderr)
         return 2
     kinds = UNAPPLY_KINDS if args.only is None else (args.only,)
     if not any(_application_ids(manifest, kind) for kind in kinds):
@@ -1717,8 +1739,26 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+# command -> exit code for "the run-file folder is unusable, nothing was written": the commands
+# that start NEW runs under the output root. ``run`` is absent: generate.main checks it itself
+# (exit 4, like a bad config). ``step`` and ``unapply`` save back to the manifest file they were
+# given, so they check that file instead (manifests.save_problem), after loading it.
+_MANIFEST_WRITERS = {"quote-to-cash": 4}
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     args = parse_args(argv)
+    # Commands that start new runs prove the folder is usable before any org call, with
+    # the exit code each one already uses for "refused, nothing written". Commands that only
+    # read manifests (inspect, report, verify) or never touch them (billing actions) are not
+    # blocked on writability: a manifest read that cannot find the folder raises the same
+    # one-line ValueError, which each command already reports through its own error path.
+    refused = _MANIFEST_WRITERS.get(args.command)
+    if refused is not None:
+        problem = manifest_dir_problem(create=True)
+        if problem:
+            print(f"ERROR: {problem}", file=sys.stderr)
+            return refused
     try:
         return args.func(args)
     except (ConfigError, DiscoveryError, LifecycleError, ValueError) as exc:

@@ -583,12 +583,12 @@ class InvoiceIngestionHandler:
         line slot is named ``invoice_lines`` so consumers can tell PST-shaped
         line records apart from raw InvoiceLine records.
         """
-        from ..manifests import manifest_path
+        from ..manifests import manifest_file
 
         return {
             "kind": m.kind,
             "run_id": m.run_id,
-            "path": str(manifest_path(m.run_id)),
+            "path": str(manifest_file(m)),
             "account": m.account_name or m.account_id,
             "reached_stage": m.reached_stage,
             "attempts": m.attempts,

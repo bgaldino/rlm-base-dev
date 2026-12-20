@@ -260,12 +260,12 @@ class SalesTransactionBaseHandler:
         for order-path manifests (where it is always None) so existing
         consumers in ``AI_TOOLS.md`` don't have to branch on kind.
         """
-        from ..manifests import manifest_path
+        from ..manifests import manifest_file
 
         return {
             "kind": m.kind,
             "run_id": m.run_id,
-            "path": str(manifest_path(m.run_id)),
+            "path": str(manifest_file(m)),
             "account": m.account_name or m.account_id,
             "reached_stage": m.reached_stage,
             "attempts": m.attempts,

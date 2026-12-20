@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .handlers import SCENARIO_HANDLERS
-from .manifests import MANIFEST_DIR, write_json
+from .manifests import MANIFEST_DIR, require_manifest_dir, write_json
 from .models import STAGES_INGESTION, STAGES_ORDER, STAGES_QUOTE, Manifest
 
 # Per-kind stage allowlist for the report's histogram. The handler's
@@ -204,6 +204,7 @@ def write_batch_report(
     report: dict[str, Any], manifest_dir: Path = MANIFEST_DIR
 ) -> tuple[Path, Path]:
     """Write the report JSON + markdown next to the manifests; return their paths."""
+    require_manifest_dir(manifest_dir)
     base = report.get("base_run_id") or "batch"
     json_path = manifest_dir / f"{base}-report.json"
     md_path = manifest_dir / f"{base}-report.md"
