@@ -75,11 +75,14 @@ record pages. Keep IDs and manifests in your private workshop notes.
 
 Facilitators, and attendees who want to build an org of their own, need more: a clone
 with the build toolchain (`build`), set up in [local installation](../local-installation.md),
-or the Docker image ([docker/README.md](../../../docker/README.md); on Windows, the
-[Docker path](docker-path-for-windows.md) is the way to run a build). Builds run from a
+or the Docker image ([docker/README.md](../../../docker/README.md)). Builds run from a
 regular clone, not a git worktree
 ([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). No lab step needs the
 build toolchain or Docker.
+
+Windows attendees who want a connected setup without installing the Salesforce CLI can
+use the [Docker path](docker-path-for-windows.md) (a draft, not yet tried on Windows) to
+connect the org and run read-only checks. It is optional, and it is not for builds.
 
 ## The lab loop
 

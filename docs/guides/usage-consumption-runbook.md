@@ -11,7 +11,7 @@ org. Written for SEs and demo users driving the QuantumBit consumption story.
 > yours has.
 >
 > Given an org somebody else built? Connect it first:
-> [org operations](org-operations.md#use-an-org-spun-from-a-trialforce-template).
+> [org operations](org-operations.md#connect-an-org-you-were-given).
 
 ## The one thing to know first
 

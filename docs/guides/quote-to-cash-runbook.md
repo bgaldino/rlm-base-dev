@@ -21,7 +21,7 @@ skill: [`verification.md`](../../.cursor/skills/billing-operations/verification.
 > yours has.
 >
 > Given an org somebody else built? Connect it first:
-> [org operations](org-operations.md#use-an-org-spun-from-a-trialforce-template).
+> [org operations](org-operations.md#connect-an-org-you-were-given).
 
 ## Before you start
 
