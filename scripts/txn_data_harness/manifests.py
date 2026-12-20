@@ -89,6 +89,9 @@ def require_manifest_dir(manifest_dir: Path) -> Path:
     return manifest_dir
 
 
+#: Every run id the harness mints starts with this (runner.py), so its run files do too.
+RUN_ID_PREFIX = "DEMO-"
+
 _RETENTION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
 
 
@@ -264,10 +267,11 @@ def prune_old_runs(
     now: dt.datetime | None = None,
     safe_root: Path = MANIFEST_DIR,
 ) -> list[Path]:
-    """Delete manifest JSON files older than ``retention``; return their paths.
+    """Delete the harness's own run files older than ``retention``; return their paths.
 
-    This harness writes flat per-run ``*.json`` files (not run subdirs), so this
-    matches files rather than directories. With ``dry_run=True`` (default) it
+    This harness writes flat per-run ``DEMO-<timestamp>[-NNN].json`` manifests and
+    ``DEMO-<timestamp>-report.json`` batch reports (not run subdirs), so this matches those
+    files, not any ``*.json`` another tool left in the folder. With ``dry_run=True`` (default) it
     reports what *would* be removed without deleting. Refuses any ``manifest_dir``
     that does not resolve to ``safe_root`` (the harness's own ``out/`` in
     production; an injected tmp dir under test).
@@ -287,7 +291,7 @@ def prune_old_runs(
     reference = now or dt.datetime.now(dt.timezone.utc)
     cutoff = reference.timestamp() - retention.total_seconds()
     removed: list[Path] = []
-    for candidate in sorted(manifest_dir.glob("*.json")):
+    for candidate in sorted(manifest_dir.glob(f"{RUN_ID_PREFIX}*.json")):
         if candidate.is_symlink() or not candidate.is_file():
             continue
         try:

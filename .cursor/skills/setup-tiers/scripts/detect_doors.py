@@ -31,6 +31,7 @@ and workstation is then `partly`, never `yes`.
 """
 
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -145,8 +146,12 @@ def _nearest_git(start):
             if folder.name == ".git":  # inside git's own data, which is no working tree
                 return None
             git = folder / ".git"
-            if git.exists():
-                return folder, git.is_dir()
+            if git.is_dir():
+                return folder, True
+            if git.is_file():
+                return folder, False
+            if os.path.lexists(git):  # a FIFO, a broken link: no repository, and no worktree
+                return None
     except Exception:  # noqa: BLE001
         pass
     return None

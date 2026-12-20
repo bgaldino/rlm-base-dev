@@ -10,14 +10,17 @@ Run: python tests/test_detect_doors.py   (stdlib only; no org, no network, no re
 
 import ast
 import importlib.util
+import inspect
 import io
 import json
+import os
 import shlex
 import subprocess
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -141,7 +144,7 @@ def test_workstation_states():
                       ("a null result", "null")):
         w = det(which=only(*py), run=runner(sf))["workstation"]
         check("sf printing " + label + " is partly, no traceback", w["state"] == "partly", w)
-    for label, exc in (("times out", subprocess.TimeoutExpired("sf", 10)),
+    for label, exc in (("times out", subprocess.TimeoutExpired("sf", 30)),
                        ("is missing", FileNotFoundError("sf")),
                        ("fails oddly", OSError("boom"))):
         w = det(which=only(*py), run=runner(exc))["workstation"]
@@ -438,7 +441,7 @@ def test_build_states():
 
         def run_cci_hangs(cmd, **kw):
             if cmd[0] == "cci":
-                raise subprocess.TimeoutExpired("cci", 10)
+                raise subprocess.TimeoutExpired("cci", 30)
             return timeout(cmd, **kw)
         check("cci that hangs does not raise",
               bdet(which=everything, run=run_cci_hangs, cwd=clone)["build"]["state"] == "partly")
@@ -557,21 +560,44 @@ def test_repo_files_and_build_cap():
 
 
 def test_deleted_current_folder():
-    real = Path.cwd
-
     def boom():
         raise FileNotFoundError("gone")
-    Path.cwd = staticmethod(boom)
-    try:
+    before = inspect.getattr_static(Path, "cwd")
+    with mock.patch.object(Path, "cwd", staticmethod(boom)):
         out = det(which=only("sf", "python3", "cci"), run=runner(sf_orgs(1)))
         buf = io.StringIO()
         with redirect_stdout(buf), patched_detect(which=only("sf", "python3", "cci"),
                                                   run=runner(sf_orgs(1))):
             code = dd.main([])
-    finally:
-        Path.cwd = real
+    check("Path.cwd is the real classmethod again after the patch",
+          inspect.getattr_static(Path, "cwd") is before and Path.cwd() == Path(os.getcwd()))
     check("a deleted cwd does not raise and build is partly", out["build"]["state"] == "partly", out)
     check("main still exits 0 when cwd is gone", code == 0)
+
+
+def test_an_odd_git_entry_is_no_worktree():
+    with TemporaryDirectory() as root:
+        for label, make in (("a FIFO", lambda git: os.mkfifo(git)),
+                            ("a broken symlink", lambda git: os.symlink("nowhere", git))):
+            folder = Path(root) / label.replace(" ", "-")
+            (folder / "scripts").mkdir(parents=True)
+            (folder / "cumulusci.yml").write_text("")
+            (folder / "scripts" / "verify_org_state.py").write_text("")
+            make(folder / ".git")
+            check(f"{label} as .git is not a worktree", dd._find_worktree(folder) is None)
+            check(f"{label} as .git is not a clone", dd._find_clone(folder) is None)
+            out = det(which=only("sf", "python3", "cci"), run=runner(sf_orgs(1)), cwd=folder,
+                      repo_root=EMPTY_ROOT)
+            check(f"{label} as .git: the build why does not call it a worktree",
+                  "worktree" not in out["build"]["why"], out["build"])
+    with TemporaryDirectory() as root:
+        folder = Path(root) / "wt"
+        folder.mkdir()
+        (folder / "cumulusci.yml").write_text("")
+        (folder / "scripts").mkdir()
+        (folder / "scripts" / "verify_org_state.py").write_text("")
+        (folder / ".git").write_text("gitdir: elsewhere")
+        check("a regular .git file is still a worktree", dd._find_worktree(folder) == folder.resolve())
 
 
 def test_commands_and_privacy():
@@ -669,6 +695,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=170)
+    harness = Harness("detect_doors", expected=178)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

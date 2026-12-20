@@ -325,6 +325,26 @@ def contents(rel: str, staged: dict[str, bytes]) -> list[bytes]:
     return found
 
 
+def symlink_findings(rel: str, tracked: set[str]):
+    """Findings for a symlink `rel`, which `contents` never reads through. Its link text is
+    scanned. A link whose target is a tracked, in-scope file inside the repository is scanned
+    as that file, so it adds nothing; any other link (outside the repository, untracked,
+    out of scope, or dangling) is itself a finding, because its target text
+    never reaches this scan."""
+    path = REPO / rel
+    target = os.readlink(path)
+    yield from scan_text(rel, target.encode("utf-8", "surrogateescape"))
+    root = Path(os.path.realpath(REPO))
+    resolved = Path(os.path.realpath(path))
+    if resolved.is_relative_to(root):
+        inside = resolved.relative_to(root).as_posix()
+        # A folder target is scanned file by file under its own names.
+        if resolved.is_dir() or (resolved.is_file() and inside in tracked
+                                 and in_scope_name(inside)):
+            return
+    yield 1, "symlink", f"{rel} -> {target}: the target is not a scanned file in this repository"
+
+
 def scan_text(rel: str, data: bytes, strict: bool = False):
     """Findings in one text of `rel`. A binary is skipped, or with `strict` (a file named on the
     command line) is an error: a file the caller asked about is never passed over silently."""
@@ -349,9 +369,9 @@ def changed_scope(base: str) -> list[str]:
     return sorted(n for n in names if n and in_scope_name(n))
 
 
-def scan_added(base: str):
-    """`--base`: every finding in every changed file, each read whole as the whole-tree scan
-    reads it. A touched file's old citations are reported too: the gate holds the file, not the
+def scan_changed(base: str):
+    """`--base`: every finding in every file that was added, modified or is untracked since the
+    merge base, each read whole as the whole-tree scan reads it. A touched file's old citations are reported too: the gate holds the file, not the
     diff, so no wrap, span or delimiter-only edit can fall between added lines."""
     yield from scan_files(changed_scope(base))
 
@@ -373,7 +393,17 @@ def scan_files(paths, strict: bool = False):
             names if strict else [n for n in names if n in modified])
     except ValueError as exc:  # unparseable `git cat-file` output: an error, never a silent skip
         raise OSError(f"git cat-file: unexpected output ({exc})") from exc
+    tracked = None
     for rel in names:
+        if (REPO / rel).is_symlink():
+            if tracked is None:
+                try:
+                    tracked = set(git("ls-files", "-z").split("\0"))
+                except OSError:
+                    tracked = set()  # no index to vouch for the target: the link is a finding
+            for number, rule, shown in symlink_findings(rel, tracked):
+                yield rel, number, rule, shown
+            continue
         texts = contents(rel, staged)
         if not texts and strict and not (rel in staged and staged[rel] is None):
             raise OSError(f"{rel}: no such file")
@@ -410,7 +440,7 @@ def main(argv: list[str]) -> int:
               f"(set {DENYLIST_ENV} or add {DENYLIST_DEFAULT}).", file=sys.stderr)
     try:
         if args.base:
-            found = list(scan_added(args.base))
+            found = list(scan_changed(args.base))
         elif args.files:
             names = []
             for f in args.files:

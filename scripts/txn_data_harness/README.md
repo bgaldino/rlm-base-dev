@@ -357,8 +357,10 @@ manifest from its `reached_stage` (clean up unwanted partials from their manifes
 first).
 
 Old manifests accumulate in `out/`; prune them by age with
-`cli prune --older-than 7d` (dry run by default; `--yes` to delete — only `out/`
-is ever touched).
+`cli prune --older-than 7d` (dry run by default; `--yes` to delete — only the harness's
+own `DEMO-*.json` run files in `out/` are ever touched, so another tool's `.json` there is left
+alone). That `out/` moves with the folder you run from (or `RLM_OUTPUT_ROOT`), as above, so prune
+from the folder the runs were written under.
 
 **Drive cleanup from the manifest ids** — delete the ids the run recorded
 (child → parent: assets/order, then quote, then opportunity). Records carry the

@@ -35,7 +35,11 @@ BUILD = re.compile(_WORD.format(r"cci|prepare_rlm_org") + r"|build_harness/harne
 WORKSTATION = re.compile(
     _WORD.format(r"sf|sfdmu|python3?|pytest|node|npm|npx|pipx|robot|git|gh|bash|sh")
     + r"|(?<![\w-])scripts/[\w./-]+")
-_FENCE = re.compile(r"^\s*(```|~~~)")
+_FENCE = re.compile(r"^\s*(```|~~~)[ \t]*([\w+.-]*)")
+#: Fence languages whose lines are shell commands. An unlabeled fence counts too (skills
+#: label most command blocks with nothing); json, python, xml, sql, text and the rest are
+#: file or output samples, whose words are not commands.
+_SHELL_FENCES = {"", "bash", "sh", "shell", "zsh", "console", "shell-session", "shellsession"}
 #: The tools a command line or inline code may start with; one list for both patterns below.
 _TOOLS = ("cci", "sf", "sfdmu", "python3?", "pytest", "node", "npm", "npx", "pipx", "robot",
           "git", "gh", "bash", "sh", "prepare_rlm_org")
@@ -51,15 +55,20 @@ def commands(text: str) -> list[str]:
     """The pieces of `text` that are commands: fenced lines, inline code, command-led lines."""
     found: list[str] = []
     opening = ""
+    shell = True
     for line in text.splitlines():
         fence = _FENCE.match(line)
         if fence and not opening:
             opening = fence.group(1)
+            shell = fence.group(2).lower() in _SHELL_FENCES
             continue
         if fence and fence.group(1) == opening:
             opening = ""
             continue
-        if opening or _COMMAND_LINE.match(line):
+        if opening:
+            if shell:
+                found.append(line)
+        elif _COMMAND_LINE.match(line):
             found.append(line)
         else:
             found.extend(piece for piece in _INLINE.findall(line) if _INLINE_COMMAND.match(piece))

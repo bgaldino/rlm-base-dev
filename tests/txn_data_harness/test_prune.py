@@ -48,7 +48,7 @@ def test_prune_refuses_unexpected_directory(tmp_path) -> None:
 
 def test_prune_dry_run_reports_but_keeps_files(tmp_path) -> None:
     out = _out_dir(tmp_path)
-    old = write_manifest(Manifest(run_id="OLD"), manifest_dir=out)
+    old = write_manifest(Manifest(run_id="DEMO-OLD"), manifest_dir=out)
     os.utime(old, (1, 1))  # epoch -> definitely older than any retention
 
     removed = prune_old_runs(
@@ -61,8 +61,8 @@ def test_prune_dry_run_reports_but_keeps_files(tmp_path) -> None:
 
 def test_prune_deletes_only_files_past_cutoff(tmp_path) -> None:
     out = _out_dir(tmp_path)
-    old = write_manifest(Manifest(run_id="OLD"), manifest_dir=out)
-    new = write_manifest(Manifest(run_id="NEW"), manifest_dir=out)
+    old = write_manifest(Manifest(run_id="DEMO-OLD"), manifest_dir=out)
+    new = write_manifest(Manifest(run_id="DEMO-NEW"), manifest_dir=out)
     now = dt.datetime.now(dt.timezone.utc)
     os.utime(old, (1, 1))
     os.utime(new, (now.timestamp(), now.timestamp()))
@@ -74,6 +74,25 @@ def test_prune_deletes_only_files_past_cutoff(tmp_path) -> None:
     assert removed == [old]
     assert not old.exists()
     assert new.exists()
+
+
+def test_prune_leaves_files_the_harness_did_not_write(tmp_path) -> None:
+    out = _out_dir(tmp_path)
+    mine = write_manifest(Manifest(run_id="DEMO-20260101T000000Z"), manifest_dir=out)
+    report = out / "DEMO-20260101T000000Z-report.json"
+    foreign = out / "notes.json"
+    other = out / "config.json"
+    for path in (report, foreign, other):
+        path.write_text("{}\n", encoding="utf-8")
+    for path in (mine, report, foreign, other):
+        os.utime(path, (1, 1))
+
+    removed = prune_old_runs(
+        dt.timedelta(seconds=1), manifest_dir=out, dry_run=False, safe_root=out
+    )
+
+    assert sorted(removed) == sorted([mine, report])
+    assert foreign.exists() and other.exists()
 
 
 def test_prune_rejects_zero_retention(tmp_path) -> None:

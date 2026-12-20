@@ -291,7 +291,7 @@ class Cli(unittest.TestCase):
             (repo / "new.md").write_text("a\nb\nsee p4/x\nok mirror-safety: allow W-3333333\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
             with mock.patch.object(cms, "REPO", repo):
-                found = [(p, n, r) for p, n, r, _ in cms.scan_added("main")]
+                found = [(p, n, r) for p, n, r, _ in cms.scan_changed("main")]
             # A file the branch changed is reported whole, its old lines included; a file it did
             # not touch is not read at all.
             self.assertEqual(sorted(found), [("new.md", 3, "repo"), ("old.md", 1, "gus"),
@@ -329,7 +329,28 @@ class Cli(unittest.TestCase):
                 self.assertEqual(cms.tracked_scope(), [ignore, "new.md"])
                 self.assertEqual([(p, n) for p, n, _, _ in cms.scan_files(cms.tracked_scope())],
                                  [("new.md", 2)])
-                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_added("main")], [("new.md", 2)])
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_changed("main")], [("new.md", 2)])
+
+    def test_a_symlink_to_an_unscanned_target_is_a_finding(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            repo = self.repo_with(tmp, {"real.md": b"fine\n", "untracked-target-dir.md": b"x\n"})
+            (repo / "docs").mkdir()
+            (Path(outside) / "elsewhere.md").write_text("see W-1234567\n")
+            (repo / "untracked.md").write_text("fine\n")
+            os.symlink("real.md", repo / "ok-link.md")                      # tracked target
+            os.symlink("docs", repo / "dir-link")                           # a folder in the repo
+            os.symlink(Path(outside) / "elsewhere.md", repo / "out-link.md")  # outside the repo
+            os.symlink("untracked.md", repo / "untracked-link.md")          # untracked target
+            os.symlink("nowhere.md", repo / "dangling-link.md")             # no target
+            self.git(repo, "add", "ok-link.md", "dir-link")
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, r) for p, _, r, _ in cms.scan_files(
+                    ["ok-link.md", "dir-link", "out-link.md", "untracked-link.md",
+                     "dangling-link.md"]))
+                strict = sorted((p, r) for p, _, r, _ in cms.scan_files(["out-link.md"], strict=True))
+            self.assertEqual(found, [("dangling-link.md", "symlink"), ("out-link.md", "symlink"),
+                                     ("untracked-link.md", "symlink")])
+            self.assertEqual(strict, [("out-link.md", "symlink")])
 
     def test_a_citation_removed_only_in_the_working_tree_is_still_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -406,7 +427,7 @@ class Cli(unittest.TestCase):
             (repo / "b.md").write_text(body + "W-1234567\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "copy")
             with mock.patch.object(cms, "REPO", repo):
-                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+                found = sorted((p, n) for p, n, _, _ in cms.scan_changed("main"))
             self.assertEqual(found, [("b.md", 21)])
 
     def test_base_mode_sees_a_wrapped_tag_and_survives_diff_prefix_config(self):
@@ -418,7 +439,7 @@ class Cli(unittest.TestCase):
             (repo / "a.md").write_text("fine\nx [Platform behaviour, traced;\n core]\nW-1234567\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
             with mock.patch.object(cms, "REPO", repo):
-                found = sorted((p, n, r) for p, n, r, _ in cms.scan_added("main"))
+                found = sorted((p, n, r) for p, n, r, _ in cms.scan_changed("main"))
             self.assertEqual(found, [("a.md", 3, "tag"), ("a.md", 4, "gus")])
 
     def test_base_mode_reports_a_wrapped_tag_when_only_its_opening_line_was_added(self):
@@ -428,7 +449,7 @@ class Cli(unittest.TestCase):
             (repo / "a.md").write_text("x [Platform behaviour, traced:\n core]\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "open the tag")
             with mock.patch.object(cms, "REPO", repo):
-                self.assertEqual([(p, n, r) for p, n, r, _ in cms.scan_added("main")],
+                self.assertEqual([(p, n, r) for p, n, r, _ in cms.scan_changed("main")],
                                  [("a.md", 2, "tag")])
 
     def test_base_mode_does_not_read_an_untouched_file(self):
@@ -438,7 +459,7 @@ class Cli(unittest.TestCase):
             (repo / "a.md").write_text("fine too\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "touch a")
             with mock.patch.object(cms, "REPO", repo):
-                self.assertEqual(list(cms.scan_added("main")), [])
+                self.assertEqual(list(cms.scan_changed("main")), [])
 
     def test_base_mode_edge_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -459,7 +480,7 @@ class Cli(unittest.TestCase):
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
             (repo / "ren2.md").write_text("x\n" * 5 + "W-5555555\nW-7777777\n")  # uncommitted
             with mock.patch.object(cms, "REPO", repo):
-                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+                found = sorted((p, n) for p, n, _, _ in cms.scan_changed("main"))
             self.assertEqual(found, [("dir with space/a b.md", 3), ("ren2.md", 6), ("ren2.md", 7)])
 
     def test_a_byte_order_mark_does_not_disable_the_first_pattern(self):
@@ -481,12 +502,12 @@ class Cli(unittest.TestCase):
             self.git(repo, "add", "a.md")
             (repo / "a.md").write_text("fine\n")  # staged edit, reverted only locally
             with mock.patch.object(cms, "REPO", repo):
-                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+                found = sorted((p, n) for p, n, _, _ in cms.scan_changed("main"))
             self.assertEqual(found, [("a.md", 2), ("new.md", 1)])
             # The same citation added in both texts is printed once.
             (repo / "a.md").write_text("fine\nsee W-7654321\n")
             with mock.patch.object(cms, "REPO", repo):
-                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+                found = sorted((p, n) for p, n, _, _ in cms.scan_changed("main"))
             self.assertEqual(found, [("a.md", 2), ("new.md", 1)])
 
     def test_base_mode_keeps_a_wrap_whose_later_line_was_added(self):
@@ -496,7 +517,7 @@ class Cli(unittest.TestCase):
             (repo / "a.md").write_text("read in core\nsource\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "wrap")
             with mock.patch.object(cms, "REPO", repo):
-                self.assertEqual([(p, n, r) for p, n, r, _ in cms.scan_added("main")],
+                self.assertEqual([(p, n, r) for p, n, r, _ in cms.scan_changed("main")],
                                  [("a.md", 1, "core")])
                 with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
                     self.assertEqual(cms.main(["--base", "main"]), 1)
@@ -518,7 +539,7 @@ class Cli(unittest.TestCase):
             (repo / "b.txt").write_text("see W-7654321\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
             with mock.patch.object(cms, "REPO", repo):
-                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+                found = sorted((p, n) for p, n, _, _ in cms.scan_changed("main"))
             self.assertEqual(found, [("a.md", 2), ("b.txt", 1)])
 
     def test_text_that_looks_binary(self):
