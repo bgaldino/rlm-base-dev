@@ -4,7 +4,9 @@
 > usable only from a Dev Hub with access to that template, so `cci org scratch tfid-*` is not
 > expected to work elsewhere. If you were given an org spun from a template, connect it and run the post-spin
 > checks in [Org operations](../../docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template).
-> To build your own, use the standard scratch shapes in [`orgs/README.md`](../README.md). The
+> To build your own, use the standard scratch shapes in [`orgs/README.md`](../README.md). To
+> work on a given org with a coding agent, [install the skills](../../docs/guides/agent-skill-discovery.md)
+> and ask the [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) skill what your setup can run. The
 > rest of this page is the maintainers' reference for how the templates are built and refreshed.
 
 This directory holds the scratch-org definition files that point at **Trialforce

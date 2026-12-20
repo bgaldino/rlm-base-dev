@@ -5,6 +5,10 @@
 Run commands from the repository root. Validation reports are regenerable output:
 write them to a temporary directory and do not commit them.
 
+> **Working with a coding agent?** Use the [sfdmu-data-plans](../../.cursor/skills/sfdmu-data-plans/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> yours has.
+
 - [SFDMU plans and validation](#sfdmu-data-plans)
 - [QuantumBit plan catalog](#quantumbit-qb-data-plans)
 - [Constraint model plans](#constraint-model-data-plans)

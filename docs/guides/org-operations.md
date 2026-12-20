@@ -89,6 +89,11 @@ Install it with [local installation](local-installation.md), or use the
 Everything in Quick Start needs the build toolchain (`build`), except where a step says
 otherwise.
 
+`cci flow run prepare_rlm_org` on this page is the flow a full build runs. To build a
+fresh org, prefer the [build harness](#build-harness-and-tui): it runs the same flow,
+records each step and can resume a failed or interrupted build. An AI agent must use the
+harness for a full build ([AGENTS.md](../../AGENTS.md), DO NOT 10).
+
 ### Create a Scratch Org
 
 Authenticate a Dev Hub first ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
