@@ -28,6 +28,12 @@
  * stamps — the rule the Decision Table app page uses (issue #587) — and nothing
  * here gates a request on IsIncrementalSyncEnabled.
  *
+ * ⚠ One exception. An incremental refresh does not apply a change that reaches the
+ * table only through a criterion on a related record (a parent toggled in or out of
+ * the filter): it advances LastIncrementalSyncDate and leaves the rows as they were.
+ * So a change to an object such a criterion reads is judged against LastSyncDate, the
+ * last FULL sync, alone — see applySourceVerdict and DecisionTableInfo.needsFullRefresh.
+ *
  * ══ How freshness is decided, and where it deliberately refuses to decide ══
  *
  * A table is stale when its source changed at or after the last sync, full or
@@ -937,6 +943,18 @@ public with sharing class RLM_DecisionTableManagerController {
         // simply untrue.
         Datetime synced = latestSync(dt);
         String syncLabel = latestSyncLabel(dt);
+        // ⚠ An incremental refresh does NOT apply a change that reaches the table only
+        // through a traversing criterion. Measured (todo 579): a table filtered on
+        // PriceAdjustmentScheduleId.IsActive kept its old rows through every incremental
+        // refresh after the schedule was toggled, in both directions, and only a full
+        // refresh moved them — while LastIncrementalSyncDate advanced each time. So for
+        // the objects a dropped criterion watches, the later incremental stamp is not
+        // evidence: their newest change is judged against the last FULL sync alone.
+        // Over-reports when the parent edit did not touch the criterion's field, which is
+        // the sanctioned direction.
+        Datetime criterionNewest = newestCriterionChange(plan, probed, probeResults);
+        Boolean criterionNeedsFull = criterionNewest != null
+            && (dt.LastSyncDate == null || dt.LastSyncDate <= criterionNewest);
         if (synced <= newest) {
             // Stale stands even with an unread contributor: another unseen change could
             // only add to it.
@@ -955,7 +973,21 @@ public with sharing class RLM_DecisionTableManagerController {
                 (synced == newest
                     ? ', the same instant as the ' + syncLabel + '. Nothing establishes ' +
                       'which happened first, so this is treated as stale rather than fresh.'
-                    : ', after the ' + syncLabel + '.') + scope;
+                    : ', after the ' + syncLabel + '.') +
+                (criterionNeedsFull
+                    ? ' An object a source criterion reads has changed since the last ' +
+                      'full sync. ' + FULL_REFRESH_NEEDED
+                    : '') + scope;
+            info.needsFullRefresh = criterionNeedsFull;
+        } else if (criterionNeedsFull) {
+            // Reached only when an incremental is the later sync: a full sync later than
+            // every change would have cleared criterionNeedsFull. Stale stands even with
+            // an unread contributor, as above.
+            info.staleness = STALENESS_STALE;
+            info.needsFullRefresh = true;
+            info.stalenessReason = 'An object a source criterion reads was changed at ' +
+                criterionNewest.format() + ', after the last full sync. An incremental ' +
+                'refresh ran later. ' + FULL_REFRESH_NEEDED + scope;
         } else if (!unread.isEmpty() || plan.contributorsUnenumerable) {
             // Fresh does NOT stand: something that could have changed was not read, so
             // there is no basis for an all-clear. Two different gaps reach here — a
@@ -982,6 +1014,34 @@ public with sharing class RLM_DecisionTableManagerController {
             info.stalenessReason = 'The ' + syncLabel + ' is later than the newest visible ' +
                 'change in every object this table reads.' + alsoReads + scope;
         }
+    }
+
+    // What to do about a change only a full refresh applies. A 264 refresh request does
+    // not fix the type that runs, so "refresh it" alone is not an instruction.
+    @TestVisible
+    private static final String FULL_REFRESH_NEEDED = 'An incremental refresh does not add ' +
+        'or remove the rows such a change moves, so this table needs a FULL refresh. A ' +
+        'refresh request can run incremental; to make it run full, turn off refresh type ' +
+        'auto-selection first (Setup, Decision Tables, Settings).';
+
+    /**
+     * The newest change in any object a dropped (traversing) criterion watches, or null
+     * when the plan has none or none of them could be read. An unread one is already in
+     * the caller's unread list, which withholds Fresh on its own.
+     */
+    @TestVisible
+    private static Datetime newestCriterionChange(
+        SourcePlan plan, ProbeResult primary, Map<String, ProbeResult> probeResults
+    ) {
+        Datetime newest = plan.criterionWatchesPrimary && primary != null ? primary.newest : null;
+        for (SourceProbe watched : plan.criterionProbes) {
+            ProbeResult result = probeResults.get(watched.key());
+            if (result != null && result.ran && result.newest != null
+                    && (newest == null || result.newest > newest)) {
+                newest = result.newest;
+            }
+        }
+        return newest;
     }
 
     /**
@@ -1384,6 +1444,9 @@ public with sharing class RLM_DecisionTableManagerController {
             // Watched objects join the contributing set, so a change that moves rows
             // through the unreproduced filter still shows up in the verdict.
             joinedObjects.addAll(watch);
+            for (String watched : watch) {
+                plan.criterionWatched.add(watched.toLowerCase());
+            }
 
             // A second, UNFILTERED probe of the same object, used only to disambiguate
             // a filtered probe that finds nothing. "No rows match the filter" has two
@@ -1427,6 +1490,11 @@ public with sharing class RLM_DecisionTableManagerController {
             // reads. When the primary probe is filtered it is NOT redundant, and the
             // unfiltered probe below is exactly what catches an out-of-filter row.
             if (!plan.filtered && joined == dsr.getName()) {
+                // Still a criterion's object when a criterion traverses back to the source
+                // (a self-lookup): the primary probe is then the witness for that criterion.
+                if (plan.criterionWatched.contains(joined.toLowerCase())) {
+                    plan.criterionWatchesPrimary = true;
+                }
                 continue;
             }
             SObjectType joinedType = globalDescribe.get(joined);
@@ -1450,6 +1518,10 @@ public with sharing class RLM_DecisionTableManagerController {
             joinedProbe.objectName = joinedDsr.getName();
             plan.joinedProbes.add(joinedProbe);
             plan.contributingObjects.add(joinedDsr.getName());
+            if (plan.criterionWatched.contains(joined.toLowerCase())
+                    || plan.criterionWatched.contains(joinedDsr.getName().toLowerCase())) {
+                plan.criterionProbes.add(joinedProbe);
+            }
         }
         return plan;
     }
@@ -2217,6 +2289,15 @@ public with sharing class RLM_DecisionTableManagerController {
         // objects are watched instead, and the probe therefore covers a SUPERSET of the
         // table's rows — sound for proving Fresh, and over-reports Stale.
         public List<String> unreproducedCriteria = new List<String>();
+        // The objects those dropped criteria reach (lower-cased), and the subset of
+        // joinedProbes that watch them. A change to one of these moves rows through the
+        // filter without writing a source row, and an incremental refresh does not apply
+        // that: such a change is judged against the last FULL sync only (todo 579).
+        public Set<String> criterionWatched = new Set<String>();
+        public List<SourceProbe> criterionProbes = new List<SourceProbe>();
+        // True when a dropped criterion traverses back to the source object itself, so
+        // the primary probe is the one that witnesses it.
+        public Boolean criterionWatchesPrimary = false;
     }
 
     /** One aggregate query against a source object, optionally filtered. */
@@ -2324,6 +2405,10 @@ public with sharing class RLM_DecisionTableManagerController {
         // Fresh is unaffected, since a superset that predates the sync proves the real
         // set does too.
         @AuraEnabled public List<String> unreproducedCriteria = new List<String>();
+        // True when the Stale verdict rests on a change that only a FULL refresh applies:
+        // an object a traversing criterion reads changed after the last full sync, and an
+        // incremental ran since.
+        @AuraEnabled public Boolean needsFullRefresh = false;
         // Whether the criteria above were reproduced in the freshness comparison.
         // The component says which, so a filtered verdict is never read as covering
         // the whole object and an unapplied filter is never read as applied.
