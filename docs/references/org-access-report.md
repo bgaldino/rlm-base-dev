@@ -1,0 +1,103 @@
+# Org Access Report
+
+`report_org_access` answers three questions about a built org without changing it:
+
+1. Does each user hold every permission set license, permission set and permission set group the
+   build meant to assign?
+2. Which of those did the org not have, and was that expected for its shape?
+3. What does the org offer that the build neither assigns nor has made a decision about?
+
+The third is what you want after a release upgrade or on a new org shape: it lists what is new.
+
+```bash
+cci task run report_org_access --org <cci_alias>
+cci task run report_org_access --org <cci_alias> -o baseline config/access_baselines/ent.json
+cci task run report_org_access --org <cci_alias> -o baseline config/access_baselines/ent.json -o strict true
+```
+
+The task is on demand and in no default flow. It runs SOQL queries only.
+
+## What it compares
+
+| Input | Where it comes from |
+|---|---|
+| What the build assigns | The `api_names` of every `assign_permission_set_licenses`, `assign_permission_sets`, `assign_permission_set_groups` and `assign_permission_set_groups_tolerant` step under the flow (`-o flow`, default `prepare_rlm_org`), including the flows it calls. A task registered in `cumulusci.yml` on one of those tasks' classes counts as well, with its own options (the persona group task, for example). Each step's `when:` is evaluated with this project's flags and the org's edition. A `when:` on a step that calls a flow is ignored, as CumulusCI ignores it: the called flow's steps run on their own conditions. A step with `user_alias` assigns to that persona user. |
+| What the build knows beyond that | `config/access_catalog.yml` (below). |
+| What the org offers | Its permission set licenses with seat counts, its permission sets (not profile-owned), and its permission set groups. A set or group in a namespace is listed as `namespace__Name`. A name in a step stands for the item of that name with no namespace; only when the org has none does it stand for the namespaced items of that name, and holding any one of them counts. Baselines list items in the same form, so regenerate a baseline saved before a change to it. |
+| What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. |
+
+The flags are the ones in `cumulusci.yml` when the task runs. To report on an org built with other
+flags (a `tso` build, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
+
+## States
+
+Every name a step assigns gets one state per user:
+
+| State | Meaning | Needs attention |
+|---|---|---|
+| `assigned` | The user holds it. | |
+| `flag_off` | No step that assigns it runs with these flags. | |
+| `skipped_absent` | Its step runs, the org does not have it, and the catalog lists it as `when_available`. | |
+| `undetermined` | The task could not tell whether a step runs: its `when:` reads a flag or org attribute the task does not have, or uses something other than `and`, `or`, `not`, `==`, `!=` and literals. | |
+| `missing` | Its step runs and the org does not have it. | yes |
+| `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
+| `no_seat` | As `not_assigned`, and the license has no free seat. | yes |
+| `no_such_user` | The step names a persona alias no active user has. | yes |
+
+The task logs a count per state and a warning line for each name that needs attention, with the
+flow steps that assign it.
+
+## The catalog
+
+`config/access_catalog.yml` holds the three judgements the assignment lists cannot express. Each
+block has a `kind` (`license`, `permission_set` or `group`), a `reason` and `names`.
+
+| Tier | Meaning |
+|---|---|
+| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org. |
+| `implied` | The user holds it although no step names it, because another assignment brings it. Kept out of the "offered but not named" list. |
+| `ignored` | Known and deliberately not assigned. Kept out of the same list. The `reason` says why. |
+
+A name a step assigns that the catalog does not list is required. `tests/test_access_catalog.py`
+fails when a `when_available` name is assigned by no step, or when a step assigns a name the catalog
+calls `implied` or `ignored`.
+
+The assignment itself still runs from the lists in `cumulusci.yml`. The catalog does not change what
+a build assigns.
+
+## Offered but not named, and baselines
+
+The report lists what the platform or a package put on the org that no step assigns and no catalog
+entry covers: every such license, every permission set that is not custom or that has a namespace (an
+installed package's sets are custom), and every group that has a namespace. On a standard Enterprise
+scratch org that is a few hundred names, mostly other products', so the count alone says little. A baseline makes it useful.
+
+A baseline is a saved copy of that list, and of the names skipped as absent, for one org shape.
+`config/access_baselines/ent.json` is the baseline of a default build on the standard Enterprise
+scratch shape. With `-o baseline <path>` the task reports only the differences:
+
+| Difference | Usual cause |
+|---|---|
+| New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to an assignment list), or add it to the catalog as `ignored` with the reason. |
+| In the baseline, now gone from the org or named | The release or shape dropped it, or a step now assigns it. |
+| Now skipped as absent / no longer skipped | A `when_available` name appeared on or disappeared from this shape. |
+
+After deciding, save the new state with `-o write_baseline <path>`, read the diff of the file, and
+commit it with the list or catalog change. To baseline another shape, write a new file for it the
+same way.
+
+## Options
+
+| Option | Default | |
+|---|---|---|
+| `flow` | `prepare_rlm_org` | The flow whose assignment steps are read. |
+| `catalog` | `config/access_catalog.yml` | Catalog path, relative to the repository root. This and the two baseline paths must stay inside the repository. |
+| `baseline` | none | Baseline to compare with, relative to the repository root. |
+| `write_baseline` | none | Write this org's result as a baseline: a `.json` file directly under `config/access_baselines/`. Refused while any name is `undetermined`. |
+| `strict` | `false` | `true` fails the task when a name needs attention, any name is `undetermined`, or the org differs from the baseline. |
+| `output_dir` | `.access/<org name>` under the output folder | Where `snapshot.json` (what the org offers and the users hold) and `report.json` (every name with its state, the offered-but-not-named lists, the baseline differences) are written. A relative path is taken from the current folder. The default `.access/` folder is git-ignored; a folder you name may not be. |
+
+## Related
+
+- [Revenue Cloud Permissions Reference](revenue-cloud-permissions.md): what each assigned license,
+  set and group is for.

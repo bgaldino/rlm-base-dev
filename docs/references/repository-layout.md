@@ -186,6 +186,7 @@ rlm-base-dev/
 │   │   ├── git-commit-stamping.md
 │   │   └── headless-configurator-context-plan.md
 │   └── salesforce/             # Salesforce Help and developer documentation snapshots (Markdown)
+├── config/                     # Access catalog and per-shape baselines read by report_org_access
 ├── orgs/                       # Scratch org definitions
 ├── cumulusci.yml               # CumulusCI configuration
 ├── sfdx-project.json           # Salesforce DX configuration

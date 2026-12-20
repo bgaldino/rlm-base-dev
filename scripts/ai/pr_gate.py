@@ -1041,7 +1041,8 @@ CHECKS = [
              "tests/test_docker_publish.py",
              "tests/test_deploy_with_fragments.py",
              "tests/test_external_credentials.py",
-             "tests/test_rlm_stamp_commit.py"],  # run in sequence
+             "tests/test_rlm_stamp_commit.py",
+             "tests/test_access_catalog.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1066,6 +1067,8 @@ CHECKS = [
                   # tasks/rlm_stamp_commit.py imports PyYAML at module level, so its suite
                   # lives here rather than in STDLIB_SUITES; the module is covered by tasks/.
                   "tests/test_rlm_stamp_commit.py",
+                  # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
+                  "config/", "tests/test_access_catalog.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",

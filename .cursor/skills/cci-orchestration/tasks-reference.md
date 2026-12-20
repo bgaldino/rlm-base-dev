@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**284 tasks** across **8 groups**.
+**285 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*196 task(s)*
+*197 task(s)*
 
 ### `activate_agents`
 
@@ -3135,6 +3135,14 @@
 **Options:**
 
 - `developerNames`: `['Binding_Object_Rate_Adjustment_Resolution_Entries', 'Binding_Object_Rate_Card_Entry_Resolution_Entries_v2', 'Priceb...`
+
+---
+
+### `report_org_access`
+
+**Description:** READ-ONLY, ON DEMAND, in no default flow: report what the org offers and what the build's users hold against what the flows assign. Queries the org's permission set licenses (with seats), permission sets and permission set groups, and the assignments of the running user and of each persona alias an assignment step names; reads the names from the api_names of every assignment step under the flow (-o flow, default prepare_rlm_org) with each step's when: evaluated against this project's flags; and reads config/access_catalog.yml for the names that are assigned only when available, held without being named, or deliberately ignored. Logs a count per state and warns for each name whose step runs but that the user does not hold (missing from the org, not assigned, no free seat, no such user). Writes snapshot.json and report.json under .access/<org name>. -o baseline <path> compares with a saved baseline (config/access_baselines/) and reports only what differs, which after a release upgrade is what the new release added; -o write_baseline <path> saves this org's result as one. -o strict true fails the task when a name needs attention or the org differs from the baseline; off by default, so the task reports and passes. Changes nothing in the org.
+
+**Class:** `tasks.rlm_access_report.ReportOrgAccess`
 
 ---
 
