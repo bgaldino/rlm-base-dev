@@ -42,6 +42,18 @@ STATE_TEXT = {
 }
 
 
+def platform_owned(available):
+    """What the platform or an installed package put on the org, as opposed to what this build deployed:
+    every license, every permission set that is not custom or has a namespace (a package's sets are
+    custom), and every group with a namespace."""
+    return {
+        "license": sorted(available["license"]),
+        "permission_set": sorted(n for n, m in available["permission_set"].items()
+                                 if not m["custom"] or m["namespace"]),
+        "group": sorted(n for n, m in available["group"].items() if m["namespace"]),
+    }
+
+
 def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, requested=None):
     """What each assignee holds: {label: {kind: [names]}} for the running user and each alias.
 
@@ -245,11 +257,7 @@ class ReportOrgAccess(BaseSalesforceTask):
                 for r in groups},
         }
         # What the platform or a package put on the org, as opposed to what this build deployed.
-        platform = {
-            "license": sorted(available["license"]),
-            "permission_set": sorted(n for n, m in available["permission_set"].items() if not m["custom"]),
-            "group": sorted(n for n, m in available["group"].items() if m["namespace"]),
-        }
+        platform = platform_owned(available)
 
         user_id = self._running_user_id()
         alias_rows = []

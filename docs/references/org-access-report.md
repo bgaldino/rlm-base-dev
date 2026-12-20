@@ -68,9 +68,9 @@ a build assigns.
 ## Offered but not named, and baselines
 
 The report lists what the platform or a package put on the org that no step assigns and no catalog
-entry covers: every such license, every permission set that is not custom, and every group that
-has a namespace. On a standard Enterprise scratch org that is a few hundred names, mostly other
-products', so the count alone says little. A baseline makes it useful.
+entry covers: every such license, every permission set that is not custom or that has a namespace (an
+installed package's sets are custom), and every group that has a namespace. On a standard Enterprise
+scratch org that is a few hundred names, mostly other products', so the count alone says little. A baseline makes it useful.
 
 A baseline is a saved copy of that list, and of the names skipped as absent, for one org shape.
 `config/access_baselines/ent.json` is the baseline of a default build on the standard Enterprise

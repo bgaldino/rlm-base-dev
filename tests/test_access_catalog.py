@@ -338,6 +338,15 @@ class Holdings(unittest.TestCase):
         from tasks.rlm_access_report import holdings_by_label
         cls.fn = staticmethod(holdings_by_label)
 
+    def test_a_packaged_custom_set_counts_as_put_there_by_a_package(self):
+        from tasks.rlm_access_report import platform_owned
+        owned = platform_owned({
+            "license": {"L": {}},
+            "permission_set": {"Std": {"custom": False, "namespace": None}, "Ours": {"custom": True, "namespace": None},
+                               "pkg__Theirs": {"custom": True, "namespace": "pkg"}},
+            "group": {"OurGroup": {"namespace": None}, "pkg__G": {"namespace": "pkg"}}})
+        self.assertEqual(owned, {"license": ["L"], "permission_set": ["Std", "pkg__Theirs"], "group": ["pkg__G"]})
+
     def test_groups_sets_and_licenses_land_on_the_right_assignee(self):
         out = self.fn("U1", [{"Id": "U2", "Alias": "salesrep"}],
                       [{"AssigneeId": "U1", "PermissionSet": {"Name": "SetA"}, "PermissionSetGroup": None},

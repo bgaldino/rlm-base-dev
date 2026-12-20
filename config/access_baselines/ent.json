@@ -307,7 +307,10 @@
    "force__YourAccountFeatureDataPermSet",
    "force__YourAccountNotifierPermSet",
    "force__YukonNudgeHeadlessPublishPermSet",
-   "force__ZosEventPumpC2CPermSet"
+   "force__ZosEventPumpC2CPermSet",
+   "sfdcInternalInt__sfdc_nc_constraints_engine_deploy",
+   "sfdcInternalInt__sfdc_platformmetabolism_slagent",
+   "sfdcInternalInt__sfdc_scrt2"
   ]
  },
  "version": 1
