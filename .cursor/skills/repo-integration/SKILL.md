@@ -103,7 +103,7 @@ and why not to hand-edit `unpackaged/post_ux/`, read
 | Create email templates (no Metadata API) | REST API sidecar task | `tasks/rlm_create_approval_email_templates.py` |
 | Activate/deactivate records | Apex script or management task | `scripts/apex/activateRatingRecords.apex` |
 | Set App Launcher order | Aura XHR (Robot task) | `reorder_app_launcher.robot` |
-| Patch org-specific values for deploy | Patch-then-deploy pattern | `patch_network_email_for_deploy` |
+| Send an org-specific value in a deploy | Substitute it in the deploy package, never in a repo file: a `find_replace` transform, or a Deploy subclass that adds one | `deploy_post_payments_site`, `tasks/rlm_community.py` |
 
 ---
 

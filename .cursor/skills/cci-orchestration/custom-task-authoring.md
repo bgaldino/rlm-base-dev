@@ -469,7 +469,7 @@ tasks:
 | `rlm_configure_revenue_settings.py` | `ConfigureRevenueSettings` | Revenue Settings page configuration |
 | `rlm_enable_document_builder_toggle.py` | `EnableDocumentBuilderToggle` | Enable Document Builder toggle |
 | `rlm_enable_constraints_settings.py` | `EnableConstraintsSettings` | Configure constraint engine settings |
-| `rlm_community.py` | `PatchNetworkEmailForDeploy`, `RevertNetworkEmailAfterDeploy`, `PatchPaymentsSiteForDeploy`, `RevertPaymentsSiteAfterDeploy` | Network/site file patching |
+| `rlm_community.py` | `DeployNetworkMetadata`, `DeployNetworkMetadataWithFragments` | Deploy Network metadata with the org's sender address, substituted in the deploy package |
 | `rlm_cleanup_settings.py` | `CleanupSettingsForDev` | Remove unsupported settings before deploy |
 | `rlm_apex_file.py` | `FileBasedAnonymousApexTask` | Run Apex from file (handles large scripts) |
 | `rlm_docgen.py` | `FixDocumentTemplateBinaries` | Fix DocumentTemplate content binaries |

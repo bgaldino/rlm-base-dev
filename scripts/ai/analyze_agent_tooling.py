@@ -2133,7 +2133,7 @@ HIGH_RISK_PATHS: tuple[HighRiskPath, ...] = (
     HighRiskPath("templates/flexipages/**", "UX Assembly", "AGENTS.md DO NOT #6",
         "ux-templates.mdc", "", "EmailTemplatePage flexipages cannot deploy via Metadata API."),
     HighRiskPath("**/rlm.network-meta.xml", "PRM Network", "AGENTS.md DO NOT #7",
-        "network-email-safety.mdc", "", "Network metadata must keep placeholder emails; deploy tasks patch/revert real values."),
+        "network-email-safety.mdc", "", "Network metadata must keep placeholder emails; the deploy task substitutes the org's value in the package."),
 )
 
 # Matched in order against "<rule name> <skill path>", first hit wins, so keep more

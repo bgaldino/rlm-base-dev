@@ -152,7 +152,7 @@ project_config:
     prm_pricing: true            # PRM pricing metadata overlay (decision tables, flows, expression sets)
 ```
 
-`prepare_prm` runs `patch_network_email_for_deploy`, `deploy_post_prm`, `revert_network_email_after_deploy`
+`prepare_prm` runs `deploy_post_prm`
 and the `assign_permission_sets` step that assigns `RLM_PRM` only when `prm`, `prm_exp_bundle` and `tso` are all
 true. No step assigns `RLM_Partner_Community_User_Perm_Set`. On a default (non-TSO) scratch build, `deploy_post_prm` run by hand
 fails on the site content: "couldn't validate componentAttributes in rlm1/views/viewVouchers.json ... attribute

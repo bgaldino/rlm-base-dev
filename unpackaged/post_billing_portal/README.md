@@ -109,16 +109,9 @@ shows its lines in Invoice Line Viewer.
 
 ## PII Handling
 
-`Network.EmailSenderAddress` is immutable after community creation and required by the metadata deploy. The committed `Billing Portal.network-meta.xml` stores the non-PII placeholder `billing-portal-sender@example.com`. `patch_network_email_for_deploy` reads the target org's actual current value and substitutes it into the file for deployment; after a successful deploy, `revert_network_email_after_deploy` restores the placeholder. This is the same pattern `post_prm` uses for `rlm.network-meta.xml`, reusing the same parameterized task classes (`tasks/rlm_community.py`) via `options:` overrides — no new Python code.
+`Network.EmailSenderAddress` is immutable after community creation and required by the metadata deploy. The committed `Billing Portal.network-meta.xml` stores the non-PII placeholder `billing-portal-sender@example.com`. `deploy_post_billing_portal` reads the target org's current value and puts it in the deploy package in place of the placeholder (`tasks/rlm_community.py`, the same class `post_prm` uses for `rlm.network-meta.xml`).
 
-If the deployment step fails, CumulusCI stops the flow before the revert step. Restore the placeholder
-before committing or rerunning the flow:
-
-```bash
-cci task run revert_network_email_after_deploy \
-  -o network_meta_xml_path "unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml" \
-  -o placeholder_email billing-portal-sender@example.com
-```
+No repo file is written, so a deployment that fails leaves the working tree unchanged and there is nothing to restore.
 
 This local recovery task does not take `--org`. The shared failure-path limitation and proposed
 in-memory deployment-transform replacement are tracked in

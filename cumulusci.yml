@@ -1200,9 +1200,13 @@ tasks:
 
   deploy_post_prm:
     description: Deploy Partner Relationship Management Metadata (with quote_est_tax and tax, partners also get read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
-    class_path: tasks.rlm_deploy_with_fragments.DeployWithFragments
+    class_path: tasks.rlm_community.DeployNetworkMetadataWithFragments
     options:
       path: unpackaged/post_prm
+      # The repo's rlm.network-meta.xml holds a placeholder sender address. The deploy
+      # package gets the Network's own address from the org; no repo file is written.
+      network_name: rlm
+      placeholder_email: rlm-network-sender@example.com
       flag: quote_est_tax,tax
       # The grants name fields that exist only once estimated tax is on, which prepare_tax
       # step 5 can leave off (no active tax policy): grant them only if they're there.
@@ -1950,27 +1954,17 @@ tasks:
       suite: robot/rlm-base/tests/setup/enable_analytics.robot
       outputdir: robot/rlm-base/results
 
-  patch_payments_site_for_deploy:
-    group: Revenue Lifecycle Management
-    description: >
-      Patch Payments_Webhook.site-meta.xml with the org's actual admin username before
-      deploy. Required because siteAdmin and siteGuestRecordDefaultOwner are immutable
-      after site creation and the committed XML contains a placeholder username.
-    class_path: tasks.rlm_community.PatchPaymentsSiteForDeploy
-
-  revert_payments_site_after_deploy:
-    group: Revenue Lifecycle Management
-    description: >
-      Restore the placeholder siteAdmin and siteGuestRecordDefaultOwner in
-      Payments_Webhook.site-meta.xml after deploy_post_payments_site so the repo
-      never stores the target org's real username. Run AFTER deploy_post_payments_site.
-    class_path: tasks.rlm_community.RevertPaymentsSiteAfterDeploy
-
   deploy_post_payments_site:
-    description: Deploy Payments site settings only
+    description: Deploy Payments site settings only. The site's siteAdmin and siteGuestRecordDefaultOwner must name a user in the target org, so the deploy package gets the running user's username in place of the repo's placeholder; no repo file is written.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_payments/sites
+      transforms:
+        - transform: find_replace
+          options:
+            patterns:
+              - find: payments-site-admin@example.com
+                inject_username: true
 
   deploy_post_payments_settings:
     description: Deploy Payments Settings
@@ -2119,26 +2113,6 @@ tasks:
     options:
       path: force-app/main/default/settings
 
-  patch_network_email_for_deploy:
-    group: Partner Relationship Management
-    description: >
-      Replace the placeholder emailSenderAddress in a Network .network-meta.xml with
-      the Network's actual current EmailSenderAddress (immutable after creation) so the
-      community metadata deploy succeeds. Parameterized for any Network bundle via
-      network_name / network_meta_xml_path / placeholder_email (defaults target the PRM
-      rlm network + deploy_post_prm; the Billing Portal overrides them). Repo stores a
-      non-PII placeholder; run revert_network_email_after_deploy after the deploy.
-    class_path: tasks.rlm_community.PatchNetworkEmailForDeploy
-
-  revert_network_email_after_deploy:
-    group: Partner Relationship Management
-    description: >
-      Restore the placeholder emailSenderAddress in a Network .network-meta.xml after the
-      community metadata deploy so the repo never persists the target org's email.
-      Parameterized for any Network bundle via network_meta_xml_path / placeholder_email
-      (defaults target the PRM rlm network; the Billing Portal overrides them).
-    class_path: tasks.rlm_community.RevertNetworkEmailAfterDeploy
-
   create_partner_central:
     description: Create Partner Central Community
     class_path: cumulusci.tasks.salesforce.CreateCommunity
@@ -2186,10 +2160,12 @@ tasks:
 
   deploy_post_billing_portal:
     group: Revenue Lifecycle Management
-    description: Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal.
-    class_path: cumulusci.tasks.salesforce.Deploy
+    description: Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal. The deploy package gets the Billing Portal Network's own sender address from the org in place of the repo's placeholder; no repo file is written.
+    class_path: tasks.rlm_community.DeployNetworkMetadata
     options:
       path: unpackaged/post_billing_portal
+      network_name: "Billing Portal"
+      placeholder_email: billing-portal-sender@example.com
 
 
 #------------------#
@@ -4681,14 +4657,8 @@ flows:
       1:
         task: create_partner_central
         when: project_config.project__custom__prm
-      2:
-        task: patch_network_email_for_deploy
-        when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso
       3:
         task: deploy_post_prm
-        when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso
-      5:
-        task: revert_network_email_after_deploy
         when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso
       6:
         task: publish_community
@@ -4788,22 +4758,9 @@ flows:
       1:
         task: create_billing_portal
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal
-      2:
-        task: patch_network_email_for_deploy
-        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy
-        options:
-          network_name: "Billing Portal"
-          network_meta_xml_path: "unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml"
-          placeholder_email: billing-portal-sender@example.com
       3:
         task: deploy_post_billing_portal
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy
-      4:
-        task: revert_network_email_after_deploy
-        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy
-        options:
-          network_meta_xml_path: "unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml"
-          placeholder_email: billing-portal-sender@example.com
       5:
         task: publish_community
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal
@@ -5209,14 +5166,8 @@ flows:
       1:
         task: create_payments_webhook
         when: project_config.project__custom__payments
-      2:
-        task: patch_payments_site_for_deploy
-        when: project_config.project__custom__payments
       3:
         task: deploy_post_payments_site
-        when: project_config.project__custom__payments
-      4:
-        task: revert_payments_site_after_deploy
         when: project_config.project__custom__payments
       5:
         task: publish_community

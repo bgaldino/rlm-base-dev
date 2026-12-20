@@ -10,14 +10,12 @@ SFDMU data plan for QuantumBit (QB) Partner Relationship Management (PRM). Creat
 
 This plan is executed as **step 8** of the `prepare_prm` flow (when `prm=true` and `qb=true`).
 
-**Every step is gated by `prm`; several carry additional `when:` conditions in `cumulusci.yml` (shown below), so not all steps run on every org.** The flow also uses non-contiguous numeric step keys (step 4 is intentionally absent).
+**Every step is gated by `prm`; several carry additional `when:` conditions in `cumulusci.yml` (shown below), so not all steps run on every org.** The flow also uses non-contiguous numeric step keys (steps 2, 4 and 5 are absent).
 
 | Step | Task                              | Extra `when:` (beyond `prm`) | Description |
 |------|-----------------------------------|------------------------------|-------------|
 | 1    | `create_partner_central`          | —                            | Create Partner Central community |
-| 2    | `patch_network_email_for_deploy`  | `prm_exp_bundle` and `tso`   | Replace placeholder email in rlm.network-meta.xml with Network's actual EmailSenderAddress (immutable) |
 | 3    | `deploy_post_prm`                 | `prm_exp_bundle` and `tso`   | Deploy PRM Experience Bundle metadata (with `quote_est_tax` and `tax`, also the partner permission set's Quote and QuoteLineItem estimated-tax grants) |
-| 5    | `revert_network_email_after_deploy` | `prm_exp_bundle` and `tso` | Restore placeholder email in rlm.network-meta.xml |
 | 6    | `publish_community`               | —                            | Publish the Partner Central community |
 | 7    | `assign_permission_sets`          | `prm_exp_bundle` and `tso`   | Assign `RLM_PRM` permission set |
 | 8    | `insert_quantumbit_prm_data`      | `qb`                         | Runs this SFDMU plan (2-pass) |

@@ -243,10 +243,15 @@ cfg = yaml.safe_load((REPO / "cumulusci.yml").read_text())
 tasks, flows = cfg["tasks"], cfg["flows"]
 check("quote_est_tax defaults to false", cfg["project"]["custom"].get("quote_est_tax") is False)
 
+FRAGMENT_CLASSES = {
+    "tasks.rlm_deploy_with_fragments.DeployWithFragments",
+    "tasks.rlm_community.DeployNetworkMetadataWithFragments",
+}
 
 def task_fragments(name):
     t = tasks[name]
-    ok = t["class_path"] == "tasks.rlm_deploy_with_fragments.DeployWithFragments" and t["options"]["flag"] == "quote_est_tax,tax"
+    # deploy_post_prm uses the subclass that also sends the Network's sender address (tasks/rlm_community.py).
+    ok = t["class_path"] in FRAGMENT_CLASSES and t["options"]["flag"] == "quote_est_tax,tax"
     check(f"{name} uses DeployWithFragments, on only with quote_est_tax and tax", ok, t)
     return mod.parse_fragments(t["options"]["fragments"])
 
