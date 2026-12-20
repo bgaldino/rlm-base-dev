@@ -94,7 +94,7 @@ class ReportOrgAccess(BaseSalesforceTask):
             "required": False,
         },
         "write_baseline": {
-            "description": "Path to write this org's result to as a new baseline, relative to the repository root. "
+            "description": "Write this org's result as a baseline: a .json file directly under config/access_baselines/. "
                            "Review the diff before committing it.",
             "required": False,
         },
