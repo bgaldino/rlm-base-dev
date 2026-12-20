@@ -16,9 +16,15 @@ metadata:
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
   version: "1.0.1"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Transaction Line Editor — Configure and Use the Quote and Order Line Editor
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 The line editor is the grid on a quote or order record page where reps add, configure,
 group, discount and price lines. This skill covers how an admin configures it in Lightning

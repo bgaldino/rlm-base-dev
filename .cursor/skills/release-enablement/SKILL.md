@@ -13,9 +13,15 @@ metadata:
   title: "Release Enablement"
   router: "Author/update enablement exercises"
   version: "1.0.0"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Release Enablement
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Authoring system for the Revenue Cloud Hands-On Enablement catalog.
 

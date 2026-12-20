@@ -23,6 +23,7 @@ from .cli_args import add_generate_args
 from .config import ConfigError, load_scenarios
 from .discovery import DiscoveryError, OrgContext, discover
 from .handlers import SCENARIO_HANDLERS
+from .manifests import manifest_dir_problem
 from .models import (
     IMPLEMENTED_MAX_STAGE,
     POSTED_STAGES,
@@ -275,6 +276,11 @@ def main(
     """
     args = parse_args(argv)
     _setup_logging(args.verbose)
+    # A live run makes the folder before its first org call; a dry run writes nothing.
+    problem = manifest_dir_problem(create=not args.dry_run)
+    if problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 4  # like a bad config: refused before anything was written
 
     try:
         client = SfRestClient.from_alias(

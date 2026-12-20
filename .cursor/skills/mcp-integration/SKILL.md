@@ -17,9 +17,15 @@ metadata:
   title: "MCP Integration"
   router: "Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy)"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # MCP Integration
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Foundations builds the org **and** owns its whole MCP surface: the org-side artifacts
 (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`, `tasks/rlm_mcp.py`, the
@@ -441,6 +447,7 @@ recorded here because it is what the MCP Apex failure turned out to be.
 
 - [tool-design.md](tool-design.md) — designing and binding a server tool
 - [salesforce-mcp-server.md](salesforce-mcp-server.md) — the Salesforce MCP Server, the Headless Toolkit and registered agents
+- [mcp-door.md](mcp-door.md) — reading and writing an org through the connector alone, with no local toolchain
 - `.cursor/skills/pmos-integration/SKILL.md` — the cross-repo manifest mechanism
 - `scripts/mcp/README.md` — client tooling reference
 - `.cursor/skills/cci-orchestration/tasks-reference.md` — generated entries for the three MCP tasks

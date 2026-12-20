@@ -18,9 +18,15 @@ metadata:
   title: "Overlay Pack"
   router: "Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Overlay Pack — Manifest Format and Loader Behaviour
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 An overlay pack is how a finished customer build is loaded again onto a new org. It is
 a private folder, kept outside this public repository, that holds the build's data

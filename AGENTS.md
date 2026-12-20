@@ -59,6 +59,18 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
+Skills cite paths relative to the repository root, the folder that contains this
+file. In a plugin install that root is the install folder, a cache copy; in a skills-only
+install those files are absent and are read at
+`https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write with
+`output_root` in `scripts/_output_root.py`: under `RLM_OUTPUT_ROOT` if set, else your
+current folder if it is outside the repository root, else the repository root. A clone run
+from its own root or a folder inside it writes where it always did; run from any other
+folder, output goes to that folder. Run a
+script from your own folder by its full path; from inside a plugin cache copy with
+`RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there (a plugin
+copy is recognised by its `plugins/cache` path, checked for Claude Code only).
+
 ## DO NOT — Safety Guards
 
 1. **DO NOT** edit files in `unpackaged/post_ux/` — edit `templates/` instead
@@ -123,8 +135,10 @@ table refreshes, context persists), then query the stored values and compare the
 you intended. The write's success response, and your own report of it, are not the check.
 When the read-back is field values on records found by equality filters and you know the
 values before the write, write them to an expected-state file first and, after the wait, run
-`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`;
-its exit code and receipt under `.readback/` are the check. The script reads with
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
+(from a plugin install, the script's full path, run from your own folder);
+its exit code and receipt are the check (the receipt is under `.readback/` of the output
+folder, the repository root when run inside a clone; the script prints its path). The script reads with
 `sf data query` only. A read-back it cannot express (a Tooling API or `GET` read, a count across
 related records, a value computed from a file) stays a query plus a written comparison of what
 you intended against what it returned; that is still a read-back, not "unverified". If you
@@ -323,7 +337,7 @@ top-level skill, by area:
 - **Knowledge and APIs:** `revenue-cloud-data-model`, `revenue-cloud-docs`, `rlm-business-apis`, `salesforce-contracts`
 - **Configuration and pricing:** `constraint-models`, `context-service`, `decision-tables`, `expression-sets`, `pricing-procedures`, `pricing-setup`, `pricing-wiring`, `product-catalog-modeling`, `promotions`
 - **Transactions, usage and documents:** `advanced-approvals`, `asset-lifecycle-changes`, `billing-operations`, `billing-setup`, `collections`, `document-generation`, `dro-plans`, `odt-authoring`, `quote-negotiation-rounds`, `ramped-quotes`, `rate-management`, `renewal-asset-creation`, `transaction-line-editor`, `txn-data-harness`, `usage-consumption`
-- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
+- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `setup-tiers`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
 - **Demos and enablement:** `df-workshop-setup`, `implementation-planning`, `qb-demo-script`, `release-enablement`
 - **Repository maintenance:** `audit-review`, `doc-consistency`, `skill-authoring`
 - **Maintainer integrations:** `pmos-integration`, `todo-tracker`
@@ -356,6 +370,9 @@ Read it rather than guessing flags:
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
+| `scripts/ai/build_skills_zip.py`, `check_skill_packaging.py` | `skill-authoring` |
+| `.cursor/skills/setup-tiers/scripts/*` | `setup-tiers` |
+| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

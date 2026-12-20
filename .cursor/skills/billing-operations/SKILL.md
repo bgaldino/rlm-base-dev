@@ -16,9 +16,15 @@ metadata:
   title: "Billing Operations"
   router: "Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Billing Operations — Invoicing, Tax, Payments, Credits and Accounting
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill after billing is set up (see [billing-setup](../billing-setup/SKILL.md)) and
 you must decide, run or check what happens next: schedules, invoices, tax, cash, credits,
