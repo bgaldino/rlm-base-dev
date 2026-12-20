@@ -86,7 +86,7 @@ copy is recognised by its `plugins/cache` path, checked for Claude Code only).
 6. **DO NOT** add `EmailTemplatePage` flexipages to `templates/flexipages/`
    — they cannot deploy via Metadata API
 7. **DO NOT** commit real emails in `rlm.network-meta.xml` — use the
-   placeholder; patch/revert tasks handle deploy-time substitution
+   placeholder; the deploy task puts the org's address in the package it sends
 8. **DO NOT** commit or push directly to `main`, a `preview/*` or a `release/*`
    branch — all changes go through a feature branch and a pull request. This
    applies to docs and agent-instruction files, not just code. Never force-push
@@ -294,7 +294,7 @@ tell from public ones remain your check; PR bodies and commit messages are not s
 5. **CSV headers** — `$$` columns match externalId fields exactly
 6. **UX templates** — edits in `templates/`, never `unpackaged/post_ux/`
 7. **Profile/object rules** — force-app profiles stay classAccesses-only
-8. **PRM Network email** — repo uses placeholder only; patch/revert in order
+8. **PRM Network email** — repo uses placeholder only; the deploy task substitutes in the package
 9. **Edition flags** — `pde`, `trial` change PSL/PS assignments and feature
    availability; verify `when:` guards match the target edition. Developer Edition
    detection is now automatic via `org_config.org_type`

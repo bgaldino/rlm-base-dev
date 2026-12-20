@@ -426,8 +426,13 @@ expect("billing _build_ref_id_cache", grab(T, T._build_ref_id_cache, policies), 
 bad = [{"selectionConditions": [{"filterFieldType": "Reference", "filterField": "A Name FROM X--Id", "filterValue": "v"}]}]
 check("billing rejects a filterField that is not an identifier", raises(lambda: T._build_ref_id_cache(bad), "filterField"))
 
-T = new_task("rlm_community", "PatchNetworkEmailForDeploy", options={"network_name": NASTY})
-expect("community _run_task", grab(T, T._run_task), f"Name = {LIT} LIMIT 1")
+sent = []
+_org = types.SimpleNamespace(salesforce_client=types.SimpleNamespace(query=lambda q: sent.append(q) or dict(EMPTY)))
+try:
+    load("rlm_community").network_sender_address(_org, NASTY)
+except Exception:  # noqa: BLE001 - no Network found; the query was sent first
+    pass
+expect("community network_sender_address", sent, f"Name = {LIT} LIMIT 1")
 
 T = new_task("rlm_configure_pricing_recipe_table_mappings", "ConfigurePricingRecipeTableMappings")
 rows = [{"pricingRecipeDeveloperName": NASTY, "decisionTableDeveloperName": NASTY}]

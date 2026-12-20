@@ -492,19 +492,15 @@ The tracked `unpackaged/post_prm/force-app/main/default/networks/rlm.network-met
 stores `rlm-network-sender@example.com` as its sender placeholder. Never commit an
 org's real sender address to this file.
 
-For the Experience Bundle deployment, `prepare_prm` runs
-`patch_network_email_for_deploy` → `deploy_post_prm` →
-`revert_network_email_after_deploy` when `prm`, `prm_exp_bundle`, and `tso` are
-enabled. The patch reads the existing Network's sender address, which is immutable
-after creation, and substitutes it locally for deployment; the revert restores
-the placeholder afterward. Community creation precedes the patch.
+For the Experience Bundle deployment, `prepare_prm` runs `deploy_post_prm` when
+`prm`, `prm_exp_bundle`, and `tso` are enabled. The task reads the existing Network's
+sender address, which cannot change after the Network is created, and puts it in the
+deploy package in place of the placeholder. It writes no repo file, so a deployment
+that fails leaves the working tree as it was. Community creation precedes the deploy.
 
-If deployment fails after the patch, restore the placeholder before committing:
-
-```bash
-cci task run revert_network_email_after_deploy
-git diff -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml
-```
+`deploy_post_billing_portal` does the same for the Billing Portal Network, and
+`deploy_post_payments_site` sends the running user's username in place of the Payments
+site's placeholder.
 
 See the [task implementations](../../tasks/rlm_community.py) and the
 [generated PRM flow](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_prm)

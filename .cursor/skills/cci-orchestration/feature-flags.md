@@ -17,9 +17,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 10 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
-| `billing` | `True` | 29 flow step(s) |
-| `billing_portal` | `False` | 8 flow step(s) |
-| `billing_portal_deploy` | `True` | 6 flow step(s) |
+| `billing` | `True` | 27 flow step(s) |
+| `billing_portal` | `False` | 6 flow step(s) |
+| `billing_portal_deploy` | `True` | 4 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
 | `breconfig` | `False` | 2 flow step(s) |
 | `calmdelete` | `True` | 1 flow step(s) |
@@ -37,11 +37,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `payments` | `True` | 8 flow step(s) |
+| `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 14 flow step(s) |
-| `prm` | `True` | 26 flow step(s) |
-| `prm_exp_bundle` | `False` | 4 flow step(s) |
+| `prm` | `True` | 24 flow step(s) |
+| `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 16 flow step(s) |
 | `procedure_plan_definition_version_active` | `False` | — |
 | `procedureplans` | `True` | 6 flow step(s) |
@@ -57,7 +57,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 21 flow step(s) |
+| `tso` | `False` | 19 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -121,9 +121,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 18 → `create_invoice_schedulers`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 1 → `create_billing_portal`
-- `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
-- `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
@@ -135,9 +133,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `billing_portal` (default: `False`)
 
 - `prepare_billing_portal` step 1 → `create_billing_portal`
-- `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
-- `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
@@ -145,9 +141,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `billing_portal_deploy` (default: `True`)
 
-- `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
-- `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
 - `prepare_billing_portal` step 8 → `assign_permission_sets`
@@ -280,9 +274,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `payments` (default: `True`)
 
 - `prepare_payments` step 1 → `create_payments_webhook`
-- `prepare_payments` step 2 → `patch_payments_site_for_deploy`
 - `prepare_payments` step 3 → `deploy_post_payments_site`
-- `prepare_payments` step 4 → `revert_payments_site_after_deploy`
 - `prepare_payments` step 5 → `publish_community`
 - `prepare_payments` step 6 → `deploy_post_payments_settings`
 - `prepare_payments` step 7 → `deploy_post_payments_ext`
@@ -308,9 +300,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `prm` (default: `True`)
 
 - `prepare_prm` step 1 → `create_partner_central`
-- `prepare_prm` step 2 → `patch_network_email_for_deploy`
 - `prepare_prm` step 3 → `deploy_post_prm`
-- `prepare_prm` step 5 → `revert_network_email_after_deploy`
 - `prepare_prm` step 6 → `publish_community`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
@@ -336,9 +326,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `prm_exp_bundle` (default: `False`)
 
-- `prepare_prm` step 2 → `patch_network_email_for_deploy`
 - `prepare_prm` step 3 → `deploy_post_prm`
-- `prepare_prm` step 5 → `revert_network_email_after_deploy`
 - `prepare_prm` step 7 → `assign_permission_sets`
 
 ### `prm_pricing` (default: `True`)
@@ -557,9 +545,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_permission_sets`
 - `prepare_billing` step 8 → `enable_timeline`
-- `prepare_prm` step 2 → `patch_network_email_for_deploy`
 - `prepare_prm` step 3 → `deploy_post_prm`
-- `prepare_prm` step 5 → `revert_network_email_after_deploy`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
 - `prepare_revenue_settings` step 1 → `configure_revenue_settings`

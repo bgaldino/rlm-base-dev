@@ -60,25 +60,24 @@ Inspect `unpackaged/post_ux/` to verify, then deploy.
 
 ### Network deploy fails (emailSenderAddress)
 
-**Cause:** The committed `rlm.network-meta.xml` uses a placeholder email.
-The `patch_network_email_for_deploy` task replaces it with the org's actual
-email before deploy.
+**Cause:** The committed `rlm.network-meta.xml` holds a placeholder sender address.
+`deploy_post_prm` reads the Network's own address from the org and puts it in the
+deploy package; the repo file is never written. The address cannot change once the
+Network exists, so the deploy has to send the value the org already has.
 
-**Fix:** If the patch task fails, the Network's email is immutable after
-creation. Verify the Network exists with:
+**Fix:** The deploy stops before sending anything when the Network is missing, has no
+sender address, or the repo file no longer holds the placeholder exactly once. Check
+the Network exists:
 ```bash
 sf data query -q "SELECT Id, Name, UrlPathPrefix FROM Network" --target-org rlm-base__beta
 ```
 
-### Placeholder email committed to repo
+### Real sender address in a Network file
 
-**Cause:** `revert_network_email_after_deploy` didn't run after deploy.
+**Cause:** Not the build: no step writes an org's address to a repo file. A build from
+before this changed that failed mid-deploy could leave one, as could a hand edit.
 
-**Fix:** Run it manually:
-```bash
-cci task run revert_network_email_after_deploy
-```
-Or reset the file: `git checkout -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml`
+**Fix:** Reset the file: `git checkout -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml`
 
 ---
 

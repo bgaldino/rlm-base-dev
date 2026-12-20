@@ -55,8 +55,8 @@ RULES = {
     5: "DO NOT pass access_token to sf CLI commands — use org_config.username as --target-org",
     6: "DO NOT add EmailTemplatePage flexipages to templates/flexipages/ — they cannot deploy via "
        "Metadata API",
-    7: "DO NOT commit real emails in rlm.network-meta.xml — use the placeholder; patch/revert tasks "
-       "handle deploy-time substitution",
+    7: "DO NOT commit real emails in rlm.network-meta.xml — use the placeholder; the deploy task puts "
+       "the org's address in the package it sends",
 }
 
 POST_UX = "unpackaged/post_ux"

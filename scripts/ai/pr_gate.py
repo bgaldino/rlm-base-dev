@@ -981,6 +981,9 @@ CHECKS = [
                   "tests/test_rlm_cml_import_failure.py",
                   "tests/test_rlm_cml_validate.py",
                   "tests/test_rlm_community.py",
+                  # It reads the three placeholders the site deploys substitute.
+                  "unpackaged/post_billing_portal/force-app/main/default/networks/",
+                  "unpackaged/post_payments/sites/", "unpackaged/post_prm/force-app/main/default/networks/",
                   "tasks/rlm_mcp.py", "tests/test_rlm_mcp_configure.py",
                   # tests/test_project_api_version.py covers these task modules (pack 479).
                   "tests/test_project_api_version.py",

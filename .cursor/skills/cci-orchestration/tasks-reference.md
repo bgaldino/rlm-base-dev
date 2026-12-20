@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**288 tasks** across **9 groups**.
+**284 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -840,29 +840,9 @@
 
 ---
 
-## Partner Relationship Management
-
-*2 task(s)*
-
-### `patch_network_email_for_deploy`
-
-**Description:** Replace the placeholder emailSenderAddress in a Network .network-meta.xml with the Network's actual current EmailSenderAddress (immutable after creation) so the community metadata deploy succeeds. Parameterized for any Network bundle via network_name / network_meta_xml_path / placeholder_email (defaults target the PRM rlm network + deploy_post_prm; the Billing Portal overrides them). Repo stores a non-PII placeholder; run revert_network_email_after_deploy after the deploy.
-
-**Class:** `tasks.rlm_community.PatchNetworkEmailForDeploy`
-
----
-
-### `revert_network_email_after_deploy`
-
-**Description:** Restore the placeholder emailSenderAddress in a Network .network-meta.xml after the community metadata deploy so the repo never persists the target org's email. Parameterized for any Network bundle via network_meta_xml_path / placeholder_email (defaults target the PRM rlm network; the Billing Portal overrides them).
-
-**Class:** `tasks.rlm_community.RevertNetworkEmailAfterDeploy`
-
----
-
 ## Revenue Lifecycle Management
 
-*198 task(s)*
+*196 task(s)*
 
 ### `activate_agents`
 
@@ -1799,13 +1779,15 @@
 
 ### `deploy_post_billing_portal`
 
-**Description:** Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal.
+**Description:** Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal. The deploy package gets the Billing Portal Network's own sender address from the org in place of the repo's placeholder; no repo file is written.
 
-**Class:** `cumulusci.tasks.salesforce.Deploy`
+**Class:** `tasks.rlm_community.DeployNetworkMetadata`
 
 **Options:**
 
 - `path`: `unpackaged/post_billing_portal`
+- `network_name`: `Billing Portal`
+- `placeholder_email`: `billing-portal-sender@example.com`
 
 ---
 
@@ -2944,14 +2926,6 @@
 
 ---
 
-### `patch_payments_site_for_deploy`
-
-**Description:** Patch Payments_Webhook.site-meta.xml with the org's actual admin username before deploy. Required because siteAdmin and siteGuestRecordDefaultOwner are immutable after site creation and the committed XML contains a placeholder username.
-
-**Class:** `tasks.rlm_community.PatchPaymentsSiteForDeploy`
-
----
-
 ### `post_process_extraction`
 
 **Description:** Post-process extracted CSVs into import-ready format
@@ -3161,14 +3135,6 @@
 **Options:**
 
 - `developerNames`: `['Binding_Object_Rate_Adjustment_Resolution_Entries', 'Binding_Object_Rate_Card_Entry_Resolution_Entries_v2', 'Priceb...`
-
----
-
-### `revert_payments_site_after_deploy`
-
-**Description:** Restore the placeholder siteAdmin and siteGuestRecordDefaultOwner in Payments_Webhook.site-meta.xml after deploy_post_payments_site so the repo never stores the target org's real username. Run AFTER deploy_post_payments_site.
-
-**Class:** `tasks.rlm_community.RevertPaymentsSiteAfterDeploy`
 
 ---
 
@@ -3592,13 +3558,14 @@
 
 ### `deploy_post_payments_site`
 
-**Description:** Deploy Payments site settings only
+**Description:** Deploy Payments site settings only. The site's siteAdmin and siteGuestRecordDefaultOwner must name a user in the target org, so the deploy package gets the running user's username in place of the repo's placeholder; no repo file is written.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
 **Options:**
 
 - `path`: `unpackaged/post_payments/sites`
+- `transforms`: `[{'transform': 'find_replace', 'options': {'patterns': [{'find': 'payments-site-admin@example.com', 'inject_username'...`
 
 ---
 
@@ -3606,11 +3573,13 @@
 
 **Description:** Deploy Partner Relationship Management Metadata (with quote_est_tax and tax, partners also get read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
 
-**Class:** `tasks.rlm_deploy_with_fragments.DeployWithFragments`
+**Class:** `tasks.rlm_community.DeployNetworkMetadataWithFragments`
 
 **Options:**
 
 - `path`: `unpackaged/post_prm`
+- `network_name`: `rlm`
+- `placeholder_email`: `rlm-network-sender@example.com`
 - `flag`: `quote_est_tax,tax`
 - `require_on`: `SELECT COUNT() FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Quote' AND QualifiedApiName = 'TotalPr...`
 - `fragments`: `[{'path': 'permissionsets/RLM_Partner_Community_User_Perm_Set.permissionset', 'marker': '<!-- QUOTE_EST_TAX_GRANTS --...`

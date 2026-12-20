@@ -51,7 +51,7 @@
 | `unpackaged/post_ux/**` | UX Assembly | AGENTS.md DO NOT #1 and Repository Layout | `post-ux-generated-output.mdc` | — | Generated UX output must not be edited directly. |
 | `force-app/**/profiles/*.profile-meta.xml` | UX Assembly / Profiles | AGENTS.md DO NOT #2 | `force-app-profile-safety.mdc` | — | Force-app profiles should stay classAccesses-only; layout/application visibility belongs in templates. |
 | `force-app/**/*.object-meta.xml` | UX Assembly / Objects | AGENTS.md DO NOT #3 | `force-app-object-safety.mdc` | — | Object actionOverrides/compact layout assignment belong in templates, not force-app objects. |
-| `**/rlm.network-meta.xml` | PRM Network | AGENTS.md DO NOT #7 | `network-email-safety.mdc` | — | Network metadata must keep placeholder emails; deploy tasks patch/revert real values. |
+| `**/rlm.network-meta.xml` | PRM Network | AGENTS.md DO NOT #7 | `network-email-safety.mdc` | — | Network metadata must keep placeholder emails; the deploy task substitutes the org's value in the package. |
 
 ## Notes
 

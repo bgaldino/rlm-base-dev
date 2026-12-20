@@ -14,9 +14,10 @@ were given an org and work with a coding agent, [setup-tiers](../../.cursor/skil
 says what your setup can run.
 
 Deploy through the `prepare_billing_portal` flow. When `billing` and `billing_portal` are true, it
-creates and publishes the community. When `billing_portal_deploy` is also true, it patches the
-Network email placeholder, deploys this bundle with `deploy_post_billing_portal`, and reverts the
-placeholder before publishing. Running the deploy task directly bypasses the required email patch.
+creates and publishes the community. When `billing_portal_deploy` is also true, it deploys
+this bundle with `deploy_post_billing_portal` before publishing. The task puts the Network's own
+sender address in the deploy package in place of the repo's placeholder, so it can also be run on
+its own once the community exists.
 
 The portal already carries Posted Invoices, Invoice Line Viewer, Payment Sheet and Payment
 Confirmation. The Release 264 "LWR billing components" are the same components, now also available

@@ -259,19 +259,12 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 ### `prepare_billing_portal`
 
-Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
+Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, deploys unpackaged/post_billing_portal (the deploy package carries the Network's own sender address) before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
 
 **Steps:**
 
 1. **task** `create_billing_portal`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
-2. **task** `patch_network_email_for_deploy`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy`
-   - `network_name`: `Billing Portal`
-   - `network_meta_xml_path`: `unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml`
-   - `placeholder_email`: `billing-portal-sender@example.com`
 3. **task** `deploy_post_billing_portal`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy`
-4. **task** `revert_network_email_after_deploy`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy`
-   - `network_meta_xml_path`: `unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml`
-   - `placeholder_email`: `billing-portal-sender@example.com`
 5. **task** `publish_community`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
    - `name`: `Billing Portal`
 6. **task** `create_billing_portal_sample_user`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
@@ -477,9 +470,7 @@ Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforc
 **Steps:**
 
 1. **task** `create_payments_webhook`  `when: project_config.project__custom__payments`
-2. **task** `patch_payments_site_for_deploy`  `when: project_config.project__custom__payments`
 3. **task** `deploy_post_payments_site`  `when: project_config.project__custom__payments`
-4. **task** `revert_payments_site_after_deploy`  `when: project_config.project__custom__payments`
 5. **task** `publish_community`  `when: project_config.project__custom__payments`
    - `name`: `Payments Webhook`
 6. **task** `deploy_post_payments_settings`  `when: project_config.project__custom__payments`
@@ -563,9 +554,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 **Steps:**
 
 1. **task** `create_partner_central`  `when: project_config.project__custom__prm`
-2. **task** `patch_network_email_for_deploy`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
 3. **task** `deploy_post_prm`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
-5. **task** `revert_network_email_after_deploy`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
 6. **task** `publish_community`  `when: project_config.project__custom__prm`
    - `name`: `rlm`
 7. **task** `assign_permission_sets`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
