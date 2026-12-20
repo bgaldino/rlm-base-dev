@@ -195,8 +195,8 @@ change any files.
 ## Workshop prompt: create one fixture, then prove it
 
 Needs, for the connected agent: the Salesforce CLI signed in to the training org,
-Python with `requests` and `PyYAML`, and a full checkout of this repository
-(`workstation`). The browser version below needs only
+Python with `requests` and `PyYAML`, and the repository's files from a plugin install
+or a clone (`workstation`). The browser version below needs only
 a chat assistant and the org's UI.
 
 Use the [workshop's single-quote recipe](workshop/README.md#plan-and-run-a-harness-fixture).

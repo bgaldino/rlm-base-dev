@@ -50,7 +50,9 @@ Start the same way on either path. None of these steps needs a clone or a build 
    can skip this step.
 
 Then choose how you work in the labs. If you are unsure, start with Browser/UI: it needs
-nothing beyond the skills and a browser.
+nothing beyond the skills and a browser. The words in backticks below, such as
+`knowledge` and `workstation`, are door labels: they say what a setup needs. The
+[four doors](../agent-skill-discovery.md#four-doors-what-each-setup-can-do) section defines them.
 
 - **Browser/UI** (needs only the skill files, `knowledge`): Use a chat assistant with the
   files in each **Paste** box, or a coding agent with the skills installed, then

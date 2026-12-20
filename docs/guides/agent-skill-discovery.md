@@ -1,7 +1,7 @@
 # Use the skills in your coding agent
 
-This is the page for getting the skills into your coding agent. You can use them
-without cloning the repository: pick an install route below, then ask your agent to
+This is the page for getting the skills into your coding agent. You can start with no
+clone and no build tools: pick an install route below, then ask your agent to
 use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill to see what
 your setup can run. A clone stays the route for anyone who builds orgs or edits this
 repository.
