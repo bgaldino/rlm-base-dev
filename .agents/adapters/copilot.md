@@ -10,7 +10,7 @@ Copilot instruction file.
   layout has not been client-verified in Copilot; use the catalog fallback
   in the [discovery guide](../../docs/guides/agent-skill-discovery.md).
 - **Outside a clone:** no Copilot plugin ships (per GitHub's documentation, not tried here, its format cannot point at `.cursor/skills/`);
-  the zip and the installer carry the skill files alone; both have been verified in the GitHub Copilot CLI. See the
+  the zip and the installer carry the skill files alone; the GitHub Copilot CLI's `copilot skill list` listed every skill from each (the guide's verified table has the detail). See the
   [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Copilot entry point:** `.github/copilot-instructions.md` points Copilot to
   `AGENTS.md` and summarizes the common entry points.

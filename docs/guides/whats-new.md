@@ -16,7 +16,8 @@ Other changes since the tag are in the commit log until the next release section
   skill folders, the `npx skills add` installer, and a plugin (Claude Code; a Codex
   manifest ships). The [install guide](agent-skill-discovery.md) has the commands, what
   each route carries and what has been verified. The plugin has been tried in Claude Code
-  from a local folder; the zip and the installer in Claude Code, Codex and GitHub Copilot.
+  from a local folder; the zip in Claude Code, Codex and GitHub Copilot; the
+  installer in a clean container, where the GitHub Copilot CLI listed every skill.
 - **Every skill says what it needs.** A "Needs" line under each skill's title, and a Needs
   column in the [skill catalog](../../.cursor/skills/README.md), name the setup a skill
   asks for: the skill files only (`knowledge`), a Salesforce MCP Server connector on a
@@ -50,7 +51,7 @@ Scope: everything since the `264.4.11` tag (Release 264, Winter '27).
 
 ### Highlights
 
-- **The skills library grew by more than half.** 21 new skills (52 skills now, up from 32) cover
+- **The skills library grew by more than half.** 21 new skills (53 skills now, up from 32) cover
   approvals, billing, collections, contracts, DRO, pricing, product catalog modeling, ramps,
   rate management, MCP, headless operations and implementation planning.
 - **Quote-to-cash is testable end to end.** The transaction data harness can now carry a quote
