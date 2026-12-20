@@ -30,7 +30,7 @@ anything.
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
 | `workstation` | Open only when all of these are present: the `sf` CLI with an unexpired org listed, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
-| `build` | A full clone (a regular git clone with a `.git` directory, not a git worktree) with the build toolchain (`build` includes `workstation`). |
+| `build` | A clone of this repository with CumulusCI found: the place builds run from (a regular git clone with a `.git` directory, not a git worktree; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
 
 ## Quick Rules
 
@@ -61,7 +61,7 @@ anything.
    reason names the missing parts, and a workstation skill is usable when its steps use only
    parts that are present (a skill whose steps are Python scripts and tests over repository
    files needs no org). For each workstation skill the person asks about, read its steps and
-   say which missing part, if any, it needs. A full clone (not a git worktree) with the build toolchain = `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
+   say which missing part, if any, it needs. A clone of this repository (not a git worktree) with CumulusCI found = `build`; `cci task run validate_setup` confirms the toolchain's versions. The router (`.cursor/skills/README.md`, Needs column) shows the same as
    `minimum → full` (one door when they are equal), with a legend above the table, but it
    may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
@@ -158,7 +158,9 @@ Reading the answers:
   as "no unexpired org was returned, so sign-in is unconfirmed", never org details. `partly` is not closed: see
   Reporting.
 - `build`: open when `cci` works and a clone with a `.git` directory is found (check 4; a worktree gives `partly`), and `workstation` is open; never
-  more open than `workstation`. Partly when only part of that holds.
+  more open than `workstation`. Partly when only part of that holds. When it is open, the
+  next step is always to run `cci task run validate_setup` from the clone to confirm the
+  toolchain's versions, SFDMU included; that task, not this check, is the authority.
 
 ## The script
 
@@ -183,7 +185,8 @@ Python.
    `minimum → full`; when only "To read, plan and run every step" appears, minimum and
    full are the same). When a skill's full list names more than one door, they are
    alternatives: any one of them runs every step. `build` counts as `workstation`. A skill
-   is **fully usable** when any door in its full list is open, **usable for reading and
+   is **fully usable** when any door in its full list is open (for `build`, once
+   `validate_setup` passes), **usable for reading and
    planning** when only its minimum door is open, and **out of reach** otherwise.
    When `workstation` is `partly`, do not sort workstation skills as out of reach
    wholesale. The detector's reason names the missing parts; a workstation skill is usable

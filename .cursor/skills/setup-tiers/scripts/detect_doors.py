@@ -3,9 +3,11 @@
 
 Doors: knowledge (the skill files alone), mcp (a Salesforce MCP Server connector),
 workstation (open only when the `sf` CLI lists an unexpired org, and Python and the
-repository's files are present; with only some of them it is `partly`), build (a full clone with
-the build toolchain). A script cannot see an agent's connectors, so `mcp` is not
-detected here; the agent looks in its own tool list.
+repository's files are present; with only some of them it is `partly`), build (a clone of this
+repository with CumulusCI found: the place builds run from). The toolchain's versions are
+confirmed by `cci task run validate_setup` (needs no org), which is the authority, so a `yes`
+build always names it as the next step. A script cannot see an agent's connectors, so `mcp`
+is not detected here; the agent looks in its own tool list.
 
 Read-only and self-contained: standard library only, Python 3.9 compatible, no imports
 from the repository. It runs `sf org list --json --skip-connection-status` and `cci version`
@@ -62,6 +64,9 @@ AGAIN = " Then run this again."
 NEXT_BUILD = "Follow this library's `toolchain` skill, then run this again from a clone."
 NEXT_CD = "cd %s and run this again from there."  # a clone of this repository exists elsewhere
 NEXT_BUILD_CD = "Follow this library's `toolchain` skill, then " + NEXT_CD
+# This script confirms only a clone with cci; validate_setup owns the version floors (no copies here).
+NEXT_VALIDATE = ("Run `cci task run validate_setup` from the clone (no org needed) to confirm "
+                 "the toolchain's versions, SFDMU included.")
 
 
 def _call(run, cmd, timeout=TIMEOUT):
@@ -232,7 +237,8 @@ def _build(run, which, clone, other_clone=False, worktree=False, elsewhere=None)
                  "the main checkout")
     path = shlex.quote(str(elsewhere)) if elsewhere is not None else None
     if cci_ok and clone:
-        return {"state": "yes", "why": "cci works and the current folder is in a clone", "next": ""}
+        return {"state": "yes", "why": "cci works and the current folder is in a clone",
+                "next": NEXT_VALIDATE}
     if cci_ok:
         return {"state": "partly", "why": "cci works but " + found,
                 "next": NEXT_CD % path if path else NEXT_BUILD}

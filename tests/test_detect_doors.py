@@ -414,6 +414,11 @@ def test_build_states():
         out = det(which=everything, run=run, cwd=main / "docs" / "plain", repo_root=EMPTY_ROOT)
         check("a plain subfolder of a main clone (no .git of its own) is still a clone",
               out["build"]["state"] == "yes", out)
+        check("build yes always names validate_setup as the check of the toolchain's versions, SFDMU included",
+              out["build"]["next"] == dd.NEXT_VALIDATE and "cci task run validate_setup" in out["build"]["next"]
+              and "SFDMU" in out["build"]["next"], out["build"])
+        check("build yes claims only a clone with cci, not the whole toolchain",
+              "toolchain" not in out["build"]["why"] and "cci" in out["build"]["why"], out["build"])
         check("the nearest .git entry decides in _find_clone and _find_worktree",
               dd._find_clone(nested / "sub") is None and dd._find_worktree(nested / "sub") == nested.resolve()
               and dd._find_clone(main / "docs" / "plain") == main.resolve()
@@ -662,6 +667,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=168)
+    harness = Harness("detect_doors", expected=170)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
