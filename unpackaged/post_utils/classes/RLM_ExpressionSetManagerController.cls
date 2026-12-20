@@ -13,8 +13,7 @@
  *
  * Error text: every failure's own text reaches the screen, not only fixed sentences. A failed
  * Queueable's exception message becomes AsyncApexJob.ExtendedStatus, getJobStatus returns it,
- * and the component shows it in its error banner (setPreviousError). That covers the rethrown
- * junction-delete and Composite errors, the partially-applied message that appends them, and the
+ * and the component shows it in its error banner (setPreviousError). That covers the
  * Composite messages built from the response ("HTTP <code>" plus the REST error text, which can
  * name objects, fields and record ids). The synchronous methods let a user-mode query's
  * exception through as well, and that text names the object or field the caller cannot read.
@@ -34,13 +33,10 @@
  * Atomicity: every Composite request is sent with allOrNone=true, and an operation is never
  * split across Composite requests. activateExpressionSets and deactivateExpressionSets count
  * the subrequests the job will send (activate: junction POSTs plus version PATCHes; deactivate:
- * version PATCHes) and refuse a selection that needs more than the Composite limit of 25 before
- * anything is queued; sendCompositeAtomic refuses again at send time rather than chunk. So an
- * activation (junction POSTs and version PATCHes in one request) applies completely or not at
- * all. Deactivation is the exception: for Constraint sets the context junctions are removed by a
- * separate sObject Collections DELETE (allOrNone=true per batch of 200) after the version
- * PATCHes have committed, so if that delete fails the versions stay inactive with the link in
- * place, and the job reports the operation as partially applied (issue #305).
+ * version PATCHes plus, for Constraint sets, junction DELETEs) and refuse a selection that needs
+ * more than the Composite limit of 25 before anything is queued; sendCompositeAtomic refuses
+ * again at send time rather than chunk. So an activation or a deactivation applies completely or
+ * not at all: if a Constraint set's junction cannot be deleted, its versions stay active.
  */
 public with sharing class RLM_ExpressionSetManagerController {
 
@@ -236,8 +232,8 @@ public with sharing class RLM_ExpressionSetManagerController {
             throw RLM_UtilsAuraErrors.handled('Insufficient access to deactivate Expression Sets.');
         }
         List<Id> validatedDefinitionIds = validateDefinitionIds(contextDefinitionId, definitionIds, OPERATION_MAKE_INACTIVE);
-        // The job sends one version PATCH per active version (a set can carry several),
-        // all in one Composite request; the junction deletes are a separate call.
+        // The job sends one version PATCH per active version (a set can carry several)
+        // and one junction DELETE per Constraint set's link, all in one Composite request.
         Set<Id> setIds = getExpressionSetIds(validatedDefinitionIds);
         Integer activeVersionCount = [
             SELECT COUNT()
@@ -246,9 +242,16 @@ public with sharing class RLM_ExpressionSetManagerController {
             AND IsActive = true
             WITH USER_MODE
         ];
-        assertWithinCompositeLimit(activeVersionCount);
-        String sessionId = getApiSessionId();
         Set<Id> constraintDefIds = getConstraintDefIds(validatedDefinitionIds);
+        Integer junctionCount = constraintDefIds.isEmpty() ? 0 : [
+            SELECT COUNT()
+            FROM ExpressionSetDefinitionContextDefinition
+            WHERE ContextDefinitionId = :contextDefinitionId
+            AND ExpressionSetDefinitionId IN :constraintDefIds
+            WITH USER_MODE
+        ];
+        assertWithinCompositeLimit(activeVersionCount + junctionCount);
+        String sessionId = getApiSessionId();
         return System.enqueueJob(new DeactivateQueueable(contextDefinitionId, validatedDefinitionIds, constraintDefIds, sessionId));
     }
 
@@ -401,45 +404,25 @@ public with sharing class RLM_ExpressionSetManagerController {
                 WITH USER_MODE
             ];
 
-            if (!activeVersions.isEmpty()) {
-                List<Object> subrequests = new List<Object>();
-                for (Integer i = 0; i < activeVersions.size(); i++) {
-                    subrequests.add(buildVersionPatch(activeVersions[i].Id, false, null, i));
-                }
-                sendCompositeAtomic(baseUrl, sessionId, subrequests);
-            }
-
-            // Delete junctions for Constraint types (platform requires this)
+            // Junctions are deleted for Constraint types only (platform requires this).
+            List<ExpressionSetDefinitionContextDefinition> junctions = new List<ExpressionSetDefinitionContextDefinition>();
             if (!constraintDefIds.isEmpty()) {
-                List<ExpressionSetDefinitionContextDefinition> junctions = [
+                junctions = [
                     SELECT Id FROM ExpressionSetDefinitionContextDefinition
                     WHERE ContextDefinitionId = :contextDefinitionId
                     AND ExpressionSetDefinitionId IN :constraintDefIds
                     WITH USER_MODE
                 ];
-                if (!junctions.isEmpty()) {
-                    List<String> ids = new List<String>();
-                    for (ExpressionSetDefinitionContextDefinition j : junctions) {
-                        ids.add(j.Id);
-                    }
-                    try {
-                        deleteRecords(baseUrl, sessionId, ids);
-                    } catch (Exception e) {
-                        // The version PATCHes above have already committed, so a
-                        // junction-delete failure leaves the operation partially
-                        // applied — report that explicitly rather than surfacing
-                        // only the delete error. Folding the deletes into the same
-                        // allOrNone Composite request is tracked in #305.
-                        if (!activeVersions.isEmpty()) {
-                            throw new CalloutException(
-                                'Operation partially applied: the selected Expression Set version(s) were '
-                                + 'deactivated, but removing the Context Definition link did not complete. '
-                                + 'Refresh to see current state. ' + e.getMessage()
-                            );
-                        }
-                        throw e;
-                    }
-                }
+            }
+
+            // Version PATCHes first, then the junction DELETEs, in one allOrNone request:
+            // a delete that fails rolls the version changes back with it.
+            List<Object> subrequests = buildDeactivateSubrequests(
+                new List<Id>(new Map<Id, ExpressionSetVersion>(activeVersions).keySet()),
+                new List<Id>(new Map<Id, ExpressionSetDefinitionContextDefinition>(junctions).keySet())
+            );
+            if (!subrequests.isEmpty()) {
+                sendCompositeAtomic(baseUrl, sessionId, subrequests);
             }
         }
     }
@@ -816,34 +799,24 @@ public with sharing class RLM_ExpressionSetManagerController {
     }
 
     @TestVisible
-    private static void deleteRecords(String baseUrl, String sessionId, List<String> recordIds) {
-        for (Integer i = 0; i < recordIds.size(); i += 200) {
-            Integer chunkEnd = Math.min(i + 200, recordIds.size());
-            List<String> chunk = new List<String>();
-            for (Integer j = i; j < chunkEnd; j++) {
-                chunk.add(recordIds[j]);
-            }
-            HttpRequest req = new HttpRequest();
-            // allOrNone=true: the sObject Collections API defaults it to FALSE, so
-            // without it a single undeletable junction would leave the rest of the
-            // batch deleted before assertNoCompositeDeleteFailures throws — a
-            // partially applied operation.
-            req.setEndpoint(baseUrl + '/services/data/' + API_VERSION
-                + '/composite/sobjects?allOrNone=true&ids=' + String.join(chunk, ','));
-            req.setMethod('DELETE');
-            req.setHeader('Authorization', 'Bearer ' + sessionId);
-            req.setTimeout(120000);
+    private static Map<String, Object> buildJunctionDelete(Id junctionId, Integer refIdx) {
+        return new Map<String, Object>{
+            'method' => 'DELETE',
+            'url' => '/services/data/' + API_VERSION + '/sobjects/ExpressionSetDefinitionContextDefinition/' + junctionId,
+            'referenceId' => 'unlink_' + refIdx
+        };
+    }
 
-            Http http = new Http();
-            HttpResponse res = http.send(req);
-            if (res.getStatusCode() != 200) {
-                System.debug(LoggingLevel.FINE, 'Composite delete HTTP ' + res.getStatusCode() + ' body: ' + res.getBody());
-                String concise = conciseErrorFromBody(res.getBody());
-                throw new CalloutException('Composite delete failed: HTTP ' + res.getStatusCode()
-                    + (concise != null ? ' - ' + concise : ''));
-            }
-            assertNoCompositeDeleteFailures(res.getBody());
+    @TestVisible
+    private static List<Object> buildDeactivateSubrequests(List<Id> activeVersionIds, List<Id> junctionIds) {
+        List<Object> subrequests = new List<Object>();
+        for (Integer i = 0; i < activeVersionIds.size(); i++) {
+            subrequests.add(buildVersionPatch(activeVersionIds[i], false, null, i));
         }
+        for (Integer i = 0; i < junctionIds.size(); i++) {
+            subrequests.add(buildJunctionDelete(junctionIds[i], i));
+        }
+        return subrequests;
     }
 
     // Sends one operation as ONE allOrNone Composite request. The @AuraEnabled methods
@@ -907,26 +880,6 @@ public with sharing class RLM_ExpressionSetManagerController {
         }
     }
 
-    @TestVisible
-    private static void assertNoCompositeDeleteFailures(String responseBody) {
-        List<Object> results = (List<Object>) JSON.deserializeUntyped(responseBody);
-        List<String> failures = new List<String>();
-        for (Object r : results) {
-            Map<String, Object> deleteResult = (Map<String, Object>) r;
-            Boolean success = (Boolean) deleteResult.get('success');
-            List<Object> errors = (List<Object>) deleteResult.get('errors');
-            if (success != true || (errors != null && !errors.isEmpty())) {
-                // Full detail server-side; concise Salesforce message to the user.
-                System.debug(LoggingLevel.FINE, 'Composite delete failure: ' + JSON.serialize(deleteResult));
-                String concise = conciseCompositeErrors(errors);
-                failures.add(concise != null ? concise : 'delete failed');
-            }
-        }
-        if (!failures.isEmpty()) {
-            throw new CalloutException('Composite delete subrequest(s) failed: ' + String.join(failures, '; '));
-        }
-    }
-
     // Extracts the human-readable Salesforce message(s) from a list of REST error
     // entries (each a { "message": ..., "errorCode": ... } map), so the surfaced
     // exception — and the sticky LWC banner it reaches via AsyncApexJob
@@ -946,7 +899,7 @@ public with sharing class RLM_ExpressionSetManagerController {
     }
 
     // Best-effort concise message from a raw REST error body (transport-level
-    // composite / composite-delete failures). Returns null on a shape it does not
+    // Composite failures). Returns null on a shape it does not
     // recognise so the caller falls back to the HTTP status.
     @TestVisible
     private static String conciseErrorFromBody(String responseBody) {
