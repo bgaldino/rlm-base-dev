@@ -1,12 +1,26 @@
 ---
 name: renewal-asset-creation
 description: >-
-  Create renewal-ready Revenue Cloud assets through Quote to Order to Activation,
-  distributed across renewal expiry windows. Use when preparing renewal test data or
-  adding multi-year Renewal, Upsell, and Downsell lifecycle event history.
+  Create assets due for renewal in set expiry windows, or give assets years of Renewal,
+  Upsell and Downsell history. Use when preparing renewal test or demo data in Revenue
+  Cloud; assets are built through Quote to Order to Activation. Bulk quotes, orders and
+  invoices: txn-data-harness. What a real renewal does to prices:
+  asset-lifecycle-changes.
+metadata:
+  area: transactions
+  title: "Renewal Asset Creation"
+  router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
+  version: "1.0.0"
+  writes_org: "true"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to produce renewal-ready Revenue Cloud **Assets** the realistic
 way — Quote → Order → Activation, so every lifecycle field (`LifecycleEndDate`,
@@ -76,6 +90,29 @@ skill), adapted to this repo's conventions
    consistent with the selling model's pricing term. A longer renewal therefore needs a renewal end date or a selling model whose
    pricing term matches, not a larger sale term [inferred]. How the line's pricing
    term is populated was not fully traced.
+   An order linked to a contract with `RenewalTerm2` 1 and unit Annual (set before activation) left the
+   asset's `RenewalTerm` and `RenewalTermUnit` null [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+   An asset takes both renewal fields or neither ("Provide values for both Renewal Term Unit and Renewal Term, or
+   neither."); `sf data update record` cannot null a numeric field, so clear one with Apex. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   **Renewal term error.** `initiateRenewal` on a Term Defined asset whose `RenewalTerm` is null, with a contract
+   that has no `RenewalTerm2`, returns `INVALID_API_INPUT`: "We couldn't renew the assets. All assets in a request
+   must have values for RenewalTermUnit and RenewalTerm." Two fixes cleared it on one asset (Additional API Flex,
+   selling model Term Annual, Term Defined): the contract with `RenewalTerm2` 1 and unit Annual set (the asset stayed
+   null and the renewal succeeded), and asset values 12 and Months. Other products, selling models and values were
+   not tested. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   By the traced check, it reads the term only, so the unit set alongside it in the run is not shown to
+   matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
+   behaviour, traced]. The date-format and amendment-window refusals for the same
+   calls, and the full error table, are in
+   [`asset-lifecycle-changes/amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md).
+   A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
+   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced]. [Open: reproduce the message
+   and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
+   (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
+   `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the
+   documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Called without `renewContractId`, the renewal quote started the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.
@@ -128,7 +165,7 @@ model, not the product, dictates which line fields are legal.
 
 ### 2. Dry-run the plan (no org writes)
 ```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_username> \
     --accounts "Infinitech" --skus QB-DB --per-bucket 1 \
     --term-months 12 --selling-model "Term Annual" --billing-frequency Annual --dry-run
 ```
@@ -139,7 +176,7 @@ Drop `--dry-run`. Each asset is built by `build_quote_to_asset.py`; results are
 logged to a unique per-run CSV in the OS temp dir (the path is printed in the
 final summary). Total assets = `4 × --per-bucket`.
 ```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_username> \
     --accounts "Infinitech,Kingsbridge Digital" --skus QB-DB \
     --per-bucket 1 --term-months 12 --selling-model "Term Annual" --billing-frequency Annual
 ```
@@ -149,12 +186,22 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 (`ASSET_IDS` for a smoke test, then `ACCOUNT_NAME_LIKE` for the set) and adjust
 `FRACS`/`CATS`/`DELTAS` if the default 6-event series isn't what you want.
 ```bash
-sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <alias>
+sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
 was refused ("already renewed") [Measured: 2026-11-26, 264, ent-sb0 harness build], and renewal timing, Opportunity
 linking and credits are in `asset-lifecycle-changes`. [Open: the shipped auto-renew flow templates and what they pass to
 `initiateRenewal` (including a one-month extension through `renewEndDate`) were desk-researched only.]
+
+**Auto-renew template, measured.** Scheduled copies of the auto-renew template selected only assets whose quote line
+carried the auto-renew flag and created one Draft renewal order each (an unflagged control got none). In a billing org
+that order does not activate on its own: activation is refused without the account's billing and shipping address and a
+bill-to contact, so the flow needs a step that stamps them after the renewal action, and in the measured org the
+template's own activation step still faulted, so a separate pass set the order Activated. Activation then produced the
+renewed state period and a "Change / Renewals" action. In this run the scheduled copy ran as the user who deployed it, so
+it did not exercise the auto-renew prerequisite that the default workflow user has the InitiateRenewal API permission set
+[Help: `ind.qocal_flow_templates_automate_renewal_opportunity_creation_and_asset_renewal`]. Before enabling auto-renew,
+verify the configured default workflow user and that permission set [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
 
 Re-running? `reset_augment.apex` (scoped to `ASSET_IDS`) first — augment is additive.
 
@@ -203,18 +250,19 @@ python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
 After a build (read-only, against the org):
 ```bash
 # assets landed in their windows (LifecycleEndDate ordering)
-sf data query --target-org <alias> -q "SELECT Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name, Product2.StockKeepingUnit FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
 # per-window count (repeat per window; ≤30 shown — use the driver's printed dates)
-sf data query --target-org <alias> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
+sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
 ```
 
 After augment (doer ≠ checker — every asset should report `N+1` periods, default 7):
 ```bash
-sf data query --target-org <alias> -q "SELECT CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY CategoryEnum"
-sf data query --target-org <alias> -q "SELECT AssetId, COUNT(Id) periods FROM AssetStatePeriod WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY AssetId"
+sf data query --target-org <sf_alias_or_username> -q "SELECT CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY CategoryEnum"
+sf data query --target-org <sf_alias_or_username> -q "SELECT AssetId, COUNT(Id) periods FROM AssetStatePeriod WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY AssetId"
 ```
-Expect `Initial Sale` once per asset plus the added `Renewals`/`Upsells`/`Downsells`,
-and a uniform `periods` count. A short count means an asset was skipped — missing
+State the asset count `A` (the `periods` query returns one row per asset). Expect `Initial Sale` = `A`,
+`Renewals` = `4 x A`, `Upsells` = `A`, `Downsells` = `A` for the default events (`CATS` in
+`augment_asset_lifecycle.apex`), and a uniform `periods` count. A short count means an asset was skipped — missing
 Initial-Sale source, null lifecycle dates, or **not pristine** (it already had
 lifecycle history, so augment left it untouched). The Apex logs each skip with the
 reason.
@@ -223,6 +271,34 @@ reason.
 > build write to an org and are **not** verified by the offline checks above.
 > Run them against a live scratch/dev org before relying on the result or merging
 > a behavioral change to them.
+
+### Org read-back
+
+The queries above are the read-back; the driver's own per-asset log is not. Run them with
+`--target-org <sf_alias_or_username>` (the `sf` alias, not the CCI alias).
+
+- **Bucket build (quote, order, activation):** the builder polls `Quote.CalculationStatus`, then
+  `Order.CalculationStatus`, then activates the order; wait for its final summary, then read the Asset
+  queries. Record `SELECT COUNT() FROM Asset WHERE Account.Name = '<Account>'` before the run: the build
+  appends, so after it the count must be before plus `4 x --per-bucket` split across the accounts (a
+  smaller delta is a failed asset, a larger one a leftover or a second build; the bucket driver passes `--allow-existing-asset` on every run, so this count is
+  the only duplicate check). Each asset's
+  `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU.
+  Read `SELECT AssetId, StartDate, EndDate, Mrr, Amount FROM AssetStatePeriod WHERE AssetId IN (<asset Ids>) ORDER BY AssetId, StartDate`
+  (the first period per asset is the Initial Sale) and match it to the Asset by `AssetId`: `CurrentMrr` must
+  equal that period's `Mrr` (monthly: a `Term Annual` price of 12000 gives 1000), i.e. the quote line's
+  net total over the term in months, within half a unit of the currency's precision where the division
+  leaves a remainder; `Amount` must
+  equal the line net total. A quote or order left Draft by a failed asset is
+  also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
+- **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
+  above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
+  an asset missing from the result or with a smaller count was skipped (see the Apex log). After
+  reset, group by asset (`SELECT AssetId, CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE '<Account>%' GROUP BY AssetId, CategoryEnum`)
+  and expect each asset back to one Initial Sale action and one state period whose `EndDate` equals
+  `Asset.LifecycleEndDate`, with `Asset.CurrentQuantity`, `CurrentAmount` and `CurrentMrr` equal to that period's
+  values (0 when it is not current now). Augment is
+  additive, so compare against counts taken before the run.
 
 Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run
 `python scripts/ai/pr_gate.py --base origin/<base>` (the PR's base: `main` unless it targets a

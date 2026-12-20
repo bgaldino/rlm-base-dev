@@ -27,10 +27,12 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts.build_harness.harness.config import (
+    BUILD_FLOW,
     CCI_FILE,
     DEFAULT_OUTPUT_ROOT,
     DEFAULT_SCENARIOS_FILE,
     ROOT,
+    SNAPSHOT_FLOW,
     compose_flags,
     load_cci,
     load_default_flags,
@@ -123,8 +125,19 @@ def _attach_analysis_artifacts(summary: Dict[str, Any], analysis: Dict[str, Any]
     summary["optimization_recommendations"] = analysis.get("optimization_recommendations", {})
 
 
+def _flow_for(snapshot: Optional[str]) -> str:
+    return BUILD_FLOW if snapshot is None else SNAPSHOT_FLOW
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     json_output = args.format == "json"
+    if args.snapshot is not None:
+        args.snapshot = args.snapshot.strip()
+        if not args.snapshot:
+            raise ValueError("--snapshot needs a snapshot name")
+        # A snapshot is one built org of one shape, so it cannot stand in for a matrix.
+        if len(args.scenario or []) != 1:
+            raise ValueError("--snapshot needs exactly one --scenario, matching the org the snapshot was taken from")
     _maybe_prune_runs(args.prune_older_than, quiet=json_output)
     run_id = args.run_id or make_run_id()
     if not args.run_id:
@@ -148,7 +161,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     cci = load_cci(CCI_FILE)
     default_flags = load_default_flags(cci)
-    steps = load_prepare_steps(cci)
+    steps = load_prepare_steps(cci, _flow_for(args.snapshot))
     all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
     selected = select_scenarios(all_scenarios, args.scenario)
 
@@ -159,6 +172,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "command": "run",
         "scenarios_file": str(scenarios_file.relative_to(ROOT)) if scenarios_file.is_absolute() and scenarios_file.is_relative_to(ROOT) else str(scenarios_file),
         "selected_scenarios": [item["scenario_id"] for item in selected],
+        "snapshot": args.snapshot,
         "git_sha": subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT), capture_output=True, text=True).stdout.strip(),
         "prepare_steps_signature": _prepare_steps_signature(steps),
     }
@@ -179,6 +193,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             keep_orgs=args.keep_orgs,
             is_resume=False,
             stream_output=not json_output,
+            snapshot=args.snapshot,
         )
         scenario_results.append(result)
         if result["status"] != "success":
@@ -212,9 +227,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
         print(f"Run id not found: {args.run_id}", file=sys.stderr)
         return EXIT_RESUME_BLOCKED
 
+    # The run's own record says whether it started from a snapshot, and so which flow
+    # its step numbers belong to.
+    run_manifest_path = run_dir / "run_manifest.json"
+    run_manifest = load_json(run_manifest_path) if run_manifest_path.exists() else {}
+    snapshot = run_manifest.get("snapshot")
+
     cci = load_cci(CCI_FILE)
     default_flags = load_default_flags(cci)
-    steps = load_prepare_steps(cci)
+    steps = load_prepare_steps(cci, _flow_for(snapshot))
     all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
     selected = select_scenarios(all_scenarios, [args.scenario])
     scenario = selected[0]
@@ -255,19 +276,14 @@ def cmd_resume(args: argparse.Namespace) -> int:
             )
             return EXIT_RESUME_BLOCKED
 
-    run_manifest_path = run_dir / "run_manifest.json"
-    if run_manifest_path.exists():
-        run_manifest = load_json(run_manifest_path)
-        recorded_signature = run_manifest.get("prepare_steps_signature")
-        if recorded_signature is not None:
-            current_signature = _prepare_steps_signature(steps)
-            if current_signature != recorded_signature:
-                print(
-                    "Resume blocked: prepare_rlm_org step signature changed since run start. "
-                    "Run full scenario instead.",
-                    file=sys.stderr,
-                )
-                return EXIT_RESUME_BLOCKED
+    recorded_signature = run_manifest.get("prepare_steps_signature")
+    if recorded_signature is not None and _prepare_steps_signature(steps) != recorded_signature:
+        print(
+            f"Resume blocked: {_flow_for(snapshot)} step signature changed since run start. "
+            "Run full scenario instead.",
+            file=sys.stderr,
+        )
+        return EXIT_RESUME_BLOCKED
 
     # Resume safety: block when scenario flags differ from checkpoint flags.
     effective_from_checkpoint = checkpoint.get("effective_flags")
@@ -293,6 +309,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         resume_from_step=resume_from,
         existing_alias=org_alias,
         stream_output=not json_output,
+        snapshot=snapshot,
     )
 
     summary_path = run_dir / "run_summary.json"
@@ -389,6 +406,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--scenario",
         action="append",
         help="Scenario id to run (can pass multiple). Defaults to all scenarios.",
+    )
+    run.add_argument(
+        "--snapshot",
+        help=(
+            "Create the org from this scratch org snapshot and run prepare_snapshot_org instead of "
+            "prepare_rlm_org. Needs exactly one --scenario, with the shape and flags the snapshot was "
+            "built with. Does not verify a full build."
+        ),
     )
     run.add_argument("--skip-validate", action="store_true", help="Skip validate_setup preflight.")
     run.add_argument("--keep-orgs", action="store_true", help="Keep orgs after success (default is delete on success).")

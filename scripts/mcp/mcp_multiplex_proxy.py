@@ -192,7 +192,8 @@ def _pick_base_locked():
     # Multiple candidates: probe each to disambiguate (e.g. on/off Zscaler). Every base is tried
     # with the first upstream before any is tried with the next, so a base that serves the
     # first one wins; a later upstream decides only when no base serves the first (revenue-cloud
-    # unserved without RevMCP while the custom server works). An unreachable host is skipped.
+    # unserved without the Revenue Cloud MCP pilot permission while the custom server
+    # works). An unreachable host is skipped.
     # A base that answers 401 may just be the wrong base, so a probe does not re-mint per base
     # (each re-mint spends and rotates the refresh token). When some base answered 401 and none
     # answered 200, the token itself is suspect (revoked before expiry): re-mint once, re-probe.

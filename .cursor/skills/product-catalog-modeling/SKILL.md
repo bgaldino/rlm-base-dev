@@ -8,9 +8,20 @@ description: >-
   Use when designing or reviewing a catalog before it is built or loaded, or when a
   modeling choice explains a pricing, configurator or asset-lifecycle symptom. Use
   sfdmu-data-plans to load the model and revenue-cloud-data-model for raw schema.
+metadata:
+  area: configuration
+  title: "Product Catalog Modeling"
+  router: "Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Product Catalog Modeling — From Offer to PCM Model
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to decide **how** a set of things a business sells becomes PCM records:
 which concepts are products, which are attributes, which are bundle components, how
@@ -22,7 +33,7 @@ decisions; loading the result is `sfdmu-data-plans`, the field-level schema is
 Every product claim carries its source: `[Help: <article>]` (the 264 Help snapshot under
 `docs/salesforce/264/help/articles/`), `[Dev guide: <article>]` (`docs/salesforce/264/dev-guide/articles/`),
 `[Repo: <file>]`, or `[Measured: <date>, 264]` (a live 264 build; `[Measured: <date>, 264, fresh ent-sb0 scratch org]`
-names the org: a newly built scratch org of the repo's `ent-sb0` shape; `[Measured: <date>, 264, existing org]` is an org built earlier, not evidence about fresh builds; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, ent-sb0 harness build]` is a scratch org built by the build harness on the same shape; `[Measured: <date>, 264, org kind not recorded]` is a 264 org whose kind was not noted, so it is not evidence about fresh builds), `[Platform behaviour, traced]` (a platform mechanism read in source), `[Platform behaviour, traced in part]` (mechanism read in source, but scope, path or consequence not established), or `[inferred]` (a conclusion drawn from the cited evidence that no source states and no measurement shows). A claim only a live
+names the org: a newly built scratch org of the repo's `ent-sb0` shape; `[Measured: <date>, 264, existing org]` is an org built earlier, not evidence about fresh builds; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, ent-sb0 harness build]` is a scratch org built by the build harness on the same shape; `[Measured: <date>, <build>, ent-r1 harness build]` is the same for the `ent-r1` shape (the build number is the org's release, for example `264.15.6 (USA1016)`); `[Measured: <date>, 264, org kind not recorded]` is a 264 org whose kind was not noted, so it is not evidence about fresh builds), `[Platform behaviour, traced]` (a platform mechanism read in source), `[Platform behaviour, traced in part]` (mechanism read in source, but scope, path or consequence not established), or `[inferred]` (a conclusion drawn from the cited evidence that no source states and no measurement shows). A claim only a live
 org could settle is marked `[Open: <the check that would settle it>]`. Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. Help article ids below
 drop the `.md` suffix of the snapshot file name.
 
@@ -76,6 +87,11 @@ drop the `.md` suffix of the snapshot file name.
   [Measured: 2026-11-10, 264, existing org] [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]. The 2026-11-24 static test bundle priced each child at 0 inside the bundle price with no Place or `configure` message [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]; with `DoesBundlePriceIncludeChild` false the children priced at their price book entries [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([measured](selling-models-and-lifecycle.md#measured-component-selling-model-rules)).
 - **DO NOT** override a price-impacting attribute in a bundle context. The attribute-based
   adjustment stops applying. [Help: ind.pricing_attribute_based_pricing_limits.htm]
+- **DO NOT** insert a `ProductClassificationAttr` or `ProductAttributeDefinition` without its
+  `AttributeCategoryId` if you want one. The field is create-only, so it cannot be added by
+  update afterwards; delete and recreate the row. Create the category and its
+  `AttributeCategoryAttribute` links first. See
+  [adding attributes](attributes-and-classifications.md#adding-attributes-to-an-existing-product).
 - **DO NOT** rename a `Family` value or a category/classification code that is already in
   use without first searching for consumers that match it as a literal. See
   [Family](catalogs-and-loading.md#product-family-is-a-contract).
@@ -228,6 +244,8 @@ Read the one your decision needs:
   selling models and options, component selling models, `IsAssetizable`,
   `IsSoldOnlyWithOtherProds`, ramps and their lifecycle effects, and product images
   (`DisplayUrl`).
+- [`catalog-measured-behavior.md`](catalog-measured-behavior.md) — read when a new product will not list, configure or place, category listings omit products, search facets or index types misbehave, or you set up variation parents, category disqualification or deep clone.
+- [`attribute-measured-behavior.md`](attribute-measured-behavior.md) — read when an attribute default is too long, Number values show `x.0`, picklist exclusions or display order do not behave, or labels differ between configurator and line editor.
 - [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
@@ -313,6 +331,68 @@ After a load into an org: run `scripts/check_classification_attrs.py` and follow
 the `rebuild_search_index` task, run **Validate Product
 Definition** on each changed bundle in PCM [Help: ind.product_catalog_bundled_product_validations.htm], and
 configure one bundle in the configurator with rules on.
+
+### Org read-back
+
+A plan's exit 0, a flow's success and a Place that works on one product are not the check. Record
+the time `T0` (UTC) before the write.
+
+- **A PCM plan load** (`load_sfdmu_data`, `insert_quantumbit_pcm_data`). Wait for: none; SFDMU is
+  synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:
+  query by each object's `externalId` and compare with its CSV (missing rows, duplicates, wrong
+  values). For a catalog, capture before the load and after it:
+  `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3> --out <file>.json`,
+  then `compare <baseline>.json <candidate>.json` (exit 1 on any difference), shows what the configurator sees.
+- **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
+  (read-only; `--plan` defaults to `datasets/sfdmu/qb/en-US/qb-pcm`, so pass it for any other plan) exits
+  0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`, `DefaultValue`,
+  `Description` and `HelpText` match. It also compares 13 other fields and `UnitOfMeasure.UnitCode`, but a
+  difference there prints as INFO and still exits 0, so read the output, not just the exit code. It does
+  not list org rows the CSV lacks (it counts them as org-only); use the plan read-back above for those.
+- **Decision-table refresh and search index** after the load. Wait for
+  `cci task run wait_for_org_readiness --org <cci_alias>` to exit 0: it waits until the tables
+  the flow's `refresh_dt_*` steps name are built with none Stale or Failed and the newest search index build is
+  complete on the active snapshot. It counts a table as built when it last synced after the org was
+  created (`build-harness` -> **Org read-back**) and skips missing or inactive tables (the task's
+  description in `cumulusci.yml`), so it does not prove this load's refresh ran. Then read the tables as `decision-tables` -> **Org read-back**
+  prescribes. That a given product now appears in catalog search is not covered by a query here:
+  "unverified: human must read back" (Place says "Could not find product" until then).
+- **A hand edit of a record** (for example `DisplayUrl` on one product). Wait for: none. Before
+  the edit, write the expected state to a file, for example
+  `{"checks": [{"sobject": "Product2", "match": {"StockKeepingUnit": "<SKU>"}, "fields": {"DisplayUrl": "<value>"}}]}`;
+  after it, run
+  `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
+  (from a plugin install, the script's full path, run from your own folder).
+  Exit 0 is verified (exactly one product with that SKU holds the value); report 1 as the
+  mismatch it prints and 2 as "unverified: human must read back". That no other product
+  changed is not in the check; review the edit itself for that.
+- **A picklist default move** (`IsDefault` on `AttributePicklistValue`). Wait for: none. Query
+  `SELECT Id, IsDefault FROM AttributePicklistValue WHERE PicklistId='<id>'`: exactly one row has
+  `IsDefault = true`, and it is the intended Id. `ProductClassificationAttr.DefaultValue` is
+  not part of this check; read it separately.
+- **The index configuration** (`PUT /connect/pcm/index/configurations`, then a Full rebuild). Wait for:
+  none for the PUT (a second GET read right after showed it), then the rebuild, which is asynchronous:
+  run `cci task run wait_for_org_readiness --org <cci_alias>` (it counts only builds finished after
+  `rebuild_search_index`'s saved request time; `check_search_index_readiness` is not the wait, since a built
+  org already reads Ready). It also waits on the flow's decision tables
+  (through `RLM_DecisionTableManagerController`, deployed only when `quantumbit` or `tso` is on), fails when
+  none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
+  lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
+  Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
+  until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
+  the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
+  the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Compare the second GET with the
+  full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
+  the new configuration should make findable or no longer findable. A search that ran before the rebuild
+  finished proves nothing; otherwise label it "unverified: human must read back"
+  ([`discovery-and-clone.md`](discovery-and-clone.md) -> Indexed search and guided selection).
+- **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
+  Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
+  exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
+  compare `SELECT COUNT() FROM ProductRelatedComponent WHERE ParentProductId = '<id>'` for the
+  source and the clone; the counts must be equal. Values the clone copies (attributes, selling
+  model options) are read for both products with the queries in **Discovery** above
+  (`ProductClassificationAttr` for the attributes, `ProductSellingModelOption` for the selling model options).
 
 ## Open questions
 

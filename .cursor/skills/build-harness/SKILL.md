@@ -1,9 +1,20 @@
 ---
 name: build-harness
-description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, or build-harness tests.
+description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, scratch orgs created from a snapshot, or build-harness tests.
+metadata:
+  area: builds
+  title: "Build Harness"
+  router: "Run build harness profiles/resume/report"
+  writes_org: "true"
+  min_door: "build"
+  full_doors: "build"
 ---
 
 # Build Harness
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when working with the local build harness for:
 
@@ -23,6 +34,7 @@ Use this skill when the request includes any of the following:
 - modify `scripts/build_harness/`, `scripts/build_harness/tui/`, or `tests/build_harness/`
 - explain or change harness scenario flags, checkpointing, failure classification, or TUI behavior
 - create a scratch org for a user using the harness TUI
+- get a working org fast for a demo, a test run or an A/B comparison, from a snapshot of a built org
 
 ## Non-Trigger Conditions
 
@@ -143,13 +155,134 @@ python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <
 
 Distinct prefixes keep the aliases apart even when two run ids share their last 12 characters. Each run gets a predictable alias and run folder, and `resume` takes the same `--scenarios-file`, `--scenario` and `--run-id`, plus `--keep-orgs`. A rebuild after a failed run needs a new id, such as `<scenario_id>-r2`.
 
-Other build steps still write into folders the workspace links to the shared repo, so overlapping runs can still collide there. Not isolated yet: SFDMU loads (`tasks/rlm_sfdmu.py` rewrites the plan's `export.json` with the target org and restores it), the `.forceignore` edit in `tasks/rlm_cleanup_settings.py`, the network and payments site XML patch/revert in `tasks/rlm_community.py`, and UX assembly output in `unpackaged/post_ux/` (`tasks/rlm_ux_assembly.py`).
+Other build steps still write into folders the workspace links to the shared repo, so overlapping runs can still collide there. Not isolated yet: SFDMU loads (`tasks/rlm_sfdmu.py` rewrites the plan's `export.json` with the target org and restores it), the `.forceignore` edit in `tasks/rlm_cleanup_settings.py`, and UX assembly output in `unpackaged/post_ux/` (`tasks/rlm_ux_assembly.py`).
+
+### Start an org from a snapshot
+
+A scratch org snapshot is a point-in-time copy of a built org. `run --snapshot` creates an org from
+one and runs `prepare_snapshot_org` (repairs only) instead of `prepare_rlm_org`. Use it for demos,
+test runs and A/B comparisons. **It is never evidence that a build works**: no data or metadata load
+runs except the repairs. The org's data and most of its metadata are what the snapshot's commit built,
+but what the repair steps deploy (agents, two scheduled flows, Large Transaction settings) comes from
+the current checkout.
+When that mix matters, as in an A/B comparison, run from the snapshot's commit.
+
+1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
+   first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
+   `sf org list limits --target-org <dev hub>`). Whatever the source, check the snapshot with one org
+   before relying on it. On the one dev hub measured, only snapshots of sources on an org shape that
+   sets `instance`, such as `ent-r0`, worked, and every snapshot of a source on an instance the dev hub
+   chose failed, whatever the source's release (see **When an org from a snapshot fails**). Where the
+   dev hub can target an instance, a pinned source is therefore the option to try first [Open: confirm
+   on a second dev hub or release]. Instance targeting is not available on every dev hub
+   [owner, 2026-12-18].
+   No scenario in `scripts/build_harness/scenarios.json` sets `instance` (`ent-default` uses `ent`),
+   so for one that does, add it to a copy of that file and pass `--scenarios-file <copy>` (see
+   **Keep an org for a multi-day build**):
+
+   ```json
+   {"scenario_id": "ent-r0-snap", "org_shape": "ent-r0", "org_alias_prefix": "harness-ent-r0-snap",
+    "days": 1, "flag_overrides": {}}
+   ```
+
+   Never take the snapshot of an org that was itself created from a snapshot (see **When an org
+   from a snapshot fails**).
+
+   ```bash
+   sf org create snapshot --source-org rlm-base__<alias> --name <Name> --description "commit <sha>, release <n>"
+   sf org get snapshot --snapshot <Name>    # usable once Status is Active
+   ```
+
+2. Create an org from it. Pass the same scenarios file and scenario the source was built with, so the
+   org shape and flags match (drop `--scenarios-file` for a scenario in `scenarios.json`):
+
+   ```bash
+   python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <scenario_id> --snapshot <Name> --keep-orgs
+   ```
+
+The run takes 11 to 12 minutes: 5 or 6 to create the org and 5 to 7 to repair it, more than half of
+that waiting for the index build [Measured: 2026-12-17, 264, two runs on the `ent` shape from a snapshot of a full `ent-r0` build].
+Those runs, and the table below, used the `ent` shape on an `ent-r0` source. Step 2 recommends the
+source's own shape, and here that makes no difference: the snapshot definition keeps only the shape's
+`orgName`, `adminEmail` and `settings`, and `ent` and `ent-r0` differ only in `instance`, which it drops
+[Repo: `orgs/ent.json`, `orgs/internal/ent-r0.json`, `harness/config.py::snapshot_scratch_definition`].
+
+`resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. It does need the
+run's `--scenarios-file`, because it reloads the scenario from that file (default
+`scripts/build_harness/scenarios.json`), and `--keep-orgs`, or a successful resume deletes the org:
+
+```bash
+python scripts/build_harness/harness.py resume --scenarios-file <copy> --scenario <scenario_id> --run-id <run_id> --keep-orgs
+```
+
+The TUI has no snapshot option. How long the org lasts still comes from the scenario's `days`.
+
+What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264, orgs on the `ent` shape from a snapshot of a full `ent-r0` build]:
+
+| Lost | Symptom | Restored by |
+|------|---------|-------------|
+| Decision table contents | Place fails with "Could not find product with ID", though every table still reads `Completed` with the source org's sync date | `refresh_all_decision_tables`, `refresh_dt_qualification` |
+| Product Catalog search index | "No active snapshot has an index build on record" | `rebuild_search_index` |
+| Einstein platform, Agent platform, Copilot and ExperienceBundle metadata settings | Agents unavailable | the shape's `settings`, sent with the snapshot definition, and `prepare_agents` |
+| Scheduled jobs of schedule-triggered flows | the flows are Active but never run | `deploy_scheduled_flows` |
+
+The settings row holds for shapes whose definition has a `settings` block (the `tfid-*` shapes have
+none, so nothing sends theirs again). The shape's `settings` are sent as a block, so a setting the build changed after org creation
+goes back to the shape's value. The repo has one such case, Large Transaction, and
+`prepare_snapshot_org` turns it on again when `large_stx` is on [Measured: 2026-12-18, 264, a snapshot of a full `ent-r0` build with `large_stx` on: `enableLargeTransaction` read back true]. A setting changed by hand in the
+source org is not protected. A few settings no step restores came back different: guest access to the
+GraphQL API on, `enableNameFieldsUserPIIEnabled` on, the default forecast categories, and
+`enableLightningPreviewPref` off (the build's `deploy_quantumbit` turns that one on). Change them in
+Setup if they matter.
+
+Record Ids all change; settings that hold a record Id (billing defaults, the default catalog) are
+remapped by the platform. Named and external credential definitions are copied, but whether their
+stored secrets work was not tested. The org keeps the snapshot's release, even when the dev hub has
+moved to a newer one. `RLM_Build_Info__mdt` still names the source build's commit, on purpose.
+Snapshots expire after 90 days (`ExpirationDate`).
+
+#### When an org from a snapshot fails
+
+Everything in this subsection comes from one dev hub, on release 266, with sources on 264 and 266.
+None of it is confirmed on another dev hub or release, and neither `T-0005` nor how soon a new snapshot
+can be used is documented. Read the causes and fixes as what that dev hub showed, not as general
+rules: on another dev hub, treat the table as where to start, and confirm each snapshot with one org.
+
+A snapshot can read `Active` and still refuse every org. Read the dev hub's record of each request:
+
+```bash
+sf data query -q "SELECT CreatedDate, Status, ErrorCode, SignupInstance FROM ScratchOrgInfo WHERE Snapshot = '<Name>' ORDER BY CreatedDate DESC LIMIT 5" --target-org <dev hub>
+```
+
+| What you see | Cause | Do |
+|--------------|-------|----|
+| `sf org create snapshot` returns `FIELD_INTEGRITY_EXCEPTION` "You can't create a snapshot from a scratch org that was generated using a snapshot" | the source org came from a snapshot | take the snapshot of a full build |
+| The org request fails within seconds, with no `ScratchOrgInfo` row and "We couldn't create the snapshot INVALID_ACCESS_LEVEL" | the snapshot only just went `Active` [inferred: one refusal, retried 4 minutes later] | wait a few minutes and run again |
+| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying, re-taking the snapshot from the same source, and a new unpinned source on the repo's release do not help. On a dev hub that can target an instance, try a source on a shape that sets `instance` [Open: whether this works on another dev hub or release; a fix without instance targeting is not known] |
+
+[Measured: 2026-12-17/18, one dev hub on release 266] Every request from three snapshots of `ent`
+builds, each on an instance the dev hub chose, failed with `T-0005`. Two of the snapshots came from a
+266 build: four requests, 7 seconds to 12 minutes after `Active`, one with a definition of only
+`orgName` and `snapshot`. One came from a 264 build made with `release: previous`: two requests,
+about 4.5 and 5 minutes after `Active`. Every request from two snapshots of 264 builds on `ent-r0`,
+which sets `instance`, created an org, apart from one `INVALID_ACCESS_LEVEL` refusal seconds after
+`Active`, which worked when retried 4 minutes later. So the source's release made no difference. A
+pinned instance was the only difference found between the sources that failed and those that worked
+(`large_stx` was on and off in both groups). Whether the pinning matters, or the instance itself
+(`USA1000`), was not tested. Orgs from the working snapshots landed on several different instances:
+the snapshot definition drops `instance`, and a snapshot does not tie its orgs to the source's
+instance.
 
 ### Resume a failed scenario
 
 ```bash
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario <scenario_id>
 ```
+
+A run started with `--scenarios-file` resumes with the same `--scenarios-file`: resume reloads the
+scenario from that file and otherwise reads `scripts/build_harness/scenarios.json`. A `--snapshot`
+run built from a scenarios-file copy is no exception. Add `--keep-orgs` to keep the org after a
+successful resume.
 
 ### Render report
 
@@ -400,6 +533,47 @@ Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock 
 - Operational hygiene: keep `.harness/runs/` pruning opt-in; avoid automatic deletion without explicit operator intent.
 - Open: the platform's maximum scratch-org duration is not recorded in this repo. `30` is the TUI's own cap and the `days` on every `cumulusci.yml` shape; whether a harness scenario with `days` above 30 is accepted has not been run.
 - Larger refactors should stay separate: `tui/app.py` decomposition and replacing remaining CLI `print()` calls with structured logging if that becomes useful.
+
+## Validation Checks
+
+Offline: run `.harness/tui-venv/bin/python -m pytest tests/build_harness/` (see **Run harness tests**)
+after any change to `scripts/build_harness/`. After an interrupted run, check the checkout for a leaked
+token with `git grep -l accessToken -- datasets/sfdmu` (see **Stopping a run**). For a changed
+scenario file or flag set, read `.harness/runs/<run_id>/compatibility_summary.json` and
+`dependency_summary.json` before a long build.
+
+### Org read-back
+
+A build is a write to the org. The run's exit code, `run_summary.json` and `report.md` are the
+harness's own record, not the org's state, so read the org after a build or resume ends.
+
+- **After a run or resume that exits 0.** Wait for: the decision table refreshes and the Product Catalog
+  search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
+  both when `quantumbit` or `tso` is on; confirm in `scenario.log` that it ran and passed. Without it
+  (flags off, or a resume that stopped earlier), poll
+  `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>`
+  for the tables the `refresh_all_decision_tables` steps refresh under the build's flags (not every table in the org).
+  A table is done when `Status` is `Active`, `RefreshStatus` is `Completed`, and the later of its two sync stamps is
+  after the run's `started_at` (UTC, in `run_summary.json`). A blank `RefreshStatus` or a stamp before `started_at`
+  means the build never refreshed it, which is a failure. (The readiness task counts a table as refreshed when its
+  `LastSyncDate` is after the org's creation. On a reused org, or after an incremental-only refresh that follows an
+  earlier full sync, its pass does not prove this build refreshed the table; use the poll above.) `CompletedWithWarnings` is finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
+  non-empty `RefreshFailureReason`) is a failure; `Initiated`, `InProgress` or any other non-blank value is still running. Stop
+  waiting after about 10 minutes and treat it as a failure. Then run
+  `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
+  tasks or verification on the org before that. A kept org's sf alias is `rlm-base__<alias>`;
+  `sf org display --target-org rlm-base__<alias>` must show it connected.
+- **After a `run --snapshot`.** The same wait and poll apply, and `LastSyncDate` is the field to read:
+  `RefreshStatus` alone proves nothing, because the snapshot copies it as `Completed`. Every table
+  `prepare_snapshot_org` refreshes must have a `LastSyncDate` after the run's `started_at`. Then run
+  `sf data query -q "SELECT CronJobDetail.Name, State, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_%'" --target-org <sf_alias_or_username>`
+  and expect one `WAITING` row each for `RLM_Auto_Renew` and `RLM_OrchestrateUsageManagement`
+  (the name carries a `-<version>` suffix), with a future `NextFireTime`.
+- **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record
+  progress, not org state. After a resume that layered onto a half-applied step, query the objects
+  that step owns with the owning skill's read-back (for example `sfdmu-data-plans`, `decision-tables`).
+- **Per-step state** (data loads, deploys, activations the build performed) is read back with the
+  owning skill's Org read-back, not here. A build that passes does not prove a plan's values.
 
 ## Related Docs
 

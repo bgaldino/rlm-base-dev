@@ -6,9 +6,20 @@ description: >-
   lifecycle state models, clause libraries, document templates, Context Service,
   permissions, and CLM data migration. Read the release-matched Help and
   Salesforce Contracts guide snapshots before asserting product behavior.
+metadata:
+  area: knowledge
+  title: "Salesforce Contracts"
+  router: "Set up, query, author, or troubleshoot Salesforce Contracts CLM"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Salesforce Contracts — Setup and Content Workflows
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill for Salesforce Contracts, Salesforce's CLM capability. It covers
 org setup, clause and template content, lifecycle configuration, and diagnosis
@@ -79,7 +90,7 @@ in Salesforce orgs and the Revenue Cloud Foundations repository.
    `cumulusci.yml`, the CLM data plan, metadata, and the data-model skill. In an
    org, use `sf sobject list` and `sf sobject describe`; then issue read-only SOQL
    using only confirmed fields and relationships. For repository ERD changes,
-   use the release-matched schema-validation workflow and its Core UDD checks;
+   use the release-matched schema-validation workflow and its platform schema checks;
    don't promote one org's field list directly into the canonical ERD.
 4. **Work through dependencies.** Verify licenses, permissions, settings, sharing,
    contract types/record types, state models, context mappings, clause sets,
@@ -132,6 +143,53 @@ The `clm_data` flag is separate from the `clm` feature flag.
   the permission-set group shipped in this repo.
 - For repository changes, follow `doc-consistency` and the relevant document,
   Context Service, or SFDMU skill.
+
+### Org read-back
+
+Run these only for a write the user asked for (see DO NOT). Record the row counts you
+need before the write.
+
+- **Setting `Order.ContractId` on a Draft order, then activating** ([contract-record-behaviors.md](contract-record-behaviors.md)). Wait for the order `Status` to be Activated and the asset to exist. Read back `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new asset pointing at the contract. The asset's renewal fields stayed null even with `RenewalTerm2` and `RenewalTermUnit` on the contract (see contract-record-behaviors.md). A contract without an AppUsageAssignment for RevenueLifecycleManagement yields none.
+- **CLM sample data** (`insert_clm_data`, `insert_clm_clause_sets`, `load_clm_data_prod`).
+  Wait for: none (synchronous), but the platform creates the `Legal` state definition
+  inactive, so a second `insert_clm_data` run is needed to activate it. For each object of
+  the `qb-clm` plan query the org (`sf data query --target-org <sf_alias_or_username> --query "..."`) and compare
+  with the plan CSV on the plan's key, not the name alone (state, transition and action names repeat
+  across the `Legal` and `Contract LifeCycle Management` definitions):
+  - `SELECT Name, IsActive, ReferenceObject, ReferenceField, VersionNumber, AdditionalField, AdditionalFieldValue FROM ObjectStateDefinition`;
+  - `SELECT Name, ObjectStateDefinition.Name, ReferenceRecordAccessType FROM ObjectStateValue`, key (`Name`, definition);
+  - `SELECT Name, ObjectStateDefinition.Name, FromState.Name, ToState.Name FROM ObjectStateTransition`, key (`Name`, definition), and the from and to states must equal the CSV's (a wrong parent lookup loads blank or is rejected);
+  - `SELECT Name, ObjectStateDefinition.Name, ObjectStateTransition.Name, ObjectStateActionDefinition.Name, IsActive, DisplaySequence FROM ObjectStateTransitionAction`, key (`Name`, definition);
+  - `SELECT Name, ActionType, DisplayLabel FROM ObjectStateActionDefinition` and `SELECT DeveloperName, MasterLabel, UsageType FROM ClauseCatgConfiguration` (keyed by `DeveloperName`, the CSV has no `Name`).
+
+  A key missing from the org is a missing row, a key twice is a duplicate, an extra row (the platform also
+  seeds some) is not a failure by itself. The three `skipExistingRecords` objects keep the org's values, so
+  for them compare keys and lookups, not edited values.
+  For `insert_clm_clause_sets` query `SELECT Name, Status, Category FROM DocumentClauseSet`
+  (the task writes the `Category` picklist, not `CategoryReference`; map it via `ClauseCatgConfiguration`;
+  no `LIMIT`): each CSV row appears once with its category, and
+  `Status` is Draft whatever the CSV says.
+- **Clause library writes** (insert Draft clauses and tokens, activate, deploy a `ClauseCatgConfiguration`, insert
+  `QuoteClause`). Wait for: none (synchronous). Run the clause, token, `QuoteClause` and category queries in
+  `content-and-migration.md` (*Clause lifecycle writes*): clause status as written (`Draft` after a Draft insert, `Active` after activation), `IsEligibleForTerms` as the token type
+  predicts on an `Active` clause, set `Active` once a clause in it is, one token row per content token, one `QuoteClause` row per clause. Query for the token
+  before retrying a failed token insert.
+- **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
+  `.rule`). Wait for: none (synchronous). Query
+  `SELECT Id, DeveloperName, IsActive FROM RestrictionRule WHERE DeveloperName = '<name>'`
+  with `--use-tooling-api`: one row, `IsActive` as intended. Then `sf api request rest`
+  GET of `/services/data/v68.0/tooling/sobjects/RestrictionRule/<Id>` and compare
+  `Metadata` (`recordFilter`, `userCriteria`, `targetEntity`, `enforcementType`, `active`) with the body sent.
+  Enforcement is a separate result: run `scripts/run_as_probe.py` as a user inside and one
+  outside the criteria and compare the user-mode and system-mode counts with the intended
+  filter (`apex-security-hardening`). After deleting a rule, the query returns no row.
+- **Context Service for contracts** (`enable_clm_context_service`). The toggle has no API
+  (`setup-and-diagnostics.md`): label it "unverified: human must read back" on the
+  General Settings page. Its effect is readable: after `extend_context_contracts`,
+  `SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName LIKE '%ContractsContext%'`
+  lists the base and `RLM_ContractsContext` definitions, and
+  `SELECT ContextDefinitionId, ContextDefinition.DeveloperName, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = 'RLM_ContractsContext'`
+  shows exactly one active row; the `__stdctx` definitions have no version rows, so for those existence is the check.
 
 ## Sub-files
 

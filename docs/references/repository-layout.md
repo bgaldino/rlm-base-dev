@@ -4,11 +4,22 @@
 
 Use the [skill catalog](../../.cursor/skills/README.md) to find task guidance and
 [AGENTS.md](../../AGENTS.md) for source-of-truth and generated-file rules.
-The map shows selected paths, not every directory in the repository.
+The map shows selected paths, not every directory in the repository. It is the layout
+of a clone; a skills-only install carries the skill folders alone
+([what each install route carries](../guides/agent-skill-discovery.md#install-routes)).
 
 
 ```
 rlm-base-dev/
+├── .cursor/skills/             # The skills library: one folder per skill (the one copy; edit here)
+│   ├── README.md               # Skill catalog and router
+│   ├── setup-tiers/            # Finds out what a setup can run; ships its own detector script
+│   └── ...                     # One folder per skill, each with a SKILL.md
+├── .agents/skills/             # Links into .cursor/skills/ for Codex and compatible clients
+├── .claude/skills/             # Links into .cursor/skills/ for Claude Code
+├── .claude-plugin/             # Claude Code plugin: plugin.json and marketplace.json
+├── .codex-plugin/              # Codex plugin manifest (plugin.json)
+├── skills.sh.json              # Points the `npx skills add` installer at .cursor/skills/
 ├── force-app/                  # Main Salesforce metadata (source format)
 │                               # NOTE: flexipages/, layouts/, and certain object/*.object-meta.xml
 │                               #       have been moved to templates/ — those paths are forceignored

@@ -5,9 +5,19 @@ description: >-
   Find, claim, track, and close durable work items across workstations and agents.
   Use for /rlm-todos, choosing work from the private tracker index,
   recording initiative progress, or retaining ownership through PR review and merge.
+metadata:
+  area: integrations
+  title: "Todo Tracker"
+  router: "Find, claim or close durable work items across workstations and agents"
+  min_door: "workstation"
+  full_doors: "workstation"
 ---
 
 # Todo Tracker — Durable Work Items Across Workstations and Agents
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Open work for this repository lives as **context packs** in the private
 `rlm-base-artifacts` repo, cloned to `.agents/artifacts/`. A pack holds everything

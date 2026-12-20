@@ -151,7 +151,7 @@
     {
       "id": "SAFE-EMAIL-001",
       "summary": "Do not commit real emails in rlm.network-meta.xml.",
-      "details": "Use the repository placeholder; patch/revert tasks handle deploy-time substitution."
+      "details": "Use the repository placeholder; the deploy task puts the org's address in the package it sends."
     },
     {
       "id": "SAFE-GIT-001",

@@ -2,10 +2,21 @@
 
 [Home](../../README.md) · [Documentation](../index.md) · [Org operations](org-operations.md)
 
-Install the local toolchain and authenticate before running Salesforce workflows.
+This is the advanced path: installing the build toolchain (`build`) on your own machine.
+You need it if you build orgs with this repository (CumulusCI, SFDMU, the build harness)
+or contribute changes to it.
+
+> **Only using the skills, or working in an org somebody else built?** You can start
+> without any of this. Install the skills with the [install guide](agent-skill-discovery.md), sign
+> in with [Connect an org you were given](org-operations.md#connect-an-org-you-were-given),
+> and ask your agent to use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
+> skill; each skill's Needs line says what its steps ask for.
+
 Before cloning, run the bootstrap commands from your chosen workspace directory.
 After cloning, run commands from the repository root unless a step says otherwise.
-For a containerized toolchain, use the [Docker guide](../../docker/README.md).
+For a containerized toolchain, use the [Docker guide](../../docker/README.md). An agent can
+walk you through the install and audit the result: point it at the
+[`toolchain`](../../.cursor/skills/toolchain/SKILL.md) skill.
 
 > **Pasting commands into an interactive zsh?** Run `setopt interactivecomments`
 > first. Without it zsh treats `#` as a command, so a comment line can run or
@@ -122,11 +133,16 @@ step 3.
 # Load the new ~/.zshenv into this shell
 source ~/.zshenv
 
-# Install the repo's Node line (the major in .nvmrc) — the newest 26.x
+# FIRST-TIME SETUP ONLY (nvm has no Node yet): install the repo's Node line (the
+# major in .nvmrc), the newest 26.x. nvm also makes it the default for new shells.
+# On a machine where nvm already has a Node, don't run this: run
+# scripts/bash/update-toolchain.sh instead (Ongoing toolchain maintenance), which
+# installs Node and the repo's sf under it, then points nvm's default at that exact
+# version. A standalone install there can move a floating default to a Node that
+# has no sf yet. Your other npm globals stay where they are: the script lists the
+# ones the new Node lacks, with the command for each. Don't set nvm's default by
+# hand either.
 nvm install 26
-
-# Make it the default for all new shells
-nvm alias default 26
 
 # Verify
 # Should show v26.x
@@ -146,7 +162,7 @@ brew uninstall node
 
 [pyenv](https://github.com/pyenv/pyenv) lets you install and switch between Python versions without touching the system Python.
 
-**Python 3.13 is the line this repository pins** (CI, the Docker image and `update-toolchain.sh` use it; 3.12 also works with CCI 4.x). CumulusCI 4.10.1 requires `<3.14`, so avoid Python 3.14 for CCI.
+**Python 3.13 is the line this repository pins** (CI, the Docker image and `update-toolchain.sh` use it; 3.12 also works with CCI 4.x). CumulusCI 4.11.0 requires `<3.14`, so avoid Python 3.14 for CCI.
 
 ```bash
 # Install pyenv, plus OpenSSL 3 for the Python 3.13 build (see the note below)
@@ -204,6 +220,11 @@ pyenv exec python --version
 
 ### Step 5 — Clone the repository
 
+Builds and the pre-merge gate need a git checkout, not a zip download or a plugin
+install. Builds also need a regular clone rather than a git worktree (the
+[`build-harness`](../../.cursor/skills/build-harness/SKILL.md) skill explains why under
+"Where to run a build"); the gate runs from a worktree too.
+
 ```bash
 git clone <repository-url>
 cd <repository-directory>
@@ -223,7 +244,7 @@ This `.venv` is also the **gate interpreter**: the Python that runs the pre-merg
 "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3" -m venv .venv
 
 # Install everything pr_gate.py needs to run all of its checks (including cumulusci), one
-# stage at a time: CumulusCI first, then the Robot packages, which CumulusCI 4.10.1's declared
+# stage at a time: CumulusCI first, then the Robot packages, which CumulusCI 4.11.0's declared
 # caps on seleniumlibrary and selenium contradict. pip's closing conflict warning is expected
 # (prepare-rlm-org.yml and the Docker image install the same way). On an existing venv, stage 1
 # downgrades the Robot packages and stage 2 restores them; if stage 2 fails, rerun it.
@@ -274,7 +295,7 @@ pipx install cumulusci --python "$(pyenv prefix)/bin/python3"
 cci version
 ```
 
-> **Note on setuptools:** Earlier versions of this guide instructed `pipx inject cumulusci "setuptools<71"` to work around a `pkg_resources` issue in `pyfilesystem2`. This pin is **no longer needed or valid** — modern CumulusCI (4.8+) with snowfakery 4.x requires `setuptools>=75.4`, making the `<71` pin incompatible. If you have an older CCI install with the pin, remove it: `pipx inject --force cumulusci "setuptools>=75.4"`.
+> **Note on setuptools:** Earlier versions of this guide instructed `pipx inject cumulusci "setuptools<71"` to work around a `pkg_resources` issue in `pyfilesystem2`. This pin is **no longer needed or valid** — modern CumulusCI (4.8+) with snowfakery 4.x requires `setuptools>=75.4`, making the `<71` pin incompatible. If you have an older CCI install with the pin, run `scripts/bash/update-toolchain.sh`: it stops pipx recording the pin, upgrades CCI (after a Python patch bump it reinstalls it first) and installs `setuptools>=75.4` with `pipx runpip`. Don't `pipx inject` it: pipx 1.21+ holds a recorded injection at its installed version while it upgrades, and refuses an inject once the Robot pins are installed (see [pipx can't upgrade, reinstall or inject into CumulusCI](dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
 
 If you prefer to use the project venv instead (activate it first per Step 6, then):
 
@@ -300,7 +321,7 @@ sf --version
 
 > **After switching from Homebrew sf to npm:** If you previously had `brew install --cask sf` or `brew install sf`, remove it first: `brew uninstall sf`.
 
-> **npm globals and nvm versions:** npm global packages (like `@salesforce/cli`) are installed per nvm Node version. If you switch Node versions with `nvm use`, run `npm install -g @salesforce/cli` again in the new version, or use `nvm reinstall-packages <old-version>` to copy all globals.
+> **npm globals and nvm versions:** npm global packages (like `@salesforce/cli`) are installed per nvm Node version. If you switch Node versions with `nvm use`, run `npm install -g @salesforce/cli` again in the new version, and install any other global you still want there the same way, one at a time (`npm install -g <name>`). Don't copy them all at once: a bulk copy also takes along any `npm link` whose project directory is gone, and npm lists that link by bare name, so the copy asks the registry for whatever package now has that name. A package you linked yourself (`npm link`) isn't a registry package: run `npm link` again from its project directory under the new version, never `npm install -g` with its name, which would fetch an unrelated package that happens to have it.
 
 ### Step 9 — Install SFDMU plugin (v5.6.4+)
 
@@ -349,7 +370,7 @@ Chromium yourself before running it: `brew install --cask google-chrome` on
 macOS, or your distribution's Chromium package on Linux.
 
 **CCI installed with pipx:** Robot dependency auto-fix targets the pipx CumulusCI
-environment via `pipx inject cumulusci --force -r robot/requirements.txt`.
+environment via `pipx runpip cumulusci install -r robot/requirements.txt`.
 With the default `auto_fix_robot=true`, it runs when Robot Framework,
 SeleniumLibrary or webdriver-manager is missing, or selenium is missing or below
 4.10 (only selenium has a version check):
@@ -398,7 +419,7 @@ Node 26 refreshes, sf/CCI/SFDMU upgrades) are handled by a single script:
 scripts/bash/update-toolchain.sh
 ```
 
-It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated) → CCI reinstall/upgrade → Robot pins re-injected → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
+It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated), then nvm's default moved to the new exact Node once `sf` runs under it, and your other npm globals listed, not moved → CCI reinstall/upgrade → Robot pins reinstalled (`pipx runpip`) → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
 
 For the full architecture — shell config responsibilities, the per-project `.envrc` pattern via [direnv](https://direnv.net/), troubleshooting, and instructions for replicating on a new workstation — see [`docs/guides/dev-environment-setup.md`](dev-environment-setup.md).
 
@@ -447,11 +468,11 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
 7. **Node.js** — required by the `sf` CLI and SFDMU plugin
    - Use **Node 26**, the line pinned in `.nvmrc` (`package.json` declares `engines.node: >=26`; the Docker image and the build workflow use 26)
-   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) — see Step 3 in the macOS setup guide
+   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) on a first-time setup; once nvm has a Node, run `scripts/bash/update-toolchain.sh` instead — see Step 3 in the macOS setup guide
    - Verify: `node --version`
 
 8. **Python** (for custom tasks and the repo's AI/schema-diff scripts)
-   - Python 3.11 to 3.13 (CumulusCI 4.10.1 requires `>=3.11,<3.14`); **3.13 recommended** (what the CI workflow, the Docker image, `update-toolchain.sh` and the dev-environment-setup guide use; 3.12 also works; 3.14 is outside CumulusCI's supported range). (The standalone schema-diff and skill-manifest scripts need only 3.10.)
+   - Python 3.11 to 3.13 (CumulusCI 4.11.0 requires `>=3.11,<3.14`); **3.13 recommended** (what the CI workflow, the Docker image, `update-toolchain.sh` and the dev-environment-setup guide use; 3.12 also works; 3.14 is outside CumulusCI's supported range). (The standalone schema-diff and skill-manifest scripts need only 3.10.)
    - macOS: use [pyenv](https://github.com/pyenv/pyenv) — `brew install pyenv` — to manage versions
    - Required packages are included with CumulusCI; use a venv for local script development
    - The repo's `.venv` is also the gate interpreter for `scripts/ai/pr_gate.py`: create it with Python 3.13 and install the gate requirements into it (see [Step 6](#step-6--create-and-activate-a-virtual-environment-venv))
@@ -464,11 +485,8 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
 ## Installation
 
-1. **Clone the repository:**
-   ```bash
-   git clone <repository-url>
-   cd <repository-directory>
-   ```
+1. **Clone the repository** as in [Step 5](#step-5--clone-the-repository), and run the
+   rest from its root.
 
 2. **Install CumulusCI:**
    ```bash
@@ -482,7 +500,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    1. **Python packages** — Robot Framework, selenium (4.10+), SeleniumLibrary, webdriver-manager, urllib3. Keep them in the **same environment as CumulusCI** so CCI tasks can run the `robot` command. A full dependency set is in **`robot/requirements.txt`**. If you use **pipx** for CumulusCI (recommended):
      ```bash
-     pipx inject cumulusci --force -r robot/requirements.txt
+     pipx runpip cumulusci install -r robot/requirements.txt
      ```
      If you use a project virtual environment: `python -m pip install --upgrade -r robot/requirements.txt` inside the venv. Use the [venv validation command](#step-11--verify-the-full-setup) with pipx auto-fixes disabled. If you previously installed these globally, uninstall first: `python3 -m pip uninstall -y robotframework-seleniumlibrary robotframework selenium webdriver-manager`.
 

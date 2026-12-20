@@ -17,6 +17,14 @@ unless you are changing the harness itself.
 6. Posted invoices and BillingSchedules are platform-managed leftovers. Plan demo
    orgs accordingly; cleanup cannot fully restore a pre-run state.
 
+## Where to run
+
+The commands below assume a clone's root. From a plugin install, run from your own folder as
+`PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli ...`. Manifests are then
+written under `scripts/txn_data_harness/out/` in the folder you ran from, or under
+`RLM_OUTPUT_ROOT`, and the harness finds a run only from that same folder. The zip and the
+installer do not carry the harness.
+
 ## Tool Surface
 
 ### Plan Only

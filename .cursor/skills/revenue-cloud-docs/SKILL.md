@@ -1,21 +1,26 @@
 ---
 name: revenue-cloud-docs
 description: >-
-  Ground product claims about Salesforce Revenue Cloud (Agentforce Revenue
-  Management) — Billing, Pricing, Quoting, Orders, Contracts, Assets, Usage,
-  DRO — against the captured Salesforce Help portal and Developer Guide
-  snapshots under `docs/salesforce/{release}/`. Use before authoring or
-  accepting any Trailhead module passage, enablement exercise, internal doc,
-  or SME review response that asserts how a Revenue Cloud feature works. Use
-  when verifying object names, field labels, feature behavior, or terminology
-  against the current release's docs. Use when refreshing the snapshot for a
-  new Salesforce release with the standalone `python -m scripts.doc_snapshot`
-  tool. The snapshot replaces the per-release PDF compendiums with
-  grep-friendly, diffable per-article markdown that AI agents can read
-  surgically.
+  Verify how a product feature works or is named, against captured Salesforce Help and
+  Developer Guide snapshots for Revenue Cloud (Agentforce Revenue Management). Use
+  before writing or accepting any passage, exercise, doc or review response that asserts
+  product behavior, when checking object names, field labels or terminology for a
+  release, or when refreshing the snapshot for a new release with `python -m
+  scripts.doc_snapshot`. Snapshots live under `docs/salesforce/{release}/`.
+metadata:
+  area: knowledge
+  title: "Revenue Cloud Docs"
+  router: "Ground claims against Salesforce Help"
+  version: "1.0.0"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Cloud Help Snapshot — AI Grounding Source
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use the Salesforce Help portal snapshots at `docs/salesforce/{release}/help/` as the canonical source of truth for product claims about Revenue Cloud — Billing, Pricing, Quoting, Orders, Contracts, Assets, Usage, and the adjacent areas. Every Trailhead module, enablement exercise, internal doc, or SME review response that asserts something about how Revenue Cloud works should ground that assertion against an article in the snapshot before being written or accepted.
 
@@ -102,6 +107,8 @@ Revenue Cloud builds on shared **Industries platform services** that its own dev
 
 Most of that guide covers other Industries clouds, so the preset captures only the sections listed in its `sections` key in `presets.yaml`. Edit that list to widen or narrow coverage. Ground OmniStudio, BRE, Context Service, Discovery Framework, and Timeline claims here.
 
+Two Help areas sit beside the Revenue areas on the 264 release because DocGen and Context Service transformations depend on them: **`docgen`** (`ind.sf_docgen_*`, Salesforce Document Generation: Context Service mapping, context filters, transformations, plug-ins) and **`dpe`** (`ind.dpe_*`, Data Processing Engine: nodes, context definitions as data sources, JSON writebacks, on-demand runs, monitoring). Their developer reference is the Data Processing Engine section of the industries guide above.
+
 **When to use which.** Ground **developer** claims (object/field API names, Business APIs, Apex, Metadata/Tooling types, invocable actions, **CML syntax and semantics**) against the dev-guide snapshot; ground **admin/seller** claims (feature setup, how-to, configuration) against the help snapshot. The CML section (`section: Constraint Modeling Language`, `cml-*.md`) is the canonical reference for constraint-model authoring and the QuantumBit constraint-model work.
 
 ### ⚠ Where neither snapshot is authoritative: usage/consumption runtime semantics
@@ -183,7 +190,7 @@ When Salesforce publishes a new release (for example 266), the snapshot tool's R
 4. Run `check --release <new>` and resolve any hits (see Known limitations). Resolve every page the run listed as refused (not-found: the id moved, so find its new id by title; stub: confirm at the live source, then `--accept-shrinkage <id>` or keep the prior capture) and every errored page reported as no longer in the TOC (retire it or mark it moved).
 5. Commit the corpus and the `presets.yaml` change together. `.gitattributes` marks the corpus trees `linguist-generated`, so GitHub collapses them in PR diffs.
 
-6. **Developer guides on the new sites.** The revenue, industries and CLM (Contracts) guides moved off atlas to server-rendered sites (`source: site`; README **Site guides**). The 264 revenue corpus (`rlm`, `docs/salesforce/264/dev-guide/`) was switched in place on 2026-11-25: 1,408 pages captured under their site slugs, with `legacy_id_map` (old atlas id to slug) and `unmapped_legacy_ids` in its manifest and the 1,407 replaced atlas files removed. The 264 industries corpus (`industries`, `docs/salesforce/264/dev-guide-industries/`) was switched the same day, sectioned: 560 pages captured, 545 replaced atlas files removed, a coverage guard (`--accept-uncovered`) naming the 19 atlas-only pages that stay (the Metadata API types are not on the site, so ground those on the atlas text under their `.htm` ids). Five pages stayed on atlas because the site shows only a stub (`connect_resources_data_mapper_execution`, `connect_resources_decision_table_definition_details_patch`/`_post`, `connect_resources_integration_procedure`, `discovery_framework_standard_objects`). The site serves only the current release and has no version selector, so a capture refuses when any `/services/data/vNN.0` it sees is newer than the preset's `api_version` (older ones are "available since" notes: they pass only when the preset's version is also present, else the `probe_page` is fetched once, and with none, or a probe that does not show it, the capture refuses; this applies to every run that saves a manifest, discover-only included), or when none shows the preset's version. The 264 CLM corpus (`contracts`, `docs/salesforce/264/dev-guide-contracts/`, site `docs/revenue/clm-developer/guide/`) was switched in place on 2026-11-29: 199 pages captured, all 198 atlas ids mapped by rename, none unmapped, the 198 replaced atlas files removed. Capture a release's guides **before** the next GA moves the site; after it, older text exists only as PDFs on the guide's `*-pdf-archive.html` page. Set `api_version` on the new release's site presets (bootstrap drops it), read the manifest's `unmapped_legacy_ids` (old atlas ids with no new slug, never guessed) and `legacy_id_map` when re-pointing citations, and delete the replaced atlas articles in the same change. **Held atlas pages (264 revenue guide, checked 2026-11-25):** two pages stayed on their atlas capture because the live site dropped content the atlas text has, and the shrinkage guard refused the replacement: `billing_apex_interface_TaxEngineAdapter_Example.htm` (the site omits the `StandardTaxAdapter` code listing) and `connect_requests_invoice_ingestion_input.htm` (the site omits the JSON examples). Their atlas files are the only copy, are not in `superseded_files`, and stay until the site restores the content (then rerun with `--mode refresh`). The 56 `unmapped_legacy_ids` (32 Apex class/enum/interface pages, 23 `sforce_api_objects_*` pages and `connect_resources_rating_waterfall_post.htm`, which had no atlas file) are retired or moved on the site (their redirect targets return 404); the 55 that have an atlas file keep it, as the only copy.
+6. **Developer guides on the new sites.** The revenue, industries and CLM (Contracts) guides moved off atlas to server-rendered sites (`source: site`; README **Site guides**). The 264 revenue corpus (`rlm`, `docs/salesforce/264/dev-guide/`) was switched in place on 2026-11-25: 1,408 pages captured under their site slugs, with `legacy_id_map` (old atlas id to slug) and `unmapped_legacy_ids` in its manifest and the 1,407 replaced atlas files removed. The 264 industries corpus (`industries`, `docs/salesforce/264/dev-guide-industries/`) was switched the same day, sectioned: 560 pages captured, 545 replaced atlas files removed, a coverage guard (`--accept-uncovered`) naming the 19 atlas-only pages that stay (the Metadata API types are not on the site, so ground those on the atlas text under their `.htm` ids). Five pages stayed on atlas because the site shows only a stub (`connect_resources_data_mapper_execution`, `connect_resources_decision_table_definition_details_patch`/`_post`, `connect_resources_integration_procedure`, `discovery_framework_standard_objects`). The site serves only the current release and has no version selector. A capture refuses unless the guide's `<guide>-pdf-archive.html` page lists the preset's release (and API version) as its newest row, the release number taken from the PDF link (`resources.docs.salesforce.com/264/...`); only when that page is unreadable does it fall back to the example URLs, where it refuses when any `/services/data/vNN.0` it sees is newer than the preset's `api_version` (older ones are "available since" notes: they pass only when the preset's version is also present, else the `probe_page` is fetched once, and with none, or a probe that does not show it, the capture refuses; this applies to every run that saves a manifest, discover-only included), or when none shows the preset's version. The 264 CLM corpus (`contracts`, `docs/salesforce/264/dev-guide-contracts/`, site `docs/revenue/clm-developer/guide/`) was switched in place on 2026-11-29: 199 pages captured, all 198 atlas ids mapped by rename, none unmapped, the 198 replaced atlas files removed. Capture a release's guides **before** the next GA moves the site; after it, older text exists only as PDFs on the guide's `*-pdf-archive.html` page. Set `api_version` on the new release's site presets (bootstrap drops it), read the manifest's `unmapped_legacy_ids` (old atlas ids with no new slug, never guessed) and `legacy_id_map` when re-pointing citations, and delete the replaced atlas articles in the same change. **Held atlas pages (264 revenue guide, checked 2026-11-25):** two pages stayed on their atlas capture because the live site dropped content the atlas text has, and the shrinkage guard refused the replacement: `billing_apex_interface_TaxEngineAdapter_Example.htm` (the site omits the `StandardTaxAdapter` code listing) and `connect_requests_invoice_ingestion_input.htm` (the site omits the JSON examples). Their atlas files are the only copy, are not in `superseded_files`, and stay until the site restores the content (then rerun with `--mode refresh`). The 56 `unmapped_legacy_ids` (32 Apex class/enum/interface pages, 23 `sforce_api_objects_*` pages and `connect_resources_rating_waterfall_post.htm`, which had no atlas file) are retired or moved on the site (their redirect targets return 404); the 55 that have an atlas file keep it, as the only copy.
 
 To compare releases once both are captured, run `diff -u` on the same article ID in each (see **Cross-release diff** above).
 
@@ -251,6 +258,20 @@ To add an area, follow **Add an area** in the [snapshot tool README](../../../sc
 - **Some articles span multiple Help "tabs"** (notes, considerations, examples). The capture reads only the main article tab, so secondary tabs may be missing. If an article seems incomplete, open it in a browser.
 - **Rare glued-link / duplicated-label text artifacts are upstream Salesforce content typos, not extraction bugs.** Confirmed by inspecting the live page: Salesforce's own source HTML sometimes omits the space before a link (`See<a>Create a Constant Resource</a>` renders as "SeeCreate a Constant Resource") or has a callout badge whose label happens to duplicate the paragraph's own leading word ("NOTE Note: ..."). `innerText`-based capture is verbatim by design, so it faithfully reproduces these. Recapturing does not fix them — verify the hit against the live DOM first, then hand-edit the affected article, and only in the active release's corpus; frozen corpora of past releases are left as they are. `python -m scripts.doc_snapshot check [--release {release}]` is a spot-check for the glued-link class (it flags a pattern, not a confirmed defect, and never fails the run) and, with `--release`/`--active`, a gate that fails when an article lacks the source-attribution footer (fix with `backfill-attribution --release {release}`) and on an unreadable file, a BOM before the frontmatter, or frontmatter that never closes (the tool README's `check` row lists the reasons and fixes); run it after any capture/refresh. Hits are rare.
 - **`X, formerly X` in release-note `Where:` lines ("Revenue Cloud, formerly Revenue Cloud") is upstream text.** The tool does no brand substitution (inferred from its source; not re-checked against the live page), so a recapture will not change it. `check` lists every instance; do not hand-edit captured files.
+
+## Validation Checks
+
+This skill reads and refreshes repository files only; it writes nothing to an org.
+
+- `python -m scripts.doc_snapshot check --active` exits 0 on the active release: every article has its
+  source-attribution footer, no unreadable file, no BOM, no unclosed frontmatter. Glued-link
+  hits are a spot-check, not a failure.
+- After a capture, `python -m scripts.doc_snapshot check --release <release>` and the snapshot tests
+  (`python -m pytest -q tests/test_snapshot_guard.py tests/test_snapshot_help.py tests/test_snapshot_site_guide.py`)
+  pass; install `scripts/doc_snapshot/requirements.txt` first.
+- A claim cites an article path under `docs/salesforce/<release>/` for the release it describes
+  and says so when the article is thin or the corpus is a different release.
+- Do not hand-edit a captured article except the upstream-typo case in **DO NOT**.
 
 ## Cross-reference with related skills
 

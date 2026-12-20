@@ -3,19 +3,21 @@
 [Home](../../README.md) · [Documentation index](../index.md)
 [Outcome guide](outcome-guide.md) · [Skill catalog](../../.cursor/skills/README.md)
 
-Copy a prompt, change the parts in angle brackets, and give it to your coding agent
-with this repository open. Most prompts name the skill so the agent reads the right
-guide first. Find your outcome in the [outcome guide](outcome-guide.md) if none of
-these fit.
+Copy a prompt, change the parts in angle brackets, and give it to a coding agent that
+has the skills. Most prompts name the skill so the agent reads the right guide first.
+Find your outcome in the [outcome guide](outcome-guide.md) if none of these fit.
 
 ## Before you start
 
-1. Open this repository in your agent's workspace. Keep the whole repository
-   available: skills link to files outside their own folders.
-2. Start with the sections marked *no org needed*. They need no Salesforce org and
-   change nothing in one.
-3. Move to *With an org connected* and *Prepare a demo or workshop* only when you have
-   an org connected and know which one the agent may change. Say so in the prompt.
+1. Get the skills into your agent. You can start with no clone and no build tools: the
+   [install guide](agent-skill-discovery.md) has the routes, and each skill's Needs line
+   says what its steps ask for.
+2. Each section below says what it needs under its heading. The sections go from least
+   setup to most: the skill files only, then the repository's files, then a signed-in
+   org, then the build toolchain. Start at the top. The first prompt tells you how far
+   your setup reaches.
+3. Before a prompt that touches an org, know which org the agent may read or change,
+   and say so in the prompt.
 
 ## A good prompt has four parts
 
@@ -35,12 +37,26 @@ not tag claims; for those, ask the agent to say what it ran or read.
 
 ## First prompts: no org needed
 
+Needs: the skill files only (`knowledge`). No org, no Salesforce CLI, no clone. With a
+skills-only install a skill can name a file that is not on your machine (a Help page, a
+script); the agent can read it on GitHub, as
+[Files outside a skill](agent-skill-discovery.md#files-outside-a-skill) describes.
+
+**See what your setup can run**
+
+```text
+Use the setup-tiers skill. What can I do here? Tell me which setups I have, which
+skills I can use fully, which only for reading and planning, and the one next step
+for each setup I lack. Do not install anything or sign in.
+```
+
 **Find the right skill**
 
 ```text
-Read AGENTS.md and the skill catalog in .cursor/skills/README.md. I want to
-<describe your goal in one sentence>. Which skill covers it, which other skills does
-it hand off to, and what do I need before I start? Do not change any files.
+Look through the skills you have (in a clone, read AGENTS.md and the skill catalog in
+.cursor/skills/README.md). I want to <describe your goal in one sentence>. Which skill
+covers it, which other skills does it hand off to, and what does its Needs line say I
+need before I start? Do not change any files.
 ```
 
 **Learn the data model**
@@ -68,6 +84,8 @@ is applied. Mark anything you inferred rather than read.
 ```
 
 ## Plan a design: no org needed
+
+Needs: the skill files only (`knowledge`).
 
 **Plan a build from a customer's source**
 
@@ -146,6 +164,10 @@ org.
 
 ## Work in this repository: no org needed
 
+Needs: the repository's files and Python, so a clone (a Claude Code or Codex plugin install also
+carries the files, for reading). No org. The toolchain audit reports on the build
+toolchain (`build`) whether or not you have it.
+
 **Review a data plan**
 
 ```text
@@ -170,17 +192,45 @@ a new data plan / a flexipage change>, and which skill describes the steps? Do n
 change any files.
 ```
 
-## With an org connected
+## Workshop prompt: create one fixture, then prove it
 
-State the org and what the agent may change. Use a scratch or sandbox org first.
+Needs, for the connected agent: the Salesforce CLI signed in to the training org,
+Python with `requests` and `PyYAML`, and the repository's files from a plugin install
+or a clone (`workstation`). The browser version below needs only
+a chat assistant and the org's UI.
 
-**Build an org**
+Use the [workshop's single-quote recipe](workshop/README.md#plan-and-run-a-harness-fixture).
+With a connected agent:
 
 ```text
-Use the cci-orchestration skill. I want to build a scratch org with the default
-Revenue Cloud flow. Show me the commands and the feature flags I should consider
-before I run anything, and wait for my go before you run a task that changes the org.
+Outcome: Prepare a one-line quote to test the Discount and Finance approval chains.
+Skill: Read txn-data-harness and its AI_TOOLS.md. Then use advanced-approvals to
+predict what Net 60 and a 20% line discount will do.
+Scope: First plan only, in <your sf alias> on the Infinitech account.
+One Term Annual USD QB-GEN-AI-LIC line, quantity 10, 20% discount, stop at
+quote_placed. Show the plan and wait for approval before any write.
+Proof: After the approved run, inspect its exact manifest and verify the quote ID,
+selling model, quantity and priced line in Salesforce. Stop before approvals or
+orders. Tell me which checks still belong in the UI.
 ```
+
+With a browser and a chat assistant, paste the relevant
+[Advanced Approvals skill](../../.cursor/skills/advanced-approvals/SKILL.md).
+Ask the assistant to predict both chains and give you the click path and evidence
+to capture without making any writes. Create the same quote in the UI and use the
+[Lab 3 checks](workshop/lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).
+
+## With an org connected
+
+Needs: the Salesforce CLI signed in to the org, plus Python and the repository's files
+(from a plugin install or a clone) when the skill runs a script; all three together are
+the workstation setup (`workstation`). An
+org you were given is enough: nothing here builds one. To sign in, see
+[Connect an org you were given](org-operations.md#connect-an-org-you-were-given). Where
+a skill's own Needs line asks for the build toolchain for a step (promotions, decision-tables and pricing-procedures do), ask
+the agent to stop at that step and tell you.
+
+State the org and what the agent may change. Use a scratch or sandbox org first.
 
 **Prove a quote reaches an invoice**
 
@@ -238,15 +288,11 @@ the asset. Report what the skill says to expect, what you measured, and any
 difference.
 ```
 
-**Fix a failed build**
-
-```text
-Use the troubleshooting skill. This build step failed: <paste the error>. Match it to
-a known cause, tell me how you reached that conclusion, and propose the fix. Do not
-re-run the build until I agree.
-```
-
 ## Prepare a demo or workshop: org needed
+
+Needs: the Salesforce CLI signed in to the org, Python and the repository's files
+(`workstation`). Replaying and templating a workshop clone with df-workshop-setup also
+needs the build toolchain (`build`); its read-only steps do not.
 
 ```text
 Use the qb-demo-script skill to generate the demo walkthrough for the release this
@@ -260,11 +306,36 @@ what to capture, what to replay and how to verify it before it is templated. Rea
 only until I confirm.
 ```
 
+## Build an org
+
+Needs: a clone of this repository with the build toolchain, CumulusCI and SFDMU
+(`build`): [local installation](local-installation.md), or the
+[Docker image](../../docker/README.md). This is the advanced path. Skip it if you work in
+an org somebody else built.
+
+**Build an org**
+
+```text
+Use the cci-orchestration skill. I want to build a scratch org with the default
+Revenue Cloud flow. Show me the commands and the feature flags I should consider
+before I run anything, and wait for my go before you run a task that changes the org.
+```
+
+**Fix a failed build**
+
+```text
+Use the troubleshooting skill. This build step failed: <paste the error>. Match it to
+a known cause, tell me how you reached that conclusion, and propose the fix. Do not
+re-run the build until I agree.
+```
+
 ## Tips for better answers
 
 - **Give the release and the org.** Behavior differs between releases, and a live org
   is the final word.
-- **Ask for read-only first.** Plan, review the plan, then let the agent act.
+- **Ask for read-only first.** In the workshop, stay read only unless the exercise
+  names a write. Run one SOQL statement at a time. No approved assistant? Pair up
+  or use the [skills intro’s browser walkthrough](workshop/session-skills-library-intro.md).
 - **Ask what is inferred.** Settle inferred or "not measured" items on an org before
   you commit to them.
 - **Say what you already know.** "I have already loaded the catalog" saves the agent

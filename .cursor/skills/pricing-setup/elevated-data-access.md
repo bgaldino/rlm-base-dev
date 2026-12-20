@@ -1,7 +1,7 @@
 # Elevated Data Access for Quotes and Orders
 
 > Sub-file of `.cursor/skills/pricing-setup/SKILL.md`. Release 264 / API v68.0. Source: Help
-> `ind.qocal_elevated_data_access_for_pricing.htm`. Facts are tagged [Help], [Repo], [Core], [Measured] or [Open].
+> `ind.qocal_elevated_data_access_for_pricing.htm`. Facts are tagged [Help], [Repo], [Platform behaviour, traced], [Measured] or [Open].
 
 Lets a sales rep price quotes and orders when the rep has no field-level security (FLS) on the
 fields the pricing procedure reads. Without it, the context and pricing services run as the
@@ -53,7 +53,7 @@ when the field is 3 or more). All rows: [Measured: 2026-11-26, 264 (USA796), ent
   can open the line (see
   [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)).
   [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org]
-- Why it fails silently [Core]: the context access check drops attributes the user cannot
+- Why it fails silently [Platform behaviour, traced]: the context access check drops attributes the user cannot
   access, without an error.
 - Not run: orders, the line editor UI, the Apex hook itself, and whether a post-pricing hook
   keeps the values out of the waterfall.

@@ -2,12 +2,26 @@
 
 [Home](../../README.md) · [Documentation](../index.md) · [Local installation](local-installation.md)
 
-Commands for building, configuring and troubleshooting Revenue Cloud environments.
-Complete the [installation and access prerequisites](local-installation.md#prerequisites) first,
-then run these commands from the repository root. Use a CumulusCI org alias with
-CCI commands; Salesforce CLI aliases are a separate registry. Commands without
-`--org` use the default CCI org, so confirm it before running a deployment.
+How to connect a Revenue Cloud org and operate it: sign in, check it, build it and
+troubleshoot it. What you can run depends on what you have installed.
 
+| You have | You can | Start at |
+|----------|---------|----------|
+| An org somebody else built, and an agent with the skill files only (`knowledge`) | Read and plan with most skills (each skill's Needs line says), and check the answers in the org's UI | [Get the skills](agent-skill-discovery.md) |
+| Also the Salesforce CLI, signed in to that org; with Python and the repository's files as well, that is the full workstation setup (`workstation`) | Query the org and run the checks that need no CumulusCI | [Connect an org you were given](#connect-an-org-you-were-given) |
+| A clone of this repository with the build toolchain: CumulusCI and SFDMU (`build`) | Everything on this page | [Local installation](local-installation.md), then [Quick start](#quick-start) |
+
+Not sure which row you are in? Ask your agent to use the
+[`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill; it checks and tells you.
+
+From [Quick start](#quick-start) down, every section uses `cci` commands and needs the
+build toolchain (`build`), unless it says otherwise: run those commands from the root of a
+clone, after the [installation and access prerequisites](local-installation.md#prerequisites).
+Use a CumulusCI org alias with CCI commands; Salesforce CLI aliases are a separate
+registry. Commands without `--org` use the default CCI org, so confirm it before running
+a deployment.
+
+- [Connect an org you were given](#connect-an-org-you-were-given)
 - [Quick start](#quick-start)
 - [Build harness and TUI](#build-harness-and-tui)
 - [Task examples](#using-custom-tasks)
@@ -21,7 +35,65 @@ Use the generated [task reference](../../.cursor/skills/cci-orchestration/tasks-
 [feature flags](../../.cursor/skills/cci-orchestration/feature-flags.md) for options,
 flow definitions, and flag conditions.
 
+## Connect an org you were given
+
+This needs the Salesforce CLI
+([install page](https://developer.salesforce.com/tools/salesforcecli)) and the org's login
+from whoever provisioned it. It needs no clone and no CumulusCI.
+
+```bash
+sf org login web --alias <sf-alias>
+# For a sandbox, add --instance-url https://test.salesforce.com
+sf org display --target-org <sf-alias>     # confirms the sign-in
+```
+
+The login opens a browser. Sign in there; never paste a password, token or auth URL into
+an agent's chat.
+
+**What you can do with the Salesforce CLI alone:**
+
+- Open the org and query it: `sf org open --target-org <sf-alias>` and
+  `sf data query --query "<SOQL>" --target-org <sf-alias>`.
+- Give your agent the alias and ask for read-only work with a skill. Each skill's "Needs"
+  line says what its steps use; the [example prompts](example-prompts.md) are grouped the
+  same way.
+- Run anonymous Apex from the
+  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill,
+  which is written for a machine without this repository: it gives paste-ready snippets
+  (refresh the Active decision tables, set the default app) to run with
+  `sf apex run --file <file> --target-org <sf-alias>`. These write to the org; read the
+  skill first.
+
+**With Python and the repository's files as well** (a plugin install or a clone; no
+CumulusCI), the scripts that go through the Salesforce CLI run too. For example, the
+[decision table toolkit](../../scripts/decision_tables/README.md)
+(`python scripts/decision_tables/list_decision_tables.py --target-org <sf-alias>`), the
+read-back check `scripts/verify_org_state.py`, and the
+[transaction data harness](txn-data-harness.md) (which also needs the `requests` and
+`PyYAML` packages). From a plugin install, run them as
+[Running scripts from a plugin install](agent-skill-discovery.md#running-scripts-from-a-plugin-install)
+describes.
+
+**What needs the build toolchain (`build`):** every `cci` command on this page. That is
+all of [Quick start](#quick-start) (creating a scratch org, deploying a build, the
+`cci` post-spin commands for a
+[Trialforce-spun org](#use-an-org-spun-from-a-trialforce-template), which says what has
+another route, and the `cci` steps of [Verify your org](#verify-your-org)), the
+[build harness](#build-harness-and-tui), the [task examples](#using-custom-tasks), the
+[common workflows](#common-workflows) and most of [Troubleshooting](#troubleshooting).
+Install it with [local installation](local-installation.md), or use the
+[Docker image](../../docker/README.md), which carries it.
+
 ## Quick Start
+
+Everything in Quick Start needs the build toolchain (`build`), except where a step says
+otherwise.
+
+A full build goes through the [build harness](#build-harness-and-tui). It creates the
+scratch org, runs the `prepare_rlm_org` flow, records each step and can resume a failed
+or interrupted build. Do not build a fresh org with a bare `cci flow run prepare_rlm_org`
+([AGENTS.md](../../AGENTS.md), DO NOT 10). Running the flow on an org you already have
+is covered under [Deploy to an Existing Org](#deploy-to-an-existing-org).
 
 ### Create a Scratch Org
 
@@ -34,20 +106,24 @@ config requests when `org-api-version` is set, so unset it for this check [infer
 release is not supported by this branch.
 
 ```bash
-# Create an enterprise scratch org with the full Revenue Cloud feature set
-# (the shape for a full build)
-cci org scratch ent <org-alias>
-
-# Or a Developer Edition scratch org
-cci org scratch dev <org-alias>
-
-# Then build it (roughly 45 to 75 minutes [inferred])
-cci flow run prepare_rlm_org --org <org-alias>
+# Create the scratch org and build it (roughly 45 to 75 minutes [inferred]).
+# ent is the enterprise shape with the full Revenue Cloud feature set.
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+python scripts/build_harness/harness.py report --run-id <run_id>
 ```
 
-Use `ent` unless you need Developer Edition; [`orgs/README.md`](../../orgs/README.md) compares
+Use `ent-default` unless you need Developer Edition (`dev-default`); the scenarios are in
+`scripts/build_harness/scenarios.json` and [`orgs/README.md`](../../orgs/README.md) compares
 the shapes. The `orgs/internal/` shapes pin a Salesforce instance that a typical
-Dev Hub cannot create orgs on; do not use them. After the flow ends, [verify the org](#verify-your-org).
+Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
+`prepare_rlm_org`. After the build ends, [verify the org](#verify-your-org).
+
+**The org lasts one day.** Every scenario in `scenarios.json` sets `days` to `1`, and
+`--keep-orgs` only stops the harness deleting the org after a successful build; it does
+not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
+raise `days` on the scenario and pass `--scenarios-file <copy>`; the
+[build-harness skill](../../.cursor/skills/build-harness/SKILL.md) has the recipe under
+"Keep an org for a multi-day build". The Build Manager TUI defaults to 30 days.
 
 ### Deploy to an Existing Org
 
@@ -59,23 +135,25 @@ cci org connect <cci-alias>
 # Set default org (an SF CLI alias alone cannot be used here)
 cci org default <cci-alias>
 
-# Run the main deployment flow
-cci flow run prepare_rlm_org
+# Run the main deployment flow on that org
+cci flow run prepare_rlm_org --org <cci-alias>
 ```
 
-### Reset default or target scratch org and run full flow
+The harness builds a scratch org it creates itself and does not take an org you already
+have. So for an existing org, run the flow directly as shown here.
 
-To remove your current default (or target) scratch org, create a new one, and run the full RLM prepare flow (includes billing data when applicable), use your scratch org config and alias (e.g. `beta`, `dev`, `ent`—see `orgs/` and `cumulusci.yml` under `orgs.scratch`):
+### Replace a scratch org and rebuild
+
+To replace a scratch org with a fresh full build (billing data included when applicable),
+delete the old org, then run the harness again with a new run id. The harness creates the
+new org, which lasts one day unless you use a scenarios file with a longer lifetime (see
+[Create a Scratch Org](#create-a-scratch-org)):
 
 ```bash
 # Delete existing scratch org (use the same alias you created it with)
 cci org scratch_delete <org-alias>
 
-# Create a new scratch org (config name and alias; set as default if desired)
-cci org scratch <config-name> <org-alias> --default --days 30
-
-# Run the full prepare flow on that org
-cci flow run prepare_rlm_org --org <org-alias>
+python scripts/build_harness/harness.py run --scenario ent-default --run-id <new_run_id> --keep-orgs
 ```
 
 Decision tables under `unpackaged/pre/5_decisiontables` are deployed by this flow. When a table is already Active and the repo carries a structural change to it, `deactivate_changed_decision_tables` (run just before `deploy_pre`) deactivates that table and deploys the change, which reactivates it; unchanged and non-structural redeploys apply in place. Permission set groups are recalculated only when they are in **Outdated** state; if all are already **Updated**, the recalc step exits without waiting.
@@ -83,9 +161,43 @@ Decision tables under `unpackaged/pre/5_decisiontables` are deployed by this flo
 ### Use an org spun from a Trialforce template
 
 A Trialforce-spun org already carries a finished build (the template was captured from
-one), so **do not run `prepare_rlm_org` on it**. Connect it, then run the post-spin checks.
-You need its login from whoever provisioned it, and the tools from
-[local installation](local-installation.md) first.
+one), so **do not run `prepare_rlm_org` on it**. This is the usual case for someone who
+was handed an org. Connect it, then run the post-spin checks. You need its login from
+whoever provisioned it.
+
+Which step needs what:
+
+| Step | Needs |
+|------|-------|
+| Sign in (`sf org login web`) | The Salesforce CLI only |
+| Register the org with CumulusCI (`cci org connect`, `cci org default`) | The build toolchain (`build`) |
+| Rebuild the decision tables and the search index, then check them (`refresh_all_decision_tables`, `rebuild_search_index`, `check_org_readiness`) | The build toolchain (`build`) for these commands; see below for the parts that have another route |
+
+**Without CumulusCI** you can sign in, open the org and do the same rebuild and check
+from inside it. Ask whoever provisioned the org whether the post-spin checks were already
+run. If they were not:
+
+- **In the org.** A QuantumBit build puts two utilities on its Home page: **Decision
+  Tables** (refresh the tables shown, and read each one as Fresh, Stale, Not comparable or
+  Unknown) and **Catalog Index** (build the search index). The workshop's
+  [environment check](workshop/block-0-environment-check.md#refresh-decision-tables-and-build-the-catalog-index)
+  has the click path, and its [section 0.2](workshop/block-0-environment-check.md#02-verify-in-the-org)
+  has the check. Refreshing needs an admin user: the
+  refresh is refused without Modify All Data and Customize Application.
+- **Decision tables with the Salesforce CLI.** With the repository's files,
+  `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
+  ([toolkit](../../scripts/decision_tables/README.md)). Without them, the
+  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
+  queues a refresh of the Active tables with anonymous Apex and gives a separate verify
+  snippet; run it as a System Administrator, for the same reason. Neither covers the
+  search index.
+
+The `cci` commands below, `check_org_readiness` included, need the toolchain
+([local installation](local-installation.md)). The note below about a table that still
+reads Stale after a refresh is about the platform's choice of refresh type, so expect it
+on these routes as well [inferred].
+
+With the toolchain:
 
 ```bash
 sf org login web --alias <sf-alias>
@@ -122,7 +234,10 @@ until an admin has run the rules once; see the
 
 ### Verify your org
 
-Run these after a build, or after the post-spin checks above. Use the CCI alias.
+Run these after a build, or after the post-spin checks above. Use the CCI alias. Steps 1
+and 2, and the `cci` task in step 4, need the build toolchain (`build`). Without it, do
+step 3 with `sf org open --target-org <sf-alias>`; the quote-to-cash runbook in step 4
+runs with the Salesforce CLI, Python and the repository's files.
 
 1. **The flow finished.** `cci flow run prepare_rlm_org` ends with `Ran prepare_rlm_org in <duration>` and
    exit code 0. A harness build prints a `Ran <flow> in <duration>` line per sub-flow instead, and ends with
@@ -134,9 +249,9 @@ Run these after a build, or after the post-spin checks above. Use the CCI alias.
 2. **Decision tables and the search index are ready.**
    `cci flow run check_org_readiness --org <cci-alias>`. Steps 33 and 34 of the build queue the
    decision-table refreshes and the index build, and step 38 (`wait_for_org_readiness`, run when `quantumbit` or `tso` is on) waits
-   for both, so after a full build no table it refreshed reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
+   for both, so after a full build no table it waited on reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
    later load, a table can read Stale until its refresh finishes: after
-   `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.
+   `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. It waits on the tables named in the flow's `refresh_dt_*` steps, the cost book table included; a table you mapped to a pricing recipe yourself is refreshed by the flow's `sync_pricing_data` step but not waited on until you add it, in `cumulusci.yml`, to the list of a `refresh_dt_*` step that runs for your flags. It passes a table whose refresh ended in `CompletedWithWarnings`, so check its log for "Refresh finished with warnings". A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.
    The search index line should read `Ready. FULL build completed`.
 3. **The org opens and the data is there.** `cci org browser <cci-alias>` opens it. Look at
    Products, Price Books and Quotes; the default QuantumBit build loads the product catalog
@@ -169,6 +284,10 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 A kept org still expires after its scenario's `days` (1 in the shipped
 `scenarios.json`); for a longer-lived org pass `--scenarios-file` with a copy that sets a
 larger `days`.
+
+For a demo or a test run, an org made from a snapshot of an earlier build is much faster than a
+full build. It does not verify the build: see
+[Create an org from a snapshot](build-harness.md#create-an-org-from-a-snapshot).
 
 For an interactive scratch org build manager, launch the Textual TUI from the
 repo root:
@@ -218,23 +337,17 @@ For detailed examples and usage, see:
 ### Full Org Setup
 
 ```bash
-# 1. Create a scratch org from a definition under orgs/ (needs a connected Dev Hub)
-cci org scratch ent my-org
-
-# 2. Set as default
-cci org default my-org
-
-# 3. Run full deployment flow
-cci flow run prepare_rlm_org
+# Creates the scratch org (needs a connected Dev Hub) and runs the prepare_rlm_org flow
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
 
 ### Skip UX Assembly
 
 ```bash
 # Set ux: false under project.custom in cumulusci.yml first (flags are not -o options;
-# revert the edit afterwards), then run the full flow without assembling/deploying UX
+# revert the edit afterwards), then run the full build without assembling/deploying UX
 # metadata (useful for isolated testing)
-cci flow run prepare_rlm_org
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
 
 ### Assemble and Deploy UX Metadata
@@ -257,8 +370,11 @@ cci task run assemble_and_deploy_ux -o metadata_type layouts -o deploy false
 ### Deploy Specific Features
 
 ```bash
-# Enable a feature flag in cumulusci.yml, then:
-cci flow run prepare_rlm_org
+# Enable a feature flag in cumulusci.yml, then build a fresh org with it:
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+
+# Or run the flow again on an org you already have:
+cci flow run prepare_rlm_org --org <cci-alias>
 ```
 
 ### Prepare Constraints (with Data)
@@ -381,19 +497,15 @@ The tracked `unpackaged/post_prm/force-app/main/default/networks/rlm.network-met
 stores `rlm-network-sender@example.com` as its sender placeholder. Never commit an
 org's real sender address to this file.
 
-For the Experience Bundle deployment, `prepare_prm` runs
-`patch_network_email_for_deploy` → `deploy_post_prm` →
-`revert_network_email_after_deploy` when `prm`, `prm_exp_bundle`, and `tso` are
-enabled. The patch reads the existing Network's sender address, which is immutable
-after creation, and substitutes it locally for deployment; the revert restores
-the placeholder afterward. Community creation precedes the patch.
+For the Experience Bundle deployment, `prepare_prm` runs `deploy_post_prm` when
+`prm`, `prm_exp_bundle`, and `tso` are enabled. The task reads the existing Network's
+sender address, which cannot change after the Network is created, and puts it in the
+deploy package in place of the placeholder. It writes no repo file, so a deployment
+that fails leaves the working tree as it was. Community creation precedes the deploy.
 
-If deployment fails after the patch, restore the placeholder before committing:
-
-```bash
-cci task run revert_network_email_after_deploy
-git diff -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml
-```
+`deploy_post_billing_portal` does the same for the Billing Portal Network, and
+`deploy_post_payments_site` sends the running user's username in place of the Payments
+site's placeholder.
 
 See the [task implementations](../../tasks/rlm_community.py) and the
 [generated PRM flow](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_prm)
@@ -411,7 +523,7 @@ If you installed Robot Framework or SeleniumLibrary with `pip install` and got a
    ```
 2. Install them into CumulusCI's environment so headless robot tasks can run. If you use **pipx** for CumulusCI:
    ```bash
-   pipx inject cumulusci --force -r robot/requirements.txt
+   pipx runpip cumulusci install -r robot/requirements.txt
    ```
    For project-venv CCI, activate its venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead.
 3. Follow [setup validation for your CCI environment](local-installation.md#step-11--verify-the-full-setup). Robot and urllib3 auto-fixes target pipx only; venv users must install requirements in their venv and disable those auto-fixes. Once the org is ready, run the task to confirm end-to-end.
@@ -421,7 +533,7 @@ If you installed Robot Framework or SeleniumLibrary with `pip install` and got a
 Robot tasks run headless and require Chrome or Chromium plus ChromeDriver. Use the [validation command for your CCI environment](local-installation.md#step-11--verify-the-full-setup) to diagnose. Common fixes:
 
 - **Chrome/Chromium missing:** Install per [Setup for headless robot runs](local-installation.md#setup-for-headless-robot-runs) (macOS: `brew install --cask google-chrome` or `brew install chromium`; Linux: `apt install chromium`). On managed workstations where stock headless Chrome crashes on Setup pages, use [Chrome for Testing](local-installation.md#chrome-for-testing-managed-workstations); `validate_setup` checks the Chrome/ChromeDriver pairing. The Docker image ships its own Chromium and ChromeDriver, so container runs need no install.
-- **ChromeDriver missing:** Install webdriver-manager in the CCI environment (`pipx inject cumulusci webdriver-manager` for pipx, or `python -m pip install webdriver-manager` inside the CCI venv) so it downloads ChromeDriver at runtime, or install chromedriver on PATH (e.g. `apt install chromium-driver` on Debian/Ubuntu).
+- **ChromeDriver missing:** Install webdriver-manager in the CCI environment (`pipx runpip cumulusci install webdriver-manager` for pipx, or `python -m pip install webdriver-manager` inside the CCI venv) so it downloads ChromeDriver at runtime, or install chromedriver on PATH (e.g. `apt install chromium-driver` on Debian/Ubuntu).
 - **CI:** Set `CHROME_BIN` to the browser path (e.g. `/usr/bin/chromium`).
 
 ### Headless robot: "Unable to receive message from renderer" on Setup pages
@@ -430,36 +542,29 @@ Chrome launches and the driver connects, but the renderer dies when the Robot st
 
 ### Document Builder: "Timeout value connect was &lt;object object at ...&gt;"
 
-This is a Selenium 3.x / urllib3 2.x compatibility issue. Selenium 3.x passes `socket._GLOBAL_DEFAULT_TIMEOUT` (a sentinel `object()`) to `urllib3.PoolManager`, which urllib3 2.x rejects. This project requires `selenium>=4.10`, which does not have this issue — if you see this error, an older selenium may still be installed in the environment running CCI. A `pipx upgrade cumulusci` can cause this: CCI 4.10.1 declares `selenium<4`, so the upgrade moves selenium back to 3.141.0. For pipx, put the repo's selenium back:
+This is a Selenium 3.x / urllib3 2.x compatibility issue. Selenium 3.x passes `socket._GLOBAL_DEFAULT_TIMEOUT` (a sentinel `object()`) to `urllib3.PoolManager`, which urllib3 2.x rejects. This project requires `selenium>=4.10`, which does not have this issue — if you see this error, an older selenium may still be installed in the environment running CCI. A `pipx upgrade cumulusci` can cause this: CCI 4.11.0 declares `selenium<4`, so the upgrade moves selenium back to 3.141.0. For pipx, put the repo's selenium back:
 
 ```bash
-pipx inject cumulusci --force -r robot/requirements.txt
+pipx runpip cumulusci install -r robot/requirements.txt
 ```
 
-The pipx `--force` flag replaces already-installed packages. For project-venv CCI, activate the venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead. Then re-run the Document Builder task or flow.
+For project-venv CCI, activate the venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead. Then re-run the Document Builder task or flow.
 
 ### CumulusCI Not Found
 
-```bash
-# Install CumulusCI (prefer pipx to avoid global Python install)
-pipx install cumulusci
-# If you don't use pipx, use a virtual environment first, then: pip install cumulusci
-
-# Verify installation
-cci version
-```
+CumulusCI is part of the build toolchain. You can start on an org you were given without
+it: see [Connect an org you were given](#connect-an-org-you-were-given). Each skill's
+Needs line says whether a step asks for it.
+To install it, follow [local installation, Step 7](local-installation.md#step-7--install-cumulusci),
+then check with `cci version`.
 
 ### SFDMU Not Found or Outdated
 
-```bash
-# Install or update SFDMU (v5.6.4+ required)
-sf plugins install sfdmu
+SFDMU v5.6.4 or later is required. Install it per
+[local installation, Step 9](local-installation.md#step-9--install-sfdmu-plugin-v564);
+`sf plugins list` shows the installed version. The `validate_setup` task checks SFDMU and
+updates it when `auto_fix=true` (the default):
 
-# Verify installation (should show 5.6.4 or later)
-sf plugins list
-```
-
-The `validate_setup` task checks and auto-updates SFDMU when `auto_fix=true` (the default):
 ```bash
 cci task run validate_setup
 ```

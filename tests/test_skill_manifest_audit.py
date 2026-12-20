@@ -29,6 +29,10 @@ pass against the main checkout, another branch. So the pair again:
   4. An alias host with the same owner/repo is unverifiable, not rejected — while a
      different owner/repo is still rejected, which is what the rejection exists for.
 
+The last part covers the hand-kept fields consumers read (`_audit_fields`): `visibility`
+(only `public` may appear in this public manifest), `home`, `ssot_domain` (one claimant per
+domain) and `foundations.condensations` (both files exist, no path twice).
+
 Run: python tests/test_skill_manifest_audit.py   (needs PyYAML and git; no org, no network)
 """
 
@@ -58,7 +62,7 @@ for _var in [v for v in os.environ
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-harness = Harness("skill manifest audit", expected=30)
+harness = Harness("skill manifest audit", expected=51)
 check = harness.check
 
 
@@ -249,5 +253,123 @@ with TemporaryDirectory() as parent:
     check("a self root whose remote names another repo is rejected, not verified-self",
           found.path is None and [p for p, _ in found.rejected] == [grown],
           (found.path, found.identity, found.rejected))
+
+    # An internal repo keeps its URL out of the public manifest: repo_url_env names the
+    # variable that holds it. Set, it verifies or rejects like repo_url; unset, the
+    # clone is accepted unverified.
+    by_env = {"name": "pmos-revenue-cloud", "role": "test", "repo_url_env": "RLM_TEST_PMOS_URL",
+              "local_path_hints": ["../pmos-revenue-cloud"], "clone_markers": [".claude/skills"]}
+    saved = os.environ.pop("RLM_TEST_PMOS_URL", None)
+    try:
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env unset: the hinted clone is accepted unverified",
+              found.path == pmos and found.identity == "unverified", (found.path, found.identity))
+        # --check tells the maintainer which variable would verify the clone.
+        report = {"_manifest_path": "test",
+                  "foundations": dict(FOUNDATIONS, _resolved=skill_manifest._discover_repo(
+                      FOUNDATIONS, manifest_root=main)),
+                  "pmos": dict(by_env, _resolved=found)}
+        out = io.StringIO()
+        audits = ("_audit_foundations", "_audit_generated", "_audit_fields")
+        kept = {name: getattr(skill_manifest, name) for name in audits}
+        try:  # only the discovery report is under test here, not the file audits
+            for name in audits:
+                setattr(skill_manifest, name, lambda manifest: True)
+            with redirect_stdout(out):
+                skill_manifest._cli_check(report)
+        finally:
+            for name, fn in kept.items():
+                setattr(skill_manifest, name, fn)
+        check("--check names the unset repo_url_env variable in its UNVERIFIED hint",
+              "set env var RLM_TEST_PMOS_URL" in out.getvalue(), out.getvalue())
+        os.environ["RLM_TEST_PMOS_URL"] = PMOS_URL
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env set to the clone's remote: verified by remote",
+              found.path == pmos and found.identity == "verified-remote",
+              (found.path, found.identity))
+        os.environ["RLM_TEST_PMOS_URL"] = "https://git.example.com/someone/other-repo"
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env set to another repo: the clone is rejected",
+              found.path is None and [p for p, _ in found.rejected] == [pmos],
+              (found.path, found.identity, found.rejected))
+        os.environ["RLM_TEST_PMOS_URL"] = "   "
+        found = skill_manifest._discover_repo(by_env, manifest_root=main)
+        check("repo_url_env set blank: treated as unset, accepted unverified",
+              found.path == pmos and found.identity == "unverified", (found.path, found.identity))
+        for label, bad in (("both repo_url and repo_url_env", dict(by_env, repo_url=PMOS_URL)),
+                           ("a non-string repo_url_env", dict(by_env, repo_url_env=123)),
+                           ("an empty repo_url_env", dict(by_env, repo_url_env=" "))):
+            try:
+                skill_manifest._discover_repo(bad, manifest_root=main)
+                outcome = "no error"
+            except SystemExit as exc:
+                outcome = str(exc)
+            check(f"{label}: exits with a manifest diagnostic, not a traceback",
+                  outcome.startswith("skill_manifest.py: repo section"), outcome)
+    finally:
+        os.environ.pop("RLM_TEST_PMOS_URL", None)
+        if saved is not None:
+            os.environ["RLM_TEST_PMOS_URL"] = saved
+
+# ─── Hand-kept fields consumers read: visibility, home, ssot_domain, condensations ───
+
+
+def fields(root, skills, pmos_skills=(), condensations=None):
+    """Run _audit_fields over a throwaway tree with the given entries."""
+    foundations = {"_resolved": _Resolved(root), "skills": list(skills)}
+    if condensations is not None:
+        foundations["condensations"] = condensations
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        ok = skill_manifest._audit_fields(
+            {"foundations": foundations, "pmos": {"skills": list(pmos_skills)}})
+    return ok, buf.getvalue()
+
+
+with TemporaryDirectory() as root:
+    for rel in ("docs/brief.md", ".cursor/rules/short.mdc", ".cursor/skills/s/SKILL.md"):
+        Path(root, rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(root, rel).write_text("x\n")
+    canonical = ".cursor/skills/s/SKILL.md"
+    good = [{"id": "a"}, {"id": "b", "visibility": "public", "home": "foundations",
+                          "ssot_domain": ["sfdmu", "pricing"]},
+            {"id": "c", "home": "pmos", "ssot_domain": []}]
+    pairs = [{"path": "docs/brief.md", "canonical": canonical},
+             {"path": ".cursor/rules/short.mdc", "canonical": canonical}]
+    ok, out = fields(root, good, condensations=pairs)
+    check("defaults, public, a known home, distinct domains and real condensations pass",
+          ok is True and "[ERROR]" not in out, out)
+
+    refusals = {
+        "an unknown visibility": ([{"id": "a", "visibility": "secret"}], [], None,
+                                  "is not one of public, internal, artifacts"),
+        "an internal entry in the public manifest": (
+            [{"id": "a", "visibility": "internal"}], [], None, "private overlay"),
+        "an artifacts entry, even under pmos": (
+            [], [{"id": "p", "visibility": "artifacts"}], None, "private overlay"),
+        "an unknown home": ([{"id": "a", "home": "elsewhere"}], [], None,
+                            "home 'elsewhere' is not one of foundations, pmos"),
+        "an ssot_domain that is not a list": ([{"id": "a", "ssot_domain": "sfdmu"}], [], None,
+                                              "list of non-empty strings"),
+        "an empty ssot_domain string": ([{"id": "a", "ssot_domain": ["sfdmu", " "]}], [], None,
+                                        "list of non-empty strings"),
+        "two entries claiming one domain": (
+            [{"id": "a", "ssot_domain": ["sfdmu"]}, {"id": "b", "ssot_domain": ["sfdmu"]}], [],
+            None, "'sfdmu' is claimed by foundations skill a and foundations skill b"),
+        "a condensation whose path is missing": (
+            [], [], [{"path": "gone.md", "canonical": canonical}], "path gone.md is not a file"),
+        "a condensation whose canonical is missing": (
+            [], [], [{"path": "docs/brief.md", "canonical": "gone.md"}],
+            "canonical gone.md is not a file"),
+        "a condensed path listed twice": (
+            [], [], pairs + [{"path": "docs/brief.md", "canonical": canonical}],
+            "path docs/brief.md is listed more than once"),
+        "a condensation without canonical": ([], [], [{"path": "docs/brief.md"}],
+                                             "must be {path: <file>, canonical: <file>}"),
+        "condensations that are not a list": ([], [], {"path": "docs/brief.md"}, "must be a list"),
+    }
+    for label, (skills, pmos_skills, conds, reason) in refusals.items():
+        ok, out = fields(root, skills, pmos_skills, conds)
+        check(f"refused: {label}", ok is False and "[ERROR]" in out and reason in out, out)
 
 sys.exit(harness.finish())

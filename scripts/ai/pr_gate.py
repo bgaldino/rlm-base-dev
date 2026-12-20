@@ -96,18 +96,18 @@ DEPS = {
 # What `--requirements` emits, so CI installs only what the selection needs. CumulusCI is
 # pinned to the version `prepare-rlm-org.yml` installs: two workflows resolving different
 # CumulusCI versions would let a flow-citation check pass here and fail there.
-PINS = {"cumulusci": "cumulusci==4.10.1", "robotframework": "robotframework>=7.5.1,<8",
+PINS = {"cumulusci": "cumulusci==4.11.0", "robotframework": "robotframework>=7.5.1,<8",
         "robotframework-seleniumlibrary": "robotframework-seleniumlibrary>=6.9.0,<7"}
 
 # Installed alongside a package. CumulusCI 4.8.1 needed setuptools for `fs` -> `pkg_resources`;
 # 4.10.1 dropped `fs`, so this is now only the same `setuptools>=75.4` floor that
 # `prepare-rlm-org.yml`, the Docker image and `update-toolchain.sh` install (snowfakery expects
-# a modern setuptools). It is uncapped: a fresh CumulusCI 4.10.1 venv imports and runs `cci`
+# a modern setuptools). It is uncapped: a fresh CumulusCI 4.11.0 venv imports and runs `cci`
 # with setuptools 84, which has no `pkg_resources`. Emitting it here keeps the installs in step.
 CO_REQUIRES = {"cumulusci": ["setuptools>=75.4"]}
 
 # Install stages: `--requirements --stage N` prints only stage N, and CI runs one `pip install`
-# per stage, in order. CumulusCI 4.10.1 declares `robotframework-seleniumlibrary<6` and
+# per stage, in order. CumulusCI 4.11.0 declares `robotframework-seleniumlibrary<6` and
 # `selenium<4`, while the Robot suites need seleniumlibrary>=6.9.0,<7 and selenium>=4.54
 # (robot/requirements.txt), so one `pip install` of both is ResolutionImpossible. Production
 # resolves it the same way this does: `prepare-rlm-org.yml` installs cumulusci, then
@@ -405,6 +405,20 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="mirror_safety",
+        cmd=["python", "scripts/ai/check_mirror_safety.py"],
+        # Every tracked file is published to a public mirror, so none may cite an internal source
+        # (core paths and branches, Java classes and lines, GUS ids, gate names, chat links,
+        # internal tool names; skill-authoring -> Source tags). A leak can arrive in any text
+        # file, so like private_refs it always runs; one pass over the tracked text takes
+        # about 16 seconds. The tree is clean, so a finding is always the change's own.
+        triggers=["scripts/ai/check_mirror_safety.py"], always=True,
+        deps=[], gating=True,
+        # Without the private denylist the check passes on the structural rules alone and says so
+        # on stderr; a passing check's output is dropped, so this line is surfaced as a notice.
+        pass_notice="private denylist not loaded",
+    ),
+    dict(
         name="do_not_rules",
         cmd=["python", "scripts/ai/check_do_not_rules.py"],
         # AGENTS.md's DO NOT items 2-7, checked as states of the tree (todo 532): no force-app
@@ -433,6 +447,38 @@ CHECKS = [
         # the snapshots and the manifest's active release, so any of the three selects it.
         triggers=["scripts/ai/check_skill_staleness.py", ".cursor/skills/",
                   "docs/salesforce/", ".claude/skill-manifest.yml"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="docs_entry_paths",
+        cmd=["python", "scripts/ai/check_docs_entry_paths.py"],
+        # Three things the docs sweep settled (todo 598): every guide directly under docs/guides/
+        # is linked from docs/index.md, the retired name of the hosted MCP product stays in the
+        # file that describes its retirement, and a `git clone` command stays in the pages that
+        # own cloning. The name can arrive in any tracked text file, so like private_refs it
+        # always runs (about a second over the tracked tree).
+        triggers=["scripts/ai/check_docs_entry_paths.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
+        name="skill_packaging",
+        cmd=["python", "scripts/ai/check_skill_packaging.py"],
+        # The plugin manifests (Claude Code, Codex) and skills.sh.json must agree on name and
+        # set no version, declare nothing a plugin install would activate (hooks, MCP servers,
+        # agents, commands), the skill tree in .cursor/skills/ must have no symlinks or gaps,
+        # and none of the paths a plugin install discovers by itself may exist at the repository
+        # root. So the manifests, the tree and every one of those root paths select it. The root
+        # paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does not import
+        # the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers match by
+        # prefix: `skills/` is the root folder only (not `.cursor/skills/`, `scripts/bin/`,
+        # `docs/SKILL.md`), and `exact` catches a bare file where a folder is expected.
+        triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
+                  ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
+                  "skills.sh.json", ".cursor/skills/",
+                  "skills/", "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
+                  ".lsp.json", "output-styles/", "workflows/", "themes/",
+                  "monitors/monitors.json", "bin/", "SKILL.md"],
+        exact=["skills", "commands", "agents", "output-styles", "workflows", "themes", "bin"],
         deps=[], gating=True,
     ),
     dict(
@@ -731,9 +777,11 @@ CHECKS = [
         # and the suite stubs it today, so a future test that reaches the real import needs it.
         # Declared here, not inherited from whichever other check a selection happens to
         # include. cumulusci.yml: the refresh flow and its when: gates are what the suite reads.
+        # The recipe mapping payloads: every table they map must be in a refresh list.
         triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/test_wait_for_org_readiness.py",
                   "tasks/rlm_rebuild_search_index.py", "tasks/soql_utils.py",
-                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml"],
+                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml",
+                  "datasets/tooling/PricingRecipeTableMappings/"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -841,6 +889,9 @@ CHECKS = [
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # pass it to `pipx runpip`, and the step-5 suite reads its package names.
+                  "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
@@ -861,7 +912,13 @@ CHECKS = [
                   "robot/rlm-base/resources/SetupToggles.robot",
                   "robot/rlm-base/resources/WebDriverManager.py",
                   "robot/rlm-base/resources/ChromeOptionsHelper.py",
-                  "robot/rlm-base/resources/ChromeDebugHelper.py"],
+                  "robot/rlm-base/resources/ChromeDebugHelper.py",
+                  # tests/test_check_skill_packaging.py reads the real plugin manifests and
+                  # skills.sh.json (the tree the check guards), so an edit must run it.
+                  ".claude-plugin/", ".codex-plugin/", "skills.sh.json",
+                  # tests/test_build_skills_zip.py reads and pins this workflow's safety
+                  # properties, so an edit to the workflow alone must run it.
+                  ".github/workflows/skills-zip.yml"],
         deps=[], gating=True,
     ),
     dict(
@@ -924,6 +981,9 @@ CHECKS = [
                   "tests/test_rlm_cml_import_failure.py",
                   "tests/test_rlm_cml_validate.py",
                   "tests/test_rlm_community.py",
+                  # It reads the three placeholders the site deploys substitute.
+                  "unpackaged/post_billing_portal/force-app/main/default/networks/",
+                  "unpackaged/post_payments/sites/", "unpackaged/post_prm/force-app/main/default/networks/",
                   "tasks/rlm_mcp.py", "tests/test_rlm_mcp_configure.py",
                   # tests/test_project_api_version.py covers these task modules (pack 479).
                   "tests/test_project_api_version.py",
@@ -1073,9 +1133,12 @@ CHECKS = [
         # tasks/rlm_quote_to_cash.py: the CCI wrapper of `cli quote-to-cash`, loaded by
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
+        # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
+        # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
-                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py"],
+                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
+                  "cumulusci.yml", "force-app/", "unpackaged/"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(
@@ -1107,7 +1170,11 @@ CHECKS = [
         # robot/requirements.txt is read by the suite, which asserts the Robot Framework and
         # SeleniumLibrary pins here equal the ones declared there, so an edit to either side
         # has to run it.
+        #
+        # .claude/skill-manifest.yml because the suite reads the generated files the manifest
+        # declares, which analyze_agent_tooling.py now takes from it instead of a hardcoded list.
         triggers=["scripts/ai/", "tests/", ".github/workflows/prepare-rlm-org.yml",
+                  ".claude/skill-manifest.yml",
                   ".github/workflows/pr-checks.yml", "robot/requirements.txt"],
         deps=[], gating=True,
     ),
@@ -1205,12 +1272,16 @@ STDLIB_SUITES = [
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_quote_ramp_args.py",
+    "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
     "tests/test_collections_dashboard_access.py",
     "tests/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
+    "tests/test_check_mirror_safety.py",
+    "tests/test_check_docs_entry_paths.py",
     "tests/test_check_release_refs.py",
+    "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
@@ -1228,9 +1299,12 @@ STDLIB_SUITES = [
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
+    "tests/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
+    "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
+    "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
     "tests/test_implementation_planning_ledger.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
@@ -1238,10 +1312,15 @@ STDLIB_SUITES = [
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
     "tests/test_org_cleanup.py",
+    "tests/test_org_truth.py",
+    "tests/test_output_root.py",
+    "tests/test_patch_liable_summary_dpe.py",
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
+    "tests/test_propose_skill_doors.py",
     "tests/test_qb_multicurrency_data.py",
+    "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
@@ -1252,6 +1331,7 @@ STDLIB_SUITES = [
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_search_index_readiness.py",
+    "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
     "tests/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
@@ -1261,11 +1341,16 @@ STDLIB_SUITES = [
     "tests/test_snapshot_site_guide.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
+    "tests/test_update_toolchain_cci.py",
+    "tests/test_update_toolchain_node.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",
+    "tests/test_validate_setup_pipx.py",
     "tests/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
+    "tests/test_verify_org_state.py",
+    "tests/test_workshop_lab_fixtures.py",
 ]
 
 # Offline like the list above, but they reach a `tasks/` module that imports `requests`, so the
@@ -1334,6 +1419,7 @@ CLAIMED_SUITES = _claimed_suites()
 EXCLUDED_SUITES = {
     "tests/test-cleanup.sh": "integration script — requires a live org",
     "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
+    "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 
 
@@ -1457,6 +1543,8 @@ def selects(check, files):
         return True
     if any(f.startswith(t) for t in check["triggers"] for f in files):
         return True
+    if any(f in check.get("exact", ()) for f in files):
+        return True
     if any(f.endswith(s) for s in check.get("suffixes", ()) for f in files):
         return True
     # `segments` is for a check keyed on a directory name wherever it sits (`lwc`): a directory
@@ -1564,6 +1652,13 @@ def run(cmd):
         code = max(code, 1)
         out += note
     return code, out, time.time() - started
+
+
+def pass_notice(check, out):
+    """A passing check's output is dropped, except the part a check names with `pass_notice`:
+    it passed, but something the reader should know came with the pass."""
+    marker = check.get("pass_notice")
+    return "\n".join(l for l in out.splitlines() if marker in l) if marker and marker in out else ""
 
 
 def run_cci_reference_drift():
@@ -1762,7 +1857,7 @@ def main(reexec=False):
             continue
         code, out, secs = resolve(check)()
         if code == 0:
-            results.append((check, "PASS", "", secs))
+            results.append((check, "PASS", pass_notice(check, out), secs))
         elif code == 2:
             # No verdict, so not a failure. A gating check that could not run makes the whole gate a
             # tool error (exit 2); an *advisory* one does not, because an advisory check exists
@@ -1792,6 +1887,8 @@ def main(reexec=False):
     for check, status, out, _ in results:
         # Every non-passing check gets a section, including one that failed silently:
         # "[FAIL]" with no detail anywhere is indistinguishable from a reporting bug.
+        if status == "PASS" and out:
+            print(f"\n----- {check['name']} (PASS, notice) -----\n{out.rstrip()}")
         if status in ("FAIL", "ERROR", "MISSING-DEP", "ADVISORY", "ADVISORY-ERROR",
                       "ADVISORY-DEP"):
             body = out.rstrip() or "(the check produced no output)"

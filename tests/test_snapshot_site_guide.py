@@ -23,6 +23,8 @@ FIX = Path(__file__).parent / "fixtures" / "doc_snapshot_site"
 G = "/docs/revenue/revenue-management/guide/"
 BASE = "https://developer.salesforce.com" + G
 START = BASE + "rlm-get-started.html"
+ARCHIVE = BASE + "revenue-management-pdf-archive.html"
+ARCHIVE_HTML = (FIX / "archive" / "revenue-management-pdf-archive.html").read_text(encoding="utf-8")
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -170,8 +172,8 @@ def main():
         s2._fetch_once = make_fetcher(calls=calls)
         s2.options["mode"] = "all"
         s2.run()
-        check("a rerun fetches only the TOC page and the version probe, once (idempotent)",
-              calls == [START, BASE + "connect-resources-get-catalogs.html"])
+        check("a rerun fetches only the TOC page, the PDF archive and the version probe, once (idempotent)",
+              calls == [START, ARCHIVE, BASE + "connect-resources-get-catalogs.html"])
 
     print("review hardening")
     tricky = ('<doc-content-layout class="x" sidebar-content="[]"><p>a</p>'
@@ -273,7 +275,8 @@ def main():
         sees = []
         vd = snap(tmp, probe_page=probe, fetcher=make_fetcher(calls=sees))
         vd._verify_version(Counter({"v68.0": 1}), {})
-        check("no probe is fetched when the check is already decided", sees == [])
+        check("no probe is fetched when the check is already decided (only the archive is tried)",
+              sees == [ARCHIVE])
         older_probe = make_fetcher()(purl)[1].replace("v68.0", "v60.0")
         mo: dict = {}
         check("a probe that succeeds but shows only older versions still refuses",
@@ -892,8 +895,8 @@ def main():
         rec: list = []
         purl = BASE + "connect-resources-get-catalogs.html"
         st = snap(tmp, mode="capture", fetcher=make_fetcher(calls=rec)).run()
-        check("mode capture with nothing pending is confirmed by the probe alone",
-              st is not None and rec == [purl])
+        check("mode capture with nothing pending is confirmed by the probe alone (archive absent)",
+              st is not None and rec == [ARCHIVE, purl])
         check("... and refuses without a probe_page",
               raises(SnapshotError, snap(tmp, mode="capture", probe_page=None).run))
     with tempfile.TemporaryDirectory() as tmp:
@@ -910,9 +913,108 @@ def main():
             snap(tmp, mode="discover").run()
             guarded = False
         except SnapshotError as e:
-            guarded = "needs a confirmed API version" in str(e)
+            guarded = "needs a confirmed release" in str(e)
         check("an atlas manifest with no articles dir is refused by the save guard in discover mode, bytes unchanged",
               guarded and mp.read_bytes() == before)
+
+    print("\nrelease check: the guide's PDF archive page")
+    rows = sg.archive_releases(sg.parse_page(ARCHIVE_HTML)["body"])
+    check("archive rows are read as (release, API version), newest first as listed",
+          rows[:2] == [("264", "68.0"), ("262", "67.0")] and len(rows) == 4)
+    check("a table row with no PDF link is not a release", sg.archive_releases(
+        "<table><tr><td>68.0</td><td>x</td></tr></table>") == [])
+
+    def with_archive(html):
+        return make_fetcher({ARCHIVE: (200, html, ARCHIVE)})
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ma: dict = {}
+        va = snap(tmp, probe_page=None, fetcher=with_archive(ARCHIVE_HTML))
+        va._verify_version(Counter({"v56.0": 18}), ma)
+        check("an archive whose newest release is the preset's passes on old example URLs alone, no probe",
+              va._version_verified and ma["observed_release"] == "264"
+              and ma["observed_api_version"] == "68.0" and ma["api_version_votes"] == {"v56.0": 18})
+        # The case example-URL votes cannot catch (todo 544): after the next GA the site
+        # serves 266, but the pages still show only v68.0 and older.
+        moved = ARCHIVE_HTML.replace("<tbody>", '<tbody><tr><td>69.0</td><td>Spring \u201827</td><td>'
+                                     '<a href="https://resources.docs.salesforce.com/266/latest/en-us/sfdc/'
+                                     'pdf/revenue_lifecycle_management_dev_guide.pdf">Download PDF</a></td></tr>', 1)
+        mm: dict = {}
+        check("an archive listing a newer release refuses even when every page votes for the preset's API",
+              raises(SnapshotError, lambda: snap(tmp, fetcher=with_archive(moved))._verify_version(
+                  Counter({"v68.0": 13, "v56.0": 18}), mm)) and mm["observed_release"] == "266")
+        check("an archive whose newest release is older than the preset's refuses (not yet published)",
+              raises(SnapshotError, lambda: snap(tmp, release_version="266", api_version="69.0",
+                     fetcher=with_archive(ARCHIVE_HTML))._verify_version(Counter({"v69.0": 3}), {})))
+        check("a matching release with another API version refuses (inconsistent preset)",
+              raises(SnapshotError, lambda: snap(tmp, api_version="67.0",
+                     fetcher=with_archive(ARCHIVE_HTML))._verify_version(Counter({"v67.0": 3}), {})))
+        check("a release mismatch refuses on its own, with the API version matching",
+              raises(SnapshotError, lambda: snap(tmp, release_version="262",
+                     fetcher=with_archive(ARCHIVE_HTML))._verify_version(Counter({"v68.0": 3}), {})))
+        no_api = ARCHIVE_HTML.replace("<td>68.0</td>", "<td></td>", 1)
+        mn: dict = {}
+        vn = snap(tmp, fetcher=with_archive(no_api))
+        vn._verify_version(Counter({"v56.0": 2}), mn)
+        check("a newest row with no API cell is settled by its release and records the preset's API, not a vote",
+              vn._version_verified and mn["observed_release"] == "264" and mn["observed_api_version"] == "68.0"
+              and any("shows no API version" in line for line in vn.logger.lines))
+        check("an API cell with attributes or a wrapping tag is still read",
+              sg.archive_releases('<tr><td class="x">69.0</td><td><a href="https://resources.docs.'
+                                  'salesforce.com/266/x.pdf">p</a></td></tr>') == [("266", "69.0")]
+              and sg.archive_releases('<tr><td><p>69.0</p></td><td><a href="https://resources.docs.'
+                                      'salesforce.com/266/x.pdf">p</a></td></tr>') == [("266", "69.0")])
+        check("an archive fetch failure other than 404 refuses instead of falling back",
+              raises(SnapshotError, lambda: snap(tmp, fetcher=make_fetcher({ARCHIVE: (503, "", ARCHIVE)}))
+                     ._verify_version(Counter({"v68.0": 5}), {})))
+        stale = {"observed_release": "264"}
+        snap(tmp)._verify_version(Counter({"v68.0": 1}), stale)
+        check("a run that falls back drops a previous run's observed_release", "observed_release" not in stale)
+        twice: list = []
+        vt = snap(tmp, fetcher=make_fetcher({ARCHIVE: (200, ARCHIVE_HTML, ARCHIVE)}, twice))
+        vt._verify_version(Counter(), {})
+        vt._verify_version(Counter(), {})
+        check("the archive is fetched at most once per run", twice == [ARCHIVE])
+        empty = ARCHIVE_HTML.replace("resources.docs.salesforce.com", "example.com")
+        ve = snap(tmp, probe_page=None, fetcher=with_archive(empty))
+        check("an archive with no PDF links falls back to the votes (and their refusals)",
+              raises(SnapshotError, lambda: ve._verify_version(Counter({"v56.0": 4}), {}))
+              and any("falling back" in line for line in ve.logger.lines))
+        rec: list = []
+        sa = snap(tmp, mode="all", probe_page=None, fetcher=make_fetcher({ARCHIVE: (200, ARCHIVE_HTML, ARCHIVE)}, rec))
+        sa.run()
+        check("a full run fetches the archive once and records the release in the manifest",
+              rec.count(ARCHIVE) == 1 and load(tmp)["observed_release"] == "264")
+    with tempfile.TemporaryDirectory() as tmp:
+        node = ('{&quot;label&quot;: &quot;Previous Versions&quot;, &quot;name&quot;: &quot;' + G
+                + 'revenue-management-pdf-archive.html&quot;, &quot;children&quot;: [], &quot;link&quot;: {}}, ')
+        start_html = (FIX / "rlm-get-started.html").read_text(encoding="utf-8")
+        assert start_html.count('sidebar-content="[') == 1
+        start_toc = start_html.replace('sidebar-content="[', 'sidebar-content="[' + node)
+        rec2: list = []
+        st = snap(tmp, mode="all", probe_page=None, fetcher=make_fetcher(
+            {ARCHIVE: (200, ARCHIVE_HTML, ARCHIVE), START: (200, start_toc, START)}, rec2))
+        st.run()
+        check("a whole-guide run whose TOC lists the archive page captures it and does not fetch it twice",
+              rec2.count(ARCHIVE) == 1 and load(tmp)["observed_release"] == "264"
+              and (Path(tmp) / "articles" / "revenue-management-pdf-archive.md").exists())
+    with tempfile.TemporaryDirectory() as tmp:
+        rec3: list = []
+        failing = snap(tmp, mode="all", probe_page=None, fetcher=make_fetcher(
+            {ARCHIVE: (503, "", ARCHIVE), START: (200, start_toc, START)}, rec3))
+        check("a captured archive 5xx refuses before anything is written, with no refetch after the retries",
+              raises(SnapshotError, failing.run) and not (Path(tmp) / "manifest.json").exists()
+              and rec3.count(ARCHIVE) == 3)
+    with tempfile.TemporaryDirectory() as tmp:
+        rec4: list = []
+        gone = snap(tmp, mode="all", fetcher=make_fetcher(
+            {ARCHIVE: (404, "", ARCHIVE), START: (200, start_toc, START)}, rec4))
+        try:
+            gone.run()
+        except SnapshotError:
+            pass  # the TOC's archive page failed to capture; only the fetch count matters here
+        check("a captured archive 404 falls back without fetching it again", rec4.count(ARCHIVE) == 1
+              and any("does not exist" in line for line in gone.logger.lines))
 
     return harness.finish()
 

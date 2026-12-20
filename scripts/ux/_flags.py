@@ -29,7 +29,8 @@ UX_KNOWN_FLAGS: List[str] = [
 #: A tier's gate: the flags that must all be true for it to be assembled. It
 #: mirrors the ``when:`` of the cumulusci.yml steps that deploy the metadata the
 #: tier references, so a page never names a field, action or page the build
-#: did not deploy. An empty gate is always active.
+#: did not deploy. An empty gate is always active. A flag written ``!name`` must
+#: be false instead: the tier is the alternative to that feature's own.
 Gate = Tuple[str, ...]
 
 #: ``prepare_approvals`` deploys post_approvals only when both are true.
@@ -38,11 +39,25 @@ APPROVALS_GATE: Gate = ("quantumbit", "approvals")
 PRM_PRICING_GATE: Gate = ("prm", "prm_pricing")
 #: ``prepare_quantumbit`` deploys post_asset_lifecycle_actions only when both are true.
 ASSET_LIFECYCLE_ACTIONS_GATE: Gate = ("quantumbit", "asset_lifecycle_actions")
+#: Billing without the custom billing components (post_billing_ui): the pages get
+#: the components the platform ships in their place.
+BILLING_CORE_GATE: Gate = ("billing", "!billing_ui")
+#: The Account page's Billing tab is laid out differently on the quantumbit page
+#: (lists nested in sub-tabs), so each layout has its own billing_core patch.
+BILLING_CORE_STANDARD_GATE: Gate = BILLING_CORE_GATE + ("!quantumbit",)
+BILLING_CORE_QUANTUMBIT_GATE: Gate = BILLING_CORE_GATE + ("quantumbit",)
+
+
+def gate_flag(term: str) -> str:
+    """The flag a gate term names, without its ``!``."""
+    return term[1:] if term.startswith("!") else term
 
 
 def gate_enabled(gate: Gate, features: Mapping[str, bool]) -> bool:
-    """True when every flag in ``gate`` is on."""
-    return all(features.get(flag, False) for flag in gate)
+    """True when every flag in ``gate`` is on, and every ``!flag`` is off."""
+    return all(
+        features.get(gate_flag(term), False) != term.startswith("!") for term in gate
+    )
 
 
 #: Profile templates only assembled when the personas feature flag is true.
@@ -84,6 +99,9 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("guidedselling",), "guidedselling"),
     (("billing",),       "billing"),
     (("billing_ui",),    "billing_ui"),
+    (BILLING_CORE_GATE,  "billing_core"),
+    (BILLING_CORE_STANDARD_GATE,   "billing_core_standard"),
+    (BILLING_CORE_QUANTUMBIT_GATE, "billing_core_quantumbit"),
     (("payments",),      "payments"),
     (APPROVALS_GATE,     "approvals"),
     (("docgen",),        "docgen"),

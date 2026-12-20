@@ -395,6 +395,30 @@ Billing Frequency error were measured in an exploration session only.
   product set up for discovery for quantity edits
   (`transaction-line-editor/page-configuration.md`, section 8).
 
+### STLE and configurator scripting notes from live VOC rounds
+
+[Measured: 2026-12-15, 264.15.x (USA1016), ent-r1 harness build, browser runs; items marked 2026-12-16 are from later rounds]
+
+- **Resolve cells from the header, not coordinates.** STLE column widths change between loads. Find the column
+  from the header cell, then open the cell with a click followed by Enter. A header's `innerText` starts with
+  `Sort by:`, so match on the label after it.
+- **State probe.** For line-editor checks read one snapshot of: the action bar (Save and Cancel present),
+  dirty cells (`dirty-cell`), an open popup (`.ag-popup-editor`) and the deep active element (walk
+  `shadowRoot.activeElement` down). It tells Save-bar timing and which cell holds focus.
+- **Input.** For a configurator input, focus, `select()`, send the keys, then blur. A Leave-page dialog after
+  a partial edit is dismissed with its OK button.
+- **Scrolling modals.** The Browse Catalogs modal scrolls internally; a coordinate click missed the Configure
+  button. Find the button with a shadow-walking walker (nested option cards need one, see the configurator
+  note above), `scrollIntoView`, then click natively.
+- **Checkbox toggles** in the Browse Catalogs segment dialog and a configurator option: a JS `click()` found
+  the element but did not toggle it on these builds (2026-12-16); use a native click at the element after
+  `scrollIntoView`, then read the state back.
+- **Save & Exit** in the configurator can raise `StaleElementReferenceException` even when the save landed:
+  do not retry the save; confirm the lines by SOQL (2026-12-16).
+- **Clipboard.** Writes are denied headless; insert text with `document.execCommand('insertText')` instead.
+- **Toast and request evidence.** Toasts vanish in about 5 s; poll for them inside the Selenium wait, or
+  verify the outcome by SOQL rather than the toast.
+
 ## Ramp segment choice (Browse Catalogs from a ramp segment)
 
 - *Select Segments to Add Products* is two

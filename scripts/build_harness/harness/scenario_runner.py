@@ -67,11 +67,17 @@ def summarize_policy(
     failure_class: str,
     failed_step: Optional[int],
     retry_count: int,
+    snapshot: Optional[str] = None,
 ) -> Dict[str, Any]:
     if status == "success":
         return {
             "recommended_action": "none",
-            "operator_message": "Build completed successfully.",
+            "operator_message": (
+                "Build completed successfully."
+                if snapshot is None
+                else f"Org created from snapshot `{snapshot}` and repaired. "
+                "This does not verify a full build."
+            ),
             "confidence": "high",
         }
     if can_resume and failure_class in ("transient", "unknown") and retry_count < 2:
@@ -112,6 +118,7 @@ def run_single_scenario(
     stream_output: bool = True,
     resume_from_step: Optional[int] = None,
     existing_alias: Optional[str] = None,
+    snapshot: Optional[str] = None,
 ) -> Dict[str, Any]:
     scenario_id = scenario["scenario_id"]
     scenario_dir = run_dir / "scenarios" / scenario_id
@@ -128,6 +135,8 @@ def run_single_scenario(
         scenario_dir=scenario_dir,
         base_cci=base_cci,
         effective_flags=flags,
+        org_shape=scenario["org_shape"],
+        snapshot=snapshot,
     )
     org_alias = existing_alias or alias_for_scenario(scenario, run_dir.name)
     org_shape = scenario["org_shape"]
@@ -139,6 +148,7 @@ def run_single_scenario(
         {
             "scenario_id": scenario_id,
             "org_shape": org_shape,
+            "snapshot": snapshot,
             "org_alias": org_alias,
             "days": days,
             "flag_overrides": scenario.get("flag_overrides", {}),
@@ -189,6 +199,7 @@ def run_single_scenario(
             "total_retry_count": total_retry_count,
             "can_resume": can_resume,
             "org_alias": org_alias,
+            "snapshot": snapshot,
             "policy": summarize_policy(
                 status=status,
                 can_resume=can_resume,
@@ -537,6 +548,7 @@ def run_single_scenario(
             failure_class=last_failure_class,
             failed_step=first_failed_step,
             retry_count=failed_step_retries,
+            snapshot=snapshot,
         )
         if scenario_status != "success":
             cleanup_workspace = False
@@ -552,6 +564,7 @@ def run_single_scenario(
             "total_retry_count": total_retries,
             "can_resume": can_resume,
             "org_alias": org_alias,
+            "snapshot": snapshot,
             "org_deleted": deleted_org,
             "policy": policy,
         }

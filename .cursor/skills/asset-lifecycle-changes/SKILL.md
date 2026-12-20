@@ -10,9 +10,20 @@ description: >-
   order, activation and the asset. Use before promising lifecycle numbers in a
   demo or plan. Backdated changes and billing: rlm-business-apis →
   backdated-asset-lifecycle.md. Renewal test data: renewal-asset-creation.
+metadata:
+  area: transactions
+  title: "Asset Lifecycle Changes"
+  router: "Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a model has to survive after the sale: a customer adds locations,
 moves to a cheaper plan, cancels an add-on or renews at a new price. The domain
@@ -50,7 +61,7 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 2. **Read attributes as well as prices.** A quantity change on an amendment line placed with rules on can reset the
    line's attributes and, when a root answer changes, every answer the request didn't change goes back to its CML
    default. The cause appears to be a **missing configurator node status** on the source asset's action-source rows
-   [Open: inferred from a blank-and-repeat test, not core-traced]; the repo's context rule and trigger fill it, and with both, answers held through repeated amendments and a renewal
+   [Open: inferred from a blank-and-repeat test, not traced]; the repo's context rule and trigger fill it, and with both, answers held through repeated amendments and a renewal
    [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs]. The 2026-11-05 reset did **not**
    reproduce on a current build with node status present [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
    activation in a multi-step replay, read the root's latest asset action source rows. Add quantity with
@@ -115,6 +126,8 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 | Map a source's change policy (co-term, re-band, credits, renewal uplift) onto Revenue Cloud | This skill → [change-policy-mapping.md](change-policy-mapping.md) |
 | Prove a change's numbers and attributes end to end | This skill → [verification.md](verification.md) |
 | Cancellation, evergreen credit, swap, linking a renewal to an Opportunity or open quote | This skill → [cancel-swap-and-linking.md](cancel-swap-and-linking.md) |
+| Amend or renew against a contract id, and the errors those calls return | This skill → [amend-contract-assets.md](amend-contract-assets.md) |
+| Whether quote line groups survive order, asset, amend and renew | This skill → [group-continuity.md](group-continuity.md) |
 | Backdated changes, invoices and credit memos | `rlm-business-apis` → `backdated-asset-lifecycle.md` |
 | API request shapes (amend, renew, cancel, transfer, swap, upgrade, downgrade, rollback) | `rlm-business-apis`, `docs/api/transaction-management-apis-reference.md` |
 | Build many renewal-ready assets or lifecycle history for a demo | `renewal-asset-creation` |
@@ -132,7 +145,10 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
   test, the queries, the measured results, and what's still open.
 - [amendments-and-attributes.md](amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's (Quick Rules 2, 3, 7).
 - [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6); also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
+- [lifecycle-recipes.md](lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, and per-unit lifecycles.
 - [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, evergreen quote vs invoice credit, swaps and their refusals, and linking renewals and amendments to Opportunities, open quotes and contracts; and Managed Asset Viewer filters.
+- [amend-contract-assets.md](amend-contract-assets.md): read before calling `initiateAmendment` or `initiateRenewal` with a contract id: string ids, `renewContractId`, the date window, and what each refusal means.
+- [group-continuity.md](group-continuity.md): read when a promise depends on quote line groups surviving order, asset, amend and renew, and for the asset-to-group join and a capture pattern.
 
 ## Examples
 
@@ -194,3 +210,25 @@ holds both.
   and attributes.
 - `python scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
 
+### Org read-back
+
+- **Carrying quote line groups onto an amend quote** ([group-continuity.md](group-continuity.md)): Apex inserts `QuoteLineGroup` rows and sets `QuoteLineGroupId` on lines. Nothing asynchronous to wait for, but reprice before ordering, since direct line DML marks the quote Transaction Incomplete. Read back `SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<new quote>'` and `SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE QuoteId = '<new quote>'`; expect one group per captured name and every line in the group its asset's Initial Sale order line carried. The expected group for each line comes from a join through `AssetActionSource`, and the new group ids exist only after the write, so `verify_org_state.py`'s equality-filter form cannot state the expectation beforehand; this stays a query plus a written comparison.
+- **A lifecycle change** (initiate, Place edits, `createOrdersFromQuote`, order activation; the steps
+  in [verification.md](verification.md)). Wait for: the asset updates after activation (poll the order's `Status` until `Activated`, then until
+  the change's `AssetAction` row appears and the change shows on the asset: an amendment adds an `AssetStatePeriod` from its
+  date, a cancellation ends the periods at the cancel date (a ramped asset keeps only its first period;
+  [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)), and a renewal moves
+  `Asset.LifecycleEndDate`, so wait on that rather than on a period change (what a renewal does to the periods was not recorded; read them and report it); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
+  decision table to finish refreshing (up to about 10 minutes; [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing))
+  before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
+  `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
+  and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
+  for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
+  date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime), or without one the
+  renewal order line's `OrderItem.EndDate`. Expect exactly the rows and end dates that operation changes (no missing, no duplicate), a new
+  period's `Quantity` equal to the line's `EndQuantity` (on an amendment the line's `Quantity` is the delta, so +1 on
+  quantity 1 gives a period of 2), its `Mrr` for the whole asset rather than the line delta, by the measured rule for
+  that change in [verification.md](verification.md) (an add on a `LastTransaction` asset: the new total at the last price;
+  with the re-band overlay: existing units at their old price plus added units at the new band), the action's `QuantityChange` equal to the line's `Quantity`, and its `Type`,
+  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the change in `Quote.TotalPrice` and `Order.TotalAmount`; name the field you compare). Compare money, `Mrr` included, to within half a unit of the currency's precision per line, since prices and the monthly division round. Attributes: `AssetStatePeriodAttribute`
+  against the quote's `QuoteLineItemAttribute` (compare numbers as numbers).

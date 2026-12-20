@@ -98,13 +98,11 @@ cci flow run prepare_prm --org <org-alias>
 ```
 
 The baseline `prepare_prm` flow (main-compatible) includes the following
-numbered steps. Step 4 is intentionally unused in `cumulusci.yml`; step 10 runs
+numbered steps, in order. Step numbers 2, 4 and 5 are unused in `cumulusci.yml`; step 10 runs
 the optional PRM pricing extension when `prm_pricing=true`.
 
 1. Create Partner Central community
-1. Patch network metadata (email placeholder)
 1. Deploy post_prm metadata
-1. Revert network metadata
 1. Publish Partner Central community
 1. Assign permission sets
 1. Load QuantumBit PRM data
@@ -152,7 +150,7 @@ project_config:
     prm_pricing: true            # PRM pricing metadata overlay (decision tables, flows, expression sets)
 ```
 
-`prepare_prm` runs `patch_network_email_for_deploy`, `deploy_post_prm`, `revert_network_email_after_deploy`
+`prepare_prm` runs `deploy_post_prm`
 and the `assign_permission_sets` step that assigns `RLM_PRM` only when `prm`, `prm_exp_bundle` and `tso` are all
 true. No step assigns `RLM_Partner_Community_User_Perm_Set`. On a default (non-TSO) scratch build, `deploy_post_prm` run by hand
 fails on the site content: "couldn't validate componentAttributes in rlm1/views/viewVouchers.json ... attribute

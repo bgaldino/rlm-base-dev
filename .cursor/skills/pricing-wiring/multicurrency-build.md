@@ -39,7 +39,8 @@ would write USD-based rates into a JPY-based table.
    `cci task run refresh_dt_pricing_discovery --org <cci_alias>` (or `cci flow run
    refresh_all_decision_tables --org <cci_alias>`, which runs both). Pricing reads their snapshots, not
    the entries, so until the refresh the org keeps quoting the old prices. The refresh only queues the
-   tables; once the queue drains, confirm with `cci task run check_decision_table_freshness --org
+   tables; wait for each one's sync stamp and `RefreshStatus` as `decision-tables` → **Org read-back**
+   describes, then run `cci task run check_decision_table_freshness --org
    <cci_alias>`: no pricing table should be Stale (a "Not comparable" table isn't a failure). `cci task run update_currency_rates` changes only the org's
    `CurrencyType` rates (fetched live again, not read from the CSV) and leaves its prices stale; without
    `-o iso_codes` it patches every active non-corporate currency, including q3's own and mfg's.

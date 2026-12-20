@@ -1,11 +1,215 @@
 # Use the skills in your coding agent
 
-Clone the **full repository**, preserve symbolic links, and open the repository
-root in your agent. Skills use the scripts, data, documentation, and safety
-rules shipped alongside them; copying an individual skill folder is not a
-standalone installation.
+This is the page for getting the skills into your coding agent. You can start with no
+clone and no build tools: pick an install route below, then ask your agent to
+use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill to see what
+your setup can run. A clone stays the route for anyone who builds orgs or edits this
+repository.
+
+## Which route
+
+There are four ways to get the skills: the zip, the installer, the plugin and a clone.
+Three avoid a clone.
+
+- **Claude Code or Codex:** the plugin. It is the one route that brings the scripts without
+  a clone.
+- **You need the scripts on another client:** clone.
+- **Skills only, any client:** the zip (about 1.6 MB) or the installer.
+
+Which routes have been tried in which client is in [What was verified](#what-was-verified).
+
+## Install routes
+
+Each of the four reads the one copy of the skills in `.cursor/skills/`. Nothing is
+duplicated.
+
+| Route | Needs | What it carries | What that lets you do |
+|-------|-------|-----------------|-----------------------|
+| **Zip** | Nothing installed. Download, unzip | A folder per skill and `LICENSE.txt`. No `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read and plan with the skills that need only their own files, which is most of them (`knowledge`); each skill's Needs line says |
+| **`npx skills add`** | Node 22.20 or later | The same skill folders, installed per project or per user | The same as the zip |
+| **Plugin** (Claude Code, Codex) | The client's plugin command | A copy of the whole repository in the plugin cache: the skills plus its scripts, docs and data (large; [size](#3-plugin)) | Also run the repository's read and verify scripts against an org, once you have the Salesforce CLI, Python and a signed-in org (`workstation`) |
+| **Clone** | Git, symlink support | Everything, under git | All of the above; with the build toolchain installed, build orgs and load data (`build`); contribute changes |
+
+A skills-only copy (zip or installer) still lets a skill name a script or a doc: see
+[Files outside a skill](#files-outside-a-skill) for where to read it. Installing the build
+toolchain is its own step: [local installation](local-installation.md).
+
+### 1. Zip (no prerequisites)
+
+The zip, `rlm-base-skills-<version>.zip`, is attached to releases tagged
+`skills-v<version>` on the repository's
+[Releases page](https://github.com/bgaldino/rlm-base-dev/releases). If no such
+release is listed there yet, use another route. Unzip it so each skill folder sits
+directly inside your client's skills folder (the folders below are the ones the
+installer's and Copilot's documentation name, read 2026-12-18; which of them have been
+tried with the zip is in [What was verified](#what-was-verified)):
+
+| Client | Personal skills folder (all your projects) | Project skills folder (inside the repository) |
+|--------|-----------------------------------------------|-------------------------------------------------|
+| Claude Code | `~/.claude/skills` | `.claude/skills` |
+| Codex, Cursor | `~/.agents/skills` | `.agents/skills` |
+| GitHub Copilot | `~/.copilot/skills` or `~/.agents/skills` | `.agents/skills` (the installer's folder for Copilot) |
+
+The personal and project folders are not interchangeable: do not derive one from the
+other by adding or dropping `~/`. `~/.copilot/skills` is listed as a personal folder only;
+`.copilot/skills` is not listed as a project folder because no source for it was found. The GitHub Copilot CLI's own
+help (`1.0.129`) also names `.github/skills` and `.claude/skills` as project folders; only
+`.agents/skills` was tried here, so only it is listed.
+
+The zip holds one folder per skill and, at its root beside them, the repository's `LICENSE.txt`
+(Apache-2.0, which requires passing a copy to recipients), and `NOTICE` if the repository has one.
+Those are files, not skill folders: copy only the skill folders into the skills folder (keep
+`LICENSE.txt` with your copy of the skills). The zip contains no symbolic links (the build refuses them). Unzipping it on
+Windows has not been tried yet. It holds the skills only: files a skill points at elsewhere in the
+repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
+
+### 2. `npx skills add` (Node 22.20 or later)
+
+```sh
+npx skills add bgaldino/rlm-base-dev
+```
+
+Per the installer's own documentation (read 2026-12-18), it puts
+skills in `.claude/skills` for Claude Code and in `.agents/skills` for Codex,
+Cursor and Copilot, per project or per user. Run per user and without prompts
+(`--all -y -g`) in a clean container, it put the skill folders in `~/.agents/skills` and
+links to them in `~/.claude/skills`; the per-project form was not tried
+([What was verified](#what-was-verified)).
+
+### 3. Plugin
+
+Claude Code:
+
+```sh
+claude plugin marketplace add bgaldino/rlm-base-dev
+claude plugin install revenue-cloud-foundations@rlm-base
+```
+
+Codex:
+
+```sh
+codex plugin marketplace add bgaldino/rlm-base-dev
+codex plugin add revenue-cloud-foundations@rlm-base
+```
+
+A plugin install copies the whole repository into the client's plugin cache, so skills can
+run this repository's scripts and read its data. Measured from the GitHub source on
+2026-12-20: about 155 MB in Claude Code, which also keeps a clone of the marketplace (about
+235 MB), and about 425 MB in Codex, whose copy keeps the git history.
+
+**Updating.** The plugin manifests set no `version`, so in Claude Code the commit is the
+version and each new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
+by default for third-party marketplaces: run `claude plugin update revenue-cloud-foundations@rlm-base`
+to get the latest skills. Each version gets a new cache folder and old ones are removed after
+14 days, so files a script wrote into the install folder are not carried over: see
+[Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
+Claude Code; how Codex updates an installed plugin was not checked. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
+2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
+and ours are in `.cursor/skills/`. Copilot users take the zip, the installer or a
+clone.
+
+### 4. Clone
+
+Follow [Use a clone](#use-a-clone) below.
+
+## Four doors: what each setup can do
+
+Every skill states the setup it needs in a "Needs" line under its title, and the
+[skill catalog](../../.cursor/skills/README.md) repeats it in a Needs column. The library
+calls each setup a door. The [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
+skill defines the four (the build toolchain setup includes the workstation one), checks
+which you have, and names the next step for one you lack.
+Ask your agent: "Use the setup-tiers skill. What can I do here?"
+
+The install route is part of three of them (the table above). The fourth, a Salesforce
+MCP Server connector on a prepared org (`mcp`), lets an agent read and act on that org
+through the connector. It does not depend on the route, and no other setup implies it: see
+[how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md).
+
+## What was verified
+
+Only this has been run. Anything not listed is not yet verified, and the guide
+makes no claim about it. Not tried: Cursor, Windows, a plugin update in either client, and a
+published release of the zip (the zip tested here was built
+by the release workflow run by hand, which keeps it as a workflow artifact).
+
+The plugin, zip and installer rows were run on 2026-12-20 with the 53 skills the library held: the plugin and zip
+rows on macOS, except where a row says a container; the installer row in a Linux container.
+"All found" means the client listed every one of them by name, none missing. "Setup
+question" means that, asked what a person with only the skills and a browser sign-in to an
+org can do, the session used `setup-tiers` without being told to and gave its answer.
+
+| Route and client | Status |
+|------------------|--------|
+| Plugin, Claude Code `2.1.353` (installed from the GitHub source for the user, in a fresh profile, run from an empty folder) | Both commands succeed and the installed version is the commit. All found under the plugin's name, none twice. A session picked `odt-authoring` for a data-mapper question. From your own folder, `scripts/ai/query_erd.py describe Quote` and the two documented `--help` commands run and write nothing into the install folder. Called from inside the install folder, the scripts' output rule stops. The setup question was not asked |
+| Plugin, Codex CLI `0.179.0` (installed from the GitHub source into a fresh Codex home, run from an empty folder) | Both commands succeed and `codex plugin list` shows it installed and enabled, with `local` as its version. All found under the plugin's name, none twice. Asked which setup tiers the computer supports, the session used `setup-tiers` without being told to. The two documented `--help` commands run from your own folder. Called from inside the install folder, the scripts' output rule stops |
+| Zip, Claude Code `2.1.353` (personal skills folder of a fresh profile, run from an empty folder) | All found, `odt-authoring` once. Setup question passed. Asked to run a script the zip does not carry, it named the missing files and pointed to a clone |
+| Zip, Codex CLI `0.179.0` (a project's `.agents/skills`) | All found. Setup question passed. The personal folder was not tried |
+| Zip, GitHub Copilot CLI `1.0.129` (a project's `.agents/skills`; and `~/.copilot/skills` in a clean container) | All found in both places by `copilot skill list`. Setup question passed at project scope |
+| Zip, GitHub Copilot desktop app (a project's `.agents/skills`; version not recorded) | All found. Setup question passed |
+| `npx skills add bgaldino/rlm-base-dev --all -y -g`, clean container with Node 22 and no clone | Ran without prompts. 53 skill folders in `~/.agents/skills` (5 MB), with links to them in `~/.claude/skills`. `copilot skill list` found all 53. `setup-tiers`' script is included and, with nothing else installed, reported `knowledge` yes, `workstation` partly, `build` no. No Claude Code or Codex session was run after the installer |
+| Microsoft Copilot app (chat) | Cannot open a folder on your computer, so it cannot load a skills folder. It is a different product from GitHub Copilot |
+| Cursor, Windows | Not yet verified for the zip, installer and plugin routes |
+| Clone | See the [verification coverage](#verification-coverage) table below |
+
+## Files outside a skill
+
+Skills cite paths relative to the repository root. Where those files are
+depends on the route:
+
+- **Plugin:** the repository root is the plugin's install folder, in the client's plugin
+  cache. Per Claude Code documentation (read 2026-12-18), `${CLAUDE_PLUGIN_ROOT}` is not in the
+  environment of commands run through the Bash tool; it is substituted inline in skill
+  bodies when they load, in Claude Code only. A shell command therefore needs the install
+  folder's actual path, which the agent can find in the plugin cache.
+- **Zip or `npx skills add`:** those files are not present. Read them at
+  `https://github.com/bgaldino/rlm-base-dev/tree/main/`.
+- **Clone:** the repository root is your clone.
+
+## Running scripts from a plugin install
+
+Scripts write their reports and receipts with one rule (`output_root` in
+`scripts/_output_root.py`): under `RLM_OUTPUT_ROOT` if set; else your current folder if it is
+outside the repository root; else the repository root. A clone run from its own root or a
+folder inside it writes where it always did; run from any other folder, output goes to that
+folder. A script that has to write while
+you are inside a plugin cache copy, with `RLM_OUTPUT_ROOT` unset, stops with an error and
+writes nothing. In Claude Code a plugin cache copy is replaced when the plugin updates. The script
+recognises a plugin copy by the shape of its path (`plugins/cache`), which both Claude
+Code's and Codex's install folders have: the rule was called from inside each (2026-12-20)
+and stopped in both.
+
+So run scripts from your own folder, not from the install folder:
+
+```sh
+# read-back of an org write: the script's full path
+python <install folder>/scripts/verify_org_state.py --target-org <sf-alias> --expect <file>
+# the transaction data harness: the install folder on PYTHONPATH
+PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help
+```
+
+The harness finds its run files only from the folder they were written under, so keep
+working from one folder, or set `RLM_OUTPUT_ROOT` to one; a `step` or `unapply` saves back
+to the manifest file it was given, wherever it is. Output files (run manifests,
+read-back receipts) hold org record data and show up as untracked files if your folder is
+a git repository.
+
+## Use a clone
+
+A clone is the route for building orgs and for contributing. Clone the full
+repository ([local installation, Step 5](local-installation.md#step-5--clone-the-repository)),
+preserve symbolic links, and open the repository root in your agent. A clone carries
+everything a skill can point at: the scripts, data, documentation and the
+repository-wide rules in [`AGENTS.md`](../../AGENTS.md).
+
+To build orgs from it, install the build toolchain:
+[local installation](local-installation.md). Start builds from the clone itself, not from
+a git worktree: the [`build-harness`](../../.cursor/skills/build-harness/SKILL.md) skill
+says why under "Where to run a build".
 
 ## Shared content and discovery paths
+
+In a clone, each client finds the skills through its own project folder:
 
 | Path | Role |
 |------|------|
@@ -21,7 +225,7 @@ these native discovery paths.
 
 ## Try discovery
 
-Start a new session after cloning or updating the repository. Use the client's
+Start a new session after installing, cloning or updating. Use the client's
 skill picker to find `odt-authoring`, then try this read-only prompt:
 
 ```text
@@ -42,7 +246,7 @@ The following checks were run on macOS for this adapter change:
 | Codex CLI `0.154.0-alpha.6.2` | Native inventory found all 32 repository skills (the count when tested; the library has since grown) once each; explicit `$odt-authoring` invocation passed |
 | Claude Code `2.1.69` | Native inventory found all 32 repository skills (the count when tested) once each; explicit `/odt-authoring` invocation passed |
 | Cursor Agent CLI `2026.05.01-eea359f` | Invocation could not run without authentication; discovery and duplicate handling remain unverified |
-| GitHub Copilot | No local client test; native discovery and duplicate handling remain unverified |
+| GitHub Copilot | Not run from a clone. For the zip and the installer, see [What was verified](#what-was-verified) |
 
 These results cover discovery and one read-only invocation, not every workflow
 or client version. Keep the catalog fallback below available.
@@ -54,8 +258,10 @@ Official references describe the respective discovery locations:
 [Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills).
 Some clients scan several compatible roots. If a client shows duplicate names,
 they may point to the same canonical content; use the catalog path to select
-the intended skill. Avoid installing another personal copy of this library
-unless you deliberately want it available across repositories.
+the intended skill. A personal copy (zip, installer or plugin) is how you use the
+skills outside a clone. If you also work in a clone, the client may then list each
+skill twice, once from each copy, and the two can differ: inside the clone, use the
+clone's copy, which matches the checkout.
 
 ## Windows, downloads, and missing skills
 
@@ -64,8 +270,9 @@ and archive extraction tools instead produce small text files containing the
 link target. Those files do not provide native discovery. Windows symlink
 checkout requires OS support/permission as well as Git's `core.symlinks`
 setting; changing the setting alone does not repair an existing checkout.
-Use a fresh clone in a symlink-capable environment (such as WSL), or use the
-fallback below. Windows and archive extraction have not been client-tested.
+Use a fresh clone in a symlink-capable environment (such as WSL), take the
+[zip route](#1-zip-no-prerequisites) once a release carries the zip (it contains no
+symbolic links; unzipping it on Windows has not been tried), or use the fallback below. Windows has not been client-tested.
 
 From the repository root, verify the shape of one link:
 

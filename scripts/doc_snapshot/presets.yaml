@@ -212,6 +212,20 @@ releases:
                               # floor yet: set one from a measured discovery walk
         root_article_id: ind.collections.htm
         article_id_prefix: ind.collections
+      # Salesforce Document Generation (server-side DocGen): Context Service
+      # mapping, context filters, transformations and plug-ins. 75 articles
+      # discovered 2026-12-17.
+      docgen:
+        root_article_id: ind.sf_docgen_overview_one.htm
+        article_id_prefix: ind.sf_docgen
+        expect_min_articles: 35
+      # Data Processing Engine (DPE): nodes, context-definition data sources,
+      # JSON writebacks, on-demand runs, monitoring. 97 articles discovered
+      # 2026-12-17.
+      dpe:
+        root_article_id: ind.dpe_intro.htm
+        article_id_prefix: ind.dpe
+        expect_min_articles: 48
       # Revenue Management section of the release notes. Every release-notes
       # article shares the release-notes.rn_ prefix, so subtree_only keeps just
       # the Revenue section under its root.
@@ -226,11 +240,12 @@ releases:
       # The revenue guide moved off atlas to a server-rendered site (pack 437), so
       # `rlm` is a site source: the 264 corpus was switched from atlas in place and
       # its manifest carries `legacy_id_map` (old atlas id to slug). `api_version` is
-      # the API the release serves; a capture refuses when a page shows a newer
-      # version, or when nothing confirms the preset's version.
+      # the API the release serves. A capture refuses unless the guide's
+      # `<guide>-pdf-archive` page lists this release (and API) as its newest; only when
+      # that page is unreadable does it fall back to the example-URL versions below.
       #
       # `contracts` (the CLM developer guide) is a site source too, switched in place the same
-      # way; its pages cite older API versions as "available since" notes, so the version check
+      # way; its pages cite older API versions as "available since" notes, so the fallback version check
       # allows a capture only when a page (or `probe_page`) shows 68.0, and refuses when a page shows a newer version
       # or when nothing confirms 68.0.
       #

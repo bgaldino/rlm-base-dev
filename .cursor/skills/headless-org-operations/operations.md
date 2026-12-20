@@ -139,8 +139,9 @@ if (since == null) {
 }
 Integer total = 0;
 Integer fresh = 0;
-Integer failed = 0;
 List<String> notYet = new List<String>();
+List<String> failed = new List<String>();   // RefreshStatus = 'Failed'
+List<String> warned = new List<String>();   // RefreshStatus = 'CompletedWithWarnings'
 for (DecisionTable dt : [
     SELECT DeveloperName, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate
     FROM DecisionTable
@@ -157,15 +158,18 @@ for (DecisionTable dt : [
     } else {
         notYet.add(dt.DeveloperName);
     }
-    if (dt.RefreshFailureReason != null) {
-        failed++;
+    if (dt.RefreshStatus == 'Failed') {
+        failed.add(dt.DeveloperName);
+    } else if (dt.RefreshStatus == 'CompletedWithWarnings') {
+        warned.add(dt.DeveloperName);
     }
 }
 System.debug(LoggingLevel.ERROR, 'DTVERIFY total=' + total + ' refreshedSince=' + fresh
-    + ' withFailureReason=' + failed + ' notYet=' + String.join(notYet, ','));
+    + ' notYet=' + String.join(notYet, ',') + ' failed=' + String.join(failed, ',')
+    + ' warned=' + String.join(warned, ','));
 ```
 
-Re-run the verify until `notYet` is empty or stops shrinking. `RefreshStatus` and `RefreshFailureReason` only
+Re-run the verify until `notYet` is empty, for up to about 10 minutes after a run (between batched runs, `notYet` that stops shrinking is the cue for the next run); `failed` and `warned` list every Active table, including ones not requested yet that keep an earlier status, so read only the names this operation's `DTREFRESH` runs requested: a requested name in `failed` once it has left `notYet`, or still in `failed` at the limit, is a failure, and so is `notYet` still listing tables at the limit when all are requested. A requested name in `warned` finished but is not a pass: report its `RefreshFailureReason`. `RefreshStatus` and `RefreshFailureReason` only
 speak for a table whose refresh was accepted, so a table that never queued shows only through `notYet` [Repo:
 .cursor/skills/decision-tables/lifecycle-and-refresh.md]. A table that stays in `notYet` after the hourly pool
 resets, after a run that requested it, was probably rejected for the pool: see the pool note in SKILL.md.

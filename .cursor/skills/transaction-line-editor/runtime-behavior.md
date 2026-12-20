@@ -55,7 +55,7 @@ Measured traps:
   own checkbox; with four children of one bundle ticked (root unticked), an Adjustment Type edit on one
   of them went to all four, with no "apply to selected" prompt, and Save stored it on each child (repo
   quote page, Instant Pricing on; off wasn't measured) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. Move Selected Items on child lines refuses them, and moves a bundle from its root, in the STLE and the
-  legacy TLE alike (see the parent's Open items) [Measured: 2026-11-29, 264, fresh scratch]. For automation: a pointer click on the checkbox ticked it; a click on
+  legacy TLE alike (see [`ui-checks.md`](ui-checks.md)) [Measured: 2026-11-29, 264, fresh scratch]. For automation: a pointer click on the checkbox ticked it; a click on
   the element reference didn't.
   **Bulk Delete** can't be used on a quote or order with a group ramp schedule
   [Help: ind.qocal_ramp_deal_for_groups_manage].
@@ -134,8 +134,8 @@ expected to single out one product line [inferred]:
   and the STLE overview lists updating discounts among its bulk actions on lines or groups
   [Help: ind.qocal_customize_transaction_line_editor].
   Measured: the TLE's Group By on Billing Frequency (the only default column that offered it) kept a bundle's children
-  under their root, and an STLE group Discount edit went to every line of the group, root and children alike (parent's
-  Open items, items 5 and 6) [Measured: 2026-11-29, 264, fresh scratch]. Grouping by a product-line column was not
+  under their root, and an STLE group Discount edit went to every line of the group, root and children alike ([`ui-checks.md`](ui-checks.md),
+  items 5 and 6) [Measured: 2026-11-29, 264, fresh scratch]. Grouping by a product-line column was not
   tried, so that this route can't single out one product line inside a bundle is [inferred].
   On the pricing side, the Propagation element applies discounts from groups to line items
   [Help: ind.pricing_essentials]; this repo ships it off (`IsPropagationEnabled` false) in the
@@ -149,7 +149,7 @@ expected to single out one product line [inferred]:
 
 Move Selected Items refuses selected bundle children (an error toast; select the root and the bundle moves whole), the STLE column search and
 Advanced Filters return a child's whole bundle, Group By on Billing Frequency kept children with their root, and a group discount reached every line of
-the group (at creation through the Place API, or by an STLE edit under the conditions in the parent's Open item 6). No measured UI route put a bundle's
+the group (at creation through the Place API, or by an STLE edit under the conditions in [`ui-checks.md`](ui-checks.md), item 6). No measured UI route put a bundle's
 children in a different group from their root. So the measured route is
 select-by-hand; don't promise a filter- or group-based one-step discount in a demo until one is
 measured. Whether a hand-applied discount survives a clone and reprice wasn't measured.
@@ -170,7 +170,7 @@ Use Reprice All when pricing was skipped at commit, validation errors stopped a 
 adjustments need a refresh, or usage resource grants on a quote line were deleted (it rebuilds them)
 [Help: ind.qocal_reprice_all_quotes_and_orders]. The same article also lists bundle configurations
 needing a refresh, though it says Reprice All skips configuration; for configuration use Refresh
-Prices (Help's action name, measured only as the banner's Refresh link; see the parent's Open items, item 2). Any update to an order or its products outside the
+Prices (Help's action name, measured only as the banner's Refresh link; see [`ui-checks.md`](ui-checks.md), item 2). Any update to an order or its products outside the
 line editor, including Description, sets the validation result to Transaction Incomplete, and the order
 must be repriced before activation; the same applies to quote lines
 [Help: ind.qocal_limitations_for_using_quote_and_order_capture].
@@ -285,6 +285,18 @@ question of where DDS sits.
 
 Measured:
 
+- **`ConfigureDuringSale` Allowed alone does not identify bundles.** In the ent-r1 harness build's org 89 active products
+  are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null with Allowed (the shipped
+  `qb-pcm/Product2.csv` gives 87 and 137 [Repo: datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv]; the org also holds probe products from other tests). Of
+  those 138, 17 have `ProductAttributeDefinition` rows (for example `QB-API` and the `QB-HD` products) and 121 have none;
+  attributes inherited from a classification were not checked. Whether a non-bundle product with configurable attributes opens the
+  configurator was not run; a launcher gate of Type Bundle or has configurable attributes is [inferred] from the
+  counts, since `ConfigureDuringSale` Allowed alone also matches the Type-null products [Open: open Configure on a Type-null product with attributes, such as `QB-API`, and read
+  the result]. These are counts of the data: they do not measure what the platform's own Configure action
+  offers [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+- **The configurator flow takes one Apex-typed input.** `RLM_Product_Configurator_Flow` declares the input variable
+  `configuratorContext` with data type Apex and class `ProductConfig__ConfiguratorContext`; it is the only variable with
+  `isInput` true [Repo: force-app/main/default/flows/RLM_Product_Configurator_Flow.flow-meta.xml].
 - **A line placed by API with configuration rules off can open in the configurator with a different
   configuration than the one saved.** Lines placed with rules on opened correctly
   [Measured: 2026-11, 264, demo org]. Place demo lines with rules on, or check each one in the configurator
@@ -325,7 +337,7 @@ Amendment-line behaviour [Measured: 2026-11-05, 264, demo org]:
   edit on a configured product; where it resets, change the quantity in the configurator, or demo a product without
   attributes.
 
-Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scratch]: each showed one line and no detail rows. The renewal line showed quantity 1, the renewal term's dates and the list price, with Sales Price and Net Unit Price blank (the parent line's unit prices are null; the price is on `QuoteLineDetail`). The cancellation line showed quantity -1, the cancellation date to the asset end, the list price and blank unit prices, with the prorated credit as a negative Net Total and Total. Read unit prices from `QuoteLineDetail` [inferred]. Full text: the parent's Open items, item 3.
+Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scratch]: each showed one line and no detail rows. The renewal line showed quantity 1, the renewal term's dates and the list price, with Sales Price and Net Unit Price blank (the parent line's unit prices are null; the price is on `QuoteLineDetail`). The cancellation line showed quantity -1, the cancellation date to the asset end, the list price and blank unit prices, with the prorated credit as a negative Net Total and Total. Read unit prices from `QuoteLineDetail` [inferred]. Full text: [`ui-checks.md`](ui-checks.md), item 3.
 
 ## 8. Demo checklist
 

@@ -48,8 +48,8 @@ reliably. This utility supports two safety modes:
                 positive evidence of removal, only a failure to contradict it.
                 A feature neither org enables looks removed in both, however
                 many orgs you add. Positive evidence is the release diff
-                (present in the N-1 snapshot, absent in N) or canonical Core
-                UDD source. Have one of those before --aggressive --apply;
+                (present in the N-1 snapshot, absent in N) or the platform's
+                schema definitions. Have one of those before --aggressive --apply;
                 treat org absence as a candidate filter, not a verdict.
 
 Usage:
@@ -201,7 +201,7 @@ def classify_orphan(field_data: dict) -> str:
     Safety contract: a field is only ``pdf_artifact`` (auto-removable
     under ``--safe-only``) when it has BOTH an empty description AND no
     ``refersTo``. Relationship orphans (``refersTo`` present) always
-    stay in ``documented_rel`` regardless of description — Core-side
+    stay in ``documented_rel`` regardless of description — platform-side
     verification is required before removal because relationship
     metadata that ``sf sobject describe`` doesn't surface can mean the
     field exists but is feature-gated, not that it's a PDF artifact.
@@ -384,8 +384,8 @@ def main():
                         help="Only act on pdf_artifact orphans (empty description)")
     parser.add_argument("--aggressive", action="store_true",
                         help="Act on all orphan types. Requires --orgs with 2+ distinct "
-                             "aliases; confirm removal against the release diff or Core "
-                             "source before --apply, since absence is not proof.")
+                             "aliases; confirm removal against the release diff or the platform schema definitions "
+                             "before --apply, since absence is not proof.")
     # --apply and --dry-run are explicitly mutually exclusive. Earlier
     # revisions left both as bare flags, so a user who passed
     # `--apply --dry-run` (e.g. wrapper script that always appends
@@ -436,7 +436,7 @@ def main():
                 "orphans are unioned across orgs, so two orgs of the same shape cannot "
                 "disagree about a shape-gated field and corroborate nothing. Absence "
                 "across orgs is still only a candidate filter: confirm removal against "
-                "the release diff or Core UDD source before --apply."
+                "the release diff or the platform schema definitions before --apply."
             )
 
     if not args.apply:

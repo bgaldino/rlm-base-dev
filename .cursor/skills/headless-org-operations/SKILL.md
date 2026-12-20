@@ -7,16 +7,33 @@ description: >-
   governor and bulk safety, and three worked operations: refresh Active decision tables, set the System
   Administrator default app, and enable Einstein and Agentforce platform settings with the scriptable
   Coworker permissions. Use when CCI tasks and repo scripts are unavailable. Decision table refresh
-  internals: decision-tables. Workshop clone preparation: df-workshop-setup.
+  internals: decision-tables. Workshop clone preparation: df-workshop-setup. With only a Salesforce MCP
+  Server connector and neither a runner nor sf: mcp-integration (mcp-door.md).
+metadata:
+  area: builds
+  title: "Headless Org Operations"
+  router: "Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement)"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Headless Org Operations — Apex snippets for repo-built orgs without the repo
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a **repo-built org must be operated from a place that does not have this repository**:
 CCI tasks, `scripts/`, the decision-table toolkit and `assemble_and_deploy_ux` are not on the machine, and the
 only tools are **anonymous Apex** and the **`sf` CLI**, often run against many orgs at once. It teaches the
 shape of a snippet that survives that: self-contained, discovers names from the org it runs in, and fails
 softly on orgs that differ. Any agent can consume it; the snippets paste into any anonymous-Apex runner.
+
+A third route to a built org exists for a person with neither a runner nor the `sf` CLI: an agent with a
+Salesforce MCP Server connector on a prepared org (the setup the skill router labels `mcp`, which is not
+the build's `mcp` feature flag). This skill's snippets and operations were not
+run through it. See **A third route: the Salesforce MCP Server connector** for how far it reaches.
 
 This skill owns the **no-repo, paste-into-runner** shape only. It routes, and does not restate, decision
 table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or workshop clone preparation
@@ -78,6 +95,7 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
 | Operate many repo-built orgs from an Apex or `sf` runner with no checkout | Yes | The reason this skill exists. |
+| Read or change one built org with only a Salesforce MCP Server connector, no runner and no `sf` (`mcp`) | No | [mcp-door.md](../mcp-integration/mcp-door.md) in `mcp-integration`; see **A third route: the Salesforce MCP Server connector** below for what was measured. |
 | Refresh decision tables where CCI is available | No | `cci task run` per [decision-tables](../decision-tables/SKILL.md). |
 | Why a refresh or freshness reading is wrong | No | [decision-tables](../decision-tables/SKILL.md) `lifecycle-and-refresh.md`. |
 | Prepare one clone for a Hands-On workshop | No | [df-workshop-setup](../df-workshop-setup/SKILL.md). |
@@ -155,6 +173,27 @@ org where Coworker was off, and a fresh repo-built org, had none of the `AISearc
 Choose `sf` over Apex when the runner already holds an authenticated alias per org and the step is a
 metadata deploy or retrieve; choose Apex when the runner can only execute anonymous Apex.
 
+### A third route: the Salesforce MCP Server connector
+
+An agent that has a Salesforce MCP Server connector on a prepared org (`mcp`) can reach that one org with
+no runner and no `sf` CLI. "Prepared" means the org has the Headless Toolkit, a registered agent and the
+server activated; the build's `mcp` feature flag does none of that. How to use it, and every measurement behind it, are in
+[mcp-door.md](../mcp-integration/mcp-door.md); setup is in
+[salesforce-mcp-server.md](../mcp-integration/salesforce-mcp-server.md). This skill links to them and
+does not restate them. As far as `mcp-door.md` supports, on one scratch org with one client:
+
+| Step | Through the connector | Source |
+|------|-----------------------|--------|
+| SOQL read (the **Discovery** queries are of this kind) | Measured for three other queries (one count, and two from another skill's discovery section), which matched `sf`; none of this skill's queries was run this way | `mcp-door.md`, *Reads: SOQL on the REST query path* |
+| Create one record | Measured once | `mcp-door.md`, *Writes* |
+| Update or delete a record | Not measured | `mcp-door.md`, *Writes* |
+| Anonymous Apex, the refresh controller, Profile or Settings metadata, permission and license assignment | Not measured; use a runner or `sf` | Not covered by `mcp-door.md` |
+
+A connector talks to exactly one org, so it is not a fleet route. Before any write through it, follow
+`mcp-door.md`, *Writes* and *Org read-back*; its preconditions are not repeated here. The setup this
+skill's steps need is still the `sf` CLI or Python and the repository files a step names
+(`workstation`); the skill is not labelled for the connector route (`mcp`).
+
 ## Sub-files
 
 - [operations.md](operations.md): read when writing the snippets: the discovery snippet and the three worked
@@ -185,3 +224,40 @@ and continues with the platform settings; the run does not throw.
 - No org URL, username, alias or fleet list appears in anything committed.
 - Run `python scripts/ai/skill_manifest.py --check`, `python scripts/ai/check_skill_staleness.py` and
   `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+Each snippet's `System.debug` summary is acceptance, not the stored state: read the state with a
+separate query, from the runner or `sf data query --target-org <sf_alias_or_username>`, after any
+async work. Record `T0` (UTC) before the write; each snippet's own verify is in
+[operations.md](operations.md).
+
+- **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
+  until `notYet` is empty, for up to about 10 minutes. Of the names `DTREFRESH` requested, one in `failed` once it
+  has left `notYet` or still there at the limit is a failure, and so is `notYet` still listing tables at the limit when
+  all are requested (between batched runs, `notYet` that stops shrinking is the cue for the next run). It reads the later of
+  `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it names only
+  `Failed` and `CompletedWithWarnings` tables, not one still running, so query
+  `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active' AND DataSourceType IN ('SingleSobject', 'MultipleSobjects')`
+  (the tables `DTREFRESH` requests; CSV-upload and context tables never refresh). Read only the names
+  `DTREFRESH` has requested so far: past `maxTables` a table waits for the next run and shows only its
+  previous refresh status (blank if never refreshed) until then. Expect `Completed`
+  (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`; `Initiated`,
+  `InProgress` or any other non-blank value is still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
+  `decision-tables` → **Org read-back**.
+- **Default app.** Wait for: none (synchronous). Profile: retrieve `Profile:Admin` with
+  `sf project retrieve start` and read its `applicationVisibilities`: the app has `default` and
+  `visible` true (`DEFAULTAPP profile ok=true` shows acceptance only). Last-used app:
+  `SELECT UserId, AppDefinitionId FROM UserAppInfo WHERE UserId IN (<admin ids>)` must return no row
+  whose `AppDefinitionId` differs from `SELECT DurableId FROM AppDefinition WHERE DeveloperName = '<app>'`.
+  A user with no `UserAppInfo` row, and what a user sees at next login, is unverified: human must
+  read back.
+- **Einstein and Agentforce settings.** Wait for: none (synchronous). Retrieve the three Settings
+  members as for the rollback copy and read `enableEinsteinGptPlatform`, `enableEinsteinGptCopilot` and
+  `enableAgentPlatform`: all true.
+- **Coworker assignments.** Wait for: none (synchronous). For the administrator ids the snippet logged,
+  query `PermissionSetLicenseAssign` (`AssigneeId`, `PermissionSetLicense.DeveloperName`) and
+  `PermissionSetAssignment` (`AssigneeId`, `PermissionSet.Name`, `PermissionSetGroupId`): each admin
+  holds each license and permission set discovered, directly or through the group. A `permFailed`
+  count is not by itself a miss (the *Group-derived access* note), so compare the rows, not the count.
+  That Coworker is turned on (Setup, Turn On and Confirm) is unverified: human must read back.

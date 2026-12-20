@@ -4,9 +4,19 @@ description: >-
   Check that repository documentation matches code and configuration changes before a PR
   is ready. Use when task names, flow steps, feature flags, SFDMU plans, generated
   references, or skill indexes change and related docs need updating.
+metadata:
+  area: maintenance
+  title: "Doc Consistency"
+  router: "Review docs before merge"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Documentation Consistency — Pre-Merge Doc Review
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill **before marking a PR ready** to verify that all affected
 documentation stays aligned with code changes. It replaces multi-round
@@ -21,7 +31,7 @@ review-loop fixes ("fix stale description", "update README task name",
 4. **If you changed feature flags** (added, removed, renamed, changed default) — verify the generated `feature-flags.md` was regenerated (rule 1), and update affected setup or operations guidance in `docs/guides/`.
 5. **If you changed a Python task class** (`tasks/*.py`) — check the task's `description` in `cumulusci.yml`, the generated CCI task reference, and any `docs/` guide that names it.
 6. **If you changed Robot test suites or resources** — check `robot-testing/SKILL.md` tables (Setup tasks / E2E tasks) and `docs/guides/org-operations.md` troubleshooting.
-7. **If you created a new skill or sub-file** — follow `.cursor/skills/skill-authoring/SKILL.md`: add top-level skills to `AGENTS.md`, `.cursor/skills/README.md`, and `.claude/skill-manifest.yml` when cross-repo discoverability applies; register sub-files in the parent `SKILL.md`, which is their only registry — `AGENTS.md` carries no second-level index.
+7. **If you created a new skill or sub-file** — follow `.cursor/skills/skill-authoring/SKILL.md`: add top-level skills to `AGENTS.md` and `.cursor/skills/README.md`, and run `python scripts/ai/generate_skill_manifest.py`, which adds the skill and any new sub-file to `.claude/skill-manifest.yml`; register sub-files in the parent `SKILL.md`, their only hand-kept registry (the manifest's `sub_skills` lists are generated) — `AGENTS.md` carries no second-level index.
 8. **Quick verification** — run `python scripts/ai/generate_cci_reference.py` and then `git diff` to confirm only intended changes appear. Run `python scripts/validate_sfdmu_v5_datasets.py` — expect **0 Critical, 0 High** on a clean tree (the `mfg/en-US/mfg-multicurrency` plan that used to fail this check was removed, pack 110) and treat any Critical or High as new.
 
 ## DO NOT
@@ -45,7 +55,12 @@ The core lookup: **when X changes, verify Y**.
 | Feature flag add/rename/default change | Generated `feature-flags.md`, `AGENTS.md` edition flags, affected `docs/guides/` guidance |
 | `robot/**` (new suite, renamed keyword) | `robot-testing/SKILL.md` task tables, `patterns.md`, `docs/guides/org-operations.md` troubleshooting |
 | `templates/` or UX assembly logic | `ux-assembly-retrieve.md`, `docs/features/dynamic-ux-assembly.md` |
-| New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry), and `.cursor/skills/README.md` Skill Router for a new *top-level* skill |
+| New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry); for a new *top-level* skill, its `metadata` frontmatter, then `python scripts/ai/generate_skill_manifest.py` (writes the manifest and both skill indexes) |
+| A skill's `min_door`, `full_doors` or `mcp_measured` | Run `generate_skill_manifest.py` (Needs line, router *Needs* column, manifest); then any guide that names that skill's setup, which should point at the Needs line and not restate it |
+| `.claude-plugin/`, `.codex-plugin/` or `skills.sh.json` | `check_skill_packaging.py`; `docs/guides/agent-skill-discovery.md` (routes and the verified table); the *Outside a clone* line in the client notes under `.agents/adapters/` that have one |
+| `scripts/ai/build_skills_zip.py` or `.github/workflows/skills-zip.yml` | `docs/guides/agent-skill-discovery.md` (what the zip carries, where a release is found); `scripts/ai/README.md`; `README.md` *Install the skills* |
+| `scripts/ai/check_mirror_safety.py` or what it refuses | `skill-authoring/SKILL.md` (evidence tags), `CONTRIBUTING.md` check list, `scripts/ai/README.md` |
+| How to get the skills, which setups exist, connecting an org, or installing the build toolchain | One canonical page each: `docs/guides/agent-skill-discovery.md`; `setup-tiers/SKILL.md`; `docs/guides/org-operations.md`; `docs/guides/local-installation.md` (with `dev-environment-setup.md`). Every other doc gives a short pointer and a link, and does not restate the steps; `README.md`, `docs/index.md` and `docs/guides/workshop/README.md` are the ones that drift |
 | `orgs/*.json` (scratch org definitions) | `docs/guides/org-operations.md` Quick Start if it names specific configs |
 | `scripts/apex/*.apex` | `troubleshooting/SKILL.md` if it references the script |
 | `.forceignore` | No doc update, but verify retrieve/deploy intent is consistent |
@@ -53,7 +68,7 @@ The core lookup: **when X changes, verify Y**.
 | **New** `scripts/<dir>/` with a `README.md` | An `AGENTS.md` **Script Reference** row naming its owning skill, or an entry with its reason in `SCRIPT_REFERENCE_EXEMPT` (`scripts/ai/analyze_agent_tooling.py`). `analyze_agent_tooling.py check` fails on a missing row |
 | **New** `scripts/*.py` (top level) | `AGENTS.md` Repository Layout — top-level utilities are easy to add and never document |
 | **New** `scripts/apex/*.apex` | `troubleshooting/SKILL.md` (if it diagnoses a failure) and `.cursor/rules/apex-scripts.mdc` (if it establishes a pattern) |
-| **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible |
+| **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible (gated: `scripts/ai/check_docs_entry_paths.py`, which also keeps a `git clone` command and the retired hosted-MCP product name to their allowed files) |
 | `unpackaged/**/classes/*.cls` behavior change | `docs/references/revenue-cloud-permissions.md` if the class is permission-gated — especially when its **destructive scope** grows |
 | A **product/SKU added** to any dataset | *Every* plan CSV that carries that SKU, and each of their READMEs — see below |
 | `scripts/build_harness/harness/` or `harness.py` | `.cursor/skills/build-harness/SKILL.md`, `docs/guides/build-harness.md` |
@@ -80,7 +95,6 @@ release is diffed against.
 | Frozen | Why |
 |---|---|
 | `docs/salesforce/**` | per-release Help/dev-guide snapshot corpora |
-| `docs/enablement/260/`, `docs/enablement/262/` | released per-release enablement extracts |
 | `postman/` | version-branded end to end; re-export from Postman, do not `sed` |
 
 **`.agents/context/**` — excluded, and nothing in it needs retargeting.** The agent
@@ -198,7 +212,9 @@ Understanding where truth lives prevents duplication drift.
 
 ---
 
-## Verification Commands
+## Validation Checks
+
+All checks are offline; this skill edits local docs and guides no org write, so it has no org read-back.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/<base>          # all of the below, selected by your diff

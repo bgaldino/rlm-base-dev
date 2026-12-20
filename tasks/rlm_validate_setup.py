@@ -7,8 +7,10 @@ webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3). Honours the
 Robot helpers' browser overrides (CHROME_BINARY / CHROME_BIN and
 CHROMEDRIVER_PATH) and flags a Chrome/ChromeDriver major-version mismatch. Optionally
 auto-fixes an outdated or missing SFDMU plugin (auto_fix), robot
-dependencies via pipx inject (auto_fix_robot, on by default), and urllib3
-via pipx inject (auto_fix_urllib3, off by default). Warns when the gate
+dependencies via pipx runpip (auto_fix_robot, on by default), and urllib3
+via pipx runpip (auto_fix_urllib3, off by default). Not pipx inject: pipx
+1.21+ refuses an inject that breaks CumulusCI's own requirements, and the
+repo's selenium 4 and SeleniumLibrary 6 do. Warns when the gate
 interpreter (scripts/ai/gate_python.py) is missing or can't run every
 pr_gate.py check.
 
@@ -17,7 +19,7 @@ Run without an org:
 
 Options:
     auto_fix                Auto-update SFDMU if outdated (default: true)
-    auto_fix_robot          Auto-install robot deps via pipx inject if missing (default: true)
+    auto_fix_robot          Auto-install robot deps via pipx runpip if missing (default: true)
     auto_fix_urllib3        Auto-install/upgrade urllib3 if missing or outdated (default: false)
     required_sfdmu_version  Minimum SFDMU version (default: 5.6.4)
     fail_on_error           Raise on required check failures (default: true)
@@ -25,6 +27,7 @@ Options:
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -88,9 +91,9 @@ class ValidateSetup(BaseTask):
     for each, and prints a summary. When auto_fix=true the SFDMU plugin is
     automatically installed or updated if it is absent or below the required
     version. When auto_fix_robot=true (default), missing Robot Framework
-    dependencies are automatically installed via ``pipx inject cumulusci -r
-    robot/requirements.txt``. When auto_fix_urllib3=true, urllib3 may also be
-    installed or upgraded via pipx inject (default false). Chrome/Chromium is
+    dependencies are automatically installed via ``pipx runpip cumulusci install
+    -r robot/requirements.txt``. When auto_fix_urllib3=true, urllib3 may also be
+    installed or upgraded via pipx runpip (default false). Chrome/Chromium is
     never auto-installed (requires a manual ``brew install --cask google-chrome``).
     """
 
@@ -104,7 +107,7 @@ class ValidateSetup(BaseTask):
         },
         "auto_fix_robot": {
             "description": (
-                "When true, run pipx inject cumulusci --force -r robot/requirements.txt "
+                "When true, run pipx runpip cumulusci install -r robot/requirements.txt "
                 "to install missing Robot Framework dependencies (robotframework, "
                 "robotframework-seleniumlibrary, selenium, webdriver-manager, urllib3). "
                 "Default: true — robot tasks are required and deps are auto-installed "
@@ -114,7 +117,7 @@ class ValidateSetup(BaseTask):
         },
         "auto_fix_urllib3": {
             "description": (
-                "When true, run pipx inject to install or upgrade urllib3 in the "
+                "When true, run pipx runpip to install or upgrade urllib3 in the "
                 "CumulusCI environment if it is missing or below the minimum "
                 f"version ({MIN_URLLIB3_STR}). Independent of auto_fix (which "
                 "only affects SFDMU). Default: false — urllib3 is optional and "
@@ -149,8 +152,8 @@ class ValidateSetup(BaseTask):
         required_sfdmu = self.options.get("required_sfdmu_version") or MIN_SFDMU_DEFAULT
 
         # Tracks whether _install_robot_deps() has already been attempted/succeeded.
-        self._robot_deps_fixed: bool = False    # True → inject succeeded
-        self._robot_deps_attempted: bool = False  # True → inject ran (success or failure)
+        self._robot_deps_fixed: bool = False    # True → install succeeded
+        self._robot_deps_attempted: bool = False  # True → install ran (success or failure)
 
         self.logger.info("=" * 60)
         self.logger.info("Validating developer setup for rlm-base-dev...")
@@ -273,42 +276,95 @@ class ValidateSetup(BaseTask):
         nvm_sh, nvm_dir = found
         result = subprocess.run(
             # `;`, not `&&`: Homebrew's nvm.sh returns 1 when it can't create $NVM_DIR or its
-            # symlinks there, after nvm's functions are already loaded.
-            ["bash", "-c", '. "$1" --no-use; nvm version default', "bash", nvm_sh],
+            # symlinks there, after nvm's functions are already loaded. A chain ending in `system`
+            # is reported as `system` even with no system Node, where `nvm version default` says N/A.
+            ["bash", "-c",
+             '. "$1" --no-use; if [ "$(nvm_resolve_alias default 2>/dev/null)" = system ]; then echo system; '
+             'else nvm version default; fi', "bash", nvm_sh],
             capture_output=True, text=True, timeout=30, env={**os.environ, "NVM_DIR": nvm_dir},
         )
         version = result.stdout.strip().splitlines()
         return version[-1].strip() if version else None
 
-    def _nvm_default_note(self, pinned: int) -> Optional[str]:
-        """Why nvm's `default` alias needs fixing, or None when it resolves to the pinned major
-        (or nvm isn't installed: the Node check itself covers that)."""
+    @staticmethod
+    def _system_node_version() -> Optional[str]:
+        """`node --version` of the first node on PATH outside nvm's versions, or None."""
+        for directory in os.environ.get("PATH", "").split(os.pathsep):
+            if "/versions/node/" in directory.replace(os.sep, "/") + "/":
+                continue
+            node = os.path.join(directory or ".", "node")
+            if os.path.isfile(node) and os.access(node, os.X_OK):
+                try:
+                    out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    return None
+                return out.stdout.strip() or None
+        return None
+
+    def _nvm_default_is_system(self) -> bool:
+        """nvm's `default` resolves to `system` (False when nvm can't be asked)."""
+        try:
+            return self._nvm_default_version() == "system"
+        except Exception:
+            return False
+
+    @staticmethod
+    def _system_default_fix(pinned: int) -> str:
+        """What to do about a `system` default whose system Node is missing or off the line: never a
+        floating alias (it moves to whatever nvm installs next, which may have no `sf` yet)."""
+        return (f"Install or update the system Node on line {pinned}, or choose an exact installed nvm "
+                f"version on that line after checking it has your npm globals (`nvm ls {pinned}`, then "
+                f"`nvm alias default v{pinned}.x.y` with that exact version)")
+
+    def _nvm_default_note(self, pinned: int) -> Tuple[Optional[str], Optional[str]]:
+        """(Why nvm's `default` alias needs fixing, or None; a remark that isn't a warning, or None).
+
+        Nothing when it resolves to the pinned major, or nvm isn't installed (the Node check itself
+        covers that). One that resolves to `system`, directly or through another alias, is the
+        owner's choice of the system Node first, which the update script leaves alone: a remark
+        when the system Node is on the pinned line, else a warning about that Node, never one whose
+        fix is to run that script."""
         try:
             default = self._nvm_default_version()
         except Exception:
-            return None
+            return None, None
         if default is None:
-            return None
+            return None, None
+        if default == "system":
+            system = self._system_node_version()
+            choice = "nvm's default alias resolves to 'system', the owner's choice, which the update script leaves alone"
+            if not system:
+                return (f"{choice}; but no node outside nvm is on PATH, so shells outside the repo get none. "
+                        f"{self._system_default_fix(pinned)}"), None
+            m = re.match(r"v?(\d+)\.", system)
+            if m and int(m.group(1)) == pinned:
+                return None, f"{choice}: shells outside the repo run the system Node, {system}"
+            return (f"{choice}; but the system Node, which shells outside the repo run, is {system}, not "
+                    f"the line pinned in .nvmrc ({pinned}). {self._system_default_fix(pinned)}"), None
         m = re.match(r"v?(\d+)\.", default)
         if m and int(m.group(1)) == pinned:
-            return None
+            return None, None
         return (
             f"nvm's default alias resolves to {default or 'nothing'}, not the line pinned in .nvmrc "
             f"({pinned}): shells outside the repo run that Node, and so does a shell started from a repo "
             f"shell when ~/.zshenv prepends it without the template's inherited-Node check "
             f"(docs/guides/dev-environment-setup.md). Run scripts/bash/update-toolchain.sh, which points "
             f"the alias at .nvmrc's line."
-        )
+        ), None
 
     def _check_node(self) -> Dict[str, str]:
         """Node runs, and its major is the line pinned in .nvmrc.
 
         A lower major FAILs: it's below package.json's engines floor, and it's what a shell gets
         when .envrc couldn't select the pinned line and the shell's own default is an old Node.
+        Its fix is the update script, except for a system Node under a `system` default, which
+        that script leaves alone: then the system Node, or a verified exact nvm version.
         A higher major WARNs: it may work (a deliberate test of the next line), but the
         toolchain is verified on the pinned one. nvm's `default` alias resolving to another
         major WARNs too (skipped when nvm isn't installed): the repo shell is right, but a
-        shell outside it, or one whose startup file prepends `default`, isn't.
+        shell outside it, or one whose startup file prepends `default`, isn't. One resolving to
+        `system` is the owner's choice: a remark naming the system Node when it is on the pinned
+        line, a WARN (with no advice to run the update script) when it is not, or is missing.
         """
         label = "Node.js"
         try:
@@ -324,12 +380,22 @@ class ValidateSetup(BaseTask):
                 return self._ok(label, version)
             major = int(m.group(1))
             if major < pinned:
+                running = shutil.which("node") or ""
+                if "/versions/node/" not in running.replace(os.sep, "/") and self._nvm_default_is_system():
+                    return self._fail(
+                        label,
+                        f"{version}, the system Node (nvm's default alias resolves to 'system', which the update "
+                        f"script leaves alone), is below the line pinned in .nvmrc ({pinned}). "
+                        f"{self._system_default_fix(pinned)}; in the repo, `direnv allow` if .envrc is blocked.",
+                    )
                 return self._fail(
                     label,
-                    f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run `nvm install {pinned}` "
-                    "(or scripts/bash/update-toolchain.sh), then `direnv allow` in the repo if .envrc is blocked.",
+                    f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run "
+                    "scripts/bash/update-toolchain.sh, which installs it and sf under it (`nvm install "
+                    f"{pinned}` only on a first-time setup, with no nvm Node yet), then `direnv allow` in the "
+                    "repo if .envrc is blocked.",
                 )
-            note = self._nvm_default_note(pinned)
+            note, remark = self._nvm_default_note(pinned)
             if major > pinned:
                 return self._warn(
                     label,
@@ -338,7 +404,7 @@ class ValidateSetup(BaseTask):
                 )
             if note:
                 return self._warn(label, f"{version}; but {note}")
-            return self._ok(label, version)
+            return self._ok(label, f"{version} ({remark})" if remark else version)
         except FileNotFoundError:
             return self._warn(
                 label,
@@ -367,24 +433,39 @@ class ValidateSetup(BaseTask):
     def _sf_install_method(path: str) -> str:
         """How an `sf` was installed, from where it resolves; "" when it can't be told."""
         real = os.path.realpath(path).replace(os.sep, "/")
+        # Homebrew first: its sf formula is an npm package, so a formula's path also holds node_modules.
+        # Only the sf formula's own keg marks it (Apple Silicon, Intel and Linuxbrew alike): an npm global
+        # under Homebrew's Node (/opt/homebrew/lib/node_modules), or under a Homebrew nvm whose NVM_DIR is
+        # its keg (Cellar/nvm/...), is a plain npm install.
+        if "/Cellar/sf/" in real:
+            return "Homebrew"
         if "/node_modules/@salesforce/cli/" in real:
             return "npm"
-        if "/Cellar/" in real or "/homebrew/" in real.lower():
-            return "Homebrew"
         if real.endswith("/sf/bin/sf") or "/share/sf/client/" in real:
             return "standalone installer"
         return ""
 
+    @staticmethod
+    def _version_tuple(version: str) -> Tuple[int, ...]:
+        return tuple(int(n) for n in re.findall(r"\d+", version))
+
     def _sf_version_of(self, path: str) -> str:
         try:
-            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20).stdout
-        except Exception:
+            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20,
+                                 check=True).stdout
+        except Exception:  # incl. a nonzero exit: a failed probe's output is not its version
             return "unknown version"
         m = re.search(r"@salesforce/cli/(\d+\.\d+\.\d+)", out or "")
         return m.group(1) if m else "unknown version"
 
-    def _sf_location_note(self) -> Tuple[str, str]:
-        """(where the running sf is, a shadowing warning or "")."""
+    def _sf_location_note(self, running_version: str) -> Tuple[str, str]:
+        """(where the running sf is, plus any other copy on PATH; a warning or "").
+
+        One second install is supported: the repo shell runs nvm's npm `sf` (`.envrc` puts nvm's
+        Node first), and one standalone or Homebrew `sf` serves shells outside the repo, for
+        example a managed workstation's own install. That passes while both report the same
+        version. Anything else with more than one copy warns.
+        """
         installs = self._sf_installs()
         if not installs:
             return "", ""
@@ -392,14 +473,55 @@ class ValidateSetup(BaseTask):
         where = f" at {installs[0]}" + (f" ({method})" if method else "")
         if len(installs) < 2:
             return where, ""
-        others = "; ".join(
-            f"{p} ({self._sf_version_of(p)}" + (f", {self._sf_install_method(p)}" if self._sf_install_method(p) else "") + ")"
-            for p in installs[1:]
+        others = [(p, self._sf_version_of(p), self._sf_install_method(p)) for p in installs[1:]]
+        shown = "; ".join(f"{p} ({v}" + (f", {m}" if m else "") + ")" for p, v, m in others)
+        guide = "see dev-environment-setup.md, Troubleshooting → More than one `sf` install"
+        if method == "npm" and len(others) == 1 and others[0][2] in ("standalone installer", "Homebrew"):
+            other_version, other_method = others[0][1], others[0][2]
+            other_path = shlex.quote(others[0][0])  # pasteable even with spaces
+            if other_version == "unknown version":
+                return where, (
+                    f"the {other_method} sf later on PATH could not report its version: {shown}. Run "
+                    f"`{other_path} --version` from a shell outside the repo to see why ({guide})."
+                )
+            if other_version == running_version:
+                return (
+                    f"{where}; also on PATH: {shown}. Shells that start with it first, such as a login "
+                    "shell outside the repo, run it",
+                    "",
+                )
+            # The full path: a bare `sf` can still be the npm one, even outside the repo.
+            update_other = f"`{other_path} update`" if other_method == "standalone installer" else "`brew upgrade sf`"
+            if self._version_tuple(other_version) > self._version_tuple(running_version):
+                fix = (
+                    f"the one that runs is older: update it with `npm install -g @salesforce/cli`, or the "
+                    f"update script"
+                )
+            else:
+                fix = f"the {other_method} one is older: update it with {update_other}"
+                if other_method == "Homebrew":
+                    fix += (
+                        " (if that upgrades nothing, `brew info sf` shows why: a pinned formula, or a "
+                        "bottle that trails npm's latest, which clears once the bottle catches up)"
+                    )
+            return where, (
+                f"the {other_method} sf later on PATH is a different version: {shown}; {fix}. Plugins are "
+                f"shared ({guide})."
+            )
+        unclassified = not method or any(not m for _, _, m in others)
+        hint = (
+            "At least one install's method could not be told from its path. " if unclassified else ""
+        ) + (
+            "The supported setup is nvm's npm sf first (the repo shell, where `.envrc` puts nvm's Node "
+            "first), then at most one standalone or Homebrew sf. If a non-npm sf runs here, `.envrc` may "
+            "not be loaded (`direnv allow`), or this is a login shell that started in the repo, where "
+            "the system and Homebrew paths land ahead of nvm's Node: open the terminal outside the "
+            "repo, then `cd` in"
         )
         return where, (
-            f"another sf is later on PATH: {others}. `sf` runs the first; an update (`npm install -g`, "
-            "`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. Keep one "
-            "install (see dev-environment-setup.md, Troubleshooting → More than one `sf` install)."
+            f"another sf is later on PATH: {shown}. `sf` runs the first; each update (`npm install -g`, "
+            f"`brew upgrade sf`, or a standalone install's `<its path> update`) reaches only the install it targets, while plugins are shared. {hint} "
+            f"({guide})."
         )
 
     def _check_sf_cli(self) -> Dict[str, str]:
@@ -419,7 +541,7 @@ class ValidateSetup(BaseTask):
             if match:
                 major = int(match.group(1))
                 ver_str = f"{match.group(1)}.{match.group(2)}.{match.group(3)}"
-                where, shadowed = self._sf_location_note()
+                where, shadowed = self._sf_location_note(ver_str)
                 if major < MIN_SF_MAJOR:
                     return self._fail(label, f"{ver_str}{where} — requires v{MIN_SF_MAJOR}+")
                 if shadowed:
@@ -488,7 +610,7 @@ class ValidateSetup(BaseTask):
                 "not found in the CCI Python env — required for configure_revenue_settings "
                 "and other robot tasks (enable_document_builder_toggle, enable_constraints_settings, "
                 "enable_analytics_replication).\n"
-                "  Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "  Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
 
     def _check_selenium(self, auto_fix: bool = False) -> Dict[str, str]:
@@ -515,7 +637,7 @@ class ValidateSetup(BaseTask):
             return self._fail(
                 label,
                 f"{ver_str} — requires {MIN_SELENIUM_STR}+ (executable_path removed in 4.10; "
-                "Service API required). Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "Service API required). Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
         except ImportError:
             if auto_fix and self._install_robot_deps():
@@ -530,7 +652,7 @@ class ValidateSetup(BaseTask):
             return self._fail(
                 label,
                 "not found in the CCI Python env — required for all robot tasks.\n"
-                "  Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "  Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
 
     def _check_selenium_library(self, auto_fix: bool = False) -> Dict[str, str]:
@@ -552,7 +674,7 @@ class ValidateSetup(BaseTask):
             return self._fail(
                 label,
                 "not found in the CCI Python env — required for all robot tasks.\n"
-                "  Fix: pipx inject cumulusci --force -r robot/requirements.txt",
+                "  Fix: pipx runpip cumulusci install -r robot/requirements.txt",
             )
 
     def _check_webdriver_manager(self, auto_fix: bool = False) -> Dict[str, str]:
@@ -575,7 +697,7 @@ class ValidateSetup(BaseTask):
                 label,
                 "not installed (optional) — ChromeDriver will be resolved from PATH instead. "
                 "Install to enable automatic ChromeDriver management.\n"
-                "  Fix: pipx inject cumulusci webdriver-manager",
+                "  Fix: pipx runpip cumulusci install webdriver-manager",
             )
 
     # WebDriverManager.py's first default-lookup location; an attribute so tests
@@ -720,7 +842,7 @@ class ValidateSetup(BaseTask):
             "label": label,
             "status": FAIL,
             "detail": "not found — ChromeDriver is required for all robot tasks.\n"
-            "  Fix: pipx inject cumulusci webdriver-manager (downloads ChromeDriver at runtime)\n"
+            "  Fix: pipx runpip cumulusci install webdriver-manager (downloads ChromeDriver at runtime)\n"
             "  Or: brew install chromedriver",
         }
 
@@ -820,29 +942,29 @@ class ValidateSetup(BaseTask):
 
             if auto_fix:
                 self.logger.info(
-                    f"[urllib3] {ver_str} is below {MIN_URLLIB3_STR}. Running pipx inject --force..."
+                    f"[urllib3] {ver_str} is below {MIN_URLLIB3_STR}. Running pipx runpip..."
                 )
                 return self._fix_urllib3(label, old_ver=ver_str)
 
             return self._warn(
                 label,
                 f"{ver_str} is below the minimum {MIN_URLLIB3_STR} — known security vulnerabilities (CVE-2026-21441).\n"
-                f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
             )
         except ImportError:
             if auto_fix:
-                self.logger.info("[urllib3] Not found in CCI env. Running pipx inject...")
+                self.logger.info("[urllib3] Not found in CCI env. Running pipx runpip...")
                 return self._fix_urllib3(label)
             return self._warn(
                 label,
                 "not found in the CCI Python env.\n"
-                f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
             )
 
     def _fix_urllib3(self, label: str, old_ver: Optional[str] = None) -> Dict[str, str]:
         try:
             result = subprocess.run(
-                ["pipx", "inject", "--force", "cumulusci", f"urllib3>={MIN_URLLIB3_STR}"],
+                ["pipx", "runpip", "cumulusci", "install", f"urllib3>={MIN_URLLIB3_STR}"],
                 capture_output=True,
                 text=True,
                 timeout=180,
@@ -852,7 +974,7 @@ class ValidateSetup(BaseTask):
                 return self._warn(
                     label,
                     f"auto-fix failed: {err}\n"
-                    f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                    f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
                 )
             # Clear cached urllib3 modules so import_module reads from disk, not from
             # the already-loaded (old) entries in sys.modules.
@@ -875,13 +997,18 @@ class ValidateSetup(BaseTask):
             return self._warn(
                 label,
                 f"auto-fix failed: {exc}\n"
-                f'  Fix: pipx inject cumulusci "urllib3>={MIN_URLLIB3_STR}" --force',
+                f'  Fix: pipx runpip cumulusci install "urllib3>={MIN_URLLIB3_STR}"',
             )
 
     # ── Robot helpers ─────────────────────────────────────────────────────────
 
     def _install_robot_deps(self) -> bool:
-        """Run ``pipx inject cumulusci --force -r robot/requirements.txt`` at most once per session.
+        """Run ``pipx runpip cumulusci install -r robot/requirements.txt`` at most once per session.
+
+        The venv's own pip, not ``pipx inject``: pipx 1.21+ refuses an inject that breaks
+        CumulusCI's declared requirements (CCI 4.11.0 declares selenium<4 and
+        SeleniumLibrary<6), and an injection it records blocks the next ``pipx upgrade``.
+        pip installs the repo's pins and only warns about the conflict, exiting 0.
 
         Returns True if the install succeeded (or had already succeeded), False on failure.
         After the first attempt (success or failure) ``self._robot_deps_attempted`` is set so
@@ -903,19 +1030,19 @@ class ValidateSetup(BaseTask):
             return False
 
         self.logger.info(
-            "[Robot] Installing robot dependencies via pipx inject "
+            "[Robot] Installing robot dependencies via pipx runpip "
             "(robot/requirements.txt) — this may take a moment..."
         )
         try:
             result = subprocess.run(
-                ["pipx", "inject", "cumulusci", "--force", "-r", requirements_path],
+                ["pipx", "runpip", "cumulusci", "install", "-r", requirements_path],
                 capture_output=True,
                 text=True,
                 timeout=300,
             )
             if result.returncode != 0:
                 err = (result.stderr or result.stdout or "").strip()
-                self.logger.error(f"[Robot] pipx inject failed: {err}")
+                self.logger.error(f"[Robot] pipx runpip failed: {err}")
                 return False
 
             # Evict cached module entries so subsequent imports resolve from the
@@ -929,7 +1056,7 @@ class ValidateSetup(BaseTask):
             self._robot_deps_fixed = True
             return True
         except Exception as exc:
-            self.logger.error(f"[Robot] pipx inject failed: {exc}")
+            self.logger.error(f"[Robot] pipx runpip failed: {exc}")
             return False
 
     # ── SFDMU helpers ─────────────────────────────────────────────────────────

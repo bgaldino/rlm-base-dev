@@ -42,7 +42,7 @@ Management (Enterprise, Unlimited, and Developer). Lightning Experience only. [H
 | 1 | Configure decision tables | [decision-tables](../decision-tables/SKILL.md) |
 | 2 | Pricing recipes setup (decision tables associated to objects, used by procedures) | [pricing-recipes](pricing-recipes.md); repo build: [pricing-wiring](../pricing-wiring/SKILL.md) |
 | 3 | Select a pricing procedure (clone a template; a template is not executable) | [operations-and-troubleshooting section 1](../pricing-procedures/operations-and-troubleshooting.md#1-which-procedure-does-the-org-run) |
-| 4 | Sync pricing data (active decision tables mapped to a recipe; Help adds usage type Pricing, core does not filter on it) | [import-export-and-bulk-data](./import-export-and-bulk-data.md#sync-pricing-data) |
+| 4 | Sync pricing data (active decision tables mapped to a recipe; Help adds usage type Pricing, the platform does not filter on it) | [import-export-and-bulk-data](./import-export-and-bulk-data.md#sync-pricing-data) |
 | 5 | Set up Price Waterfall (configure + persistence; needs Design Time) | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | 6 | Set up Price Logs Capture | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | 7 | Configure Salesforce Pricing objects (page layouts) | below |
@@ -71,6 +71,8 @@ definitions, procedures) as a packaged file, price books and cost books, Price A
 Schedules, and limits (`ind.pricing_limits.htm`). [Help] `ind.pricing_salesforce_pricing.htm`
 
 ### Salesforce Pricing settings, one row each
+
+Setup has two similarly named pages. "Salesforce Pricing Settings" holds only the "Salesforce Pricing" On toggle; every other setting below (Select Pricing Procedure, Sync Pricing Data, price waterfall activation and persistence, Price Tracking History, Proration Settings, Price Logs Capture, Parallel Execution) is on "Salesforce Pricing Setup" [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. Look on Setup for a setting, not Settings.
 
 | Setting (Setup) | Effect | Details |
 |---|---|---|
@@ -149,11 +151,11 @@ analyst persona.
 - The runtime user permission set is what lets Place Sales Transaction, Calculate Prices and
   Simulate execute procedures and read decision tables; see
   [operations-and-troubleshooting](../pricing-procedures/operations-and-troubleshooting.md).
-- Design Time gates creating context definitions, decision tables and procedures. [Help] Core gates
+- Design Time gates creating context definitions, decision tables and procedures. [Help] The platform gates
   saving a procedure (Expression Set create/edit/delete) on Expression Set admin access instead:
   `InteractionCalcAdminPerm`, or Customize Application / Modify All Data; Design Time gates the
   pricing setup records and actions. Whether the Design Time permission set carries
-  `InteractionCalcAdminPerm` is not verified. [Core] A user holding only Salesforce Pricing Design
+  `InteractionCalcAdminPerm` is not verified. [Platform behaviour, traced] A user holding only Salesforce Pricing Design
   Time User queued a decision-table refresh through the Connect refresh resource
   ([decision-tables](../decision-tables/SKILL.md) rule 1) [Measured: 2026-11-18, 264, scratch, one org].
 - Product Selling Model on the price book entry is what list-price decision tables key on; see
@@ -217,7 +219,7 @@ Simulate or a quote reprice (see [operations-and-troubleshooting](../pricing-pro
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Salesforce Pricing Settings page missing | Edition/license lacks Revenue Cloud Growth or Advanced; not System Admin | Check license; use a System Admin |
-| Cannot edit procedures or decision tables | No Design Time permission set; for procedures, no Expression Set admin access [Core] | Assign Design Time User; for procedure saves also check `InteractionCalcAdminPerm`, Customize Application or Modify All Data |
+| Cannot edit procedures or decision tables | No Design Time permission set; for procedures, no Expression Set admin access [Platform behaviour, traced] | Assign Design Time User; for procedure saves also check `InteractionCalcAdminPerm`, Customize Application or Modify All Data |
 | Runtime user: no price book rows in UI | Org-wide default private for Price Book / Expression Set / Price Adjustment Schedule | Set sharing as above |
 | API prices but UI shows nothing | Sharing is optional for API, required for UI | Add sharing |
 | Product lookup fails on Opportunity/Work Order | Customized layout or URL button lost context | Add parent field, use custom action |

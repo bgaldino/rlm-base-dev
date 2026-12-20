@@ -9,10 +9,15 @@ the README below and three changes for the sample portal user: the Network deplo
 `enableOotbProfExtUserOpsEnable` is on. Release 264 carries it forward; it has not been re-retrieved
 from a 264 template.
 
+The flow below is a build step: it needs a clone with the build toolchain (`build`). If you
+were given an org and work with a coding agent, [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md)
+says what your setup can run.
+
 Deploy through the `prepare_billing_portal` flow. When `billing` and `billing_portal` are true, it
-creates and publishes the community. When `billing_portal_deploy` is also true, it patches the
-Network email placeholder, deploys this bundle with `deploy_post_billing_portal`, and reverts the
-placeholder before publishing. Running the deploy task directly bypasses the required email patch.
+creates and publishes the community. When `billing_portal_deploy` is also true, it deploys
+this bundle with `deploy_post_billing_portal` before publishing. The task puts the Network's own
+sender address in the deploy package in place of the repo's placeholder, so it can also be run on
+its own once the community exists.
 
 The portal already carries Posted Invoices, Invoice Line Viewer, Payment Sheet and Payment
 Confirmation. The Release 264 "LWR billing components" are the same components, now also available

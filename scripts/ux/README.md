@@ -98,7 +98,9 @@ Where a command's flags start depends on what it compares:
 rejected. `python scripts/ux/ux_tool.py flags` prints the `cumulusci.yml` view.
 
 A tier (standalone page directory, flexipage patch, app patch or layout tier) is
-assembled only when every flag in its gate is on. Gates mirror the `when:` of the
+assembled only when every flag in its gate is on. A gate term written `!flag` needs
+that flag off: `billing_core` (the platform's billing components) needs
+`billing and not billing_ui`, so it stands in for the `billing_ui` tier. Gates mirror the `when:` of the
 deploy steps that ship the metadata the tier references, so turning a parent flag
 off drops the tier too: `approvals` needs `quantumbit and approvals`,
 `asset_lifecycle_actions` needs `quantumbit and asset_lifecycle_actions`, and

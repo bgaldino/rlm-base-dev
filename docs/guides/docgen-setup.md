@@ -2,6 +2,12 @@
 
 This document covers the automated setup of Salesforce Revenue Cloud Document Generation (DocGen) in RLM environments, including both OmniDataTransform and Context Service template approaches, deployment quirks, and the post-deploy binary fix.
 
+> **Working with a coding agent?** Use the [document-generation](../../.cursor/skills/document-generation/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> yours has.
+
+The CumulusCI tasks on this page need a clone with the build toolchain (`build`).
+
 ---
 
 ## Overview
@@ -65,7 +71,7 @@ Why this shape:
 - **A library takes only users and public groups as members.** Adding All Internal Users directly is refused ("You can only add individual users or public groups as library members"), so the public group carries it.
 - **All internal users, through `RLM DocGen Template Viewer`: a library permission with every permission flag off.** Everyone who generates a document must read its template, and templates hold no record data. What a member can do was measured on 264 (2026-11-26): the sales rep persona read every template file in the library and generated quote documents as itself, and its attempt to add a new version of a library file was refused (`INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY`). No per-user Salesforce CRM Content User permission is needed: the sales rep persona does not have it (`UserPermissionsSFContentUser` false) and generated, and a Standard User without it read the template's versions through the group (check-only test, 264, 2026-11-26). The membership grants nothing beyond the library: generating also needs create access on `DocumentGenerationProcess` and access to the record.
 - **Members also need Access Libraries.** Reading a library file takes the **Access Libraries** user permission (`ContentWorkspaces`) as well as membership (measured on 264 for the `DefaultInvoiceTemplate` file, evidence in `docs/references/revenue-cloud-permissions.md` → *Billing personas and invoice documents*). The Standard User profile and the RLM persona profiles have it; Minimum Access does not. Users of the `RLM_Billing_Admin` and `RLM_Billing_Operations` groups get it from `RLM_BillingInvoiceDocuments` (see [Invoice Documents for Billing Personas](#invoice-documents-for-billing-personas)); give it to any user whose profile and sets lack it.
-- **One membership covers the templates in the library.** On a fresh 264 build (`DocumentTemplateContentDoc`, measured 2026-11-26), 12 of the 13 DocumentTemplates have their file in this library: the four `RLM_` templates from `unpackaged/post_docgen/documentTemplates/`, the billing templates (`DefaultInvoiceTemplate`, `DefaultInvoicePreviewTemplate`, `DefaultAccStmtTemplate` and their `sample*` sources) and the collections notices (`FinalDebtRecoveryNoticeAndLegalWarning`, `OverdueAccountCollectionNotice`). The rep read all of them. New versions of a template file need nothing more: the rep read the second version that `fix_document_template_binaries` uploads. Salesforce Help says the library stores the document templates you create, so templates made later in the designer should land there too `[inferred: not measured]`.
+- **One membership covers the templates in the library.** On a fresh 264 build (`DocumentTemplateContentDoc`, measured 2026-11-26), 12 of the 13 DocumentTemplates have their file in this library: the four `RLM_` templates from `unpackaged/post_docgen/documentTemplates/`, the billing templates (`DefaultInvoiceTemplate`, `DefaultInvoicePreviewTemplate`, `DefaultAccStmtTemplate` and their `sample*` sources) and the collections notices (`FinalDebtRecoveryNoticeAndLegalWarning`, `OverdueAccountCollectionNotice`). The rep read all of them. New versions of a template file need nothing more: the rep read the second version of each template file. Salesforce Help says the library stores the document templates you create, so templates made later in the designer should land there too `[inferred: not measured]`.
 - **The exception is `Order_Form`.** The platform creates it, inactive, when the org is created, before this library exists, and its file has no library (the rep cannot read it). To offer it to users, move its file into the library first.
 
 Measured on 264 scratch orgs (2026-11-26): a run where nothing existed yet created the library, the permission, the group, the group's All Internal Users member and the library membership in one transaction, with no mixed-DML error, and a rerun changed nothing (each step logs "already exists" or "left as is"). On an org where the library already existed (created by the build admin), the same run created the other four.
@@ -177,17 +183,19 @@ Template logos cannot be updated dynamically post-deploy because logo image byte
 
 ---
 
-## Metadata API Batch-Deploy Bug and Fix
+## Metadata API Batch-Deploy Binary Guard
 
-### The Bug
+### The Earlier Bug
 
-When multiple `DocumentTemplate` records are deployed in a single Metadata API request, **all templates receive the same ContentDocument binary** — the first one processed (alphabetically: `RLM_InvoiceTemplate`). As a result:
+In or before March 2026 (the task landed in commit 4566619a7, 2026-03-13; the release is not recorded and the cause was not isolated) [Repo: commit 4566619a7], when multiple `DocumentTemplate` records were deployed in a single Metadata API request, templates were left with the wrong binary, matching the first one processed (alphabetically `RLM_InvoiceTemplate`); the cause was not isolated. The repo's `RLM_QuoteProposal` and `RLM_QuoteProposal_CS` ContentDocuments then held invoice-template DOCX content, and generated documents rendered with invoice layout and tokens. The deploy succeeded and the templates activated, so the failure was silent.
 
-- `RLM_QuoteProposal` ContentDocument contains invoice-template DOCX content
-- `RLM_QuoteProposal_CS` ContentDocument also contains invoice-template DOCX content
-- Generated documents render with invoice layout/tokens instead of quote layout
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+A single deploy of four throwaway templates, built from copies of the four shipped `.dt` files under other names (30542, 3908059, 3907383 and 44812 bytes), left each template with its own binary: the ContentVersion `Checksum` of each equals the MD5 of its source file. A two-template deploy with different binaries also kept each binary. The shipped `deploy_post_docgen` run on this org is below.
 
-This is silent — the deploy succeeds, templates activate, but the generated DOCX is wrong.
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+`cci task run deploy_post_docgen` (without `fix_document_template_binaries`) completed on a harness-built org whose four shipped templates were already at version 1 and Active. It added no new version (see the Open note under *Idempotency*), and each template's latest ContentVersion `Checksum` equals the MD5 of its `.dt` file (30542, 3908059, 3907383 and 44812 bytes). Because the earlier build already ran the full flow and the redeploy added no version, this run does not isolate a fresh batch deploy; the four-template throwaway deploy above does.
+
+The earlier bug's platform cause was never isolated: the repo's own `RLM_QuoteProposal_1.dt` was also once wrong (see "Why the `.dt` Binary in the Repo Matters").
 
 ### The Fix: `fix_document_template_binaries`
 
@@ -197,19 +205,21 @@ This is silent — the deploy succeeds, templates activate, but the generated DO
 After `activate_docgen_templates`, this task:
 
 1. Finds the `DocgenDocumentTemplateLibrary` ContentWorkspace
-2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`):
+2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`). If that folder is missing, or holds no `.dt` file, the task fails with `TaskOptionsError` naming the path, before it queries the org, because nothing would be checked:
    - Reads the template `<name>` from the corresponding `.dt-meta.xml`
    - Queries the most recently created ContentDocument in the library with that title
-   - Creates a new `ContentVersion` for that ContentDocument, uploading the `.dt` binary directly
+   - Queries the ContentDocument's latest `ContentVersion` and compares its `Checksum` with the MD5 of the `.dt` file
+   - Creates a new `ContentVersion` uploading the `.dt` binary only when the checksums differ
+3. After every file is handled, fails and lists each `.dt` it could not check: no `.dt-meta.xml`, no `<name>` in it, or no ContentDocument of that title in the library. The remaining templates are still processed first, so a failed run does not stop at the first one.
 
-The `.dt` file format is a standard DOCX ZIP with embedded fonts. Uploading it as a ContentVersion replaces the wrong binary with the correct one for each template.
+The `.dt` file format is a standard DOCX ZIP with embedded fonts. Uploading it as a ContentVersion makes each template's file the repo's binary, so the task guards against that earlier wrong-binary result; on 264.15.6 a deploy keeps each binary, so the task finds the checksums equal and uploads nothing (the four-template deploy above; the shipped `deploy_post_docgen` run did not isolate it).
 
 ### Idempotency
 
 Running `deploy_post_docgen` → `activate_docgen_templates` → `fix_document_template_binaries` multiple times is safe:
-- Each deploy creates a new DocumentTemplate version (v1, v2, … vN)
+- A deploy of a throwaway template adds a new DocumentTemplate version (v1, v2, … vN) every time, changed or not, through `sf project deploy start` and the CCI `deploy` task; the shipped `deploy_post_docgen` rerun on a harness-built org added none [Open: the condition that decides this for the four shipped templates was not isolated]
 - `activate_docgen_templates` activates the highest version per template name
-- `fix_document_template_binaries` corrects the ContentDocument binary for each newly deployed version
+- `fix_document_template_binaries` uploads a repo `.dt` only when it differs from the latest ContentVersion of the latest ContentDocument with that title, so a rerun adds no file version when the binaries already match. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]: the four shipped templates (each at 2 ContentVersions from the earlier unconditional upload) ended at 2 after a run that reported "0 uploaded, 4 already matched"; for a template whose latest checksum differed, the first run created one version and the second created none.
 
 ### Why the `.dt` Binary in the Repo Matters
 
@@ -450,8 +460,8 @@ python scripts/docgen/docgen_template_generate.py \
 |---|---|
 | Template files are read as the generating user | A user who is not a library member, directly (as the admin who created the library is) or through a group such as `RLM_DocGen_Template_Users`, cannot read the template files, and their generation fails (see [Template Library Access](#template-library-access)). |
 | Library members need Access Libraries | A library member whose profile and permission sets lack the **Access Libraries** user permission (`ContentWorkspaces`), as on Minimum Access, did not read the `DefaultInvoiceTemplate` file, so its generation should fail the same way `[inferred: generation not run for such a user]`. `RLM_Billing_Admin` and `RLM_Billing_Operations` users get it from `RLM_BillingInvoiceDocuments`; see [Template Library Access](#template-library-access). |
-| Template binary bug | Salesforce Metadata API batch deploy assigns the same ContentDocument binary to all templates. `fix_document_template_binaries` corrects this automatically. |
-| Template versions accumulate | Each deploy creates a new DocumentTemplate version. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
+| Template binary guard | A Metadata API batch deploy seen in or before March 2026 [Repo: commit 4566619a7] left templates with the wrong binary (cause not isolated); a 264.15.6 four-template deploy keeps each binary. `fix_document_template_binaries` uploads a repo binary only when the latest checksum differs, and fails when no `.dt` file is found or a `.dt` cannot be matched to a template. |
+| Template versions accumulate | A deploy of a throwaway template adds a new DocumentTemplate version even when unchanged; the shipped `deploy_post_docgen` rerun added none [Open: redeploy an unchanged Active shipped-shape throwaway template and a shipped template on a scratch org to see which condition adds a version]. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
 | `enable_document_builder_toggle` | Uses Robot Framework; requires Robot deps. May fail if the Revenue Settings page is slow. Run `validate_setup` to check Robot deps. |
 | Template logo is static | Logo image bytes are embedded inside the DOCX binary and cannot be updated via metadata deploy. A `PatchDocumentTemplateLogos` CCI task is planned to automate this (see `tasks/rlm_docgen.py`). |
 | `SellerWebsite` blank for internal users | `$Organization.Website` is not a valid formula merge field. `RLM_Seller_Website__c` returns blank when the Quote Owner's Account has no Website set and there is no org-level fallback available. |

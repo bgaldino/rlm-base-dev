@@ -111,7 +111,7 @@ tasks/
 
 1. **CumulusCI** with Robot Framework dependencies installed:
    ```bash
-   pipx inject cumulusci --force -r robot/requirements.txt
+   pipx runpip cumulusci install -r robot/requirements.txt
    ```
    Or run `cci task run validate_setup` which auto-installs them.
 

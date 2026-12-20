@@ -49,8 +49,12 @@ import sfdmu_export
 
 
 # Path segments (relative to the scan root) that mark a directory we never validate:
-# internal SFDMU subdirs, developer-local scratch (test/), and backup dirs (*.bak).
-_SKIP_SEGMENTS = ("objectset_source", "processed", "source", "logs", "test")
+# internal SFDMU subdirs, developer-local scratch (test/), backup dirs (*.bak), and the
+# gitignored local output of extractions/ and reconcile/ (.gitignore: datasets/sfdmu/
+# extractions/** and reconcile/**). A plan there is a machine's working state, not a
+# shipped plan, so a local run must not turn the repo's gate red.
+_SKIP_SEGMENTS = ("objectset_source", "processed", "source", "logs", "test",
+                  "extractions", "reconcile")
 
 
 def _is_skip_segment(seg: str) -> bool:
@@ -332,7 +336,7 @@ class SFDMUValidator:
         """Initialize the validator.
 
         Args:
-            base_dir: Base directory of the project (e.g., /Users/scheck/Code/rlm-base-dev)
+            base_dir: Base directory of the project (e.g., /path/to/rlm-base-dev)
             strict: If True, treat warnings (Medium severity) as errors
             verbose: If True, print detailed validation steps
             fix_headers: If True, add missing headers to empty CSVs

@@ -1,19 +1,19 @@
 # Winter '27 Salesforce Help Snapshot
 
-Captures **12 functional areas** of Revenue Cloud Help: agents, approvals, billing, collections, configurator, dro, pcm, pricing, rating, salesforce_contracts, transaction_mgmt, usage.
+Captures **14 functional areas** of Revenue Cloud Help: agents, approvals, billing, collections, configurator, docgen, dpe, dro, pcm, pricing, rating, salesforce_contracts, transaction_mgmt, usage.
 
 **Release:** Winter '27 (264)
-**Last updated:** 2026-11-23T12:19:37Z
+**Last updated:** 2026-12-17T23:37:56Z
 
 ## Overall Stats
 
 | Metric | Value |
 |:--|--:|
-| Discovered | 1703 |
-| Captured | 1703 |
+| Discovered | 1875 |
+| Captured | 1875 |
 | Pending | 0 |
 | Errored | 0 |
-| Total captured body chars | 3,905,971 |
+| Total captured body chars | 4,425,697 |
 
 ## Per-Area Coverage
 
@@ -24,6 +24,8 @@ Captures **12 functional areas** of Revenue Cloud Help: agents, approvals, billi
 | **billing** | [ind.billing.htm](https://help.salesforce.com/s/articleView?id=ind.billing.htm&type=5&release=264) | `ind.billing` | 287 | 2026-11-23T12:09:46Z |
 | **collections** | [ind.collections.htm](https://help.salesforce.com/s/articleView?id=ind.collections.htm&type=5&release=264) | `ind.collections` | 97 | 2026-11-23T12:09:56Z |
 | **configurator** | [ind.product_configurator_introduction.htm](https://help.salesforce.com/s/articleView?id=ind.product_configurator_introduction.htm&type=5&release=264) | `ind.product_configurator` | 84 | 2026-11-23T12:19:37Z |
+| **docgen** | [ind.sf_docgen_overview_one.htm](https://help.salesforce.com/s/articleView?id=ind.sf_docgen_overview_one.htm&type=5&release=264) | `ind.sf_docgen` | 75 | 2026-12-17T23:35:52Z |
+| **dpe** | [ind.dpe_intro.htm](https://help.salesforce.com/s/articleView?id=ind.dpe_intro.htm&type=5&release=264) | `ind.dpe` | 97 | 2026-12-17T23:37:56Z |
 | **dro** | [ind.dro_dynamic_revenue_orchestrator.htm](https://help.salesforce.com/s/articleView?id=ind.dro_dynamic_revenue_orchestrator.htm&type=5&release=264) | `ind.dro` | 102 | 2026-11-23T12:04:34Z |
 | **pcm** | [ind.product_catalog_introduction.htm](https://help.salesforce.com/s/articleView?id=ind.product_catalog_introduction.htm&type=5&release=264) | `ind.product_catalog` | 143 | 2026-11-23T11:58:40Z |
 | **pricing** | [ind.pricing_salesforce_pricing.htm](https://help.salesforce.com/s/articleView?id=ind.pricing_salesforce_pricing.htm&type=5&release=264) | `ind.pricing` | 158 | 2026-11-23T11:59:09Z |
@@ -585,6 +587,188 @@ Captures **12 functional areas** of Revenue Cloud Help: agents, approvals, billi
 | [Hide/Disable Rule](./articles/ind.product_configurator_visual_builder_hide_disable_rule.htm.md) | `ind.product_configurator_visual_builder_hide_disable_rule.htm` | 1,155 |
 | [Preference Rule](./articles/ind.product_configurator_visual_builder_preference_rule.htm.md) | `ind.product_configurator_visual_builder_preference_rule.htm` | 1,398 |
 | [Require Rule in the Visual Builder](./articles/ind.product_configurator_visual_builder_require_rule.htm.md) | `ind.product_configurator_visual_builder_require_rule.htm` | 1,074 |
+
+## Captured — docgen (75)
+
+| Article | ID | Bytes |
+|:--|:--|--:|
+| [Add the Generate Document Component to a Record Page](./articles/ind.sf_docgen_add_gendoc_lwc.htm.md) | `ind.sf_docgen_add_gendoc_lwc.htm` | 1,482 |
+| [Assign Document Generation Permission Set to your Users](./articles/ind.sf_docgen_assign_permission_sets_twelve.htm.md) | `ind.sf_docgen_assign_permission_sets_twelve.htm` | 2,776 |
+| [Compare Salesforce Document Generation with Managed Package Document Generation](./articles/ind.sf_docgen_comparison_managed_packages_five.htm.md) | `ind.sf_docgen_comparison_managed_packages_five.htm` | 5,610 |
+| [Compare Salesforce Document Generation and Omnistudio Document Generation](./articles/ind.sf_docgen_comparison_with_omnistudio_docgen_six.htm.md) | `ind.sf_docgen_comparison_with_omnistudio_docgen_six.htm` | 2,156 |
+| [Context Definition for Document Generation](./articles/ind.sf_docgen_con_service_condefinition.htm.md) | `ind.sf_docgen_con_service_condefinition.htm` | 1,287 |
+| [Context Mapping for Document Generation](./articles/ind.sf_docgen_con_service_contextmapping.htm.md) | `ind.sf_docgen_con_service_contextmapping.htm` | 2,925 |
+| [Create a Context Definition for Document Generation](./articles/ind.sf_docgen_con_service_create_condefinition.htm.md) | `ind.sf_docgen_con_service_create_condefinition.htm` | 1,737 |
+| [Create a Context Mapping for Document Generation](./articles/ind.sf_docgen_con_service_create_contextmapping.htm.md) | `ind.sf_docgen_con_service_create_contextmapping.htm` | 1,678 |
+| [Create a Document Template by Using Context Service for Document Generation](./articles/ind.sf_docgen_con_service_create_doctemplate.htm.md) | `ind.sf_docgen_con_service_create_doctemplate.htm` | 1,571 |
+| [Context Service for Document Generation](./articles/ind.sf_docgen_con_service_docgen_one.htm.md) | `ind.sf_docgen_con_service_docgen_one.htm` | 6,720 |
+| [Enable Context Service and Provide Permissions](./articles/ind.sf_docgen_con_service_docgen_prerequisites.htm.md) | `ind.sf_docgen_con_service_docgen_prerequisites.htm` | 930 |
+| [Token Naming Conventions for Context Service](./articles/ind.sf_docgen_con_service_docgen_tokennaming.htm.md) | `ind.sf_docgen_con_service_docgen_tokennaming.htm` | 2,363 |
+| [Limitations of Context Service for Document Generation](./articles/ind.sf_docgen_con_service_limitations.htm.md) | `ind.sf_docgen_con_service_limitations.htm` | 827 |
+| [Troubleshooting for Token Replacement Issues When Using Context Service for Document Generation](./articles/ind.sf_docgen_con_service_troubleshooting.htm.md) | `ind.sf_docgen_con_service_troubleshooting.htm` | 2,763 |
+| [Example: Generating a Contract Document by Using Context Service](./articles/ind.sf_docgen_con_service_usecase_one.htm.md) | `ind.sf_docgen_con_service_usecase_one.htm` | 2,561 |
+| [Example: Generating a Proposal from a Quote by Using Context Service](./articles/ind.sf_docgen_con_service_usecase_two.htm.md) | `ind.sf_docgen_con_service_usecase_two.htm` | 3,293 |
+| [Apply a Context Filter for Document Generation](./articles/ind.sf_docgen_context_filter_apply.htm.md) | `ind.sf_docgen_context_filter_apply.htm` | 1,572 |
+| [Context Filters for Document Generation](./articles/ind.sf_docgen_context_filters.htm.md) | `ind.sf_docgen_context_filters.htm` | 3,388 |
+| [Context Filter Capabilities and Limits](./articles/ind.sf_docgen_context_filters_limits.htm.md) | `ind.sf_docgen_context_filters_limits.htm` | 649 |
+| [Using a Context Filter Versus a Transform Plug-In for Document Generation](./articles/ind.sf_docgen_context_filters_vs_plugin.htm.md) | `ind.sf_docgen_context_filters_vs_plugin.htm` | 578 |
+| [Create a Document Generator Page with Omniscript in a Digital Experience Site](./articles/ind.sf_docgen_create_docgen_page_in_de_site.htm.md) | `ind.sf_docgen_create_docgen_page_in_de_site.htm` | 2,073 |
+| [Set Up Data Transformation for Document Generation](./articles/ind.sf_docgen_ctxtransform_basicsetup.htm.md) | `ind.sf_docgen_ctxtransform_basicsetup.htm` | 1,239 |
+| [Considerations for Data Transformation with Data Processing Engine for Document Generation](./articles/ind.sf_docgen_ctxtransform_considerations.htm.md) | `ind.sf_docgen_ctxtransform_considerations.htm` | 1,999 |
+| [Create a Formula-Based Transformation for Document Generation](./articles/ind.sf_docgen_ctxtransform_formula_usecase.htm.md) | `ind.sf_docgen_ctxtransform_formula_usecase.htm` | 4,355 |
+| [JSON Output for Group and Bundle Hierarchy Transformation](./articles/ind.sf_docgen_ctxtransform_group_sample.htm.md) | `ind.sf_docgen_ctxtransform_group_sample.htm` | 11,718 |
+| [Create a Group by Transformation for Document Generation](./articles/ind.sf_docgen_ctxtransform_groupby_usecase.htm.md) | `ind.sf_docgen_ctxtransform_groupby_usecase.htm` | 3,466 |
+| [Create a Hierarchy Transformation for Document Generation](./articles/ind.sf_docgen_ctxtransform_hierarchy_usecase.htm.md) | `ind.sf_docgen_ctxtransform_hierarchy_usecase.htm` | 5,083 |
+| [Considerations for Context Transformation in Document Generation](./articles/ind.sf_docgen_ctxtransform_limitations.htm.md) | `ind.sf_docgen_ctxtransform_limitations.htm` | 1,970 |
+| [JSON Output for Multilevel Hierarchy Transformation](./articles/ind.sf_docgen_ctxtransform_multilevel_hierarchy_sample.htm.md) | `ind.sf_docgen_ctxtransform_multilevel_hierarchy_sample.htm` | 7,398 |
+| [Create a Multilevel Hierarchy Transformation for Document Generation](./articles/ind.sf_docgen_ctxtransform_multilevel_hierarchy_usecase.htm.md) | `ind.sf_docgen_ctxtransform_multilevel_hierarchy_usecase.htm` | 5,154 |
+| [Transform Context Data for Document Generation](./articles/ind.sf_docgen_ctxtransform_overview.htm.md) | `ind.sf_docgen_ctxtransform_overview.htm` | 5,397 |
+| [JSON Output Types and Formula Functions for DocGen Transformation](./articles/ind.sf_docgen_ctxtransform_reference.htm.md) | `ind.sf_docgen_ctxtransform_reference.htm` | 1,140 |
+| [JSON Output for Hierarchy Transformation in Document Generation](./articles/ind.sf_docgen_ctxtransform_sample_hierarchy.htm.md) | `ind.sf_docgen_ctxtransform_sample_hierarchy.htm` | 7,387 |
+| [Sample Context Definitions for Context Transformation in Document Generation](./articles/ind.sf_docgen_ctxtransform_samples.htm.md) | `ind.sf_docgen_ctxtransform_samples.htm` | 2,110 |
+| [Salesforce Document Generation Batch Process](./articles/ind.sf_docgen_document_generation_batch_process.htm.md) | `ind.sf_docgen_document_generation_batch_process.htm` | 2,307 |
+| [Identify Your Document Generation Type](./articles/ind.sf_docgen_document_generation_types_seven.htm.md) | `ind.sf_docgen_document_generation_types_seven.htm` | 2,831 |
+| [Dynamic Content Rendering During Server-Side Document Generation](./articles/ind.sf_docgen_dynamic_content_rendering_thirteen.htm.md) | `ind.sf_docgen_dynamic_content_rendering_thirteen.htm` | 3,128 |
+| [Dynamic Hyperlinks for Server-Side Document Generation](./articles/ind.sf_docgen_dynamic_hyperlinks_server_side.htm.md) | `ind.sf_docgen_dynamic_hyperlinks_server_side.htm` | 2,862 |
+| [Dynamic Images in Server-Side Document Generation](./articles/ind.sf_docgen_dynamic_images_server_side.htm.md) | `ind.sf_docgen_dynamic_images_server_side.htm` | 4,939 |
+| [Dynamic Rich Text for Server-Side Document Generation](./articles/ind.sf_docgen_dynamic_rich_text_server_side.htm.md) | `ind.sf_docgen_dynamic_rich_text_server_side.htm` | 2,842 |
+| [Enable Server-Side Document Generation Setting for Salesforce Document Generation](./articles/ind.sf_docgen_enable_server_side_docgen_setting_omnistudio_pkg.htm.md) | `ind.sf_docgen_enable_server_side_docgen_setting_omnistudio_pkg.htm` | 1,946 |
+| [Example for a Sample Flow to Generate and Merge Contract Documents](./articles/ind.sf_docgen_example_gendoc_lwc.htm.md) | `ind.sf_docgen_example_gendoc_lwc.htm` | 4,718 |
+| [Generate Documents by Using the Generate Document Component](./articles/ind.sf_docgen_generate_doc_lwc_overview.htm.md) | `ind.sf_docgen_generate_doc_lwc_overview.htm` | 4,405 |
+| [Salesforce Document Generation Hourly and Daily Org Limits](./articles/ind.sf_docgen_hourly_and_daily_org_limits_eight.htm.md) | `ind.sf_docgen_hourly_and_daily_org_limits_eight.htm` | 1,248 |
+| [Add the Generate Document Component to a Screen Flow](./articles/ind.sf_docgen_invoke_gendoc_lwc.htm.md) | `ind.sf_docgen_invoke_gendoc_lwc.htm` | 1,137 |
+| [Known Limitations in Server-Side Dynamic Rich Texts, Hyperlinks, and Images](./articles/ind.sf_docgen_limitations_server_side_dynamic_rich_texts_hyperlinks.htm.md) | `ind.sf_docgen_limitations_server_side_dynamic_rich_texts_hyperlinks.htm` | 2,091 |
+| [Insert and Map Dynamic Hyperlinks in Document Templates](./articles/ind.sf_docgen_map_dynamic_hyperlinks_fifteen.htm.md) | `ind.sf_docgen_map_dynamic_hyperlinks_fifteen.htm` | 447 |
+| [DocGenPlus Add-On Licenses for Salesforce Document Generation](./articles/ind.sf_docgen_metered_addon_license.htm.md) | `ind.sf_docgen_metered_addon_license.htm` | 4,317 |
+| [Metering and Throttling in Salesforce Document Generation](./articles/ind.sf_docgen_metering_and_throttling.htm.md) | `ind.sf_docgen_metering_and_throttling.htm` | 1,520 |
+| [Salesforce Document Generation](./articles/ind.sf_docgen_overview_one.htm.md) | `ind.sf_docgen_overview_one.htm` | 8,708 |
+| [Generate Document Component Properties](./articles/ind.sf_docgen_reference_gendoc_lwc.htm.md) | `ind.sf_docgen_reference_gendoc_lwc.htm` | 3,726 |
+| [Salesforce Document Generation Release Notes](./articles/ind.sf_docgen_release_notes.htm.md) | `ind.sf_docgen_release_notes.htm` | 281 |
+| [Omnistudio Requirement for Salesforce Document Generation](./articles/ind.sf_docgen_requirements_two.htm.md) | `ind.sf_docgen_requirements_two.htm` | 868 |
+| [Resolve a Failed Document Generation Request](./articles/ind.sf_docgen_resolve_failed_docgen_request.htm.md) | `ind.sf_docgen_resolve_failed_docgen_request.htm` | 3,398 |
+| [Insert and Map Rich Text Content in Document Templates](./articles/ind.sf_docgen_rich_text_content_sixteen.htm.md) | `ind.sf_docgen_rich_text_content_sixteen.htm` | 465 |
+| [Support Rich Text and Hyperlinks for Server-Side Document Generation for Objects](./articles/ind.sf_docgen_rich_text_hyperlinks_server_side.htm.md) | `ind.sf_docgen_rich_text_hyperlinks_server_side.htm` | 989 |
+| [Salesforce Document Generation Sample Apex Codes](./articles/ind.sf_docgen_salesforce_document_generation_sample_apex_codes_eleven.htm.md) | `ind.sf_docgen_salesforce_document_generation_sample_apex_codes_eleven.htm` | 12,866 |
+| [Salesforce Document Generation Utilities](./articles/ind.sf_docgen_salesforce_document_generation_utilities_seventeen.htm.md) | `ind.sf_docgen_salesforce_document_generation_utilities_seventeen.htm` | 12,262 |
+| [Set Up Salesforce Document Generation](./articles/ind.sf_docgen_set_up_salesforce_docgen_nine.htm.md) | `ind.sf_docgen_set_up_salesforce_docgen_nine.htm` | 2,612 |
+| [Set Up Digital Experience Users for Salesforce Document Generation](./articles/ind.sf_docgen_setup_de_users_eighteen.htm.md) | `ind.sf_docgen_setup_de_users_eighteen.htm` | 959 |
+| [Transform Token Data with Context Service for Document Generation](./articles/ind.sf_docgen_transform_plugin.htm.md) | `ind.sf_docgen_transform_plugin.htm` | 3,030 |
+| [Associate a Transform Plug-In with a Document Template](./articles/ind.sf_docgen_transform_plugin_associate.htm.md) | `ind.sf_docgen_transform_plugin_associate.htm` | 1,314 |
+| [Create a Context Service Transform Plug-In](./articles/ind.sf_docgen_transform_plugin_create.htm.md) | `ind.sf_docgen_transform_plugin_create.htm` | 1,290 |
+| [Required Input and Output Parameters](./articles/ind.sf_docgen_transform_plugin_req_parameters.htm.md) | `ind.sf_docgen_transform_plugin_req_parameters.htm` | 853 |
+| [Transform Plug-In Requirements](./articles/ind.sf_docgen_transform_plugin_requirements.htm.md) | `ind.sf_docgen_transform_plugin_requirements.htm` | 1,107 |
+| [Group Quote Line Items by Selling Model Apex Example for Document Generation](./articles/ind.sf_docgen_transform_plugin_sample_one.htm.md) | `ind.sf_docgen_transform_plugin_sample_one.htm` | 3,882 |
+| [Build a Product Bundle Hierarchy from Token Data Apex Example for Document Generation](./articles/ind.sf_docgen_transform_plugin_sample_three.htm.md) | `ind.sf_docgen_transform_plugin_sample_three.htm` | 3,051 |
+| [Group Quote Line Items by Price Range Apex Example for Document Generation](./articles/ind.sf_docgen_transform_plugin_sample_two.htm.md) | `ind.sf_docgen_transform_plugin_sample_two.htm` | 4,035 |
+| [Example Apex Classes for Transforming Token Data with Context Service](./articles/ind.sf_docgen_transform_plugin_samples.htm.md) | `ind.sf_docgen_transform_plugin_samples.htm` | 1,203 |
+| [Turn on Localization for Document Generation](./articles/ind.sf_docgen_translation_enable.htm.md) | `ind.sf_docgen_translation_enable.htm` | 1,823 |
+| [Generate Documents by Using User Locale Settings](./articles/ind.sf_docgen_translation_overview.htm.md) | `ind.sf_docgen_translation_overview.htm` | 2,495 |
+| [Salesforce Document Generation Troubleshooting Reference](./articles/ind.sf_docgen_troubleshooting_ref.htm.md) | `ind.sf_docgen_troubleshooting_ref.htm` | 4,933 |
+| [Understand Document Builder and Document Generation in Salesforce](./articles/ind.sf_docgen_understand_doc_builder_and_doc_generation.htm.md) | `ind.sf_docgen_understand_doc_builder_and_doc_generation.htm` | 7,566 |
+| [What can you do with Salesforce Document Generation?](./articles/ind.sf_docgen_what_can_you_do_three.htm.md) | `ind.sf_docgen_what_can_you_do_three.htm` | 2,508 |
+| [Personas and Permission Set Licenses for Salesforce Document Generation](./articles/ind.sf_docgen_who_can_use_four.htm.md) | `ind.sf_docgen_who_can_use_four.htm` | 4,661 |
+
+## Captured — dpe (97)
+
+| Article | ID | Bytes |
+|:--|:--|--:|
+| [Activate Data Processing Engine Definitions](./articles/ind.dpe_activate.htm.md) | `ind.dpe_activate.htm` | 670 |
+| [Add a Custom Node](./articles/ind.dpe_add_custom_node.htm.md) | `ind.dpe_add_custom_node.htm` | 873 |
+| [Use Analytics Dataset as Data Source](./articles/ind.dpe_analytics_dataset_as_data_source.htm.md) | `ind.dpe_analytics_dataset_as_data_source.htm` | 1,554 |
+| [Use Analytics Dataset as Target Object](./articles/ind.dpe_analytics_dataset_as_wb.htm.md) | `ind.dpe_analytics_dataset_as_wb.htm` | 1,349 |
+| [Appends](./articles/ind.dpe_append.htm.md) | `ind.dpe_append.htm` | 962 |
+| [Data Processing Engine Best Practices](./articles/ind.dpe_best_practice.htm.md) | `ind.dpe_best_practice.htm` | 4,989 |
+| [Data Processing Engine Best Practices for Data Sync in CRM Analytics](./articles/ind.dpe_best_practice_sync.htm.md) | `ind.dpe_best_practice_sync.htm` | 1,410 |
+| [Data Processing Engine Builder](./articles/ind.dpe_builder.htm.md) | `ind.dpe_builder.htm` | 1,346 |
+| [Cancel a Data Processing Engine Definition Run](./articles/ind.dpe_cancel_definition_run.htm.md) | `ind.dpe_cancel_definition_run.htm` | 723 |
+| [Learn About Issues in Your Data Processing Engine Definition by Using CRM Analytics (CRMA) Recipe](./articles/ind.dpe_check_definition_issues_recipe.htm.md) | `ind.dpe_check_definition_issues_recipe.htm` | 1,732 |
+| [Composite Writebacks](./articles/ind.dpe_composite.htm.md) | `ind.dpe_composite.htm` | 2,078 |
+| [Configure Context Definitions as Data Sources](./articles/ind.dpe_configure_ctx_datasources.htm.md) | `ind.dpe_configure_ctx_datasources.htm` | 2,000 |
+| [Configure Writeback Nodes as JSON](./articles/ind.dpe_configure_ctx_json_writeback.htm.md) | `ind.dpe_configure_ctx_json_writeback.htm` | 8,335 |
+| [Configure Currency Conversion for a Definition](./articles/ind.dpe_configure_currency_conversion.htm.md) | `ind.dpe_configure_currency_conversion.htm` | 2,062 |
+| [Configure End of Month Logic in Formula Nodes](./articles/ind.dpe_configure_end_of_month_logic_in_formula_nodes.htm.md) | `ind.dpe_configure_end_of_month_logic_in_formula_nodes.htm` | 1,681 |
+| [Manage Row Locks with Related Record Writeback](./articles/ind.dpe_configure_rowlock.htm.md) | `ind.dpe_configure_rowlock.htm` | 1,717 |
+| [Configure a Writeback Object Node in CRM Analytics (CRMA) Runtime](./articles/ind.dpe_configure_writeback_crma.htm.md) | `ind.dpe_configure_writeback_crma.htm` | 464 |
+| [Configure a Writeback Object Node in Data 360 Runtime](./articles/ind.dpe_configure_writeback_datacloud.htm.md) | `ind.dpe_configure_writeback_datacloud.htm` | 521 |
+| [Add Writeback Object Nodes to Your Definition](./articles/ind.dpe_configure_writeback_object_node.htm.md) | `ind.dpe_configure_writeback_object_node.htm` | 2,089 |
+| [Create a Data Processing Engine Definition](./articles/ind.dpe_create.htm.md) | `ind.dpe_create.htm` | 3,192 |
+| [Add Data Source Nodes to Your Definition](./articles/ind.dpe_create_a_node.htm.md) | `ind.dpe_create_a_node.htm` | 1,903 |
+| [Configure Data Source Nodes in CRM Analytics (CRMA) Runtime](./articles/ind.dpe_create_data_source_node_crma_runtime.htm.md) | `ind.dpe_create_data_source_node_crma_runtime.htm` | 591 |
+| [Use CSV Files as Data Sources](./articles/ind.dpe_create_data_source_node_csv_file.htm.md) | `ind.dpe_create_data_source_node_csv_file.htm` | 6,908 |
+| [Configure Data Source Nodes in Data 360 Runtime](./articles/ind.dpe_create_data_source_node_datacloud_runtime.htm.md) | `ind.dpe_create_data_source_node_datacloud_runtime.htm` | 934 |
+| [Add Transformation Nodes to Your Definition](./articles/ind.dpe_create_transformation_nodes.htm.md) | `ind.dpe_create_transformation_nodes.htm` | 1,543 |
+| [Control Currency Conversion in Definitions](./articles/ind.dpe_currency_conversion.htm.md) | `ind.dpe_currency_conversion.htm` | 2,101 |
+| [How Currency Conversion Works in Each Runtime](./articles/ind.dpe_currency_conversion_working.htm.md) | `ind.dpe_currency_conversion_working.htm` | 6,534 |
+| [Custom Nodes](./articles/ind.dpe_custom_node.htm.md) | `ind.dpe_custom_node.htm` | 1,110 |
+| [Validate Definition Design on the Data Processing Engine Builder with Data Preview](./articles/ind.dpe_data_preview.htm.md) | `ind.dpe_data_preview.htm` | 5,113 |
+| [Use Data Lake Object (DLO) and Data Model Object (DMO) as Target Object](./articles/ind.dpe_datalake_obj_as_wb.htm.md) | `ind.dpe_datalake_obj_as_wb.htm` | 3,302 |
+| [Use Input Variables to Define Dynamic Processing Rules](./articles/ind.dpe_define_input_variables.htm.md) | `ind.dpe_define_input_variables.htm` | 3,984 |
+| [Build Data Processing Engine Definitions in a JSON File](./articles/ind.dpe_definition_json.htm.md) | `ind.dpe_definition_json.htm` | 4,007 |
+| [Run a Data Processing Engine Definition from the Builder](./articles/ind.dpe_definition_run_builder.htm.md) | `ind.dpe_definition_run_builder.htm` | 2,663 |
+| [Delete a Data Processing Engine Definition](./articles/ind.dpe_delete.htm.md) | `ind.dpe_delete.htm` | 321 |
+| [Delete Definition Runs](./articles/ind.dpe_delete_run.htm.md) | `ind.dpe_delete_run.htm` | 567 |
+| [Data Processing Engine Developer Resources](./articles/ind.dpe_developer_resources.htm.md) | `ind.dpe_developer_resources.htm` | 517 |
+| [Supported Editions for Data Processing Engine](./articles/ind.dpe_editions.htm.md) | `ind.dpe_editions.htm` | 1,312 |
+| [Run the Definition to Update Purchase Credit and Bonus](./articles/ind.dpe_example_flow.htm.md) | `ind.dpe_example_flow.htm` | 2,139 |
+| [Customize Data Processing Engine Template Definitions](./articles/ind.dpe_extend_definitions.htm.md) | `ind.dpe_extend_definitions.htm` | 2,214 |
+| [Filters](./articles/ind.dpe_filter.htm.md) | `ind.dpe_filter.htm` | 2,277 |
+| [Supported Operators for Filter Input Variables](./articles/ind.dpe_filter_input_variables.htm.md) | `ind.dpe_filter_input_variables.htm` | 894 |
+| [Forecasts](./articles/ind.dpe_forecasts.htm.md) | `ind.dpe_forecasts.htm` | 4,746 |
+| [Formulas](./articles/ind.dpe_formula.htm.md) | `ind.dpe_formula.htm` | 23,761 |
+| [Get Started with Data Processing Engine](./articles/ind.dpe_get_started_with_data_processing_engine.htm.md) | `ind.dpe_get_started_with_data_processing_engine.htm` | 1,235 |
+| [Groups and Aggregates](./articles/ind.dpe_group_aggregate.htm.md) | `ind.dpe_group_aggregate.htm` | 1,664 |
+| [Aggregate Data Across Multilevel Hierarchies in Data Processing Engine](./articles/ind.dpe_hierarchical_aggregation.htm.md) | `ind.dpe_hierarchical_aggregation.htm` | 4,909 |
+| [Hierarchies](./articles/ind.dpe_hierarchy_path.htm.md) | `ind.dpe_hierarchy_path.htm` | 2,539 |
+| [Integrate Data Processing Engine with Context Service](./articles/ind.dpe_integrate_context_service.htm.md) | `ind.dpe_integrate_context_service.htm` | 1,722 |
+| [Data Processing Engine](./articles/ind.dpe_intro.htm.md) | `ind.dpe_intro.htm` | 2,372 |
+| [Joins](./articles/ind.dpe_join.htm.md) | `ind.dpe_join.htm` | 7,921 |
+| [Data Processing Engine Key Terms](./articles/ind.dpe_key_terms.htm.md) | `ind.dpe_key_terms.htm` | 6,722 |
+| [Learn about Data Processing Engine](./articles/ind.dpe_learn_explore.htm.md) | `ind.dpe_learn_explore.htm` | 2,778 |
+| [Data Processing Engine Limits and Considerations](./articles/ind.dpe_limits.htm.md) | `ind.dpe_limits.htm` | 5,889 |
+| [Map Related Fields by Using Einstein](./articles/ind.dpe_map_related_fields_using_einstein.htm.md) | `ind.dpe_map_related_fields_using_einstein.htm` | 806 |
+| [Monitor Data Processing Engine Definition Runs](./articles/ind.dpe_monitor.htm.md) | `ind.dpe_monitor.htm` | 1,607 |
+| [Find Issues with Data Processing Engine Definition Runs in CRM Analytics (CRMA)](./articles/ind.dpe_monitor_crma.htm.md) | `ind.dpe_monitor_crma.htm` | 974 |
+| [Track CRM Analytics (CRMA) Data Sync Status of Definition Runs](./articles/ind.dpe_monitor_data_manager.htm.md) | `ind.dpe_monitor_data_manager.htm` | 1,879 |
+| [Workflow of Data Processing Engine Definition Runs](./articles/ind.dpe_monitor_workflow.htm.md) | `ind.dpe_monitor_workflow.htm` | 6,390 |
+| [Track Data Processing Engine Definition Runs in Monitor Workflow Services](./articles/ind.dpe_monitor_workflow_tabs.htm.md) | `ind.dpe_monitor_workflow_tabs.htm` | 9,775 |
+| [Data Processing Engine Nodes](./articles/ind.dpe_nodes.htm.md) | `ind.dpe_nodes.htm` | 4,082 |
+| [Process Datasets in Near Real Time with On-Demand Processing](./articles/ind.dpe_on_demand.htm.md) | `ind.dpe_on_demand.htm` | 3,065 |
+| [Configure a Definition for On-Demand Processing](./articles/ind.dpe_on_demand_configure.htm.md) | `ind.dpe_on_demand_configure.htm` | 1,370 |
+| [Validate On-Demand Definitions with Data Preview](./articles/ind.dpe_on_demand_data_preview.htm.md) | `ind.dpe_on_demand_data_preview.htm` | 1,213 |
+| [On-Demand Processing Execution Limits](./articles/ind.dpe_on_demand_limits.htm.md) | `ind.dpe_on_demand_limits.htm` | 1,126 |
+| [Monitor and Troubleshoot On-Demand Definition Runs](./articles/ind.dpe_on_demand_monitor.htm.md) | `ind.dpe_on_demand_monitor.htm` | 655 |
+| [Supported Nodes and Data Sources for On-Demand Processing](./articles/ind.dpe_on_demand_nodes.htm.md) | `ind.dpe_on_demand_nodes.htm` | 2,221 |
+| [Run an On-Demand Definition](./articles/ind.dpe_on_demand_run.htm.md) | `ind.dpe_on_demand_run.htm` | 1,168 |
+| [Prerequisites for Data Processing Engine](./articles/ind.dpe_org_prefs.htm.md) | `ind.dpe_org_prefs.htm` | 1,163 |
+| [Share Data Processing Engine Definitions](./articles/ind.dpe_package.htm.md) | `ind.dpe_package.htm` | 621 |
+| [Pause and Resume a Flow After a Data Processing Engine Definition Is Run](./articles/ind.dpe_platform_event.htm.md) | `ind.dpe_platform_event.htm` | 607 |
+| [Why Does a Node Indicate That Removed Fields Are Referenced in a Node after the References Are Removed?](./articles/ind.dpe_removed_fields_faq.htm.md) | `ind.dpe_removed_fields_faq.htm` | 1,146 |
+| [Run a Data Processing Engine Definition in Flows](./articles/ind.dpe_run.htm.md) | `ind.dpe_run.htm` | 4,172 |
+| [Run and Troubleshoot a Data Processing Engine Definition from the Builder](./articles/ind.dpe_run_builder.htm.md) | `ind.dpe_run_builder.htm` | 1,155 |
+| [Understand How Data Processing Engine Debug Modes Work](./articles/ind.dpe_run_builder_debug_modes.htm.md) | `ind.dpe_run_builder_debug_modes.htm` | 5,501 |
+| [Run Data Processing Engine Definitions](./articles/ind.dpe_run_definitions.htm.md) | `ind.dpe_run_definitions.htm` | 1,818 |
+| [Troubleshoot Data Processing Engine Issues](./articles/ind.dpe_run_error_analysis.htm.md) | `ind.dpe_run_error_analysis.htm` | 1,134 |
+| [Troubleshoot Setup and Configuration Issues](./articles/ind.dpe_run_error_analysis_license.htm.md) | `ind.dpe_run_error_analysis_license.htm` | 2,787 |
+| [Data Processing Engine Runtimes](./articles/ind.dpe_runtimes.htm.md) | `ind.dpe_runtimes.htm` | 2,485 |
+| [Use Salesforce Object as Data Source](./articles/ind.dpe_salesforce_object_as_data_source.htm.md) | `ind.dpe_salesforce_object_as_data_source.htm` | 1,310 |
+| [Use Salesforce Object as Target Object](./articles/ind.dpe_salesforce_object_as_wb.htm.md) | `ind.dpe_salesforce_object_as_wb.htm` | 2,957 |
+| [Use Salesforce Object as Target Object](./articles/ind.dpe_salesforce_object_as_wb_datacloud.htm.md) | `ind.dpe_salesforce_object_as_wb_datacloud.htm` | 3,962 |
+| [User Permissions for Data Processing Engine](./articles/ind.dpe_setup.htm.md) | `ind.dpe_setup.htm` | 4,904 |
+| [Data Processing Engine Setup](./articles/ind.dpe_setup_parent.htm.md) | `ind.dpe_setup_parent.htm` | 714 |
+| [Slices](./articles/ind.dpe_slice.htm.md) | `ind.dpe_slice.htm` | 1,058 |
+| [Supported Objects and Fields for Data Processing Engine](./articles/ind.dpe_supported_object_types.htm.md) | `ind.dpe_supported_object_types.htm` | 3,402 |
+| [Data Processing Engine Node Canvas](./articles/ind.dpe_the_node_canvas.htm.md) | `ind.dpe_the_node_canvas.htm` | 624 |
+| [Troubleshoot Design Errors](./articles/ind.dpe_troubleshoot.htm.md) | `ind.dpe_troubleshoot.htm` | 1,388 |
+| [Troubleshoot Failed Data Processing Engine Runs](./articles/ind.dpe_troubleshoot_failed_runs.htm.md) | `ind.dpe_troubleshoot_failed_runs.htm` | 17,782 |
+| [Track Your Data Processing Engine Usage](./articles/ind.dpe_usage.htm.md) | `ind.dpe_usage.htm` | 557 |
+| [Data Processing Engine Definition to Calculate Purchase Credit and Bonus (Example)](./articles/ind.dpe_use_case.htm.md) | `ind.dpe_use_case.htm` | 1,414 |
+| [Create a Definition to Calculate Purchase Credit and Reward](./articles/ind.dpe_use_case_example.htm.md) | `ind.dpe_use_case_example.htm` | 6,353 |
+| [Use Salesforce Object and Data 360 Objects as Data Sources](./articles/ind.dpe_use_dmo_dlo_cio_as_data_source.htm.md) | `ind.dpe_use_dmo_dlo_cio_as_data_source.htm` | 2,387 |
+| [View Reference Nodes](./articles/ind.dpe_view_reference_nodes.htm.md) | `ind.dpe_view_reference_nodes.htm` | 1,615 |
+| [Work with Data Processing Engine](./articles/ind.dpe_work_with_dpe.htm.md) | `ind.dpe_work_with_dpe.htm` | 6,550 |
+| [Data Processing Engine Workflow](./articles/ind.dpe_workflow.htm.md) | `ind.dpe_workflow.htm` | 2,877 |
+| [Write Related Records from Multiple Objects Together](./articles/ind.dpe_write_related_records_together.htm.md) | `ind.dpe_write_related_records_together.htm` | 3,522 |
+| [Writeback Objects](./articles/ind.dpe_writeback.htm.md) | `ind.dpe_writeback.htm` | 1,513 |
 
 ## Captured — dro (102)
 
@@ -1797,4 +1981,4 @@ Captures **12 functional areas** of Revenue Cloud Help: agents, approvals, billi
 
 ---
 
-*Generated by `scripts/doc_snapshot help` on 2026-11-23T12:19:37Z.*
+*Generated by `scripts/doc_snapshot help` on 2026-12-17T23:37:56Z.*

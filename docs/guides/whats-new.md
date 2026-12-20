@@ -5,13 +5,52 @@
 A living page: newest release first. Each section lists what changed for people who already know
 the previous release. For the full history, see the repository's commit log.
 
+## After 264.14 (not yet tagged)
+
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills.
+Other changes since the tag are in the commit log until the next release section is written.
+
+### Highlights
+
+- **Start with no clone.** Three install routes need no clone: a zip of the
+  skill folders, the `npx skills add` installer, and a plugin (Claude Code and Codex). The [install guide](agent-skill-discovery.md) has the commands, what
+  each route carries and what has been verified. The plugin has been tried in Claude Code
+  and the Codex CLI; the zip in Claude Code, Codex and GitHub Copilot; the
+  installer in a clean container, where the GitHub Copilot CLI listed every skill.
+- **Every skill says what it needs.** A "Needs" line under each skill's title, and a Needs
+  column in the [skill catalog](../../.cursor/skills/README.md), name the setup a skill
+  asks for: the skill files only (`knowledge`), a Salesforce MCP Server connector on a
+  prepared org (`mcp`), the Salesforce CLI, Python and the repository's files
+  (`workstation`), or a clone with the build toolchain (`build`).
+- **A skill that tells you what you can run.** `setup-tiers` checks which of those setups
+  you have, lists the skills you can use, and names the next step for each one you lack.
+  It installs nothing and signs in to nothing.
+- **Building an org is now the advanced path.** The setup guides start from an org you were
+  given: [connect it](org-operations.md#connect-an-org-you-were-given) with the Salesforce
+  CLI alone. [Local installation](local-installation.md) and the
+  [Docker image](../../docker/README.md) are for people who build orgs or contribute.
+
+### New and expanded skills
+
+| Skill | What it covers | Status |
+|---|---|---|
+| [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) | Which setups a person has, which skills they can use, and the next step for a missing setup | New |
+
+### Behavior changes and things to know
+
+| Change | What to do |
+|---|---|
+| A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
+| A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
+| The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
+
 ## 264.14
 
 Scope: everything since the `264.4.11` tag (Release 264, Winter '27).
 
 ### Highlights
 
-- **The skills library grew by more than half.** 21 new skills (52 skills now, up from 32) cover
+- **The skills library grew by more than half.** 21 new skills (53 skills now, up from 32) cover
   approvals, billing, collections, contracts, DRO, pricing, product catalog modeling, ramps,
   rate management, MCP, headless operations and implementation planning.
 - **Quote-to-cash is testable end to end.** The transaction data harness can now carry a quote

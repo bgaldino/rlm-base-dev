@@ -69,6 +69,7 @@ if (asJson) {
             'latestSyncKind' => t.latestSyncKind,
             'staleness' => t.staleness,
             'stalenessReason' => t.stalenessReason,
+            'needsFullRefresh' => t.needsFullRefresh,
             // A Stale verdict may be over-reported when a source criterion was not reproduced.
             'criteriaApplied' => t.criteriaApplied,
             'unreproducedCriteria' => t.unreproducedCriteria

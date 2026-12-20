@@ -1,329 +1,139 @@
 """
-Custom CumulusCI tasks for Experience Cloud community setup.
+Deploy an Experience Cloud Network's metadata with the org's own sender address.
 
-Patch/revert the deploy-time Network email and CustomSite metadata for any community
-bundle — not just PRM. The patch tasks read the target org (Network EmailSenderAddress,
-running-user username) and the revert tasks restore repo placeholders. Used by the PRM
-'rlm' network (create_partner_central) and the Self-Service Billing Portal
-(create_billing_portal), and parameterized for future community bundles.
+Network metadata must carry ``emailSenderAddress`` on an update, and the field cannot
+change once the Network exists, so a deploy has to send the org's current value. The repo
+stores a placeholder instead of anyone's address. The tasks here read the Network's
+``EmailSenderAddress`` from the target org and put it in the deploy package only: no file
+in the repo is written, so a deploy that fails leaves the working tree as it was.
+
+Used by the PRM ``rlm`` network (deploy_post_prm) and the Self-Service Billing Portal
+(deploy_post_billing_portal). The Payments site needs the running user's username, which
+CumulusCI's own ``find_replace`` transform supplies (``inject_username``), so it has no
+task here.
 """
-import os
-import re
-import requests
+import io
+import zipfile
+from xml.sax.saxutils import escape
 
-# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
-# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import project_api_version, soql_quote
+# Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_text, soql_quote
+from tasks.rlm_deploy_with_fragments import DeployWithFragments
 
 try:
-    from cumulusci.core.tasks import BaseTask
-    from cumulusci.core.exceptions import TaskOptionsError
+    from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
+    from cumulusci.core.source_transforms.transforms import SourceTransform
+    from cumulusci.tasks.salesforce import Deploy
 except ImportError:
-    BaseTask = object
-    TaskOptionsError = Exception
+    Deploy = object
+    SourceTransform = object
+    CumulusCIException = RuntimeError
+    TaskOptionsError = ValueError
+
+NETWORK_DIR = "networks/"
+NETWORK_SUFFIX = ".network"
+SENDER_TAG = "emailSenderAddress"
 
 
-class PatchNetworkEmailForDeploy(BaseTask):
-    """
-    Replaces the placeholder emailSenderAddress in the Network .network-meta.xml
-    with the Network's actual current EmailSenderAddress so the metadata deploy succeeds.
-    The repo file must contain the placeholder (non-PII); run revert_network_email_after_deploy
-    after deploy to restore the placeholder so the repo never stores the real email.
+def sender_tag(value):
+    return f"<{SENDER_TAG}>{value}</{SENDER_TAG}>"
 
-    Background: Salesforce requires emailSenderAddress in Network metadata for UPDATE
-    operations, and the field is immutable after Network creation. The committed file uses
-    a placeholder; this task reads the Network's actual current value and substitutes it
-    only during deployment so the deployed value exactly matches the org's existing value.
 
-    This task is parameterized for any Network metadata bundle. Run it after the
-    target community is created and before deploying that community's metadata.
-    """
-
-    # Reads the org's Network record over REST via self.org_config, so it needs an org.
-    # Without salesforce_task = True, BaseTask exposes no --org option, a standalone
-    # `--org <alias>` is rejected, and the task can only hit the default org — unsafe when
-    # patching a Network email. See tasks/rlm_apex_file.py for the same guard.
-    salesforce_task = True
-
-    task_options = {
-        "placeholder_email": {
-            "description": (
-                "Placeholder value in the repo file to replace with the Network's actual "
-                "EmailSenderAddress (default: rlm-network-sender@example.com)."
-            ),
-            "required": False,
-        },
-        "network_name": {
-            "description": (
-                "Name of the Network record to read EmailSenderAddress from "
-                "(default: rlm)."
-            ),
-            "required": False,
-        },
-        "network_meta_xml_path": {
-            "description": (
-                "Relative path (from repo root) to the .network-meta.xml file "
-                "to patch (default: unpackaged/post_prm/force-app/main/default/"
-                "networks/rlm.network-meta.xml)."
-            ),
-            "required": False,
-        },
-    }
-
-    def _run_task(self):
-        placeholder = self.options.get(
-            "placeholder_email", "rlm-network-sender@example.com"
+def network_sender_address(org_config, network_name):
+    """The Network's current EmailSenderAddress, read from the org."""
+    soql = f"SELECT EmailSenderAddress FROM Network WHERE Name = {soql_quote(network_name)} LIMIT 1"
+    records = org_config.salesforce_client.query(soql)["records"]
+    if not records:
+        raise CumulusCIException(
+            f"Network '{network_name}' not found in org. Create the community that owns it "
+            "before deploying its metadata (create_partner_central for the PRM 'rlm' network, "
+            "create_billing_portal for the 'Billing Portal')."
         )
-        network_name = self.options.get("network_name", "rlm")
-        default_xml_path = (
-            "unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml"
-        )
-        xml_path = self.options.get("network_meta_xml_path", default_xml_path)
+    address = (records[0].get("EmailSenderAddress") or "").strip()
+    if not address:
+        raise CumulusCIException(f"Network '{network_name}' has no EmailSenderAddress set.")
+    return address
 
-        if not hasattr(self, "org_config") or not self.org_config:
-            raise TaskOptionsError("No org_config available")
 
-        instance_url = self.org_config.instance_url
-        api_version = (
-            project_api_version(self.project_config, TaskOptionsError, "68.0")
-        )
-        headers = {
-            "Authorization": f"Bearer {self.org_config.access_token}",
-            "Content-Type": "application/json",
-        }
-        query_url = f"{instance_url}/services/data/v{api_version}/query"
-        soql = f"SELECT EmailSenderAddress FROM Network WHERE Name = {soql_quote(network_name)} LIMIT 1"
-        response = requests.get(query_url, headers=headers, params={"q": soql})
-        response.raise_for_status()
-        result = response.json()
-        if result.get("totalSize", 0) == 0:
-            raise TaskOptionsError(
-                f"Network '{network_name}' not found in org. Ensure the community that "
-                f"owns this Network has been created before this task "
-                f"(e.g. create_partner_central for the PRM 'rlm' network, "
-                f"create_billing_portal for the 'Billing Portal')."
+class NetworkSenderTransform(SourceTransform):
+    """Replace the placeholder sender address in the package's Network file with the org's."""
+
+    options_model = None
+    identifier = "network_sender"
+
+    def __init__(self, network_name, placeholder):
+        self.network_name = network_name
+        self.placeholder = placeholder
+
+    def process(self, zf, context):
+        old = sender_tag(self.placeholder).encode("utf-8")
+        holders = [
+            name for name in zf.namelist()
+            if name.startswith(NETWORK_DIR) and name.endswith(NETWORK_SUFFIX) and zf.read(name).count(old) == 1
+        ]
+        if len(holders) != 1:
+            found = ", ".join(holders) or "none"
+            raise CumulusCIException(
+                f"Expected one Network file in the deploy package with the placeholder sender "
+                f"address '{self.placeholder}' exactly once; found: {found}. The repo file must "
+                "keep the placeholder."
             )
-        deploy_email = result["records"][0].get("EmailSenderAddress", "").strip()
-        if not deploy_email:
-            raise TaskOptionsError(
-                f"Network '{network_name}' has no EmailSenderAddress set."
-            )
-
-        repo_root = self.project_config.repo_root
-        abs_xml_path = os.path.join(repo_root, xml_path)
-
-        with open(abs_xml_path, "r", encoding="utf-8") as f:
-            xml_content = f.read()
-
-        placeholder_tag = f"<emailSenderAddress>{placeholder}</emailSenderAddress>"
-        if placeholder_tag not in xml_content:
-            raise TaskOptionsError(
-                f"Placeholder '{placeholder}' not found in {xml_path}. "
-                "Ensure the repo file contains the placeholder before deploying."
-            )
-
-        xml_content = xml_content.replace(
-            placeholder_tag,
-            f"<emailSenderAddress>{deploy_email}</emailSenderAddress>",
-        )
-
-        with open(abs_xml_path, "w", encoding="utf-8") as f:
-            f.write(xml_content)
-
-        self.logger.info(
-            f"Patched emailSenderAddress to Network '{network_name}' value in {xml_path} (for deploy only)."
-        )
-
-
-class RevertNetworkEmailAfterDeploy(BaseTask):
-    """
-    Restores the placeholder emailSenderAddress in the Network .network-meta.xml
-    after a community metadata deploy so the repo never stores the target org's
-    real email.
-
-    This task is parameterized for any Network metadata bundle. Run it after the
-    corresponding deploy in the same flow so the file on disk is reverted before
-    the next commit.
-    """
-
-    task_options = {
-        "placeholder_email": {
-            "description": (
-                "Placeholder value to write back into the file "
-                "(default: rlm-network-sender@example.com). Must match the value used in the repo."
-            ),
-            "required": False,
-        },
-        "network_meta_xml_path": {
-            "description": (
-                "Relative path (from repo root) to the .network-meta.xml file "
-                "(default: unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml)."
-            ),
-            "required": False,
-        },
-    }
-
-    def _run_task(self):
-        placeholder = self.options.get(
-            "placeholder_email", "rlm-network-sender@example.com"
-        )
-        default_xml_path = (
-            "unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml"
-        )
-        xml_path = self.options.get("network_meta_xml_path", default_xml_path)
-        repo_root = self.project_config.repo_root
-        abs_xml_path = os.path.join(repo_root, xml_path)
-
-        with open(abs_xml_path, "r", encoding="utf-8") as f:
-            xml_content = f.read()
-
-        if "<emailSenderAddress>" not in xml_content:
-            self.logger.warning(
-                f"No emailSenderAddress element in {xml_path}; skipping revert."
-            )
-            return
-
-        xml_content = re.sub(
-            r"<emailSenderAddress>[^<]*</emailSenderAddress>",
-            f"<emailSenderAddress>{placeholder}</emailSenderAddress>",
-            xml_content,
-        )
-
-        with open(abs_xml_path, "w", encoding="utf-8") as f:
-            f.write(xml_content)
-
-        self.logger.info(
-            f"Reverted emailSenderAddress to placeholder in {xml_path}."
-        )
-
-
-class PatchPaymentsSiteForDeploy(BaseTask):
-    """
-    Reads the current authenticated user's username from the org and patches
-    the Payments_Webhook.site-meta.xml on disk before the metadata deploy runs.
-
-    Background: CustomSite metadata requires siteAdmin and siteGuestRecordDefaultOwner
-    to reference a User that exists in the target org. The committed XML contains the
-    scratch org test user, which doesn't exist in non-scratch orgs. This task replaces
-    those fields with the CCI-authenticated user's username before deploy.
-
-    Run this BEFORE deploy_post_payments_site.
-    """
-
-    # Reads self.org_config.username, so it needs an org. Without salesforce_task = True,
-    # BaseTask exposes no --org option and a standalone run silently targets the default
-    # org. See PatchNetworkEmailForDeploy / tasks/rlm_apex_file.py for the same guard.
-    salesforce_task = True
-
-    task_options = {
-        "placeholder_username": {
-            "description": (
-                "Placeholder value in the repo file to replace with the running user username "
-                "(default: payments-site-admin@example.com)."
-            ),
-            "required": False,
-        },
-        "site_meta_xml_path": {
-            "description": (
-                "Relative path (from repo root) to the .site-meta.xml file to patch "
-                "(default: unpackaged/post_payments/sites/Payments_Webhook.site-meta.xml)."
-            ),
-            "required": False,
-        },
-    }
-
-    def _run_task(self):
-        placeholder = self.options.get(
-            "placeholder_username", "payments-site-admin@example.com"
-        )
-        default_xml_path = (
-            "unpackaged/post_payments/sites/Payments_Webhook.site-meta.xml"
-        )
-        xml_path = self.options.get("site_meta_xml_path", default_xml_path)
-
-        if not hasattr(self, "org_config") or not self.org_config:
-            raise TaskOptionsError("No org_config available")
-
-        username = self.org_config.username
-        if not username:
-            raise TaskOptionsError("Could not determine org username from org_config")
-
-        repo_root = self.project_config.repo_root
-        abs_xml_path = os.path.join(repo_root, xml_path)
-
-        with open(abs_xml_path, "r", encoding="utf-8") as f:
-            xml_content = f.read()
-
-        for tag in ("siteAdmin", "siteGuestRecordDefaultOwner"):
-            placeholder_tag = f"<{tag}>{placeholder}</{tag}>"
-            if placeholder_tag not in xml_content:
-                raise TaskOptionsError(
-                    f"Placeholder '{placeholder}' not found in <{tag}> in {xml_path}. "
-                    "Ensure the repo file contains the placeholder before deploying."
+        # Read the org only once the package is known to need it.
+        new = sender_tag(escape(network_sender_address(context.org_config, self.network_name))).encode("utf-8")
+        out = zipfile.ZipFile(io.BytesIO(), "w", zipfile.ZIP_DEFLATED)
+        for info in zf.infolist():
+            data = zf.read(info.filename)
+            if info.filename == holders[0]:
+                data = data.replace(old, new)
+                context.logger.info(
+                    f"Set the sender address of Network '{self.network_name}' in the deploy package "
+                    f"({info.filename}); no repo file was changed."
                 )
-            xml_content = xml_content.replace(
-                placeholder_tag,
-                f"<{tag}>{username}</{tag}>",
-            )
-
-        with open(abs_xml_path, "w", encoding="utf-8") as f:
-            f.write(xml_content)
-
-        self.logger.info(
-            f"Patched siteAdmin and siteGuestRecordDefaultOwner to '{username}' in {xml_path}."
-        )
+            out.writestr(info, data)
+        return out
 
 
-class RevertPaymentsSiteAfterDeploy(BaseTask):
+NETWORK_OPTIONS = {
+    "network_name": {
+        "description": "Name of the Network record whose EmailSenderAddress the deploy must carry (e.g. rlm).",
+        "required": True,
+    },
+    "placeholder_email": {
+        "description": "The placeholder sender address the repo's .network-meta.xml holds (e.g. rlm-network-sender@example.com).",
+        "required": True,
+    },
+}
+
+
+def with_sender(transforms, options):
+    """A new transform list: ``transforms`` plus the sender-address transform ``options`` asks for.
+
+    Never mutates ``transforms``: Deploy.transforms is a class-level list shared by every
+    Deploy task in the run when no transforms option is set, so appending would leak this one.
     """
-    Restores the placeholder siteAdmin and siteGuestRecordDefaultOwner in
-    Payments_Webhook.site-meta.xml after deploy_post_payments_site so the repo
-    never stores the target org's real username.
+    values = {}
+    for name in NETWORK_OPTIONS:
+        values[name] = option_text(options.get(name), name, TaskOptionsError)
+        if not values[name]:
+            raise TaskOptionsError(f"{name} is required")
+    return list(transforms) + [NetworkSenderTransform(values["network_name"], values["placeholder_email"])]
 
-    Run AFTER deploy_post_payments_site in the same flow.
+
+class DeployNetworkMetadata(Deploy):
+    """Deploy ``path``, sending the org's own sender address in place of the repo's placeholder."""
+
+    task_options = {**getattr(Deploy, "task_options", {}), **NETWORK_OPTIONS}
+
+    def _init_options(self, kwargs):
+        super()._init_options(kwargs)
+        self.transforms = with_sender(self.transforms, self.options)
+
+
+class DeployNetworkMetadataWithFragments(DeployWithFragments, DeployNetworkMetadata):
+    """``DeployNetworkMetadata`` for a bundle that also splices fragments (see DeployWithFragments).
+
+    The order of the bases matters: DeployWithFragments copies ``self.transforms`` after the
+    classes behind it have set theirs, so the sender transform is in the copy it deploys with.
     """
 
-    task_options = {
-        "placeholder_username": {
-            "description": (
-                "Placeholder value to write back into the file "
-                "(default: payments-site-admin@example.com). Must match the value used in the repo."
-            ),
-            "required": False,
-        },
-        "site_meta_xml_path": {
-            "description": (
-                "Relative path (from repo root) to the .site-meta.xml file "
-                "(default: unpackaged/post_payments/sites/Payments_Webhook.site-meta.xml)."
-            ),
-            "required": False,
-        },
-    }
-
-    def _run_task(self):
-        placeholder = self.options.get(
-            "placeholder_username", "payments-site-admin@example.com"
-        )
-        default_xml_path = (
-            "unpackaged/post_payments/sites/Payments_Webhook.site-meta.xml"
-        )
-        xml_path = self.options.get("site_meta_xml_path", default_xml_path)
-        repo_root = self.project_config.repo_root
-        abs_xml_path = os.path.join(repo_root, xml_path)
-
-        with open(abs_xml_path, "r", encoding="utf-8") as f:
-            xml_content = f.read()
-
-        for tag in ("siteAdmin", "siteGuestRecordDefaultOwner"):
-            xml_content = re.sub(
-                rf"<{tag}>[^<]*</{tag}>",
-                f"<{tag}>{placeholder}</{tag}>",
-                xml_content,
-            )
-
-        with open(abs_xml_path, "w", encoding="utf-8") as f:
-            f.write(xml_content)
-
-        self.logger.info(
-            f"Reverted siteAdmin and siteGuestRecordDefaultOwner to placeholder in {xml_path}."
-        )
+    task_options = {**getattr(DeployWithFragments, "task_options", {}), **NETWORK_OPTIONS}

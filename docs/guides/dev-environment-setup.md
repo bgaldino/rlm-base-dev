@@ -13,8 +13,13 @@ This document captures **two layers**:
 The goal is one inventory you can share with teammates so every workstation
 ends up with the same layered structure — not the same exact patch versions.
 
-> **Audience:** new contributors bootstrapping a workstation, or existing
-> contributors replicating the setup on a second machine. For the very first
+> **Audience:** people who build orgs with this repository or contribute to it:
+> new contributors bootstrapping a workstation, or existing
+> contributors replicating the setup on a second machine. This is the advanced
+> path: a clone with the build toolchain (`build`). If you only use the skills, or work in an org somebody else
+> built, you can start without it: see the [install guide](agent-skill-discovery.md)
+> and the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill, which says
+> what your setup can run. For the very first
 > install steps (Homebrew, git, nvm, pyenv), follow the
 > [local installation guide](local-installation.md#macos-environment-setup-homebrew--pyenv--nvm)
 > (Steps 1–11). This doc describes the **target
@@ -37,7 +42,7 @@ ends up with the same layered structure — not the same exact patch versions.
 | **Homebrew** | macOS pkg installer (one-time) | Package manager for everything below | latest |
 | **direnv** | `brew install direnv` | Per-project env activation on `cd` | latest |
 | **nvm** | `brew install nvm` | Node version manager | latest |
-| **Node.js** | `nvm install 26` | JavaScript runtime for `sf` CLI | major line pinned in `.nvmrc` (`26`) |
+| **Node.js** | `nvm install 26` on a first-time setup only; once nvm has a Node, `scripts/bash/update-toolchain.sh` | JavaScript runtime for `sf` CLI | major line pinned in `.nvmrc` (`26`) |
 | **pyenv** | `brew install pyenv` | Python version manager | latest |
 | **OpenSSL 3** | `brew install openssl@3` | TLS library the pyenv Python 3.13 builds link against | `openssl@3`; keep installed — see [OpenSSL 4 migration](#cci-breaks-after-brew-upgrade-homebrew-openssl-4-migration) |
 | **Python** | `pyenv install $(pyenv latest -k 3.13)` | Runtime for CumulusCI + scripts | major.minor line (`3.13`) |
@@ -134,8 +139,8 @@ export PATH="$HOME/.local/bin:$PATH"
 #
 # We skip the full `nvm use default` activation cycle (slow) and just resolve
 # `default` to a concrete vX.Y.Z via nvm's public API, then prepend that bin
-# dir. `nvm version default` handles any alias chain — a major such as `24`
-# (which `update-toolchain.sh` sets from `.nvmrc`) or a glob such as `lts/*` —
+# dir. `nvm version default` handles any alias chain — the exact version
+# `update-toolchain.sh` sets, a major such as `26`, or a glob such as `lts/*` —
 # without depending on nvm's internal alias-cache file layout. Never prepend
 # the newest installed version instead (`ls "$NVM_DIR/versions/node" | sort -V
 # | tail -1`): installing the next major early would then move every shell to it.
@@ -470,23 +475,76 @@ The script handles:
    patch aren't affected either way: they record its path, and break only if that
    patch is uninstalled
 3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`26`;
-   the script stops if `.nvmrc` doesn't hold a bare major), then
-   `nvm alias default <line>`, so new shells outside the repo get it too.
-   Then, only if the version changed,
-   `nvm reinstall-packages <old>` — carries `sf` and other npm globals forward.
-   `<old>` is the active Node. When another `node` is ahead of nvm's on PATH,
-   it's nvm's `default` alias instead, or without one the newest Node nvm has
-   installed. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
-   nvm's own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`);
-   `.envrc` finds it the same way
-4. Updates the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`
-   when that is nvm's npm global, since `sf update` refuses npm-based installs, or
-   `sf update` for an installer-based `sf`. It then names any other `sf` on PATH,
-   which no update reaches (see Troubleshooting → More than one `sf` install)
+   the script stops if `.nvmrc` doesn't hold a bare major). **The script installs
+   Node and the repo's own tools (step 4's `sf`); your other npm global packages
+   are listed, not moved.** `<old>`, the Node new shells get now, is resolved to an
+   exact version before anything is installed: the version nvm's `default` alias
+   resolves to, or without one the newest Node nvm has installed; never `system`.
+   The script doesn't rely on nvm's Node being first on PATH: nvm swaps its own
+   PATH entry where it stands, so a `node` ahead of it (such as a system-managed
+   tool's `node` in `~/.local/bin`, which the script puts on PATH first) would
+   otherwise keep running, and npm, which uses the global prefix of the Node that
+   runs it, would install under that Node. So it puts `<old>`'s bin dir first
+   before `nvm install`, then the new version's for the rest of the run (`sf`,
+   `validate_setup`), and checks that `node` is the new version. If it isn't, or
+   `nvm install` fails or leaves no Node, the run stops there, so no later step
+   runs npm under it. It works the same from a repo shell and from a plain shell
+   where only a system-managed `node` is on PATH; it changes no shell's PATH but
+   its own. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that, nvm's
+   own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`); `.envrc`
+   finds it the same way
+4. If `<old>` had the npm `sf` (`@salesforce/cli` among its globals) and the new
+   Node has none, `npm install -g @salesforce/cli@latest` under the new Node, even
+   when another `sf` (standalone, Homebrew) is also on PATH. Otherwise it updates
+   the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`
+   when that is nvm's npm global (or there is none), since `sf update` refuses
+   npm-based installs, or `sf update` for an installer-based `sf`. It then names
+   any other `sf` on PATH, which no update reaches (see Troubleshooting → More
+   than one `sf` install).
+   Then nvm's `default` alias. It is kept on one **exact** version (`v26.15.1`), and
+   only this script moves it. Before `nvm install` (step 3), the script pins it to
+   `<old>`'s exact version (nothing changes when it already names it): a floating,
+   missing or uninstalled one would resolve to the new Node the moment it exists.
+   Once `sf --version` works with the new Node first on PATH (the new Node's own
+   `sf` when `<old>` had the npm one; otherwise the first `sf` on PATH), `default`
+   moves to the new exact version; until then it stays on `<old>`, the step fails
+   saying so, and new shells keep the Node they had (on a first install, with no
+   `<old>`, it stays as nvm set it). An exact `default` already on the new
+   version is left as written. A floating one (`26`, `node`, `lts/*`, such as the
+   `26` nvm sets on its first install) is named in the run's notices and replaced
+   by the exact version; without one, the exact version is set. A `default` that
+   resolves to `system`, directly or through another alias, is never written and is
+   named: it means the system Node first outside nvm. It is read from the alias
+   itself, so it holds even with no system Node on PATH (where `nvm version default`
+   says `N/A`).
+   Last, when `<old>` isn't the new version, a notice names `<old>` and lists its
+   npm globals that the new one has none of by name (npm and corepack, which come
+   with Node, aren't listed). No other installed version is compared. Registry packages are named
+   with the `npm install -g <name>` that installs one under the new Node; linked
+   ones (`npm link`) with the directory each points at and the `npm link` to run
+   there under the new Node (a link to something `cd` can't enter is given its own
+   path), never a registry install of a linked name; dangling links (whose target
+   is gone) with the exact `rm` of that one symlink. Nothing
+   is installed for you, and the listing never fails the run
 5. `pipx reinstall cumulusci --python <new patch>` (if Python patch bumped, or
    CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —
    required because patch upgrades break the venv's python symlink. The script
-   then checks the venv really runs the new patch. It also rewrites pipx's own
+   then checks the venv really runs the new patch. First, it stops pipx recording
+   the repo's packages (setuptools, PyYAML and `robot/requirements.txt`) as injections
+   (`pipx uninject`), which an older pipx recorded and which pipx 1.21+ can't
+   upgrade or reinstall around
+   ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
+   If the venv's Python is already gone while any of them are recorded, which
+   neither an uninject nor a reinstall survives, it copies pipx's record of the venv
+   privately to `~/pipx-backup-cumulusci-metadata-<time>.json`, removes the venv and
+   installs CumulusCI afresh, naming any packages of your own that were injected into
+   it. If the Python is there but won't start, or it is gone and CumulusCI came from
+   another source than PyPI's `cumulusci` or with pip arguments (a fork, a private
+   index), it stops and leaves the venv for you to repair or reinstall. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. A
+   reinstall installs the spec pipx recorded, which keeps an install pinned to one
+   version (`cumulusci==4.10.1`) on it, so the script then runs `pipx upgrade
+   cumulusci`; if that fails, CumulusCI keeps working on the new patch at its old
+   version and the run reports it. It also rewrites pipx's own
    scripts in `~/.local/bin` (pipx, userpath, argcomplete) for the new patch, and
    names any other pipx app still on an older 3.13 patch without changing it. It
    also names [pipx's shared venv](#pipxs-shared-venv-is-on-another-python) when
@@ -494,20 +552,25 @@ The script handles:
    `pyenv uninstall` of an old patch, run the toolchain audit's two checks for it
    (`.cursor/skills/toolchain/workstation-audit.md` §2):
    `python3 scripts/ai/toolchain_audit.py --check older-patch-users --check pipx-shared-venv`
-6. `pipx inject --force cumulusci "setuptools>=75.4"` — snowfakery 4.x
+6. `pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt`,
+   with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject
+   that breaks CCI's requirements, and pins every injection it has recorded while
+   it upgrades, so the script records none. pip installs them, prints
+   `ERROR: pip's dependency resolver … incompatible` for the two Robot pins below,
+   and exits 0. `setuptools>=75.4`: snowfakery 4.x
    requires modern setuptools. The historical `<71` pin (older docs)
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI
    (`.github/workflows/prepare-rlm-org.yml`) installs the same
-   `setuptools>=75.4` with no upper bound, now that it pins CCI 4.10.1.
-   Then `pipx inject --force cumulusci -r robot/requirements.txt`: CCI 4.10.1
+   `setuptools>=75.4` with no upper bound, now that it pins CCI 4.11.0.
+   `robot/requirements.txt`: CCI 4.11.0
    declares `selenium<4` and `robotframework-seleniumlibrary<6`, so
    `pipx upgrade cumulusci` downgrades the Robot packages, and this puts the
    repo's pins back. `validate_setup` checks a version floor for selenium only,
    so it wouldn't catch an old SeleniumLibrary.
    CCI's pin covers only its own Salesforce Robot library, which this repo
    doesn't use; the repo's suites need selenium 4, and CI's build runs CCI
-   4.10.1 with these pins. So `pipx runpip cumulusci check` reporting
-   `cumulusci 4.10.1 has requirement selenium<4` and
+   4.11.0 with these pins. So `pipx runpip cumulusci check` reporting
+   `cumulusci 4.11.0 has requirement selenium<4` and
    `… robotframework-seleniumlibrary<6` is expected: leave it.
 7. `sf plugins update`
 8. Gate interpreter — if `<main checkout>/.venv` exists, rebuilds it with
@@ -541,16 +604,34 @@ The script handles:
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
-A step that fails without stopping the run (the npm-globals carry-over, the sf
-update, the Robot re-inject, `sf plugins update`, the gate interpreter, the TUI
+A step that fails without stopping the run (the sf update, nvm's `default` left
+on the old Node because `sf` doesn't run under the new one, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
-`validate_setup` passed: it can't see every missing update.
+`validate_setup` passed: it can't see every missing update. A few step-3
+failures stop the run instead: `default` can't be pinned before installing,
+`nvm install` fails or leaves no Node, or the selected Node fails its check. The
+run ends there the same way, with the notices and failures so far, so nothing
+later runs npm under a Node that wasn't verified.
 
 A `pyenv global` left on an older patch (step 2) isn't a failure, and neither is a
 pipx app or pipx's shared venv on another Python (step 5), but their warnings are
 repeated just before `Done` so they aren't lost above the run's output.
+
+**After changing step 5, or to vouch for it on a workstation,** run
+`bash tests/test-update-toolchain-recovery.sh` (macOS, pyenv with a 3.13 patch, PyPI
+access, about 10 minutes). It runs the script's own step 5 against real pipx in a
+throwaway `PIPX_HOME` and `HOME`, leaving your CumulusCI and Pythons alone, and checks
+six cases: a venv an older pipx built with the Robot packages recorded as injections, a
+missing shared venv, a venv Python that won't start, and one that is gone when its record
+can't be copied, when it can, and when CumulusCI was installed with pip arguments. It prints `PASS` or `FAIL` for each
+and exits 1 on any failure, keeping the logs.
+It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs.
+`tests/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
+Steps 3 and 4 together have the same kind of offline suite, `tests/test_update_toolchain_node.py`
+(a fake nvm and stub `node`, `npm` and `sf`, with a `node` shim ahead of nvm's on PATH), also run
+by the gate.
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
 package, or the CumulusCI pin moves), the gate interpreter needs the new
@@ -709,6 +790,35 @@ global along the 3.13 line on its own only when the old interpreter holds no
 packages of its own, and otherwise warns and names them
 ([§4, update routine step 2](#update-routine)).
 
+### `This project requires CumulusCI version 4.10.1 or later`, and upgrading doesn't help
+CumulusCI 4.10.0 and later declare `Requires-Python: >=3.11,<3.14`. 4.11.0, the newest
+release, still does. The cap shipped with 4.10.0
+([CumulusCI PR 3966](https://github.com/SFDO-Tooling/CumulusCI/pull/3966)); the reason is in
+[PR 3934](https://github.com/SFDO-Tooling/CumulusCI/pull/3934), closed after its change was
+folded into that release: CumulusCI uses Pydantic's v1 layer, which doesn't support Python
+3.14. On Python 3.14 or
+later, pip skips those releases and installs **CumulusCI 4.9.0**, the last one without the
+cap, so the install itself succeeds. In this repo every `cci` command then stops on
+`minimum_cumulusci_version` in `cumulusci.yml` with the message above. The upgrade it
+suggests (`pipx upgrade cumulusci` for a pipx install, `pip install --upgrade cumulusci`
+otherwise) stays on 4.9.0, and
+`validate_setup` can't run either: CumulusCI checks the project's minimum before it loads a
+task.
+
+Check which Python CumulusCI's venv runs. Run it from outside the repo, because inside it
+`cci version` stops on the same check:
+
+```bash
+(cd ~ && cci version)
+```
+
+If the `Python version` line names 3.14 or later, rebuild CumulusCI on the 3.13 line as in
+[`pipx` venv broken after Python patch bump](#pipx-venv-broken-after-python-patch-bump). A
+venv lands on 3.14 or later when pipx builds it on its own default Python (the one running
+pipx, such as Homebrew's, or `PIPX_DEFAULT_PYTHON`) instead of `--python "$(pyenv
+prefix)/bin/python3"`. The repo moves off the 3.13 line only once a CumulusCI release lifts
+the cap.
+
 ### `pipx` venv broken after Python patch bump
 The CCI venv's python is a symlink to a specific pyenv patch dir
 (`~/.pyenv/versions/<old-patch>/bin/python3`). Installing a newer patch
@@ -724,11 +834,110 @@ That's what `pipx install --force --python` leaves on pipx 1.17, which ignores
 # to the old patch), then reinstall CCI under it.
 "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3" -m pip install --user --upgrade pipx
 pipx reinstall cumulusci --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
-pipx inject --force cumulusci "setuptools>=75.4"
-pipx inject --force cumulusci -r robot/requirements.txt
+# A reinstall keeps a pinned spec (cumulusci==4.10.1); the upgrade moves it
+pipx upgrade cumulusci
+pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
 # The Python version line must name the new patch
 cci version
 ```
+
+If the reinstall stops with `this record has no preinstall history` or
+`ResolutionImpossible`, see
+[pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
+
+### pipx can't upgrade, reinstall or inject into CumulusCI
+On pipx 1.21 or later (`pipx --version`), any of:
+
+- `pipx upgrade cumulusci` walks back through old releases
+  (`Downloading cumulusci-4.7.0…`, `3.93.0`, …) and fails, often building an old
+  PyYAML from source (`AttributeError: 'build_ext' object has no attribute 'cython_sources'`);
+- `pipx inject cumulusci …` fails with `Cannot restore cumulusci: it requires
+  robotframework-seleniumlibrary<6, but robotframework-seleniumlibrary has version 6.9.0`
+  (or `selenium<4`);
+- `pipx reinstall cumulusci` fails with `ResolutionImpossible`, or with
+  `this record has no preinstall history`.
+
+CumulusCI 4.11.0 declares `selenium<4` and `robotframework-seleniumlibrary<6`, and the
+repo's suites need selenium 4 and SeleniumLibrary 6 (`robot/requirements.txt`). Older
+pipx let `pipx inject` install those and recorded them as injections. pipx 1.21 pins
+every recorded injection while it upgrades or reinstalls, and refuses an inject while
+an installed package breaks CumulusCI's requirements, so nothing resolves. A failed
+reinstall is rolled back to the venv as it was: `cci` keeps working (unless its Python
+is gone, below), but can't be upgraded or moved.
+
+The fix is to install the repo's packages (setuptools and the Robot pins) with the
+venv's own pip, which pipx doesn't record. `scripts/bash/update-toolchain.sh` does this on its next run. By hand, from the
+main checkout:
+
+```bash
+# Uninject only the names listed under cumulusci's "injected_packages" in
+# `pipx list --json`: pipx exits 1 for a name it didn't record. It keeps
+# installed the ones CumulusCI itself requires. Add PyYAML if it's listed:
+# older gate scripts here said to inject it.
+pipx uninject cumulusci robotframework robotframework-seleniumlibrary selenium setuptools urllib3 webdriver-manager
+pipx upgrade cumulusci
+# pip warns that cumulusci requires selenium<4 and SeleniumLibrary<6: expected
+pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
+cci version
+```
+
+If you came here from a failed `pipx reinstall` (a Python patch bump), run that
+reinstall again now, then `pipx upgrade cumulusci` and the `runpip` line, and check that
+`cci version` names the new patch.
+
+If `pipx uninject` fails, check whether the venv's Python still runs:
+`"$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/python" -c pass`. pipx's
+`cannot trust the Python interpreter` covers both a missing interpreter and one whose
+path has the wrong owner or mode (`It belongs to user ID …`); fix the ownership in the
+second case. If it fails any other way, the interpreter is there but won't start
+(`dyld: Library not loaded`, for one): repair it rather than removing the venv, and the
+update script stops here too. For a pyenv build, `readlink -f` on that path names the
+patch, and `pyenv install --force <patch>` rebuilds it. When that command reports that
+there is no such file or directory, the venv's Python is gone (its patch was
+uninstalled), and a reinstall fails too, because it replays the recorded Robot pins.
+Note anything of your own the venv's record lists under `injected_packages` (the script
+names these too), and keep a copy of the record: the uninstall below deletes it, with
+the versions, extras and sources of what you injected. Read the record itself: `pipx
+list` leaves out a venv whose Python is gone.
+
+```bash
+rec="$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/pipx_metadata.json"
+python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["injected_packages"])' "$rec"
+# Private: its pip arguments can name a package index with credentials.
+(umask 077 && cp "$rec" ~/pipx-backup-cumulusci-metadata.json)
+```
+
+Then install afresh:
+
+```bash
+pipx uninstall cumulusci
+pipx install cumulusci --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
+pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
+cci version
+```
+
+That installs CumulusCI from PyPI. If the copied record's `main_package` names another
+source or pip arguments (a fork, a private index), install from those instead: put its
+`package_or_url` in place of `cumulusci`, and pass its `pip_args` with `--pip-args`.
+The update script stops at this point for such an install rather than replace it.
+
+Add a package of your own to CumulusCI's venv with `pipx runpip cumulusci install
+<package>` too: once the Robot pins are installed, pipx 1.21 refuses every `pipx inject`
+into it. pipx doesn't record what `runpip` installs, so a reinstall (which the update
+script runs after every Python patch bump) drops it: install it again afterwards. The
+script puts back only the repo's own packages. `runpip` doesn't put a package's commands
+on your PATH, as `pipx inject --include-apps` did: link each one you use, for example
+`ln -s "$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/playwright"
+"$(pipx environment --value PIPX_BIN_DIR)/"`. The record lists them under that
+package's `apps` where `include_apps` is true, and under `app_paths_of_dependencies`, keyed
+by dependency: all of them where `include_dependencies` is true, or the ones
+`include_resources_from` names.
+
+`no preinstall history` means an older pipx made the venv. If you never installed
+CumulusCI with `--preinstall` (no guide here does), add `--assume-no-preinstalls` to
+`pipx reinstall`; pipx then records the history, so later reinstalls don't need it.
+A reinstall installs the spec pipx recorded: if CumulusCI was installed pinned to one
+version (`cumulusci==…`), run `pipx upgrade cumulusci` afterwards to move it.
 
 ### A pipx app or a script in `~/.local/bin` is on an older 3.13 patch
 The toolchain audit's `older-patch-users` check
@@ -744,6 +953,7 @@ nothing.
 cur="$(pyenv latest 3.13)"
 # A pipx app: rebuild its venv on the current patch (pipx keeps injected packages).
 # For cumulusci, use "pipx venv broken after Python patch bump" above instead.
+# On pipx 1.21+, add --assume-no-preinstalls if it says "no preinstall history".
 pipx reinstall <app> --python "$(pyenv prefix "$cur")/bin/python3"
 # Any other script in ~/.local/bin: reinstall the package that owns it with the
 # current patch's pip, which rewrites its shebang. --no-deps leaves its dependencies alone.
@@ -789,14 +999,23 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   valid, because the path still ends in `python3.13`.
 - **Already on the current patch, with some `.pth` naming a directory that's gone**
   (it was rebuilt after its old line was uninstalled): reinstall just those apps,
-  `pipx reinstall <app> --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"`.
-  For `cumulusci`, re-run the two injections in the block below afterwards.
+  `pipx reinstall <app> --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"`
+  (on pipx 1.21+, with `--assume-no-preinstalls` if it says `no preinstall history`).
+  For `cumulusci`, re-run the `runpip` line in the block below afterwards, and on pipx 1.21+ see [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci) if the reinstall fails.
 - **Another line** (`lib` isn't `python3.13`), a Python outside pyenv (a pipx first run
   from Homebrew's Python), or an old Python that must stay: a rebuild alone would leave
   every venv's `.pth` on the old `lib/pythonX.Y`, so they'd lose pip. Reinstall every
   pipx venv instead. Note first which apps you keep on another Python
   (`pipx list` names the Python each one was installed with): `reinstall-all` moves them
-  all to 3.13. From the main checkout:
+  all to 3.13. On pipx 1.21+, do two things first, because the block can't simply be
+  rerun once it has moved the shared venv aside. If cumulusci's `injected_packages` lists
+  setuptools, PyYAML or any `robot/requirements.txt` name, run the fix in
+  [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
+  Read them from its `pipx_metadata.json` with the one-liner there: `pipx list --json`
+  leaves out a venv whose Python is gone.
+  And if any app was installed by an older pipx and never with `--preinstall`, add
+  `--assume-no-preinstalls` to the `reinstall-all` line, or it stops on
+  `no preinstall history`. From the main checkout:
 
   ```bash
   PY="$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
@@ -804,8 +1023,7 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   bk="$HOME/pipx-backup-$(date +%Y%m%d-%H%M%S)"
   for v in "$ph"/venvs/*/; do "$v/bin/python" -c 'import importlib.metadata as m; print("\n".join(sorted(f"{d.name}=={d.version}" for d in m.distributions())))' > "$bk-$(basename "$v").before"; done
   [ ! -e "$bk" ] && cp -a "$ph" "$bk" && mv "$s" "$bk-shared-old" && env -u PIPX_DEFAULT_PYTHON "$PY" -m pipx reinstall-all --python "$PY"
-  "$PY" -m pipx inject --force cumulusci "setuptools>=75.4"
-  "$PY" -m pipx inject --force cumulusci -r robot/requirements.txt
+  "$PY" -m pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
   ```
 
   The backup, the move and the reinstall are chained, so a failed copy stops before
@@ -814,10 +1032,14 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   file. `reinstall-all` re-resolves unpinned packages, so expect a few patch bumps, not
   missing packages. `cci version` must name the current patch. Put an app you keep on
   another Python back with `pipx reinstall <app> --python <its Python>`. If it can't be
-  installed on 3.13, `reinstall-all` reports it failed, and it is no longer installed
-  (a reinstall uninstalls first): `pipx install <package> --python <its Python>`, then
+  installed on 3.13, `reinstall-all` reports it failed. pipx 1.21+ restores it as it
+  was (`Reinstall failed; restored <app>`): it still runs, but with the shared venv moved
+  aside it has no pip, so `pipx upgrade`, `inject` and `runpip` fail for it until you
+  reinstall it on its own Python. On older pipx it
+  is no longer installed (a reinstall uninstalls first): `pipx install <package> --python <its Python>`, then
   `pipx inject` the packages listed under `injected_packages` in
-  `"$bk"/venvs/<app>/pipx_metadata.json`. To roll everything back,
+  `"$bk"/venvs/<app>/pipx_metadata.json` (for `cumulusci`, the Robot packages go back
+  with `pipx runpip cumulusci install -r robot/requirements.txt` instead). To roll everything back,
   `rm -rf "$ph"`, then `mv "$bk" "$ph"`, and `rm -rf "$s" && mv "$bk-shared-old" "$s"` if
   the shared venv lives outside `$ph`.
 
@@ -862,7 +1084,7 @@ Python's own error and a `pyenv install --force <version>` hint: with
 install is broken. Confirm with
 `brew info openssl@3` (shows `Installed (on request)`) and `cci version`.
 
-Why not rebuild on OpenSSL 4 — the toolchain can't move yet. CumulusCI 4.10.1
+Why not rebuild on OpenSSL 4 — the toolchain can't move yet. CumulusCI 4.11.0
 requires Python `<3.14`, and CPython 3.13 does not support OpenSSL 4 (support
 landed in 3.14.6+ and 3.15). Keep `openssl@3` installed until the Python line
 moves past 3.13 (see [Bumping a major line](#bumping-a-major-line)). The
@@ -943,8 +1165,8 @@ so `~/.curlrc` is ignored) or `wget` (`ca_certificate` in `~/.wgetrc`), not
 default trust rather than adding to it, so point them at a full bundle (for
 example a copy of `/etc/ssl/cert.pem` with your corporate CAs appended), not at
 the Node extras file below. The npm steps that run under the new Node afterwards
-(`--latest-npm`, `nvm reinstall-packages`, and the
-`npm install -g @salesforce/cli@latest` that updates `sf`) do use
+(`--latest-npm`, and the `npm install -g @salesforce/cli@latest` that installs
+or updates `sf`) do use
 `NODE_EXTRA_CA_CERTS`.
 
 `NODE_EXTRA_CA_CERTS` takes **one** PEM file. A colon-separated list of files is
@@ -1062,20 +1284,40 @@ directly, so behind an explicit proxy use `npm ping` instead.
 ### More than one `sf` install
 This guide installs `sf` with npm, but a Homebrew package, the standalone installer or a
 managed-workstation tool can put a second one on PATH. `sf` runs the first one. An update
-(`npm install -g @salesforce/cli` for an npm install, `brew upgrade` for Homebrew, `sf update` for
+(`npm install -g @salesforce/cli` for an npm install, `brew upgrade sf` for Homebrew, `<its path> update` for
 the standalone installer) reaches only the install it targets, so the two can drift apart in
 version. Plugins are shared between them (see below). A standalone install also bundles its own
-Node, so `sf --version` can report a Node that isn't the one `.nvmrc` pins.
-`cci task run validate_setup` names the `sf` that runs, with its path and install method, and
-WARNs when another one is later on PATH. `scripts/bash/update-toolchain.sh` updates only the one
-that runs and names the others it left alone. To see them yourself:
+Node, so `sf --version` can report a Node that isn't the one `.nvmrc` pins. To see them:
 
 ```bash
 which -a sf sfdx
 sf --version
 ```
 
-Keep one. To keep the npm install, uninstall the other with the tool that installed it
+One second install is supported: the npm `sf` under nvm's Node runs in the repo shell, where
+`.envrc` puts nvm's Node first, and one standalone or Homebrew `sf` runs in the shells that start
+with it first, such as a login shell outside the repo (a managed workstation's own install, for
+example, that other tools expect). A non-login shell outside the repo (an agent, an IDE task)
+still gets nvm's `default` Node first from `~/.zshenv`, so it runs the npm `sf`. To see which one
+a shell runs, `which -a sf` and `sf --version` there.
+`cci task run validate_setup` names the `sf` that runs, with its path and install method, and for
+this arrangement passes and names the other copy while both report the same version. It WARNs
+when the versions differ or the other one can't report its version, when a second npm copy is on
+PATH, when more than one other install is, when an install's method can't be told, or when the
+repo shell runs a non-npm `sf` ahead of the npm one. That last one means `.envrc` isn't loaded
+(`direnv allow`), or the shell is a login shell that started in the repo, which keeps the system
+and Homebrew paths ahead of nvm's Node: open the terminal outside the repo and `cd` in
+([why](#zprofile--runs-in-login-shells-only)).
+
+`scripts/bash/update-toolchain.sh` updates only the `sf` that runs, which in a shell where nvm's
+Node comes first is the npm one, and names the others it left alone. A Homebrew copy, whether it
+runs or not, is upgraded by step 1's `brew upgrade --formula` unless the formula is pinned (the sf
+step doesn't run `sf update` on it, which a Homebrew install refuses), though its bottle can trail
+npm's `latest` by days, which `validate_setup` reports as a version difference until it catches up. Update a standalone copy by
+its full path (`/path/to/that/sf update`): a bare `sf update` reaches whichever `sf` runs first in
+that shell, which can be the npm one. A managed-workstation install may also update itself.
+
+To keep one instead: to keep the npm install, uninstall the other with the tool that installed it
 (`brew uninstall sf`, or the standalone installer's uninstaller). To keep the other one, run
 `npm uninstall -g @salesforce/cli`. `sfdx` can resolve to a different install than `sf`, since
 some installs link only `sf`; after the removal it may disappear from PATH. Plugins (SFDMU and
@@ -1106,15 +1348,20 @@ Fix — upgrade CumulusCI to 4.10.1 or later, which falls back to
 # expect 4.10.1+
 pipx upgrade cumulusci && cci version
 # CCI's own pins downgrade selenium; put the repo's Robot pins back
-pipx inject --force cumulusci -r robot/requirements.txt
+pipx runpip cumulusci install -r robot/requirements.txt
 ```
+
+If `pipx upgrade` walks back through old CumulusCI releases and fails, or a reinstall
+stops on `no preinstall history`, see
+[pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
 
 If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.10.1
 (it needs Python 3.11–3.13); rebuild it on a supported interpreter with
-`pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"` and the same
-Robot re-inject, or `scripts/bash/update-toolchain.sh`.
+`pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"`, then
+`pipx upgrade cumulusci` (a reinstall keeps the version spec CCI was installed with, such as `cumulusci==4.10.0`) and the same
+Robot reinstall, or `scripts/bash/update-toolchain.sh`.
 
-CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.10.1. The repo no longer
+CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.11.0. The repo no longer
 exports the old `SF_TEMP_SHOW_SECRETS=true` shim for CumulusCI (a few scripts
 still set it on their own `sf` calls); if you added it to `~/.zshenv`
 or a LaunchAgent, remove it (see

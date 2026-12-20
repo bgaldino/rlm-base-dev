@@ -1,0 +1,12 @@
+feature: billing_core
+feature_flag: billing
+# Billing without the custom billing components (billing=true, billing_ui=false): adds the
+# platform's Invoice Aging component where the billing_ui patch puts rlmInvoiceAgingChart,
+# first in the Invoices / Debits tab, before the Invoices related list. The page itself is
+# assembled only when collections=true.
+patches:
+  - type: add_component
+    region: Facet-89ccf8cc-b885-4af4-8c3b-c9beede8de35
+    component: runtime_revenue_account:invoiceAging
+    identifier: runtime_revenue_account_invoiceAging
+    before_identifier: lst_dynamicRelatedList5

@@ -1,7 +1,7 @@
 # Pricing Procedures: Runtime and Observability
 
 > Sub-file of `.cursor/skills/pricing-procedures/SKILL.md`. Release 264 / API v68.0. Sources:
-> Help `ind.pricing_*` articles (cited inline); core 264 for the runtime model. Not
+> Help `ind.pricing_*` articles (cited inline); the platform (264) for the runtime model. Not
 > live-verified, except the headless pricing action (measured on 2026-11-10 and 2026-11-11,
 > below) and the persisted waterfall read (2026-11-11). Companion to [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md), which covers
 > procedure selection, Simulate/activate, plans, output resolution, tag mapping, decision-table
@@ -13,7 +13,7 @@ execution, Apex hooks, the runtime model and guardrails, limits).
 
 ## Observability
 
-### API-based verification [Core][inferred from client call shapes]
+### API-based verification [Platform behaviour, traced][inferred from client call shapes]
 Endpoint reference: [`docs/api/pricing-business-apis-v68.md`](../../../docs/api/pricing-business-apis-v68.md).
 Headless call shapes (v68.0): `POST /connect/contexts` (metadata + data as a JSON string;
 returns `contextId`), `POST /connect/core-pricing/price-contexts/{contextId}` with
@@ -91,7 +91,7 @@ line's record id and from a `PricingApiExecution.ExecutionKey` returned
 [Dev guide: `sforce-api-objects-pricingapiexecution`].
 
 `FETCH_EXPLAINABILITY_LOG_ERROR` is the fetch path's catch-all for an exception while reading the log;
-bad input returns `INVALID_INPUT` instead. [Core: PricingServiceImpl] An id with no stored waterfall
+bad input returns `INVALID_INPUT` instead. [Platform behaviour, traced] An id with no stored waterfall
 rows is the likely trigger. [inferred]
 Order lines read the same way: the part of `OrderItem.PriceWaterfallIdentifier` before the last colon is
 the Place graph referenceId (for example `refOrderLine1`), and the part after it is the execution id.
@@ -184,7 +184,7 @@ is settled, a cleanup job should delete both by `ExecutionKey` [inferred].
 [Help] `ind.pricing_understand_the_order_of_execution_for_place_sales_transaction.htm`
 
 Save header; header triggers; sync context data in; hydrate; configuration; resolve Amend/Renew/Cancel
-(ARC) data; **ARC validation** (skipped when the `validateAmendRenewCancel` request option is false; it defaults to true) [Core]; pricing = pre-pricing Apex hook, pricing logic, post-pricing Apex
+(ARC) data; **ARC validation** (skipped when the `validateAmendRenewCancel` request option is false; it defaults to true) [Platform behaviour, traced]; pricing = pre-pricing Apex hook, pricing logic, post-pricing Apex
 hook; persist context; record triggers; sync context out; record-triggered flows. ARC validation
 runs **before** the pre-pricing hook, so hook edits to Start Date or Quantity bypass ARC
 validation: set them in the request payload instead.
@@ -258,7 +258,7 @@ The Help names no fix for quantity. Routes:
 [Help] `ind.pricing_execute_pricing_elements_in_parallel.htm`
 
 Salesforce Pricing Setup > Parallel Execution (needs the Salesforce Pricing Design Time permission) applies to **all** active procedures called from
-Headless/Pricing APIs. Core: a procedure containing a Price Propagation or Apex Action element runs sequentially (Help is silent on this), and core leaves Map Line Item and Pricing Setting steps out of the parallel task graph [Core]. Independent elements (no output feeding another's input) run together;
+Headless/Pricing APIs. Traced: a procedure containing a Price Propagation or Apex Action element runs sequentially (Help is silent on this), and the platform leaves Map Line Item and Pricing Setting steps out of the parallel task graph [Platform behaviour, traced]. Independent elements (no output feeding another's input) run together;
 list filters run sequentially, elements inside them in parallel; waterfall sequence tags change
 but execution order does not. **Map Line Item does not support parallel execution**: disable it
 to use that element.
@@ -277,7 +277,7 @@ to use that element.
   own tag and skip DELETED items. `leanerQueryTags` returns `leanerQueryTagResult` plus a shared
   `recordsInfo` list indexed by `recordIdIndexesForPath` (0 transaction, 1 item, 2 detail).
 
-### Runtime model and guardrails [Core]
+### Runtime model and guardrails [Platform behaviour, traced]
 - Per request: validate context, resolve the procedure (no procedure named: the active pricing
   recipe's default procedure), then execute elements in order. Each element runs list operation,
   payload update (decision-table lookup), calculate. The waterfall is assembled at the end and
@@ -288,18 +288,18 @@ to use that element.
   Propagation elements are not eligible, and one of either makes the whole procedure run
   sequentially (runtime log: "Dependency Graph is not eligible for parallel execution"). Map Line Item (Breakdown Line Mapping) and Pricing Setting steps are skipped when the task graph is built
   (prerequisites, not parallelized) and do not block the other elements; Help still requires parallel execution off to use Map Line Item. Price Revision additionally dispatches ramp groups in parallel only when the
-  procedure has at least 4 compound ramp groups; fewer run sequentially (threshold constant of 4 read in core).
+  procedure has at least 4 compound ramp groups; fewer run sequentially (threshold constant of 4 read in the platform).
 - **Guardrails:** exceeding the procedure max runtime or element max runtime throws a timeout
   error that fails the call; saving a procedure over the max element count or exceeding the max
   procedure count is rejected at design time. Limits are org values (table below); the
   element-count check and both runtime-timeout checks are skipped only when an internal
-  performance-environment gate is open (not a production path); the procedure-count check is not gated [Core].
+  performance-environment gate is open (not a production path); the procedure-count check is not gated [Platform behaviour, traced].
 - Version selection rank: [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) → section 2.
 
 ### Delta pricing
 
 Delta pricing is an org setting (Setup > Revenue Settings > Delta Pricing for Quotes and Orders)
-[Core], off unless enabled; its platform declaration marks it beta [Platform behaviour, traced],
+[Platform behaviour, traced], off unless enabled; its platform declaration marks it beta [Platform behaviour, traced],
 though neither Help nor the Metadata API reference says so (Setup label not checked). Delta pricing
 applies only when all of these hold: the org setting is on and Dual Persistence mode is off; the
 request is a PATCH of a Quote, Order or Cart with System pricing; the header's calculation status is
@@ -341,7 +341,7 @@ compound ramp lines when measured is in [Price Revision](elements/price-revision
 | Elements per pricing procedure | 200 | 2 | 200 |
 | Element active duration | 60 s | 4 ms | 80 s |
 | Map Line Item mappings | 70 | 1 | 100 |
-| Assignment context tag mappings | 20 (core default 25 [Core]; see [assignment](elements/assignment.md)) | 1 | 50 |
+| Assignment context tag mappings | 20 (platform default 25 [Platform behaviour, traced]; see [assignment](elements/assignment.md)) | 1 | 50 |
 | Line items per pricing execution (org value, API 262+) | 1000 | 1000 | 3000 |
 | Sub-lines (breakdown lines) per pricing execution (API 262+) | 2000 | 1000 | 3000 |
 | Threads per parallel request | 5 | 1 | 20 |
@@ -357,16 +357,16 @@ compound ramp lines when measured is in [Price Revision](elements/price-revision
 | Assets associated with one contributing asset | - | - | 50 |
 
 The pricing-procedure count, duration and element rows, element active duration, the
-price-impacting attributes row and the line-item, sub-line and thread rows match core org-value
-defaults and bounds; discovery procedures per org use the same procedure-count value [Core]; Map Line
-Item mappings (default 70, min 1, max 100) also match the pricing settings org value, enforced at save with "The limit of {0} mappings that can be added to the Map Line Item element was reached in the org. Delete some mappings and try again." [Core]. The expression-set rows (variables through multi-hit decision tables) are Expression Set Builder org values, not on the pricing Help page; defaults, bounds and minimum API versions are from core [Core]. Core disagrees with Help on these rows: Assignment mappings
+price-impacting attributes row and the line-item, sub-line and thread rows match the platform's org-value
+defaults and bounds; discovery procedures per org use the same procedure-count value [Platform behaviour, traced]; Map Line
+Item mappings (default 70, min 1, max 100) also match the pricing settings org value, enforced at save with "The limit of {0} mappings that can be added to the Map Line Item element was reached in the org. Delete some mappings and try again." [Platform behaviour, traced]. The expression-set rows (variables through multi-hit decision tables) are Expression Set Builder org values, not on the pricing Help page; defaults, bounds and minimum API versions are from the platform [Platform behaviour, traced]. The platform disagrees with Help on these rows: Assignment mappings
 default 25 (Help: 20); contributing products org value default 500, max 2000 (Help: 40/50);
 assets per contributing asset org value default 100, max 1000 (Help: 50); discovery elements
 and discovery duration reuse the pricing element and procedure org values (max 200 elements)
-rather than Help's 2-100 and 10 s, with discovery-specific error messages [Core]. Treat Help as the published number and verify on the org
+rather than Help's 2-100 and 10 s, with discovery-specific error messages [Platform behaviour, traced]. Treat Help as the published number and verify on the org
 before relying on either.
 
-The Record Action cap ("You can add up to {0} Record Action elements to an expression set.") is a fixed 10, not an org value, and its only check is in the event-orchestration usage type; pricing procedures do not hit it [Core].
+The Record Action cap ("You can add up to {0} Record Action elements to an expression set.") is a fixed 10, not an org value, and its only check is in the event-orchestration usage type; pricing procedures do not hit it [Platform behaviour, traced].
 
 Other limits [Help]: no children of sibling nodes in any context definition; element logic is
 restricted to tags at Transaction Item and Transaction Header level; Connect REST returns
@@ -392,7 +392,24 @@ day): `PricingTermCount` 3 and `NetTotalPrice` 45,000 [Measured: 2026-11-26, 264
 harness build]. The response carries each result's `dataPath` as a list, for example
 `["CTX_Quote_1", "CTX_QuoteLineItem_2"]`.
 
+### Reference key, waterfall detail and the console
+
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]
+- The `runSalesforceHeadlessPricing` invocable has 13 inputs and no `referenceKey`; an extra `referenceKey` is dropped without an error (the row's ReferenceKey stays null). The Connect request stores it through `configurationOverrides.referenceKey`. From Apex, POST the wrapper to `connect/core-pricing/pricing`. A Lightning screen-flow session is not API-enabled; production callouts use a Named Credential.
+- The Operations Console list view has a "Search Reference Key" column filter; use it to find a run.
+- Per-detail waterfall: `GET connect/core-pricing/waterfall/{referenceKey}/{executionId}`; split a combined value at its last colon. A detail or line record Id in place of the key fails with `FETCH_EXPLAINABILITY_LOG_ERROR`. Reading a waterfall from Apex needs persistence on and a callout through a self-referencing Named Credential [Platform behaviour, traced; callout design not built].
+- The persisted waterfall store is not SOQL-queryable ("sObject type is not supported") and has no stock report type.
+
+### Waterfall labels and the line hover
+[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]
+- A waterfall row's `pricingElement.name` is the step Label. A description-only edit does not change it. An explainer message set on a step comes back on `pricingElement.description` in the persisted waterfall response, but the line-editor hover never renders it.
+- The hover omits formula and assignment rows and any row that did not change the price (including a renamed volume row with no effect). It renders Override and Amount adjustments identically (currency, unlabeled) although the API returns `AdjustmentType` Override, Amount or Percentage; an amount discount shows no percent. Uplift and Price Revision rows appear only under their shipped labels [Platform behaviour, read from code, not measured]. To show a customer-readable reason, use a custom line field, not the hover.
+
+### A post-pricing Apex hook, and deploying a new version
+- Wiring and measured behaviour of an Apex section (signaling processor writing a mapped attribute): `../pricing-wiring/procedure-plans-and-overlays.md` -> "An Apex section".
+- Deploying a procedure version: the refusal depends on the package shape. A whole package that carries the current version Inactive alone, or edited, is refused ("You can't update the expression set version ... because it's active"); one that carries it Inactive with a new Active version gives `LatestVersionSnapshotId not found`; a new higher-unique-Rank version deployed alone succeeds [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Those sets had no procedure plan. A plan needs no edit for such a cutover because it names the procedure, not a version [inferred], but an active plan version that references the set locks the deploy, and deactivating it makes pricing fall back to the Revenue Settings default procedure until it is reactivated, so a plan-referenced set has a window [inferred]. The messages by shape: `../expression-sets/metadata-vs-connect.md` -> "Activating a new version by deploy". The plan lock on deploys is stated once, in `operations-and-troubleshooting.md` section 2 (Simulate and activate), plan-lock bullet.
+
 ## Open questions
 
-- Help does not list API execution message strings; core keeps them as localized labels keyed
+- Help does not list API execution message strings; the platform keeps them as localized labels keyed
   by code (for example `INVALID_PRICE_REVISION_FORMULA`), so a catalog needs a live sample.

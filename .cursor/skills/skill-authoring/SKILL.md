@@ -1,13 +1,23 @@
 ---
 name: skill-authoring
 description: >-
-  Create, update, split, register, and validate AI-agent skills in Revenue Cloud
-  Foundations. Use when editing skill entry points or sub-files, authoring discovery
-  metadata, maintaining skill indexes, or checking tool-agnostic consumption and Cursor
-  rule parity.
+  AI-agent skills in this repository (SKILL.md files): create, update, split, register
+  and validate them. Use when editing skill entry points or sub-files, authoring
+  discovery metadata, maintaining skill indexes, or checking tool-agnostic consumption
+  and Cursor rule parity.
+metadata:
+  area: maintenance
+  title: "Skill Authoring"
+  router: "Create, update, register, or test AI-agent skills"
+  min_door: "workstation"
+  full_doors: "build"
 ---
 
 # Skill Authoring — Lifecycle and Registration
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an
 AI-agent skill in this repository. Skills are plain markdown guides that live
@@ -23,15 +33,18 @@ agent that can read repository files.
 2. **Keep `AGENTS.md` for universal routing and safety** — update `AGENTS.md`
    when every agent must see the rule before selecting a skill, or when adding a
    skill/sub-file to the repository-wide index.
-3. **New top-level skills should include** Quick Rules, DO NOT, Entry Conditions,
-   Examples, and Validation Checks sections. Quick Rules is present in every
-   skill today and DO NOT in most; existing skills are migrated to add Entry
-   Conditions, Examples, and Validation Checks (and any missing DO NOT) incrementally.
+3. **Every top-level skill needs** Quick Rules and Validation Checks. A skill that
+   guides writes to an org also sets `writes_org: "true"` in its metadata and gives
+   an `### Org read-back` under Validation Checks (see
+   [Validation Checks and the org read-back](#validation-checks-and-the-org-read-back)).
+   New skills also need DO NOT, Entry Conditions and Examples; existing skills
+   gain any they lack incrementally.
 4. **Use progressive disclosure** — split sub-files when a skill is approaching
    context bloat, has variant-specific detail, or contains references that only
    some tasks need.
 5. **Register new skills everywhere agents discover them** — update
-   `.cursor/skills/README.md`, `AGENTS.md`, and `.claude/skill-manifest.yml`;
+   `.cursor/skills/README.md` and `AGENTS.md`, and run
+   `python scripts/ai/generate_skill_manifest.py` for `.claude/skill-manifest.yml`;
    add matching directory links in `.agents/skills/` and `.claude/skills/`;
    update `.github/copilot-instructions.md` only when Copilot's entry-point
    guidance changes.
@@ -108,7 +121,7 @@ Read this skill before making skill-lifecycle changes, including:
 
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
-| Create a new `.cursor/skills/<name>/SKILL.md` | Yes | Also update skill indexes and manifest. |
+| Create a new `.cursor/skills/<name>/SKILL.md` | Yes | Give it `metadata` front matter, then run `python scripts/ai/generate_skill_manifest.py`, which writes the manifest entry and both skill indexes. |
 | Add a sub-file under an existing skill | Yes | Link it from the parent `SKILL.md`, which is the only place sub-files are registered. Do **not** add it to `AGENTS.md`. |
 | Add or change `.cursor/rules/*.mdc` | Yes | Confirm the rule mirrors a skill or repository-wide source. |
 | Add one universal safety guard | Usually no | Put universal rules directly in `AGENTS.md`; update a skill only if the detailed workflow changes. |
@@ -178,6 +191,11 @@ description: >-
 - **`description`**: a non-empty string of at most 1,024 characters. Describe
   both the capability and concrete task triggers. Distinguish adjacent skills
   where their scopes overlap; keep detailed procedures in the body.
+  **Put what sets the skill apart in the first 90 characters**, in the words a user
+  would use: a client with many skills installed may cut the rest, "Use when" included.
+  Don't spend them on "Revenue Cloud" or a list of verbs. Keep the other trigger words
+  after them: where the full text is shown, dropping them sends requests to the wrong skill.
+  Apply this when you write or edit a description; older ones need no sweep.
 - The stdlib-only repository gate accepts plain or quoted single-line strings
   and folded/literal blocks (`>`, `>-`, `|`, `|-`, with `+` also accepted).
   Use JSON-compatible double quotes or YAML single quotes; use a block for
@@ -190,6 +208,90 @@ description: >-
 - Frontmatter enables metadata-based discovery in compatible tools. It does
   not replace the indexes and manifest below or configure native discovery
   paths for every agent.
+
+### Index metadata
+
+The `AGENTS.md` Skill Index and the router in `.cursor/skills/README.md` are
+generated from a `metadata` map in each top-level `SKILL.md`'s frontmatter, after
+`name` and `description`:
+
+```yaml
+metadata:
+  area: transactions
+  title: "Quote Negotiation Rounds"
+  router: "Model **negotiation or bid rounds** as quote versions: ..."
+  min_door: "knowledge"
+  full_doors: "workstation"
+  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  version: "1.0.0"
+  writes_org: "true"
+```
+
+- **`area`**: the router section: `knowledge`, `configuration`, `transactions`,
+  `builds`, `enablement`, `maintenance` or `integrations`.
+- **`title`**: the skill's display name in the router.
+- **`router`**: the "I need to..." cell; markdown allowed. Name a sub-file as a
+  code span, not a link.
+- **`min_door`**: what a person needs to read the skill and plan from it, one of the
+  four doors: `knowledge` (these skill files), `mcp` (a Salesforce MCP Server
+  connector on a prepared org), `workstation` (the `sf` CLI or Python, and the
+  repository files a step names (plugin or clone)) or `build` (a full clone with the
+  build toolchain (the `toolchain` skill)).
+- **`full_doors`**: the doors the skill works fully in, comma-separated with no
+  spaces and on one line (`"workstation,mcp"`). `build` implies `workstation`,
+  so never list both; nothing implies `mcp`. `min_door` may not rank above every
+  entry (`knowledge` < `mcp` = `workstation` < `build`), and unless it is `knowledge`
+  it must be a door the list opens (`build` opens `workstation`; `mcp` and
+  `workstation` are separate routes, so `min_door: workstation` with
+  `full_doors: "mcp"` is refused). `knowledge` stands alone:
+  never list it with another door. The router's *Needs* column shows
+  `min_door → full_doors`, or the one door when they are equal. The Needs line joins
+  several full doors with " or " in the order `full_doors` lists them, so list them in
+  the order to read them.
+- **Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first-pass
+  `full_doors` for every skill from the commands it names; read the skill and correct
+  it. `full_doors` is `build` when any step needs `cci`, the build harness or another
+  build-only tool with no stated alternative; `workstation` when every such step has a
+  stated non-`cci` alternative, or the skill needs only `sf`, Python or repository
+  files; `knowledge` when it needs none of them. A step that tells the reader to follow
+  a `build` skill (such as `doc-consistency`) or to run `scripts/ai/pr_gate.py` is itself
+  a build step: label it `build` unless the step names an alternative. A "see also"
+  pointer that is not a step does not count. `min_door` is what a person needs to
+  read the skill and plan from it: usually `knowledge`, raised to `workstation` when the
+  skill is a procedure over a script toolkit or a private repository and has nothing to
+  plan without them, and to `build` when it is about running builds. Add `mcp` only with
+  a dated measurement (`mcp_measured`). Labels never overstate.
+- **`mcp_measured`**: `"YYYY-MM-DD"`, required when `full_doors` lists `mcp`: the
+  date of the live check that showed the skill works through the MCP Server.
+  Omit it otherwise: the generator refuses it on a skill with no `mcp` door. It copies
+  the date into the skill's manifest entry.
+- **`index_note`** (optional): a parenthetical after the skill's name in the
+  `AGENTS.md` list.
+- **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry
+  has a non-empty `consumed_by_pmos`. The generator copies it into the manifest
+  entry. Bump MINOR when the guidance changes in substance, MAJOR when you remove
+  or rename something a consumer may rely on, PATCH for fixes. The bump is your
+  call; no check enforces it.
+- **`writes_org`** (optional): `"true"` when the skill guides writes to an org; it
+  then needs an `### Org read-back` under Validation Checks (see
+  [Validation Checks and the org read-back](#validation-checks-and-the-org-read-back)).
+  Omit it for a skill that only reads, plans or edits local files; there is no
+  `"false"`. The generator checks it (see the section linked above) but does not copy
+  it into the indexes or the manifest.
+- Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
+  `version` and `writes_org` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+  be plain.
+
+The generator also keeps a **Needs** line in each `SKILL.md`, between
+`<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` on the lines
+after the first `# ` heading. It inserts the region when absent and rewrites it
+from `min_door` and `full_doors`; never edit between the markers. A skill with no
+`# ` heading, or with only one marker, is refused. `version`, `min_door`, `full_doors` and
+`mcp_measured` (when set) are also copied into the skill's manifest entry.
+
+`python scripts/ai/generate_skill_manifest.py` rewrites both indexes, the
+per-skill Needs lines and the manifest; `--check`, and `skill_manifest.py --check`
+in the PR gate, fail when any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
 
 ### Native discovery links
 
@@ -236,9 +338,71 @@ order where practical:
    - Small, concrete examples that demonstrate routing and expected edits.
 8. `## Validation Checks`
    - Commands and review checks agents should run before commit/PR.
+   - `### Org read-back` when the skill guides writes to an org (below).
 
 Use imperative wording. Prefer concise tables and short examples over long
 narrative. Keep detailed reference material in linked sub-files.
+
+### Validation Checks and the org read-back
+
+Validation Checks hold two kinds of check, and a reader must be able to tell them apart:
+
+- **Offline checks** need no org: unit tests, validators, generators in `--check` mode,
+  `git diff` review. List them first.
+- **Org read-backs** prove that a write landed. `AGENTS.md` → **Writes to an Org** makes
+  one mandatory after every write. A skill that guides writes (DML, `sf data`, deploys,
+  SFDMU loads, Connect API calls, anonymous Apex, CCI tasks or flows that do any of
+  these) sets `writes_org: "true"` in its metadata and puts them under
+  `### Org read-back`.
+
+Each org read-back states three things:
+
+1. **The query**: a runnable `sf data query`, Tooling API or `GET` call, or a CCI task that
+   only reads, with the fields that matter.
+2. **What to wait for**: the asynchronous work the write starts (a flow, a queued job, a
+   decision table refresh, a context persist, an activation) and how to tell it has
+   finished. Write "none" when the write is synchronous.
+3. **The comparison**: which stored values must equal what, so a mismatch is visible.
+
+Where the comparison is field values on records found by equality filters, and the values
+are known before the write, give the bullet an expected-state check: the agent writes the
+values into a JSON file before the write, and after the wait runs
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
+(from a plugin install, the script's full path, run from your own folder).
+The script makes the comparison, not the agent: exit 0 is verified, 1 a mismatch, 2
+unverified, and each run leaves a receipt under `.readback/` of the output folder (the repository root when run
+from inside a clone); the script prints the receipt's path. The file format and the limits
+are in the script's docstring: the expected values are still the writer's intent, and a value
+equal to the one before the write passes even if the write did nothing. Comparisons it cannot express (counts across related records, values
+computed from a CSV, Tooling API or `GET` reads) stay as a query and a written comparison.
+
+The write's own success response is never the read-back. Where no query can read the
+value back, say so in the skill and tell the agent to label the result "unverified:
+human must read back", as `AGENTS.md` requires. For example:
+
+```markdown
+### Org read-back
+
+- After `insert_quantumbit_pricing_data` (wait for: none; the load is synchronous), run
+  `sf data query -q "SELECT CurrencyIsoCode, ProductSellingModel.Name, UnitPrice FROM PricebookEntry WHERE Product2.StockKeepingUnit = 'QB-API' AND Pricebook2.IsStandard = true" --target-org <sf_alias_or_username>`
+  and compare with `datasets/sfdmu/qb/en-US/qb-pricing/PricebookEntry.csv`: its first
+  column is the key `<SKU>;<ProductSellingModel.Name>;<CurrencyIsoCode>`. Expect exactly
+  one org row for each CSV row whose key starts with `QB-API;`, none extra, and each
+  `UnitPrice` equal to its CSV row's.
+```
+
+This load does not refresh the decision tables that read these prices. That refresh is
+a separate write with its own read-back (see `decision-tables`); a skill that guides
+both gives one bullet for each.
+
+A skill that only reads, plans or edits local files omits `writes_org` and has no
+`### Org read-back`.
+
+`python scripts/ai/generate_skill_manifest.py` (and `skill_manifest.py --check` in the PR
+gate) enforces the structure, not the content: it fails a top-level skill with no
+`## Validation Checks`, a `writes_org: "true"` skill with no `### Org read-back` under it,
+and an `### Org read-back` without `writes_org`. Headings inside code fences or HTML
+comments do not count. Whether the query, wait and comparison are right is the reviewer's check.
 
 ### Source tags and open items
 
@@ -246,6 +410,11 @@ Tag a claim about product behavior with its source, adding a parameter where it 
 common tags are `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]`,
 `[Measured: <date>, <release>, <org shape>]`, `[Platform behaviour, traced]` and `[inferred]`;
 other source names follow the same pattern.
+A tag names the kind of evidence, never an internal source: this repository is mirrored publicly,
+so no tag, claim or note may cite a core path, class, method or line, a branch, a ticket or work
+item id, a chat or an internal tool by name. `[Platform behaviour, traced]` stays bare; describe an
+internal gate by its effect. Keep the claim and drop the source (`check_mirror_safety.py`, gated
+as `mirror_safety`; `mirror-safety: allow` exempts a line). Internal repo and tool names are matched from a private denylist the maintainer holds; without it only structural patterns run, so run it with the denylist before each push (see `scripts/ai/README.md`).
 When a claim is not settled, add `[Open: <the check that would settle it>]`. If a live check
 ran, first state what it showed with a `[Measured: …]` tag. List every open item with
 `rg -n '\[Open:' .cursor/skills`.
@@ -290,24 +459,37 @@ Sub-file rules:
 
 ### `.cursor/skills/README.md`
 
-Update the Skill Router when adding a top-level skill. Include:
-
-- A user-intent phrase in the `I need to...` column.
-- A short human-readable skill name.
-- The relative entry point, usually `<skill-folder>/SKILL.md`.
+The Skill Router is generated: for a new top-level skill, give it `metadata`
+(see [Index metadata](#index-metadata)) and run
+`python scripts/ai/generate_skill_manifest.py`; never add a row by hand.
 
 Also update the "How Skills Are Structured" section if the required skill
 structure changes, and update the Cursor rules table when adding or removing a
 rule.
 
+### What the skill needs, and where it installs
+
+- Set `min_door` and `full_doors` from what the skill's steps run (see
+  [Index metadata](#index-metadata)), then regenerate: the **Needs** line under the
+  title and the router's *Needs* column come from them. Do not describe a skill's
+  needs anywhere else in prose; guides point at the Needs line and at
+  [`setup-tiers`](../setup-tiers/SKILL.md).
+- List `mcp` only with a dated `mcp_measured`: the live check that showed the skill works
+  through a Salesforce MCP Server connector. What has been measured is in
+  [`mcp-door.md`](../mcp-integration/mcp-door.md).
+- A skill is also installed without the repository (zip, installer) and inside a plugin.
+  Keep every file a reader needs in order to plan inside the skill's folder, and run `python scripts/ai/check_skill_packaging.py`.
+  [Testing a no-clone install](cursor-rules-and-consumption.md#testing-a-no-clone-install)
+  has the check.
+
 ### `AGENTS.md`
 
 Update `AGENTS.md` for:
 
-- A new top-level skill: add its **name** to its area in the **AI Agent Skill Index**
-  list. Names only; the "I need to..." intent lives in the router row in
-  `.cursor/skills/README.md`. `analyze_agent_tooling.py check` (skill index parity)
-  fails when either list is missing a skill.
+- Nothing for a new top-level skill: the **AI Agent Skill Index** list and the
+  router in `.cursor/skills/README.md` are generated from each skill's `metadata`
+  front matter (see [Index metadata](#index-metadata)). Do not edit between their
+  `BEGIN GENERATED`/`END GENERATED` markers.
 - A new *directory* of helper scripts, as one row in **Script Reference** naming
   the owning skill — never the individual commands.
 - New universal safety guards or project-wide conventions.
@@ -327,9 +509,12 @@ See the [Codex instruction-loading reference](https://learn.chatgpt.com/docs/age
 
 ### `.claude/skill-manifest.yml`
 
-Update the manifest when the skill should be discoverable through the cross-repo
-skill resolver or consumed by PMOS workflows. Add a `foundations.skills`
-entry with:
+Every skill folder has a `foundations.skills` entry, and part of it is generated.
+After adding a skill or a sub-file, run `python scripts/ai/generate_skill_manifest.py`:
+it adds the entry, sets `path`, lists the folder's other `.md` files as
+`sub_skills`, and lists as `related_skills` the other skills those files link to
+(Markdown links outside code and comments, read as the link check reads them; never
+edit the list by hand). `skill_manifest.py --check` fails until you do. A new entry looks like:
 
 ```yaml
 - id: skill-authoring
@@ -338,8 +523,11 @@ entry with:
   consumed_by_pmos: []
 ```
 
-Use additional fields only when they add real resolver value, such as
-`sub_skills`, `tooling`, `grounding_inputs`, or `governs`.
+The generated `purpose` is the SKILL.md `description`; rewrite it as a shorter
+purpose if you like, since the generator keeps a purpose once it exists. Add
+`consumed_by_pmos` targets and other fields by hand only when they add real
+resolver value, such as `tooling`, `grounding_inputs`, or `governs`. A `sub_skills`
+item outside the skill folder is kept; one inside it is maintained for you.
 
 ### `.github/copilot-instructions.md`
 
@@ -374,7 +562,8 @@ Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#tes
 ## Sub-files
 
 - [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md): read when adding a Cursor rule that
-  injects a skill by file pattern, or when testing that a non-Cursor tool consumes a skill.
+  injects a skill by file pattern, when testing that a non-Cursor tool consumes a skill, or
+  when checking that a skill still works from a zip, installer or plugin install.
 
 ## Examples
 
@@ -387,10 +576,11 @@ Do:
 1. Create `.cursor/skills/pricing-waterfall-authoring/SKILL.md`.
 2. Include Quick Rules, DO NOT, Entry Conditions, Examples, and Validation
    Checks.
-3. Add a Skill Router row in `.cursor/skills/README.md`.
-4. Add the skill's name to its area in the `AGENTS.md` AI Agent Skill Index.
-5. Add a manifest entry if PMOS or cross-repo consumers should discover it.
-6. Run validation checks and commit all touched files together.
+3. Add `metadata` front matter: `area`, `title`, `router` (see
+   [Index metadata](#index-metadata)).
+4. Run `python scripts/ai/generate_skill_manifest.py`. It adds the manifest entry
+   and the skill's rows in the `AGENTS.md` index and the router.
+5. Run validation checks and commit all touched files together.
 
 ### Example 2 — Add a focused sub-file
 
@@ -425,8 +615,12 @@ For skill-authoring changes, run the applicable checks:
 python scripts/ai/skill_manifest.py --check
 python scripts/ai/skill_manifest.py --list-skills foundations
 python scripts/ai/check_skill_staleness.py
+python scripts/ai/check_skill_packaging.py   # plugin manifests, skills.sh.json, no symlinks in a skill
 python scripts/validate_sfdmu_v5_datasets.py
 ```
+
+`scripts/ai/build_skills_zip.py --out <dir> --version <v>` builds the skills-only zip from
+git-tracked files; how a release is cut is in `scripts/ai/README.md`.
 
 Also review:
 
@@ -434,10 +628,12 @@ Also review:
   mark older pins `not re-verified`, fix Help ids; `<!-- staleness: allow -->` (one line) only
   for a deliberate older-release citation.
 - `git diff --stat` for unintended generated or runtime files.
-- `AGENTS.md` Skill Index list and Script Reference table, plus `wc -c AGENTS.md`
+- A skill whose guidance writes to an org sets `writes_org: "true"`, and its
+  `### Org read-back` gives the query, what to wait for and the comparison.
+- `AGENTS.md` Script Reference table (the Skill Index list is generated), plus `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for
   truncation after changing root instructions.
-- `.cursor/skills/README.md` Skill Router and File-Specific Rules tables.
+- `.cursor/skills/README.md` File-Specific Rules table (the Skill Router is generated).
 - The parent `SKILL.md`'s own sub-file list, for any sub-file you added.
 - `.github/copilot-instructions.md` quick-start and entry-point guidance.
-- `.claude/skill-manifest.yml` path validity for any new manifest entry.
+- `python scripts/ai/skill_manifest.py --check`: paths resolve and the skill list matches `generate_skill_manifest.py`.

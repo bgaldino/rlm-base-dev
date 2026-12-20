@@ -2,7 +2,7 @@
 
 The build is done only when the decision table refreshes and the search index build it
 started have both finished. What matters:
-- the tables waited on are exactly those refresh_all_decision_tables refreshes for the
+- the tables waited on are exactly those the refresh steps of refresh_all_decision_tables name for the
   current flags: when: conditions are evaluated, nested flows followed, step options win
   over task options, and names dedupe case-insensitively as the refresh task does;
 - a rebuild in flight is not done, even when an earlier build completed (the build starts
@@ -156,13 +156,50 @@ class RefreshedTables(unittest.TestCase):
             more = mod.refreshed_tables(project, org)
         self.assertLess(set(fewer), set(more))
 
+    def test_the_workshop_flow_names_only_its_default_pricing_refresh(self):
+        # The partner workshop guide runs the wait with -o refresh_flow prepare_partner_workshop,
+        # so it waits on the tables that flow refreshes and not on every table, which a
+        # template-spun org has not built.
+        try:
+            from cumulusci.core.config import UniversalConfig, BaseProjectConfig
+        except ImportError:
+            self.skipTest("cumulusci not installed")
+        project = BaseProjectConfig(UniversalConfig(), repo_info={"root": str(REPO)})
+        org = types.SimpleNamespace(scratch=False)
+        expected = mod.requested_names(project.get_task("refresh_dt_default_pricing").options["developerNames"],
+                                       "developerNames")
+        self.assertTrue(expected)
+        self.assertEqual(mod.refreshed_tables(project, org, "prepare_partner_workshop"), expected)
+        self.assertLess(set(expected), set(mod.refreshed_tables(project, org)))
+
+    def test_every_table_the_repo_maps_to_a_pricing_recipe_is_waited_on(self):
+        # sync_pricing_data refreshes the recipe's mapped tables but names none, so the walker cannot
+        # see them there: a mapped table missing from the refresh lists is never waited on, as
+        # RLM_CostBookEntries was. Each payload is checked under only the flags that load it.
+        try:
+            from cumulusci.core.config import UniversalConfig, BaseProjectConfig
+        except ImportError:
+            self.skipTest("cumulusci not installed")
+        payload_flags = {"core_ngp_default.json": set(), "prm_ngp_default.json": {"prm", "prm_pricing"}}
+        payloads = {p.name: p for p in (REPO / "datasets/tooling/PricingRecipeTableMappings").glob("*.json")}
+        self.assertEqual(set(payloads), set(payload_flags), "add a new payload here with the flags that load it")
+        project = BaseProjectConfig(UniversalConfig(), repo_info={"root": str(REPO)})
+        gates = ("rating", "commerce", "tso", "prm", "prm_pricing", "dro")
+        for name, on in payload_flags.items():
+            mapped = {row["decisionTableDeveloperName"] for row in json.loads(payloads[name].read_text())}
+            self.assertTrue(mapped)
+            with self.subTest(payload=name), \
+                 unittest.mock.patch.dict(project.config["project"]["custom"], {g: g in on for g in gates}):
+                waited_on = mod.refreshed_tables(project, types.SimpleNamespace(scratch=True))
+                self.assertEqual(mapped - set(waited_on), set())
+
 
 class DecisionTableState(unittest.TestCase):
 
     def test_fresh_and_finished_is_done(self):
         state, detail, notes = state_of(table("Price Book Entries"), table("Asset Rate", "Not comparable"))
         self.assertEqual(state, mod.DONE)
-        self.assertIn("All 2 tables", detail)
+        self.assertIn("All 2 active tables", detail)
         self.assertEqual(notes, {"skipped": [], "warned": []})
 
     def test_a_running_refresh_waits_and_is_named(self):
@@ -504,6 +541,22 @@ class Polling(unittest.TestCase):
             result = task._run_task()
         return result, calls
 
+    def test_refresh_flow_names_the_flow_whose_tables_are_waited_on(self):
+        flows = {mod.REFRESH_FLOW: {1: {"task": "main"}},
+                 "repairs": {1: {"flow": mod.REFRESH_FLOW}, 2: {"task": "extra"}}}
+        tasks = {"main": (mod.REFRESH_TASK_CLASS, {"developerNames": ["Asset Rate"]}),
+                 "extra": (mod.REFRESH_TASK_CLASS, {"developerNames": ["Extra Table"]})}
+        built = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
+        for options, waited in (({"refresh_flow": "repairs"}, True), ({"refresh_flow": ""}, False), ({}, False)):
+            rows = probe(table("Asset Rate"), table("Extra Table", built=False)) if waited else probe(table("Asset Rate"))
+            _, calls = self.run_task([rows, probe(table("Asset Rate"), table("Extra Table"))], [built],
+                                     project=FakeProject(flows, tasks), **options)
+            probes = [c for c in calls if c.endswith("/executeAnonymous")]
+            self.assertEqual(len(probes), 2 if waited else 1, options)
+            first = self.logger.info.call_args_list[0].args[0]
+            self.assertEqual("Extra Table" in first, waited, options)
+            self.assertIn("repairs names" if waited else mod.REFRESH_FLOW, first)
+
     def test_waits_until_both_finish_in_the_same_check(self):
         building = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         result, calls = self.run_task(
@@ -580,7 +633,7 @@ class Polling(unittest.TestCase):
 
     def test_a_flow_that_refreshes_nothing_fails_before_polling(self):
         empty = FakeProject({mod.REFRESH_FLOW: {1: {"task": "other"}}}, {"other": ("tasks.x.Other", {})})
-        with self.assertRaisesRegex(Exception, "refreshes no decision table"):
+        with self.assertRaisesRegex(Exception, "names no decision table"):
             self.run_task([], [], project=empty)
 
     def test_skipped_tables_are_logged_once(self):
@@ -605,7 +658,7 @@ class Polling(unittest.TestCase):
         with self.assertRaises(Exception) as caught:
             self.run_task([failed] * 100, [BUILT])
         self.assertIn("Source query timed out", str(caught.exception))
-        self.assertIn("refresh_decision_table", str(caught.exception))
+        self.assertIn("manage_decision_tables -o operation refresh", str(caught.exception))
         self.assertNotIn("Still pending", str(caught.exception))
 
     def test_a_connection_error_restarts_the_idle_grace(self):
@@ -673,7 +726,7 @@ class Polling(unittest.TestCase):
             with self.subTest(built=row["built"]):
                 with self.assertRaises(Exception) as caught:
                     self.run_task([probe(table("Price Book Entries"), row)] * 100, [BUILT])
-                self.assertIn("refresh_decision_table", str(caught.exception))
+                self.assertIn("manage_decision_tables -o operation refresh", str(caught.exception))
                 self.assertIn("Asset Rate", str(caught.exception))
                 self.assertNotIn("Still pending", str(caught.exception))
 

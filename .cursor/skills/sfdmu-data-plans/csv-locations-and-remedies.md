@@ -140,7 +140,10 @@ removing its cause.
 - **Gitignored** — `datasets/sfdmu/test/**` in `.gitignore`; never committed or pushed
 - **Excluded from validation** — `validate_sfdmu_v5_datasets.py` skips `test/` (and
   `objectset_source/`, `processed/`, `source/`, `logs/`) when *discovering* plans, via
-  `_SKIP_SEGMENTS`, plus `*.bak` via a separate suffix branch in `_is_skippable_export` — named
+  `_SKIP_SEGMENTS` (which also holds `extractions` and `reconcile`, the gitignored local output
+  directories; a name matches at **any** path depth, so never ship a plan under a directory so
+  named — `tests/test_sfdmu_csv_expectation.py` fails if one is tracked), plus `*.bak` via a
+  separate suffix branch in `_is_skippable_export` — named
   because grepping `_SKIP_SEGMENTS` for the `.bak` behavior does not find it. Note that `objectset_source/` is skipped only as a plan root: within a plan the
   validator reads it as a first-class CSV location — see [*Where a plan's CSVs live*](#where-a-plans-csvs-live)
 - **Not referenced** by any shipped task, flow, CI job, or test

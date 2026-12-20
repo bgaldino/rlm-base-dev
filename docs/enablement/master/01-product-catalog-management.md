@@ -16,7 +16,6 @@ sources:
   - "docs/enablement/master/qb-scenario-reference.md — canonical QB scenario reference"
   - ".cursor/skills/release-enablement/authoring-patterns.md"
   - "docs/salesforce/260/revenue-cloud-spring-26-2026-01-15.pdf — master Help PDF § Product Catalog Management (pp 130–326)"
-  - "docs/salesforce/260/solution-overview-spring-26.pdf"
   - "docs/enablement/{248,252,254,256,258}/ — historical exercises (carry-forward references)"
 sections:
   - {id: pcm-overview, introduced: foundational, available: all, scenario_step: "PCM Foundation 1"}
@@ -55,7 +54,7 @@ sections:
 
 **Workshop format · Living document** · Version 0.1 (draft), 2026-05-06
 
-> **About this exercise:** This is the **master Product Catalog Management exercise** — designed for in-person enablement sessions and self-paced workshops. It progresses through PCM concepts in a logical narrative arc, anchored to the **Infinitech cloud deal** workshop scenario. Foundational and release-specific content live together; per-release extracts (e.g., `docs/enablement/260/`) are filtered views.
+> **About this exercise:** This is the **master Product Catalog Management exercise** — designed for in-person enablement sessions and self-paced workshops. It progresses through PCM concepts in a logical narrative arc, anchored to the **Infinitech cloud deal** workshop scenario. Foundational and release-specific content live together; per-release extracts (`docs/enablement/{version}/`) are filtered views.
 >
 > **Reading paths:**
 > - **Workshop attendees:** read top to bottom. Each Part builds on the previous.
@@ -490,7 +489,7 @@ A **Filterable Field** appears as a facet in the Product Discovery filter sideba
 4. Trigger index regeneration.
 5. From Product Discovery, demonstrate refined search using the newly-indexed attributes.
 
-> **Detailed walkthrough:** `docs/enablement/256/Summer '25 - Product Catalog Management.pdf` (256 base) + `docs/enablement/260/260-product-catalog-management-hands-on.md` § Feature 2 (260 enhancement).
+> **Detailed walkthrough:** `docs/enablement/256/Summer '25 - Product Catalog Management.pdf` (256 base; the 260 enhancement is in the Spring '26 Help).
 
 ---
 
@@ -504,7 +503,7 @@ For Infinitech: bulk-add 50+ Software products from a saved filter to a quote in
 
 **Configuration:** Discover Products flow → Product List Page component → Maximum Selections property → 100.
 
-> **Detailed walkthrough:** `docs/enablement/256/Summer '25 - Product Catalog Management.pdf` (256 base) + `docs/enablement/260/260-product-catalog-management-hands-on.md` § Feature 3 (260 enhancement).
+> **Detailed walkthrough:** `docs/enablement/256/Summer '25 - Product Catalog Management.pdf` (256 base; the 260 enhancement is in the Spring '26 Help).
 
 ---
 
@@ -601,7 +600,7 @@ When a user requests product details:
 1. System checks the cache. If present, returns instantly.
 2. If absent, fetches from database and writes back to cache.
 
-> **Detailed walkthrough:** `docs/enablement/258/Product Catalog Management - Winter '26 Revenue Cloud - External.pdf` § Faster product detail retrieval with cache (258 base) + `docs/enablement/260/260-product-catalog-management-hands-on.md` § Feature 1 (260 enhancement).
+> **Detailed walkthrough:** `docs/enablement/258/Product Catalog Management - Winter '26 Revenue Cloud - External.pdf` § Faster product detail retrieval with cache (258 base; the 260 enhancement is in the Spring '26 Help).
 
 ---
 
@@ -661,7 +660,7 @@ For QuantumBit: when adding a new product (e.g., `QB-Server-XYZ-2027`), the cata
 
 > **Version:** introduced 260 (Spring '26) · available 260+ · *Scenario step: Cross-Area 1* · ✨ **New in 260**
 
-260 expands B2B Commerce ↔ Revenue Cloud interop with five capabilities. **Primary home:** B2B Commerce Spring '26 Solution Overview (separate enablement track). PCM readers should know these exist.
+260 expands B2B Commerce ↔ Revenue Cloud interop with five capabilities. **Primary home:** B2B Commerce Spring '26 Help and release notes (separate enablement track). PCM readers should know these exist.
 
 | Feature | Description |
 |---|---|
@@ -671,7 +670,7 @@ For QuantumBit: when adding a new product (e.g., `QB-Server-XYZ-2027`), the cata
 | **Qualification Rules** | Product eligibility on the storefront uses qualification criteria defined in PCM — customer entitlements automatically gate B2B catalog visibility |
 | **Amend, Renew & Cancel** | Self-serve buyer experience for asset lifecycle actions on PCM-defined subscription products |
 
-→ **Full configuration:** B2B Commerce Spring '26 Solution Overview (request from B2B Commerce enablement team).
+→ **Full configuration:** B2B Commerce Spring '26 Help.
 
 ---
 
@@ -722,8 +721,7 @@ The capstone exercise of this master. Set up the QuantumBit catalog so it's read
 
 1. **Sections referencing prior-release PDFs** — same question as master Pricing. Is "summary + link to prior PDF" sufficient depth, or should master sections include full step-by-step walkthroughs?
 2. **Synthesis scope** — capstone covers a lot. Should it split into Catalog Setup (Parts 1–2) and Discovery + Operations (Parts 3–8)?
-3. **Demo URLs** — three confirmed demos for 260 PCM (Product Detail Caching, Filterable & Searchable Field, Enhanced Multi-Selection). Need actual URLs.
-4. **B2B Commerce inclusion** — currently a single section pointer. Is that sufficient, or should it have an inline summary table of each feature's PCM impact?
-5. **Constraint Rules in PCM (Section 11)** — currently a thin pointer to Configurator master. Should it have a small in-line walkthrough showing the Constraint tab in PCM?
-6. **Agentforce section** — only 1 PCM-specific Agentforce feature in 256. Will more land in 262? Worth a forward-look note.
-7. **Pre-built starter Quote with QB-COMPLETE pre-configured** — would shorten the catalog-setup synthesis step significantly. Same gap as master Pricing's open question.
+3. **B2B Commerce inclusion** — currently a single section pointer. Is that sufficient, or should it have an inline summary table of each feature's PCM impact?
+4. **Constraint Rules in PCM (Section 11)** — currently a thin pointer to Configurator master. Should it have a small in-line walkthrough showing the Constraint tab in PCM?
+5. **Agentforce section** — only 1 PCM-specific Agentforce feature in 256. Will more land in 262? Worth a forward-look note.
+6. **Pre-built starter Quote with QB-COMPLETE pre-configured** — would shorten the catalog-setup synthesis step significantly. Same gap as master Pricing's open question.

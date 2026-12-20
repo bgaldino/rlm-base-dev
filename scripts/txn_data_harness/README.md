@@ -153,7 +153,8 @@ python -m scripts.txn_data_harness.generate --org <cci-alias> ...      # fails i
 | `-v` / `-vv` | warn | INFO / DEBUG logging. |
 
 Exit codes: `0` success · `1` one or more scenarios failed · `2` auth ·
-`3` discovery/resolution · `4` bad config.
+`3` discovery/resolution · `4` bad config, or no writable folder for run files (refused before any
+write).
 
 ### Output & progress
 
@@ -338,7 +339,10 @@ Every scenario writes `scripts/txn_data_harness/out/<run_id>.json` listing all i
 created (quote, order, billing schedules, assets, invoice, and for settlement
 runs the credit memo, payment and application records). This directory is
 **git-ignored** — it's runtime output, not source. The manifest is the source of
-truth for verification and cleanup.
+truth for verification and cleanup. That path is from a clone's root: run from another
+folder (a plugin install), the same path, `scripts/txn_data_harness/out/`, sits under the
+folder you ran from, or under `RLM_OUTPUT_ROOT`, and later commands find a run only from
+that same folder.
 
 The manifest is **checkpointed after every completed lifecycle stage**
 (write-then-rename, so the file on disk is always valid JSON), not just on
@@ -353,8 +357,10 @@ manifest from its `reached_stage` (clean up unwanted partials from their manifes
 first).
 
 Old manifests accumulate in `out/`; prune them by age with
-`cli prune --older-than 7d` (dry run by default; `--yes` to delete — only `out/`
-is ever touched).
+`cli prune --older-than 7d` (dry run by default; `--yes` to delete — only the harness's
+own `DEMO-*.json` run files in `out/` are ever touched, so another tool's `.json` there is left
+alone). That `out/` moves with the folder you run from (or `RLM_OUTPUT_ROOT`), as above, so prune
+from the folder the runs were written under.
 
 **Drive cleanup from the manifest ids** — delete the ids the run recorded
 (child → parent: assets/order, then quote, then opportunity). Records carry the

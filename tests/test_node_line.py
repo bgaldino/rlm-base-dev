@@ -846,6 +846,73 @@ class ValidateSetupNode(unittest.TestCase):
         self.assertIn("Also, nvm's default alias resolves to v26.12.0", result["detail"])
         self.assertEqual(self.run_with_node("v22.20.0")["status"], FAIL)
 
+    def test_a_system_nvm_default_is_reported_as_a_choice_not_a_warning(self):
+        # The owner chose the system Node first outside the repo, and the update script leaves that
+        # alone: no warning, and no advice to run a script that won't change it.
+        self.task._nvm_default_version = lambda: "system"
+        result = self.run_with_node("v24.22.0")
+        self.assertEqual(result["status"], PASS)
+        self.assertIn("'system'", result["detail"])
+        self.assertNotIn("update-toolchain.sh", result["detail"])
+        higher = self.run_with_node("v26.12.0")
+        self.assertEqual(higher["status"], WARN, "the major still warns on its own")
+        self.assertNotIn("update-toolchain.sh", higher["detail"])
+        self.assertNotIn("default alias resolves to system", higher["detail"])
+
+    def system_node_beside_nvm(self, nvm_version, system_version):
+        """PATH: nvm's Node first (the repo shell's), then a system Node outside nvm."""
+        nvm_bin = Path(self.tmp.name) / "nvm" / "versions" / "node" / nvm_version / "bin"
+        system_bin = Path(self.tmp.name) / "system-bin"
+        for directory, version in ((nvm_bin, nvm_version), (system_bin, system_version)):
+            directory.mkdir(parents=True, exist_ok=True)
+            node = directory / "node"
+            node.write_text(f"#!/bin/sh\necho '{version}'\n")
+            node.chmod(node.stat().st_mode | stat.S_IXUSR)
+        os.environ["PATH"] = os.pathsep.join((str(nvm_bin), str(system_bin), "/usr/bin", "/bin"))
+        return self.task._check_node()
+
+    def test_a_system_nvm_default_names_the_system_node_and_warns_off_the_line(self):
+        # The owner's choice stands, but shells outside the repo run that system Node: on the repo's
+        # line it is a remark; on another major it is still a warning (with no advice to run the
+        # update script, which leaves `system` alone).
+        self.task._nvm_default_version = lambda: "system"
+        on_line = self.system_node_beside_nvm("v24.22.0", "v24.10.0")
+        self.assertEqual(on_line["status"], PASS)
+        self.assertIn("v24.10.0", on_line["detail"])
+        off_line = self.system_node_beside_nvm("v24.22.0", "v22.20.0")
+        self.assertEqual(off_line["status"], WARN)
+        self.assertIn("v22.20.0", off_line["detail"])
+        self.assertNotIn("update-toolchain.sh", off_line["detail"])
+        os.environ["PATH"] = str(Path(self.tmp.name) / "nvm" / "versions" / "node" / "v24.22.0" / "bin")
+        none = self.task._check_node()
+        self.assertEqual(none["status"], WARN, "no system Node for shells outside the repo")
+        self.assertNotIn("update-toolchain.sh", none["detail"])
+        # Recovery never suggests a floating alias, which moves before globals are verified.
+        for result in (off_line, none):
+            self.assertNotRegex(result["detail"], r"nvm alias default \d+\b(?!\.)")
+            self.assertIn("exact", result["detail"])
+
+    def test_a_system_node_below_the_line_under_a_system_default_fails_without_the_update_script(self):
+        # The running Node is outside nvm and `default` resolves to `system`: the update script
+        # leaves that alone, so the fix is the system Node, or a verified exact nvm version.
+        self.task._nvm_default_version = lambda: "system"
+        result = self.run_with_node("v22.20.0")   # a node outside nvm's versions
+        self.assertEqual(result["status"], FAIL)
+        self.assertNotIn("update-toolchain.sh", result["detail"])
+        self.assertIn("system Node", result["detail"])
+        self.assertIn("exact", result["detail"])
+        self.task._nvm_default_version = lambda: "v24.15.0"
+        self.assertIn("update-toolchain.sh", self.run_with_node("v22.20.0")["detail"], "otherwise, the updater")
+
+    def test_nvm_default_version_says_system_for_an_alias_chain_without_a_system_node(self):
+        # nvm's own `version default` says N/A then; nvm_resolve_alias names the choice.
+        task = object.__new__(ValidateSetup)
+        path = Path(self.tmp.name) / "nvm" / "nvm.sh"
+        path.parent.mkdir(parents=True)
+        path.write_text('nvm_resolve_alias() { echo system; }\nnvm() { [ "$*" = "version default" ] && echo N/A; }\n')
+        with self.nvm_env(NVM_DIR=str(path.parent)):
+            self.assertEqual(task._nvm_default_version(), "system")
+
     def test_nvm_default_lookup_failure_is_quiet(self):
         def broken():
             raise subprocess.TimeoutExpired("bash", 30)

@@ -1,0 +1,22 @@
+feature: billing_core_standard
+feature_flag: billing
+# Billing without the custom billing components (billing=true, billing_ui=false): adds the
+# platform's Invoice Aging and Billing Schedule Groups Overview components to the Account
+# page's Billing tab. With billing_ui=true the Billing console uses
+# RLM_Billing_Account_Record_Page (rlmInvoiceAgingChart, rlmBillingScheduleGroupHierarchy)
+# instead, and this patch is not applied.
+# Position: Invoice Aging first in the tab, before the tab's first related list. Billing
+# Schedule Groups Overview last in the tab (no anchor): in this column it lists every group
+# as a card, which would push the rest of the tab off the screen.
+# Applies to the base and payments pages (quantumbit=false); the other layout has its own
+# patch in billing_core_quantumbit.
+patches:
+  - type: add_component
+    region: Facet-3ac6c9dd-b997-4d75-9d31-eccf3a91a13b
+    component: runtime_revenue_account:invoiceAging
+    identifier: runtime_revenue_account_invoiceAging
+    before_identifier: lst_dynamicRelatedList12
+  - type: add_component
+    region: Facet-3ac6c9dd-b997-4d75-9d31-eccf3a91a13b
+    component: runtime_revenue_billingschedules:billingScheduleGroupsOverview
+    identifier: runtime_revenue_billingschedules_billingScheduleGroupsOverview

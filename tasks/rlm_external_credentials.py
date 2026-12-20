@@ -26,8 +26,7 @@ set in Setup, as the committed value did before.
 
 The substitution happens in the deploy zip, as in ``tasks/rlm_deploy_with_fragments.py``:
 repo files are never written, so the working tree stays clean even when the deploy fails
-or is interrupted. (The PRM network email patch/revert edits the file in place and
-restores it in a later flow step, which a failed deploy never reaches.)
+or is interrupted. ``tasks/rlm_community.py`` does the same for a Network's sender address.
 
 The file must hold exactly one ``AwsAccountId`` parameter whose value is the placeholder;
 anything else fails the deploy, so a real id retrieved or pasted back into the file is

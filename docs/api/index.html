@@ -239,19 +239,19 @@ const DOMAINS = {
         endpoints: [
           { method:'POST', path:'/connect/pcm/products', title:'List Products', version:'60.0',
             desc:'Retrieve products. You can also search, filter, or sort the products.',
-            query:[{name:'productClassificationId',desc:'ID of the product classification template. Specify either the product classification ID, list of category IDs, or list of catalog IDs to retrieve products.'}],
+            query:[{name:'productClassificationId',desc:'(String) ID of the product classification template. Specify either the product classification ID, list of category IDs, or list of catalog IDs to retrieve products.'}],
             fields:[
               {name:'additionalFields',type:'Map&lt;String, Additional Fields Input&gt;',req:false,desc:'Map of object (supported: Product2) to the list of standard/custom fields to include in the response. Available Version 61.0.'},
               {name:'catalogIds',type:'String[]',req:false,desc:'List of catalog IDs to scope the returned products.'},
-              {name:'categoryIds',type:'String[]',req:false,desc:'List of category IDs to scope the returned products.'},
+              {name:'categoryIds',type:'String[]',req:false,desc:'List of category IDs; returns the products associated with them. If unspecified, returns all products that are added to at least one category.'},
               {name:'correlationId',type:'String',req:false,desc:'Unique token to track and associate related events or transactions.'},
-              {name:'filter',type:'Criteria Input',req:false,desc:'Criteria to filter records. Supported properties: name, description, isActive (or name only when indexed search is enabled). Supported operators: eq, in, contains, and (from 63.0) gt, lt, gte, lte for Number/Date/Datetime fields.'},
+              {name:'filter',type:'Criteria Input',req:false,desc:'Criteria to filter Product2 records. Supported properties: name, description, isActive (name only when Use Indexed Data For Product Listing and Search is enabled). Supported operators: eq, in, contains (not applicable when indexed data is enabled); from 63.0 also gt, lt, gte, lte for Number, Date and Datetime fields. Multiple criteria are combined with AND.'},
               {name:'language',type:'String',req:false,desc:'Custom language for translated field data. Available Version 64.0.'},
               {name:'offset',type:'Integer',req:false,desc:'Number of records to skip. Default: 0.'},
               {name:'pageSize',type:'Integer',req:false,desc:'Number of records per page. Valid values 1-200. Default: 100.'},
               {name:'relatedObjectFilters',type:'Related Object Filter[]',req:false,desc:'Criteria for related objects. Supported object: ProductSpecificationRecType; supported property: IsCommercial; supported operator: eq.'},
               {name:'searchTerm',type:'String',req:false,desc:'String used to match products by name. Available Version 62.0.'},
-              {name:'sort',type:'Sort',req:false,desc:'Sort order for the products.'},
+              {name:'sort',type:'Sort',req:false,desc:'Sort order for the products. When Use Indexed Data For Product Listing and Search is enabled, you can sort by name only.'},
             ]},
           { method:'GET', path:'/connect/pcm/products/{productId}', title:'Get Product', version:'60.0',
             desc:'Retrieve the full details of a single product record or bundle by its Salesforce record ID.',
@@ -263,7 +263,7 @@ const DOMAINS = {
               {name:'language',desc:'(String) Custom language for translated field data. Available Version 64.0.'},
             ]},
           { method:'POST', path:'/connect/pcm/products/bulk', title:'Bulk Product Details', version:'61.0',
-            desc:'Retrieve full product details for multiple products in a single request. More efficient than individual Get Product calls when loading several products at once.',
+            desc:'Retrieve details for multiple products.',
             fields:[
               {name:'additionalFields',type:'Map&lt;String, Additional Fields Input&gt;',req:false,desc:'Map of object to additional standard/custom fields to include. Supported objects: Product2, ProductAttributeDefinition (fields must also exist on ProductClassificationAttr); if Dynamic Revenue Orchestrator is enabled, also supports AttributeDefinition with OptOutAssetization, OptOutDecompositionAction, OptOutSupplementalAction.'},
               {name:'catalogSystems',type:'String[]',req:false,desc:'Name of the catalog system — epc or pcm (default). Only one value is honored even though the parameter accepts a list. Available Version 66.0.'},
@@ -285,7 +285,7 @@ const DOMAINS = {
             fields:[
               {name:'correlationId',type:'String',req:false,desc:'Unique token to track and associate related events or transactions.'},
               {name:'recordIds',type:'String[]',req:true,desc:'List of record IDs to return related-object records for. Maximum 20 record IDs.'},
-              {name:'relatedObjectNodes',type:'Related Object Node Input[]',req:true,desc:'List of nodes for the related objects (maximum 2). Each node specifies relatedObjectAPIName (Required; ProductRampSegment or ProductUsageGrant), pageSize (Optional, default 100), offSet (Optional, default 0), and filter (Optional; for ProductUsageGrant, supported properties StartDate, EndDate, Status with operators eq, gte, lte).'},
+              {name:'relatedObjectNodes',type:'Related Object Node Input[]',req:true,desc:'List of nodes for the related objects (maximum 2). Each node specifies relatedObjectAPIName (Required; ProductRampSegment or ProductUsageGrant), pageSize (Optional, 1-100, default 100), offSet (Optional, default 0), and filter (Optional; for ProductUsageGrant, supported properties StartDate, EndDate, Status with operators eq, gte, lte).'},
             ]},
           { method:'POST', path:'/connect/pcm/products/variants', title:'Product Variants', version:'67.0',
             desc:'Retrieve the variation product(s) associated with one or more parent variant products. A parent variant product is a non-purchasable product that groups related variations; this API returns the mapping between parent variant product IDs and their associated variation product IDs.',
@@ -294,7 +294,7 @@ const DOMAINS = {
               {name:'parentVariantsIds',type:'String[]',req:true,desc:'List of parent variant product IDs whose variations to retrieve. Blank/invalid/not-found IDs are skipped and returned in inValidProductIds; valid IDs that aren\'t parent variant products are returned in nonVariantParentIds.'},
             ]},
           { method:'POST', path:'/revenue/product-catalog-management/product-classifications/details', title:'Product Classification Details', version:'66.0',
-            desc:'Retrieve metadata, attributes, and attribute categories associated with product classifications across supported catalog systems. New in Spring \'26 (v66.0).',
+            desc:'Retrieve metadata, attributes, and attribute categories associated with product classifications across supported catalog systems.',
             fields:[
               {name:'catalogSystems',type:'String[]',req:false,desc:'Name of the catalog system. Valid value: epc (Enterprise Product Catalog).'},
               {name:'productClassificationIds',type:'String[]',req:true,desc:'List of product classification IDs to retrieve details for. In the epc catalog system, these are Product2 record IDs.'},
@@ -303,14 +303,14 @@ const DOMAINS = {
             desc:'Retrieve a paginated list of product classification records from the PCM or Enterprise Product Catalog (EPC) catalog system. Supports search, filter, and sort.',
             fields:[
               {name:'catalogSystem',type:'String',req:false,desc:'Name of the catalog system — pcm (default) or epc.'},
-              {name:'filter',type:'Criteria Input',req:false,desc:'Criteria to filter records. Supported property: name. Supported operators: eq, in, contains.'},
+              {name:'filter',type:'Criteria Input',req:false,desc:'Criteria to filter records. Supported property: name. Supported operators: eq, in, contains. Multiple criteria are combined with AND; each criterion supports only property, operator and value.'},
               {name:'offset',type:'Integer',req:false,desc:'Number of records to skip. Default: 0.'},
               {name:'pageSize',type:'Integer',req:false,desc:'Valid values are 5, 10, 25, 50, and 100. Default: 100.'},
               {name:'searchTerm',type:'String',req:false,desc:'String to match against the product classification name.'},
               {name:'sort',type:'Order Input',req:false,desc:'Sort order. Defaults to name ascending.'},
             ]},
           { method:'POST', path:'/connect/pcm/deep-clone', title:'Deep Clone', version:'63.0',
-            desc:'Copy related records of an object along with the main product record. Useful for creating product variants or templates.',
+            desc:'Copy related records of an object along with the main product record.',
             fields:[
               {name:'mainObjectApiName',type:'String',req:true,desc:'API name of the object. Supported object: Product2.'},
               {name:'mainRecordFieldValues',type:'Map&lt;String, String&gt;',req:false,desc:'Mapping of field API name to value, set on the created record. Only the Name field can be passed through this map.'},
@@ -322,23 +322,23 @@ const DOMAINS = {
         id: 'pcm-index', title: 'Index APIs',
         endpoints: [
           { method:'GET', path:'/connect/pcm/index/configurations', title:'Index Configuration Collection', version:'62.0',
-            desc:'Retrieve the current product index configurations. The product index drives search performance in Product Discovery APIs.',
+            desc:'Retrieve the saved index configurations.',
             query:[
               {name:'correlationId',desc:'(String) Unique token to track and associate related events or transactions.'},
               {name:'fieldTypes',desc:'(String[]) Filters returned index configurations by type. Supported values: STANDARD, CUSTOM, ProductDynamicAttribute, ProductAttributeDefinitionStandard, ProductAttributeDefinitionCustom.'},
               {name:'includeMetadata',desc:'(Boolean) Whether to include metadata in the response.'},
             ]},
           { method:'PUT', path:'/connect/pcm/index/configurations', title:'Update Index Configuration', version:'62.0',
-            desc:'Replace the full set of product index configurations. Use to define which fields are included in the search index.',
+            desc:'Persist the index configurations, which define the fields that are indexed and whether they are searchable or facetable.',
             fields:[
               {name:'correlationId',type:'String',req:false,desc:'Unique token to track and associate related events or transactions.'},
               {name:'indexConfigurations',type:'Array',req:true,desc:'Array of index configuration objects, each with attributeDefinitionId (required if attributeFieldId isn\'t specified), attributeFieldId (required if attributeDefinitionId isn\'t specified), name (Required), type (Required, e.g. Standard, Custom, ProductDynamicAttribute), isSearchable (Optional), isFacetable (Optional, v63.0), and facetDisplayRank (Optional, v63.0).'},
             ]},
           { method:'GET', path:'/connect/pcm/index/setting', title:'Index Setting', version:'63.0',
-            desc:'Retrieve global index settings, including supported languages, default language, and product grouping behavior.'},
+            desc:'Fetch the settings related to indexing and search, including the default language and supported languages.'},
           { method:'PATCH', path:'/connect/pcm/index/setting', title:'Update Index Setting', version:'63.0',
             desc:'Update global product index settings.',
-            query:[{name:'settingId',desc:'ID of the setting to update. Passed as a request parameter — the path /connect/pcm/index/setting has no path placeholder.'}],
+            query:[{name:'settingId',desc:'(String, Required) ID of the setting to update the details for. Passed as a request parameter — the path /connect/pcm/index/setting has no path placeholder.'}],
             fields:[
               {name:'setting',type:'Object',req:true,desc:'Object containing the setting details: defaultLanguage (Required), supportedLanguages (Required, list of supported language locales for indexing), and productsGrouping (Optional, e.g. GROUPING_VARIATION — shown in the dev-guide example but not itemized in the formal schema; treat as unconfirmed shape).'},
             ]},
@@ -348,7 +348,7 @@ const DOMAINS = {
         id: 'pcm-snapshot', title: 'Snapshot APIs',
         endpoints: [
           { method:'GET', path:'/connect/pcm/index/snapshots', title:'Snapshot Collection', version:'62.0',
-            desc:'List all available product index snapshots. Snapshots represent point-in-time captures of the index that can be deployed to production.',
+            desc:'Retrieve the created snapshots and snapshot indexes.',
             query:[
               {name:'numberOfIndexLogs',desc:'(Integer) Number of index logs to include in the response. Valid values 0-100. Default: 25. Available Version 63.0.'},
             ]},
@@ -356,7 +356,7 @@ const DOMAINS = {
             desc:'Create indexes for a snapshot. Indexes improve search results and make it easier to find products at run time through search terms.',
             fields:[
               {name:'buildType',type:'String',req:true,desc:'FULL for a full index build, or INCREMENTAL (Available Version 63.0) for an incremental build.'},
-              {name:'snapshot',type:'Object',req:true,desc:'Run-time Catalog Snapshot details: activationType (Required, valid value IMMEDIATE — snapshot activates immediately after a successful build), id (Required, ID of the snapshot), and activationDate (Optional, activation date of the snapshot).'},
+              {name:'snapshot',type:'Object',req:true,desc:'Run-time Catalog Snapshot details: activationType (Required, valid value IMMEDIATE — snapshot activates immediately after a successful build), id (Required per the property table, ID of the snapshot; the doc\'s own "build a new snapshot" example omits it), and activationDate (Optional, activation date of the snapshot).'},
             ]},
           { method:'GET', path:'/connect/pcm/index/error', title:'Snapshot Index Error', version:'63.0',
             desc:'Retrieve the count and details of errors that occurred during the indexing process.',
@@ -370,13 +370,13 @@ const DOMAINS = {
         id: 'pcm-unit-of-measure', title: 'Unit Of Measure APIs',
         endpoints: [
           { method:'GET', path:'/connect/pcm/unit-of-measure/info', title:'Unit of Measure Info', version:'63.0',
-            desc:'Retrieve metadata about units of measure (UoM) configured in the org. UoMs define how product quantities are measured and rounded.',
+            desc:'Get details about the unit of measure for a specific set of records.',
             query:[
               {name:'correlationId',desc:'(String) Unique token to track and associate related events or transactions.'},
-              {name:'ids',desc:'(String) IDs of the unit of measure records to retrieve. If unspecified, returns info for all configured UoMs.'},
+              {name:'ids',desc:'(String) IDs of the unit of measure records.'},
             ]},
           { method:'POST', path:'/connect/pcm/unit-of-measure/rounded-data', title:'Unit of Measure Rounded Data', version:'63.0',
-            desc:'Round off and scale decimal data for a specific set of fields, based on the unit of measure and its configured precision. Use to ensure quantities conform to UoM rounding rules before placing orders.',
+            desc:'Round off and scale decimal data for a specific set of fields, based on the unit of measure associated with each field.',
             fields:[
               {name:'correlationId',type:'String',req:false,desc:'Unique token to track and associate related events or transactions.'},
               {name:'dataRowInputs',type:'Array',req:true,desc:'List of row inputs, each with key (Required, identifies a unique data row) and fieldDataInputs (Required, list of field-level rounding inputs, each with fieldApiName, originalValue, and unitOfMeasureId, all Required).'},
@@ -393,7 +393,7 @@ const DOMAINS = {
         id: 'disc-catalog', title: 'Catalog APIs',
         endpoints: [
           { method:'POST', path:'/connect/cpq/catalogs', title:'List Catalogs', version:'60.0',
-            desc:'Retrieve a paginated list of catalogs visible to the current buyer context; returns only catalogs the buyer is entitled to see.',
+            desc:'Get a paginated list of catalogs. Composite API for Product Discovery.',
             fields:[
               {name:'correlationId',type:'String',req:false,desc:'Unique identifier value attached to the request and messages; references a transaction or event chain.'},
               {name:'limit',type:'Integer',req:false,desc:'Number of items to include in the response.'},
@@ -402,7 +402,7 @@ const DOMAINS = {
               {name:'userContext',type:'Object',req:false,desc:'User context details — account ID, contact ID, etc.'}
             ]},
           { method:'POST', path:'/connect/cpq/catalogs/{catalogId}', title:'Get Catalog', version:'60.0',
-            desc:'Retrieve details of a specific catalog in the buyer context, including entitlement and pricing context.',
+            desc:'Get catalog details for a specified catalog ID. Composite API for Product Discovery.',
             params:[{name:'catalogId',desc:'Salesforce ID of the catalog. Use {{defaultCatalogId}}.'}],
             fields:[
               {name:'correlationId',type:'String',req:false,desc:'Unique identifier for the request/event chain.'},
@@ -431,7 +431,7 @@ const DOMAINS = {
               {name:'usePromotions',type:'Boolean',req:false,desc:'Fetch eligible promotions from GPM for the category and its products (66.0+).'}
             ]},
           { method:'POST', path:'/connect/cpq/categories/{categoryId}', title:'Get Category', version:'60.0',
-            desc:'Retrieve the details of a specific category in the buyer context, including any category-level attributes or pricing rules.',
+            desc:'Get details of a category for a specified category ID. Composite API for Product Discovery.',
             params:[{name:'categoryId',desc:'Salesforce ID of the category. Use {{defaultCategoryId}}.'}],
             fields:[
               {name:'additionalContextData',type:'Object',req:false,desc:'Additional context nodes. Max 10 nodes.'},
@@ -482,7 +482,7 @@ const DOMAINS = {
               {name:'userContext',type:'Object',req:false,desc:'User context details — account ID, contact ID, etc.'}
             ]},
           { method:'POST', path:'/connect/cpq/products/{productId}', title:'Get Product', version:'60.0',
-            desc:'Retrieve the full details of a single product — attributes, hierarchy, cardinality — in a buyer context, including pricing, attribute, and entitlement data.',
+            desc:'Get product details, such as attributes, hierarchy, or cardinality, for a specified product ID. Composite API for Product Discovery.',
             params:[{name:'productId',desc:'Salesforce ID of the product.'}],
             fields:[
               {name:'priceBookId',type:'String',req:true,desc:'ID of the price book to fetch prices from.'},
@@ -501,7 +501,7 @@ const DOMAINS = {
               {name:'userContext',type:'Object',req:false,desc:'User context details — account ID, contact ID, etc.'}
             ]},
           { method:'POST', path:'/connect/cpq/products/search', title:'Global Search', version:'60.0',
-            desc:'Retrieve a list of products based on a search query or search term, within the buyer context, leveraging the PCM product index when index data is enabled.',
+            desc:'Retrieve a list of products based on a search query or search term. Composite API for Product Discovery.',
             fields:[
               {name:'query',type:'Map&lt;String, Object&gt;',req:true,desc:'Structured query to search products (e.g., {"textQuery": {"searchPhrase": "laptop"}}). Required unless searchTerm is used.'},
               {name:'searchTerm',type:'String',req:false,desc:'Alternative to query — matches product names containing the term (62.0+).'},
@@ -510,7 +510,7 @@ const DOMAINS = {
               {name:'contextDefinition',type:'String',req:false,desc:'Context definition override.'},
               {name:'contextMapping',type:'String',req:false,desc:'Context mapping override.'},
               {name:'correlationId',type:'String',req:false,desc:'Unique identifier for the request.'},
-              {name:'currencyCode',type:'String',req:false,desc:'Required if multiple currencies are enabled for the org.'},
+              {name:'currencyCode',type:'String',req:false,desc:'Currency code that\'s considered for pricing and filtering request.'},
               {name:'cursor',type:'String',req:false,desc:'Unique ID representing the position of each product in the dataset.'},
               {name:'additionalContextData',type:'Array',req:false,desc:'Additional context nodes. Max 10 nodes.'},
               {name:'additionalFields',type:'Map&lt;String, Object&gt;',req:false,desc:'Additional Product2 fields (61.0+).'},
@@ -533,7 +533,7 @@ const DOMAINS = {
               {name:'userContext',type:'Object',req:false,desc:'User context details — account ID, contact ID, etc.'}
             ]},
           { method:'POST', path:'/connect/cpq/products/bulk', title:'Bulk Product Details', version:'61.0',
-            desc:'Retrieve context-aware details for multiple products in a single request, equivalent to calling Get Product for each product in one round trip.',
+            desc:'Retrieve details for multiple products. Composite API for Product Discovery.',
             fields:[
               {name:'productData',type:'Array',req:true,desc:'List of {productId, productSellingModelId} pairs.'},
               {name:'correlationId',type:'String',req:false,desc:'Unique identifier for the request.'},
@@ -543,7 +543,7 @@ const DOMAINS = {
               {name:'additionalFields',type:'Map&lt;String, Object&gt;',req:false,desc:'Additional Product2 fields; from 66.0 also supports proration policy details per product selling model option.'},
               {name:'contextDefinition',type:'String',req:false,desc:'Context definition override.'},
               {name:'contextMapping',type:'String',req:false,desc:'Context mapping override.'},
-              {name:'currencyCode',type:'String',req:false,desc:'Required if multiple currencies are enabled for the org.'},
+              {name:'currencyCode',type:'String',req:false,desc:'Currency code to consider for pricing and filtering.'},
               {name:'enablePricing',type:'Boolean',req:false,desc:'Default true.'},
               {name:'enableQualification',type:'Boolean',req:false,desc:'Default true.'},
               {name:'pricingProcedure',type:'String',req:false,desc:'Custom pricing procedure override.'},
@@ -555,7 +555,7 @@ const DOMAINS = {
         id: 'disc-guided-selling-qualification', title: 'Guided Selling &amp; Qualification APIs',
         endpoints: [
           { method:'POST', path:'/connect/cpq/products/guided-selection', title:'Guided Selection', version:'62.0',
-            desc:'Retrieve a list of products based on the response identifier or search terms of a guided selling flow; guided selling rules must be configured in Revenue Cloud Setup.',
+            desc:'Retrieve a list of products based on the response identifier or search terms of a guided selection. Guided selection captures user requirements to show suitable products.',
             fields:[
               {name:'catalogId',type:'String',req:true,desc:'ID of the catalog.'},
               {name:'priceBookId',type:'String',req:true,desc:'ID of the price book to get prices from.'},
@@ -585,7 +585,7 @@ const DOMAINS = {
               {name:'additionalFields',type:'Map&lt;String, Object&gt;',req:false,desc:'Additional Product2 fields.'}
             ]},
           { method:'POST', path:'/connect/cpq/qualification', title:'Qualification', version:'60.0',
-            desc:'Run the qualification procedure on a list of product IDs, evaluating whether the account qualifies for those products; returns eligible and ineligible products with reasons.',
+            desc:'Run the qualification procedure on a list of product IDs. Composite API for Product Discovery.',
             fields:[
               {name:'productIds',type:'String[]',req:true,desc:'List of product IDs for the qualification check.'},
               {name:'userContext',type:'Object',req:false,desc:'User context details — account ID, contact ID, etc.'},
@@ -613,7 +613,7 @@ const DOMAINS = {
               {name:'cursor',type:'String',req:false,desc:'Unique ID representing the position of each product in the dataset.'},
               {name:'enablePricing',type:'Boolean',req:false,desc:'Default true. Cannot be overridden to true in orgs where Salesforce Pricing is disabled.'},
               {name:'enableQualification',type:'Boolean',req:false,desc:'Default true. Cannot be overridden to true in orgs where Qualification Procedure is disabled.'},
-              {name:'filter',type:'Object',req:false,desc:'Filter object with a criteria array (Filter Criteria Input[]); each criterion has property, operator (eq, in, contains), and value.'},
+              {name:'filter',type:'Object',req:false,desc:'Filter object with a criteria array (Filter Criteria Input[]); each criterion has property, operator and value. Supported property: name. Supported operators: eq, in, contains (contains is not applicable when Use Indexed Data For Product Listing and Search is enabled). Multiple criteria are combined with AND.'},
               {name:'limit',type:'Integer',req:false,desc:'Default 10.'},
               {name:'pricingProcedure',type:'String',req:false,desc:'Custom pricing procedure override.'},
               {name:'qualificationProcedure',type:'String',req:false,desc:'Custom qualification procedure override.'},
@@ -637,7 +637,7 @@ const DOMAINS = {
         id: 'cfg-configuration-action', title: 'Configuration Action APIs',
         endpoints: [
           { method:'POST', path:'/connect/cpq/configurator/actions/configure', title:'Configure', version:'60.0',
-            desc:'Retrieve and update a product\'s configuration from a configurator. Executes configuration rules and notifies users of any violations for changes to a product bundle, attributes, or product quantity within a bundle. Also gets pricing details for the configured bundle; this is the entry point for interactive configuration flows and incremental node changes (add/update/delete) in a single round trip.',
+            desc:'Retrieve and update a product\'s configuration from a configurator. Executes configuration rules and notifies users of any violations for changes to a product bundle, attributes, or product quantity within a bundle. Also gets pricing details for the configured bundle. When adding multiple products, call Configure after each individual node addition so the constraint rules engine evaluates all rules.',
             fields:[
               {name:'transactionId', type:'String', req:true, desc:'ID of the sales transaction (quote or order) being configured.'},
               {name:'transactionLineId', type:'String', req:false, desc:'ID of the specific transaction line item to configure.'},
@@ -649,6 +649,7 @@ const DOMAINS = {
               {name:'addedNodes', type:'Array', req:false, desc:'Nodes to add — each with path (String[]) and addedObject (Object).'},
               {name:'updatedNodes', type:'Array', req:false, desc:'Nodes to update — each with path (String[]) and updatedAttributes (Object).'},
               {name:'deletedNodes', type:'Array', req:false, desc:'Nodes to delete — each with path (String[]).'},
+              {name:'contextFieldsList', type:'String[]', req:false, desc:'List of fields to return in the configurator response (68.0+).'},
             ] },
         ]
       },
@@ -656,12 +657,12 @@ const DOMAINS = {
         id: 'cfg-saved-configuration', title: 'Saved Configuration APIs',
         endpoints: [
           { method:'GET', path:'/connect/cpq/configurator/saved-configuration', title:'List Saved Configurations', version:'63.0',
-            desc:'Get a list of the saved configurations for a record. Saved configurations are reusable configuration templates tied to a referenceRecordId (e.g., a quote or opportunity) that can be loaded into new transactions without repeating the interactive configuration process.',
+            desc:'Get a list of the saved configurations for a record.',
             query:[{name:'referenceRecordId', desc:'ID of the record whose saved configurations to retrieve. Required.'}] },
           { method:'POST', path:'/connect/cpq/configurator/saved-configuration', title:'Create Saved Configuration', version:'63.0',
-            desc:'Save a record\'s configuration for future reuse. Saved configurations can be loaded directly into quotes or orders, eliminating the need to repeat option selection for common configurations.',
+            desc:'Save a record\'s configuration for future reuse.',
             fields:[
-              {name:'referenceRecordId', type:'String', req:true, desc:'ID of the record (e.g., quote) the configuration is saved against.'},
+              {name:'referenceRecordId', type:'String', req:true, desc:'ID of the record for which the configuration must be saved.'},
               {name:'data', type:'String', req:false, desc:'JSON representation of the sales transaction to save.'},
               {name:'name', type:'String', req:false, desc:'Human-readable name for the saved configuration.'},
               {name:'description', type:'String', req:false, desc:'Description of the saved configuration.'},
@@ -675,7 +676,7 @@ const DOMAINS = {
               {name:'name', type:'String', req:true, desc:'Updated display name of the saved configuration.'},
             ] },
           { method:'DELETE', path:'/connect/cpq/configurator/saved-configuration/{id}', title:'Delete Saved Configuration', version:'63.0',
-            desc:'Delete a record\'s saved configuration by using the configuration ID. This action cannot be undone.',
+            desc:'Delete a record\'s saved configuration by using the configuration ID.',
             params:[{name:'id', desc:'ID of the saved configuration to delete. Required.'}] },
         ]
       },
@@ -714,7 +715,7 @@ const DOMAINS = {
         id: 'cfg-node-operation', title: 'Node Operation APIs',
         endpoints: [
           { method:'POST', path:'/connect/cpq/configurator/actions/add-nodes', title:'Add Nodes', version:'60.0',
-            desc:'Add a node to the context through the runtime system, without using the Salesforce UI. Use during interactive configuration when a user selects additional bundle components or optional add-ons. Nodes are addressed by path (an array of node identifiers) within the context identified by contextId.',
+            desc:'Add a node to the context through the runtime system, without using the Salesforce UI. Nodes are addressed by path (an array of node identifiers) within the context identified by contextId.',
             fields:[
               {name:'contextId', type:'String', req:true, desc:'Context ID of the active configuration instance.'},
               {name:'addedNodes', type:'Array', req:true, desc:'Nodes to add — each with path (String[]: location within the configuration tree) and addedObject (Object: the node payload to add).'},
@@ -722,7 +723,7 @@ const DOMAINS = {
               {name:'qualificationContext', type:'Object', req:false, desc:'accountId, contactId, contextId used for qualification rules.'},
             ] },
           { method:'POST', path:'/connect/cpq/configurator/actions/delete-nodes', title:'Delete Nodes', version:'60.0',
-            desc:'Delete nodes from a product configuration. Configuration rules are re-evaluated after node removal.',
+            desc:'Delete nodes from a product configuration.',
             fields:[
               {name:'contextId', type:'String', req:true, desc:'Context ID of the active configuration instance.'},
               {name:'deletedNodes', type:'Array', req:true, desc:'Nodes to delete — each with path (String[]: location of the node to remove).'},
@@ -730,7 +731,7 @@ const DOMAINS = {
               {name:'qualificationContext', type:'Object', req:false, desc:'accountId, contactId, contextId used for qualification rules.'},
             ] },
           { method:'POST', path:'/connect/cpq/configurator/actions/update-nodes', title:'Update Nodes', version:'60.0',
-            desc:'Update nodes in a product configuration — for example, changing attribute values. Configuration rules are re-evaluated after each update.',
+            desc:'Update nodes in a product configuration, for example changing attribute values or quantity.',
             fields:[
               {name:'contextId', type:'String', req:true, desc:'Context ID of the active configuration instance.'},
               {name:'updatedNodes', type:'Array', req:true, desc:'Nodes to update — each with path (String[]: location of the node to update) and updatedAttributes (Object: key-value pairs of attributes to change).'},
@@ -738,11 +739,11 @@ const DOMAINS = {
               {name:'qualificationContext', type:'Object', req:false, desc:'accountId, contactId, contextId used for qualification rules.'},
             ] },
           { method:'POST', path:'/connect/cpq/configurator/actions/set-product-quantity', title:'Set Product Quantity', version:'60.0',
-            desc:'Set the quantity of a product through the runtime system. A convenience shortcut for the common pattern of updating a node\'s quantity. Quantity rules and UoM rounding are applied automatically.',
+            desc:'Set the quantity of a product through the runtime system.',
             fields:[
               {name:'contextId', type:'String', req:true, desc:'Context ID of the active configuration instance.'},
               {name:'quantity', type:'Integer', req:true, desc:'New quantity value to set.'},
-              {name:'transactionLinePath', type:'String[]', req:true, desc:'Path to the transaction line item whose quantity to set.'},
+              {name:'transactionLinePath', type:'String[]', req:true, desc:'Path to the line item where the update to the quantity is applied. For example, Quote.QuoteLineItem.Quantity. (The doc table types this String[]; its JSON example passes a plain string.)'},
               {name:'configuratorOptions', type:'Object', req:false, desc:'Options passed to the configurator (see Configure endpoint for supported sub-fields).'},
               {name:'qualificationContext', type:'Object', req:false, desc:'accountId, contactId, contextId used for qualification rules.'},
             ] },
@@ -772,7 +773,7 @@ const DOMAINS = {
           { method:'POST', path:'/connect/core-pricing/pbeDerivedPricingSourceProduct', title:'PBE Derived Pricing', version:'61.0',
             desc:'Get the source product for the Price Book Entry (PBE) derived pricing.',
             fields:[
-              {name:'productId',type:'String',req:true,desc:'ID of the price book'},
+              {name:'productId',type:'String',req:true,desc:'ID of the product (the 264 property table says "ID of the price book"; its example passes a product ID, prefix 01t)'},
               {name:'pricebookEntryId',type:'String',req:true,desc:'ID of the price book entry'},
               {name:'effectiveFrom',type:'String',req:true,desc:'Date from when the price book entry is effective'},
               {name:'effectiveTo',type:'String',req:true,desc:'Date until when the price book entry is effective'}
@@ -781,7 +782,7 @@ const DOMAINS = {
             desc:'Perform a pricing request by using the instance ID of a context. If price waterfall is disabled from Salesforce Pricing Setup, this API doesn\'t return waterfall details.',
             params:[{name:'contextId',desc:'ID of the price context instance'}],
             fields:[
-              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'Parameters to override pricing configuration: skipWaterfall, useSessionScopedContext, persistContext, taggedData (all Boolean)'},
+              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'Parameters to override pricing configuration: skipWaterfall, useSessionScopedContext (default false), persistContext, displayContext, taggedData, skipDiscovery (Boolean); discoveryProcedure (String, discovery procedure that fetches asset details); referenceKey (String, for finding logs in the Pricing Operations Console); isHighVolumeLineItems (Boolean, returns pricing details for more than 100 line items, v63.0)'},
               {name:'procedureName',type:'String',req:false,desc:'Name of the pricing procedure'}
             ]},
           { method:'POST', path:'/connect/core-pricing/pricing', title:'Pricing', version:'60.0',
@@ -791,7 +792,7 @@ const DOMAINS = {
               {name:'contextMappingId',type:'String',req:true,desc:'ID of context mapping mapping input data to context instance'},
               {name:'jsonDataString',type:'String',req:true,desc:'JSON data to hydrate the context (must be passed as String using stringify())'},
               {name:'pricingProcedureId',type:'String',req:false,desc:'ID or API name of the pricing procedure'},
-              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'skipWaterfall, useSessionScopedContext, persistContext (Boolean); referenceKey (String, for tracking); displayContext, taggedData (Boolean); isHighVolumeLineItems (Boolean, indicator for high volume operations)'}
+              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'skipWaterfall, useSessionScopedContext (default false), persistContext, displayContext, taggedData, skipDiscovery (Boolean); discoveryProcedure (String, discovery procedure that fetches asset details); referenceKey (String, for finding logs in the Pricing Operations Console); isHighVolumeLineItems (Boolean, returns pricing details for more than 100 line items, v63.0)'}
             ]},
           { method:'GET', path:'/connect/core-pricing/apiexecutionlogs/{executionId}', title:'API Execution Logs', version:'63.0',
             desc:'Get the log details of a pricing API execution record by using the execution ID.',
@@ -816,8 +817,8 @@ const DOMAINS = {
             desc:'Create a mapping between the pricing recipe and the Decision Tables. Post recipes with lookup tables or procedures.',
             fields:[
               {name:'recipeId',type:'String',req:true,desc:'ID of the pricing recipe'},
-              {name:'pricingRecipeLookUpTableInputRepresentations',type:'Pricing Recipe LookUp Table Input[]',req:true,desc:'Input representation of the recipe mapping: lookupId (String, ID of the lookup table), pricingComponentType (String, component type e.g. CustomDiscount)'},
-              {name:'pricingRecipeProcedureInputRepresentation',type:'Pricing Recipe Procedure Input Representation',req:true,desc:'Input representation of the procedure used in the pricing recipe: procedureId (String, ID of the procedure)'}
+              {name:'pricingRecipeLookUpTableInputRepresentations',type:'Pricing Recipe LookUp Table Input[]',req:true,desc:'Input representation of the recipe mapping: lookupTableId (String, ID of the decision table; the 264 examples send it as lookupId), pricingComponentType (String, e.g. volume, custom, attribute-based or bundle-based discount)'},
+              {name:'pricingRecipeProcedureInputRepresentation',type:'Pricing Recipe Procedure Input',req:true,desc:'Input representation of the procedure used in the pricing recipe: procedureId (String, ID of the expression set, i.e. the pricing procedure)'}
             ]},
           { method:'POST', path:'/connect/core-pricing/revenue/pricing-recipe/clone', title:'Pricing Recipe Clone', version:'68.0',
             desc:'Clone a pricing recipe with all its associated pricing recipe table mappings.',
@@ -835,7 +836,7 @@ const DOMAINS = {
             fields:[
               {name:'entityName',type:'String',req:true,desc:'Name of the entity (e.g., AttributeBasedAdjustment, BundleBasedAdjustment)'},
               {name:'id',type:'String',req:true,desc:'ID of the record'},
-              {name:'priceAdjustmentId or priceAdjustmentScheduleId',type:'String',req:true,desc:'ID of the price adjustment schedule record'},
+              {name:'priceAdjustmentScheduleId',type:'String',req:true,desc:'ID of the price adjustment schedule record (the 264 attribute-based example sends it as priceAdjustmentId)'},
               {name:'productId',type:'String',req:true,desc:'Product ID of the record'},
               {name:'productSellingModelId',type:'String',req:false,desc:'Product selling model ID'},
               {name:'adjustmentType',type:'String',req:true,desc:'Type of adjustment (percentage, amount, override)'},
@@ -862,10 +863,11 @@ const DOMAINS = {
               {name:'currencyCode',type:'String',req:false,desc:'Currency code (e.g., USD)'},
               {name:'executionEndTimestamp',type:'String',req:false,desc:'End timestamp of execution (ISO 8601 format)'},
               {name:'executionId',type:'String',req:true,desc:'ID of the execution'},
+              {name:'apiExecutionId',type:'String',req:true,desc:'Identifies a pricing procedure execution in the Revenue Cloud Operations Console'},
               {name:'executionStartTimestamp',type:'String',req:false,desc:'Start timestamp of execution (ISO 8601 format)'},
               {name:'lineItemId',type:'String',req:true,desc:'ID of the line item'},
-              {name:'output',type:'Object',req:false,desc:'Output containing Subtotal, ListPrice, NetUnitPrice, etc.'},
-              {name:'waterfall',type:'Array of Objects',req:false,desc:'Waterfall step details: fieldToTagNameMapping (Map), inputParameters (Map), outputParameters (Map, e.g. Subtotal, ListPrice, NetUnitPrice), pricingElement (Object, adjustments/description/elementType/name), sequence (Integer, order in the waterfall)'}
+              {name:'output',type:'Map&lt;String, Object&gt;',req:false,desc:'Output containing Subtotal, ListPrice, NetUnitPrice, etc.'},
+              {name:'waterfall',type:'Pricing Waterfall Input[]',req:true,desc:'Waterfall step details: fieldToTagNameMapping (Map), inputParameters (Map), outputParameters (Map, e.g. Subtotal, ListPrice, NetUnitPrice), pricingElement (Object, adjustments/description/elementType/name), sequence (Integer, order in the waterfall)'}
             ]},
           { method:'GET', path:'/connect/core-pricing/simulationInputVariablesWithData', title:'Pricing Simulation Input Variables With Data', version:'64.0',
             desc:'Get details of the pricing simulation input variables along with associated data.',
@@ -887,9 +889,10 @@ const DOMAINS = {
               {name:'description',type:'String',req:false,desc:'Description of the procedure plan definition'},
               {name:'developerName',type:'String',req:false,desc:'Developer name of the procedure plan definition. Required if using POST; not applicable to GET.'},
               {name:'name',type:'String',req:false,desc:'Name of the procedure plan definition'},
-              {name:'processType',type:'String',req:true,desc:'Business process type (Billing, DRO, DeepClone, ProductDiscovery, Revenue Cloud; default is Default) (Required in v63.0+)'},
-              {name:'primaryObject',type:'String',req:false,desc:'Primary object for the definition (e.g., Quote, Account, Order)'},
-              {name:'procedurePlanDefinitionVersions',type:'Procedure Plan Definition Version Input[]',req:true,desc:'List of versions: active (Boolean), contextDefinition (String), readContextMapping (String), saveContextMapping (String), effectiveFrom (String), developerName (String), rank (Integer)'}
+              {name:'processType',type:'String',req:true,desc:'Business process type (Billing, DRO, DeepClone, ProductDiscovery, Revenue Cloud; default is Default) (Available Version 63.0)'},
+              {name:'primaryObject',type:'String',req:false,desc:'Source object used to create a procedure with rule-based criteria; must be a valid object name and unique in the ProcedurePlanDefinition object. Required on POST when creating a procedure with rule-based criteria'},
+              {name:'procedurePlanDefinitionVersions',type:'Procedure Plan Definition Version Input[]',req:true,desc:'List of versions: active (Boolean), contextDefinition (String), readContextMapping (String), saveContextMapping (String), effectiveFrom (String), developerName (String), rank (Integer)'},
+              {name:'subType',type:'String',req:false,desc:'Vertical or cloud-specific subclassification for the procedure plan definition (Available Version 68.0)'}
             ]},
           { method:'GET, PATCH, DELETE', path:'/connect/procedure-plan-definitions/{procedurePlanDefinitionId}', title:'Procedure Plan Definition By ID', version:'62.0',
             desc:'Get, update, or delete a procedure plan definition record by using the record ID. Note: Can only delete if it doesn\'t include any active procedure plan version.',
@@ -898,52 +901,55 @@ const DOMAINS = {
               {name:'description',type:'String',req:false,desc:'Description for the procedure plan definition'},
               {name:'developerName',type:'String',req:false,desc:'Developer name. Required if using POST; not applicable to GET or DELETE.'},
               {name:'name',type:'String',req:false,desc:'Name of the procedure plan definition'},
-              {name:'primaryObject',type:'String',req:false,desc:'Primary object'},
+              {name:'primaryObject',type:'String',req:false,desc:'Source object used to create a procedure with rule-based criteria; must be a valid object name and unique in the ProcedurePlanDefinition object. Required on POST when creating a procedure with rule-based criteria'},
               {name:'procedurePlanDefinitionVersions',type:'Procedure Plan Definition Version Input[]',req:true,desc:'List of versions of a procedure plan definition'},
               {name:'processType',type:'String',req:true,desc:'Business process type (Billing, DRO, DeepClone, ProductDiscovery, Revenue Cloud; default is Default) (Available Version 63.0)'},
-              {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition record'}
+              {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition record'},
+              {name:'subType',type:'String',req:false,desc:'Vertical or cloud-specific subclassification for the procedure plan definition (Available Version 68.0)'}
             ]},
           { method:'POST', path:'/connect/procedure-plan-definitions/evaluate', title:'Procedure Plan Evaluation By Object', version:'62.0',
             desc:'Evaluate a procedure plan definition based on a primary object to check for prerequisites such as usage type and context mapping details.',
             fields:[
-              {name:'idList',type:'String[]',req:true,desc:'List of object IDs'},
+              {name:'idList',type:'String[]',req:true,desc:'List of record IDs to evaluate (the 264 doc says "record IDs of the procedure plan definitions to be evaluated")'},
               {name:'evaluationDate',type:'String',req:true,desc:'Date when the evaluation is applicable (must be within the date range when the definition is effective)'},
               {name:'processType',type:'String',req:false,desc:'Business process type'},
               {name:'sectionType',type:'String[]',req:false,desc:'Section type. Valid values: PricingProcedure, ProductDiscoveryProcedure, ProductQualificationProcedure, PricingDiscoveryProcedure, DiscountSpreadServiceProcedure, RatingProcedure, Custom, RatingDiscoveryProcedure'},
-              {name:'subSectionType',type:'String[]',req:false,desc:'Sub-section type (e.g., Revenue)'}
+              {name:'subSectionType',type:'String[]',req:false,desc:'Sub-section type (e.g., Revenue)'},
+              {name:'subType',type:'String',req:false,desc:'Vertical or cloud-specific subclassification for the procedure plan definition (Available Version 68.0)'}
             ]},
           { method:'POST', path:'/connect/procedure-plan-definitions/evaluate/{procedurePlanDefinitionName}', title:'Procedure Plan Evaluation By Definition Name', version:'62.0',
             desc:'Evaluate a procedure plan definition based on the name of a definition to check for prerequisites such as usage type and context mapping details.',
             params:[{name:'procedurePlanDefinitionName',desc:'Name of the procedure plan definition'}],
-            note:'Request body fields are the same as Procedure Plan Evaluation By Object (idList, evaluationDate, processType, sectionType, subSectionType).'},
-          { method:'POST', path:'/connect/procedure-plan-definitions/{procedurePlanDefinitionId}/version', title:'Procedure Plan Version', version:'62.0+',
+            note:'Request body fields are the same as Procedure Plan Evaluation By Object (evaluationDate, processType, sectionType, subSectionType, subType), except that idList is not required here.'},
+          { method:'POST', path:'/connect/procedure-plan-definitions/{procedurePlanDefinitionId}/version', title:'Procedure Plan Version', version:'62.0',
             desc:'Create records of a procedure plan version with details.',
             params:[{name:'procedurePlanDefinitionId',desc:'ID of the procedure plan definition record'}],
             fields:[
-              {name:'active',type:'Boolean',req:false,desc:'Indicates whether the procedure plan version is active. You can\'t edit or delete a procedure plan version that\'s active'},
-              {name:'contextDefinition',type:'String',req:false,desc:'Context definition reference'},
-              {name:'developerName',type:'String',req:false,desc:'Developer name for the version'},
-              {name:'effectiveFrom',type:'String',req:false,desc:'When the version becomes effective (ISO 8601 format)'},
+              {name:'active',type:'Boolean',req:true,desc:'Indicates whether the procedure plan version is active. You can\'t edit or delete a procedure plan version that\'s active'},
+              {name:'contextDefinition',type:'String',req:true,desc:'Context definition reference'},
+              {name:'developerName',type:'String',req:true,desc:'Developer name for the version'},
+              {name:'effectiveFrom',type:'String',req:true,desc:'When the version becomes effective (ISO 8601 format)'},
               {name:'effectiveTo',type:'String',req:true,desc:'Date and time from when the procedure plan definition version is no longer in effect'},
               {name:'inheritedFrom',type:'String',req:false,desc:'Read-only. Template this procedure plan definition version is created from'},
-              {name:'procedurePlanSections',type:'Array',req:false,desc:'Array of procedure plan sections: isInherited (Boolean); procedurePlanOptions (Array) with saveContextMapping, expressionSetDefinition, expressionSetLabel, expressionSetApiName, logic (e.g. "1 AND 2 AND 3"), priority (Integer), procedurePlanCriterion (Array)'},
-              {name:'rank',type:'Integer',req:false,desc:'Rank of the version'},
+              {name:'procedurePlanSections',type:'Procedure Plan Section Input[]',req:true,desc:'Procedure setup sections. Required per section: procedurePlanOptions, recordId, resolutionType, sectionType (PricingProcedure, ProductDiscoveryProcedure, ProductQualificationProcedure, PricingDiscoveryProcedure, DiscountSpreadServiceProcedure, RatingProcedure, Custom, RatingDiscoveryProcedure), sequence (Integer, greater than 0 and unique within the version), subSectionType; isInherited (Boolean) is read-only. procedurePlanOptions (Array) has saveContextMapping, expressionSetDefinition, expressionSetLabel, expressionSetApiName, logic (e.g. "1 AND 2 AND 3"), priority (Integer), procedurePlanCriterion (Array)'},
+              {name:'rank',type:'Integer',req:true,desc:'Rank of the version'},
               {name:'readContextMapping',type:'String',req:false,desc:'Context mapping for reading'},
+              {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition version record (listed as Required in the 264 POST table)'},
               {name:'saveContextMapping',type:'String',req:false,desc:'Mapping used to save data from the context definition and populate the mapped object'},
               {name:'status',type:'String',req:false,desc:'Status of the procedure plan definition version record'}
             ]},
-          { method:'GET, PATCH, DELETE', path:'/connect/procedure-plan-definitions/versions/{procedurePlanVersionId}', title:'Procedure Plan Version Details', version:'62.0+',
-            desc:'Get, update, or delete a procedure plan definition version record by using the record ID.',
+          { method:'GET, PATCH, DELETE', path:'/connect/procedure-plan-definitions/versions/{procedurePlanVersionId}', title:'Procedure Plan Version Details', version:'62.0',
+            desc:'Get, update, or delete a procedure plan definition version record by using the record ID. Note: You can\'t delete a procedure plan version if it\'s the only version in its procedure plan definition.',
             params:[{name:'procedurePlanVersionId',desc:'ID of the procedure plan definition version record'}],
             fields:[
-              {name:'active',type:'Boolean',req:false,desc:'Active status'},
-              {name:'developerName',type:'String',req:false,desc:'Developer name'},
-              {name:'effectiveFrom',type:'String',req:false,desc:'Effective from date (ISO 8601 format)'},
+              {name:'active',type:'Boolean',req:true,desc:'Active status'},
+              {name:'developerName',type:'String',req:true,desc:'Developer name'},
+              {name:'effectiveFrom',type:'String',req:true,desc:'Effective from date (ISO 8601 format)'},
               {name:'effectiveTo',type:'String',req:true,desc:'Date and time from when the procedure plan definition version is no longer in effect'},
-              {name:'contextDefinition',type:'String',req:false,desc:'Context definition'},
+              {name:'contextDefinition',type:'String',req:true,desc:'Context definition'},
               {name:'inheritedFrom',type:'String',req:false,desc:'Read-only. Template this procedure plan definition version is created from'},
-              {name:'procedurePlanSections',type:'Array',req:false,desc:'Section definitions'},
-              {name:'rank',type:'Integer',req:false,desc:'Rank'},
+              {name:'procedurePlanSections',type:'Procedure Plan Section Input[]',req:true,desc:'Procedure setup sections. Required per section: procedurePlanOptions, recordId, resolutionType, sectionType (PricingProcedure, ProductDiscoveryProcedure, ProductQualificationProcedure, PricingDiscoveryProcedure, DiscountSpreadServiceProcedure, RatingProcedure, Custom, RatingDiscoveryProcedure), sequence (Integer, greater than 0 and unique within the version), subSectionType; isInherited (Boolean) is read-only. procedurePlanOptions (Array) has saveContextMapping, expressionSetDefinition, expressionSetLabel, expressionSetApiName, logic (e.g. "1 AND 2 AND 3"), priority (Integer), procedurePlanCriterion (Array)'},
+              {name:'rank',type:'Integer',req:true,desc:'Rank'},
               {name:'readContextMapping',type:'String',req:false,desc:'Mapping used to read data from the mapped object and populate the context definition'},
               {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition version record'},
               {name:'saveContextMapping',type:'String',req:false,desc:'Mapping used to save data from the context definition and populate the mapped object'},
@@ -961,16 +967,16 @@ const DOMAINS = {
         id: 'rate-apis', title: 'Rate APIs',
         endpoints: [
           { method:'GET', path:'/connect/core-rating/rate-plan', title:'Get Rate Plan', version:'62.0',
-            desc:'Retrieve the rate plan configuration from the rating engine. A rate plan defines the pricing model for usage-based products — flat rates, tiered pricing, and volume-based adjustments. Use it to inspect the active rate plan before performing usage calculations or debugging unexpected billing amounts. Supports one pricebook and one sellable product; the product ID is required. Requires the Rate Management: Run Time User permission set and a default usage rating discovery procedure defined in Revenue Settings.',
+            desc:'Get a rate plan for a specified set of context input: rate cards, rate card entries and related adjustments, based on the filter criteria for the context input. Invoke it even if a hydrated context is available. Supports one pricebook and one sellable product; the product ID is required. Requires the Rate Management: Run Time User permission set and a default usage rating discovery procedure defined in Revenue Settings.',
             query:[
               {name:'contextId',desc:'ID of the context to specify as an input to the procedure. (String, Required)'},
               {name:'procedureApiName',desc:'API name of the procedure to be executed. (String, Required)'}
             ]},
           { method:'GET', path:'/connect/core-pricing/waterfall/{lineItemId}/{executionId}', title:'Get Rating Waterfall', version:'62.0',
-            desc:'Retrieve the detailed waterfall breakdown of how a price or rating was calculated for a specific line item and execution — each step in the pricing/rating process, including which rate card tiers were applied, adjustments made, and the final computed price. Set usageType to Rating to retrieve the persisted rating waterfall.',
+            desc:'Get the persisted rating waterfall that stores the process logs. The rating waterfall provides insights into the internal rating process. Set usageType to Rating; the default is Pricing.',
             params:[
-              {name:'lineItemId',desc:'Salesforce ID of the quote, order, or billing line item. (String, Required)'},
-              {name:'executionId',desc:'ID of the specific pricing process execution, returned by pricing APIs. (String, Required)'}
+              {name:'lineItemId',desc:'Line item ID (path segment; the doc does not describe it). (String, Required)'},
+              {name:'executionId',desc:'Execution ID (path segment; the doc does not describe it). (String, Required)'}
             ],
             query:[
               {name:'tagsToFilter',desc:'Comma-separated tag names to filter the waterfall breakdown. (String, Optional)'},
@@ -996,7 +1002,7 @@ const DOMAINS = {
               {name:'catalogRatesPref',type:'String',req:false,desc:'Fetch or Skip (default Skip) — retrieval of rate card entries for usage-based sales items. Available when Usage-Based Selling is enabled.'},
               {name:'configurationPref',type:'Configurator Preference Input',req:false,desc:'Configuration preference during the quote/order process.'},
               {name:'taxPref',type:'String',req:false,desc:'v65.0+. Valid value Skip — skips tax calculation for the request. Tax calculation runs by default if omitted.'},
-              {name:'groupRampAction',type:'String',req:false,desc:'v65.0+. Action to perform on group ramp segments — AddProducts, DeleteProducts, EditGroup, EditRampSchedule, DeleteSegment, or ConvertToNonRampedGroup. Converts a non-ramped group into a ramped group and vice versa.'}
+              {name:'groupRampAction',type:'String',req:false,desc:'v65.0+. Action to perform on group ramp segments — AddProducts, DeleteProducts, EditGroup (also converts a non-ramped group into a group ramp segment), EditRampSchedule, DeleteSegment (first or last segment), or ConvertToNonRampedGroup (converts the first or last group ramp segment into a non-ramped group). To add or delete ramped line items across multiple segments, specify them in graph.'}
             ]},
           { method:'POST', path:'/connect/revenue/transaction-management/sales-transactions/actions/read', title:'Read Sales Transaction', version:'65.0',
             desc:'Retrieve sales transaction data efficiently from an initialized or hydrated context. Use when you need a full transaction snapshot rather than individual field reads via SOQL.',
@@ -1013,14 +1019,14 @@ const DOMAINS = {
             fields:[
               {name:'recordIds',type:'String[]',req:true,desc:'ID of the record to clone. Only a single record ID is supported despite the array type.'},
               {name:'salesTransactionId',type:'String',req:true,desc:'ID of the sales transaction related to the record IDs to clone.'},
-              {name:'options',type:'Clone Options Input',req:false,desc:'v65.0+. recordTypeId (String, Optional) — record type ID for the cloned record. lineScope (String, Optional) — AllLines clones all line items in a ramped group; RampedLinesOnly clones only ramped line items, generating a new segment identifier with date continuity. Only the last ramp segment can be cloned.'}
+              {name:'options',type:'Clone Options Input',req:false,desc:'v65.0+. Options to clone a ramp segment; only the last ramp segment can be cloned. recordTypeId (String, Optional): ID of the record type related to the record to clone. lineScope (String, Optional): AllLines clones all line items in a ramped group; RampedLinesOnly clones only the ramped line items. A segment identifier is created for the newly cloned line items, keeping dates continuous between the existing and cloned segment.'}
             ]},
           { method:'POST', path:'/industries/cpq/quotes/actions/get-instant-price', title:'Instant Pricing', version:'60.0',
             desc:'Fetch instant pricing data for the quote/order line data grid and associated summary component. Creates a new pricing context or updates an existing one based on the provided contextId. Also supports grouping quote/order lines by criteria (create, delete, move, ungroup).',
             fields:[
               {name:'contextId',type:'String',req:false,desc:'ID generated by the context service; a new context is created if omitted.'},
               {name:'correlationId',type:'String',req:false,desc:'Client-generated ID for tracking multiple related API requests.'},
-              {name:'records',type:'Object with Reference Input[]',req:true,desc:'List of quote/order/line-item pricing data to fetch, expressed as sObject-graph-style records with referenceId and record.attributes.type/method.'}
+              {name:'records',type:'Object with Reference Input[]',req:true,desc:'List of pricing data to be fetched. Each item requires referenceId (String) and the record details (Object Input Map). The doc table names that member records, but its JSON examples use record, with record.attributes.type and method.'}
             ]},
           { method:'POST', path:'/connect/advanced-approvals/approval-submission/preview', title:'Preview Approval', version:'65.0',
             desc:'Preview the approval levels of a record and associated level details, approval chains, approvers, and conditions before submitting the record for approval — for example, previewing approval levels for a quote before submission. Canonical domain in the 264 Developer Guide is Advanced Approvals, not Transaction Management; retained here as part of the quote-to-cash workflow.',
@@ -1031,14 +1037,14 @@ const DOMAINS = {
               {name:'inputParameters',type:'Map&lt;String, Object&gt;',req:false,desc:'v67.0+. Input parameters to preview (e.g., approverComments, requestType).'}
             ]},
           { method:'POST', path:'/revenue/transaction-management/sales-transactions/actions/get-eligible-promotions', title:'Get Eligible Promotions', version:'66.0',
-            desc:'Get eligible promotions for line items within a quote or an order. Accepts line item IDs and a sales transaction ID, then initializes the promotion-evaluation context by filtering on the specified line items. Introduced in Spring \'26 (v66.0).',
+            desc:'Get eligible promotions for line items within a quote or an order. Accepts line item IDs and a sales transaction ID, then initializes the context by filtering on the specified line items.',
             fields:[
               {name:'salesTransactionId',type:'String',req:true,desc:'The sales transaction ID (order ID or quote ID) for the promotion evaluation.'},
               {name:'lineItemIds',type:'String[]',req:true,desc:'List of line item IDs to evaluate for promotions; the object type is auto-determined from the sales transaction ID.'}
             ]},
           { method:'GET', path:'/connect/revenue/transaction-management/sales-transactions/actions/place/{trackerId}/errors', title:'Retrieve Sales Transaction API Errors', version:'66.0',
-            desc:'Retrieve asynchronous error details associated with a sales transaction request placed via the Place Sales Transaction API. Returns detailed error status and a retryable payload, plus the list of rollbackedReferenceIds — synthetic or reference IDs rolled back when the batch fails. Does not return non-blocking warnings such as configuration or tax warnings.',
-            params:[{name:'trackerId',desc:'The async tracker/batch ID returned by the Place Sales Transaction request. Required.'}],
+            desc:'Retrieve asynchronous error details associated with a sales transaction request placed via the Place Sales Transaction API. Returns detailed error status, a retryable payload and any blocking errors that prevent a subrequest from persisting, plus the list of rollbackedReferenceIds — synthetic or reference IDs rolled back when the batch fails. Does not return non-blocking warnings such as configuration or tax warnings.',
+            params:[{name:'trackerId',desc:'trackerId returned in the Place Sales Transaction response. The article has no path-parameter table; it appears only in the resource path.'}],
             query:[{name:'includeRetryablePayload',desc:'Boolean, Optional, default false. Whether to return a subset of the original Place Sales Transaction payload errors.'}]},
           { method:'POST', path:'/connect/rev/sales-transaction/actions/place-supplemental-transaction', title:'Place Supplemental Transaction', version:'64.0',
             desc:'Create a supplemental order or change orders after they\'ve been submitted for processing — for example, during fulfillment. The original order must not be assetized. If Billing is enabled and configured, the original order must not already be billed. If Dynamic Revenue Orchestration (DRO) is enabled and configured, the original order must not have reached the point-of-no-return milestone (if not reached, the fulfillment plan is frozen).',
@@ -1061,7 +1067,7 @@ const DOMAINS = {
             desc:'Initiate and execute the amendment of a quote or an order. Requires the InitiateAmend API permission set. For usage products, creating an order directly (outputRecordType = Order) is not currently supported, since the direct-to-order flow can create Order Products without required Rate Card Entry records and cause order activation to fail — use a two-step flow instead: call this API with outputRecordType = Quote, then create an order from that amendment quote.',
             fields:[
               {name:'assetIds',type:'String[]',req:true,desc:'IDs of the assets to add to the amendment record.'},
-              {name:'amendmentStartDate',type:'String',req:true,desc:'Start date of the amendment (ISO 8601 datetime).'},
+              {name:'amendmentStartDate',type:'String',req:true,desc:'Start date of the amendment (the doc example uses 2023-10-04T00:00:00).'},
               {name:'contractId',type:'String',req:false,desc:'ID of the Contract record to sync with the amendment quote.'},
               {name:'opportunityId',type:'String',req:false,desc:'ID of the Opportunity record to sync with the amendment quote.'},
               {name:'outputRecordId',type:'String',req:false,desc:'ID of the quote or order record to add the assets to.'},
@@ -1072,7 +1078,7 @@ const DOMAINS = {
             desc:'Initiate and execute the cancellation of an asset. Requires the InitiateCancellation API permission set.',
             fields:[
               {name:'assetIds',type:'String[]',req:true,desc:'IDs of the assets to cancel. All assets in a request must belong to the same price book.'},
-              {name:'cancellationDate',type:'String',req:true,desc:'Effective date of the cancellation (ISO 8601 datetime).'},
+              {name:'cancellationDate',type:'String',req:true,desc:'Effective date of the cancellation (the doc example uses 2023-10-04T00:00:00).'},
               {name:'contractId',type:'String',req:false,desc:'ID of the Contract record to sync with the cancellation quote.'},
               {name:'opportunityId',type:'String',req:false,desc:'ID of the Opportunity record to sync with the cancellation quote.'},
               {name:'outputRecordId',type:'String',req:false,desc:'ID of the quote or order to cancel.'},
@@ -1090,29 +1096,29 @@ const DOMAINS = {
               {name:'renewalStartDate',type:'String',req:false,desc:'Start date of the renewal process. Required for early asset renewals and for renewing expired assets (today\'s date or a future date).'}
             ]},
           { method:'POST', path:'/revenue/transaction-management/assets/actions/upgrade', title:'Initiate Upgrade', version:'66.0',
-            desc:'New in Spring \'26 (v66.0). Move a lower-tier product to a higher-tier product. Tracked as an upgrade request with linked asset actions and quote/order line linkage for reporting and auditing. Creates an amendment quote and order with order actions and quote action subtypes. On assetization, the original asset receives an asset action with an Upgrade (or equivalent) business category, and the new asset is created with a linked "upgraded to" asset action.',
+            desc:'Move a lower-tier product to a higher-tier product. Tracked as an upgrade request with linked asset actions and quote/order line linkage for reporting and auditing. Creates an amendment quote and order with order actions and quote action subtypes. On assetization, the original asset receives an asset action with an Upgrade (or equivalent) business category, and the new asset is created with a linked "upgraded to" asset action.',
             fields:[
               {name:'swapStartDate',type:'String',req:true,desc:'Amendment start date for the upgrade action.'},
               {name:'outputRecordType',type:'String',req:true,desc:'Record type of the output for the upgrade.'},
-              {name:'swapGroups',type:'Swap Group[]',req:true,desc:'Groups containing the outgoing asset(s) (outGroup.swapAssets, each with assetId/quantity) and the incoming product graph (inGroup.graphId/records).'},
+              {name:'swapGroups',type:'Swap Group[]',req:true,desc:'Groups that contain the asset details for the upgrade. Each group requires referenceId (String), outGroup (assets to exclude from the swap; no string values for quantity or price) and inGroup (products to include: QuoteLineItem or OrderItem). The doc table types this as an array, but every doc JSON example sends an object {"groups":[...]}, with outGroup.swapAssets[{assetId, quantity}] and inGroup {graphId, records}.'},
               {name:'contractId',type:'String',req:false,desc:'ID of the contract record to upgrade.'},
               {name:'opportunityId',type:'String',req:false,desc:'ID of the opportunity record to upgrade.'}
             ]},
           { method:'POST', path:'/revenue/transaction-management/assets/actions/downgrade', title:'Initiate Downgrade', version:'66.0',
-            desc:'New in Spring \'26 (v66.0). Move to a lower-tier or lower-value product. Tracked as a downgrade request with linked asset actions and quote/order line linkage for reporting and auditing. Creates an amendment quote and order with downgrade-specific order actions and quote action subtypes. On assetization, the original asset receives a Downgrade (or equivalent) asset action, linked to a "downgraded to" asset action on the new asset.',
+            desc:'Move to a lower-tier or lower-value product. Tracked as a downgrade request with linked asset actions and quote/order line linkage for reporting and auditing. Creates an amendment quote and order with downgrade-specific order actions and quote action subtypes. On assetization, the original asset receives a Downgrade (or equivalent) asset action, linked to a "downgraded to" asset action on the new asset.',
             fields:[
               {name:'swapStartDate',type:'String',req:true,desc:'Amendment start date for the downgrade action.'},
               {name:'outputRecordType',type:'String',req:true,desc:'Record type of the output for the downgrade.'},
-              {name:'swapGroups',type:'Swap Group[]',req:true,desc:'Groups containing the outgoing asset(s) (outGroup.swapAssets) and the incoming product graph (inGroup.graphId/records).'},
+              {name:'swapGroups',type:'Swap Group[]',req:true,desc:'Groups that contain the asset details for the change. Each group requires referenceId (String), outGroup (assets to exclude from the swap; no string values for quantity or price) and inGroup (products to include: QuoteLineItem or OrderItem). The doc table types this as an array, but every doc JSON example sends an object {"groups":[...]}, with outGroup.swapAssets[{assetId, quantity}] and inGroup {graphId, records}.'},
               {name:'contractId',type:'String',req:false,desc:'ID of the contract record to downgrade.'},
               {name:'opportunityId',type:'String',req:false,desc:'ID of the opportunity record to downgrade.'}
             ]},
           { method:'POST', path:'/revenue/transaction-management/assets/actions/swap', title:'Initiate Swap', version:'66.0',
-            desc:'New in Spring \'26 (v66.0). Exchange one product for another of equivalent or different value. Tracked as a swap request with linked asset actions and a net-zero order total where applicable. Creates an amendment quote and order with order actions and quote action subtypes. Supports use cases such as trading unused licenses for credits or moving spend between products while preserving contract intent. On assetization, the source asset receives a Swap (reduced quantity) asset action, linked to a "swapped in" asset action on the new asset.',
+            desc:'Exchange one product for another of equivalent or different value. Tracked as a swap request with linked asset actions and a net-zero order total where applicable. Creates an amendment quote and order with order actions and quote action subtypes. Supports use cases such as trading unused licenses for credits or moving spend between products while preserving contract intent. On assetization, the source asset receives a Swap (reduced quantity) asset action, linked to a "swapped in" asset action on the new asset.',
             fields:[
               {name:'swapStartDate',type:'String',req:true,desc:'Amendment start date for the swap action.'},
               {name:'outputRecordType',type:'String',req:true,desc:'Record type of the output for the swap.'},
-              {name:'swapGroups',type:'Swap Group[]',req:true,desc:'Groups containing the outgoing asset(s) (outGroup.swapAssets) and the incoming product graph (inGroup.graphId/records).'},
+              {name:'swapGroups',type:'Swap Group[]',req:true,desc:'Groups that contain the asset details for the change. Each group requires referenceId (String), outGroup (assets to exclude from the swap; no string values for quantity or price) and inGroup (products to include: QuoteLineItem or OrderItem). The doc table types this as an array, but every doc JSON example sends an object {"groups":[...]}, with outGroup.swapAssets[{assetId, quantity}] and inGroup {graphId, records}.'},
               {name:'contractId',type:'String',req:false,desc:'ID of the contract record to swap.'},
               {name:'opportunityId',type:'String',req:false,desc:'ID of the opportunity record to swap.'}
             ]}
@@ -1122,7 +1128,7 @@ const DOMAINS = {
         id: 'txn-ramp-deal', title: 'Ramp Deal APIs',
         endpoints: [
           { method:'POST', path:'/connect/revenue-management/sales-transaction-contexts/{resourceId}/actions/ramp-deal-create', title:'Create Ramp Deal', version:'62.0',
-            desc:'Create a ramp deal for a customer on a product, generating segments based on term, segment type, and trial details. The response includes the context ID and updated context object for the sales transaction; call Place Sales Transaction with that context ID to apply the ramp deal updates.',
+            desc:'Create a ramp deal for a customer on a product, generating segments based on term, segment type, and trial details. The response includes the context ID and updated context object for the sales transaction; call Place Sales Transaction with that context ID to apply the ramp deal updates. Applies to line ramps only; for group ramps, use Place Sales Transaction with groupRampAction (the ramp-deal articles misname it groupRampActions).',
             params:[{name:'resourceId',desc:'ID of the quote line item, order item, or context. Required.'}],
             fields:[
               {name:'transactionId',type:'String',req:true,desc:'ID of the sales transaction being configured (quote or order).'},
@@ -1135,8 +1141,8 @@ const DOMAINS = {
               {name:'executionSettings',type:'Execution Settings Input[]',req:false,desc:'Settings to run pricing or configuration rules (executePricing, executeConfigRules).'}
             ]},
           { method:'POST', path:'/connect/revenue-management/sales-transaction-contexts/{resourceId}/actions/ramp-deal-update', title:'Update Ramp Deal', version:'62.0',
-            desc:'Modify a ramp deal when a segment has quantity, discount, or (for a trial or custom segment) a date change. Custom segments can be updated during the initial sale, before assetization. Returns the updated context; call Place Sales Transaction with the context ID to apply the updates.',
-            params:[{name:'resourceId',desc:'Context instance ID of the context data used to build the pricing procedure (get it from the Context Service API). Unlike Create/View Ramp Deal, a quote line or order item ID is not accepted. Required.'}],
+            desc:'Modify a ramp deal when a segment has quantity, discount, or (for a trial or custom segment) a date change. Custom segments can be updated during the initial sale, before assetization. Returns the updated context; call Place Sales Transaction with the context ID to apply the updates. Applies to line ramps only; for group ramps, use Place Sales Transaction with groupRampAction (the ramp-deal articles misname it groupRampActions).',
+            params:[{name:'resourceId',desc:'ID of the context data used to build the pricing procedure. Get the context instance ID from the Context Service API. Required.'}],
             fields:[
               {name:'addedNodes',type:'Context Node Input[]',req:true,desc:'Nodes to add, each keyed by a contextNodePath (context ID -&gt; quote/order ID -&gt; line item ID) with a contextNode payload (e.g. Discount, Quantity, ItemSegmentName, StartDate, EndDate).'},
               {name:'updatedNodes',type:'Context Node Input[]',req:true,desc:'Nodes to update, addressed the same way.'},
@@ -1144,13 +1150,13 @@ const DOMAINS = {
               {name:'executionSettings',type:'Execution Settings Input[]',req:false,desc:'Settings to run pricing or configuration rules.'}
             ]},
           { method:'POST', path:'/connect/revenue-management/sales-transaction-contexts/{resourceId}/actions/ramp-deal-delete', title:'Delete Ramp Deal', version:'62.0',
-            desc:'Delete a ramp deal to convert a ramped product back to a single quote line item or order item. Returns the updated context; call Place Sales Transaction with the context ID to apply the deletion.',
+            desc:'Delete a ramp deal to convert a ramped product back to a single quote line item or order item. Returns the updated context; call Place Sales Transaction with the context ID to apply the deletion. Applies to line ramps only; for group ramps, use Place Sales Transaction with groupRampAction (the ramp-deal articles misname it groupRampActions).',
             params:[{name:'resourceId',desc:'ID of the context. Required.'}],
             fields:[
               {name:'rampDealIds',type:'String[]',req:true,desc:'Ramp identifier(s) on the quote line item or order item.'}
             ]},
           { method:'GET', path:'/connect/revenue-management/sales-transaction-contexts/{resourceId}/actions/ramp-deal-view', title:'View Ramp Deal', version:'62.0',
-            desc:'View a ramp deal related to a quote line item or an order item, retrieving its segments if the ramp deal already exists.',
+            desc:'View a ramp deal related to a quote line item or an order item, retrieving its segments if the ramp deal already exists. Applies to line ramps only; for group ramps, use Place Sales Transaction with groupRampAction (the ramp-deal articles misname it groupRampActions).',
             params:[{name:'resourceId',desc:'ID of the quote line item, order item, or context. Required.'}],
             query:[
               {name:'transactionId',desc:'ID of the quote or order, needed to hydrate the context and retrieve the quote/order lines. Required.'},
@@ -1162,7 +1168,7 @@ const DOMAINS = {
         id: 'txn-promotions', title: 'Promotions API',
         endpoints: [
           { method:'GET, POST, PUT', path:'/global-promotions-management/promotions', title:'Create Promotions', version:'66.0',
-            desc:'New in Spring \'26 (v66.0). Create, retrieve, or update a Unified Promotion — including promotionDetails (eligibility, limits, rule library) and rules (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.'}
+            desc:'Create, retrieve, or update a Unified Promotion — including promotionDetails (eligibility, limits, rule library) and rules (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.'}
         ]
       },
       {
@@ -1180,7 +1186,7 @@ const DOMAINS = {
   },
   usage: {
     title: 'Usage Management',
-    subtitle: 'Metered usage, consumption schedules, and asset usage (7 endpoints)',
+    subtitle: 'Usage details, consumption traceability, and usage product validation and activation (7 endpoints)',
     sections: [
       {
         id: 'usage-usage-detail-apis', title: 'Usage Detail APIs',
@@ -1207,7 +1213,7 @@ const DOMAINS = {
         id: 'usage-consumption-traceability-apis-v66-0', title: 'Consumption Traceability APIs — v66.0',
         endpoints: [
           { method:'POST', path:'/revenue/usage-management/consumption/actions/trace', title:'Consumption Traceabilities', version:'66.0',
-            desc:'Get a comprehensive breakdown of overage charges and resource drawdown, enabling you to view information that\'s applicable to specific invoice lines. Introduced in v66.0 (Spring \'26). Provides an automated, clear, and traceable breakdown of all charges with details of specific rates, tiers, and discounts.',
+            desc:'Get a comprehensive breakdown of overage charges and resource drawdown, enabling you to view information that\'s applicable to specific invoice lines. Provides an automated, clear, and traceable breakdown of all charges with details of specific rates, tiers, and discounts.',
             fields:[{name:'liableSummaryIds', type:'Array of String', req:true, desc:'List of liable summary IDs to trace the consumption.'}]},
         ]
       },
@@ -1215,7 +1221,7 @@ const DOMAINS = {
         id: 'usage-usage-product-validation-apis-v66-0', title: 'Usage Product Validation APIs — v66.0',
         endpoints: [
           { method:'POST', path:'/revenue/usage-management/usage-products/actions/validate', title:'Usage Product Validation', version:'66.0',
-            desc:'Validate cross-object relationships and business rules for usage-based products. Introduced in v66.0 (Spring \'26). Returns validation results with errors and warnings.',
+            desc:'Validate cross-object relationships and business rules for usage-based products. Returns validation results with errors and warnings.',
             fields:[{name:'productIds', type:'Array of String', req:true, desc:'List of product IDs to be validated. Maximum limit is 10 product IDs.'}, {name:'startDate', type:'String', req:false, desc:'Start date of the date range in which all active records are validated.'}, {name:'endDate', type:'String', req:false, desc:'End date of the date range in which all active records are validated.'}]},
         ]
       },
@@ -1223,8 +1229,8 @@ const DOMAINS = {
         id: 'usage-usage-product-activation-apis-v67-0', title: 'Usage Product Activation APIs — v67.0',
         endpoints: [
           { method:'POST', path:'/revenue/usage-management/usage-products/actions/activate', title:'Usage Product Activation', version:'67.0',
-            desc:'Activate a usage product and its related records — usage resources, grants, policies, and rate card entries — in a single request. Introduced in v67.0 (Summer \'26). Each request activates one product only (a request with more than one product returns MAX_LIMIT_EXCEEDED), and a maximum of 200 records (the product plus all associated child records) can activate per request. Records stay in Draft status until activation runs; if any record for the product fails to activate, the API rolls back all activations for that product. Records activate in dependency order — a child record never activates before its parent.',
-            fields:[{name:'activationRequests', type:'Array of Object', req:true, desc:'List of activation requests. Accepts only one entry — more than one returns MAX_LIMIT_EXCEEDED. Each entry contains productId (String, Required): ID of the Product2 record whose associated usage records are activated; usageResourceIds (Array of String, Optional): list of usage resource IDs to activate for the given product, extending activation to all design-time records linked to these resources (product usage grants, usage policies, units of measure, units of measure classes, rate card entries) — if omitted, all usage records associated with the given product are activated.'}, {name:'shouldValidateProductSetup', type:'Boolean', req:false, desc:'Whether to run product setup validation before activation. Default is true.'}]},
+            desc:'Activate a usage product and its related records — usage resources, grants, policies, and rate card entries — in a single request. In version 67.0, each request activates one product (a request with more than one product returns MAX_LIMIT_EXCEEDED), and a maximum of 200 records (the product plus all associated child records) can activate per request. Records stay in Draft status until activation runs; if any record for the product fails to activate, the API rolls back all activations for that product. Records activate in dependency order — a child record never activates before its parent.',
+            fields:[{name:'activationRequests', type:'Array of Object', req:true, desc:'List of activation requests. Accepts only one entry — more than one returns MAX_LIMIT_EXCEEDED. Each entry contains productId (String, Required): ID of the Product2 record whose associated usage records are activated; usageResourceIds (Array of String, Optional): list of usage resource IDs to activate for the given product, extending activation to all design-time records linked to these resources (product usage grants, usage policies, units of measure, units of measure classes, rate card entries) — if empty or omitted, all usage records associated with the given product are activated.'}, {name:'shouldValidateProductSetup', type:'Boolean', req:false, desc:'Whether to run product setup validation before activation. Default is true.'}]},
         ]
       },
     ]
@@ -1389,24 +1395,33 @@ const DOMAINS = {
   },
   context: {
     title: 'Context Service',
-    subtitle: 'Context definitions, nodes, and mappings for pricing and entitlements (5 endpoints)',
+    subtitle: 'Context definitions, nodes, and mappings (5 endpoints)',
     sections: [
       {
         id: 'ctx-definition', title: 'Context Definition APIs',
         endpoints: [
           { method:'POST', path:'/connect/context-definitions', title:'Create Context Definition', version:'59.0',
-            desc:'Create a new context definition in the org. A context definition specifies the schema of the context input record — the fields and data types that will be populated at pricing time. Context definitions are referenced by pricing procedures and context mappings.',
+            desc:'Create a context definition, clone an existing context definition (sourceDefinitionId), extend a standard (file-based) definition, or persist an entire context definition with its nodes and mappings (payload).',
+            note:'Documented in the 264 Industries Common developer guide (Context Service section), not the Revenue Management guide.',
             fields:[
-              {name:'name', type:'String', req:true, desc:'API name for the context definition (used in pricing procedures and mappings)'},
-              {name:'description', type:'String', req:false, desc:'Human-readable description of the context and its intended use'},
-              {name:'contextType', type:'String', req:true, desc:'The type of operation this context supports — e.g., \'PRICING\', \'CONFIGURATION\', \'QUALIFICATION\''}
+              {name:'developerName', type:'String', req:true, desc:'Developer name.'},
+              {name:'name', type:'String', req:true, desc:'Name of the context definition.'},
+              {name:'startDate', type:'String', req:true, desc:'Start date from when the context definition is valid.'},
+              {name:'contextTtl', type:'Integer', req:false, desc:'Time to live (TTL) of the context.'},
+              {name:'description', type:'String', req:false, desc:'Short description of the context definition.'},
+              {name:'endDate', type:'String', req:false, desc:'End date until which the context definition is valid.'},
+              {name:'isActive', type:'Boolean', req:false, desc:'Whether the context is active.'},
+              {name:'payload', type:'String', req:false, desc:'JSON payload containing all the definitions and mappings.'},
+              {name:'sourceDefinitionId', type:'String', req:false, desc:'Source context definition ID (to clone or extend).'}
             ]},
           { method:'GET', path:'/connect/context-definitions', title:'List Context Definitions', version:'59.0',
-            desc:'Retrieve all context definitions configured in the org. Returns definition names, IDs, types, and associated node and mapping counts. Use to find the IDs needed for pricing API calls or to audit the context configuration.'},
+            desc:'Retrieve the context definitions in the org. Each entry returns the name, developer name, ID, active version ID, TTL, active and editable flags, start date, and audit fields.',
+            note:'Documented in the 264 Industries Common developer guide (Context Service section), not the Revenue Management guide.'},
           { method:'GET', path:'/connect/context-definitions/{contextDefinitionId}', title:'Get Context Definition', version:'59.0',
-            desc:'Retrieve the full details of a specific context definition, including its nodes, attributes, and all associated mappings. Use when you need to inspect the complete schema of a context before writing data to hydrate it.',
+            desc:'Query a context definition by ID. The same resource also supports PATCH (update) and DELETE.',
+            note:'Documented in the 264 Industries Common developer guide (Context Service section), not the Revenue Management guide.',
             params:[
-              {name:'contextDefinitionId', desc:'Salesforce ID of the context definition. Use {{contextDefinitionId}} from the Setup Runner.'}
+              {name:'contextDefinitionId', desc:'ID of the context definition. Use {{contextDefinitionId}} from the Setup Runner.'}
             ]}
         ]
       },
@@ -1414,12 +1429,13 @@ const DOMAINS = {
         id: 'ctx-node', title: 'Context Node APIs',
         endpoints: [
           { method:'POST', path:'/connect/context-definitions/{contextDefinitionId}/context-nodes', title:'Create Context Nodes', version:'59.0',
-            desc:'Add one or more nodes to a context definition. Each node represents a logical grouping of attributes within the context schema. Nodes can represent Salesforce objects (e.g., Account), custom data structures, or classification hierarchies. After creating nodes, use Create Context Mappings to bind them to Salesforce object fields.',
+            desc:'Create context nodes in a context definition. The same resource supports PATCH to update nodes.',
+            note:'Documented in the 264 Industries Common developer guide (Context Service section), not the Revenue Management guide.',
             params:[
-              {name:'contextDefinitionId', desc:'Salesforce ID of the context definition to add nodes to. Use {{contextDefinitionId}}.'}
+              {name:'contextDefinitionId', desc:'ID of the context definition. Use {{contextDefinitionId}}.'}
             ],
             fields:[
-              {name:'nodes', type:'Array', req:true, desc:'List of node objects to create, each containing: name (String) — node name (used as a key in the context data); value (String) — node value or identifier; attributes (Object, Optional) — additional metadata for the node (e.g., {\'tier\': \'HIGH\'})'}
+              {name:'contextNodes', type:'Context Nodes Input[]', req:true, desc:'List of context nodes. Each node has name (Required), contextNodeId (Required per the property table; the create example omits it), attributes (Context Attributes Input[]; the example wraps them as {contextAttributes:[...]} and childNodes as {contextNodes:[...]}, each with name, dataType and fieldType Required, contextAttributeId Required per the table, and optional domainSet, isKey, isValue, tags), childNodes (Context Nodes Input[]), isTransposable (Boolean), parentNodeId and tags (Context Tag Input[]).'}
             ]}
         ]
       },
@@ -1427,12 +1443,15 @@ const DOMAINS = {
         id: 'ctx-mapping', title: 'Context Mapping APIs',
         endpoints: [
           { method:'POST', path:'/connect/context-definitions/{contextDefinitionId}/context-mappings', title:'Create Context Mappings', version:'59.0',
-            desc:'Define field-to-context mappings for a context definition. Each mapping specifies which Salesforce object and field provides a value for a given context attribute. Mappings are evaluated at runtime to hydrate the context instance before pricing procedures execute.',
+            desc:'Create context mappings for a context definition. The same resource supports PATCH to update mappings.',
+            note:'Documented in the 264 Industries Common developer guide (Context Service section), not the Revenue Management guide.',
             params:[
-              {name:'contextDefinitionId', desc:'Salesforce ID of the context definition to add mappings to. Use {{contextDefinitionId}}.'}
+              {name:'contextDefinitionId', desc:'ID of the context definition. Use {{contextDefinitionId}}.'}
             ],
             fields:[
-              {name:'mappings', type:'Array', req:true, desc:'List of mapping objects, each containing: objectName (String) — API name of the Salesforce object providing the value (e.g., \'Account\', \'Order\', \'QuoteLineItem\'); fieldName (String) — API name of the field on the object (e.g., \'Industry\', \'AnnualRevenue\', \'Quantity\'); contextAttribute (String) — the context attribute name this mapping populates'}
+              {name:'contextMappings', type:'Context Mappings Input[]', req:true, desc:'List of context mappings. Each mapping has name (Required), contextMappingId (required for update; the property table marks it Required, but the create example omits it), description, isDefault (Boolean), intents (List&lt;String&gt;, 61.0+: HYDRATION, PERSISTENCE, ASSOCIATION, TRANSLATION) and contextNodeMappings (Context Node Mappings Input[]).'},
+              {name:'generateInputMappings', type:'Boolean', req:false, desc:'Shown only in the doc\'s JSON example (false); not in the property table.'},
+              {name:'generateSObjectMappings', type:'Boolean', req:false, desc:'Shown only in the doc\'s JSON example (false); not in the property table.'}
             ]}
         ]
       }
@@ -1560,7 +1579,7 @@ function renderOverview() {
     <p class="page-subtitle">Revenue Management APIs v68.0 — Winter '27 (Release 264)</p>
 
     <div class="info-box">
-      <strong>This viewer</strong> documents 155 endpoints across 9 API domains. Of these, 143 are re-extracted from the Release 264 (v68.0) developer guide; the remaining 12 are retained for continuity rather than fresh 264-guide extractions — six Billing entries are external Salesforce Commerce Payments APIs (documented under <code class="inline">/commerce/payments/</code>, outside the 264 Revenue Management Developer Guide), five Context Service endpoints are v59 carryover (the 264 guide has no Context Service Business-API section), and one PCM entry (Product Related Records, v59.0) is a legacy route no longer present in the 264 snapshot. The downloadable Postman collection and its Setup Runner are being regenerated against a live 264 org — until that lands, treat the JSON exports in the repository-root <code class="inline">postman/</code> folder as the prior (v66.0) baseline.
+      <strong>This viewer</strong> documents 155 endpoints across 9 API domains. Of these, 148 are grounded in the Release 264 (v68.0) developer guides: 143 in the Revenue Management guide and the five Context Service endpoints in the Industries Common guide. The remaining 7 are retained for continuity rather than fresh 264-guide extractions — six Billing entries are external Salesforce Commerce Payments APIs (documented under <code class="inline">/commerce/payments/</code>, outside the 264 Revenue Management Developer Guide), and one PCM entry (Product Related Records, v59.0) is a legacy route no longer present in the 264 snapshot. The downloadable Postman collection in the repository-root <code class="inline">postman/</code> folder follows the 264 (v68.0) guide and has been run against a live 264 org (todo 573; its README says what could not be confirmed there); treat a live org as ground truth.
     </div>
 
     <h2 class="section-heading">Collections</h2>
@@ -1587,10 +1606,10 @@ function renderOverview() {
     </div>
 
     <h2 class="section-heading">Setup</h2>
-    <div class="workflow-step"><div class="step-num">1</div><div class="step-text">Import <code class="inline">Agentforce Revenue Management APIs (v66.0).postman_collection.json</code> and <code class="inline">Agentforce Revenue Management v66.0.postman_environment.json</code> from the repository-root <code class="inline">postman/</code> folder into Postman (the v66.0 baseline until the 264 collection is regenerated)</div></div>
+    <div class="workflow-step"><div class="step-num">1</div><div class="step-text">Import <code class="inline">Agentforce Revenue Management APIs (v68.0).postman_collection.json</code> and <code class="inline">Agentforce Revenue Management v68.0.postman_environment.json</code> from the repository-root <code class="inline">postman/</code> folder into Postman (built from the 264 guide and run against a live 264 org)</div></div>
     <div class="workflow-step"><div class="step-num">2</div><div class="step-text">Set <code class="inline">clientId</code> and <code class="inline">clientSecret</code> for your Connected App (client_credentials flow)</div></div>
     <div class="workflow-step"><div class="step-num">3</div><div class="step-text">Set <code class="inline">url</code> (defaults to <code class="inline">https://login.salesforce.com</code>)</div></div>
-    <div class="workflow-step"><div class="step-num">4</div><div class="step-text">Run the <strong>Setup Runner</strong> folder — auto-discovers products, catalogs, pricing procedures, and context definitions, populating all 35 environment variable entries</div></div>
+    <div class="workflow-step"><div class="step-num">4</div><div class="step-text">Run the <strong>Setup Runner</strong> folder — auto-discovers products, catalogs, pricing procedures, and context definitions, populating the record IDs the runners and requests read</div></div>
     <div class="workflow-step"><div class="step-num">5</div><div class="step-text">Start making API calls</div></div>
 
     <h2 class="section-heading">Authentication</h2>

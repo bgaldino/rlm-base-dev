@@ -6,6 +6,13 @@ org. Written for SEs and demo users driving the QuantumBit consumption story.
 - **What the scenarios are**, with verified arithmetic → [QB Consumption Demo Scenarios](qb-consumption-demo-scenarios.md)
 - **How to execute one**, start to finish → this document
 
+> **Working with a coding agent?** Use the [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> yours has.
+>
+> Given an org somebody else built? Connect it first:
+> [org operations](org-operations.md#connect-an-org-you-were-given).
+
 ## The one thing to know first
 
 **Consumption failures are silent.** If you record usage in the wrong order, or into
@@ -27,7 +34,7 @@ to end on that org — the step 4 validator passes on 264.
 | The rating batch jobs are now `_v4` | `Create_Liable_Summary_v4` and `Create_Usage_Summary_v4`. The `_v3` names are **absent**, not aliased, so a step 3 wait keyed to them matches nothing and looks instantly finished |
 | `TransactionUsageEntitlement` lost `ChargeForOverage`, `DrawdownOrder`, `RatingFrequencyPolicyId` and `UsageAggregationPolicyId` | Overage chargeability is no longer readable on the entitlement, which now carries no overage field or policy lookup at all. It comes from `UsageOveragePolicy.OverageChargeable`, reachable only through the product's `ProductUsageResourcePolicy` for that resource |
 | Only an **Anchor** product may carry an overage policy | See the Pack note in step 1 — it changes where you look when an overage charge is missing |
-| `CommitmentQuantity` / `CommitmentSpend` still strand at `PENDING` | Not fixed in 264. Sell a `Commit` product instead, which does reach `PROCESSED` on 264 — last row of [When something looks wrong](#when-something-looks-wrong) |
+| `CommitmentQuantity` / `CommitmentSpend` strand at `PENDING` | Not supported, and not a bug: Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says Consumption Management doesn't process monetary or quantity commitment products. Sell a token `Commit` product instead (last row of [When something looks wrong](#when-something-looks-wrong)) |
 
 `ProductUsageGrant.DrawdownOrder` was **not** removed, so the drawdown order in step 4
 still reads where it always did.
@@ -153,7 +160,9 @@ python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until the journals stop moving.
-A single pass is not enough.
+A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+rating jobs: each orchestration run starts the Data Processing Engine chain over, so
+re-running it every interval would keep the chain busy and never let it settle.
 
 > ⚠ **Read the exit code — "all journals processed" is not "rating finished."** Zero
 > pending journals means *aggregated*, not *rated*: rating continues afterwards in Data
@@ -176,11 +185,17 @@ A single pass is not enough.
 > name it matches nothing and reads as "rating finished" immediately. The script itself is
 > immune because it polls on non-terminal *status* rather than on job name.
 >
-> One residual gap the exit code cannot close: a rating job that starts *after* the final
-> poll. On a single-account run `Create_Liable_Summary_v4` was still `InProgress` about five
-> minutes after the command returned. So exit `0` is a strong signal rather than a
-> guarantee, and it costs nothing to confirm before validating — **Setup → Data Processing
-> Engine → job runs**, or:
+> Exit `0` waits out the gaps *between* the chain's steps. Each pass runs its rating jobs
+> one after another, a few seconds apart, with `Create_Liable_Summary_v4` (the step that
+> writes `UsageBillingPeriodItem.OverageAmount` and status) last. In such a gap every job so
+> far is `Completed` and the next one does not exist yet, so a single "nothing running" look
+> once exited `0` and the liable-summary job then ran for about four minutes afterwards. So
+> the command looks twice, `--quiet-window` seconds apart (default 60), and reports settled
+> only if no job is running at either look and none was created in between.
+>
+> The residual gap: a step that starts more than `--quiet-window` seconds after the one
+> before it. Raise the window if your org queues Data Processing Engine work, and it costs
+> nothing to confirm before validating — **Setup → Data Processing Engine → job runs**, or:
 >
 > ```bash
 > sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>
@@ -317,9 +332,10 @@ teardown is expected on a large graph and is real progress, not a failure.
 | Commitment discount not applied | Missing `UsageCmtAssetRelatedObj` link between commitment and anchor — **or** a stale `Commitment_based_Rate_Adjustment`: check its `LastSyncDate` is later than the newest `AssetRateAdjustment.SystemModstamp` for that commitment (**not** `LastModifiedDate` — an internal process advances only the former, so a `LastModifiedDate` comparison can read fresh while the table is stale) (only bites on orgs built before 2026-07-26, when it joined the `CreateAssetOrderEvent` refresh chain) |
 | Discount applied where you expected full price (or vice versa) past the commitment | `Lowest Commitment Rate` vs `Bounded Object Rate` on the commitment policy — design-time only, not visible in runtime data |
 | `OverageQuantity` non-zero, commitment not exhausted | Expected. It means "beyond the included allowance", not "beyond the commitment" |
+| `UsageRatableSummary` rated non-zero, but the period's `UsageBillingPeriodItem.OverageAmount` is **0**, on an asset with **no commitment** | The platform's `Create_Liable_Summary_v4` DPE: its `IF(ISNULL({CmtNetUnitRate}), …)` takes the wrong branch when no commitment rate exists. `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it on every build that has the `rating` flag on. An org built earlier needs `cci task run patch_liable_summary_dpe --org <alias>`. Then set the row's `Status` back to `LiableSummaryComplete` (the DPE only picks up `New` or `LiableSummaryComplete`) and orchestrate again. Measured 2026-12-07 on a fresh 264 build: 0 before, 15,500 × 0.7045 = 10,919.75 after |
 | Activation fails `FAILED_ACTIVATION` | Account has no shipping address or bill-to contact |
 | Prices right in USD, wrong in another currency | A pricing lookup step missing `CurrencyIsoCode` |
-| `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | Platform issue, **still present in 264**. On a fresh 264 org both model types hold every entitlement at `PENDING` and produce zero buckets, while an `Anchor` sold on the same org reaches `PROCESSED` — so the asset looks fine and simply never rates. Sell a `Commit` product (`QB-CMT-TKN-*`) instead |
+| `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | **Not supported by the platform:** Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says Consumption Management doesn't process monetary or quantity commitment products. Both model types hold every entitlement at `PENDING` with zero buckets while an `Anchor` on the same org reaches `PROCESSED`, so the asset looks fine and simply never rates (on 264: `CommitmentQuantity` re-measured 2026-12-07, `CommitmentSpend` 2026-08-14). Sell a token `Commit` product (`QB-CMT-TKN-*`) instead |
 
 Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/usage-and-billing-errors.md)
 → *Usage & Consumption Errors*.

@@ -418,8 +418,62 @@ def check_compile_failure_in_the_failure_shape(_):
     )
 
 
+HOSTILE_USERNAME = "o'brien\\x@example.com'); delete [SELECT Id FROM Account]; String s = ('"
+
+
+def check_encoded_params_survive_hostile_text(_):
+    """
+    A raw %%%PARAM_1%%% is spliced into Apex source before it compiles, so a quote or a
+    backslash in a username could end the string literal and change the script. The
+    encoding task sends base64, whose alphabet cannot break a literal, and the script decodes it.
+    """
+    import base64
+    import re as _re
+    from tasks.rlm_apex_file import encode_apex_params
+
+    encoded = encode_apex_params({"param1": HOSTILE_USERNAME, "param2": "", "path": "x.apex"})
+    check("encoded_param_is_literal_safe", bool(_re.fullmatch(r"[A-Za-z0-9+/=]+", encoded["param1"])),
+          encoded["param1"])
+    check("encoded_param_round_trips",
+          base64.b64decode(encoded["param1"]).decode("utf-8") == HOSTILE_USERNAME)
+    check("an_empty_param_stays_empty", encoded["param2"] == "" and encoded["path"] == "x.apex")
+
+    try:
+        from cumulusci.utils import inject_namespace  # noqa: F401
+    except ImportError:
+        return  # _prepare_apex needs CumulusCI's namespace injection
+    from tasks.rlm_apex_file import Base64ParamApexTask
+
+    class _Stub:
+        project_config = type("P", (), {"project__package__namespace": None})()
+        org_config = type("O", (), {"installed_packages": {}, "namespace": None})()
+        logger = _StubLogger()
+        options = {"param1": HOSTILE_USERNAME, "managed": False, "namespaced": False}
+
+    stub = _Stub()
+    prepared = Base64ParamApexTask._prepare_apex(stub, "String raw = '%%%PARAM_1%%%';")
+    check("prepared_apex_holds_only_the_encoding", HOSTILE_USERNAME not in prepared
+          and prepared == "String raw = '" + encoded["param1"] + "';", prepared)
+    check("prepare_leaves_the_options_unencoded", stub.options["param1"] == HOSTILE_USERNAME)
+    plain = FileBasedAnonymousApexTask._prepare_apex(_Stub(), "x('%%%PARAM_1%%%')")
+    check("other_tasks_still_substitute_raw", plain == "x('" + HOSTILE_USERNAME + "')")
+
+
+def check_approver_task_decodes_its_param(_):
+    root = Path(__file__).resolve().parent.parent
+    apex = (root / "scripts/apex/assignApproverGroupMembers.apex").read_text()
+    check("approver_script_decodes_param1", "EncodingUtil.base64Decode(" in apex
+          and apex.count("%%%PARAM_1%%%") == 1, "PARAM_1 must be read once, through base64Decode")
+    yml = (root / "cumulusci.yml").read_text()
+    task = yml[yml.index("\n  assign_approver_group_members:\n"):]
+    task = task[:task.index("\n\n")]
+    check("approver_task_encodes_its_params", "tasks.rlm_apex_file.Base64ParamApexTask" in task, task)
+
+
 def main():
     checks = (
+        check_encoded_params_survive_hostile_text,
+        check_approver_task_decodes_its_param,
         check_task_requires_an_org,
         check_source_echo_is_dropped,
         check_multiline_debug_survives,

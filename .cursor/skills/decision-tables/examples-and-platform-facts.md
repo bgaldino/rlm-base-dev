@@ -34,7 +34,7 @@ cci task run check_decision_table_freshness --org "your-cci-alias" -o param1 str
 
 **Which tables read this object?** `json` prints one `DECISION_TABLE_MAP_JSON` line: per table,
 `apiName`, `label`, `usageType`, `sourceObject`, `readsObjects`, `contributingObjects`, the latest
-sync, the verdict, and `criteriaApplied` / `unreproducedCriteria` (a Stale verdict may be
+sync, the verdict, `needsFullRefresh` (only a full refresh clears this Stale), and `criteriaApplied` / `unreproducedCriteria` (a Stale verdict may be
 over-reported when a source criterion wasn't reproduced). CCI's console wraps long lines, so widen
 it. `pipefail` and `grep` make a missing line an error rather than an empty answer:
 
@@ -55,3 +55,24 @@ missing unit cost with no error is what pricing too soon after a refresh looks l
 **Adding a rate to an existing card.** `RateCardEntry` feeds several tables. After the
 load, refresh — the check will name every table that went stale, including ones you did
 not know read that object.
+
+## Measured refresh and catalog facts
+
+`[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`
+
+- A refresh does not add a `CurrencyIsoCode` column to the table.
+- After new products or price book entries, refresh `Price_Book_Entry_Decision_Table_v2` before the
+  first configurator open or Place. A category is not needed to place: a product with no category placed by API was
+  accepted [Measured: 2026-11-11, 264, scratch]
+  ([discovery-and-clone.md](../product-catalog-modeling/discovery-and-clone.md)). The product and category
+  qualification tables serve discovery and configuration [inferred]
+  [Open: Place a new product while its qualification tables are stale]. Symptoms
+  when stale: "couldn't retrieve product and price", "Could not find product", a Copy header with
+  `ProductDetailsNotFound`, and the Workspace Lines grid popover "validating the configured
+  bundle ... refresh Decision Tables" (it misleads when nothing was configured).
+- New catalog products also need an incremental product search index build, separate from the
+  decision-table refreshes.
+- DDS participating conditions cannot use an attribute typed Picklist (the deploy fails "Specify a
+  valid data type for the condition-0-input variable"). Use a Text-typed attribute mapped to the
+  picklist field, or wrap DDS in a List Group whose filter uses the picklist attribute. Text
+  conditions are typed Text on the attribute. See pricing-procedures for the element.

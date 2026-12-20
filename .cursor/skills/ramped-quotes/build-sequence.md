@@ -85,7 +85,7 @@ stamps `RampIdentifier` on its lines.
 **Each `referenceId` must be the record's own Id**, as in the dev guide's example. EditGroup
 matches the groups to convert by `referenceId`; with a label such as `"g"` nothing matches and
 the call fails with `UNKNOWN_EXCEPTION` *"Index 0 out of bounds for length 0"* (measured on 264,
-2026-10-28; `GroupRampActionHandler.handleEditGroup` indexes the empty match list).
+2026-10-28; the platform indexes the empty match list).
 
 **Multi-schedule mode (repo default): add the parent yourself.** [Measured: 264, date and org not recorded] Neither
 EditGroup nor clone creates the `RampScheduleGroup`, and an order without one fails activation
@@ -150,7 +150,7 @@ line, in one Place graph, then reprice and poll. This step is what actually yiel
 compound result — the three calls above alone do not. Segments
 reparented to the `RampScheduleGroup` by DML priced as Standard until this PATCH sent
 `RampUpliftType` [Measured: 2026-11-16, 264, scratch]. `build_quote_to_asset.py --ramp-kind
-group` sets neither `RampUpliftType` nor `UnitPriceUplift` [Repo: tasks/build_quote_to_asset.py], so send this step yourself.
+group` sets neither `RampUpliftType` nor `UnitPriceUplift` [Repo: scripts/build_quote_to_asset.py], so send this step yourself.
 [Open: whether `RampUpliftType` set on the `RampScheduleGroup` POST takes effect; until tested,
 send it in this PATCH] It also needs the fully-configured
 `PriceRevision` engine ([Compound uplift](compound-uplift.md)).

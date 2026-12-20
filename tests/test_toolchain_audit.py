@@ -30,7 +30,7 @@ DOC = REPO / ".cursor" / "skills" / "toolchain" / "workstation-audit.md"
 MUTATING = re.compile(
     r"(?:^|[\s;&|(`])(?:"
     r"pyenv (?:install|uninstall|local|rehash)|pyenv global [^\s;|)]"
-    r"|pipx (?:inject|reinstall|install|uninstall|upgrade|upgrade-shared|runpip|ensurepath)"
+    r"|pipx (?:inject|uninject|reinstall|install|uninstall|upgrade|upgrade-shared|runpip|ensurepath)"
     r"|brew (?:upgrade|install|uninstall|reinstall|link|unlink|tab|tap|cleanup|update)"
     r"|pip3? install|-m pip install"
     r"|npm (?:install|i|update|uninstall|ci)\b|sf (?:update|plugins (?:install|update|uninstall))"
@@ -121,7 +121,7 @@ class ScriptChecks(unittest.TestCase):
         for text in ("pyenv uninstall", "pipx inject --force cumulusci -r x",
                      "brew upgrade", "rm -rf x", "pyenv global 3.13.1",
                      "cci task run validate_setup", "cci flow run prepare_rlm_org",
-                     "direnv allow"):
+                     "direnv allow", "pipx uninject cumulusci selenium"):
             self.assertIsNotNone(MUTATING.search(text), text)
         for text in ("pyenv global; x", '"$(pyenv global)"', "pipx environment --value X",
                      "git config --get user.signingkey",
@@ -287,7 +287,7 @@ class NodeChecks(unittest.TestCase):
         self.assertEqual(nested, repo)
 
     def test_template_keeps_nvm_ahead_of_a_shim_with_the_installers_nvm(self):
-        # scheck-ltmj0vv's shape: nvm from nvm's own installer ($NVM_DIR/nvm.sh, no Homebrew
+        # One workstation's shape: nvm from nvm's own installer ($NVM_DIR/nvm.sh, no Homebrew
         # nvm) and a ~/.local/bin node shim. The block must find that nvm.sh too, and the
         # reorder must not depend on it.
         self.fake_nvm("24")
@@ -358,6 +358,15 @@ class NodeChecks(unittest.TestCase):
                                  env=env, stdout=subprocess.PIPE, text=True, check=True,
                                  timeout=60).stdout.strip()
             self.assertEqual(out, f"{nvm24}::/opt/x:{pkg}::{self.bin}:/usr/bin:/bin:{nvm26}", shell)
+
+    def test_nvm_default_names_a_chain_ending_in_system_without_a_system_node(self):
+        # `nvm version default` says N/A with no node outside nvm; the alias's literal end is the
+        # owner's choice, and the row must show it.
+        self.zshenv("")
+        (self.home / ".nvm" / "nvm.sh").write_text(
+            'nvm_alias() { echo mine; }\nnvm_resolve_alias() { echo system; }\n'
+            'nvm() { [ "$1" = version ] && echo N/A; }\n')
+        self.assertIn("default -> mine -> system", self.run_check("nvm-default"))
 
     def test_nvm_default_shows_the_alias_and_what_it_resolves_to(self):
         self.zshenv("")

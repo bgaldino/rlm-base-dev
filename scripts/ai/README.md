@@ -98,6 +98,69 @@ unaudited**, with the run passing, when it is absent. Without that split, `--che
 every fresh clone and in CI while passing on the one workstation holding the clone, which is
 what made it unfit to be a gating check. Covered by `tests/test_skill_manifest_audit.py`.
 
+`--check` also fails when `foundations.skills`, the `AGENTS.md` skill list or the router in
+`.cursor/skills/README.md` is not what `generate_skill_manifest.py` would write, so a new
+skill, sub-file or link to another skill that was never added to them fails the gate.
+
+It also checks the hand-kept fields consumers read. On any skill entry: `visibility`
+(`public`, `internal` or `artifacts`; default `public`) must be `public`, because this
+manifest is public and the other two belong only in a private overlay; `home` (default: the
+section the entry is in) must name a repo section, `foundations` or `pmos`; `ssot_domain`
+must be a list of non-empty strings, and no two entries may claim the same domain. Each
+`foundations.condensations` item is `{path, canonical}`: both files must exist and no `path`
+may repeat.
+
+### `generate_skill_manifest.py`
+
+Regenerates the parts of `foundations.skills` that the skill tree can prove, and the two
+skill indexes. Run it after adding a skill folder or a skill sub-file, or editing a skill's
+`metadata:`; it needs only the standard library.
+
+```bash
+python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and both indexes
+python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the diff instead
+```
+
+- **Generated:** one entry per `.cursor/skills/<id>/SKILL.md`, its `path`, its `version`
+  (right after `path`, copied from the SKILL.md `metadata:` map; removed when the skill has
+  none), and its `sub_skills` (every other `.md` in the folder that git tracks or would add,
+  minus `auto_generated_subfiles`). Listed files keep their order, new files follow in path
+  order, and a listed file inside the folder is dropped only when it is gone. A new
+  skill's entry takes its `purpose` from the SKILL.md `description`. `related_skills`
+  lists, sorted, the other skills its SKILL.md or sub-files link to: a Markdown link
+  outside code and comments (read as `analyze_agent_tooling.py`'s link check reads
+  them) whose target, resolved against the linking file (`#fragment` dropped; URLs and
+  absolute paths skipped), lands in another skill folder.
+  It goes after `sub_skills`, is left out when empty, and is rewritten whole each run.
+  There is no `cliTools` field: nothing reads one, and it would be a hand-kept list.
+- **Kept as written:** `purpose` once set, every other field, comments, `sub_skills` items
+  outside the skill folder, and everything outside `foundations.skills`.
+- **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,
+  fields at six spaces, list items and comments at eight; a comment between entries is
+  the usual cause), an entry whose folder is gone, a `sub_skills` list holding a comment,
+  a non-empty inline list, a new file whose name would need YAML quoting, a skill PMOS
+  consumes (non-empty `consumed_by_pmos`) with no metadata `version`, or a `version` that
+  is not `MAJOR.MINOR.PATCH`. Each is reported and left unchanged. A new skill whose
+  description is missing, cannot be decoded, or has both quote kinds gets no entry, so the
+  check keeps failing until the description or a hand-written entry fixes it.
+
+- **Skill indexes:** the `AGENTS.md` list under `## AI Agent Skill Index` and the router
+  tables under `## Skill Router` in `.cursor/skills/README.md` are rewritten between their
+  `<!-- BEGIN GENERATED: skill index ... -->` and `<!-- END GENERATED: skill index -->`
+  lines, from each SKILL.md's front-matter `metadata:` map (two-space keys, one-line
+  values, double-quoted by convention): `area` (`knowledge`, `configuration`,
+  `transactions`, `builds`, `enablement`, `maintenance` or `integrations`), `title` (the
+  router's Skill column and its sort key; `AGENTS.md` sorts by id), `router` (its "I need to..." cell; write a
+  literal `|`, it is escaped) and an optional `index_note` (after the id in `AGENTS.md`).
+  Values follow `analyze_agent_tooling.py`'s front-matter rules, except that a
+  double-quoted value may escape only `"` and `\` (as `\"` and `\\`), with nothing after the
+  closing quote. Missing or unknown metadata, an
+  undecodable value, or a missing or repeated marker is reported and nothing is written.
+  Bytes outside the markers are kept.
+
+It edits lines rather than reloading and dumping YAML, which would drop the manifest's
+comments. Covered by `tests/test_generate_skill_manifest.py`.
+
 **Data source:** `.claude/skill-manifest.yml`
 **Used by:** `.cursor/skills/pmos-integration/SKILL.md`, `pr_gate.py`
 
@@ -121,7 +184,8 @@ Two check modes:
 - **Baseline static checks** (`check`) — stdlib-only, no third-party
   dependencies. Verifies required agent entry points, `scripts/ai/*.py`
   syntax, the stdlib-only import invariant, dependency-guidance messages,
-  manifest high-level keys, generated-reference markers, that every skill
+  manifest high-level keys, that every file the manifest lists under a skill's
+  `auto_generated_subfiles` exists and that its "Auto-generated … by" line names an existing script, that every skill
   sub-file is registered by its parent `SKILL.md`, that the File-Specific Rules
   table is readable, that every rule file is valid UTF-8 and every rule mapped to
   a skill has an `OWNER_KEYWORDS` owner. A stand-alone rule that matches no
@@ -176,12 +240,16 @@ Two check modes:
   — additionally dry-runs `generate_cci_reference.py`, which requires
   PyYAML/CumulusCI. Skipped with clear guidance when PyYAML is absent.
 
-PyYAML, when installed, parses the skill manifest for the `report` subcommand;
+PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/` and generated sub-files only under
-cci-orchestration — all the current manifest declares — so both give the same
-summary today. `coverage`
-does not read the manifest.
+only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
+`auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
+per line eight spaces in, each item a plain path (bare or wholly quoted). Any other line
+naming that key, any item that isn't a plain path, and a backslash anywhere in the manifest
+(only an escape can spell the key without its own text) fails
+`required files` and `generated reference markers` rather than being read in part. With
+PyYAML, so does a manifest it can't parse or a skill whose list isn't a list of paths.
+`coverage` does not read the manifest.
 
 **Outputs:**
 - `docs/analysis/tooling-optimization-report.md` — report (`report`)
@@ -394,6 +462,54 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
 
 Verified by `tests/test_check_sfdmu_layering.py`.
 
+### `check_skill_packaging.py`
+
+Checks that the plugin manifests (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,
+`.codex-plugin/plugin.json`) and `skills.sh.json` all point at the one copy of the skills in
+`.cursor/skills/` and agree on the plugin name (the `skill_packaging` pr_gate check). It refuses
+a `version` in any manifest (a pinned version keeps installed users on the cached copy; with none
+the commit is the version), the keys `hooks`, `mcpServers`, `commands`, `agents`, `lspServers`
+and `outputStyles`, any path at the repository root that a plugin install activates by itself
+(`skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`,
+`workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
+builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
+file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing
+from disk or replaced by a folder in the skill tree. Exit 1 names each
+problem.
+
+```bash
+python scripts/ai/check_skill_packaging.py [--root <repo>]
+```
+
+Tested by `tests/test_check_skill_packaging.py`.
+
+### `build_skills_zip.py`
+
+Builds the skills zip, `rlm-base-skills-<version>.zip`: one folder per skill from
+`.cursor/skills/` plus the repository's `LICENSE.txt` (and `NOTICE` if there is one) at the
+archive root (Apache-2.0 section 4(a); a missing, untracked or symlinked license stops the build),
+taken from git-tracked files only, with the executable bit taken from git's
+recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
+the same bytes for the same Python and zlib. A symlink (on disk, in any folder on the way down from the repository root, or tracked by git as mode `120000`), a submodule entry (`160000`), or a
+listed file that is missing or replaced by a folder (the zip would silently leave it out) stops the build and nothing is written; that includes an untracked, non-ignored one, which would not ship but is
+refused on purpose.
+
+```bash
+python scripts/ai/build_skills_zip.py --out <dir> --version <version>
+```
+
+Cutting a release (a maintainer): merge to `main`, then push a tag `skills-v<version>` on the
+merged commit (for example `skills-v1.0.0`). The `Build skills zip` workflow
+(`.github/workflows/skills-zip.yml`) checks the tagged commit is on `main`, builds the zip and
+attaches it to a GitHub release of that tag. A manual run (Actions, Run workflow, with a version)
+keeps the zip as a workflow artifact for inspection and creates no release: a manually dispatched
+run's zip is not a release and is not what users download. The workflow has two jobs: `skills-zip` builds the zip with read-only contents; only the
+tag-push `release` job holds `contents: write` and attaches that same zip to the release.
+
+Tested by `tests/test_build_skills_zip.py`, which also pins the workflow's name, job, triggers, its
+rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expression sits inside a
+`run:` block.
+
 ### `check_skill_staleness.py`
 
 Scans `.cursor/skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
@@ -451,11 +567,101 @@ python scripts/ai/check_do_not_rules.py --post-ux   # item 1 (runs the assembler
 
 Exit 0 clean, 1 findings, 2 tool error. Tests: `tests/test_pr_gate.py`.
 
+### `check_mirror_safety.py`
+
+Every tracked file is published to a public mirror, so none may cite an internal source: the
+claim stays, the source name goes (skill-authoring -> Source tags and open items). One rule per
+shape of citation, each specific enough to stay quiet on public and repo-local text:
+
+| Rule | Fails on |
+|---|---|
+| `repo` | a `p4/` depot path, a `2NN-patch` or `2NN patch branch`, `core/<module>/java/` or `/apex/`, `core/<x>-udd/` | <!-- mirror-safety: allow -->
+| `java` | `Name.java`, `.java:<line>` | <!-- mirror-safety: allow -->
+| `gus` | a GUS work item id (`W-` and six or more digits) |
+| `gate` | `SOME_NAME_GATER`, `@PermGuard` | <!-- mirror-safety: allow -->
+| `label` | a core label-file citation: `.xml:<line>` under shared-labels, i18n or labels, or `industries-*.xml:<line>` |
+| `chat` | a `slack.com/archives/` link | <!-- mirror-safety: allow -->
+| `denylist` | internal repository and tool names, matched from a private denylist (below) |
+| `tag` | a `[Platform behaviour, traced: ...]` parameter that names a source (the word core, a backticked class named for a role such as `...Impl` or `...Validator`, a `.java` file, a `p4/` path or `2NN-patch` branch), after a colon, semicolon or comma, also in a combined or line-wrapped tag |
+| `entity` | an entity-definition file citation, `Name.entity.xml` | <!-- mirror-safety: allow -->
+| `core` | the retired `[Core]`, `[Core: ...]` (and `[core: ...]`; a lowercase `[core, ...]` list, as in `tags: [infra, core]`, and a bare `[core]` is a git config section and passes) and list forms such as `[Help, Core]`, a bare `[GUS]` tag, and the terms `core source`, `core UDD`, `core trace`, `core defines/does/sets`, `core engineer`, `core code`, `per core`, `core 2NN` and `core-traced` | <!-- mirror-safety: allow -->
+
+The `denylist` rule reads one case-insensitive regex per line (`#` comments and blank lines
+ignored) from the file named by `MIRROR_SAFETY_DENYLIST`, else from
+`.agents/artifacts/tools/mirror-safety-denylist.txt` in the maintainer's artifacts checkout.
+With no file the structural rules run alone, one line on stderr says the private denylist was
+not loaded and the verdict reads `clean (structural rules only; ...)`; that is not a failure. CI and any clone without the artifacts checkout therefore run
+the structural rules only, so the maintainer runs the check with the denylist before each push.
+
+The bare `[Platform behaviour, traced]` tag, a parameter that qualifies the behaviour, and
+public names (sObjects, fields, Connect resources) pass. Not machine-checked, so a reviewer's call: Quip and
+Confluence links, GUS record links and people's names.
+A line that must keep a match carries `mirror-safety: allow`, which exempts that line only (for a
+tag wrapped over lines, the line that names the source). The Help, developer-guide and
+release-note captures under `docs/salesforce/<n>/` are public text and are not scanned; the
+checker and its test hold the patterns as fixtures, so only the private denylist reads them. The
+gate runs it as the always-run `mirror_safety` check over every tracked and untracked (not
+ignored) text file (about 16 seconds, measured 2026-12-19), reading each file as it is in the working tree and,
+where that differs, as it is staged. A non-UTF-8 byte does not hide a file, a UTF-16 file is
+decoded, and a file with a NUL byte near its start is skipped only when its extension is not one
+the repo keeps as text; a file named on the command line that cannot be read as text is an
+error. Each rule and the denylist also read the text with line breaks joined, so a phrase
+soft-wrapped over two lines is caught (on its first line; an allow marker does not exempt it).
+`--base REF` scans every file that differs from the merge base, in the working tree or the
+index, plus untracked files, each whole, and reports every finding in them, old lines included:
+there is no added-line filter. Rename and copy detection is off, so a renamed or copied file is
+listed by its new path. Neither mode reads
+commit history. Known limits (the module docstring lists them): `--skip-worktree` and
+`--assume-unchanged` entries, commit history, an empty `MIRROR_SAFETY_DENYLIST=` value, UTF-16
+without a byte-order mark, and a file with a NUL byte whose extension is not in the text list. When the private
+denylist is not loaded the gate still passes, and prints the notice under the check's name.
+
+```bash
+python scripts/ai/check_mirror_safety.py              # every tracked text file
+python scripts/ai/check_mirror_safety.py --base origin/main   # only the files this branch changed
+python scripts/ai/check_mirror_safety.py FILE...      # these files only
+```
+
+Output is `path:line: rule: text`; exit 0 clean, 1 findings, 2 tool error. Tests:
+`tests/test_check_mirror_safety.py`.
+
+### `check_docs_entry_paths.py`
+
+Keeps three things from drifting back after the docs were reordered around the reader who was
+handed an org (the `docs_entry_paths` pr_gate check, which always runs):
+
+1. Every guide directly under `docs/guides/` is linked from `docs/index.md`. Pages in a
+   subfolder, such as the workshop's, are reached from their own README and are not required.
+2. The retired name of Salesforce's hosted MCP product appears only in the files on
+   `RETIRED_NAME_ALLOWED`: the skill sub-file that records the retirement, and the checker and
+   its test, which hold the pattern. Every tracked UTF-8 file is read, a line at a time,
+   except the frozen snapshots under `docs/salesforce/`. The server's API name, written with a hyphen, is not
+   the product name and passes.
+3. A `git clone` command appears in Markdown only in the files on `CLONE_ALLOWED`: the install
+   guide, the local-installation guide, `CONTRIBUTING.md`, the tracker skill (which clones
+   another repository) and the workshop's Docker page. A command is `git clone` at the start of
+   a line or of a code span, followed by an option, a `<placeholder>`, a URL or a path ending in
+   `.git`; a sentence that mentions a clone passes, wherever it wraps.
+
+A path on either list that git no longer tracks is reported, so the lists shrink with the
+tree. To allow a new place, add the path to the list with the reason beside it. If a rule
+starts drawing edge cases, simplify it.
+
+```bash
+python scripts/ai/check_docs_entry_paths.py [--root <repo>]
+```
+
+Output is one line a problem (`path[:line]: what is wrong and where to point instead`); exit 0
+clean, 1 problems, 2 when git cannot list the tree. Tested by
+`tests/test_check_docs_entry_paths.py`, which builds throwaway repositories and reads no
+repository file. The link and anchor check in `analyze_agent_tooling.py` also covers
+`docs/index.md` and `docs/guides/workshop/README.md`.
+
 ### `pr_gate.py`
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of forty-six validators a given diff should have run.
+of forty-seven validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -499,7 +705,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 234 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 238 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in
@@ -590,7 +796,7 @@ A dependency is probed by really importing it, in a child process, not by `find_
 distinction is not academic: CumulusCI 4.8.1 imported `fs`, which imported `pkg_resources`,
 which a Python 3.12+ venv does not have until setuptools is installed — so `find_spec` called
 that install fine, and the breakage surfaced later as unrelated-looking suite failures.
-(CumulusCI 4.10.1, now pinned, no longer depends on `fs`.) The
+(CumulusCI 4.10.1 dropped `fs`; the pinned 4.11.0 does not use it either.) The
 `cumulusci` entry therefore probes `cumulusci.core.tasks`, the depth a task actually needs,
 and `--requirements` emits `setuptools>=75.4` ahead of the CumulusCI pin whenever a
 selected check needs it — the same pin `prepare-rlm-org.yml` installs. Emitting it is the
@@ -708,19 +914,21 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 46 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 49 checks in about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
 one ran, because no optional dependency was missing; a machine blocked on one (`docgen_suite` or
 `harness_suites`) reports it rather than counting it, and its total is lower.
 
-The four always-run checks added since: `private_refs` (one `git grep` of the private-tree
+The six always-run checks added since: `private_refs` (one `git grep` of the private-tree
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
-`api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
-`do_not_rules` under a second (measured 2026-11-29).
+`api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24),
+`do_not_rules` under a second (measured 2026-11-29), `mirror_safety` (one pass over every
+tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
+`docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (939 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (970 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -739,7 +947,7 @@ empty stdout, indistinguishable from a clean tree, so it would drop uncommitted 
 the selection and, in the CCI-reference check, report "no drift" and pass — `--untracked-files=all`
 dropped, the setuptools co-requirement dropped or emitted after the package that needs it,
 a directory claim swallowing shell suites again, `pyproject.toml` removed from either
-pytest-driven check's triggers, each of the forty-six trigger lists narrowed back off an input its
+pytest-driven check's triggers, each of the forty-seven trigger lists narrowed back off an input its
 check reads or a script it runs, and each of the four read-enumeration shapes stopped being recognised (directory
 arguments unexpanded, rooted single segments unseen, chain prefixes unfiltered, a root
 directory counted as a read). The rest of the corpus — the figure given below, counted

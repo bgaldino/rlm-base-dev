@@ -79,6 +79,28 @@ Repo examples:
   setting back to `false`. [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org]
 - Do not repoint a shipped plan option to a clone to test; build your own section instead.
 
+## Moving a plan between orgs (retrieve and deploy)
+
+A `ProcedurePlanDefinition` retrieves and deploys through the `sf` CLI in metadata format
+(`sf project retrieve start -m ProcedurePlanDefinition:<name>`). On 264.15 the retrieve keeps `subType`
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build; the omission was fixed in 264.14].
+Rules measured on a retrieve, rename and deploy in one org:
+- One definition per primary object, process type and subtype: a renamed copy of the same combination fails ("a procedure plan definition with this primary object, process type, and subtype combination already exists"). Deploy over the existing name, or change the primary object.
+- A criterion path must stay within two levels of the primary object, so a Quote path (for example through `PartnerAccount`) fails on another primary object; rewrite it.
+- The deploy resolves procedures, context definition and mappings by API name; deploy those dependencies first.
+- A redeploy over an inactive plan keeps the version Id but recreates every section, option and criterion with new Ids. Do not hold Ids of the children across a redeploy. A redeploy over an active plan was not run.
+- A file with no `subType` still deploys on 264.15 and creates a plan with a null subtype whose record page does not open in Lightning ("You can't view this item"); retrieve again rather than hand-editing.
+[Open: activate and price a quote through a deployed copy; a pair of orgs below 264.14.]
+
+## An Apex section (post-pricing hook)
+
+A plan can carry a section of type Apex whose class runs after the pricing sections, as a hook that reads and writes line values without a pricing element [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]:
+- Add a `ProcedurePlanSection` (SectionType Apex) plus its `ProcedurePlanOption` to the shipped inactive Quote plan version, then activate the plan. A second definition or version is refused (see above), so the hook lives on the shipped version; guard the class (for example by a quote filter) so it stays inert for other quotes.
+- ⚠ **Activating the plan changes pricing for every quote, not only the ones the hook acts on.** The class guard keeps the hook inert; it does not keep the plan's pricing sections from running. With the shipped plan active, a 10% header discount was distributed twice (19%) when `skipOrgSttPricing` was on, and a renewal price revision compounded when it was off [Repo: .cursor/skills/transaction-line-editor/runtime-behavior.md → *5. Header adjustments*; .cursor/skills/pricing-wiring/price-revision-cpi.md → *Gotchas*; datasets/sfdmu/procedure-plans/README.md → *Activation*]. The repo builds the plan inactive for that reason. Before activating it for a hook, price a quote with a header discount and a renewal with a price revision on the same org and compare with the plan inactive; if either doubles, the hook needs another home or the plan's sections need changing first. The hook measurement above did not include a header discount or a renewal [inferred: the doubling was measured on other orgs, not on the hook's org].
+- Sequence must be greater than 0 (0 is refused).
+- The class is a signaling processor that reads the line's attribute tags and writes an attribute mapped to a field; the field needs a context attribute, mapping rows on the lens in use and a tag, or the write has no target.
+- A value written this way did not set the quote's `ValidationResult` to TransactionIncomplete, unlike a record-triggered flow writing the same field on the line, which did; with the plan inactive the value goes stale on the next attribute change. A hook that raises an error shows as `APEX_FAILED : <message>` in the configurator Messages panel at pricing time, disables Save & Exit, and clears once the input no longer raises; the line stays at its saved value [Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build, browser run].
+
 ## An Order plan
 
 No shipped Order plan exists. A custom Order plan (version active) made every Place order fail with

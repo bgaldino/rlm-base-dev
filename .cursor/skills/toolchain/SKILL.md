@@ -9,9 +9,25 @@ description: >-
   managed workstation's corporate CA or tool-managed shell blocks, or verifying a
   setup on several workstations. For a failing build step rather than the
   toolchain itself, use troubleshooting.
+metadata:
+  area: builds
+  title: "Toolchain"
+  router: "Set up, audit, update or verify the local dev toolchain (incl. managed workstations)"
+  index_note: "containerized: `docker/README.md`"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Toolchain — Set Up, Audit, Update and Verify a Workstation
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone; this skill sets up the build toolchain. Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
+
+This skill is for someone who builds orgs or contributes. Someone who only wants to use the
+skills on an org they were given does not start here: the
+[`setup-tiers`](../setup-tiers/SKILL.md) skill says what their setup can already run and
+what the rest would take.
 
 The setup guides describe the toolchain:
 [local-installation.md](../../../docs/guides/local-installation.md) installs it step
@@ -114,7 +130,7 @@ for any agent.
 | Python | pyenv, latest 3.13 patch; `openssl@3` kept | pipx CumulusCI venv, `.venv` and each `.harness/tui-venv` pin one patch; `pyenv global` follows the line only from an old patch with no packages of its own |
 | Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
-| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together |
+| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together. nvm's `default` alias names one exact version, and only the update script moves it, once the npm globals are verified under the new one (it pins `default` to the old exact version before installing; a `default` resolving to `system` is the owner's choice and is never written) ([update routine](../../../docs/guides/dev-environment-setup.md#update-routine), step 3); a `node` ahead of nvm's on PATH doesn't change which Node the script uses |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
@@ -152,6 +168,18 @@ the procedure and collect one report per machine.
   runs the §3 Node checks against a scratch HOME, with the guide's `~/.zshenv` NVM
   block, so a template edit that lets a nested shell change Node fails it (skipped
   without zsh and direnv).
+- `python tests/test_update_toolchain_node.py` passes after any change to the update
+  script's Node or sf step (steps 3-4). It runs both against a fake nvm and stub
+  `node`, `npm` and `sf`, offline: a `node` shim ahead of nvm's on PATH, only Node
+  installed and no global moved, a failed pin, a failed `nvm install` and a Node
+  failing its check each ending the run before step 4 (repeating earlier steps'
+  failures), `default` pinned to the old Node before `nvm install` (an interrupted
+  run leaves it there), `default` moved only once `sf` runs under the new Node
+  (the old Node's npm `sf` reinstalled there even with another `sf` on PATH),
+  the listing of other globals (registry, linked and dangling apart, each printed
+  command run as printed; only the old default's version; never a failure), and
+  every `default` alias case (exact, floating, none, `system` directly or through
+  an alias, with or without a system Node on PATH, already current).
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);

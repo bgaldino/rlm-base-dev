@@ -15,11 +15,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 |------|---------|------------------------|
 | `agents` | `True` | 10 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
-| `approvals` | `True` | 9 flow step(s) |
+| `approvals` | `True` | 10 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
-| `billing` | `True` | 29 flow step(s) |
-| `billing_portal` | `False` | 8 flow step(s) |
-| `billing_portal_deploy` | `True` | 6 flow step(s) |
+| `billing` | `True` | 27 flow step(s) |
+| `billing_portal` | `False` | 6 flow step(s) |
+| `billing_portal_deploy` | `True` | 4 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
 | `breconfig` | `False` | 2 flow step(s) |
 | `calmdelete` | `True` | 1 flow step(s) |
@@ -34,30 +34,30 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
-| `large_stx` | `False` | 5 flow step(s) |
+| `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `payments` | `True` | 8 flow step(s) |
+| `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 14 flow step(s) |
-| `prm` | `True` | 26 flow step(s) |
-| `prm_exp_bundle` | `False` | 4 flow step(s) |
+| `prm` | `True` | 24 flow step(s) |
+| `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 16 flow step(s) |
 | `procedure_plan_definition_version_active` | `False` | — |
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 44 flow step(s) |
+| `qb` | `True` | 47 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 31 flow step(s) |
+| `quantumbit` | `True` | 33 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
-| `rating` | `True` | 13 flow step(s) |
+| `rating` | `True` | 14 flow step(s) |
 | `refresh` | `False` | 16 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 20 flow step(s) |
+| `tso` | `False` | 19 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -90,6 +90,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
 - `prepare_approvals_pricing` step 1 → `apply_context_approvals`
 - `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
+- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
 - `prepare_personas` step 11 → `assign_permission_sets`
 - `run_qb_extracts` step 13 → `extract_qb_approvals_data`
 - `run_qb_idempotency_tests` step 14 → `test_qb_approvals_idempotency`
@@ -120,9 +121,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 18 → `create_invoice_schedulers`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 1 → `create_billing_portal`
-- `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
-- `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
@@ -134,9 +133,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `billing_portal` (default: `False`)
 
 - `prepare_billing_portal` step 1 → `create_billing_portal`
-- `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
-- `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
@@ -144,9 +141,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `billing_portal_deploy` (default: `True`)
 
-- `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
-- `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
 - `prepare_billing_portal` step 8 → `assign_permission_sets`
@@ -257,6 +252,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `large_stx` (default: `False`)
 
+- `prepare_snapshot_org` step 3 → `deploy_post_large_stx_settings`
 - `prepare_large_stx` step 1 → `deploy_post_large_stx_settings`
 - `prepare_large_stx` step 2 → `deploy_post_large_stx`
 - `prepare_large_stx` step 3 → `assign_permission_sets`
@@ -278,9 +274,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `payments` (default: `True`)
 
 - `prepare_payments` step 1 → `create_payments_webhook`
-- `prepare_payments` step 2 → `patch_payments_site_for_deploy`
 - `prepare_payments` step 3 → `deploy_post_payments_site`
-- `prepare_payments` step 4 → `revert_payments_site_after_deploy`
 - `prepare_payments` step 5 → `publish_community`
 - `prepare_payments` step 6 → `deploy_post_payments_settings`
 - `prepare_payments` step 7 → `deploy_post_payments_ext`
@@ -306,9 +300,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `prm` (default: `True`)
 
 - `prepare_prm` step 1 → `create_partner_central`
-- `prepare_prm` step 2 → `patch_network_email_for_deploy`
 - `prepare_prm` step 3 → `deploy_post_prm`
-- `prepare_prm` step 5 → `revert_network_email_after_deploy`
 - `prepare_prm` step 6 → `publish_community`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
@@ -334,9 +326,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `prm_exp_bundle` (default: `False`)
 
-- `prepare_prm` step 2 → `patch_network_email_for_deploy`
 - `prepare_prm` step 3 → `deploy_post_prm`
-- `prepare_prm` step 5 → `revert_network_email_after_deploy`
 - `prepare_prm` step 7 → `assign_permission_sets`
 
 ### `prm_pricing` (default: `True`)
@@ -421,6 +411,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_constraints` step 9 → `manage_expression_sets`
 - `prepare_constraints` step 10 → `manage_expression_sets`
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
+- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
+- `prepare_partner_workshop` step 2 → `seed_workshop_practice_entry`
+- `prepare_partner_workshop` step 4 → `rebuild_search_index`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_search_index`
@@ -438,6 +431,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `quantumbit` (default: `True`)
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
+- `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
 - `prepare_quantumbit` step 1 → `deploy_post_utils`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
 - `prepare_quantumbit` step 4 → `assign_permission_sets`
@@ -460,6 +454,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 3 → `assign_permission_sets`
 - `prepare_approvals_pricing` step 1 → `apply_context_approvals`
 - `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
+- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
 - `prepare_revenue_settings` step 1 → `configure_revenue_settings`
 - `prepare_revenue_settings` step 2 → `configure_revenue_settings`
 - `prepare_personas` step 9 → `assign_permission_sets`
@@ -488,6 +483,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 6 → `insert_q3_rates_data`
 - `prepare_rating` step 7 → `activate_rating_records`
 - `prepare_rating` step 8 → `activate_rates`
+- `prepare_rating` step 9 → `patch_liable_summary_dpe`
 - `refresh_all_decision_tables` step 3 → `refresh_dt_asset`
 - `refresh_all_decision_tables` step 4 → `refresh_dt_rating`
 - `refresh_all_decision_tables` step 5 → `refresh_dt_rating_discovery`
@@ -540,6 +536,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `tso` (default: `False`)
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
+- `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
 - `prepare_core` step 11 → `recalculate_permission_set_groups`
 - `prepare_core` step 12 → `assign_permission_set_groups_tolerant`
 - `assign_feature_psls` step 4 → `assign_permission_set_licenses`
@@ -548,9 +545,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_permission_sets`
 - `prepare_billing` step 8 → `enable_timeline`
-- `prepare_prm` step 2 → `patch_network_email_for_deploy`
 - `prepare_prm` step 3 → `deploy_post_prm`
-- `prepare_prm` step 5 → `revert_network_email_after_deploy`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
 - `prepare_revenue_settings` step 1 → `configure_revenue_settings`
@@ -568,6 +563,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `org_config.scratch` (runtime)
 
 - `prepare_rlm_org` step 35 → `empty_recycle_bin`
+- `prepare_snapshot_org` step 1 → `fix_scratch_org_identity`
+- `prepare_snapshot_org` step 2 → `set_scratch_org_password`
+- `prepare_snapshot_org` step 5 → `deploy_scheduled_flows`
 - `prepare_core` step 1 → `fix_scratch_org_identity`
 - `prepare_core` step 2 → `set_scratch_org_password`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
@@ -705,7 +703,7 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 
 ### `dt_default_pricing_decision_tables`
 
-*10 items:*
+*11 items:*
 
 - `Attribute_Based_Adjustment_Decision_Table`
 - `Bundle_Based_Adjustment_Decision_Table`
@@ -717,6 +715,7 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 - `Tiered_Adjustment_Tier_Decision_Table`
 - `StandardTax`
 - `Index_Rate_Decision_Table`
+- `RLM_CostBookEntries`
 
 ### `dt_dro_decision_tables`
 

@@ -189,7 +189,7 @@ On or after the Lifecycle Start Date of **every** asset in the request, and befo
 one. One-time and evergreen Assets have no end date, so only the start bound applies to them. On an API-built bundle a one-time child in
 later segments starts its own Asset there, so the earliest allowed amend date moves to the last segment's start (inferred from the every-asset rule; an amend at
 2027-06-01, before the 2028 and 2029 one-time Asset starts, returned a 400). The upper bound for null-end Assets was not
-measured. An asset with a future ramped renewal refused an earlier amend (an ordered plain renewal blocked it the same
+measured. A plain Term Annual asset on 264.15.6 refused a date at 00:00:00 the next day, one second after its 23:59:59 end, and accepted its start date; that is not a group-ramped measurement ([`amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md#errors)). An asset with a future ramped renewal refused an earlier amend (an ordered plain renewal blocked it the same
 way) as measured, and source agrees: an amend or cancel dated before an ordered renewal's start is refused, and on or after
 the latest renewal start is allowed (subject to the org's pending-operation limit). A ramped asset refuses an amend dated
 before any later change even where earlier-dated amends are otherwise allowed [Platform behaviour, traced].
@@ -286,3 +286,16 @@ This runbook builds the API shape (root and term child stamped, the one-time or 
    AssetRelationships to the bundle: one for the term child, plus one per child Asset. Check that each order line's
    dates match a segment. API-built children get no ramp ids (lines present before EditGroup, then cloned, were stamped; that
    shape's amend was not measured); see [Assetization shape](#assetization-shape).
+
+## Single-segment recipes and stamping (measured 2026-12)
+
+- A root plus one non-editable Constant One-Time child was stamped in every segment, the Year 2 untick carried to Year 3,
+  and the child assetized to one asset with one period (still documented unsupported). A non-editable Proportional child
+  left root and child unstamped, each segment its own assets, and an untick stayed in that segment. The unstamped result
+  may depend on bundle shape (term children present).
+- For a stamped bundle with an optional, editable One-Time child (scale None, or Constant with Allow Quantity Edit; group
+  minimum 0): first segment only = untick in segment 2; segment N onward = untick in segment 1, tick in segment N; a
+  middle segment only = also untick in segment N+1. Confirm a `RampIdentifier` on every bundle line first.
+- Cumulative ASP quantity 1, 2, 3 on a One-Time child is by design.
+
+[Measured: 2026-12-15, 264.15.3, ent-r1 harness build]

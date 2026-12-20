@@ -91,11 +91,13 @@ sf data query -q "SELECT Id, ErrorDescription, Record, RecordName, Status FROM B
 sf data query -q "SELECT Id, Name, UsageModelType, EntitlementProcessingStatus FROM TransactionUsageEntitlement WHERE EntitlementProcessingStatus = 'PENDING'" --target-org <alias>
 ```
 
-⚠ Entitlements for `CommitmentQuantity` / `CommitmentSpend` products are **known to
-stay `PENDING`** — a platform issue, not a data defect. **Re-verified on a fresh 264 org
-(2026-08-14): still unfixed in 264.** `QB-QTY-CMT` and `QB-MTY-CMT` stay `PENDING` while
-`Anchor` and `Commit` assets reach `PROCESSED`. Use a `Commit` model type
-(e.g. `QB-CMT-TKN-FLAT`) instead — it processes correctly on both releases.
+⚠ Entitlements for `CommitmentQuantity` / `CommitmentSpend` products **always stay
+`PENDING`**. This is platform scope, not a data defect or a bug to wait out: Help's Usage
+Management Limits says Consumption Management doesn't process monetary or quantity
+commitment products ([264 snapshot](../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
+`QB-QTY-CMT` and `QB-MTY-CMT` stay `PENDING` while `Anchor` and `Commit` assets reach
+`PROCESSED` (on 264: `QB-QTY-CMT` re-measured 2026-12-07, `QB-MTY-CMT` 2026-08-14). Use a token `Commit` model type
+(e.g. `QB-CMT-TKN-FLAT`) instead; it processes correctly.
 
 ---
 

@@ -1,19 +1,25 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Moved from `SKILL.md`; text unchanged. Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
 
 ## DocGen Errors
 
 ### DocumentTemplate binary mismatch
 
-**Symptom:** All DocumentTemplates have the same binary content after deploy.
+**Symptom:** A DocumentTemplate's binary does not match its `.dt` file after deploy (for example every template holds the same content, or a generated document has another template's layout).
 
-**Cause:** Salesforce Metadata API bug — all DocumentTemplates deployed in a
-single batch receive the same ContentDocument binary (first alphabetically).
+**Cause:** A batch deploy seen in or before March 2026 left templates with the
+wrong binary, matching the first template alphabetically (cause not isolated; the
+repo's own `RLM_QuoteProposal_1.dt` was also once wrong) [Repo: commit 4566619a7,
+2026-03-13]. A 264.15.6 deploy keeps
+each binary ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build];
+see `document-generation/template-lifecycle-and-testing.md`), so on that release
+a mismatch has another cause, such as a wrong `.dt` file in the repo.
 
-**Fix:** The `fix_document_template_binaries` task corrects this by uploading
-the correct `.dt` binary for each template. Ensure it runs after
-`deploy_post_docgen` + `activate_docgen_templates`.
+**Fix:** Compare each template's `ContentVersion.Checksum` with the MD5 of its
+`.dt` file. The `fix_document_template_binaries` task uploads the repo `.dt`
+binary for each template whose latest checksum differs, and fails when no `.dt` file is found or a `.dt` cannot be matched to a template; run it after `deploy_post_docgen` +
+`activate_docgen_templates`.
 
 ### EmailTemplatePage deploy fails
 
@@ -54,25 +60,24 @@ Inspect `unpackaged/post_ux/` to verify, then deploy.
 
 ### Network deploy fails (emailSenderAddress)
 
-**Cause:** The committed `rlm.network-meta.xml` uses a placeholder email.
-The `patch_network_email_for_deploy` task replaces it with the org's actual
-email before deploy.
+**Cause:** The committed `rlm.network-meta.xml` holds a placeholder sender address.
+`deploy_post_prm` reads the Network's own address from the org and puts it in the
+deploy package; the repo file is never written. The address cannot change once the
+Network exists, so the deploy has to send the value the org already has.
 
-**Fix:** If the patch task fails, the Network's email is immutable after
-creation. Verify the Network exists with:
+**Fix:** The deploy stops before sending anything when the Network is missing, has no
+sender address, or the repo file no longer holds the placeholder exactly once. Check
+the Network exists:
 ```bash
 sf data query -q "SELECT Id, Name, UrlPathPrefix FROM Network" --target-org rlm-base__beta
 ```
 
-### Placeholder email committed to repo
+### Real sender address in a Network file
 
-**Cause:** `revert_network_email_after_deploy` didn't run after deploy.
+**Cause:** Not the build: no step writes an org's address to a repo file. A build from
+before this changed that failed mid-deploy could leave one, as could a hand edit.
 
-**Fix:** Run it manually:
-```bash
-cci task run revert_network_email_after_deploy
-```
-Or reset the file: `git checkout -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml`
+**Fix:** Reset the file: `git checkout -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml`
 
 ---
 
@@ -179,6 +184,13 @@ the error persists until both finish; the catalog cannot be browsed before then 
 `prepare_rlm_org` waits for both at its last step when `quantumbit` or `tso` is on; after a load, run `refresh_all_decision_tables`
 and `rebuild_search_index`, then `cci task run wait_for_org_readiness --org <cci_alias>`, and retry
 once it passes.
+
+**Variant: `ProductDetailsNotFound`** (shown as `__MISSING LABEL__ ... NearCoreConfiguratorAPIErrorMessages`)
+on Place, a deep clone or the first Configure of a product created after the last sync. The
+Price Book Entry decision table (`Price_Book_Entry_Decision_Table_v2`) predates the product; an
+incremental refresh clears it, while a Force reprice or turning the clone's validation options off
+does not. A clone that fails this way can leave an empty Copy header
+[Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build].
 
 ### `createOrdersFromQuote` refuses: "currently syncing ... uncommitted changes"
 

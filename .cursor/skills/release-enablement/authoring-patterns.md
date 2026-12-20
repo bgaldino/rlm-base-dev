@@ -71,7 +71,7 @@ If a known issue is not feature-specific (e.g., affects multiple features or the
 
 ## Pattern 3: Sub-Features
 
-**When this applies:** the Solution Overview deck or release notes group multiple distinct sub-features under a single parent name. The parent name is for organization; each sub-feature has its own Customer Need / Solution / Use Case / Impact.
+**When this applies:** the release notes or Help group multiple distinct sub-features under a single parent name. The parent name is for organization; each sub-feature has its own Customer Need / Solution / Use Case / Impact.
 
 **Examples from 260:**
 - *Configurator UI Enhancements* groups two sub-features: New Streamlined Compact Layout + Fixed Position "Sticky" Error Messages.
@@ -81,7 +81,7 @@ If a known issue is not feature-specific (e.g., affects multiple features or the
 
 Each sub-feature gets its own H2 `## Feature N: {sub-feature name}` section in the body, with full four-part structure (Business Objective / Use Cases / Design Time Configuration / Configuration and Runtime Video).
 
-In the **Release Overview**, group them under a parent bullet so readers see the conceptual grouping the Solution Overview presents:
+In the **Release Overview**, group them under a parent bullet so readers see the conceptual grouping the source presents:
 
 ```markdown
 ## Release Overview
@@ -122,9 +122,9 @@ In the **secondary** area's exercise file, add a **brief reference section** at 
 ```markdown
 ## Cross-Area: Promotions in Revenue Cloud (Beta)
 
-Promotions is documented in full in `260-salesforce-pricing-hands-on.md`. From a Transaction Management perspective: when a quote/order is processed, the Promotion Execution Element in the pricing procedure evaluates eligible promotions and applies them at runtime. Sellers see eligible promotions in the Quote line item product details panel; manual/coupon-code promotions require seller selection.
+Promotions is documented in full in `{version}-salesforce-pricing-hands-on.md`. From a Transaction Management perspective: when a quote/order is processed, the Promotion Execution Element in the pricing procedure evaluates eligible promotions and applies them at runtime. Sellers see eligible promotions in the Quote line item product details panel; manual/coupon-code promotions require seller selection.
 
-→ **Full configuration:** `docs/enablement/260/260-salesforce-pricing-hands-on.md` § Promotions (Beta)
+→ **Full configuration:** `docs/enablement/{version}/{version}-salesforce-pricing-hands-on.md` § Promotions (Beta)
 ```
 
 **Multi-cross-area sources** (e.g., B2B Commerce features affect PCM, Pricing, *and* Transaction Management) get one cross-area block in each affected secondary area, with the primary home in the area where the feature was authored or in a dedicated exercise.
@@ -158,7 +158,7 @@ Use a status column with consistent emoji + word convention:
 
 ## Pattern 6: Recordings, Demo URLs, and `[NEEDS REVIEW]`
 
-**When this applies:** every feature has a "Configuration and Runtime Video" subsection. Sources commonly tell us a recording exists (the licensing matrix in the Solution Overview deck names them) but rarely give us the URL.
+**When this applies:** every feature has a "Configuration and Runtime Video" subsection. Sources sometimes tell us a recording exists but rarely give us the URL.
 
 **How to handle:**
 
@@ -167,15 +167,15 @@ Use a consistent inline format:
 ```markdown
 ### Configuration and Runtime Video
 
-📹 **"{demo name from Solution Overview licensing matrix}"** — recorded demo confirmed. [NEEDS REVIEW — get URL.]
+📹 **"{demo name from the source}"** — recorded demo confirmed. [NEEDS REVIEW — get URL.]
 ```
 
-If multiple features share one combined demo (e.g., "If Else Formula, Auto-numbering Demo"):
+If multiple features share one combined demo:
 
 ```markdown
 ### Configuration and Runtime Video
 
-📹 **"If Else Formula, Auto-numbering demo"** — single combined demo for both this feature and Feature 5 (Auto-Numbered Element Names). [NEEDS REVIEW — get URL.]
+📹 **"{combined demo name}"** — single combined demo for this feature and Feature {n} ({other feature name}). [NEEDS REVIEW — get URL.]
 ```
 
 If no recording is being produced:
@@ -360,13 +360,13 @@ sections:
    | Payments, Refunds, Collections | | ✅ |
    ```
 
-2. **Each exercise scopes itself to one column** with an explicit callout at the top: "This exercise covers the RCA column only. For RCB-only capabilities, see `260-revenue-cloud-billing-hands-on.md`."
+2. **Each exercise scopes itself to one column** with an explicit callout at the top: "This exercise covers the RCA column only. For RCB-only capabilities, see the billing exercise."
 
 3. **Cross-references between the two exercises** are *summary + link* (Pattern 4), not duplicated content. The RCA exercise references RCB for the broader picture; the RCB exercise references RCA-shared rows for the foundation.
 
 **Why this matters:** customers reading the RCA exercise shouldn't have to wade through RCB-only content that requires an upgrade to access. Customers reading the RCB exercise shouldn't have to read foundational RCA content twice. The split lets each audience get exactly what they need.
 
-**Validated in:** 260 Invoice Management + 260 Revenue Cloud Billing exercises.
+**Validated in:** the 260 Invoice Management and Revenue Cloud Billing exercises (since removed from the repo).
 
 ---
 

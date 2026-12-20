@@ -77,6 +77,10 @@ templates/
 │       ├── asset_lifecycle_actions/    # Asset, Opportunity and Quote record pages
 │       ├── billing/                    # RLM_Account_Record_Page, RLM_Billing_Account_Record_Page
 │       ├── billing_ui/                 # 3 pages (billing account, collections account, order)
+│       ├── billing_core/               # 2 pages (billing schedule group, collections account): the platform's billing
+│       │                               #   components, when billing=true and billing_ui=false
+│       ├── billing_core_standard/      # RLM_Account_Record_Page, same gate and quantumbit=false
+│       ├── billing_core_quantumbit/    # RLM_Account_Record_Page, same gate and quantumbit=true
 │       ├── constraints/                # RLM_Product_Record_Page
 │       ├── docgen/                     # RLM_Quote_Record_Page
 │       ├── guidedselling/              # RLM_Product_Record_Page
@@ -145,8 +149,18 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
+`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
+
+`billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
+`billing_ui` **off** (written `!billing_ui` in the gate). With `billing_ui` on, the Billing console
+uses the `billing_ui` pages and their custom `rlm*` components. With it off, the pages a build
+still has get the components the platform ships: Billing Schedule Details on
+`RLM_Billing_Schedule_Group`, Invoice Aging and Billing Schedule Groups Overview on the Billing tab
+of `RLM_Account_Record_Page`, and Invoice Aging on `RLM_Collections_Account_Record_Page`. The
+Account page has two patches because its Billing tab is laid out differently with `quantumbit` on:
+`billing_core_quantumbit` puts the components above that page's sub-tabs, `billing_core_standard`
+before the first related list of the base and payments pages.
 
 **Tier gates**: each standalone directory and patch directory is keyed by a
 *gate*, the flags that must all be true for it to be assembled. A gate mirrors

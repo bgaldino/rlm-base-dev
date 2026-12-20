@@ -78,6 +78,18 @@ Records start Draft; Active records take limited edits [Help: ind.um_create_usag
 | Commitment | Bounded Object Rate (overage at the bound asset rate) or Lowest Commitment Rate (overage at the committed rate) | [Help: ind.um_create_usage_commitment_policy] |
 | Grant drawdown order | Expiring First (default), Granted First, Granted Last | [Help: ind.um_define_a_product_usage_grant] |
 
+There is no Weekly period: `RatingFrequencyPolicy.RatingPeriod` and
+`UsageResourceBillingPolicy.UsageAccumulationPeriod` are restricted to Daily and Monthly (inserts with
+Weekly are refused), and `UsageEntitlementAccount.BillingPeriodUnit` is restricted to MONTH
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. That covers rating and accumulation only:
+weekly billing frequency itself shipped in 264 (see `billing-setup`), so what is not configurable is a weekly
+usage rating or accumulation window (a weekly peak); usage invoices follow the liable summary period.
+
+No policy ratchets a commitment upward when actuals exceed it (high-water-mark true-up). It is
+designed and unscheduled: a forward ratchet via amendment of the committed quantity, and postpaid
+commitments with an under-use true-up at the committed rate [Open: no build scheduled as of 2026-12].
+Do not promise it.
+
 What to ask the customer: when does the allowance reset (refresh), does unused allowance
 carry over (rollover), is overage billed, is the discount kept past the commitment
 (commitment policy), should the bill count total or peak consumption (aggregation), how

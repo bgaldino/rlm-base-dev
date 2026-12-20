@@ -99,7 +99,7 @@ from scripts.context_service._client import (  # noqa: E402
 )
 from scripts.context_service._resolve import resolve_definition_id  # noqa: E402
 
-# fieldType read/write eligibility (Core UDD enum). INPUT is hydration-only,
+# fieldType read/write eligibility (platform enum). INPUT is hydration-only,
 # OUTPUT is persist-only, INPUTOUTPUT is both, AGGREGATE is computed (rollup) —
 # not a plain field write, so it is reported separately, never as "persist".
 _READ_TYPES = {"INPUT", "INPUTOUTPUT"}

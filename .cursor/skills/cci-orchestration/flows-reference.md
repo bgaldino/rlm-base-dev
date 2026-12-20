@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**48 flows** across **5 groups**.
+**50 flows** across **5 groups**.
 
 ---
 
@@ -259,19 +259,12 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 ### `prepare_billing_portal`
 
-Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
+Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, deploys unpackaged/post_billing_portal (the deploy package carries the Network's own sender address) before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
 
 **Steps:**
 
 1. **task** `create_billing_portal`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
-2. **task** `patch_network_email_for_deploy`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy`
-   - `network_name`: `Billing Portal`
-   - `network_meta_xml_path`: `unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml`
-   - `placeholder_email`: `billing-portal-sender@example.com`
 3. **task** `deploy_post_billing_portal`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy`
-4. **task** `revert_network_email_after_deploy`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy`
-   - `network_meta_xml_path`: `unpackaged/post_billing_portal/force-app/main/default/networks/Billing Portal.network-meta.xml`
-   - `placeholder_email`: `billing-portal-sender@example.com`
 5. **task** `publish_community`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
    - `name`: `Billing Portal`
 6. **task** `create_billing_portal_sample_user`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
@@ -447,7 +440,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 
 ### `prepare_mcp`
 
-Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. Every step is gated on the mcp feature flag. This leaves one manual step per person — the browser OAuth login — which no flow can do for them; see .cursor/skills/mcp-integration/SKILL.md.
+Stand up the build's org-side MCP surface, which predates the GA Salesforce MCP Server (platform/headless) and does not activate it: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. Every step is gated on the mcp feature flag. This leaves one manual step per person — the browser OAuth login — which no flow can do for them; see .cursor/skills/mcp-integration/SKILL.md.
 
 **Steps:**
 
@@ -459,14 +452,25 @@ Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_ser
 
 ---
 
+### `prepare_partner_workshop`
+
+Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild finishes in the background: before capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, which waits on this flow's tables and on a build after its request (bare, it waits on every table and fails on a template-spun org). Run it before stale_workshop_practice_entry: once the entry is staled it exits 1 on the stale table, the intended lab state, and check_search_index_readiness checks the index alone. The readiness task needs post_utils' decision table controller, deployed only with quantumbit or tso. The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
+
+**Steps:**
+
+1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__quantumbit and project_config.project__custom__approvals`
+2. **task** `seed_workshop_practice_entry`  `when: project_config.project__custom__qb`
+3. **task** `refresh_dt_default_pricing`
+4. **task** `rebuild_search_index`  `when: project_config.project__custom__qb`
+
+---
+
 ### `prepare_payments`
 
 **Steps:**
 
 1. **task** `create_payments_webhook`  `when: project_config.project__custom__payments`
-2. **task** `patch_payments_site_for_deploy`  `when: project_config.project__custom__payments`
 3. **task** `deploy_post_payments_site`  `when: project_config.project__custom__payments`
-4. **task** `revert_payments_site_after_deploy`  `when: project_config.project__custom__payments`
 5. **task** `publish_community`  `when: project_config.project__custom__payments`
    - `name`: `Payments Webhook`
 6. **task** `deploy_post_payments_settings`  `when: project_config.project__custom__payments`
@@ -550,9 +554,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 **Steps:**
 
 1. **task** `create_partner_central`  `when: project_config.project__custom__prm`
-2. **task** `patch_network_email_for_deploy`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
 3. **task** `deploy_post_prm`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
-5. **task** `revert_network_email_after_deploy`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
 6. **task** `publish_community`  `when: project_config.project__custom__prm`
    - `name`: `rlm`
 7. **task** `assign_permission_sets`  `when: project_config.project__custom__prm and project_config.project__custom__prm_exp_bundle and project_config.project__custom__tso`
@@ -667,6 +669,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
 7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
 8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
+9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
 
 ---
 
@@ -731,6 +734,24 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 **Steps:**
 
 1. **task** `insert_scratch_data`  `when: project_config.project__custom__sample_data`
+
+---
+
+### `prepare_snapshot_org`
+
+Repair a scratch org created from a snapshot of a prepare_rlm_org build. The build harness runs it for `run --snapshot`. A snapshot carries the data and metadata, but not the decision table contents (the tables still say Completed), the search index, the agents or the scheduled flow jobs. Not a build: it loads no data and proves nothing about prepare_rlm_org. What it deploys (the agents, the scheduled flows, the Large Transaction settings) comes from the current checkout.
+
+**Steps:**
+
+1. **task** `fix_scratch_org_identity`  `when: org_config.scratch`
+2. **task** `set_scratch_org_password`  `when: org_config.scratch`
+3. **task** `deploy_post_large_stx_settings`  `when: project_config.project__custom__large_stx`
+4. **flow** `prepare_agents`
+5. **task** `deploy_scheduled_flows`  `when: org_config.scratch`
+6. **flow** `refresh_all_decision_tables`
+7. **task** `refresh_dt_qualification`
+8. **task** `rebuild_search_index`
+9. **task** `wait_for_snapshot_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
 
 ---
 

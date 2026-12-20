@@ -20,7 +20,8 @@ def test_every_billing_portal_task_requires_billing_and_portal_flags():
     data = yaml.safe_load((ROOT / "cumulusci.yml").read_text(encoding="utf-8"))
     steps = data["flows"]["prepare_billing_portal"]["steps"]
 
-    assert len(steps) == 8
+    # Steps 2 and 4 patched and reverted a tracked file; the deploy task now substitutes in its package.
+    assert sorted(steps) == [1, 3, 5, 6, 7, 8]
     for step_number, step in steps.items():
         flags = _flags(step.get("when", ""))
         assert "billing" in flags, step_number
@@ -31,7 +32,7 @@ def test_only_bundle_deploy_steps_require_billing_portal_deploy():
     data = yaml.safe_load((ROOT / "cumulusci.yml").read_text(encoding="utf-8"))
     steps = data["flows"]["prepare_billing_portal"]["steps"]
 
-    for step_number in (2, 3, 4, 6, 7, 8):
+    for step_number in (3, 6, 7, 8):
         assert "billing_portal_deploy" in _flags(steps[step_number]["when"])
     for step_number in (1, 5):
         assert "billing_portal_deploy" not in _flags(steps[step_number]["when"])

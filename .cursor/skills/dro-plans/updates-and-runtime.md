@@ -312,7 +312,7 @@ these conditions; rerun the amendment and cancel checks there.
     Branch on, they also skipped their direct dependents, but a step one dependency further
     still ran [Measured: 2026-11-17, 264, scratch], so don't count on it removing a whole
     chain. Don't use them to filter lifecycle work.
-    [Open: a step condition based on fulfillment line items.]
+    Step conditions on fulfillment line item tags work (see **Measured Behaviour, 264.15 Rounds**).
   - The same tags in decomposition-rule conditions worked on a new sale, an amendment, a
     services-only change and a renewal. They evaluate per source line, and an Order-scope item
     is created when any of its rules is true.
@@ -339,7 +339,7 @@ these conditions; rerun the amendment and cancel checks there.
     2026-11-16, 264, scratch, one org; repeated 2026-11-17 on a second org]. The steps are in
     [authoring-and-deployment.md](authoring-and-deployment.md). The page's second call, a PUT of
     `/connect/revenue/dro/configurations`, is what creates them, and the build now makes it
-    (`enable_dro_fallout_jeopardy`) [Core: DRO configuration resource handler, 264].
+    (`enable_dro_fallout_jeopardy`) [Platform behaviour, traced].
   - Without the tables, a failing auto task went Fatally Failed at once with `Fallout Rule is
     misconfigured: Specify valid name for Data set Link`, 0 retries and no queue. Every manual
     step had a null jeopardy threshold and stayed On Time [Measured: 2026-11-16, 264, scratch, one org].
@@ -501,6 +501,93 @@ these conditions; rerun the amendment and cancel checks there.
   the engine or in the plan UI [inferred].
   Nothing reacts to a step's completion: a describe of `FulfillmentStep` returns `triggerable`
   false [Measured: 2026-11-18, 264, scratch]. Put follow-on work in a later step, or leave it to a person.
+
+## Measured Behaviour, 264.15 Rounds
+
+### Loading conditions and scenario rules
+- Decomposition-rule and step-definition conditions load through the Data API or Bulk API 2.0 (insert, and upsert
+  on Id) at API v66.0 and later (the documented minimum for both condition fields
+  [Dev guide: `sforce-api-objects-productfulfillmentdecomprule`, `sforce-api-objects-fulfillmentstepdefinition`];
+  older versions were not run); the RuleSet is generated at insert and an upsert updates it in place. `ConditionData`
+  is selectable but cannot be filtered in SOQL (refused), so find rules by reading them and filtering client-side.
+  [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- A scenario loaded with `ConditionData` through the API keeps the text but creates no ScenarioRule in a Revenue
+  Cloud org, and the order ignores the condition [Platform behaviour, traced: the scenario save step runs condition validation and rule
+  creation only without the unified product catalog]. Create scenario conditions through the UI or a path that
+  saves the rule. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+
+### Fan-out, scope and timing
+- Decomposition makes one technical line per source line, not per unit. A quantity-3 line gave one fulfillment
+  line and one fulfillment asset (quantity 1 with Always One, 3 with Aggregate); three quantity-1 lines with Order
+  Line Item scope gave three of each, and cancelling one unit changed only that unit. Account, Bundle and Custom
+  scope collapse the lines. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- Assets, state periods and billing schedules are created within seconds of order activation, before DRO steps
+  finish; a line's asset starts on its line start date, not on delivery. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- Custom-scope dependency: group isolation needs the scope value on the fulfillment line item (FOLI). A scope
+  config on a Sales Transaction Item tag falls back to Line Item (each step its own scope). Decompose the technical
+  product with Custom decomposition scope on the order-product tag, and point the dependency's scope config at the
+  Fulfillment Transaction Item scope-identifier tag. With that, completing group 1's prerequisites released only
+  group 1's dependents; a Plan-scope control kept all dependents Pending. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+
+### Flow-to-DRO handshake
+- An AutoTask flow returns only success and error outputs. To branch, write the result to a fulfillment-line field
+  mapped as a FOLI tag; a Pause step's Resume On and a step's Execute On read that tag. A flow that wrote nothing
+  left both blocked; a late API write released them. `ScopeIdentifierText` is not writable. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- The DRO rule library version is bound to the standard context. A custom tag on an extended context cannot be
+  saved in a step condition until DRO's context setting is switched to the extension and a new rule library
+  version is cloned onto it. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- Step conditions on FOLI tags work. Conditions on Sales Transaction Item (STI) tags on a step bound to a decomposed
+  technical item read false; on a commercial-line step they evaluate true (action Add, quantity above zero).
+  Route per technical product through decomposition-rule conditions on the action. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+- API-built order lines placed without an order action have none, so action-conditioned decomposition yields nothing
+  until one is added. A direct Place with an `OrderAction` in the graph links it to the lines even when
+  `OrderItem.OrderActionId` is omitted ([rlm-business-apis](../rlm-business-apis/SKILL.md)); do not add a second action to
+  those orders. A Pause on a mapped order-product tag re-evaluated on a plain update of that record with no event
+  published. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+
+### Custom Date lead and grace
+- The Custom Date field accepts only the context attribute name (start date, end date); tag names are refused.
+  A negative delay works on a commercial-line step on 264 (Help still says positive only): delay -2 days scheduled
+  two days before the line start; +2 days on the end date scheduled two days after it. On a step bound to a
+  decomposed technical item the schedule is ignored and the step completes at plan creation, as does a date tag
+  that resolves to nothing (falls back to now). [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+
+### Orchestration entry points and status
+- `orchestrateSalesTransaction` is not Apex-invocable (`Invocable.Action` throws "isn't a valid action type").
+  Call it from a one-element autolaunched flow started by Apex. To wait on technical assetization, poll
+  `SalesTransactionFulfillReq.AssetizationStatus` from a chained Queueable: the object is not triggerable and has no
+  change event. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- A new scenario needs `submitSalesTransaction`; activation alone composes no plan. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+- On 264 an order with no assetizable line passes through AssetizationFailed for one to two seconds, logs an
+  OrderToAsset error ("We couldn't create assets because we couldn't find order products eligible..."), and ends
+  Completed; the fulfillment order stays Draft. Automation keyed on AssetizationFailed sees a false failure:
+  re-check after a delay and exclude those OrderToAsset logs from error reports. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+
+### Fulfillment orders
+- `FulfillmentOrderLineItem.FulfillmentOrderId` is required, insert-only. Two identical commercial lines each
+  decomposing to three unrelated technical products gave 6 FOs and 6 FOLIs. With a line-scope root technical
+  product over the three components: 2 FOs, 8 FOLIs (root plus three per FO); with an Order-scope root (not
+  assetizable): 1 FO, 7 FOLIs. A catalog parent-child alone is not enough; each commercial product needs its own
+  decomposition rule to the root. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+
+### Fallout
+- A step with no matching fallout rule still gets 3 retries, ends Fatally Failed and enters no queue; its
+  dependents stay Pending. A Fatally Failed step needs no rule. With a rule, the failing step goes to the rule's
+  queue. To surface an integration status that never errors, add an AutoTask step after the Pause that returns
+  `isSuccess=false` and an error code when the mapped status is Error. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+- `ExecutionMessage` on a fatally failed step is the generic "tried and failed [1] times" text; the flow's error
+  code and message are not stored, so a report grouped by it merges distinct errors. Group by fallout queue, step
+  definition or flow. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+- No public retry API on 264: a record update of `FulfillmentStep.State` to Ready re-ran the step (same as the
+  list-view Retry) and to Completed closed it, also as a non-admin with a fulfillment manager permission set. With
+  History tracking on for State, each writes a State row naming the user. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+  Setting Ready replays the step (its flow runs again, with any callout or other side effect); forcing Completed
+  closes it without running the step's flow or fallout handling. Use either on test orgs only, not as a production
+  retry route.
+
+### Time-aware builds
+- Harness builds are not time-aware and time-awareness cannot be turned off once on; test TimeChainOrder
+  and period chains on a disposable time-aware build. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
 
 ## Tenant Provisioning Callout Step (qb-dro)
 

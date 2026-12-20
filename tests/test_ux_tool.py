@@ -1452,6 +1452,78 @@ def test_gate_enabled_needs_every_flag():
     assert not gate_enabled(("prm", "prm_pricing"), {"prm_pricing": True})
 
 
+def test_gate_enabled_needs_a_negated_flag_off():
+    from scripts.ux._flags import gate_enabled
+
+    gate = ("billing", "!billing_ui")
+    assert gate_enabled(gate, {"billing": True, "billing_ui": False})
+    assert gate_enabled(gate, {"billing": True})
+    assert not gate_enabled(gate, {"billing": True, "billing_ui": True})
+    assert not gate_enabled(gate, {"billing": False, "billing_ui": False})
+    assert not gate_enabled(("!billing_ui",), {"billing_ui": True})
+
+
+def test_every_gate_term_names_a_known_flag():
+    from scripts.ux import _flags
+
+    tables = (
+        _flags._STANDALONE_ORDER, _flags.LAYOUT_TIERS,
+        [(d, g) for g, d in _flags.FLEXIPAGE_PATCH_ORDER],
+        [(d, g) for g, d in _flags.APP_PATCH_ORDER],
+        [(d, g) for g, d in _flags.CONDITIONAL_APP_PATCH_ORDER],
+    )
+    for table in tables:
+        for name, gate in table:
+            for term in gate:
+                assert _flags.gate_flag(term) in UX_KNOWN_FLAGS, (name, term)
+
+
+CORE_BILLING_COMPONENTS = {
+    "RLM_Billing_Schedule_Group": ["runtime_revenue_billingschedules:billingScheduleDetails"],
+    "RLM_Account_Record_Page": [
+        "runtime_revenue_account:invoiceAging",
+        "runtime_revenue_billingschedules:billingScheduleGroupsOverview",
+    ],
+    "RLM_Collections_Account_Record_Page": ["runtime_revenue_account:invoiceAging"],
+}
+
+
+def _component_names(path):
+    import re
+
+    return re.findall(r"<componentName>([^<]+)</componentName>", path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false")])
+def test_billing_without_billing_ui_gets_the_core_components(tmp_path, extra):
+    """billing_ui=false: each page gets the platform's component once, and no rlm* billing one,
+    on every variant of the Account page (quantumbit, payments, base)."""
+    out = _assemble_with(tmp_path, "billing=true", "collections=true", "billing_ui=false", *extra)
+    for page, components in CORE_BILLING_COMPONENTS.items():
+        names = _component_names(out / "flexipages" / f"{page}.flexipage-meta.xml")
+        for component in components:
+            assert names.count(component) == 1, (page, component)
+        assert not [n for n in names if n.startswith("rlmInvoiceAging") or n.startswith("rlmBsg")], page
+
+
+def test_billing_ui_pages_do_not_get_the_core_components(tmp_path):
+    """billing_ui=true: the custom components stay and the billing_core patches are not applied."""
+    out = _assemble_with(tmp_path, "billing=true", "collections=true", "billing_ui=true")
+    for page, components in CORE_BILLING_COMPONENTS.items():
+        names = _component_names(out / "flexipages" / f"{page}.flexipage-meta.xml")
+        assert not set(components) & set(names), page
+    collections = _component_names(out / "flexipages" / "RLM_Collections_Account_Record_Page.flexipage-meta.xml")
+    assert "rlmInvoiceAgingChart" in collections
+
+
+def test_core_components_need_billing(tmp_path):
+    """billing=false: the platform's billing components are not named on any page."""
+    out = _assemble_with(tmp_path, "billing=false", "billing_ui=false")
+    for path in (out / "flexipages").glob("*.flexipage-meta.xml"):
+        names = _component_names(path)
+        assert not [n for n in names if n in sum(CORE_BILLING_COMPONENTS.values(), [])], path.name
+
+
 def test_approvals_is_a_known_flag():
     assert parse_flag_overrides(["approvals=false"]) == {"approvals": False}
 

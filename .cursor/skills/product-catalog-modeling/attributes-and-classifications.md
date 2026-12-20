@@ -104,6 +104,44 @@ deactivation, value add/remove and default changes, but **not** attributes under
 class, or newly added attributes. [Help: ind.product_configurator_sync_cml_and_pcm.htm]
 Adding an attribute a rule must read is therefore a CML change too (`constraint-models`).
 
+## Adding attributes to an existing product
+
+A product with `BasedOnId` null has no classification, so it cannot carry attributes. Order
+for giving such a product picklist attributes (sf CLI `data create record` or any API):
+
+1. `AttributePicklist` as `Draft`. **`Code` is required.**
+2. `AttributePicklistValue` rows (`Name`, `Code`, `DisplayValue`, `Value`, `Sequence`, `IsDefault`, `Status = Active`, `PicklistId`).
+3. Activate the picklist (`Status = Active`).
+4. `AttributeDefinition` with `DataType = Picklist` and `PicklistId`.
+5. `ProductClassification` (`Name`, `Code`), then activate it.
+6. Optional grouping: `AttributeCategory` (`Name`, `Code`), plus one `AttributeCategoryAttribute`
+   per attribute definition linking it to the category.
+7. `ProductClassificationAttr` per attribute. **`Name` is required.** Set `AttributeCategoryId`
+   **at insert** (it is create-only; to add it later, delete and recreate the row), `DefaultValue`
+   to the default picklist value's `Value`, `IsPriceImpacting`, `Sequence` and `Status = Active`.
+8. Set `Product2.BasedOnId` to the classification.
+
+Setting `BasedOnId` on a product created no `ProductAttributeDefinition` rows (count 0), yet a quote placed
+on it carried a `QuoteLineItemAttribute` for the classification's attribute at its default value
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+
+Use a Number picklist for numeric choices. No `ProductAttributeDefinition` row is needed: the
+product inherits from its classification, so add one only to override a value for that product.
+
+Moving the default of a picklist is an `IsDefault` change on two `AttributePicklistValue` rows
+(Wait for: none; the write is synchronous). In
+Apex, setting one value false and another true in one DML raised `UNKNOWN_EXCEPTION`, and so did
+setting a second value true while the first stayed true; two separate updates (unset, then set)
+worked. One REST `composite/sobjects` PATCH worked when it listed the value to unset first and the
+value to set second, with `allOrNone` true. Read it back with
+`SELECT Id, IsDefault FROM AttributePicklistValue WHERE PicklistId='<id>'` and expect exactly one
+`IsDefault = true`, on the intended Id. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+This moves only the picklist rows. `ProductClassificationAttr.DefaultValue` (step 7) and a product
+attribute's default are separate edits that do not follow it (see **Changes do not cascade**), and
+a CML `@(defaultValue)` is separate again (`constraint-models` -> `measured-cml-behavior.md`).
+[Open: whether the configurator's runtime default follows the picklist `IsDefault`, the
+classification `DefaultValue`, or both; not measured.]
+
 ## Loading attributes
 
 Measured on a 264 build of one PCM plan (the QuantumBit plan does not need a second pass; see [`SKILL.md`](SKILL.md#loading-the-model)): after the **first** SFDMU insert on a fresh org,

@@ -10,9 +10,20 @@ description: >-
   a customer's sign-off matrix, debugging a submission, or testing approvals
   headlessly. Pricing-side level calculation: pricing-procedures and
   expression-sets.
+metadata:
+  area: transactions
+  title: "Advanced Approvals"
+  router: "Model, build, run or verify **Advanced Approvals**: sign-off matrices, cumulative levels, chains, submit/review/recall, the shipped quote approval"
+  writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Advanced Approvals — Modeling, Building and Verifying Approvals
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to turn a sign-off policy ("over 15% needs a Director; below 50% margin
 needs a Director; over $8M needs the VP") into Revenue Cloud Advanced Approvals. It also
@@ -127,7 +138,7 @@ This table is a snapshot as of 264 and will age. To see what ships now, run
 | `datasets/expression_set_overlays/approval_flags.json` (`apply_approval_flags_overlay`) | Sets each line's level from its discount on every reprice: 15% to under 25% → 1 Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP |
 | `datasets/context_plans/Approvals` (`apply_context_approvals`) | Maps the two line fields into `RLM_SalesTransactionContext` so pricing can write them |
 | `RLM_Quote_Smart_Approval` (orchestration) | Background data step → approval stage with a Discount chain (Manager → Director → VP, cumulative) and a Finance chain (payment terms other than Net 30) → Approved or Rejected stage. Level 0 with Net 30 skips approval |
-| `force-app/main/default/groups/` | The `Manager`, `Director` and `VP` public groups the steps assign to, shipped with no members; no task adds members, and nothing ships the reviewer persona (Run Flows, Read on the approval objects) or shares the quotes with the groups, which a member needs to review ([matrix-modeling.md](matrix-modeling.md) §4) |
+| `force-app/main/default/groups/` | The `Manager`, `Director` and `VP` public groups the steps assign to, shipped with no members. The main build adds none; the opt-in `assign_approver_group_members` (run by `prepare_partner_workshop`, `scripts/apex/assignApproverGroupMembers.apex`) adds the running user [Measured: 2026-12-19, 264, scratch, one org: added the running user, a rerun added nothing, an unknown username failed with no member added] and any named usernames [Inferred: adding a second valid user not run live]. Nothing ships the reviewer persona (Run Flows, Read on the approval objects) or shares the quotes with the groups, which a member needs to review ([matrix-modeling.md](matrix-modeling.md) §4) |
 | `RLM_AA_Reset_Quote_Status` (record-triggered on `ApprovalSubmission`) | Sets the quote's `RLM_Approval_Status__c` (a custom field, not the standard `Quote.Status`) to `Recalled` on recall and clears it to blank on cancel (`Set_Quote_Status_Recalled`, `Clear_Quote_Status`). Clearing on cancel is deliberate: a canceled submission leaves the quote with no approval state, not a `Canceled` value. The shipped orchestration has no recall path and nothing that runs on cancel |
 | `datasets/sfdmu/qb/en-US/qb-approvals` + `create_approval_email_templates` | Lightning email templates and the alert definitions that link them to steps |
 
@@ -257,3 +268,26 @@ items:
     - `python scripts/ai/check_plan_readme_consistency.py --strict datasets/sfdmu/qb/en-US/qb-approvals`
     - `python scripts/validate_sfdmu_v5_datasets.py`
 - After skill edits, run `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+- **Approval build or flow deploy** (`prepare_approvals`, `deploy_post_approvals`, a redeployed
+  approval or data flow). Wait for: none (synchronous). Read each flow's versions before and after:
+  `sf data query --use-tooling-api -q "SELECT VersionNumber, Status FROM Flow WHERE Definition.DeveloperName = '<flow>' ORDER BY VersionNumber" --target-org <sf_alias_or_username>`.
+  Repeat per flow. Expect one Active version, and no new version for an unchanged
+  file (a rerun that adds a version is not idempotent). The overlay and context plan are written by
+  `prepare_approvals_pricing`; read those back under `expression-sets` and `context-service`.
+  `prepare_approvals` also writes email templates, a permission set and the `qb-approvals` plan; read them back:
+  `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name IN ('RLM Quote Discount Approval Template','RLM Quote Payment Terms Approval Template')` (two rows; compare
+  `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef WHERE Name IN ('RLM Quote Discount Approval Alert','RLM Quote Payment Term Approval Alert')`
+  (two rows; compare `ApprovalAlertContentDef.csv`, each linked to its template), and
+  `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_Approvals' AND Assignee.Username = '<build_user_username>'`
+  (the username `sf org display --target-org <sf_alias_or_username>` prints). A rerun must leave the same counts (no duplicates).
+- **Submit, review, recall or cancel** (the actions in [actions-and-objects.md](actions-and-objects.md),
+  including a headless test run). The orchestration is asynchronous: wait a few seconds, then poll the
+  queries under *Headless test* until the `ApprovalSubmission` is terminal (Approved, Rejected,
+  Recalled, Canceled; Errored is a failure; Suspended is not terminal) or sits `InProgress` with the `Assigned` item you
+  expect. If none of these within about two minutes, treat it as a failure and read the flow orchestration error.
+  Compare the submission `Status`, each `ApprovalWorkItem` `Status` and `ApprovalChainName`, and the
+  quote's `RLM_Approval_Status__c` with that section's expected-results table: no item missing, no
+  extra item, no second submission you did not make. The action's own response is not the check.

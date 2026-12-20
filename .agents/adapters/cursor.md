@@ -9,6 +9,8 @@ file-pattern rule files in this repository.
   `.cursor/skills/`. Cursor duplicate handling for this layout has not been
   client-verified; use the canonical catalog paths if needed. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md).
+- **Outside a clone:** the zip and the installer carry the skill files alone, not yet verified
+  in Cursor. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** read and obey repo-root `AGENTS.md` as the canonical
   safety and project contract.
 - **Task-specific skills:** use `.cursor/skills/**` as plain Markdown skill

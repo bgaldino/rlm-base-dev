@@ -8,9 +8,20 @@ description: >-
   pipeline that produces distribution artifacts. Catalog target lives at
   docs/enablement/{version}/. Per-release source PDFs and feature indexes
   live at docs/salesforce/{version}/.
+metadata:
+  area: enablement
+  title: "Release Enablement"
+  router: "Author/update enablement exercises"
+  version: "1.0.0"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Release Enablement
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Authoring system for the Revenue Cloud Hands-On Enablement catalog.
 
@@ -41,22 +52,21 @@ The catalog has **two complementary artifact types**, both authored in this repo
 ## DO NOT
 
 1. **DO NOT edit `docs/enablement/{248,252,254,256,258}/`** — frozen historical artifacts.
-2. **DO NOT** edit per-release extracts (`docs/enablement/260/...`) and silently diverge from master.
+2. **DO NOT** edit per-release extracts (`docs/enablement/{version}/...`) and silently diverge from master.
    - **Intended steady state (once render task ships):** master is the only editable source — extracts are regenerated, never hand-edited.
    - **Current reality (until then):** if a fix is faster to apply directly to the extract (typo, version-header sync, frontmatter normalization), edit the extract **and** mirror the same change back to the corresponding master file in the same PR. The “Authoring workflow → Step 5 (Carry-back to master)” section enforces this.
    - In either era, never let an extract drift from master without explicit, recorded justification.
-3. **DO NOT** commit confidential internal decks (Solution Overview is marked `CONFIDENTIAL - Internal Only`) without confirming distribution rights. They live in `docs/salesforce/{version}/` for internal authoring use; they should not be linked from public-facing exercise PDFs.
+3. **DO NOT** commit, cite or derive content from non-public release materials. This repository is public: author from GA Help, the public release notes and a live org, and name only public sources in frontmatter `sources:`.
 4. **DO NOT** invent feature details. If the source material doesn't have configuration steps for a feature, mark `[NEEDS REVIEW]` and ask — don't fill gaps with plausible-sounding guesses.
 5. **DO NOT** invent customer or product names in walkthroughs. All data references must come from QuantumBit (`datasets/sfdmu/qb/`) and `scratch_data` (customer accounts).
 
 ## Source Inventory (per release)
 
-Each release has up to four primary sources. Drop them into `docs/salesforce/{version}/` as you receive them.
+Each release has three public sources: two captured documents, which go under `docs/salesforce/{version}/`, and a live org.
 
 | Source | What it gives you | Format |
 |---|---|---|
 | **Master Help compendium** | Full Help docs for the release as one PDF — definitive but huge (often 1,000+ pages). Use for detailed configuration steps. | `revenue-cloud-{release-name}-{date}.pdf` |
-| **Internal Solution Overview deck** | Per-feature Customer Need / Solution / Use Case / Impact — most digestible primary source for authoring. Marked CONFIDENTIAL. | `solution-overview-{release-name}.pdf` |
 | **Public release notes** | The "what's new" summary with feature names + one-paragraph descriptions. | 264+: per-article snapshot under `docs/salesforce/{version}/release-notes/`. 260/262: a hand-curated `release-notes-{area}.md` and/or `salesforce-release-notes-{release-name}-{date}.pdf` (neither is in the repo now) |
 | **Org access / screenshots** | For verifying configuration steps work, capturing visuals, sanity-checking what users actually see. | (live) |
 
@@ -107,7 +117,7 @@ The two-tier model has two distinct workflows: maintaining the master, and produ
 
 ```
 0. Drop release-specific source PDFs into docs/salesforce/{version}/
-   (Solution Overview decks, master Help PDF, captured release notes).
+   (master Help PDF, captured release notes).
 1. Update docs/salesforce/{version}/feature-index.md with per-area features
    extracted from sources.
 2. For each new feature in the release, ensure the corresponding section
@@ -123,7 +133,7 @@ The two-tier model has two distinct workflows: maintaining the master, and produ
 6. Promote {version} from WIP to released — update README.md release pointer.
 ```
 
-> Until the render task is built, per-release extracts are **maintained manually** as the existing 260 drafts demonstrate. The two-tier conventions (frontmatter, scenario threading, naming) apply during manual authoring so the eventual auto-gen can take over without restructuring.
+> Until the render task is built, per-release extracts are **maintained manually**. The two-tier conventions (frontmatter, scenario threading, naming) apply during manual authoring so the eventual auto-gen can take over without restructuring.
 
 ## Authoring Conventions
 
@@ -134,12 +144,12 @@ docs/enablement/{version}/{version}-{area-kebab}-hands-on.md
 docs/enablement/{version}/{version}-journey-map.md
 ```
 
-Example for 260:
+Example names for 264 (illustrative; not yet in the repo):
 
 ```
-docs/enablement/260/260-salesforce-pricing-hands-on.md
-docs/enablement/260/260-product-catalog-management-hands-on.md
-docs/enablement/260/260-journey-map.md
+docs/enablement/264/264-salesforce-pricing-hands-on.md
+docs/enablement/264/264-product-catalog-management-hands-on.md
+docs/enablement/264/264-journey-map.md
 ```
 
 ### Frontmatter schema
@@ -190,12 +200,12 @@ The auto-gen uses the H2 + H3 structure literally. Section headers must match th
 | Release | Status | Feature Index |
 |---|---|---|
 | 260 (Spring '26) | Earlier GA; index no longer in-tree (see note below) | n/a | <!-- staleness: allow -->
-| 262 (Summer '26) | Prior GA reference | [`docs/salesforce/262/feature-index.md`](../../../docs/salesforce/262/feature-index.md) | <!-- staleness: allow -->
+| 262 (Summer '26) | Prior GA reference; index no longer in-tree (see note below) | n/a | <!-- staleness: allow -->
 | 264 (Winter '27) | Current release (`salesforce_release_active` in `.claude/skill-manifest.yml`) | [`docs/salesforce/264/feature-index.md`](../../../docs/salesforce/264/feature-index.md) |
 
-The repo keeps the current and previous release's corpora only, so the 260 feature index and release notes were removed; the 260 exercises under `docs/enablement/260/` stay as historical extracts. The 260 billing Help preset still exists (`python -m scripts.doc_snapshot list`).
+The repo keeps the current and previous release's corpora only, so the 260 feature index and release notes were removed. The 260 exercises and the 262 feature index were also removed; the 262 Help and developer-guide captures under `docs/salesforce/262/` remain. The 260 billing Help preset still exists (`python -m scripts.doc_snapshot list`).
 
-The feature index for each release is the **authoring input**. It contains a per-area table of new features with: name, tier (GA/Beta/Pilot), one-paragraph description, source page references, demo URL placeholders. **Exception — 264:** its index is built from the Help corpus only (feature, area/status, description, article links, labelled New or Expanded). It has no tier or demo-URL columns. Its Release note column and **Release-Note Cross-Reference** section map it against the captured 264 Revenue release notes (`docs/salesforce/264/release-notes/`). The notes label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; confirm every tier on a live org at GA before authoring. Authoring an exercise means working through that area's row in the feature index and turning each row into a Feature N section in the area's `.md` file.
+The feature index for each release is the **authoring input**. It contains a per-area table of new features with: name, tier (GA/Beta/Pilot), one-paragraph description, source page references. **Exception — 264:** its index is built from the Help corpus only (feature, area/status, description, article links, labelled New or Expanded). It has no tier column. Its Release note column and **Release-Note Cross-Reference** section map it against the captured 264 Revenue release notes (`docs/salesforce/264/release-notes/`). The notes label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; confirm every tier on a live org at GA before authoring. Authoring an exercise means working through that area's row in the feature index and turning each row into a Feature N section in the area's `.md` file.
 
 ## Auto-Gen (planned)
 
@@ -206,11 +216,11 @@ The eventual goal is to invoke a single command and have all distribution artifa
 3. **Cross-release diff** task identifies which areas changed since the prior release (frontmatter `last_updated` + content hash) so an incremental render only re-emits what changed.
 4. **Journey map** is generated last, after all area files are at `status: final`.
 
-Build the render task once 260 is signed off and the Markdown structure is stable. Until then, manual Pandoc:
+Build the render task once the Markdown structure is stable. Until then, manual Pandoc:
 
 ```bash
-pandoc docs/enablement/260/260-salesforce-pricing-hands-on.md \
-  -o "260 - Salesforce Pricing - Hands-On.pdf" \
+pandoc docs/enablement/{version}/{version}-salesforce-pricing-hands-on.md \
+  -o "{version} - Salesforce Pricing - Hands-On.pdf" \
   --pdf-engine=xelatex --toc --toc-depth=2
 ```
 
@@ -238,6 +248,21 @@ The project already establishes a two-workstation pattern (personal + Salesforce
 | [`docs/enablement/_template/exercise-template.md`](../../../docs/enablement/_template/exercise-template.md) | The canonical template for a `{version}-{area}-hands-on.md` exercise file — cover page, header/footer, copyright and branding, with `release_name` swapped per release. Start every new exercise file from this rather than copying last release's. |
 | [`docs/enablement/master/qb-scenario-reference.md`](../../../docs/enablement/master/qb-scenario-reference.md) | Canonical reference for what's in QB orgs by default — bundles (QB-COMPLETE / QB-QRack-750), CML constraint models (2 imported, 2 active — QuantumBitBundle + Server2 — with Type/Port semantics), pricing-feature wiring (Bundle / Attribute / Volume), customer accounts (Infinitech / Global Media via `scratch_data`), partner channel (Robot Resellers via `qb-prm`), 4 Legal Entities, 9 selling models, 10 usage products, multi-currency setup. The workshop scenario lives here. |
 | [`authoring-patterns.md`](authoring-patterns.md) | Conventions for edge cases. |
+
+## Validation Checks
+
+This skill edits Markdown under `docs/` only; it makes no org writes.
+
+- Each exercise file carries the frontmatter fields in Authoring Conventions, and `status:` agrees
+  with its row in `docs/enablement/coverage-matrix.md`.
+- Every section has `introduced` and `available`; a section in a per-release extract is also in
+  `docs/enablement/master/` (the master is the source).
+- Record and product names come from `docs/enablement/master/qb-scenario-reference.md`.
+- After any capture or index change: `python scripts/doc_snapshot/check.py --release {version}`
+  passes, and `docs/salesforce/{version}/feature-index.md` lists each feature once per area.
+- Relative links resolve: `rg -n '\]\(' docs/enablement/{version}` and open any new target.
+- A walkthrough step that depends on org behavior is unverified until run in a live org; say so.
+- Skill edits: `python scripts/ai/skill_manifest.py --check`.
 
 ## Related Skills
 

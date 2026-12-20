@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**280 tasks** across **9 groups**.
+**284 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -840,29 +840,9 @@
 
 ---
 
-## Partner Relationship Management
-
-*2 task(s)*
-
-### `patch_network_email_for_deploy`
-
-**Description:** Replace the placeholder emailSenderAddress in a Network .network-meta.xml with the Network's actual current EmailSenderAddress (immutable after creation) so the community metadata deploy succeeds. Parameterized for any Network bundle via network_name / network_meta_xml_path / placeholder_email (defaults target the PRM rlm network + deploy_post_prm; the Billing Portal overrides them). Repo stores a non-PII placeholder; run revert_network_email_after_deploy after the deploy.
-
-**Class:** `tasks.rlm_community.PatchNetworkEmailForDeploy`
-
----
-
-### `revert_network_email_after_deploy`
-
-**Description:** Restore the placeholder emailSenderAddress in a Network .network-meta.xml after the community metadata deploy so the repo never persists the target org's email. Parameterized for any Network bundle via network_meta_xml_path / placeholder_email (defaults target the PRM rlm network; the Billing Portal overrides them).
-
-**Class:** `tasks.rlm_community.RevertNetworkEmailAfterDeploy`
-
----
-
 ## Revenue Lifecycle Management
 
-*190 task(s)*
+*196 task(s)*
 
 ### `activate_agents`
 
@@ -1204,6 +1184,18 @@
 
 ---
 
+### `assign_approver_group_members`
+
+**Description:** Make the running user (and, with -o param1, each comma-separated username) a member of the Advanced Approvals groups Manager, Director and VP. RLM_Quote_Smart_Approval assigns its steps to those groups, which ship with no members, so on a training org the approvals in partner workshop Lab 3 wait on empty groups. Idempotent; removes nobody. An unknown username stops the run before anything is inserted. Run by prepare_partner_workshop. param1 is passed base64-encoded, so any text in it reaches the script intact. See scripts/apex/assignApproverGroupMembers.apex.
+
+**Class:** `tasks.rlm_apex_file.Base64ParamApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/assignApproverGroupMembers.apex`
+
+---
+
 ### `assign_permission_set_groups_tolerant`
 
 **Description:** Assign Permission Set Groups with tolerance for permission warnings
@@ -1227,7 +1219,7 @@
 
 ### `check_decision_table_freshness`
 
-**Description:** Report every decision table's freshness verdict headlessly — the same comparison the Decision Table Manager component shows, without a browser. A table is Stale when any object it reads changed at or after its last sync, full or incremental, whichever is later — the tie counts as stale, because nothing establishes which came first — including objects it only pulls columns from. A table whose last full sync predates the org reads Stale: it was never built here. "Not comparable" means the check refused to guess (usually an unreproducible source criterion, or sharing that can hide rows from the running user), which is a refusal, not a failure. Pass -o param1 strict to FAIL on any stale table — off by default, because a build that loads data after its refresh step will legitimately show stale tables. Pass -o param1 json (or "strict,json") to also print the dependency map — per table, every object it reads and its verdict — as one DECISION_TABLE_MAP_JSON line. An unknown mode fails the run rather than being ignored. Requires post_utils deployed.
+**Description:** Report every decision table's freshness verdict headlessly — the same comparison the Decision Table Manager component shows, without a browser. A table is Stale when any object it reads changed at or after its last sync, full or incremental, whichever is later — the tie counts as stale, because nothing establishes which came first — including objects it only pulls columns from. An object a source criterion reads on a related record is held to the last full sync, because an incremental does not apply that change. A table whose last full sync predates the org reads Stale: it was never built here. "Not comparable" means the check refused to guess (usually an unreproducible source criterion, or sharing that can hide rows from the running user), which is a refusal, not a failure. Pass -o param1 strict to FAIL on any stale table — off by default, because a build that loads data after its refresh step will legitimately show stale tables. Pass -o param1 json (or "strict,json") to also print the dependency map — per table, every object it reads and its verdict — as one DECISION_TABLE_MAP_JSON line. An unknown mode fails the run rather than being ignored. Requires post_utils deployed.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 
@@ -1290,7 +1282,7 @@
 
 ### `configure_mcp_servers`
 
-**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API, because only McpServerDefinition is a deployable metadata type. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
+**Description:** Activate the hosted Revenue Cloud MCP servers in the task's list (McpServerAccess; not the GA Salesforce MCP Server, platform/headless, which this task does not activate) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API. McpServerDefinition metadata can carry tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the Tooling writes are a repo choice, while McpServerAccess is Tooling-only. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object; headless-360 is the Beta server that retires 2027-03-08). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
 
 **Class:** `tasks.rlm_mcp.ConfigureMcpServers`
 
@@ -1392,7 +1384,7 @@
 
 ### `create_default_invoice_email_template`
 
-**Description:** Create the "Default Invoice Email Template" (Lightning HTML template on Invoice, org public folder) that Billing Settings creates only from the Setup UI toggle, never from a Metadata API deploy. Same name, labels and merge fields as Core's; skips when an Invoice template with that name or developer name exists (it uses the developer name RLM_Default_Invoice_Email_Template if a non-Invoice template holds the usual one, matches either, and stops with an error if non-Invoice templates hold both). deploy_billing_email_template_settings then selects it.
+**Description:** Create the "Default Invoice Email Template" (Lightning HTML template on Invoice, org public folder) that Billing Settings creates only from the Setup UI toggle, never from a Metadata API deploy. Same name, labels and merge fields as the platform's; skips when an Invoice template with that name or developer name exists (it uses the developer name RLM_Default_Invoice_Email_Template if a non-Invoice template holds the usual one, matches either, and stops with an error if non-Invoice templates hold both). deploy_billing_email_template_settings then selects it.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 
@@ -1787,13 +1779,15 @@
 
 ### `deploy_post_billing_portal`
 
-**Description:** Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal.
+**Description:** Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal. The deploy package gets the Billing Portal Network's own sender address from the org in place of the repo's placeholder; no repo file is written.
 
-**Class:** `cumulusci.tasks.salesforce.Deploy`
+**Class:** `tasks.rlm_community.DeployNetworkMetadata`
 
 **Options:**
 
 - `path`: `unpackaged/post_billing_portal`
+- `network_name`: `Billing Portal`
+- `placeholder_email`: `billing-portal-sender@example.com`
 
 ---
 
@@ -1859,7 +1853,7 @@
 
 ### `deploy_post_mcp`
 
-**Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by every MCP setup, with or without the custom server.
+**Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by the build's MCP setup, with or without the custom server; not by the GA Salesforce MCP Server (platform/headless), which authenticates a registered agent. Refused on an org created on 264.15 or later, where a new ECA cannot add the mcp_api scope.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2026,6 +2020,18 @@
 - `flag`: `quote_est_tax,tax`
 - `require_on`: `SELECT COUNT() FROM TaxPolicy WHERE Status = 'Active'`
 - `fragments`: `[{'path': 'settings/IncludeEstTaxInQuoteCPQ.settings', 'marker': '<enableQuoteEstimatedTaxCPQ>false</enableQuoteEstim...`
+
+---
+
+### `deploy_scheduled_flows`
+
+**Description:** Redeploy the Active schedule-triggered flows so the platform schedules them again. An org created from a scratch org snapshot has these flows Active but with no scheduled job (CronTrigger), so they never run. Scratch orgs only.
+
+**Class:** `cumulusci.tasks.sfdx.SFDXOrgTask`
+
+**Options:**
+
+- `command`: `project deploy start --ignore-conflicts --wait 30 --source-dir force-app/main/default/flows/RLM_Auto_Renew.flow-meta....`
 
 ---
 
@@ -2401,7 +2407,7 @@
 
 ### `fix_document_template_binaries`
 
-**Description:** Corrects DocumentTemplate ContentDocument binaries after a batch metadata deploy. Salesforce metadata API bug: all DocumentTemplates deployed in a single batch receive the same ContentDocument binary (first alphabetically). This task uploads the correct .dt binary from the repo for each RLM_ template, replacing the wrong ContentDocument content. Run after deploy_post_docgen + activate_docgen_templates.
+**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument, unless the latest ContentVersion already has the same MD5 checksum. After an upload it reads the latest checksum back. Fails before any org query when the templates folder is missing or holds no .dt file. Otherwise fails, after processing the rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
 
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 
@@ -2912,11 +2918,11 @@
 
 ---
 
-### `patch_payments_site_for_deploy`
+### `patch_liable_summary_dpe`
 
-**Description:** Patch Payments_Webhook.site-meta.xml with the org's actual admin username before deploy. Required because siteAdmin and siteGuestRecordDefaultOwner are immutable after site creation and the committed XML contains a placeholder username.
+**Description:** Patch the org's Create_Liable_Summary_v4 DPE so an asset with no commitment bills its rated usage overage. The platform's IF(ISNULL({CmtNetUnitRate}), ...) expression bills that overage as 0; the task swaps in IF({CmtNetUnitRate} != null, ...). It retrieves the org's copy, deactivates it, deploys the patch as Active and reads it back. Active is always the end state, so a rerun repairs a definition an earlier failed run left Inactive. Changes nothing when the definition is missing, already patched and Active, or no longer carries the stock expression (it warns in that last case). -o dry_run true reports without deploying.
 
-**Class:** `tasks.rlm_community.PatchPaymentsSiteForDeploy`
+**Class:** `tasks.rlm_patch_liable_summary_dpe.PatchLiableSummaryDpe`
 
 ---
 
@@ -3096,6 +3102,18 @@
 
 ---
 
+### `refresh_dt_qualification`
+
+**Description:** Refresh the product and category qualification decision tables. No refresh_all_decision_tables step names them, so an org created from a snapshot needs this to build them.
+
+**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
+
+**Options:**
+
+- `developerNames`: `['RLM_ProductCategoryQualification', 'RLM_ProductQualification']`
+
+---
+
 ### `refresh_dt_rating`
 
 **Description:** Refresh Rating Decision Tables
@@ -3117,14 +3135,6 @@
 **Options:**
 
 - `developerNames`: `['Binding_Object_Rate_Adjustment_Resolution_Entries', 'Binding_Object_Rate_Card_Entry_Resolution_Entries_v2', 'Priceb...`
-
----
-
-### `revert_payments_site_after_deploy`
-
-**Description:** Restore the placeholder siteAdmin and siteGuestRecordDefaultOwner in Payments_Webhook.site-meta.xml after deploy_post_payments_site so the repo never stores the target org's real username. Run AFTER deploy_post_payments_site.
-
-**Class:** `tasks.rlm_community.RevertPaymentsSiteAfterDeploy`
 
 ---
 
@@ -3164,6 +3174,26 @@
 
 ---
 
+### `seed_workshop_lab_fixtures`
+
+**Description:** Create the partner workshop's Lab 5 and Lab 6 fixtures and exercise-bank orders on Infinitech: activated license and QB-COMPLETE orders, QB-API-PROD and QB-API assets, a TEST-SUB group ramp asset, an Evergreen asset with a Draft invoice, and a mixed bundle. Skips fixtures already in place. Writes records, so it is in no flow: run per org after Lab 4's Generate Invoices. -o dry_run true plans only; -o only picks fixtures. Runs scripts/partner_workshop/seed_lab_fixtures.py; guide: docs/guides/workshop/lab-fixtures.md.
+
+**Class:** `tasks.rlm_workshop_fixtures.SeedWorkshopLabFixtures`
+
+---
+
+### `seed_workshop_practice_entry`
+
+**Description:** Create the partner workshop's throwaway product Workshop Practice Item (WS-T1-PRACTICE), copied from QB-SRV-OG-PSH, with a USD One-Time Standard Price Book entry at 100, for Lab 5 ticket T1. Find-or-create; never changes an existing price. Refresh the default pricing decision tables afterwards (prepare_partner_workshop does). See scripts/apex/seedWorkshopPracticeEntry.apex.
+
+**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/seedWorkshopPracticeEntry.apex`
+
+---
+
 ### `set_personas_org_wide_defaults`
 
 **Description:** Sets Organization-Wide Defaults for the Sales Rep persona. Sales Cloud objects Account/Asset/Contract/Order → internal Read/Write (all internal users can see and edit); Opportunity stays Private (reps own their pipeline). The product / configuration model (ProductCatalog plus the catalog/config objects below) → Read/Read so the salesrep can browse catalogs and run the Set Up Quote configurator — the PST configuration-rule engine reads those records in the running user's context. UnitOfMeasure → Read/Read and UsageSummary / UsageBillingPeriodItem → internal Read, for the Account page's usage uploader and View Usage tables, which query in user mode. Restores the OWD the deleted post_sharing object-meta bundle used to set.
@@ -3185,6 +3215,18 @@
 **Options:**
 
 - `path`: `scripts/apex/setScratchOrgPassword.apex`
+
+---
+
+### `stale_workshop_practice_entry`
+
+**Description:** Lab 5 T1 fixture: move the WS-T1-PRACTICE price book entry between 100 and 101 without a decision table refresh, so Price_Book_Entry_Decision_Table_v2 reads Stale. Run per org after Lab 4, shortly before Lab 5, exactly once after the last refresh: a second run moves the entry back to the refreshed price, so the table still reads Stale but T1 has no mismatch. In no flow, because a later refresh undoes it. Afterwards wait_for_org_readiness -o refresh_flow prepare_partner_workshop exits 1 on this table, as intended; check the index with check_search_index_readiness. Needs seed_workshop_practice_entry. See scripts/apex/staleWorkshopPracticeEntry.apex.
+
+**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/staleWorkshopPracticeEntry.apex`
 
 ---
 
@@ -3292,7 +3334,7 @@
 
 ### `validate_setup`
 
-**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are injected from robot/requirements.txt. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
+**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are installed from robot/requirements.txt with pipx runpip. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
 
 **Class:** `tasks.rlm_validate_setup.ValidateSetup`
 
@@ -3327,9 +3369,21 @@
 
 ### `wait_for_org_readiness`
 
-**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on exactly the tables refresh_all_decision_tables refreshes for the current flags (read from the flow and its when: conditions); a table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
+**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on the tables named in the refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the flow and its when: conditions). Its sync_pricing_data step names no tables, so a table only that step refreshes (one you mapped to a pricing recipe yourself) is not waited on until you add it to the list of a refresh_dt_* step that runs for your flags. A table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+---
+
+### `wait_for_snapshot_org_readiness`
+
+**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and would drop options set on the step.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+**Options:**
+
+- `refresh_flow`: `prepare_snapshot_org`
 
 ---
 
@@ -3504,13 +3558,14 @@
 
 ### `deploy_post_payments_site`
 
-**Description:** Deploy Payments site settings only
+**Description:** Deploy Payments site settings only. The site's siteAdmin and siteGuestRecordDefaultOwner must name a user in the target org, so the deploy package gets the running user's username in place of the repo's placeholder; no repo file is written.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
 **Options:**
 
 - `path`: `unpackaged/post_payments/sites`
+- `transforms`: `[{'transform': 'find_replace', 'options': {'patterns': [{'find': 'payments-site-admin@example.com', 'inject_username'...`
 
 ---
 
@@ -3518,11 +3573,13 @@
 
 **Description:** Deploy Partner Relationship Management Metadata (with quote_est_tax and tax, partners also get read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
 
-**Class:** `tasks.rlm_deploy_with_fragments.DeployWithFragments`
+**Class:** `tasks.rlm_community.DeployNetworkMetadataWithFragments`
 
 **Options:**
 
 - `path`: `unpackaged/post_prm`
+- `network_name`: `rlm`
+- `placeholder_email`: `rlm-network-sender@example.com`
 - `flag`: `quote_est_tax,tax`
 - `require_on`: `SELECT COUNT() FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Quote' AND QualifiedApiName = 'TotalPr...`
 - `fragments`: `[{'path': 'permissionsets/RLM_Partner_Community_User_Perm_Set.permissionset', 'marker': '<!-- QUOTE_EST_TAX_GRANTS --...`

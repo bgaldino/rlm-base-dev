@@ -7,6 +7,7 @@ to build, configure, and maintain Salesforce environments. The library brings
 together skills grounded in documentation, metadata, and code, supported by
 deployment automation and example datasets.
 
+**[Start here](#start-here)** ·
 **[Browse the skills](.cursor/skills/README.md)** ·
 **[Explore the documentation](docs/index.md)** ·
 **[Build an environment](#build-and-configure-an-org)**
@@ -14,11 +15,68 @@ deployment automation and example datasets.
 **Which release this branch carries:** see [branch information](#branch-information) before
 choosing an org or release.
 
+## Start here
+
+**You were given an org** (a workshop, a demo org, day-to-day work on an org somebody
+else built): you can start with no clone and no build tools. What you can then run depends
+on the skill: each one's "Needs" line says what its steps ask for, and some steps (loading
+data, running a build task) still need a clone with the build toolchain.
+
+1. [Install the skills](#install-the-skills) in your coding agent.
+2. If you have the Salesforce CLI and are not signed in to the org yet:
+   `sf org login web --alias <sf-alias> --instance-url <your org's URL>`.
+   If you do not have the CLI, the [`setup-tiers` skill](.cursor/skills/setup-tiers/SKILL.md)
+   points you to Salesforce's [install page](https://developer.salesforce.com/tools/salesforcecli).
+   An org spun from a template also needs a one-time refresh of its decision tables and
+   search index. Ask whoever gave you the org whether it was done. If it was not, you do
+   not need the build toolchain for it: on a QuantumBit build it can be done from inside the org
+   ([the routes](docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template)).
+3. Ask your agent **"What can I do here?"** The
+   [setup-tiers skill](.cursor/skills/setup-tiers/SKILL.md) checks what your setup has
+   and says which skills you can run and what the rest would take.
+4. [Give it a task](#start-with-a-skill).
+
+**You want to build an org:** go to [Build and configure an org](#build-and-configure-an-org).
+
+## Install the skills
+
+You do not need to clone this repository to use the skills. In Claude Code, add the plugin:
+`claude plugin marketplace add bgaldino/rlm-base-dev`, then
+`claude plugin install revenue-cloud-foundations@rlm-base` (the installed copy is large; Codex
+has the same plugin, and the guide gives its commands). In any client,
+`npx skills add bgaldino/rlm-base-dev` (needs Node.js; the guide gives the version) installs the skill files alone,
+as does the skills zip from a `skills-v<version>` release on the
+[Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed. The zip
+has been tried in Claude Code, Codex and GitHub Copilot; the installer in a clean container, where
+the GitHub Copilot CLI listed every skill. Every route and its details are in the
+[install guide](docs/guides/agent-skill-discovery.md).
+
+What you can run depends on your setup. The skills name four setups:
+
+- the skill files alone (`knowledge`): most skills can be read and planned from;
+- the Salesforce MCP Server connected to your org (`mcp`);
+- the Salesforce CLI, Python and the repository's files from the plugin or a clone
+  (`workstation`): running the repository's scripts against an org;
+- a clone with the build toolchain (`build`): building an org.
+
+Each skill's "Needs" line says which it asks for, to plan and to run, and the
+[install guide](docs/guides/agent-skill-discovery.md#four-doors-what-each-setup-can-do)
+has the full table.
+
 ## Start with a skill
 
-1. **Clone or download this repository** and open it in your coding agent's workspace.
-2. **Give the agent a task.** Start with the prompt below or pick a capability from the table.
+1. **Open your coding agent** where the skills are installed, or in a clone of this repository.
+2. **Give the agent a task.** Start with a prompt below or pick a capability from the table.
 3. **Follow the selected skill.** It links to the relevant references, tools, and verification steps.
+
+With the skills installed:
+
+```text
+I want to understand how products, pricing, and usage grants relate in
+Revenue Cloud. Use the Revenue Cloud skills and tell me which ones you used.
+```
+
+In a clone, where the agent can also read the repository's references:
 
 ```text
 Read AGENTS.md and the skill catalog in .cursor/skills/README.md.
@@ -26,18 +84,14 @@ Choose the relevant skill, then use the repository's references to explain
 how products, pricing, and usage grants relate. Cite the files you use.
 ```
 
-The skills are Markdown guides that any coding agent with repository-file access
-can read. They live under `.cursor/skills/` for historical reasons. Use the prompt
-above with Cursor, Claude Code, Codex, GitHub Copilot, or another file-capable agent;
-native skill discovery varies by tool
-([setup and verified clients](docs/guides/agent-skill-discovery.md)).
-[AGENTS.md](AGENTS.md) provides the shared
-project instructions and safety rules.
+The skills are Markdown guides that any coding agent with file access can read. They
+live under `.cursor/skills/` for historical reasons. Native skill discovery varies by
+tool ([setup and verified clients](docs/guides/agent-skill-discovery.md)). In a clone,
+[AGENTS.md](AGENTS.md) provides the shared project instructions and safety rules.
 
-You can explore the checked-in guides and references without connecting a Salesforce
-org. Running scripts or changing an org requires the tools and access described by
-the selected skill. Keep the full repository available: skills reference files
-outside their own folders.
+You can read and plan from the skills without connecting a Salesforce org. A skill's
+steps often name scripts, datasets and references outside its own folder: the zip and
+the installer do not carry those, the plugin and a clone do.
 
 | I want to… | Start here |
 |---|---|
