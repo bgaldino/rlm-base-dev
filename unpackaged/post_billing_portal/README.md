@@ -65,8 +65,8 @@ The `prepare_billing_portal` flow runs the following numbered steps:
 1. Deploy `post_billing_portal` metadata — only when `billing_portal_deploy` is also true
 1. Publish Self-Service Billing Portal community
 1. Create the sample portal user (`create_billing_portal_sample_user`)
-1. Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_permission_set_licenses`)
-1. Assign it the `BillingExperienceCloudUser` permission set (`assign_permission_sets`)
+1. Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_org_access`, catalog set `billing_portal_licenses`)
+1. Assign it the `BillingExperienceCloudUser` permission set (`assign_org_access`, catalog set `billing_portal_permission_sets`)
 
 Steps 2-4 are skipped when `billing_portal_deploy` is false: the community is created from the standard template but no custom site content is deployed over it. Steps 6-8 also need `billing_portal_deploy` and the flags of the account they use (`qb`, `tax`, `sample_data`, and `refresh` off).
 
