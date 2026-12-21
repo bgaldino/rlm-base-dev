@@ -11,10 +11,10 @@
             <name>Amount</name>
         </fields>
         <fields>
-            <alias>ChildName</alias>
+            <alias>ProductName</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>ChildName</name>
+            <name>ProductName</name>
         </fields>
         <fields>
             <alias>ParentReference</alias>
@@ -23,41 +23,41 @@
             <name>ParentReference</name>
         </fields>
         <fields>
-            <alias>Status</alias>
+            <alias>ProductType</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>Status</name>
+            <name>ProductType</name>
         </fields>
-        <label>Child</label>
-        <name>Child</name>
+        <label>QuoteLine</label>
+        <name>QuoteLine</name>
         <parentDataSource>Sample_Context</parentDataSource>
-        <sourceName>Child</sourceName>
+        <sourceName>QuoteLine</sourceName>
         <subtype>ContextNode</subtype>
         <type>Context</type>
     </datasources>
     <datasources>
         <fields>
-            <alias>Target</alias>
+            <alias>ListTotal</alias>
             <dataType>Numeric</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>Target</name>
+            <name>ListTotal</name>
         </fields>
         <fields>
-            <alias>ParentId</alias>
+            <alias>QuoteId</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>ParentId</name>
+            <name>QuoteId</name>
         </fields>
         <fields>
-            <alias>ParentName</alias>
+            <alias>QuoteName</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>ParentName</name>
+            <name>QuoteName</name>
         </fields>
-        <label>Parent</label>
-        <name>Parent</name>
+        <label>Quote</label>
+        <name>Quote</name>
         <parentDataSource>Sample_Context</parentDataSource>
-        <sourceName>Parent</sourceName>
+        <sourceName>Quote</sourceName>
         <subtype>ContextNode</subtype>
         <type>Context</type>
     </datasources>
@@ -70,34 +70,34 @@
         <type>Context</type>
     </datasources>
     <filters>
-        <criteria><operator>Equals</operator><sequence>1</sequence><sourceFieldName>Status</sourceFieldName><value>Active</value></criteria>
+        <criteria><operator>Equals</operator><sequence>1</sequence><sourceFieldName>ProductType</sourceFieldName><value>Recurring</value></criteria>
         <filterCondition>1</filterCondition>
         <isDynamicFilter>false</isDynamicFilter>
-        <label>Match Children</label>
-        <name>Match_Children</name>
-        <sourceName>Child</sourceName>
+        <label>Recurring Lines</label>
+        <name>Recurring_Lines</name>
+        <sourceName>QuoteLine</sourceName>
     </filters>
     <aggregates>
-        <fields><aggregateFunction>Sum</aggregateFunction><alias>MatchTotal</alias><sourceFieldName>Amount</sourceFieldName></fields>
-        <fields><aggregateFunction>Count</aggregateFunction><alias>MatchCount</alias><sourceFieldName>ChildName</sourceFieldName></fields>
-        <fields><aggregateFunction>Unique</aggregateFunction><alias>MatchNames</alias><sourceFieldName>ChildName</sourceFieldName></fields>
+        <fields><aggregateFunction>Sum</aggregateFunction><alias>RecurringTotal</alias><sourceFieldName>Amount</sourceFieldName></fields>
+        <fields><aggregateFunction>Count</aggregateFunction><alias>RecurringCount</alias><sourceFieldName>ProductName</sourceFieldName></fields>
+        <fields><aggregateFunction>Unique</aggregateFunction><alias>RecurringProducts</alias><sourceFieldName>ProductName</sourceFieldName></fields>
         <groupBy>ParentReference</groupBy>
-        <label>Match Totals</label>
-        <name>Match_Totals</name>
-        <sourceName>Match_Children</sourceName>
+        <label>Recurring Totals</label>
+        <name>Recurring_Totals</name>
+        <sourceName>Recurring_Lines</sourceName>
     </aggregates>
     <joins>
-        <fields><alias>ParentId</alias><sourceFieldName>ParentId</sourceFieldName><sourceName>Parent</sourceName></fields>
-        <fields><alias>ParentName</alias><sourceFieldName>ParentName</sourceFieldName><sourceName>Parent</sourceName></fields>
-        <fields><alias>Target</alias><sourceFieldName>Target</sourceFieldName><sourceName>Parent</sourceName></fields>
-        <fields><alias>MatchTotal</alias><sourceFieldName>MatchTotal</sourceFieldName><sourceName>Match_Totals</sourceName></fields>
-        <fields><alias>MatchCount</alias><sourceFieldName>MatchCount</sourceFieldName><sourceName>Match_Totals</sourceName></fields>
-        <fields><alias>MatchNames</alias><sourceFieldName>MatchNames</sourceFieldName><sourceName>Match_Totals</sourceName></fields>
-        <joinKeys><primarySourceFieldName>ParentId</primarySourceFieldName><secondarySourceFieldName>ParentReference</secondarySourceFieldName></joinKeys>
-        <label>Parent With Totals</label>
-        <name>Parent_With_Totals</name>
-        <primarySourceName>Parent</primarySourceName>
-        <secondarySourceName>Match_Totals</secondarySourceName>
+        <fields><alias>QuoteId</alias><sourceFieldName>QuoteId</sourceFieldName><sourceName>Quote</sourceName></fields>
+        <fields><alias>QuoteName</alias><sourceFieldName>QuoteName</sourceFieldName><sourceName>Quote</sourceName></fields>
+        <fields><alias>ListTotal</alias><sourceFieldName>ListTotal</sourceFieldName><sourceName>Quote</sourceName></fields>
+        <fields><alias>RecurringTotal</alias><sourceFieldName>RecurringTotal</sourceFieldName><sourceName>Recurring_Totals</sourceName></fields>
+        <fields><alias>RecurringCount</alias><sourceFieldName>RecurringCount</sourceFieldName><sourceName>Recurring_Totals</sourceName></fields>
+        <fields><alias>RecurringProducts</alias><sourceFieldName>RecurringProducts</sourceFieldName><sourceName>Recurring_Totals</sourceName></fields>
+        <joinKeys><primarySourceFieldName>QuoteId</primarySourceFieldName><secondarySourceFieldName>ParentReference</secondarySourceFieldName></joinKeys>
+        <label>Quote With Totals</label>
+        <name>Quote_With_Totals</name>
+        <primarySourceName>Quote</primarySourceName>
+        <secondarySourceName>Recurring_Totals</secondarySourceName>
         <type>Inner</type>
     </joins>
     <definitionRunMode>OnDemand</definitionRunMode>
@@ -115,7 +115,7 @@
     </parameters>
     <processType>ContextService</processType>
     <status>Active</status>
-<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentId</sourceFieldName><targetFieldName>ParentId</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentName</sourceFieldName><targetFieldName>ParentName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Target</sourceFieldName><targetFieldName>Target</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>MatchTotal</sourceFieldName><targetFieldName>MatchTotal</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>MatchCount</sourceFieldName><targetFieldName>MatchCount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>MatchNames</sourceFieldName><targetFieldName>MatchNames</targetFieldName></fields><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Simple</jsonStructureType><label>Parent JSON</label><name>Parent_JSON</name><operationType>Insert</operationType><shouldCreateTargetObject>false</shouldCreateTargetObject><sourceName>Parent_With_Totals</sourceName><storageType>JSON</storageType><targetObjectName>Parent</targetObjectName><writebackSequence>1</writebackSequence></writebacks>
-<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentReference</sourceFieldName><targetFieldName>ParentReference</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ChildName</sourceFieldName><targetFieldName>ChildName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Amount</sourceFieldName><targetFieldName>Amount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Status</sourceFieldName><targetFieldName>Status</targetFieldName></fields><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Simple</jsonStructureType><label>Child JSON</label><name>Child_JSON</name><operationType>Insert</operationType><shouldCreateTargetObject>false</shouldCreateTargetObject><sourceName>Child</sourceName><storageType>JSON</storageType><targetObjectName>Child</targetObjectName><writebackSequence>2</writebackSequence></writebacks>
-<atomicWritebacks><label>Parent Composite</label><name>Parent_Composite</name><writebackObjectRelationships><childWritebackObjectName>Child_JSON</childWritebackObjectName><childWritebackObjectField>ParentReference</childWritebackObjectField><parentWritebackObjectField>ParentId</parentWritebackObjectField><parentWritebackObjectName>Parent_JSON</parentWritebackObjectName><sequenceNumber>1</sequenceNumber></writebackObjectRelationships><writebackSequence>3</writebackSequence></atomicWritebacks>
+<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>QuoteId</sourceFieldName><targetFieldName>QuoteId</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>QuoteName</sourceFieldName><targetFieldName>QuoteName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ListTotal</sourceFieldName><targetFieldName>ListTotal</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>RecurringTotal</sourceFieldName><targetFieldName>RecurringTotal</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>RecurringCount</sourceFieldName><targetFieldName>RecurringCount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>RecurringProducts</sourceFieldName><targetFieldName>RecurringProducts</targetFieldName></fields><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Simple</jsonStructureType><label>Quote JSON</label><name>Quote_JSON</name><operationType>Insert</operationType><shouldCreateListTotalObject>false</shouldCreateListTotalObject><sourceName>Quote_With_Totals</sourceName><storageType>JSON</storageType><targetObjectName>Quote</targetObjectName><writebackSequence>1</writebackSequence></writebacks>
+<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentReference</sourceFieldName><targetFieldName>ParentReference</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ProductName</sourceFieldName><targetFieldName>ProductName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Amount</sourceFieldName><targetFieldName>Amount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ProductType</sourceFieldName><targetFieldName>ProductType</targetFieldName></fields><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Simple</jsonStructureType><label>QuoteLine JSON</label><name>Line_JSON</name><operationType>Insert</operationType><shouldCreateListTotalObject>false</shouldCreateListTotalObject><sourceName>QuoteLine</sourceName><storageType>JSON</storageType><targetObjectName>QuoteLine</targetObjectName><writebackSequence>2</writebackSequence></writebacks>
+<atomicWritebacks><label>Quote Composite</label><name>Quote_Composite</name><writebackObjectRelationships><childWritebackObjectName>Line_JSON</childWritebackObjectName><childWritebackObjectField>ParentReference</childWritebackObjectField><parentWritebackObjectField>QuoteId</parentWritebackObjectField><parentWritebackObjectName>Quote_JSON</parentWritebackObjectName><sequenceNumber>1</sequenceNumber></writebackObjectRelationships><writebackSequence>3</writebackSequence></atomicWritebacks>
 </BatchCalcJobDefinition>
