@@ -236,7 +236,7 @@ the delete answers "A rule library with ruleset cannot be deleted"; after the pr
 then deleted, and the library's version set Inactive, it still answers "GlobalPromotionsForRLM usageType
 is already in use in subtype-association". [Measured: 2026-11-30, 264, fresh build, a second library made
 for the test] A library no promotion was ever compiled into deletes with an sObject DELETE on the
-`RuleLibrary` row: one with no version (the case step 4 stops on), one with a Draft version, and one whose
+`RuleLibrary` row: one with no version (the case step 5 stops on), one with a Draft version, and one whose
 Active version had no tag mappings. Activating a version with no mappings is accepted, which is how an
 incomplete Active library arises. [Measured: 2026-11-30, 264, an org with Revenue Insights on] So a library
 that has held a promotion stays; leave it in place and point `ruleLibraryName` at the library you want.

@@ -2317,7 +2317,7 @@
 
 ### `extend_context_promotions`
 
-**Description:** ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule library is built on it. Reuses an existing one, so a rerun adds nothing. Step 2 of prepare_promotions.
+**Description:** ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule library is built on it. Reuses an existing one, so a rerun adds nothing. Step 3 of prepare_promotions.
 
 **Class:** `tasks.rlm_extend_stdctx.ExtendStandardContext`
 

@@ -3461,7 +3461,7 @@ tasks:
     description: >
       ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as
       ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule
-      library is built on it. Reuses an existing one, so a rerun adds nothing. Step 2 of prepare_promotions.
+      library is built on it. Reuses an existing one, so a rerun adds nothing. Step 3 of prepare_promotions.
     class_path: tasks.rlm_extend_stdctx.ExtendStandardContext
     options:
       name: ExtendedCartEligiblePromotion
@@ -4531,7 +4531,7 @@ flows:
         # to create and manage them, RevPromotionsManagement to apply them on a quote or order.
         # The platform offers them only once step 1's settings are on. Both are when_available
         # in config/access_catalog.yml: an org that lacks one, or has no free seat of the
-        # single-seat license PromotionDesignerBasic needs, is a recorded skip and the flow goes on.
+        # license PromotionDesignerBasic needs, which can have a single seat, is a recorded skip and the flow goes on.
         task: assign_org_access
         options:
           access_set: promotions_permission_sets
