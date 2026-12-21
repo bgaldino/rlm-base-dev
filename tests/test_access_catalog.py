@@ -301,7 +301,7 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(state(), "not_assigned")       # the first is still assignable: the louder state
         each[0]["license"] = []
         self.assertEqual(state(), "no_seat")            # nobody who lacks it can be given any item
-        each[0]["permission_set"] = ["a__SetA"]         # a user who already has it is not counted
+        each[0].update(permission_set=["a__SetA"], license=["OneSeat"])   # has it: not counted, though not blocked
         self.assertEqual(state(), "no_seat")
 
     def test_a_name_with_one_item_that_needs_no_full_license_is_not_a_seat_skip(self):
