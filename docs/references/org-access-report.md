@@ -95,7 +95,7 @@ The step's `when:` still decides whether it runs. When it runs, the task reads t
 | Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the two core group steps set it, as the task they replace passed over such refusals. |
 
 `-o user_alias <alias>` assigns to every active user with that alias in place of the running user.
-Give a flow step one alias: the report reads a step's `user_alias` as a single name.
+A step may name several aliases, as a list or a comma-separated string; the report reads each as its own assignee.
 `recalculate_permission_set_groups -o access_set <group set>` takes the same names, and leaves out a
 `when_available` group the org lacks. It finds groups by name with no namespace, so it refuses a set
 that names a packaged group (`namespace__Name`).

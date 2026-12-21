@@ -192,13 +192,20 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
             kind, names = _step_assigns(step.get("task"), options, tasks, sets, f"{flow_name}/{number}")
             if not kind:
                 continue
-            assignee = str(options.get("user_alias") or "").strip() or RUNNING_USER
+            # user_alias may name several users, as a list or a comma-separated string: one
+            # assignee each, as the assignment tasks read it.
+            aliases = options.get("user_alias")
+            if not isinstance(aliases, (list, tuple)):
+                aliases = [] if aliases is None else [aliases]
+            aliases = [part.strip() for item in aliases for part in str(item).split(",")]
+            assignees = list(dict.fromkeys(a for a in aliases if a)) or [RUNNING_USER]
             for name in names:
-                entry = found.setdefault((kind, name, assignee), {
-                    "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
-                entry["runs"] = _or([entry["runs"], state])
-                if f"{flow_name}/{number}" not in entry["steps"]:
-                    entry["steps"].append(f"{flow_name}/{number}")
+                for assignee in assignees:
+                    entry = found.setdefault((kind, name, assignee), {
+                        "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
+                    entry["runs"] = _or([entry["runs"], state])
+                    if f"{flow_name}/{number}" not in entry["steps"]:
+                        entry["steps"].append(f"{flow_name}/{number}")
     walk(root_flow, ())
     return sorted(found.values(), key=lambda e: (e["kind"], e["name"].lower(), e["assignee"]))
 

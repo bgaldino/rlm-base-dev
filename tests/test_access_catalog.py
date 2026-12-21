@@ -487,6 +487,15 @@ class SetsTest(unittest.TestCase):
                                ("license", "TemplateLic", ac.RUNNING_USER, True),
                                ("group", "GroupA", "salesrep", False)})
 
+    def test_a_step_naming_several_aliases_has_one_assignee_for_each(self):
+        tasks = {"assign_org_access": {"class_path": "tasks.rlm_access_assign.AssignOrgAccess"}}
+        for aliases in (["rep", "admin"], "rep, admin", ["rep", "admin", "rep"], ["rep,admin"], " rep ,, admin "):
+            f = {"r": {"steps": {1: {"task": "assign_org_access",
+                                     "options": {"access_set": "groups", "user_alias": aliases}}}}}
+            got = [(e["name"], e["assignee"]) for e in ac.collect_intent(f, "r", {}, {}, tasks, self.sets)]
+            with self.subTest(aliases=aliases):
+                self.assertEqual(got, [("GroupA", "admin"), ("GroupA", "rep")])
+
     def test_a_step_naming_no_known_set_is_refused(self):
         tasks = {"assign_org_access": {"class_path": "tasks.rlm_access_assign.AssignOrgAccess"}}
         for options in ({"access_set": "nope"}, {}, {"access_set": ["core"]}):
@@ -820,6 +829,31 @@ class RepoPathTest(unittest.TestCase):
             for bad in ("../real/config/access_catalog.yml", "config/../../x.yml", "/etc/hosts"):
                 with self.subTest(bad=bad), self.assertRaises(Exception):
                     repo_path(str(work), bad, "catalog")
+
+    def test_a_baseline_is_not_written_through_a_link(self):
+        import os
+        import tempfile
+        from tasks.rlm_access_report import ReportOrgAccess
+        task = ReportOrgAccess.__new__(ReportOrgAccess)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, work = Path(tmp) / "repo", Path(tmp) / "work"
+            (repo / "config" / "access_baselines").mkdir(parents=True)
+            (repo / "config" / "elsewhere").mkdir()
+            (repo / "config" / "access_catalog.yml").write_text("version: 1\n")
+            os.symlink(repo / "config" / "access_catalog.yml", repo / "config" / "access_baselines" / "ent.json")
+            work.mkdir()
+            os.symlink(repo / "config", work / "config", target_is_directory=True)   # a build workspace
+            for root in (repo, work):
+                with self.subTest(root=root.name):
+                    ok = task._repo_path(str(root), "config/access_baselines/new.json", "write_baseline")
+                    self.assertEqual(ok.name, "new.json")
+                    with self.assertRaisesRegex(Exception, "not a link"):
+                        task._repo_path(str(root), "config/access_baselines/ent.json", "write_baseline")
+            os.unlink(repo / "config" / "access_baselines" / "ent.json")
+            os.rmdir(repo / "config" / "access_baselines")
+            os.symlink(repo / "config" / "elsewhere", repo / "config" / "access_baselines", target_is_directory=True)
+            with self.assertRaisesRegex(Exception, "not a link"):   # the folder itself a link
+                task._repo_path(str(repo), "config/access_baselines/new.json", "write_baseline")
 
     def test_a_link_below_a_top_level_entry_that_leads_out_is_refused(self):
         import os

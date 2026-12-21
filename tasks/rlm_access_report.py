@@ -292,9 +292,16 @@ class ReportOrgAccess(OrgAccessTask):
         """A path option, taken under the repository root (see repo_path); one that leaves it is refused."""
         root = Path(os.path.abspath(repo_root))
         path = repo_path(root, relative, option)
-        if option == "write_baseline" and (path.suffix != ".json" or root / "config" / "access_baselines" != path.parent):
-            raise TaskOptionsError(
-                f"write_baseline must be a .json file directly under config/access_baselines/, got {relative!r}")
+        if option == "write_baseline":
+            # The file written is where the path really leads: below config/ (itself a link in a
+            # build workspace) no link may stand in for the folder or the file, or the write would
+            # land on another file, such as the catalog.
+            folder = Path(os.path.realpath(root / "config")) / "access_baselines"
+            if (path.suffix != ".json" or root / "config" / "access_baselines" != path.parent
+                    or Path(os.path.realpath(path)) != folder / path.name):
+                raise TaskOptionsError(
+                    f"write_baseline must be a .json file directly under config/access_baselines/, and not a "
+                    f"link, got {relative!r}")
         return path
 
     def _read_json(self, path):
