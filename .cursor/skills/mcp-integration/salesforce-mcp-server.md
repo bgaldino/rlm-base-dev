@@ -86,6 +86,9 @@ Re-check any tool name written into a prompt, a connector config or a skill once
 - **Revenue Cloud tools on this server** need `RevAgenticApiAccess`, and
   `RevAgenticApiAdminAccess` for the admin tools. They come with the Revenue Cloud user
   licence but are granted through a permission set. [Platform notice, not measured]
+  No platform permission set grants either. A build with `agents` on deploys
+  `RLM_AgentAccess` and `RLM_AgentAccessAdmin` (`unpackaged/post_agent_access`) and assigns
+  both to the build user, and the first to the `salesrep` persona when `personas` is on.
   The `ent-r0` scratch admin had neither. Without them, discover queries returned mostly
   other products' actions for Revenue Cloud tasks. With both assigned
   through a custom permission set, queries to create, price or place a quote, or place a

@@ -5355,8 +5355,10 @@ flows:
         # Revenue Cloud agent tool access for the persona: the user side only, never
         # RLM_AgentAccessAdmin (owner decision, todo 576). The set is deployed by
         # prepare_agents step 11, which prepare_rlm_org runs before this flow, so the
-        # step is gated on agents as well as personas. The persona holds the Revenue
-        # Cloud license the permission needs through its permission set group.
+        # step is gated on agents as well as personas. The flags are checked, not
+        # whether the set landed: running prepare_personas on its own with agents on
+        # needs deploy_agent_access run first. The permission needs the Revenue Cloud
+        # license, which the persona user holds once its permission set group is assigned.
         task: assign_permission_sets
         when: project_config.project__custom__personas and project_config.project__custom__agents
         options:
