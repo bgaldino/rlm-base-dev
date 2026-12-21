@@ -267,7 +267,10 @@ def load_sets(data: Any, catalog) -> Dict[str, Dict[str, Any]]:
             tier = catalog[body["kind"]].get(name, {}).get("tier")
             if tier in ("implied", "ignored"):
                 raise CatalogError(f"access catalog set {set_name} assigns {name}, which the catalog lists as {tier}")
-        out[set_name.strip()] = {"kind": body["kind"], "names": names}
+        key = set_name.strip()
+        if key in out:   # two keys that differ only in surrounding spaces would overwrite one another
+            raise CatalogError(f"access catalog defines the set {key} twice")
+        out[key] = {"kind": body["kind"], "names": names}
     return out
 
 

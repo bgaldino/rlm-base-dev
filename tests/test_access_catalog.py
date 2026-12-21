@@ -417,6 +417,8 @@ class SetsTest(unittest.TestCase):
             {"sets": {"a": {"kind": "license", "names": ["X", "X"]}}},
             {"sets": {"a": {"kind": "license", "names": ["X"], "when": "tso"}}},
             {"sets": {"a": {"kind": "license", "names": [None]}}},
+            # Two keys that differ only in surrounding spaces would overwrite one another.
+            {"sets": {"a": {"kind": "license", "names": ["X"]}, " a": {"kind": "group", "names": ["Y"]}}},
             # A name the catalog says no step assigns cannot be in a set.
             {"sets": {"a": {"kind": "license", "names": ["Brought"]}}},
         ]
@@ -424,6 +426,22 @@ class SetsTest(unittest.TestCase):
             data = {**SETS_FILE, **extra}
             with self.subTest(extra=extra), self.assertRaises(ac.CatalogError):
                 ac.load_sets(data, ac.load_catalog(data))
+
+    def test_a_catalog_file_that_gives_a_key_twice_is_refused(self):
+        import tempfile
+        from tasks.rlm_access_report import read_catalog
+        good = "version: 1\nsets:\n  a:\n    kind: license\n    names: [X]\n"
+        bad = [good + "  a:\n    kind: group\n    names: [Y]\n",          # the same set twice
+               good + "sets:\n  b:\n    kind: group\n    names: [Y]\n",   # the same top-level key twice
+               good + "  ' a':\n    kind: group\n    names: [Y]\n"]        # differing only in spaces
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.yml"
+            path.write_text(good)
+            self.assertEqual(read_catalog(path)[1], {"a": {"kind": "license", "names": ["X"]}})
+            for text in bad:
+                path.write_text(text)
+                with self.subTest(text=text), self.assertRaisesRegex(ac.CatalogError, "twice"):
+                    read_catalog(path)
 
     def test_a_set_step_states_intent_like_an_api_names_step(self):
         tasks = {"assign_org_access": {"class_path": "tasks.rlm_access_assign.AssignOrgAccess"}}

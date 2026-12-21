@@ -96,10 +96,35 @@ def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, reque
     return out
 
 
+def _load_yaml_without_repeated_keys(text):
+    """Parse YAML, refusing a mapping that gives one key twice (plain YAML keeps the last, silently)."""
+    class Loader(yaml.SafeLoader):
+        pass
+
+    def mapping(loader, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            key = loader.construct_object(key_node, deep=True)
+            if isinstance(key, str):
+                key = key.strip()
+            try:
+                repeated = key in seen
+                seen.add(key)
+            except TypeError:   # an unhashable key: the loader reports it below
+                repeated = False
+            if repeated:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"the key {key!r} is given twice in one mapping", key_node.start_mark)
+        return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+    Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
+    return yaml.load(text, Loader=Loader)  # noqa: S506 - a SafeLoader subclass
+
+
 def read_catalog(path):
     """The access catalog file at `path`, validated: (catalog, sets)."""
     try:
-        data = yaml.safe_load(Path(path).read_text())
+        data = _load_yaml_without_repeated_keys(Path(path).read_text())
     except (OSError, yaml.YAMLError) as exc:
         raise CatalogError(f"cannot read {path}: {exc}") from None
     catalog = load_catalog(data)
