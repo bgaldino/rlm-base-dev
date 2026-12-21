@@ -442,6 +442,13 @@ class SetsTest(unittest.TestCase):
                 path.write_text(text)
                 with self.subTest(text=text), self.assertRaisesRegex(ac.CatalogError, "twice"):
                     read_catalog(path)
+            # The parse itself is unchanged: merge keys, anchors and a recursive anchor still read.
+            from tasks.rlm_access_report import _load_yaml_without_repeated_keys as load
+            import yaml
+            for text in ("b: &b {a: 1}\nx:\n  <<: *b\n  a: 2\n", "a: &a {b: *a}\n", "", "- 1\n- {a: 1}\n",
+                         "1: x\n'1': y\n"):
+                with self.subTest(text=text):
+                    self.assertEqual(repr(load(text)), repr(yaml.safe_load(text)))
 
     def test_a_set_step_states_intent_like_an_api_names_step(self):
         tasks = {"assign_org_access": {"class_path": "tasks.rlm_access_assign.AssignOrgAccess"}}
