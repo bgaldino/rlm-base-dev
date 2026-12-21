@@ -92,7 +92,7 @@ Stamp the git commit hash into the org
 
 ### `assign_feature_permission_sets`
 
-Assign feature-gated permission sets after PSGs are updated
+Assign feature-gated permission sets, and the Unified Catalog admin group every build, after PSGs are updated
 
 **Steps:**
 
@@ -100,6 +100,8 @@ Assign feature-gated permission sets after PSGs are updated
    - `access_set`: `einstein_permission_sets`
 2. **task** `assign_org_access`  `when: project_config.project__custom__einstein and org_config.org_type != "Developer Edition"`
    - `access_set`: `einstein_enterprise_permission_sets`
+3. **task** `assign_org_access`
+   - `access_set`: `unified_catalog_groups`
 
 ---
 

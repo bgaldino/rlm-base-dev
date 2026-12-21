@@ -4063,7 +4063,7 @@ flows:
 
   assign_feature_permission_sets:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission sets after PSGs are updated
+    description: Assign feature-gated permission sets, and the Unified Catalog admin group every build, after PSGs are updated
     steps:
       1:
         task: assign_org_access
@@ -4075,6 +4075,13 @@ flows:
         when: project_config.project__custom__einstein and org_config.org_type != "Developer Edition"
         options:
           access_set: einstein_enterprise_permission_sets
+      3:
+        # Every build, no flag: the Unified Catalog admin group for the build user. It is
+        # when_available in config/access_catalog.yml, so an org that lacks it, or whose
+        # single seat of its license another user holds, records a skip.
+        task: assign_org_access
+        options:
+          access_set: unified_catalog_groups
 
   extend_context_definitions:
     group: Revenue Lifecycle Management

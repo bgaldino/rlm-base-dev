@@ -61,6 +61,10 @@ when_available:
     names:
       # RLM_TSO is not here: this repository deploys it when tso is on, so its steps must find it.
       - UnifiedCatalogDesignerPsl
+  - kind: group
+    reason: On the standard scratch shapes its license has a single seat, and an edition may lack it.
+    names:
+      - UnifiedCatalogAdminPsl
 
 implied:
   - kind: license
@@ -201,8 +205,14 @@ sets:
     names:
       - CopilotSalesforceUserPSG
       - CopilotSalesforceAdminPSG
-      - UnifiedCatalogAdminPsl
       - UnifiedCatalogDesignerPsl
+  # Every build, for the build user: Help lists the group among what installing Billing
+  # Dispute Management's service process templates needs
+  # [Help: ind.billing_dispute_management_enable].
+  unified_catalog_groups:
+    kind: group
+    names:
+      - UnifiedCatalogAdminPsl
   agents_groups:
     kind: group
     names:

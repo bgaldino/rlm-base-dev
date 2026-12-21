@@ -260,15 +260,15 @@ Assigned in `prepare_core` step 12 via `assign_org_access` (preceded by a `recal
 `AIAcceleratorPsl`, `AdvancedCsvDataImport`, `AnalyticsQueryService`, `CDPAdmin`, `CGAnalyticsAdmin`, `CLMAnalyticsAdmin`, `CallCoachingIncluded`, `CallCoachingUserPsl`, `ContractsAIClauseDesigner`, `ContractsAIRuntimeUser`, `DataCloudMtrcsVisualizationPsl`, `EinsteinActivityCaptureIncluded`, `EinsteinAgentCWU`, `EinsteinAnalyticsAdmin`, `EinsteinAnalyticsPlusAdmin`, `EinsteinAssistantPsl`, `EinsteinCopilotReviewMyDay`, `EinsteinDiscoveryInTableau`, `EinsteinGPTCallExplorerPsl`, `EinsteinGPTGetProductPricing`, `EinsteinGPTSalesCallSummaries`, `EinsteinGPTSalesEmails`, `EinsteinGPTSalesMiningPsl`, `EinsteinGPTSalesSummaries`, `EinsteinGPTSearchAnswers`, `EinsteinPredictionsManagerAdmin`, `EinsteinReplyRecommendations`, `EinsteinSearchAnswers`, `EinsteinSendMeetingRequestCopilot`, `EinsteinServiceInnovations`, `GenieAdmin`, `HighVelocitySalesCadenceCreatorIncluded`, `HighVelocitySalesQuickCadenceCreatorIncluded`, `HighVelocitySalesUserIncluded`, `InboxIncluded`, `MetadataStudioUser`, `NLPServicePsl`, `PipelineInspectionIncluded`, `PrismBackofficeUser`, `PrismPlaygroundUser`, `QueryForDataPipelines`, `SalesActionReviewBuyingCommittee`, `SalesCloudEinsteinIncluded`, `SalesCloudUnlimitedIncluded`, `SalesMeetingsIncluded`, `TableauEinsteinAdmin`, `TableauEinsteinAnalyst`, `TableauEinsteinIncludedAppBusinessUser`, `TableauIncludedAppManager`, `TableauUser`
 </details>
 
-### Copilot/Catalog PSGs (sets `tso_platform_groups` / `agents_groups`)
+### Copilot/Catalog PSGs (sets `tso_platform_groups` / `agents_groups` / `unified_catalog_groups`)
 
-These Salesforce-managed PSGs are assigned in two contexts:
+These Salesforce-managed PSGs are assigned in three contexts:
 
 | PSG | Assigned When | Flow Step |
 |---|---|---|
 | `CopilotSalesforceUserPSG` | `tso: true` OR `agents: true` | `prepare_tso` step 1 / `prepare_agents` step 1 |
 | `CopilotSalesforceAdminPSG` | `tso: true` OR `agents: true` | `prepare_tso` step 1 / `prepare_agents` step 1 |
-| `UnifiedCatalogAdminPsl` | `tso: true` only | `prepare_tso` step 1 |
+| `UnifiedCatalogAdminPsl` | every build, when the org has it and its license has a free seat (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
 | `UnifiedCatalogDesignerPsl` | `tso: true` only | `prepare_tso` step 1 |
 
 ---
@@ -411,6 +411,7 @@ The following table shows the sequence of all permission-related steps across th
 | 1.12 | `prepare_core` > `assign_org_access` | `RLM_TSO` PSG | `tso` |
 | 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager` | `einstein` |
 | 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
+| 1.16.3 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `UnifiedCatalogAdminPsl` (group), when the org has it | -- |
 | 4.8 | `prepare_payments` > `assign_permission_sets` | `RLM_Payments` | `payments` |
 | 7.2.3 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_Approvals` | `quantumbit` + `approvals` |
 | 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | `quantumbit` |
