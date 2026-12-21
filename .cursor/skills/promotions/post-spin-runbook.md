@@ -39,11 +39,13 @@ the `prepare_promotions` flow does that first (next section).
 
 **Licence the settings need.** The four settings the flow deploys can be turned on only where the org has
 the Global Promotions Management Basic licence (the scratch feature `GlobalPromotionsMgmtBasic`); the full
-Unified Promotions licence is not needed for any of them. The Revenue Cloud licence on its own does not
-bring the Basic licence, so on an org without it `deploy_promotions_settings` cannot set the fields.
-[Platform behaviour, traced] Before running the flow on an org you did not build from this repo's shapes,
-check it: `sf data query -q "SELECT DeveloperName, TotalLicenses FROM PermissionSetLicense WHERE
-DeveloperName = 'GlobalPromotionsMgmtBasicPsl'" --target-org <sf_alias_or_username>` returns one row.
+Unified Promotions licence is not needed for any of them. [Platform behaviour, traced] On an org without
+the Basic licence `deploy_promotions_settings` cannot set the fields. Whether a Revenue Cloud contract
+includes the Basic licence is a licensing question this repo does not answer, so check the org before
+running the flow on one you did not build from this repo's shapes: `sf data query -q "SELECT
+DeveloperName, TotalLicenses FROM PermissionSetLicense WHERE DeveloperName =
+'GlobalPromotionsMgmtBasicPsl'" --target-org <sf_alias_or_username>`. Expect one row; none means the
+licence is missing.
 
 Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build harness, stopped at
 `prepare_rlm_org` step 23 (`prepare_agents`, internal error, reproduced on one resume), so steps 24 onward
@@ -64,8 +66,10 @@ That the unrun steps do not change these results is [inferred]: no step in `prep
 flow or task it calls, names Revenue Insights or the recommendation objects (`rg -i 'revenue ?insight|
 QuoteRecommendation|QuoteLineItemRecommendation'` over `cumulusci.yml`, `tasks/`, `robot/`, `unpackaged/`,
 `templates/`, `force-app/` and `orgs/` finds only this task and its yml entry). Step 26 sets Revenue Settings
-through browser automation, which that search cannot fully rule out. [Open: repeat the probes on a
-complete build; control: the same probes on this partial build]
+through browser automation, which that search cannot fully rule out. [Open: repeat the direct
+`RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build; control: the same
+probes on this partial build. The describe, count and permission-set probes were repeated: see the
+complete-build paragraph below]
 Given these probes, the task would stop on a fresh build, first at the missing promotions rule library and,
 with a quote, at the missing recommendation objects, and report which. [inferred]
 On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
@@ -84,13 +88,15 @@ without the field, and the task never sets it. [Repo: tasks/rlm_promotions.py]
 object describable; control: the same probes before and after enabling it]
 
 On a COMPLETE default build from a shape that turns the four Unified Promotions settings on
-(`orgs/README.md` → **The Unified Promotions settings**), the picture differs in two rows: `PromotionProduct`
+(`orgs/README.md` → **The Unified Promotions settings**), two things differ: `PromotionProduct`
 is describable, and the standard permission sets `PromotionDesignerBasic`,
 `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement` exist beside `PromotionViewer`
-(the build assigns none of them). The rest is unchanged: `Promotion` has 0 rows, only a `Dfo` rule library
-exists, and `QuoteLineItemRecommendation` and `QuoteRecommendationSummary` are absent. The build completed
-and a quote-to-cash check on it passed, so the settings alone did not change quoting or billing there.
-[Measured: 2026-12-21, 264, fresh default scratch build through the build harness]
+(the build assigns none of them). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
+`Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
+`QuoteRecommendationSummary` are absent. Not repeated: the direct `RuleLibrary` insert, the promotions
+`GET` and the refresh action. The build completed and the quote-to-cash check
+(`verify_quote_to_cash`) passed on it, so the settings did not break that check.
+[Measured: 2026-12-21, 264, enterprise scratch shape, fresh default build through the build harness]
 
 ## Setup flow: `prepare_promotions`
 

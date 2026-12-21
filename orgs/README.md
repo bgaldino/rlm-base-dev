@@ -48,12 +48,13 @@ Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on the
 `industriesUnifiedPromotionsSettings` fields (`enableUnifiedPromotions`,
 `enableGlobalPromotionsForRevenueCloud`, `enableGlobalPromotionsEvaluation`,
 `enableGlobalPromotionsProductCatalogManagement`), the same four that
-`unpackaged/post_promotions_settings` deploys. The fields exist only on an org that has that feature,
-so `dev-mfg.json`, which does not list it, does not set them.
+`unpackaged/post_promotions_settings` deploys. The fields can be set only on an org that has that feature
+[Platform behaviour, traced], so `dev-mfg.json`, which does not list it, does not set them.
 
 With the settings on, a new org has the standard permission sets `PromotionDesignerBasic`,
 `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; without them it has only
-`PromotionViewer` [Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json`]. The
+`PromotionViewer` [Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous`
+added, since neither file pins a release]. The
 settings make the sets available; they assign nothing and create no promotion, context or rule library.
 That setup stays in the on-demand `prepare_promotions` flow (`.cursor/skills/promotions/SKILL.md`), whose
 first step deploys the same settings for an org that was not created from one of these shapes.

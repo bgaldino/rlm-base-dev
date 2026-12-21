@@ -68,7 +68,8 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 
 - **DO NOT** add promotion setup to `prepare_rlm_org`, any other flow, a default-on feature flag, a dataset,
   an SFDMU plan or a build-harness step. `prepare_promotions` stays on demand. The
-  prerequisites are absent on a fresh build and the data is not known to survive a spin. The scratch
+  promotions context, the promotions rule library and the recommendation objects are absent on a fresh
+  build, and the data is not known to survive a spin. The scratch
   shapes turn on the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
   settings**), which only makes the standard promotions permission sets available; an org not created
   from one of those shapes still gets the settings from step 1 of the flow.
