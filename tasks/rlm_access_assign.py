@@ -115,8 +115,10 @@ class AssignOrgAccess(OrgAccessTask):
                 f"{set_name}: the org does not have {kind} {', '.join(plan['missing'])}. Nothing was assigned. "
                 f"If the org is not meant to have it, list it under when_available in {catalog_path}.")
 
-        results = self._insert(source, plan["assign"])
-        inserted, no_seat, refused = sort_results(plan["assign"], results, kind, catalog)
+        # A batch the org did not answer cleanly stops the sending; what earlier batches wrote is
+        # still read back and reported below before the task fails for it.
+        results, stopped = self._insert(source, plan["assign"])
+        inserted, no_seat, refused = sort_results(plan["assign"][:len(results)], results, kind, catalog)
 
         # Read back: every insert the org accepted must now be held.
         held = self._held(source, users, record_ids)
@@ -139,10 +141,16 @@ class AssignOrgAccess(OrgAccessTask):
             self.logger.warning(f"  no free seat (when available): {', '.join(self._labels(no_seat))}")
         for row in refused:
             self.logger.warning(f"  refused: {self._labels([row])[0]}: {row['error']}")
+        if stopped:
+            self.logger.warning(f"  stopped: {stopped}")
         if unseen:
             raise CommandException(
                 f"{set_name}: the org accepted these but the read-back does not show them: "
                 f"{', '.join(self._labels(unseen))}")
+        if stopped:
+            raise CommandException(
+                f"{set_name}: {stopped} {len(inserted)} assignment(s) from earlier batches are on the org "
+                "and were read back; the write was not sent again.")
         if refused and not tolerant:
             raise CommandException(
                 f"{set_name}: the org refused {len(refused)} assignment(s): {', '.join(self._labels(refused))}")
@@ -180,7 +188,11 @@ class AssignOrgAccess(OrgAccessTask):
         return held
 
     def _insert(self, source, rows):
-        """Insert one assignment per row; a refused row does not stop the others. Returns one result per row."""
+        """Insert one assignment per row; a refused row does not stop the others.
+
+        Returns (one result per row sent and answered, why the sending stopped early or None). A batch
+        that fails is never sent again, and the batches after it are not sent.
+        """
         _, api = self._api_base()
         results = []
         for start in range(0, len(rows), BATCH):
@@ -188,13 +200,19 @@ class AssignOrgAccess(OrgAccessTask):
             body = {"allOrNone": False, "records": [
                 {"attributes": {"type": source["object"]}, "AssigneeId": r["user_id"], source["field"]: r["record_id"]}
                 for r in chunk]}
-            response = self._request("POST", f"{api}/composite/sobjects", json=body)
+            where = f"rows {start + 1}-{start + len(chunk)} of {len(rows)}"
+            try:
+                response = self._request("POST", f"{api}/composite/sobjects", json=body)
+            except Exception as exc:  # noqa: BLE001 - no answer: the batch may or may not have been written
+                return results, f"the insert of {where} got no answer ({exc}), so it may or may not be on the org."
             if not response.ok:
-                raise CommandException(
-                    f"Assignment failed ({response.status_code}) after {start} of {len(rows)} row(s) were sent: "
-                    f"{response.text[:500]}")
-            answer = response.json()
+                return results, f"the insert of {where} failed ({response.status_code}): {response.text[:500]}"
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = response.text
             if not isinstance(answer, list) or len(answer) != len(chunk):
-                raise CommandException(f"Assignment returned an unexpected answer: {str(answer)[:500]}")
+                return results, (f"the insert of {where} returned an unexpected answer, so it may or may not "
+                                 f"be on the org: {str(answer)[:300]}")
             results += answer
-        return results
+        return results, None

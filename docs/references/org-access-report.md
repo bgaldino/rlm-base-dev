@@ -90,6 +90,7 @@ The step's `when:` still decides whether it runs. When it runs, the task reads t
 | Is not on the org and the catalog lists it as `when_available` | Skipped and logged. |
 | Is a `when_available` license with no free seat | Skipped and logged as a warning. |
 | Is not on the org and is not `when_available` | The task fails before it assigns anything, naming it. |
+| Is in a batch of 200 the org fails or does not answer | The sending stops there and that batch is not sent again. What earlier batches assigned is still read back and reported, then the task fails. |
 | Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the two core group steps set it, as the task they replace passed over such refusals. |
 
 `-o user_alias <alias>` assigns to every active user with that alias in place of the running user.

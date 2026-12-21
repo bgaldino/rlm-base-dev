@@ -654,6 +654,27 @@ class AssignTaskRunTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "refused 1 assignment"):
             self.task._run_task()
 
+    def test_a_failed_batch_stops_the_sending_and_earlier_batches_are_still_read_back_and_reported(self):
+        from unittest import mock
+        self.org["ThirdLic"] = "L3"
+        sets = dict(SETS_FILE, sets={"core": {"kind": "license", "names": ["CoreLic", "TemplateLic", "ThirdLic"]}})
+        (Path(self.tmp.name) / "config" / "access_catalog.yml").write_text(yaml.safe_dump(sets))
+        accept = self._request
+
+        def second_batch_fails(method, url, json=None, **kw):
+            if self.posts:
+                self.posts.append(json["records"])
+                return _Response({"message": "down"}, ok=False, status=503)
+            return accept(method, url, json=json, **kw)
+
+        self.task._request = second_batch_fails
+        with mock.patch.object(assign_task, "BATCH", 1):
+            with self.assertRaisesRegex(Exception, r"rows 2-2 of 3 failed \(503\).*1 assignment\(s\) from earlier"):
+                self.task._run_task()
+        self.assertEqual(len(self.posts), 2)                       # the failed batch is not resent, the third never sent
+        self.assertEqual(len(self.task.return_values["assigned"]), 1)
+        self.assertEqual(len(self.held), 1)
+
     def test_an_accepted_insert_the_read_back_does_not_show_fails_even_when_tolerant(self):
         self.persist = False
         self.task.options["tolerant"] = True
@@ -679,7 +700,7 @@ class AssignTaskRunTest(unittest.TestCase):
 
     def test_a_failed_request_says_how_many_rows_went_first(self):
         self.task._request = lambda *a, **k: _Response({"message": "down"}, ok=False, status=503)
-        with self.assertRaisesRegex(Exception, r"Assignment failed \(503\) after 0 of 2 row"):
+        with self.assertRaisesRegex(Exception, r"rows 1-2 of 2 failed \(503\)"):
             self.task._run_task()
 
 
