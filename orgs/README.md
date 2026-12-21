@@ -42,6 +42,24 @@ two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)
 | `dev-r0`, `dev-r1`, `dev-sb0` | Developer | As `dev`; each pins an `instance` | The `dev` shape on a particular instance. |
 | `dev-mfg` (ad hoc) | Enterprise | A Manufacturing feature set (`IndustriesManufacturing*`, `IndustriesMfgRebates`, `IndustriesMfgTargets`, analytics, AI providers), several `ent` features dropped, `enableOptionalPricebook: true` (`ent` has false), and most `revenueManagementSettings` absent (no group ramp, ramp deals, transaction processor, advanced create-orders-from-quote), plus no agent-platform, industries, OmniStudio, Omni-Channel, forecasting, email-template or security settings | The manufacturing (mfg) work only. |
 
+## The Unified Promotions settings
+
+Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on the four
+`industriesUnifiedPromotionsSettings` fields (`enableUnifiedPromotions`,
+`enableGlobalPromotionsForRevenueCloud`, `enableGlobalPromotionsEvaluation`,
+`enableGlobalPromotionsProductCatalogManagement`), the same four that
+`unpackaged/post_promotions_settings` deploys. The fields can be set only on an org that has that feature
+[Platform behaviour, traced], so `dev-mfg.json`, which does not list it, does not set them.
+
+With the settings on, a new org has the standard permission sets `PromotionDesignerBasic`,
+`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; without them it has only
+`PromotionViewer` [Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous`
+added, since neither file pins a release]. The
+settings make the sets available; they assign nothing and create no promotion, context or rule library.
+That setup stays in the on-demand `prepare_promotions` flow (`.cursor/skills/promotions/SKILL.md`), whose
+first step deploys the same settings for an org that was not created from one of these shapes.
+`orgs/tfid/*.json` files are template pointers with no `settings`, so this does not apply there.
+
 ## The `MaxBundleDepth:5` feature value
 
 Every `features` array in this directory (and `config/project-scratch-def.json`)
