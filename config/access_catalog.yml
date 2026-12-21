@@ -173,6 +173,11 @@ sets:
       - SalesCloudUnlimitedAnalyticsAdminPsl
       - SalesCloudUnlimitedPsl
       - SalesEngagementBasicPsl
+  # For the billing portal's customer community user (alias billport), not for the build user.
+  billing_portal_licenses:
+    kind: license
+    names:
+      - BillingAdvancedExpCloudUserPsl
   core_groups:
     kind: group
     names:
@@ -211,6 +216,10 @@ sets:
     kind: permission_set
     names:
       - SalesCloudEinsteinAll
+  billing_portal_permission_sets:
+    kind: permission_set
+    names:
+      - BillingExperienceCloudUser
   promotions_permission_sets:
     kind: permission_set
     names:

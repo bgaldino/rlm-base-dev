@@ -4683,19 +4683,19 @@ flows:
         task: create_billing_portal_sample_user
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
       7:
-        # The license comes before the permission set it licenses.
-        task: assign_permission_set_licenses
+        # The license comes before the permission set it licenses. Both names are in
+        # config/access_catalog.yml and are required: with these flags on, an org that
+        # lacks either fails the step.
+        task: assign_org_access
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
         options:
-          api_names:
-            - BillingAdvancedExpCloudUserPsl
+          access_set: billing_portal_licenses
           user_alias: billport
       8:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
         options:
-          api_names:
-            - BillingExperienceCloudUser
+          access_set: billing_portal_permission_sets
           user_alias: billport
 
   prepare_tax:
