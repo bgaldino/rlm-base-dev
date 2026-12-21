@@ -39,7 +39,7 @@ STATE_TEXT = {
     "undetermined": "could not tell whether its step runs",
     "missing": "MISSING: its step runs, and the org does not have it",
     "not_assigned": "NOT ASSIGNED: on the org, its step runs, the user does not hold it",
-    "no_seat": "NO SEAT: on the org with no free seat, and the user does not hold it",
+    "no_seat": "NO SEAT: the license it is or needs has no free seat, and the user does not hold it",
     "no_such_user": "NO SUCH USER: no active user has this alias",
 }
 
@@ -54,6 +54,17 @@ def platform_owned(available):
                                  if not m["custom"] or m["namespace"]),
         "group": sorted(n for n, m in available["group"].items() if m["namespace"]),
     }
+
+
+def group_license_names(component_rows, license_names):
+    """{group identity: the permission set licenses its permission sets need}, from the group's components."""
+    out = {}
+    for row in component_rows:
+        group = row.get("PermissionSetGroup") or {}
+        name = license_names.get((row.get("PermissionSet") or {}).get("LicenseId"))
+        if group.get("DeveloperName") and name:
+            out.setdefault(identity(group["DeveloperName"], group.get("NamespacePrefix")), set()).add(name)
+    return {key: sorted(names) for key, names in out.items()}
 
 
 def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, requested=None):
@@ -203,10 +214,6 @@ class ReportOrgAccess(OrgAccessTask):
             "description": "The flow whose assignment steps state what the build assigns. Default prepare_rlm_org.",
             "required": False,
         },
-        "catalog": {
-            "description": f"Path to the access catalog, relative to the repository root. Default {DEFAULT_CATALOG}.",
-            "required": False,
-        },
         "baseline": {
             "description": "Path to a saved baseline to compare with, relative to the repository root "
                            "(config/access_baselines/<name>.json). Omit to report without comparing.",
@@ -232,14 +239,14 @@ class ReportOrgAccess(OrgAccessTask):
 
     def _run_task(self):
         flow = option_text(self.options.get("flow"), "flow", TaskOptionsError) or "prepare_rlm_org"
-        catalog_path = option_text(self.options.get("catalog"), "catalog", TaskOptionsError) or DEFAULT_CATALOG
         baseline_path = option_text(self.options.get("baseline"), "baseline", TaskOptionsError)
         write_path = option_text(self.options.get("write_baseline"), "write_baseline", TaskOptionsError)
         strict = option_flag(self.options.get("strict"), "strict", TaskOptionsError)
         output_dir = option_text(self.options.get("output_dir"), "output_dir", TaskOptionsError)
         repo_root = Path(self.project_config.repo_root)
 
-        catalog_file = self._repo_path(repo_root, catalog_path, "catalog")
+        # The one catalog the assignment steps read, so the report states what they assign.
+        catalog_file = self._repo_path(repo_root, DEFAULT_CATALOG, "catalog")
         baseline_file = self._repo_path(repo_root, baseline_path, "baseline") if baseline_path else None
         write_file = self._repo_path(repo_root, write_path, "write_baseline") if write_path else None
 
@@ -322,19 +329,27 @@ class ReportOrgAccess(OrgAccessTask):
 
     def _snapshot(self, aliases):
         licenses = self._query(
-            "SELECT DeveloperName, TotalLicenses, UsedLicenses, Status FROM PermissionSetLicense")
+            "SELECT Id, DeveloperName, TotalLicenses, UsedLicenses, Status FROM PermissionSetLicense")
         sets = self._query(
-            "SELECT Name, NamespacePrefix, IsCustom FROM PermissionSet "
+            "SELECT Name, NamespacePrefix, IsCustom, LicenseId FROM PermissionSet "
             "WHERE IsOwnedByProfile = false AND Type != 'Group'")
         groups = self._query("SELECT DeveloperName, NamespacePrefix, Status FROM PermissionSetGroup")
+        components = self._query(
+            "SELECT PermissionSetGroup.DeveloperName, PermissionSetGroup.NamespacePrefix, PermissionSet.LicenseId "
+            "FROM PermissionSetGroupComponent")
+        # LicenseId points at a permission set license or a user license; only the first has seats to run out of.
+        license_names = {r["Id"]: r["DeveloperName"] for r in licenses}
+        group_licenses = group_license_names(components, license_names)
         available = {
             "license": {r["DeveloperName"]: {"total": r.get("TotalLicenses"), "used": r.get("UsedLicenses"),
                                              "status": r.get("Status")} for r in licenses},
             "permission_set": {identity(r["Name"], r.get("NamespacePrefix")): {
-                "name": r["Name"], "namespace": r.get("NamespacePrefix"), "custom": bool(r.get("IsCustom"))}
+                "name": r["Name"], "namespace": r.get("NamespacePrefix"), "custom": bool(r.get("IsCustom")),
+                "licenses": sorted({license_names[r["LicenseId"]]} if r.get("LicenseId") in license_names else ())}
                 for r in sets},
             "group": {identity(r["DeveloperName"], r.get("NamespacePrefix")): {
-                "name": r["DeveloperName"], "namespace": r.get("NamespacePrefix"), "status": r.get("Status")}
+                "name": r["DeveloperName"], "namespace": r.get("NamespacePrefix"), "status": r.get("Status"),
+                "licenses": group_licenses.get(identity(r["DeveloperName"], r.get("NamespacePrefix")), [])}
                 for r in groups},
         }
         # What the platform or a package put on the org, as opposed to what this build deployed.
@@ -381,7 +396,9 @@ class ReportOrgAccess(OrgAccessTask):
             self.logger.warning(f"Differs from the baseline {baseline_path}:")
             labels = {"new_unnamed": "new on the org, in no step or catalog entry",
                       "no_longer_unnamed": "in the baseline, now gone from the org or named",
-                      "newly_skipped": "now skipped as absent", "no_longer_skipped": "no longer skipped"}
+                      "newly_skipped": "now skipped as absent", "no_longer_skipped": "no longer skipped",
+                      "newly_without_seat": "now skipped for want of a free seat",
+                      "no_longer_without_seat": "no longer skipped for want of a free seat"}
             for key, label in labels.items():
                 if diff[key]:
                     self.logger.warning(f"  {label}: {', '.join(diff[key])}")

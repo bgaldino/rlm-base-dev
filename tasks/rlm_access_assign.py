@@ -1,8 +1,9 @@
 """assign_org_access: assign one set of the access catalog (permission set licenses, permission
 sets or permission set groups) to the build's user, by what the org actually has.
 
-A name the catalog lists as when_available is skipped when the org lacks it; any other name the
-org lacks fails the task before anything is written. Every insert is read back.
+A name the catalog lists as when_available is skipped when the org lacks it, or has it with no
+free seat on the license it needs; any other name the org lacks fails the task before anything is
+written. Every insert is read back.
 Why: docs/references/org-access-report.md.
 """
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
@@ -58,24 +59,35 @@ def well_formed(answer, count):
     return True
 
 
+# What the org answers when a license has no free seat: the limit code alone for a license or a
+# permission set, and beside a second code for a group. Why: docs/references/org-access-report.md →
+# Assigning from the catalog.
+SEAT_LIMIT = "LICENSE_LIMIT_EXCEEDED"
+SEAT_CODES = {"license": {SEAT_LIMIT}, "permission_set": {SEAT_LIMIT},
+              "group": {SEAT_LIMIT, "FIELD_INTEGRITY_EXCEPTION"}}
+
+
 def sort_results(rows, results, kind, catalog):
     """Split the planned inserts by what the org answered: (inserted, no_seat, refused).
 
-    An insert the org already had counts as inserted. A when_available license with no free seat
-    is a skip; every other refusal is a failure to report.
+    An insert the org already had counts as inserted. A when_available name refused for a license
+    with no free seat is a skip, whatever its kind: the org gives that code for the license itself
+    and for a permission set or group that needs it, and for a group it comes beside
+    FIELD_INTEGRITY_EXCEPTION (SEAT_CODES). The limit code beside any other code is not a seat skip.
+    Every other refusal is a failure to report. Skipped and refused rows carry the org's reason.
     """
     inserted, no_seat, refused = [], [], []
     for row, result in zip(rows, results):
         errors = result.get("errors") or []
         codes = {str(e.get("statusCode")) for e in errors}   # as text: a code of any shape sorts as a refusal
+        reason = "; ".join(f"{e.get('statusCode')}: {e.get('message')}" for e in errors) or "no reason given"
         if result.get("success") or codes == {"DUPLICATE_VALUE"}:
             inserted.append(row)
-        elif (kind == "license" and "LICENSE_LIMIT_EXCEEDED" in codes
+        elif (SEAT_LIMIT in codes and codes <= SEAT_CODES[kind]
               and catalog[kind].get(row["name"], {}).get("tier") == "when_available"):
-            no_seat.append(row)
+            no_seat.append({**row, "error": reason})
         else:
-            refused.append({**row, "error": "; ".join(
-                f"{e.get('statusCode')}: {e.get('message')}" for e in errors) or "no reason given"})
+            refused.append({**row, "error": reason})
     return inserted, no_seat, refused
 
 
@@ -84,10 +96,6 @@ class AssignOrgAccess(OrgAccessTask):
         "access_set": {
             "description": "The set in the access catalog whose names to assign.",
             "required": True,
-        },
-        "catalog": {
-            "description": f"Path to the access catalog, relative to the repository root. Default {DEFAULT_CATALOG}.",
-            "required": False,
         },
         "user_alias": {
             "description": "Alias, or aliases, of the users to assign to: every active user with one of them. "
@@ -105,16 +113,16 @@ class AssignOrgAccess(OrgAccessTask):
         set_name = option_text(self.options.get("access_set"), "access_set", TaskOptionsError)
         if not set_name:
             raise TaskOptionsError("access_set is required: the name of a set in the access catalog")
-        catalog_path = option_text(self.options.get("catalog"), "catalog", TaskOptionsError) or DEFAULT_CATALOG
         aliases = requested_names(self.options.get("user_alias"), "user_alias", TaskOptionsError)
         tolerant = option_flag(self.options.get("tolerant"), "tolerant", TaskOptionsError)
         try:
-            catalog, sets = read_catalog(repo_path(self.project_config.repo_root, catalog_path, "catalog"))
+            # One catalog for every step: report_org_access reads this file to say what each step assigns.
+            catalog, sets = read_catalog(repo_path(self.project_config.repo_root, DEFAULT_CATALOG, "catalog"))
         except CatalogError as exc:
             raise TaskOptionsError(str(exc)) from None
         if set_name not in sets:
             raise TaskOptionsError(
-                f"access_set {set_name!r} is not in {catalog_path}. Sets: {', '.join(sorted(sets)) or 'none'}")
+                f"access_set {set_name!r} is not in {DEFAULT_CATALOG}. Sets: {', '.join(sorted(sets)) or 'none'}")
         kind, names = sets[set_name]["kind"], sets[set_name]["names"]
         source = SOURCES[kind]
 
@@ -127,7 +135,7 @@ class AssignOrgAccess(OrgAccessTask):
             raise CommandException(
                 f"{set_name}: the org does not have {kind} {', '.join(plan['missing'])}. Nothing was assigned. "
                 f"If this repository deploys it, an earlier step should have; if it comes with the org and this "
-                f"org is not meant to have it, list it under when_available in {catalog_path}.")
+                f"org is not meant to have it, list it under when_available in {DEFAULT_CATALOG}.")
 
         # A batch the org did not answer cleanly stops the sending; what earlier batches wrote is
         # still read back and reported below before the task fails for it.
@@ -151,8 +159,8 @@ class AssignOrgAccess(OrgAccessTask):
             f"{len(plan['skipped'])} not on this org, {len(no_seat)} without a free seat, {len(refused)} refused")
         if plan["skipped"]:
             self.logger.info(f"  not on this org (when available): {', '.join(sorted(plan['skipped']))}")
-        if no_seat:
-            self.logger.warning(f"  no free seat (when available): {', '.join(self._labels(no_seat))}")
+        for row in no_seat:
+            self.logger.warning(f"  no free seat (when available): {self._labels([row])[0]}: {row['error']}")
         for row in refused:
             self.logger.warning(f"  refused: {self._labels([row])[0]}: {row['error']}")
         if stopped:

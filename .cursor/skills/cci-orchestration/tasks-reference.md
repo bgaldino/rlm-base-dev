@@ -1198,7 +1198,7 @@
 
 ### `assign_org_access`
 
-**Description:** Assign one set of config/access_catalog.yml (-o access_set <name>: permission set licenses, permission sets or permission set groups) to the running user, or to the active users with -o user_alias, by what the org has. A name the catalog lists as when_available is skipped, and logged, when the org lacks it or (a license) has no free seat; any other name the org lacks fails the task before anything is assigned. What the user already holds is left alone, each insert is read back, and an assignment the org refuses fails the task unless -o tolerant true, which logs it as a warning.
+**Description:** Assign one set of config/access_catalog.yml (-o access_set <name>: permission set licenses, permission sets or permission set groups) to the running user, or to the active users with -o user_alias, by what the org has. A name the catalog lists as when_available is skipped, and logged, when the org lacks it or the license it is or needs has no free seat; any other name the org lacks fails the task before anything is assigned. What the user already holds is left alone, each insert is read back, and an assignment the org refuses fails the task unless -o tolerant true, which logs it as a warning.
 
 **Class:** `tasks.rlm_access_assign.AssignOrgAccess`
 

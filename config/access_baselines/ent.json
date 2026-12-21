@@ -1,6 +1,7 @@
 {
  "label": "ent",
  "skipped_absent": [],
+ "skipped_no_seat": [],
  "unnamed_available": {
   "group": [
    "force__AdminChannelMarketingEligibilityAccess",
