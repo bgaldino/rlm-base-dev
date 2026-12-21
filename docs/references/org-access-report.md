@@ -41,8 +41,8 @@ Every name a step assigns gets one state per user:
 | `undetermined` | The task could not tell whether a step runs: its `when:` reads a flag or org attribute the task does not have, or uses something other than `and`, `or`, `not`, `==`, `!=` and literals. | |
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
-| `no_seat` | As `not_assigned`, and the license has no free seat. | yes |
-| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` license with no free seat, which the build skips. | |
+| `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. | yes |
+| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
 The task logs a count per state and a warning line for each name that needs attention, with the
@@ -89,7 +89,7 @@ The step's `when:` still decides whether it runs. When it runs, the task reads t
 | Is on the org and the user holds it | Left alone. |
 | Is on the org and the user does not hold it | Assigned, then read back. An insert the org accepted that the read-back does not show fails the task. |
 | Is not on the org and the catalog lists it as `when_available` | Skipped and logged. |
-| Is a `when_available` license with no free seat | Skipped and logged as a warning. |
+| Is `when_available` and the org refuses it because a license has no free seat: the license itself, or a permission set or group that needs it | Skipped and logged as a warning. A name that is not `when_available` fails the task here, as any other refusal does. |
 | Is not on the org and is not `when_available` | The task fails before it assigns anything, naming it. |
 | Is in a batch of 200 the org fails or does not answer | The sending stops there and that batch is not sent again. What earlier batches assigned is still read back and reported, then the task fails. |
 | Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the two core group steps set it, as the task they replace passed over such refusals. |
@@ -109,6 +109,14 @@ The permission sets this repository deploys keep their own `assign_permission_se
 A set in the catalog cannot hold a name the catalog calls `implied` or `ignored`, and
 `tests/test_access_catalog.py` fails when a step names a set the catalog lacks or a set is named by no step.
 
+Both tasks read `config/access_catalog.yml` and take no option for another file, so the report always
+states what the steps assign.
+
+The org refuses a permission set or group whose license is full with the same `LICENSE_LIMIT_EXCEEDED`
+code it gives for the license; for a group it comes beside a second code. Assigning a permission set
+takes a seat of its license for the user when one is free. [Measured: 2026-12-21, 264, enterprise scratch
+shape, a one-seat license held by another user]
+
 ## Offered but not named, and baselines
 
 The report lists what the platform or a package put on the org that no step assigns and no catalog
@@ -116,7 +124,7 @@ entry covers: every such license, every permission set that is not custom or tha
 installed package's sets are custom), and every group that has a namespace. On a standard Enterprise
 scratch org that is a few hundred names, mostly other products', so the count alone says little. A baseline makes it useful.
 
-A baseline is a saved copy of that list, and of the names skipped as absent, for one org shape.
+A baseline is a saved copy of that list, and of the names skipped as absent or for want of a free seat, for one org shape.
 `config/access_baselines/ent.json` is the baseline of a default build on the standard Enterprise
 scratch shape. With `-o baseline <path>` the task reports only the differences:
 
@@ -125,6 +133,7 @@ scratch shape. With `-o baseline <path>` the task reports only the differences:
 | New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to a set in the catalog), or add it to the catalog as `ignored` with the reason. |
 | In the baseline, now gone from the org or named | The release or shape dropped it, or a step now assigns it. |
 | Now skipped as absent / no longer skipped | A `when_available` name appeared on or disappeared from this shape. |
+| Now skipped for want of a free seat / no longer | A seat count changed, a step now assigns a second user the same one-seat license, or something else took the seat. A baseline saved before this list existed has no `skipped_no_seat` key, and nothing is compared for it. |
 
 After deciding, save the new state with `-o write_baseline <path>`, read the diff of the file, and
 commit it with the list or catalog change. To baseline another shape, write a new file for it the
@@ -135,8 +144,7 @@ same way.
 | Option | Default | |
 |---|---|---|
 | `flow` | `prepare_rlm_org` | The flow whose assignment steps are read. |
-| `catalog` | `config/access_catalog.yml` | Catalog path, relative to the repository root. This and the two baseline paths must stay inside the repository. |
-| `baseline` | none | Baseline to compare with, relative to the repository root. |
+| `baseline` | none | Baseline to compare with, relative to the repository root. This and `write_baseline` must stay inside the repository. |
 | `write_baseline` | none | Write this org's result as a baseline: a `.json` file directly under `config/access_baselines/`. Refused while any name is `undetermined`. |
 | `strict` | `false` | `true` fails the task when a name needs attention, any name is `undetermined`, or the org differs from the baseline. |
 | `output_dir` | `.access/<org name>` under the output folder | Where `snapshot.json` (what the org offers and the users hold) and `report.json` (every name with its state, the offered-but-not-named lists, the baseline differences) are written. A relative path is taken from the current folder. The default `.access/` folder is git-ignored; a folder you name may not be. |

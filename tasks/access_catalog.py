@@ -337,13 +337,23 @@ def _state(entry, snapshot, catalog):
     # items the name stands for, and they need not hold the same one.
     if all(any(identity in holder[kind] for identity in identities) for holder in assigned.get("each") or [assigned]):
         return "assigned"
+    holders = assigned.get("each") or [assigned]
     if kind == "license":
-        seats = available[name]
-        if seats.get("total") is not None and seats.get("used") is not None and seats["total"] - seats["used"] <= 0:
-            # As the assign task reads it: a when_available license with no free seat is a skip.
-            tier = catalog[kind].get(name, {}).get("tier")
-            return "skipped_no_seat" if tier == "when_available" else "no_seat"
+        needed = [name]
+    else:
+        # The licenses the name's items need; a user who already holds one needs no new seat for it.
+        needed = sorted({lic for key in identities for lic in available[key].get("licenses") or ()
+                         if not all(lic in holder["license"] for holder in holders)})
+    if any(_no_free_seat(snapshot["available"]["license"].get(lic)) for lic in needed):
+        # As the assign task reads it: a when_available name with no free seat is a skip.
+        tier = catalog[kind].get(name, {}).get("tier")
+        return "skipped_no_seat" if tier == "when_available" else "no_seat"
     return "not_assigned"
+
+
+def _no_free_seat(seats) -> bool:
+    return bool(seats) and seats.get("total") is not None and seats.get("used") is not None \
+        and seats["total"] - seats["used"] <= 0
 
 
 def identity(name: str, namespace: Optional[str]) -> str:
@@ -369,7 +379,8 @@ def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, 
     snapshot: {"available": {kind: {identity: {...}}}, "platform": {kind: [identities the platform
                owns]}, "assigned": {assignee: {kind: [identities]}}}; an assignee that is an alias
                several users share also has "each", one {kind: [identities]} per user. See `identity`; an entry of
-               "available" may carry "name", its name without the namespace.
+               "available" may carry "name", its name without the namespace, and for a permission set or
+               group "licenses", the permission set licenses it needs.
     """
     items = []
     named = {k: set() for k in KINDS}
@@ -410,6 +421,7 @@ def to_baseline(report: Dict[str, Any], label: str) -> Dict[str, Any]:
         "version": 1,
         "label": label,
         "skipped_absent": sorted({f"{i['kind']}:{i['name']}" for i in report["items"] if i["state"] == "skipped_absent"}),
+        "skipped_no_seat": sorted({f"{i['kind']}:{i['name']}" for i in report["items"] if i["state"] == "skipped_no_seat"}),
         "unnamed_available": {k: list(report["unnamed_available"][k]) for k in KINDS},
     }
 
@@ -430,8 +442,16 @@ def compare_baseline(report: Dict[str, Any], baseline: Any) -> Dict[str, List[st
         new += [f"{kind}:{n}" for n in sorted(after - before)]
         gone += [f"{kind}:{n}" for n in sorted(before - after)]
     before, after = set(baseline["skipped_absent"]), set(now["skipped_absent"])
-    return {"new_unnamed": new, "no_longer_unnamed": gone,
-            "newly_skipped": sorted(after - before), "no_longer_skipped": sorted(before - after)}
+    diff = {"new_unnamed": new, "no_longer_unnamed": gone,
+            "newly_skipped": sorted(after - before), "no_longer_skipped": sorted(before - after),
+            "newly_without_seat": [], "no_longer_without_seat": []}
+    # Optional: a baseline saved before the key existed says nothing about seats, so nothing is compared.
+    if "skipped_no_seat" in baseline:
+        if not isinstance(baseline["skipped_no_seat"], list):
+            raise CatalogError("access baseline's skipped_no_seat must be a list")
+        before, after = set(baseline["skipped_no_seat"]), set(now["skipped_no_seat"])
+        diff["newly_without_seat"], diff["no_longer_without_seat"] = sorted(after - before), sorted(before - after)
+    return diff
 
 
 def differs(diff: Dict[str, List[str]]) -> bool:

@@ -247,6 +247,36 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(self.states(report)[("license", "TemplateLic")], "skipped_no_seat")
         self.assertNotIn("TemplateLic", [i["name"] for i in ac.attention(report)])
 
+    def seat_snapshot(self):
+        """GroupB (when_available) and SetA (required) each need the one-seat license OneSeat, which is full."""
+        snap = snapshot()
+        snap["available"]["license"]["OneSeat"] = {"total": 1, "used": 1}
+        snap["available"]["group"]["GroupB"] = {"namespace": None, "licenses": ["OneSeat"]}
+        snap["available"]["permission_set"]["SetA"] = {"custom": True, "licenses": ["OneSeat"]}
+        return snap
+
+    def test_a_set_or_group_whose_license_has_no_seat_reads_as_the_license_would(self):
+        report = self.report(snap=self.seat_snapshot())
+        s = self.states(report)
+        self.assertEqual(s[("group", "GroupB")], "skipped_no_seat")          # when_available: a skip
+        self.assertEqual(s[("permission_set", "SetA")], "no_seat")           # required: needs attention
+        self.assertEqual(sorted(i["name"] for i in ac.attention(report) if i["state"] == "no_seat"), ["SetA"])
+
+    def test_a_full_license_the_user_already_holds_is_not_why_a_set_is_unassigned(self):
+        snap = self.seat_snapshot()
+        for holder in snap["assigned"].values():                             # SetA is also assigned to salesrep
+            holder["license"].append("OneSeat")
+        s = self.states(self.report(snap=snap))
+        self.assertEqual(s[("group", "GroupB")], "not_assigned")
+        self.assertEqual(s[("permission_set", "SetA")], "not_assigned")
+
+    def test_a_license_with_a_free_seat_or_one_the_org_does_not_list_is_not_a_seat_skip(self):
+        snap = self.seat_snapshot()
+        snap["available"]["license"]["OneSeat"] = {"total": 2, "used": 1}
+        self.assertEqual(self.states(self.report(snap=snap))[("group", "GroupB")], "not_assigned")
+        del snap["available"]["license"]["OneSeat"]
+        self.assertEqual(self.states(self.report(snap=snap))[("group", "GroupB")], "not_assigned")
+
     def test_unnamed_available_leaves_out_named_implied_and_ignored(self):
         r = self.report()
         self.assertEqual(r["unnamed_available"], {"license": ["Extra"], "permission_set": ["PlatformSet"],
@@ -280,6 +310,23 @@ class Baseline(unittest.TestCase):
         self.assertEqual(diff["no_longer_unnamed"], ["license:Extra"])
         self.assertEqual(diff["no_longer_skipped"], ["group:GroupB"])
         self.assertTrue(ac.differs(diff))
+
+    def test_a_seat_skip_is_saved_and_compared_and_an_older_baseline_without_the_key_still_reads(self):
+        without_seat = BuildReport().report(snap=BuildReport().seat_snapshot())
+        saved = ac.to_baseline(without_seat, "ent")
+        self.assertEqual(saved["skipped_no_seat"], ["group:GroupB"])
+        self.assertEqual(saved["version"], 1)
+        self.assertFalse(ac.differs(ac.compare_baseline(without_seat, saved)))
+        diff = ac.compare_baseline(self.report, saved)                       # the seat is free again
+        self.assertEqual(diff["no_longer_without_seat"], ["group:GroupB"])
+        self.assertEqual(self.baseline["skipped_no_seat"], [])
+        self.assertEqual(ac.compare_baseline(without_seat, self.baseline)["newly_without_seat"], ["group:GroupB"])
+        older = {k: v for k, v in saved.items() if k != "skipped_no_seat"}   # written before the key existed
+        older["skipped_absent"] = ac.to_baseline(without_seat, "")["skipped_absent"]
+        diff = ac.compare_baseline(without_seat, older)
+        self.assertEqual((diff["newly_without_seat"], diff["no_longer_without_seat"]), ([], []))
+        with self.assertRaisesRegex(ac.CatalogError, "skipped_no_seat must be a list"):
+            ac.compare_baseline(self.report, dict(saved, skipped_no_seat="group:GroupB"))
 
     def test_malformed_baselines_are_refused(self):
         for bad in (None, {"version": 2}, {"version": 1}, {"version": 1, "unnamed_available": {"license": []}},
@@ -361,6 +408,17 @@ class Holdings(unittest.TestCase):
                                "pkg__Theirs": {"custom": True, "namespace": "pkg"}},
             "group": {"OurGroup": {"namespace": None}, "pkg__G": {"namespace": "pkg"}}})
         self.assertEqual(owned, {"license": ["L"], "permission_set": ["Std", "pkg__Theirs"], "group": ["pkg__G"]})
+
+    def test_a_groups_licenses_are_those_of_its_permission_sets_that_are_permission_set_licenses(self):
+        from tasks.rlm_access_report import group_license_names
+        rows = [{"PermissionSetGroup": {"DeveloperName": "G", "NamespacePrefix": None}, "PermissionSet": {"LicenseId": "L2"}},
+                {"PermissionSetGroup": {"DeveloperName": "G", "NamespacePrefix": None}, "PermissionSet": {"LicenseId": "L1"}},
+                {"PermissionSetGroup": {"DeveloperName": "G", "NamespacePrefix": None}, "PermissionSet": {"LicenseId": "UL"}},
+                {"PermissionSetGroup": {"DeveloperName": "G", "NamespacePrefix": "pkg"}, "PermissionSet": {"LicenseId": "L1"}},
+                {"PermissionSetGroup": {"DeveloperName": "H", "NamespacePrefix": None}, "PermissionSet": {"LicenseId": None}},
+                {"PermissionSetGroup": None, "PermissionSet": None}]
+        self.assertEqual(group_license_names(rows, {"L1": "One", "L2": "Two"}),
+                         {"G": ["One", "Two"], "pkg__G": ["One"]})          # UL is a user license: no seats here
 
     def test_groups_sets_and_licenses_land_on_the_right_assignee(self):
         out = self.fn("U1", [{"Id": "U2", "Alias": "salesrep"}],
@@ -572,10 +630,23 @@ class AssignTaskHelpersTest(unittest.TestCase):
         self.assertIn("LICENSE_LIMIT_EXCEEDED: none left", refused[0]["error"])
         self.assertEqual(refused[1]["error"], "no reason given")
 
-    def test_a_seat_limit_on_another_kind_is_a_refusal(self):
-        rows = [{"name": "TemplateLic", "user": ac.RUNNING_USER}]
-        results = [{"success": False, "errors": [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "m"}]}]
-        self.assertEqual(len(self.mod.sort_results(rows, results, "permission_set", self.catalog)[2]), 1)
+    def test_a_seat_limit_on_a_set_or_group_is_a_skip_only_for_a_when_available_name(self):
+        # As the org answers for a group whose license is full: the limit code beside a second one.
+        errors = [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "all in use", "fields": ["PermissionSetId"]},
+                  {"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "the user license doesn't allow it"}]
+        catalog = ac.load_catalog(CATALOG)                                   # GroupB is when_available
+        for kind in ("group", "permission_set"):
+            rows = [{"name": n, "user": ac.RUNNING_USER} for n in ("GroupB", "GroupA")]
+            inserted, no_seat, refused = self.mod.sort_results(
+                rows, [{"success": False, "errors": errors}] * 2, kind, catalog)
+            self.assertEqual(inserted, [])
+            self.assertEqual([r["name"] for r in no_seat], ["GroupB"] if kind == "group" else [], kind)
+            self.assertEqual([r["name"] for r in refused], ["GroupA"] if kind == "group" else ["GroupB", "GroupA"], kind)
+
+    def test_neither_task_takes_a_catalog_option(self):
+        from tasks.rlm_access_report import ReportOrgAccess
+        self.assertNotIn("catalog", self.mod.AssignOrgAccess.task_options)
+        self.assertNotIn("catalog", ReportOrgAccess.task_options)             # one catalog for the steps and the report
 
 
 class ShippedSetsTest(unittest.TestCase):

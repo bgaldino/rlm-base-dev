@@ -1,8 +1,9 @@
 """assign_org_access: assign one set of the access catalog (permission set licenses, permission
 sets or permission set groups) to the build's user, by what the org actually has.
 
-A name the catalog lists as when_available is skipped when the org lacks it; any other name the
-org lacks fails the task before anything is written. Every insert is read back.
+A name the catalog lists as when_available is skipped when the org lacks it, or has it with no
+free seat on the license it needs; any other name the org lacks fails the task before anything is
+written. Every insert is read back.
 Why: docs/references/org-access-report.md.
 """
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
@@ -61,8 +62,9 @@ def well_formed(answer, count):
 def sort_results(rows, results, kind, catalog):
     """Split the planned inserts by what the org answered: (inserted, no_seat, refused).
 
-    An insert the org already had counts as inserted. A when_available license with no free seat
-    is a skip; every other refusal is a failure to report.
+    An insert the org already had counts as inserted. A when_available name refused for a license
+    with no free seat is a skip, whatever its kind: the org gives that code for the license itself
+    and for a permission set or group that needs it. Every other refusal is a failure to report.
     """
     inserted, no_seat, refused = [], [], []
     for row, result in zip(rows, results):
@@ -70,7 +72,7 @@ def sort_results(rows, results, kind, catalog):
         codes = {str(e.get("statusCode")) for e in errors}   # as text: a code of any shape sorts as a refusal
         if result.get("success") or codes == {"DUPLICATE_VALUE"}:
             inserted.append(row)
-        elif (kind == "license" and "LICENSE_LIMIT_EXCEEDED" in codes
+        elif ("LICENSE_LIMIT_EXCEEDED" in codes
               and catalog[kind].get(row["name"], {}).get("tier") == "when_available"):
             no_seat.append(row)
         else:
@@ -84,10 +86,6 @@ class AssignOrgAccess(OrgAccessTask):
         "access_set": {
             "description": "The set in the access catalog whose names to assign.",
             "required": True,
-        },
-        "catalog": {
-            "description": f"Path to the access catalog, relative to the repository root. Default {DEFAULT_CATALOG}.",
-            "required": False,
         },
         "user_alias": {
             "description": "Alias, or aliases, of the users to assign to: every active user with one of them. "
@@ -105,16 +103,16 @@ class AssignOrgAccess(OrgAccessTask):
         set_name = option_text(self.options.get("access_set"), "access_set", TaskOptionsError)
         if not set_name:
             raise TaskOptionsError("access_set is required: the name of a set in the access catalog")
-        catalog_path = option_text(self.options.get("catalog"), "catalog", TaskOptionsError) or DEFAULT_CATALOG
         aliases = requested_names(self.options.get("user_alias"), "user_alias", TaskOptionsError)
         tolerant = option_flag(self.options.get("tolerant"), "tolerant", TaskOptionsError)
         try:
-            catalog, sets = read_catalog(repo_path(self.project_config.repo_root, catalog_path, "catalog"))
+            # One catalog for every step: report_org_access reads this file to say what each step assigns.
+            catalog, sets = read_catalog(repo_path(self.project_config.repo_root, DEFAULT_CATALOG, "catalog"))
         except CatalogError as exc:
             raise TaskOptionsError(str(exc)) from None
         if set_name not in sets:
             raise TaskOptionsError(
-                f"access_set {set_name!r} is not in {catalog_path}. Sets: {', '.join(sorted(sets)) or 'none'}")
+                f"access_set {set_name!r} is not in {DEFAULT_CATALOG}. Sets: {', '.join(sorted(sets)) or 'none'}")
         kind, names = sets[set_name]["kind"], sets[set_name]["names"]
         source = SOURCES[kind]
 
@@ -127,7 +125,7 @@ class AssignOrgAccess(OrgAccessTask):
             raise CommandException(
                 f"{set_name}: the org does not have {kind} {', '.join(plan['missing'])}. Nothing was assigned. "
                 f"If this repository deploys it, an earlier step should have; if it comes with the org and this "
-                f"org is not meant to have it, list it under when_available in {catalog_path}.")
+                f"org is not meant to have it, list it under when_available in {DEFAULT_CATALOG}.")
 
         # A batch the org did not answer cleanly stops the sending; what earlier batches wrote is
         # still read back and reported below before the task fails for it.
