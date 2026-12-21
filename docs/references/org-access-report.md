@@ -55,7 +55,7 @@ flow steps that assign it.
 
 | Tier | Meaning |
 |---|---|
-| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org, the two promotions permission sets, and the Unified Catalog admin group (its license has a single seat on the standard scratch shapes). |
+| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org, the two promotions permission sets, the AI Skills manager license and permission set (on the standard enterprise scratch shape; not measured on every edition), and the Unified Catalog admin group (its license has a single seat on the standard scratch shapes). |
 | `implied` | The user holds it although no step names it, because another assignment brings it. Kept out of the "offered but not named" list. |
 | `ignored` | Known and deliberately not assigned. Kept out of the same list. The `reason` says why. |
 
