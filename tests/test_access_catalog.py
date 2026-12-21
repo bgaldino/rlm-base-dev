@@ -449,6 +449,15 @@ class SetsTest(unittest.TestCase):
         self.assertEqual(plan["skipped"], ["TemplateLic"])   # when_available and absent
         self.assertEqual(plan["missing"], ["Gone"])          # required and absent
 
+    def test_a_name_held_through_one_namespace_is_not_granted_again_through_another(self):
+        catalog = {"license": {}, "permission_set": {"SetA": {"tier": "required"}}, "group": {}}
+        available = {"pkgA__SetA": {"id": "0PSA", "name": "SetA"}, "pkgB__SetA": {"id": "0PSB", "name": "SetA"}}
+        plan = ac.plan_assignments("permission_set", ["SetA"], catalog, available,
+                                   [("u1", "005A"), ("u2", "005B")], {"005A": {"0PSA"}})
+        self.assertEqual([(r["user"], r["identity"]) for r in plan["held"]], [("u1", "pkgA__SetA")])
+        self.assertEqual([(r["user"], r["identity"]) for r in plan["assign"]],
+                         [("u2", "pkgA__SetA"), ("u2", "pkgB__SetA")])
+
     def test_plan_prefers_the_local_item_over_a_packaged_one_of_the_same_name(self):
         catalog = ac.load_catalog({"version": 1})
         available = {"SetA": {"id": "P1", "name": "SetA"}, "pkg__SetA": {"id": "P2", "name": "SetA"},
@@ -718,6 +727,15 @@ class RecalculateAccessSetTest(unittest.TestCase):
                         {"access_set": "nope"}, {}):
             self.task.options = options
             with self.subTest(options=options), self.assertRaises(Exception):
+                self.task._requested_groups()
+
+    def test_a_set_naming_a_packaged_group_is_refused_by_name(self):
+        from unittest import mock
+        fake = ({"license": {}, "permission_set": {}, "group": {"pkg__GroupA": {"tier": "required"}}},
+                {"packaged": {"kind": "group", "names": ["Local", "pkg__GroupA"]}})
+        self.task.options = {"access_set": "packaged"}
+        with mock.patch.object(recalc_task, "read_catalog", return_value=fake):
+            with self.assertRaisesRegex(Exception, "pkg__GroupA"):
                 self.task._requested_groups()
 
     def test_an_absent_when_available_group_is_left_out_and_nothing_is_recalculated(self):

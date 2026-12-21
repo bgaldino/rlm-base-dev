@@ -296,10 +296,14 @@ def plan_assignments(kind: str, names: List[str], catalog, available: Dict[str, 
             continue
         for label, user_id in users:
             have = set(held.get(user_id) or ())
-            for key in identities:
-                row = {"name": name, "identity": key, "record_id": available[key]["id"],
-                       "user": label, "user_id": user_id}
-                plan["held" if row["record_id"] in have else "assign"].append(row)
+            rows = [{"name": name, "identity": key, "record_id": available[key]["id"],
+                     "user": label, "user_id": user_id} for key in identities]
+            already = [row for row in rows if row["record_id"] in have]
+            # Holding any item the name stands for satisfies it, as the report reads it: the others
+            # (same name, another namespace) are then left alone, not granted on top.
+            plan["held"].extend(already)
+            if not already:
+                plan["assign"].extend(rows)
     return plan
 
 

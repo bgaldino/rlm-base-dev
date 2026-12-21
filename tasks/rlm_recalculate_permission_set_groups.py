@@ -410,6 +410,13 @@ class RecalculatePermissionSetGroups(BaseSalesforceTask):
         if not chosen or chosen["kind"] != "group":
             raise TaskOptionsError(f"access_set {set_name!r} is not a group set in {DEFAULT_CATALOG}")
         names = list(chosen["names"])
+        packaged = [n for n in names if "__" in n]
+        if packaged:
+            # This task finds groups by DeveloperName alone, and a packaged group is its publisher's
+            # to recalculate; such a name would read as absent here, so refuse it by name.
+            raise TaskOptionsError(
+                f"access_set {set_name!r} names packaged group(s) {', '.join(packaged)}; "
+                "this task recalculates groups with no namespace prefix only")
         return names, {n for n in names if catalog["group"].get(n, {}).get("tier") == "when_available"}
 
     def _parse_names(self, value) -> List[str]:

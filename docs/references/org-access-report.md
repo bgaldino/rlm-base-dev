@@ -95,7 +95,12 @@ The step's `when:` still decides whether it runs. When it runs, the task reads t
 `-o user_alias <alias>` assigns to every active user with that alias in place of the running user.
 Give a flow step one alias: the report reads a step's `user_alias` as a single name.
 `recalculate_permission_set_groups -o access_set <group set>` takes the same names, and leaves out a
-`when_available` group the org lacks.
+`when_available` group the org lacks. It finds groups by name with no namespace, so it refuses a set
+that names a packaged group (`namespace__Name`).
+
+A name written without a namespace stands for the item of that name with no namespace or, when the org
+has none, for the packaged items of that name. A user who already holds one of those is left alone:
+the others are not assigned on top.
 
 The permission sets this repository deploys keep their own `assign_permission_sets` steps and
 `api_names` lists in `cumulusci.yml`: each is deployed by the step before it, so it does not vary by org.
