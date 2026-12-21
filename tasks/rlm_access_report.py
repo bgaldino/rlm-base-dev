@@ -11,7 +11,7 @@ from pathlib import Path
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.*` import fails.
 from tasks.access_catalog import (
     KINDS, RUNNING_USER, CatalogError, attention, build_report, collect_intent, compare_baseline, differs,
-    identity, load_catalog, to_baseline,
+    identity, load_catalog, load_sets, to_baseline,
 )
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 
@@ -94,7 +94,64 @@ def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, reque
     return out
 
 
-class ReportOrgAccess(BaseSalesforceTask):
+def read_catalog(path):
+    """The access catalog file at `path`, validated: (catalog, sets)."""
+    try:
+        data = yaml.safe_load(Path(path).read_text())
+    except (OSError, yaml.YAMLError) as exc:
+        raise CatalogError(f"cannot read {path}: {exc}") from None
+    catalog = load_catalog(data)
+    return catalog, load_sets(data, catalog)
+
+
+def repo_path(repo_root, relative, option):
+    """A path option, resolved under the repository root; one that leaves it is refused."""
+    root = Path(repo_root).resolve()
+    path = (root / relative).resolve()
+    if path != root and root not in path.parents:
+        raise TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
+    return path
+
+
+class OrgAccessTask(BaseSalesforceTask):
+    """What the access tasks share: reading the org with SOQL and finding the running user."""
+
+    def _api_base(self):
+        base = self.org_config.instance_url.rstrip("/")
+        return base, f"{base}/services/data/v{project_api_version(self.project_config, TaskOptionsError)}"
+
+    def _request(self, method, url, **kwargs):
+        headers = {"Authorization": f"Bearer {self.org_config.access_token}"}
+        for attempt in range(1, CONNECTION_ATTEMPTS + 1):
+            try:
+                return requests.request(method, url, headers=headers, timeout=120, **kwargs)
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+                # A write is not repeated: the first attempt may have reached the org.
+                if method != "GET" or attempt == CONNECTION_ATTEMPTS:
+                    raise
+                time.sleep(2 * attempt)
+
+    def _query(self, soql):
+        base, api = self._api_base()
+        url, params, records = f"{api}/query/", {"q": soql}, []
+        while url:
+            response = self._request("GET", url, params=params)
+            if not response.ok:
+                raise CommandException(f"Query failed ({response.status_code}): {response.text[:500]}\n{soql}")
+            body = response.json()
+            records += body.get("records", [])
+            url, params = (base + body["nextRecordsUrl"] if body.get("nextRecordsUrl") else None), None
+        return records
+
+    def _running_user_id(self):
+        username = self.org_config.username
+        rows = self._query(f"SELECT Id FROM User WHERE Username = {soql_quote(username)}")
+        if not rows:
+            raise CommandException("The running user was not found in the org")
+        return rows[0]["Id"]
+
+
+class ReportOrgAccess(OrgAccessTask):
     task_options = {
         "flow": {
             "description": "The flow whose assignment steps state what the build assigns. Default prepare_rlm_org.",
@@ -141,13 +198,13 @@ class ReportOrgAccess(BaseSalesforceTask):
         write_file = self._repo_path(repo_root, write_path, "write_baseline") if write_path else None
 
         try:
-            catalog = load_catalog(self._read_yaml(catalog_file))
+            catalog, sets = read_catalog(catalog_file)
             baseline = self._read_json(baseline_file) if baseline_file else None
             flags = dict(self.project_config.project__custom or {})
             org = {"org_type": self.org_config.org_type, "scratch": bool(self.org_config.scratch),
                    "name": self.org_config.name}
             config = self.project_config.config
-            intent = collect_intent(config.get("flows") or {}, flow, flags, org, config.get("tasks") or {})
+            intent = collect_intent(config.get("flows") or {}, flow, flags, org, config.get("tasks") or {}, sets)
         except CatalogError as exc:
             raise TaskOptionsError(str(exc)) from None
 
@@ -188,19 +245,11 @@ class ReportOrgAccess(BaseSalesforceTask):
     def _repo_path(self, repo_root, relative, option):
         """A path option, resolved under the repository root; one that leaves it is refused."""
         root = repo_root.resolve()
-        path = (root / relative).resolve()
-        if path != root and root not in path.parents:
-            raise TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
+        path = repo_path(root, relative, option)
         if option == "write_baseline" and (path.suffix != ".json" or root / "config" / "access_baselines" != path.parent):
             raise TaskOptionsError(
                 f"write_baseline must be a .json file directly under config/access_baselines/, got {relative!r}")
         return path
-
-    def _read_yaml(self, path):
-        try:
-            return yaml.safe_load(path.read_text())
-        except (OSError, yaml.YAMLError) as exc:
-            raise CatalogError(f"cannot read {path}: {exc}") from None
 
     def _read_json(self, path):
         try:
@@ -217,27 +266,6 @@ class ReportOrgAccess(BaseSalesforceTask):
         return root / ".access" / self.org_config.name
 
     # --- the org ---
-
-    def _query(self, soql):
-        base = self.org_config.instance_url.rstrip("/")
-        url = f"{base}/services/data/v{project_api_version(self.project_config, TaskOptionsError)}/query/"
-        headers = {"Authorization": f"Bearer {self.org_config.access_token}"}
-        records, params = [], {"q": soql}
-        while url:
-            for attempt in range(1, CONNECTION_ATTEMPTS + 1):
-                try:
-                    response = requests.get(url, headers=headers, params=params, timeout=120)
-                    break
-                except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-                    if attempt == CONNECTION_ATTEMPTS:
-                        raise
-                    time.sleep(2 * attempt)
-            if not response.ok:
-                raise CommandException(f"Query failed ({response.status_code}): {response.text[:500]}\n{soql}")
-            body = response.json()
-            records += body.get("records", [])
-            url, params = (base + body["nextRecordsUrl"] if body.get("nextRecordsUrl") else None), None
-        return records
 
     def _snapshot(self, aliases):
         licenses = self._query(
@@ -275,13 +303,6 @@ class ReportOrgAccess(BaseSalesforceTask):
             f"WHERE AssigneeId IN ({ids})")
         assigned = holdings_by_label(user_id, alias_rows, set_rows, license_rows, aliases)
         return {"available": available, "platform": platform, "assigned": assigned}
-
-    def _running_user_id(self):
-        username = self.org_config.username
-        rows = self._query(f"SELECT Id FROM User WHERE Username = {soql_quote(username)}")
-        if not rows:
-            raise CommandException("The running user was not found in the org")
-        return rows[0]["Id"]
 
     # --- the summary ---
 

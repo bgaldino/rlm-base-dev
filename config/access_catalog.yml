@@ -1,10 +1,11 @@
-# Access catalog: what the build knows about permission set licenses, permission sets and
-# permission set groups beyond the names its flows assign.
+# Access catalog: the platform's permission set licenses, permission sets and permission set
+# groups the build assigns, and what it knows about the rest.
 #
-# The names a build assigns are still the `api_names` of the assignment steps in cumulusci.yml;
-# `report_org_access` reads them from there. This file adds the three judgements those lists
-# cannot express. Any name a step assigns that is not listed here is REQUIRED: the report flags
-# it when the org lacks it.
+# `sets`, at the end, holds the names: one set per assignment step, which `assign_org_access`
+# assigns by what the org has. (The permission sets this repository deploys are still the
+# `api_names` of their own steps in cumulusci.yml.) The three lists before it are judgements
+# about names. Any name a step assigns that is not listed in them is REQUIRED: the assignment
+# fails, and the report flags it, when the org lacks it.
 #
 #   when_available  The build assigns it when the org has it. An org that lacks it is a
 #                   recorded skip, not a problem.
@@ -82,3 +83,140 @@ ignored:
     names:
       - DynamicCommonOrchestratorAdvancedPsl
       - TaskBasedAgentsPsl
+
+# The names each assignment step of the build assigns. A step names its set:
+#   task: assign_org_access
+#   options: {access_set: core_licenses}
+# and its `when:` in cumulusci.yml still decides whether it runs. A name here is REQUIRED on the
+# org unless `when_available` above lists it; `implied` and `ignored` names cannot be in a set.
+sets:
+  core_licenses:
+    kind: license
+    names:
+      - BREDesigner
+      - BRERuntime
+      - CorePricingDesignTime
+      - DataProcessingEnginePsl
+      - DecimalQuantityDesigntimePsl
+      - DecimalQuantityRuntimePsl
+      - DocGenDesignerPsl
+      - DocumentBuilderUserPsl
+      - DynamicRevenueOrchestratorUserPsl
+      - IndustriesConfiguratorPsl
+      - Microsoft365WordPsl
+      - OmniStudioDesigner
+      - ProductCatalogManagementAdministratorPsl
+      - ProductDiscoveryUserPsl
+      - RatingDesignTimePsl
+      - RatingRunTimePsl
+      - RevenueLifecycleManagementUserPsl
+      - RevLifecycleMgmtBillingPsl
+      - UsageDesignTimePsl
+      - UsageRunTimePsl
+      - WalletManagementUserPsl
+      - BillingAdvancedPsl
+      - IndustriesARCPsl
+      - CollectionsAndRecoveryPsl
+      - RevPromotionsManagementPsl
+  clm_licenses:
+    kind: license
+    names:
+      - AIAcceleratorPsl
+      - ClauseManagementUser
+      - CLMAnalyticsPsl
+      - ContractManagementUser
+      - ContractsAIUserPsl
+      - DocGenDesignerPsl
+      - DocumentBuilderUserPsl
+      - InsightsCGAnalyticsPsl
+      - Microsoft365WordPsl
+      - ObligationManagementUser
+      - OmniStudioDesigner
+  einstein_licenses:
+    kind: license
+    names:
+      - AgentforceServiceAgentBuilderPsl
+      - EinsteinGPTCopilotPsl
+      - EinsteinGPTPromptTemplatesPsl
+  analytics_licenses:
+    kind: license
+    names:
+      - EinsteinAnalyticsPlusPsl
+  tso_licenses:
+    kind: license
+    names:
+      - AutomatedActionsPsl
+      - EinsteinAgentCWUPsl
+      - EinsteinAgentPsl
+      - EinsteinCopilotReviewMyDayPsl
+      - EinsteinDiscoveryInTableauPsl
+      - EinsteinGPTCallExplorerPsl
+      - EinsteinGPTCreateClosePlanPsl
+      - EinsteinGPTGetProductPricingPsl
+      - EinsteinGPTGroundingStructuredDataPsl
+      - EinsteinGPTMeetingFollowUpPsl
+      - EinsteinGPTSalesCallSummariesPsl
+      - EinsteinGPTSalesEmailsPsl
+      - EinsteinGPTSalesMiningPsl
+      - EinsteinGPTSalesSummariesPsl
+      - EinsteinGPTSendMeetingRequestPsl
+      - EinsteinSalesGenerativeInsightsPsl
+      - EinsteinSalesRepFeedbackPsl
+      - ERIPlatformBasic
+      - SalesActionFindPastCollaboratorsPsl
+      - SalesActionReviewBuyingCommitteePsl
+      - SalesCloudUnlimitedAnalyticsAdminPsl
+      - SalesCloudUnlimitedPsl
+      - SalesEngagementBasicPsl
+  core_groups:
+    kind: group
+    names:
+      - RLM_QB_AI
+      - RLM_RCB
+      - RLM_RMI
+      - RLM_CFG
+      - RLM_CLM
+      - RLM_DOC
+      - RLM_DRO
+      - RLM_NGP
+      - RLM_PCM
+      - RLM_PSL
+      - RLM_USG
+  tso_group:
+    kind: group
+    names:
+      - RLM_TSO
+  tso_platform_groups:
+    kind: group
+    names:
+      - CopilotSalesforceUserPSG
+      - CopilotSalesforceAdminPSG
+      - UnifiedCatalogAdminPsl
+      - UnifiedCatalogDesignerPsl
+  agents_groups:
+    kind: group
+    names:
+      - CopilotSalesforceUserPSG
+      - CopilotSalesforceAdminPSG
+  einstein_permission_sets:
+    kind: permission_set
+    names:
+      - EinsteinGPTPromptTemplateManager
+  einstein_enterprise_permission_sets:
+    kind: permission_set
+    names:
+      - SalesCloudEinsteinAll
+  tso_permission_sets:
+    kind: permission_set
+    names:
+      - ERIBasic
+      - RLM_UtilitiesPermset
+      - RLM_ExpressionSetManager
+      - RLM_DecisionTableManager
+      - RLM_RebuildSearchIndex
+      - RLM_UsageUploader
+      - RLM_UsageOrchestration
+      - RLM_UsageDatatables
+      - RLM_RenewalQuotes
+      - OrchestrationProcessManagerPermissionSet
+      - EventMonitoringPermSet

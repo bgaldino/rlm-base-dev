@@ -161,157 +161,11 @@ project:
 #------------------------------#
 # PERMISSION SETS AND LICENSES #
 #------------------------------#
-# These sections define the permission sets and licenses that will be assigned
-# based on the target org type and available features
-# Each section is defined as a YAML anchor (&) for reuse throughout the file
+# The permission sets this repository deploys, one YAML anchor (&) per feature, assigned by the
+# step that follows their deploy. The platform's licenses, permission sets and groups are not
+# listed here: assign_org_access reads them from the sets in config/access_catalog.yml and
+# assigns by what the org has.
 
-    rlm_psl_api_names: &rlm_psl_api_names
-      # Core RLM permission set licenses
-      - BREDesigner
-      - BRERuntime
-      - CorePricingDesignTime
-      - DataProcessingEnginePsl
-      - DecimalQuantityDesigntimePsl
-      - DecimalQuantityRuntimePsl
-      - DocGenDesignerPsl
-      - DocumentBuilderUserPsl
-      - DynamicRevenueOrchestratorUserPsl
-      - IndustriesConfiguratorPsl
-      - Microsoft365WordPsl
-      - OmniStudioDesigner
-      - ProductCatalogManagementAdministratorPsl
-      - ProductDiscoveryUserPsl
-      - RatingDesignTimePsl
-      - RatingRunTimePsl
-      - RevenueLifecycleManagementUserPsl
-      - RevLifecycleMgmtBillingPsl
-      - UsageDesignTimePsl
-      - UsageRunTimePsl
-      - WalletManagementUserPsl
-      - BillingAdvancedPsl
-      - IndustriesARCPsl
-      - CollectionsAndRecoveryPsl
-      - RevPromotionsManagementPsl
-
-    rlm_ai_psg_api_names: &rlm_ai_psg_api_names
-      # AI-related permission set groups
-      - CopilotSalesforceUserPSG
-      - CopilotSalesforceAdminPSG
-
-    rlm_ai_psl_api_names: &rlm_ai_psl_api_names
-      # AI-related permission set licenses
-      # Note: Some PSLs removed for dev scratch org compatibility
-      - AgentforceServiceAgentBuilderPsl
-      # - AIAcceleratorPsl  # Assigned via rlm_clm_psl_api_names (requires RevenueIntelligence feature, included in all current org defs)
-      # - EinsteinAnalyticsPlusPsl  # Not available in Enterprise dev scratch orgs
-      # - EinsteinDisclsAndCmplHubUserPsl  # Not available in Enterprise dev scratch orgs
-      - EinsteinGPTCopilotPsl
-      - EinsteinGPTPromptTemplatesPsl
-      # - MySearchPsl  # Not available in Enterprise dev scratch orgs
-      # - RevenueIntelligencePsl  # Not available in Enterprise dev scratch orgs
-      # - ScoringFrameworkPsl  # Not available in Enterprise dev scratch orgs (moved to core list if needed)
-
-    rlm_tableaunext_psl_api_names: &rlm_tableaunext_psl_api_names
-      # Tableau-related permission set licenses
-      - TableauEinsteinUserPsl
-
-    rlm_tableaunext_ps_api_names: &rlm_tableaunext_ps_api_names
-      # Tableau-related permission sets
-      - TableauEinsteinAdmin
-      - TableauEinsteinBusinessUser
-      - TableauEinsteinAnalyst
-      - TableauSelfServiceAnalyst
-
-    rlm_ai_ps_api_names: &rlm_ai_ps_api_names
-      # AI-related permission sets (all org editions)
-      - EinsteinGPTPromptTemplateManager
-
-    rlm_ai_ps_enterprise_api_names: &rlm_ai_ps_enterprise_api_names
-      # AI permission sets — Enterprise edition only
-      # Automatically skipped on Developer Edition orgs via org_config.org_type detection
-      - SalesCloudEinsteinAll
-
-    rlm_tso_psl_api_names: &rlm_tso_psl_api_names
-      # Trialforce Source Org permission set licenses
-      - AutomatedActionsPsl
-      - EinsteinAgentCWUPsl
-      - EinsteinAgentPsl
-      - EinsteinCopilotReviewMyDayPsl
-      - EinsteinDiscoveryInTableauPsl
-      - EinsteinGPTCallExplorerPsl
-      - EinsteinGPTCreateClosePlanPsl
-      - EinsteinGPTGetProductPricingPsl
-      - EinsteinGPTGroundingStructuredDataPsl
-      - EinsteinGPTMeetingFollowUpPsl
-      - EinsteinGPTSalesCallSummariesPsl
-      - EinsteinGPTSalesEmailsPsl
-      - EinsteinGPTSalesMiningPsl
-      - EinsteinGPTSalesSummariesPsl
-      - EinsteinGPTSendMeetingRequestPsl
-      - EinsteinSalesGenerativeInsightsPsl
-      - EinsteinSalesRepFeedbackPsl
-      - ERIPlatformBasic
-      - SalesActionFindPastCollaboratorsPsl
-      - SalesActionReviewBuyingCommitteePsl
-      - SalesCloudUnlimitedAnalyticsAdminPsl
-      - SalesCloudUnlimitedPsl
-      - SalesEngagementBasicPsl
-
-    rlm_tso_psg_api_names: &rlm_tso_psg_api_names
-      # Territory Sales Operations permission set groups
-      - CopilotSalesforceUserPSG
-      - CopilotSalesforceAdminPSG
-      - UnifiedCatalogAdminPsl
-      - UnifiedCatalogDesignerPsl
-
-    rlm_tso_ps_api_names: &rlm_tso_ps_api_names
-      # Territory Sales Operations permission sets
-      - ERIBasic
-      - RLM_UtilitiesPermset
-      - RLM_ExpressionSetManager
-      - RLM_DecisionTableManager
-      - RLM_RebuildSearchIndex
-      - RLM_UsageUploader
-      - RLM_UsageOrchestration
-      - RLM_UsageDatatables
-      - RLM_RenewalQuotes
-      - OrchestrationProcessManagerPermissionSet
-      - EventMonitoringPermSet
-  
-    rlm_clm_psl_api_names: &rlm_clm_psl_api_names
-      # Contract Lifecycle Management permission set licenses
-      - AIAcceleratorPsl
-      - ClauseManagementUser
-      - CLMAnalyticsPsl
-      - ContractManagementUser
-      - ContractsAIUserPsl
-      #- DisclosureAndComplianceHubUserPsl
-      - DocGenDesignerPsl
-      - DocumentBuilderUserPsl
-      - InsightsCGAnalyticsPsl
-      - Microsoft365WordPsl
-      #- NLPServicePsl
-      - ObligationManagementUser
-      - OmniStudioDesigner
-      #- ScoringFrameworkPsl
-
-    rlm_psg_api_names: &rlm_psg_api_names
-      # Core permission set groups
-      - RLM_QB_AI
-      - RLM_RCB
-      - RLM_RMI
-      - RLM_CFG
-      - RLM_CLM
-      - RLM_DOC
-      - RLM_DRO
-      - RLM_NGP
-      - RLM_PCM
-      - RLM_PSL
-      - RLM_USG
-
-    psg_tso: &psg_tso
-      - RLM_TSO
-      
     ps_approvals: &ps_approvals
       # Approvals-specific permission sets
       - RLM_Approvals
@@ -416,7 +270,7 @@ project:
       # reset is admin-only (todo 397): the Reset Account action is hidden from
       # anyone without Modify All Data and View All Data, and the class refuses
       # them, so the set is not assigned to the salesrep persona. The tso flow
-      # assigns it via rlm_tso_ps_api_names. Kept separate from
+      # assigns it via the tso_permission_sets set. Kept separate from
       # ps_expression_set_manager so that component keeps its least-privilege grant.
       - RLM_UtilitiesPermset
 
@@ -2450,6 +2304,17 @@ tasks:
     options:
       path: unpackaged/post_prm_pricing/decisionTables
 
+  assign_org_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Assign one set of config/access_catalog.yml (-o access_set <name>: permission set licenses, permission sets
+      or permission set groups) to the running user, or to the active users with -o user_alias, by what the org
+      has. A name the catalog lists as when_available is skipped, and logged, when the org lacks it or (a
+      license) has no free seat; any other name the org lacks fails the task before anything is assigned. What
+      the user already holds is left alone, each insert is read back, and an assignment the org refuses fails
+      the task unless -o tolerant true, which logs it as a warning.
+    class_path: tasks.rlm_access_assign.AssignOrgAccess
+
   assign_permission_set_groups_tolerant:
     group: Revenue Lifecycle Management
     description: "Assign Permission Set Groups with tolerance for permission warnings"
@@ -2823,7 +2688,7 @@ tasks:
       READ-ONLY, ON DEMAND, in no default flow: report what the org offers and what the build's users hold against
       what the flows assign. Queries the org's permission set licenses (with seats), permission sets and permission
       set groups, and the assignments of the running user and of each persona alias an assignment step names; reads
-      the names from the api_names of every assignment step under the flow (-o flow, default prepare_rlm_org) with
+      the names from every assignment step under the flow, its api_names or its access_set, (-o flow, default prepare_rlm_org) with
       each step's when: evaluated against this project's flags; and reads config/access_catalog.yml for the names
       that are assigned only when available, held without being named, or deliberately ignored. Logs a count per
       state and warns for each name whose step runs but that the user does not hold (missing from the org, not
@@ -4103,9 +3968,9 @@ flows:
       3:
         task: validate_setup
       4:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         options:
-          api_names: *rlm_psl_api_names
+          access_set: core_licenses
       5:
         task: cleanup_settings_for_dev
         #when: org_config.scratch
@@ -4118,21 +3983,23 @@ flows:
       9:
         task: recalculate_permission_set_groups
         options:
-          api_names: *rlm_psg_api_names
+          access_set: core_groups
       10:
-        task: assign_permission_set_groups_tolerant
+        task: assign_org_access
         options:
-          api_names: *rlm_psg_api_names
+          access_set: core_groups
+          tolerant: true
       11:
         task: recalculate_permission_set_groups
         when: project_config.project__custom__tso
         options:
-          api_names: *psg_tso
+          access_set: tso_group
       12:
-        task: assign_permission_set_groups_tolerant
+        task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          api_names: *psg_tso
+          access_set: tso_group
+          tolerant: true
       13:
         flow: extend_context_definitions
       14:
@@ -4158,41 +4025,40 @@ flows:
     description: Assign feature-gated permission set licenses after pre-deploy metadata is in place
     steps:
       1:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         when: project_config.project__custom__clm
         options:
-          api_names: *rlm_clm_psl_api_names
+          access_set: clm_licenses
       2:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         when: project_config.project__custom__einstein
         options:
-          api_names: *rlm_ai_psl_api_names
+          access_set: einstein_licenses
       3:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         when: project_config.project__custom__analytics
         options:
-          api_names:
-            - EinsteinAnalyticsPlusPsl
+          access_set: analytics_licenses
       4:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          api_names: *rlm_tso_psl_api_names
+          access_set: tso_licenses
 
   assign_feature_permission_sets:
     group: Revenue Lifecycle Management
     description: Assign feature-gated permission sets after PSGs are updated
     steps:
       1:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__einstein
         options:
-          api_names: *rlm_ai_ps_api_names
+          access_set: einstein_permission_sets
       2:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__einstein and org_config.org_type != "Developer Edition"
         options:
-          api_names: *rlm_ai_ps_enterprise_api_names
+          access_set: einstein_enterprise_permission_sets
 
   extend_context_definitions:
     group: Revenue Lifecycle Management
@@ -4277,7 +4143,7 @@ flows:
         # deploy_post_utils (step 1) ships the Expression Set Manager component;
         # assign its dedicated least-privilege permission set here so quantumbit
         # builds (where tso=false) grant it. The tso flow assigns it via
-        # rlm_tso_ps_api_names.
+        # the tso_permission_sets set.
         task: assign_permission_sets
         when: project_config.project__custom__quantumbit
         options:
@@ -4286,7 +4152,7 @@ flows:
         # The other component deploy_post_utils ships: the Account Utilities
         # reset. Assigns its class access to the running admin, the only user the
         # reset serves (admin-only, todo 397). The tso flow assigns it via
-        # rlm_tso_ps_api_names.
+        # the tso_permission_sets set.
         task: assign_permission_sets
         when: project_config.project__custom__quantumbit
         options:
@@ -4295,7 +4161,7 @@ flows:
         # And the third: the Decision Table Manager on the Home page. Without
         # this its accordion section renders for a persona user and every action
         # fails on Apex class access. The tso flow assigns it via
-        # rlm_tso_ps_api_names.
+        # the tso_permission_sets set.
         task: assign_permission_sets
         when: project_config.project__custom__quantumbit
         options:
@@ -4305,7 +4171,7 @@ flows:
         # page accordion with the Decision Table Manager above. Same failure
         # without it, and worse — until this grant existed the class was in no
         # permission set at all, so nothing in any build ever granted it. The tso
-        # flow assigns it via rlm_tso_ps_api_names.
+        # flow assigns it via the tso_permission_sets set.
         task: assign_permission_sets
         when: project_config.project__custom__quantumbit
         options:
@@ -4318,7 +4184,7 @@ flows:
         # in the repo, so their LWC components worked only for an admin. Split
         # into separate sets per #318 review: Orchestration controller accepts
         # client-controlled flow names (arbitrary flow launch capability). The
-        # tso flow assigns all three via rlm_tso_ps_api_names. These steps reach
+        # tso flow assigns all three via the tso_permission_sets set. These steps reach
         # the RUNNING user only; prepare_personas steps 13-14 give Datatables and
         # Uploader to the salesrep persona (todo 185).
         task: assign_permission_sets
@@ -4352,7 +4218,7 @@ flows:
         # The renewal quick actions deploy_post_utils (step 1) places on the
         # opportunity page call RLM_RenewalAssetLock; without this a non-admin sees
         # Generate Renewal Quote and Consolidate Renewals but faults running them.
-        # The tso flow assigns it via rlm_tso_ps_api_names.
+        # The tso flow assigns it via the tso_permission_sets set.
         task: assign_permission_sets
         when: project_config.project__custom__quantumbit
         options:
@@ -4386,10 +4252,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: assign_permission_set_groups
+        task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          api_names: *rlm_tso_psg_api_names
+          access_set: tso_platform_groups
       2:
         task: deploy_post_utils
         when: project_config.project__custom__tso
@@ -4397,10 +4263,10 @@ flows:
         task: deploy_post_tso
         when: project_config.project__custom__tso
       4:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          api_names: *rlm_tso_ps_api_names
+          access_set: tso_permission_sets
 
   prepare_large_stx:
     group: Revenue Lifecycle Management
@@ -4881,10 +4747,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: assign_permission_set_groups
+        task: assign_org_access
         when: project_config.project__custom__agents
         options:
-          api_names: *rlm_ai_psg_api_names
+          access_set: agents_groups
       2:
         task: deploy_agents_settings
         when: project_config.project__custom__agents
@@ -5239,7 +5105,7 @@ flows:
     # override and RLM_Receivables_Management) are assembled + deployed by
     # assemble_and_deploy_ux (prepare_ux flow, step 30), gated on the same collections flag.
     # The native CollectionsAndRecoveryPsl is always assigned via
-    # rlm_psl_api_names in prepare_core.
+    # the core_licenses set in prepare_core.
 
   prepare_revenue_settings:
     group: Revenue Lifecycle Management

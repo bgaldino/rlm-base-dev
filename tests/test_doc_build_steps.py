@@ -15,7 +15,7 @@ yet `1.3`, `1.6`, `1.9`, `1.10` and `1.12` all still pointed at *existing*
 steps — just the wrong ones. So a row must name the step it means, and the check
 verifies the citation resolves to exactly that:
 
-    | 1.4 | `prepare_core` > `assign_permission_set_licenses` | … |
+    | 1.4 | `prepare_core` > `assign_org_access` | … |
       └ coordinate                └ the path it must resolve to
 
 Two directions are checked, because drift and omission are different failures:
@@ -550,9 +550,9 @@ def self_test(runtime, steps, declared):
               f"the (flow, step) keying is collapsing entries")
         anchor = ("assign_feature_psls", 3)
         check("selftest_inside_task_keys_the_innermost_flow",
-              inside_task.get(anchor) == "assign_permission_set_licenses",
+              inside_task.get(anchor) == "assign_org_access",
               f"{anchor} -> {inside_task.get(anchor)!r}; build step 1.8.3 is "
-              f"prepare_core > assign_feature_psls > assign_permission_set_licenses")
+              f"prepare_core > assign_feature_psls > assign_org_access")
 
         (flow, num), task = next(iter(inside_task.items()))
         problems, _c, _u = named(f"`{flow}` step {num} -> `{task}`\n")

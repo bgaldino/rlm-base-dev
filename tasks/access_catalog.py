@@ -26,6 +26,11 @@ ASSIGN_CLASSES = {
     "AssignPermissionSetGroupsTolerant": "group",
 }
 
+# `assign_org_access` takes its names from a set in the catalog (its `access_set` option), and
+# `recalculate_permission_set_groups` may too.
+SET_CLASS = "AssignOrgAccess"
+SET_OPTION = "access_set"
+
 RUNNING_USER = "(running user)"
 
 _FLAG = re.compile(r"project_config\.project__custom__([A-Za-z0-9_]+)")
@@ -137,15 +142,31 @@ def _task_kind(task_name, tasks) -> Optional[str]:
     return ASSIGN_TASKS.get(task_name)
 
 
+def _step_assigns(task_name, options, tasks, sets, where) -> Tuple[Optional[str], List[str]]:
+    """The kind and names one task step assigns: from its catalog set, else from its `api_names`."""
+    definition = (tasks or {}).get(task_name)
+    class_path = definition.get("class_path") if isinstance(definition, dict) else None
+    if class_path and str(class_path).rsplit(".", 1)[-1] == SET_CLASS:
+        set_name = options.get(SET_OPTION)
+        if not isinstance(set_name, str) or set_name.strip() not in (sets or {}):
+            raise CatalogError(f"{where}: {SET_OPTION} {set_name!r} is not a set in the access catalog")
+        chosen = sets[set_name.strip()]
+        return chosen["kind"], list(chosen["names"])
+    kind = _task_kind(task_name, tasks)
+    return kind, (_names(options.get("api_names"), where) if kind else [])
+
+
 def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
-                   org: Dict[str, Any], tasks: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                   org: Dict[str, Any], tasks: Optional[Dict[str, Any]] = None,
+                   sets: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Every (kind, name, assignee) the root flow would assign, with whether its steps run.
 
     Walks `root_flow` and the flows it calls. A step's condition is its own `when:` only: a `when:`
     on a step that calls a flow is dropped, as CumulusCI drops it. A name assigned by several steps is active if any of them runs,
     undetermined if none runs but one could not be told, and otherwise off. `tasks` is the
     project's task section: a task registered there on one of the assignment classes counts, and
-    its own options apply under the step's.
+    its own options apply under the step's. `sets` is the catalog's sets (`load_sets`): a step
+    of the set-driven task assigns the names of the set it names.
     """
     if root_flow not in flows:
         raise CatalogError(f"flow {root_flow!r} is not defined")
@@ -165,14 +186,14 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
                     walk(step["flow"], trail + (flow_name,))
                 continue
             state = evaluate_when(step.get("when"), flags, org)
-            kind = _task_kind(step.get("task"), tasks)
-            if not kind:
-                continue
             definition = (tasks or {}).get(step.get("task"))
             own = definition.get("options") if isinstance(definition, dict) else None
             options = {**(own or {}), **(step.get("options") or {})}
+            kind, names = _step_assigns(step.get("task"), options, tasks, sets, f"{flow_name}/{number}")
+            if not kind:
+                continue
             assignee = str(options.get("user_alias") or "").strip() or RUNNING_USER
-            for name in _names(options.get("api_names"), f"{flow_name}/{number}"):
+            for name in names:
                 entry = found.setdefault((kind, name, assignee), {
                     "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
                 entry["runs"] = _or([entry["runs"], state])
@@ -188,7 +209,7 @@ def load_catalog(data: Any) -> Dict[str, Dict[str, Dict[str, str]]]:
     """Validate the parsed catalog file. Returns {kind: {name: {"tier", "reason"}}}."""
     if not isinstance(data, dict) or data.get("version") != 1:
         raise CatalogError("access catalog must be a mapping with `version: 1`")
-    unknown = sorted(set(data) - {"version", *TIERS})
+    unknown = sorted(set(data) - {"version", "sets", *TIERS})
     if unknown:
         raise CatalogError(f"access catalog has unknown keys: {', '.join(unknown)}")
     out: Dict[str, Dict[str, Dict[str, str]]] = {k: {} for k in KINDS}
@@ -213,6 +234,73 @@ def load_catalog(data: Any) -> Dict[str, Dict[str, Dict[str, str]]]:
                         f"({out[block['kind']][name]['tier']} and {tier})")
                 out[block["kind"]][name] = {"tier": tier, "reason": reason.strip()}
     return out
+
+
+def load_sets(data: Any, catalog) -> Dict[str, Dict[str, Any]]:
+    """Validate the catalog file's `sets`. Returns {set name: {"kind", "names"}}.
+
+    A set is the list of names one assignment step assigns. A name in a set is required unless the
+    catalog lists it as when_available; one the catalog calls implied or ignored cannot be in a set.
+    """
+    raw = data.get("sets") if isinstance(data, dict) else None
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise CatalogError("access catalog `sets` must be a mapping of set name to {kind, names}")
+    out: Dict[str, Dict[str, Any]] = {}
+    for set_name, body in raw.items():
+        if not isinstance(set_name, str) or not set_name.strip():
+            raise CatalogError(f"access catalog set name {set_name!r} must be text")
+        if not isinstance(body, dict) or body.get("kind") not in KINDS:
+            raise CatalogError(f"access catalog set {set_name} needs kind: one of {', '.join(KINDS)}")
+        unknown = sorted(set(body) - {"kind", "names"})
+        if unknown:
+            raise CatalogError(f"access catalog set {set_name} has unknown keys: {', '.join(unknown)}")
+        names = body.get("names")
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.strip() for n in names):
+            raise CatalogError(f"access catalog set {set_name} needs a list of names")
+        names = [n.strip() for n in names]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            raise CatalogError(f"access catalog set {set_name} lists a name twice: {', '.join(repeated)}")
+        for name in names:
+            tier = catalog[body["kind"]].get(name, {}).get("tier")
+            if tier in ("implied", "ignored"):
+                raise CatalogError(f"access catalog set {set_name} assigns {name}, which the catalog lists as {tier}")
+        out[set_name.strip()] = {"kind": body["kind"], "names": names}
+    return out
+
+
+# --- assigning a set ---------------------------------------------------------------------------
+
+def bare_name(name: str) -> str:
+    """A name without its namespace prefix: `ns__Name` is `Name`."""
+    return name.split("__", 1)[1] if "__" in name else name
+
+
+def plan_assignments(kind: str, names: List[str], catalog, available: Dict[str, Dict[str, Any]],
+                     users: List[Tuple[str, str]], held: Dict[str, Iterable[str]]) -> Dict[str, List[Any]]:
+    """Decide, for one set and its users, what to insert and what to leave.
+
+    `available` is the org's items of that kind keyed by identity, each with `id` and `name`;
+    `users` is (label, user id) pairs; `held` maps a user id to the record ids it already holds.
+    Returns `assign` (one row per insert), `held` (already there), `skipped` (when_available names
+    the org lacks) and `missing` (required names the org lacks).
+    """
+    plan: Dict[str, List[Any]] = {"assign": [], "held": [], "skipped": [], "missing": []}
+    for name in names:
+        identities = resolve_name(name, available)
+        if not identities:
+            tier = catalog[kind].get(name, {}).get("tier")
+            plan["skipped" if tier == "when_available" else "missing"].append(name)
+            continue
+        for label, user_id in users:
+            have = set(held.get(user_id) or ())
+            for key in identities:
+                row = {"name": name, "identity": key, "record_id": available[key]["id"],
+                       "user": label, "user_id": user_id}
+                plan["held" if row["record_id"] in have else "assign"].append(row)
+    return plan
 
 
 # --- the report --------------------------------------------------------------------------------

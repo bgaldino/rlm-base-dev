@@ -10,6 +10,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from tasks import access_catalog as ac  # noqa: E402
+# Here, not in a test: once CumulusCI is imported (the task modules do) `tasks` no longer resolves new modules.
+from tasks import rlm_access_assign as assign_task  # noqa: E402
 
 FLAGS = {"tso": False, "clm": True, "personas": True}
 ORG = {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"}
@@ -280,11 +282,12 @@ class ShippedFiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
-        cls.catalog = ac.load_catalog(yaml.safe_load((REPO / "config" / "access_catalog.yml").read_text()))
+        data = yaml.safe_load((REPO / "config" / "access_catalog.yml").read_text())
+        cls.catalog = ac.load_catalog(data)
         cls.flags = cls.cci["project"]["custom"]
         cls.intent = ac.collect_intent(cls.cci["flows"], "prepare_rlm_org", cls.flags,
                                        {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"},
-                                       cls.cci["tasks"])
+                                       cls.cci["tasks"], ac.load_sets(data, cls.catalog))
 
     def test_every_assignment_step_condition_can_be_evaluated(self):
         self.assertEqual([e["name"] for e in self.intent if e["runs"] is ac.UNKNOWN], [])
@@ -376,6 +379,163 @@ class Holdings(unittest.TestCase):
                        {"AssigneeId": "U3", "PermissionSet": {"Name": "Both"}},
                        {"AssigneeId": "U2", "PermissionSet": {"Name": "OnlyOne"}}], [])
         self.assertEqual(out["rep"]["permission_set"], ["Both"])
+
+
+SETS_FILE = {"version": 1,
+             "when_available": [{"kind": "license", "reason": "r", "names": ["TemplateLic"]}],
+             "implied": [{"kind": "license", "reason": "r", "names": ["Brought"]}],
+             "sets": {"core": {"kind": "license", "names": ["CoreLic", "TemplateLic"]},
+                      "groups": {"kind": "group", "names": ["GroupA"]}}}
+
+
+class SetsTest(unittest.TestCase):
+    def setUp(self):
+        self.catalog = ac.load_catalog(SETS_FILE)
+        self.sets = ac.load_sets(SETS_FILE, self.catalog)
+
+    def test_sets_load_with_kind_and_names(self):
+        self.assertEqual(self.sets["core"], {"kind": "license", "names": ["CoreLic", "TemplateLic"]})
+        self.assertEqual(ac.load_sets({"version": 1}, ac.load_catalog({"version": 1})), {})
+
+    def test_bad_sets_are_refused(self):
+        bad = [
+            {"sets": []},
+            {"sets": {"a": {"kind": "nope", "names": ["X"]}}},
+            {"sets": {"a": {"kind": "license", "names": []}}},
+            {"sets": {"a": {"kind": "license", "names": ["X", "X"]}}},
+            {"sets": {"a": {"kind": "license", "names": ["X"], "when": "tso"}}},
+            {"sets": {"a": {"kind": "license", "names": [None]}}},
+            # A name the catalog says no step assigns cannot be in a set.
+            {"sets": {"a": {"kind": "license", "names": ["Brought"]}}},
+        ]
+        for extra in bad:
+            data = {**SETS_FILE, **extra}
+            with self.subTest(extra=extra), self.assertRaises(ac.CatalogError):
+                ac.load_sets(data, ac.load_catalog(data))
+
+    def test_a_set_step_states_intent_like_an_api_names_step(self):
+        tasks = {"assign_org_access": {"class_path": "tasks.rlm_access_assign.AssignOrgAccess"}}
+        f = {"r": {"steps": {
+            1: {"task": "assign_org_access", "options": {"access_set": "core"}},
+            2: {"task": "assign_org_access", "when": "project_config.project__custom__tso",
+                "options": {"access_set": "groups", "user_alias": "salesrep"}}}}}
+        got = {(e["kind"], e["name"], e["assignee"], e["runs"])
+               for e in ac.collect_intent(f, "r", {"tso": False}, {}, tasks, self.sets)}
+        self.assertEqual(got, {("license", "CoreLic", ac.RUNNING_USER, True),
+                               ("license", "TemplateLic", ac.RUNNING_USER, True),
+                               ("group", "GroupA", "salesrep", False)})
+
+    def test_a_step_naming_no_known_set_is_refused(self):
+        tasks = {"assign_org_access": {"class_path": "tasks.rlm_access_assign.AssignOrgAccess"}}
+        for options in ({"access_set": "nope"}, {}, {"access_set": ["core"]}):
+            f = {"r": {"steps": {1: {"task": "assign_org_access", "options": options}}}}
+            with self.subTest(options=options), self.assertRaises(ac.CatalogError):
+                ac.collect_intent(f, "r", {}, {}, tasks, self.sets)
+            with self.subTest(options=options, sets=None), self.assertRaises(ac.CatalogError):
+                ac.collect_intent(f, "r", {}, {}, tasks)
+
+    def test_plan_splits_assign_held_skipped_missing(self):
+        available = {"CoreLic": {"id": "L1", "name": "CoreLic"}}
+        users = [(ac.RUNNING_USER, "U1"), ("salesrep", "U2")]
+        plan = ac.plan_assignments("license", ["CoreLic", "TemplateLic", "Gone"], self.catalog, available,
+                                   users, {"U1": {"L1"}})
+        self.assertEqual([(r["name"], r["user_id"]) for r in plan["held"]], [("CoreLic", "U1")])
+        self.assertEqual([(r["name"], r["user_id"], r["record_id"]) for r in plan["assign"]],
+                         [("CoreLic", "U2", "L1")])
+        self.assertEqual(plan["skipped"], ["TemplateLic"])   # when_available and absent
+        self.assertEqual(plan["missing"], ["Gone"])          # required and absent
+
+    def test_plan_prefers_the_local_item_over_a_packaged_one_of_the_same_name(self):
+        catalog = ac.load_catalog({"version": 1})
+        available = {"SetA": {"id": "P1", "name": "SetA"}, "pkg__SetA": {"id": "P2", "name": "SetA"},
+                     "pkg__Only": {"id": "P3", "name": "Only"}}
+        plan = ac.plan_assignments("permission_set", ["SetA", "Only", "pkg__SetA"], catalog, available,
+                                   [(ac.RUNNING_USER, "U1")], {})
+        self.assertEqual([(r["name"], r["record_id"]) for r in plan["assign"]],
+                         [("SetA", "P1"), ("Only", "P3"), ("pkg__SetA", "P2")])
+
+    def test_bare_name(self):
+        self.assertEqual(ac.bare_name("pkg__SetA"), "SetA")
+        self.assertEqual(ac.bare_name("RLM_SetA"), "RLM_SetA")
+
+
+class AssignTaskHelpersTest(unittest.TestCase):
+    """The pure parts of tasks/rlm_access_assign.py."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = assign_task
+        cls.catalog = ac.load_catalog(SETS_FILE)
+
+    def test_available_items_are_keyed_as_the_catalog_names_them(self):
+        self.assertEqual(self.mod.available_items("license", [{"Id": "L1", "DeveloperName": "CoreLic"}]),
+                         {"CoreLic": {"id": "L1", "name": "CoreLic"}})
+        rows = [{"Id": "P1", "Name": "SetA", "NamespacePrefix": None},
+                {"Id": "P2", "Name": "SetA", "NamespacePrefix": "pkg"}]
+        self.assertEqual(sorted(self.mod.available_items("permission_set", rows)), ["SetA", "pkg__SetA"])
+        self.assertEqual(self.mod.available_items("group", [{"Id": "G1", "DeveloperName": "GroupA",
+                                                             "NamespacePrefix": None}]),
+                         {"GroupA": {"id": "G1", "name": "GroupA"}})
+
+    def test_results_sort_into_inserted_no_seat_and_refused(self):
+        rows = [{"name": n, "user": ac.RUNNING_USER} for n in ("CoreLic", "CoreLic", "TemplateLic", "CoreLic", "X")]
+        limit = [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "none left"}]
+        results = [{"success": True, "errors": []},
+                   {"success": False, "errors": [{"statusCode": "DUPLICATE_VALUE", "message": "dup"}]},
+                   {"success": False, "errors": limit},
+                   {"success": False, "errors": limit},
+                   {"success": False, "errors": []}]
+        inserted, no_seat, refused = self.mod.sort_results(rows, results, "license", self.catalog)
+        self.assertEqual(len(inserted), 2)                                   # a duplicate is already held
+        self.assertEqual([r["name"] for r in no_seat], ["TemplateLic"])      # when_available only
+        self.assertEqual([r["name"] for r in refused], ["CoreLic", "X"])     # a required license with no seat fails
+        self.assertIn("LICENSE_LIMIT_EXCEEDED: none left", refused[0]["error"])
+        self.assertEqual(refused[1]["error"], "no reason given")
+
+    def test_a_seat_limit_on_another_kind_is_a_refusal(self):
+        rows = [{"name": "TemplateLic", "user": ac.RUNNING_USER}]
+        results = [{"success": False, "errors": [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "m"}]}]
+        self.assertEqual(len(self.mod.sort_results(rows, results, "permission_set", self.catalog)[2]), 1)
+
+
+class ShippedSetsTest(unittest.TestCase):
+    """cumulusci.yml and the shipped catalog agree about every set a step names."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+        data = yaml.safe_load((REPO / "config" / "access_catalog.yml").read_text())
+        cls.sets = ac.load_sets(data, ac.load_catalog(data))
+
+    def _steps(self):
+        for flow_name, flow in self.cci["flows"].items():
+            for number, step in (flow.get("steps") or {}).items():
+                if isinstance(step, dict) and (step.get("options") or {}).get("access_set"):
+                    yield f"{flow_name}/{number}", step
+
+    def test_every_step_names_a_set_of_the_right_kind(self):
+        seen = set()
+        for where, step in self._steps():
+            name = step["options"]["access_set"]
+            seen.add(name)
+            with self.subTest(step=where):
+                self.assertIn(name, self.sets)
+                if step["task"] == "recalculate_permission_set_groups":
+                    self.assertEqual(self.sets[name]["kind"], "group")
+                else:
+                    self.assertEqual(step["task"], "assign_org_access")
+        self.assertEqual(seen, set(self.sets), "a set no step assigns, or a step with no set")
+
+    def test_no_platform_list_is_left_in_cumulusci_yml(self):
+        custom = self.cci["project"]["custom"]
+        self.assertEqual([k for k in custom if k.startswith("rlm_") and k.endswith("_api_names")], [])
+        self.assertNotIn("psg_tso", custom)
+
+    def test_a_recalculated_group_set_is_also_assigned(self):
+        recalculated = {s["options"]["access_set"] for _, s in self._steps()
+                        if s["task"] == "recalculate_permission_set_groups"}
+        assigned = {s["options"]["access_set"] for _, s in self._steps() if s["task"] == "assign_org_access"}
+        self.assertLessEqual(recalculated, assigned)
 
 
 if __name__ == "__main__":

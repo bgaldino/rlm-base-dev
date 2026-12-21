@@ -37,8 +37,13 @@ class RecalculatePermissionSetGroups(BaseSalesforceTask):
 
     task_options = {
         "api_names": {
-            "description": "List or comma-separated PSG DeveloperName values.",
-            "required": True,
+            "description": "List or comma-separated PSG DeveloperName values. Give this or access_set.",
+            "required": False,
+        },
+        "access_set": {
+            "description": "A group set in config/access_catalog.yml to take the names from, in place of api_names. "
+                           "A group the catalog lists as when_available is left out when the org lacks it.",
+            "required": False,
         },
         "timeout_seconds": {
             "description": "Max time to wait for all PSGs to become Updated (per attempt). Default 300, also when blank; anything but a positive integer is refused.",
@@ -83,7 +88,7 @@ class RecalculatePermissionSetGroups(BaseSalesforceTask):
     }
 
     def _run_task(self):
-        names = self._parse_names(self.options.get("api_names"))
+        names, optional = self._requested_groups()
         # Numbers too, before the first query: None, blank or whitespace is the default; anything
         # else must be a whole number (positive, or 0 or more for initial_delay_seconds, retry_count,
         # retry_delay_seconds and post_trigger_delay_seconds), or it is refused by name. They were
@@ -103,6 +108,17 @@ class RecalculatePermissionSetGroups(BaseSalesforceTask):
         self._use_tooling_api = use_tooling_api
         force_recalc = option_flag(self.options.get("force_recalc"), "force_recalc", TaskOptionsError)
         verify = self._parse_optional_names(self.options.get("verify_fields"))
+
+        if optional:
+            # A when_available group the org lacks is not recalculated, as it is not assigned.
+            present = {row["DeveloperName"] for row in self._query_groups(names)}
+            absent = [n for n in names if n in optional and n not in present]
+            if absent:
+                self.logger.info(f"Not on this org (when available), left out: {', '.join(absent)}")
+                names = [n for n in names if n not in absent]
+            if not names:
+                self.logger.info("No permission set group of this set is on the org; nothing to recalculate.")
+                return
 
         if force_recalc:
             self._run_force(names, timeout_seconds, poll_seconds, verify)
@@ -376,6 +392,25 @@ class RecalculatePermissionSetGroups(BaseSalesforceTask):
             except TaskOptionsError:
                 raise TaskOptionsError(f"{name} must be a whole number, 0 or more, got {self.options.get(name)!r}")
         return positive_int(text, name, TaskOptionsError)
+
+    def _requested_groups(self):
+        """(names, the names among them that may be absent): from api_names, or from a catalog set."""
+        set_name = option_text(self.options.get("access_set"), "access_set", TaskOptionsError)
+        if not set_name:
+            return self._parse_names(self.options.get("api_names")), set()
+        if requested_names(self.options.get("api_names"), "api_names", TaskOptionsError):
+            raise TaskOptionsError("Give api_names or access_set, not both")
+        from tasks.access_catalog import CatalogError
+        from tasks.rlm_access_report import DEFAULT_CATALOG, read_catalog, repo_path
+        try:
+            catalog, sets = read_catalog(repo_path(self.project_config.repo_root, DEFAULT_CATALOG, "catalog"))
+        except CatalogError as exc:
+            raise TaskOptionsError(str(exc)) from None
+        chosen = sets.get(set_name)
+        if not chosen or chosen["kind"] != "group":
+            raise TaskOptionsError(f"access_set {set_name!r} is not a group set in {DEFAULT_CATALOG}")
+        names = list(chosen["names"])
+        return names, {n for n in names if catalog["group"].get(n, {}).get("tier") == "when_available"}
 
     def _parse_names(self, value) -> List[str]:
         """api_names: a list or a comma-separated string. A null or other non-string item (a YAML

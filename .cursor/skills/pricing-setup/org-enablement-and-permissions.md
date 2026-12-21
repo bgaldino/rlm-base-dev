@@ -196,7 +196,7 @@ create context definitions, create/edit/activate decision tables, and create/upd
 - `RevenueManagementSettings` (`unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`)
   carries pricing-adjacent switches, e.g. `enableDeltaPricing`, `enableAdvancedDetailLinePricing`,
   `enableRevInstPricingDefaultPref`. [Repo] The comments in that file are the rationale.
-- Licenses: `cumulusci.yml` `rlm_psl_api_names` assigns PSL `CorePricingDesignTime`. Persona
+- Licenses: the `core_licenses` set of `config/access_catalog.yml` assigns PSL `CorePricingDesignTime`. Persona
   groups: `RLM_Product_and_Pricing_Admin` bundles `CorePricingAdmin`, `CorePricingDesignTimeUser`,
   `CorePricingManager`, `CorePricingRunTimeUser`; `RLM_Sales_Representative` and
   `RLM_Sales_Operations` carry `CorePricingRunTimeUser` as their only `CorePricing*` set. [Repo]
