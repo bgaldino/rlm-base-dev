@@ -45,6 +45,19 @@ def available_items(kind, rows):
     return {identity(r[field], r.get("NamespacePrefix")): {"id": r["Id"], "name": r[field]} for r in rows}
 
 
+def well_formed(answer, count):
+    """Whether an insert's answer is one result per row sent, each in the shape sort_results reads."""
+    if not isinstance(answer, list) or len(answer) != count:
+        return False
+    for result in answer:
+        if not isinstance(result, dict) or not isinstance(result.get("success"), bool):
+            return False
+        errors = result.get("errors")
+        if errors is not None and not (isinstance(errors, list) and all(isinstance(e, dict) for e in errors)):
+            return False
+    return True
+
+
 def sort_results(rows, results, kind, catalog):
     """Split the planned inserts by what the org answered: (inserted, no_seat, refused).
 
@@ -211,7 +224,7 @@ class AssignOrgAccess(OrgAccessTask):
                 answer = response.json()
             except ValueError:
                 answer = response.text
-            if not isinstance(answer, list) or len(answer) != len(chunk):
+            if not well_formed(answer, len(chunk)):
                 return results, (f"the insert of {where} returned an unexpected answer, so it may or may not "
                                  f"be on the org: {str(answer)[:300]}")
             results += answer

@@ -603,7 +603,7 @@ class AssignTaskRunTest(unittest.TestCase):
         answers = self.answers or [{"success": True, "errors": []}] * len(json["records"])
         for record, answer in zip(json["records"], answers):
             self.assertEqual(record["attributes"], {"type": "PermissionSetLicenseAssign"})
-            if answer["success"] and self.persist:
+            if isinstance(answer, dict) and answer.get("success") is True and self.persist:
                 self.held.add((record["AssigneeId"], record["PermissionSetLicenseId"]))
         return _Response(answers)
 
@@ -674,6 +674,22 @@ class AssignTaskRunTest(unittest.TestCase):
         self.assertEqual(len(self.posts), 2)                       # the failed batch is not resent, the third never sent
         self.assertEqual(len(self.task.return_values["assigned"]), 1)
         self.assertEqual(len(self.held), 1)
+
+    def test_an_answer_whose_rows_are_not_results_stops_the_task_without_a_crash(self):
+        for bad in ([None, None], [{"success": "yes"}, {"success": True}],
+                    [{"success": False, "errors": ["x"]}, {"success": True}], [{"success": True}]):
+            self.answers, self.posts, self.held, self.persist = bad, [], set(), False
+            with self.subTest(bad=bad), self.assertRaisesRegex(Exception, "unexpected answer"):
+                self.task._run_task()
+            self.assertEqual(self.task.return_values["assigned"], [])
+
+    def test_well_formed_accepts_the_shapes_the_org_returns(self):
+        ok = [{"success": True, "errors": []}, {"success": False, "errors": [{"statusCode": "X", "message": "m"}]},
+              {"id": "1", "success": True}]
+        self.assertTrue(assign_task.well_formed(ok, 3))
+        self.assertTrue(assign_task.well_formed([], 0))
+        self.assertFalse(assign_task.well_formed(ok, 2))
+        self.assertFalse(assign_task.well_formed({"errors": []}, 1))
 
     def test_an_accepted_insert_the_read_back_does_not_show_fails_even_when_tolerant(self):
         self.persist = False
