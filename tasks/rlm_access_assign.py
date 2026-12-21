@@ -67,7 +67,7 @@ def sort_results(rows, results, kind, catalog):
     inserted, no_seat, refused = [], [], []
     for row, result in zip(rows, results):
         errors = result.get("errors") or []
-        codes = {e.get("statusCode") for e in errors}
+        codes = {str(e.get("statusCode")) for e in errors}   # as text: a code of any shape sorts as a refusal
         if result.get("success") or codes == {"DUPLICATE_VALUE"}:
             inserted.append(row)
         elif (kind == "license" and "LICENSE_LIMIT_EXCEEDED" in codes

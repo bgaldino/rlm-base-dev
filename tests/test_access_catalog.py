@@ -741,6 +741,15 @@ class AssignTaskRunTest(unittest.TestCase):
                 self.task._run_task()
             self.assertEqual(self.task.return_values["assigned"], [])
 
+    def test_an_error_code_of_any_shape_sorts_as_a_refusal_and_never_raises(self):
+        rows = [{"name": "CoreLic", "user": "u"}] * 3
+        results = [{"success": False, "errors": [{"statusCode": []}]},
+                   {"success": False, "errors": [{"statusCode": {"a": 1}, "message": None}]},
+                   {"success": False, "errors": [{}]}]
+        inserted, no_seat, refused = assign_task.sort_results(rows, results, "license", {"license": {}})
+        self.assertEqual((inserted, no_seat, len(refused)), ([], [], 3))
+        self.assertIn("[]", refused[0]["error"])
+
     def test_well_formed_accepts_the_shapes_the_org_returns(self):
         ok = [{"success": True, "errors": []}, {"success": False, "errors": [{"statusCode": "X", "message": "m"}]},
               {"id": "1", "success": True}]
