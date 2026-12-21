@@ -22,9 +22,9 @@ check = harness.check
 XML = """<?xml version="1.0" encoding="UTF-8"?>
 <BatchCalcJobDefinition xmlns="http://soap.sforce.com/2006/04/metadata">
   <aggregates><fields><aggregateFunction>Sum</aggregateFunction><alias>Total</alias>
-    <sourceFieldName>Amount</sourceFieldName></fields><groupBy>CampaignId</groupBy>
+    <sourceFieldName>Amount</sourceFieldName></fields><groupBy>AccountId</groupBy>
     <name>Agg</name><sourceName>Src</sourceName></aggregates>
-  <datasources><name>Src</name><sourceName>Opportunity</sourceName><type>StandardObject</type></datasources>
+  <datasources><name>Src</name><sourceName>Contact</sourceName><type>StandardObject</type></datasources>
   <joins><name>J</name><primarySourceName>Agg</primarySourceName><secondarySourceName>Src</secondarySourceName></joins>
   <processType>ContextService</processType><status>Active</status>
 </BatchCalcJobDefinition>"""
@@ -72,7 +72,7 @@ def test_summarize():
     kinds = {n["name"]: n for n in s["nodes"]}
     check("three nodes", len(s["nodes"]) == 3)
     check("join reads both inputs", kinds["J"]["sources"] == ["Agg", "Src"])
-    check("aggregate detail", "Sum(Amount)->Total" in kinds["Agg"]["detail"] and "CampaignId" in kinds["Agg"]["detail"])
+    check("aggregate detail", "Sum(Amount)->Total" in kinds["Agg"]["detail"] and "AccountId" in kinds["Agg"]["detail"])
     check("describe prints the graph", "[join] J <- Agg, Src" in describe_dpe.describe(XML))
 
 

@@ -3,17 +3,17 @@ private class RLM_DocGenCurrencyTransformTest {
     @IsTest
     static void formatsNamedKeysAtAnyDepthAndKeepsTheRest() {
         RLM_DocGenCurrencyTransform.useSymbolForTest('$');
-        String payload = '{"EventName":"Sample Event","Budget":1250000,"relatedRecords":[{"Amount":1234.5,"Stage":"Won"},{"Amount":10}]}';
+        String payload = '{"ParentName":"Sample Parent","TargetAmount":1250000,"relatedRecords":[{"Amount":1234.5,"Status":"Active"},{"Amount":10}]}';
         Map<String, Object> out = new Map<String, Object>();
         Boolean ok = new RLM_DocGenCurrencyTransform().invokeMethod('transformTokenData',
             new Map<String, Object>{ 'TokenData' => payload }, out);
         System.assert(ok);
         Map<String, Object> tree = (Map<String, Object>) JSON.deserializeUntyped((String) out.get('TokenData'));
-        System.assertEquals('Sample Event', tree.get('EventName'));
-        System.assert(((String) tree.get('Budget')).endsWith('1,250,000.00'), 'got ' + tree.get('Budget'));
+        System.assertEquals('Sample Parent', tree.get('ParentName'));
+        System.assert(((String) tree.get('TargetAmount')).endsWith('1,250,000.00'), 'got ' + tree.get('TargetAmount'));
         List<Object> rows = (List<Object>) tree.get('relatedRecords');
         System.assert(((String) ((Map<String, Object>) rows[0]).get('Amount')).endsWith('1,234.50'));
-        System.assertEquals('Won', ((Map<String, Object>) rows[0]).get('Stage'));
+        System.assertEquals('Active', ((Map<String, Object>) rows[0]).get('Status'));
         System.assert(((String) ((Map<String, Object>) rows[1]).get('Amount')).endsWith('10.00'));
     }
 

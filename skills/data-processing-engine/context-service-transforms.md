@@ -122,16 +122,16 @@ Measured on a dev org (2026-12-17):
   multiple JSON type Writeback Object nodes."
 - **Composite:** `<atomicWritebacks>` with one `<writebackObjectRelationships>` row per parent-to-child link. Every
   row must name `parentWritebackObjectName`, `childWritebackObjectName`, `parentWritebackObjectField` and
-  `childWritebackObjectField` (here `Event_JSON`/`Deal_JSON`, `EventId`/`ParentReference`). Do not add a
+  `childWritebackObjectField` (here `Parent_JSON`/`Child_JSON`, `ParentId`/`ParentReference`). Do not add a
   root-only row: a row with no child deploys, activates, and then **crashes the builder UI** (`childWbName is
   null` in `CalcBuilderController.loadCalcJob`), and a row naming the same node as parent and child is rejected
   as circular. Always open a hand-authored definition in the builder once to confirm it loads.
 - A definition with this shape deployed Active, read back Active (`scripts/dpe/list_dpe.py`) and opened in the builder. A working copy is
   `examples/Sample_Context_Transform.batchCalcJobDefinition`.
 - **The composite joins on field values, so the parent needs an Id-valued attribute.** A child's
-  `ParentReference` hydrates to the parent record Id (here `CampaignId`). Joining it to a name attribute
-  (`EventName`) generates successfully but emits `"relatedRecords":[]`: no error, empty section. Add an
-  `EventId` attribute (mapped to `Campaign.Id`) to the parent node, put it in the parent JSON writeback, and use it
+  `ParentReference` hydrates to the parent record Id (here `AccountId`). Joining it to a name attribute
+  (`ParentName`) generates successfully but emits `"relatedRecords":[]`: no error, empty section. Add an
+  `ParentId` attribute (mapped to `Account.Id`) to the parent node, put it in the parent JSON writeback, and use it
   as `parentWritebackObjectField`. Adding a plain attribute applies in place on an active context version;
   marking it `key=true` instead forces `transposable=true` on the parent, which is refused on an active version.
 - **Linking a DPE to a context definition** is the `contextDefinitionTfrms` element (`sourceTransformation` = DPE
@@ -140,24 +140,24 @@ Measured on a dev org (2026-12-17):
   `GET /connect/context-definitions/{id}/context-transformations` lists the links for read-back. Several DPEs can
   be linked; each template selects one filter and one transformation.
 - **Measured through a real document** (server-side generate, Context Service mapping, DPE only): the output JSON is
-  `{"EventId","EventName","Budget","relatedRecords":[{"ParentReference","DealName","Amount","Stage"}...]}`, numbers
+  `{"ParentId","ParentName","Target","relatedRecords":[{"ParentReference","ChildName","Amount","Status"}...]}`, numbers
   raw (`1250000`, `6000`), and `{{#relatedRecords}}...{{/relatedRecords}}` as a table row section renders one row per
-  deal. Section names `children`, `Deal` or `Event` rendered nothing. Row order is not the query order.
+  child record. Section names `children`, `Child` or `Parent` rendered nothing. Row order is not the query order.
 - A template's context fields are read-only while it is active: deactivate, edit, reactivate. A bad
   `CustomClassName` (class missing) is accepted silently and generation still succeeds without it. A plug-in must
   return `Boolean` from `invokeMethod`. To see the JSON a transform produced, temporarily set a plug-in that returns
-  `{"EventName": <TokenData as text>}` and render `{{EventName}}`.
-- **Filter, aggregate and join measured (2026-12-17):** a `filters` node (Stage Equals `Closed Won`) feeding an
-  `aggregates` node grouped by `ParentReference` (`Sum` of Amount, `Count` and `Unique` of the deal name), then a
-  `joins` node (Event primary, aggregate secondary, key `EventId` = `ParentReference`, Inner) whose output feeds
-  the Event JSON writeback, rendered the scalars `{{WonTotal}}` 6000, `{{WonCount}}` 3, `{{WonNames}}` 3. All three
+  `{"ParentName": <TokenData as text>}` and render `{{ParentName}}`.
+- **Filter, aggregate and join measured (2026-12-17):** a `filters` node (Status Equals `Active`) feeding an
+  `aggregates` node grouped by `ParentReference` (`Sum` of Amount, `Count` and `Unique` of the child name), then a
+  `joins` node (Parent primary, aggregate secondary, key `ParentId` = `ParentReference`, Inner) whose output feeds
+  the Parent JSON writeback, rendered the scalars `{{MatchTotal}}` 6000, `{{MatchCount}}` 3, `{{MatchNames}}` 3. All three
   matched a SOQL `SUM`/`COUNT` over the same records, and the `{{#relatedRecords}}` rows still rendered. An Inner
-  join drops an event with no won deals, so its scalars would vanish; use `LeftOuter` (see the full-report entry below).
+  join drops a parent with no matching children, so its scalars would vanish; use `LeftOuter` (see the full-report entry below).
 - **Group JSON writeback measured (2026-12-17):** set `<jsonStructureType>Group</jsonStructureType>` and the
-  writeback's own `<groupBy>Stage</groupBy>` (it is required: "Group By is required for Group structure"; the
+  writeback's own `<groupBy>Status</groupBy>` (it is required: "Group By is required for Group structure"; the
   field is not a `fieldType` on a mapping). The parent then carries one entry per distinct value, each
-  `{"Stage": "...", "relatedRecords": [deal rows]}`, rendered by nesting
-  `{{#relatedRecords}}{{Stage}}{{#relatedRecords}}{{DealName}}{{/relatedRecords}}{{/relatedRecords}}`. Group order
+  `{"Status": "...", "relatedRecords": [child rows]}`, rendered by nesting
+  `{{#relatedRecords}}{{Status}}{{#relatedRecords}}{{ChildName}}{{/relatedRecords}}{{/relatedRecords}}`. Group order
   is not the query order and not alphabetical; sort in the template's data if order matters.
 - **A context definition holds at most 5 linked transformations** ("Specify a maximum of 5 transformation
   definitions"), and a link cannot be removed from an **active** version ("Transformation with source : X is
@@ -166,54 +166,50 @@ Measured on a dev org (2026-12-17):
 - Not yet measured: group-by on a Date, and a context filter (a DPE filter node covers the per-bucket cases).
 - The Apex plug-in example deployed with tests passing (2/2) and ran in a real generation; its currency symbol is
   null in some orgs (`ConnectApi` `currencySymbol`), so the example now falls back to the ISO code.
-- **Full report measured (2026-12-17):** a 16-deal event report generated end to end and matched SOQL on every
-  total, count and row (dashboard: Won 130500 / 8 deals, Lost 57500 / 3, Open 83000 / 5, variance and percent to
-  budget from a transform). Shape that worked:
+- **Full report measured (2026-12-17):** a parent-with-children report (about 16 child rows in three status buckets) generated end to end and matched SOQL on every
+  total, count and row, including a variance and a percent-of-target computed in the transform. Shape that worked:
   - Per-bucket `filters` (Equals / NotEquals chained with AND for "open"), one `aggregates` per bucket grouped by
-    the parent reference, then **chained `LeftOuter` joins** (Event -> Won -> Lost -> Open) so an event with an empty
+    the parent reference, then **chained `LeftOuter` joins** (Parent -> bucket A -> bucket B -> bucket C) so a parent with an empty
     bucket keeps its row. Alias each joined aggregate (`xRaw`) to avoid clashes, then finish with one `transforms`
     Expression node (`BLANKVALUE(x, 0)`, `ROUND`, `IF`) that computes the final scalars and derived metrics
     (variance, percent). That keeps the whole dashboard within the 25-node on-demand limit.
-  - Detail rows use a Group writeback on the child node (`groupBy` Category), rendered with a paragraph-level
+  - Detail rows use a Group writeback on the child node (`groupBy` on a text attribute), rendered with a paragraph-level
     `{{#relatedRecords}}` ... `{{/relatedRecords}}` that wraps a table; the table row holds an inner
     `{{#relatedRecords}}`. Section-spanning paragraph markers around a table work. Group order is not sorted.
-  - A null numeric (no sq ft) renders as `0` after the transform's null handling, not blank.
+  - A null numeric (no value) renders as `0` after the transform's null handling, not blank.
   - Needed supporting schema: a text formula field for traversals (`Account.Name`), and a permission set with FLS
     for every field the context maps. A formula field cannot carry `<length>`; a new ContextDefinition deploy needs
     `startDate`.
   - Still unmeasured: per-group subtotals inside a group (see the second-child entry below), a context filter, and
     Date group-by (`groupBy` takes `Second`...`Year` for a Date field per the metadata reference).
-- **Second child writeback measured (2026-12-18): it does not work as a sibling.** A context with Event plus two
-  child nodes (`Deal`, and `CatSummary` fed by an aggregate grouped by `ParentReference` and `Category`; `groupBy`
+- **Second child writeback measured (2026-12-18): it does not work as a sibling.** A context with Parent plus two
+  child nodes (`Child`, and `GroupSummary` fed by an aggregate grouped by `ParentReference` and `GroupKey`; `groupBy`
   repeats for a multi-field group) deployed, linked and generated "Success" with both writebacks in one composite
-  (two relationships to the same parent). The output carried only the Deal group; the `CatSummary` rows were
-  silently dropped (no error, `{{#CatSummary}}` empty). Run alone, `CatSummary` rendered correctly (Sponsorship
-  145000, Advertising 18500, Exhibitor 98000, Other 9500, all matching SOQL), again under `{{#relatedRecords}}`.
+  (two relationships to the same parent). The output carried only the Child group; the `GroupSummary` rows were
+  silently dropped (no error, `{{#GroupSummary}}` empty). Run alone, `GroupSummary` rendered correctly (per-group sums, all matching SOQL), again under `{{#relatedRecords}}`.
   So a parent has **one** `relatedRecords` array: the child writebacks compete for it and one wins silently.
   Corollaries: (1) a subtotal/summary section needs its own level, so test a Hierarchy writeback
-  (summary node as child of Event, Deal as child of the summary) rather than siblings;
+  (summary node as child of Parent, Child as child of the summary) rather than siblings;
   (2) never treat "Success" as proof; read the output. Other findings: two nodes cannot map to the same SObject
   ("Many-to-One mapping not allowed"), but an output-only node with no mapping deploys fine; a node that is only a
   writeback target needs no datasource (a datasource nothing references fails: "nodes aren't referenced");
   XML elements of one type must be contiguous (sort by type before writing the file).
-  Writeback order does not decide the winner: with `writebackSequence` Event 1 / Deal 2 / Cat 3 and composite
-  relationship numbers Deal 1 / Cat 2, then reversed (Cat 2 / Deal 3, relationships Cat 1 / Deal 2), the Deal groups
+  Writeback order does not decide the winner: with `writebackSequence` Parent 1 / Child 2 / Group 3 and composite
+  relationship numbers Child 1 / Group 2, then reversed (Group 2 / Child 3, relationships Group 1 / Child 2), the Child groups
   won both times. The relationship elements stayed in the same file order in both runs, so file order is untested.
 - **Chained levels measured (2026-12-18): this gives per-group subtotals plus detail.** Instead of siblings, chain
-  the writebacks: `Event_JSON` (Simple) -> `Cat_JSON` (Simple, from an aggregate grouped by `ParentReference` and
-  `Category`) -> `Deal_JSON` (Simple, no groupBy). The composite holds two relationships, Event.`EventId` ->
-  Cat.`ParentReference` and Cat.`Category` -> Deal.`Category` (the child field need not be named
-  `ParentReference`; any field both sides carry works as the key). Output rendered, matching SOQL per category:
-  `{{#relatedRecords}}{{Category}} {{CatTotal}} {{CatCount}} {{#relatedRecords}}{{DealName}}{{/relatedRecords}}{{/relatedRecords}}`
-  (Exhibitor 98000 / 6 deals, Sponsorship 145000 / 4, Advertising 18500 / 3, Other 9500 / 3, every deal under its
-  category). A nested level is `relatedRecords` again; `{{#children}}` rendered empty here (it is the token for
+  the writebacks: `Parent_JSON` (Simple) -> `Group_JSON` (Simple, from an aggregate grouped by `ParentReference` and
+  `GroupKey`) -> `Child_JSON` (Simple, no groupBy). The composite holds two relationships, Parent.`ParentId` ->
+  Group.`ParentReference` and Group.`GroupKey` -> Child.`GroupKey` (the child field need not be named
+  `ParentReference`; any field both sides carry works as the key). Output rendered, matching SOQL per group:
+  `{{#relatedRecords}}{{GroupKey}} {{GroupTotal}} {{GroupCount}} {{#relatedRecords}}{{ChildName}}{{/relatedRecords}}{{/relatedRecords}}`
+  (every child under its group). A nested level is `relatedRecords` again; `{{#children}}` rendered empty here (it is the token for
   self-referencing Hierarchy JSON, which this did not use). Did not need a context-definition parent link.
   This replaces the Group writeback when the group header needs its own values.
 - **No Data Preview for context transforms (2026-12-18):** the Builder's Generate Data Preview has no documented API and does not support Context data source, subtype or composite writeback nodes. Verify by generating a document, or with the debug plug-in above.
-- **Chained shape applied to the full report (2026-12-18):** the real event report was switched from a Group
-  writeback to Event -> Cat -> Deal. Each category header rendered its own count, sq ft and total
-  (Exhibitor 6 / 950 / 98000, Sponsorship 4 / 0 / 145000, Advertising 3 / 0 / 18500, Other 3 / 0 / 9500), every
-  deal under its category, and the dashboard unchanged. Adding the output-only `CatSummary` node to an
+- **Chained shape applied to the full report (2026-12-18):** a full report was switched from a Group
+  writeback to Parent -> Group -> Child. Each group header rendered its own count and total, every
+  child under its group, and the top-level totals unchanged. Adding the output-only `GroupSummary` node to an
   already-active context worked in place by redeploying the ContextDefinition, but the redeploy must carry the
   existing `contextDefinitionTfrms` link inside `contextDefinitionVersions` (omitting it fails with
   "Transformation with source : <DPE> is deleted"); retrieve the definition first and edit that file.
@@ -224,8 +220,8 @@ A saved filter is a **context-definition** object (`POST/GET /connect/context-de
 attached to a template by name (`ContextFilterName`, `docgen_template_manage.py create --context-filter <ApiName>`).
 It can be created on the **active** context version.
 
-- **Runs before the DPE.** A `Stage = Closed Won` filter on the Deal node left the transform only won deals, so
-  the lost and open buckets and every aggregate shrank to match. A filter cannot replace the DPE's bucketing; it
+- **Runs before the DPE.** A `Status = Active` filter on the Child node left the transform only matching children, so
+  the other buckets and every aggregate shrank to match. A filter cannot replace the DPE's bucketing; it
   changes what the DPE sees. Use it to scope, not to split.
 - **Body.** `filtersPerNode` is a JSON *string* keyed by node name. Per node: `filterCondition`,
   optional `orderByConditions` (`orderByAttribute`, `ascending`, `nullsFirst`) and `limit` (string or number).
@@ -240,10 +236,10 @@ It can be created on the **active** context version.
 - **Operand `type` is the attribute's data type**, and a number is sent as a JSON number
   (`{"value":5000,"type":"CURRENCY"}`), not a string. A `NUMBER`/`STRING` type on a currency attribute fails
   with `Invalid Filters per Node condition`.
-- **Sort and limit work.** `Stage = Closed Won AND Amount > 5000`, sorted by Amount descending, limit 3 returned
-  exactly the three SOQL rows (50000, 24000, 20000) and the DPE totals followed (94000, 3 deals).
-- **A filter on the root node excludes the whole context.** A condition on the Event node that no record met
-  (Budget < 10000) gave an empty document: no event name, no budget, and no deals. Do not put a condition on the
+- **Sort and limit work.** `Status = Active AND Amount > 5000`, sorted by Amount descending, limit 3 returned
+  exactly the three SOQL rows and the DPE totals followed.
+- **A filter on the root node excludes the whole context.** A condition on the Parent node that no record met
+  (`Target < 10000`) gave an empty document: no parent fields and no children. Do not put a condition on the
   root unless you want it to gate the document.
 - **Errors are opaque.** Most bad bodies return `UNKNOWN_EXCEPTION` naming only the filter; build the first
   filter in the Setup UI (Context Definition, Filters tab) and read it back with GET to learn the exact shape.
@@ -267,10 +263,10 @@ the pricing procedure, not a filter.
 - **Runtime, Connect:** `POST /connect/contexts` accepts `metadata.filterIdOrDeveloperName` and validates it
   (`No filter found with id or developer name <x> in context definition` for a bad name). `metadata.filterCriteria`
   is not a field there (`JSON_PARSER_ERROR`). Whether the filter trims hydrated data was not observable: the
-  generic create hydrated only the root, not the Deal node.
+  generic create hydrated only the root, not the Child node.
 
-- **Nested AND/OR works at generation time.** A template with filter `Won AND (Category = Other OR Category = Exhibitor)`
-  returned 4 deals (Exhibitor 3 / 45000, Other 1 / 3000; total 48000), matching a SOQL check. A composite with sort
+- **Nested AND/OR works at generation time.** A template with filter `Active AND (GroupKey = A OR GroupKey = B)`
+  returned exactly the rows a SOQL check expected. A composite with sort
   (`Amount` desc) and `limit: 3` returned exactly the SOQL top 3.
 - **Tooling:** `scripts/context_service/definition/manage_context_filter.py` lists, reads, creates, updates and
   deletes filters from a small JSON spec (`all`/`any` groups, typed operands, sort, limit), unescapes `GET`, and reads
@@ -285,10 +281,10 @@ the pricing procedure, not a filter.
 Generated the chained-writeback report (`LeftOuter` joins + one Expression transform) for two degenerate roots:
 
 - **Root with no child records at all:** generation succeeds; every total, count and sum renders `0` (not blank, no
-  error), derived values compute from the zeros (variance = -budget, percent = 0), and the repeating group section
+  error), derived values compute from the zeros (variance = -target, percent = 0), and the repeating group section
   renders its heading with no rows. This is what the `LeftOuter` + `Expression` default pattern buys: an inner join
   would drop the root row and blank the whole document.
-- **Root with only "lost" children:** won totals `0`, lost total and count correct, the by-category group lists the
+- **Root with children in only some buckets:** matching totals `0`, other-bucket totals and counts correct, the group section lists the
   rows. Group sections list every child the node holds; if a section should show only some rows, filter in the DPE
   (or with a context filter), not in the template.
 - **Fetching a generated file:** `sf api request rest .../sobjects/ContentVersion/<id>/VersionData --stream-to-file out.docx`.
@@ -300,7 +296,7 @@ Generated the chained-writeback report (`LeftOuter` joins + one Expression trans
   with filters and the DPE link present, no loss). Retrieve with
   `sf project retrieve start -m ContextDefinition:<Name> --target-metadata-dir <dir> --unzip`.
 - **Adding attributes to an active context in place (2026-12-19):** a retrieve, edit, `sf project deploy start
-  --metadata-dir` cycle added a `date` attribute (`CloseDate`, mapped to `Opportunity.CloseDate`) and an output-only
+  --metadata-dir` cycle added a `date` attribute (`DateAttr`, mapped to a date field on the source object) and an output-only
   `string` attribute to a node on the active version; filters and the DPE link survived. Add the
   `contextAttributes` block (title, tag, `dataType`, `fieldType: inputoutput`) and, for a hydrated attribute, a
   `contextAttributeMappings` entry before the node's `<contextNode>` line.
@@ -311,7 +307,7 @@ Generated the chained-writeback report (`LeftOuter` joins + one Expression trans
   error is reported only when the file is deployed **Active**. Use `scripts/dpe/deploy_dpe.py`
   (backup, deploy Inactive, deploy Active, restore on failure, read back `IsActive`). A context links
   to its DPE by name, so the link survives the cycle.
-- **Date round trip.** A `date` context attribute (mapped to e.g. `Opportunity.CloseDate`) can be a
+- **Date round trip.** A `date` context attribute (mapped to a date field on the source object) can be a
   datasource field in the DPE, pass through a Simple JSON writeback and land on a `date` attribute.
   DocGen renders it as `1/16/27 12:00 AM` with no DocGen date transform; a day-only display needs the
   DocGen date transform or a text field built in the DPE.
@@ -320,7 +316,7 @@ Generated the chained-writeback report (`LeftOuter` joins + one Expression trans
   DPE ("no viable alternative at input 'FORMATDATETIME'").
 - **Text expression fields take no `<decimalPlaces>`** ("Decimals are only supported in Numeric type
   formula fields").
-- **`SUBSTR` is zero-based.** `SUBSTR(TEXT({CloseDate}),0,7)` gives `2027-01`; `(…,1,7)` gave `027-01-`.
+- **`SUBSTR` is zero-based.** `SUBSTR(TEXT({DateAttr}),0,7)` on a January 2027 date gives `2027-01`; `(…,1,7)` gave `027-01-`.
   This contradicts the Help example, so trust the measurement.
 - **Adding an output attribute to a live context.** Retrieve the `ContextDefinition`, add the attribute
   and mapping on the active version, deploy; filters and the DPE link survive (see the in-place

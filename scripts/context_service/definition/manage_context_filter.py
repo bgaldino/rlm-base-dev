@@ -10,9 +10,9 @@ conditions, one sort and a limit. DocGen applies one per template (``ContextFilt
 
 ``--spec`` is JSON keyed by context node name (read from a file, or ``-`` for stdin)::
 
-    {"Deal": {
+    {"Child": {
         "filter": {"all": [
-            {"attribute": "Stage",  "operator": "EQUALS", "value": "Closed Won"},
+            {"attribute": "Status",  "operator": "EQUALS", "value": "Active"},
             {"attribute": "Amount", "operator": "GT_EQ", "value": 5000, "type": "CURRENCY"}]},
         "sort":  [{"attribute": "Amount", "ascending": false}],
         "limit": 3}}

@@ -13,7 +13,7 @@ global with sharing class RLM_DocGenCurrencyTransform implements ind_docgen_api.
 
     // Token names (JSON keys) to format. Matched case-sensitively at any depth.
     @TestVisible private static final Set<String> CURRENCY_KEYS = new Set<String>{
-        'Budget', 'Amount', 'AnnualRevenue', 'GrandTotal', 'NetTotalPrice'
+        'TargetAmount', 'Amount', 'AnnualRevenue', 'GrandTotal', 'NetTotalPrice'
     };
 
     private static String symbol;

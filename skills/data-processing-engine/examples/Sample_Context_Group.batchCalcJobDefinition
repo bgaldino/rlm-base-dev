@@ -11,10 +11,10 @@
             <name>Amount</name>
         </fields>
         <fields>
-            <alias>DealName</alias>
+            <alias>ChildName</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>DealName</name>
+            <name>ChildName</name>
         </fields>
         <fields>
             <alias>ParentReference</alias>
@@ -23,41 +23,41 @@
             <name>ParentReference</name>
         </fields>
         <fields>
-            <alias>Stage</alias>
+            <alias>Status</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>Stage</name>
+            <name>Status</name>
         </fields>
-        <label>Deal</label>
-        <name>Deal</name>
+        <label>Child</label>
+        <name>Child</name>
         <parentDataSource>Sample_Context</parentDataSource>
-        <sourceName>Deal</sourceName>
+        <sourceName>Child</sourceName>
         <subtype>ContextNode</subtype>
         <type>Context</type>
     </datasources>
     <datasources>
         <fields>
-            <alias>Budget</alias>
+            <alias>Target</alias>
             <dataType>Numeric</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>Budget</name>
+            <name>Target</name>
         </fields>
         <fields>
-            <alias>EventId</alias>
+            <alias>ParentId</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>EventId</name>
+            <name>ParentId</name>
         </fields>
         <fields>
-            <alias>EventName</alias>
+            <alias>ParentName</alias>
             <dataType>Text</dataType>
             <isPrimaryKey>false</isPrimaryKey>
-            <name>EventName</name>
+            <name>ParentName</name>
         </fields>
-        <label>Event</label>
-        <name>Event</name>
+        <label>Parent</label>
+        <name>Parent</name>
         <parentDataSource>Sample_Context</parentDataSource>
-        <sourceName>Event</sourceName>
+        <sourceName>Parent</sourceName>
         <subtype>ContextNode</subtype>
         <type>Context</type>
     </datasources>
@@ -70,34 +70,34 @@
         <type>Context</type>
     </datasources>
     <filters>
-        <criteria><operator>Equals</operator><sequence>1</sequence><sourceFieldName>Stage</sourceFieldName><value>Closed Won</value></criteria>
+        <criteria><operator>Equals</operator><sequence>1</sequence><sourceFieldName>Status</sourceFieldName><value>Active</value></criteria>
         <filterCondition>1</filterCondition>
         <isDynamicFilter>false</isDynamicFilter>
-        <label>Won Deals</label>
-        <name>Won_Deals</name>
-        <sourceName>Deal</sourceName>
+        <label>Match Children</label>
+        <name>Match_Children</name>
+        <sourceName>Child</sourceName>
     </filters>
     <aggregates>
-        <fields><aggregateFunction>Sum</aggregateFunction><alias>WonTotal</alias><sourceFieldName>Amount</sourceFieldName></fields>
-        <fields><aggregateFunction>Count</aggregateFunction><alias>WonCount</alias><sourceFieldName>DealName</sourceFieldName></fields>
-        <fields><aggregateFunction>Unique</aggregateFunction><alias>WonNames</alias><sourceFieldName>DealName</sourceFieldName></fields>
+        <fields><aggregateFunction>Sum</aggregateFunction><alias>MatchTotal</alias><sourceFieldName>Amount</sourceFieldName></fields>
+        <fields><aggregateFunction>Count</aggregateFunction><alias>MatchCount</alias><sourceFieldName>ChildName</sourceFieldName></fields>
+        <fields><aggregateFunction>Unique</aggregateFunction><alias>MatchNames</alias><sourceFieldName>ChildName</sourceFieldName></fields>
         <groupBy>ParentReference</groupBy>
-        <label>Won Totals</label>
-        <name>Won_Totals</name>
-        <sourceName>Won_Deals</sourceName>
+        <label>Match Totals</label>
+        <name>Match_Totals</name>
+        <sourceName>Match_Children</sourceName>
     </aggregates>
     <joins>
-        <fields><alias>EventId</alias><sourceFieldName>EventId</sourceFieldName><sourceName>Event</sourceName></fields>
-        <fields><alias>EventName</alias><sourceFieldName>EventName</sourceFieldName><sourceName>Event</sourceName></fields>
-        <fields><alias>Budget</alias><sourceFieldName>Budget</sourceFieldName><sourceName>Event</sourceName></fields>
-        <fields><alias>WonTotal</alias><sourceFieldName>WonTotal</sourceFieldName><sourceName>Won_Totals</sourceName></fields>
-        <fields><alias>WonCount</alias><sourceFieldName>WonCount</sourceFieldName><sourceName>Won_Totals</sourceName></fields>
-        <fields><alias>WonNames</alias><sourceFieldName>WonNames</sourceFieldName><sourceName>Won_Totals</sourceName></fields>
-        <joinKeys><primarySourceFieldName>EventId</primarySourceFieldName><secondarySourceFieldName>ParentReference</secondarySourceFieldName></joinKeys>
-        <label>Event With Totals</label>
-        <name>Event_With_Totals</name>
-        <primarySourceName>Event</primarySourceName>
-        <secondarySourceName>Won_Totals</secondarySourceName>
+        <fields><alias>ParentId</alias><sourceFieldName>ParentId</sourceFieldName><sourceName>Parent</sourceName></fields>
+        <fields><alias>ParentName</alias><sourceFieldName>ParentName</sourceFieldName><sourceName>Parent</sourceName></fields>
+        <fields><alias>Target</alias><sourceFieldName>Target</sourceFieldName><sourceName>Parent</sourceName></fields>
+        <fields><alias>MatchTotal</alias><sourceFieldName>MatchTotal</sourceFieldName><sourceName>Match_Totals</sourceName></fields>
+        <fields><alias>MatchCount</alias><sourceFieldName>MatchCount</sourceFieldName><sourceName>Match_Totals</sourceName></fields>
+        <fields><alias>MatchNames</alias><sourceFieldName>MatchNames</sourceFieldName><sourceName>Match_Totals</sourceName></fields>
+        <joinKeys><primarySourceFieldName>ParentId</primarySourceFieldName><secondarySourceFieldName>ParentReference</secondarySourceFieldName></joinKeys>
+        <label>Parent With Totals</label>
+        <name>Parent_With_Totals</name>
+        <primarySourceName>Parent</primarySourceName>
+        <secondarySourceName>Match_Totals</secondarySourceName>
         <type>Inner</type>
     </joins>
     <definitionRunMode>OnDemand</definitionRunMode>
@@ -115,7 +115,7 @@
     </parameters>
     <processType>ContextService</processType>
     <status>Active</status>
-<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>EventId</sourceFieldName><targetFieldName>EventId</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>EventName</sourceFieldName><targetFieldName>EventName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Budget</sourceFieldName><targetFieldName>Budget</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>WonTotal</sourceFieldName><targetFieldName>WonTotal</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>WonCount</sourceFieldName><targetFieldName>WonCount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>WonNames</sourceFieldName><targetFieldName>WonNames</targetFieldName></fields><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Simple</jsonStructureType><label>Event JSON</label><name>Event_JSON</name><operationType>Insert</operationType><shouldCreateTargetObject>false</shouldCreateTargetObject><sourceName>Event_With_Totals</sourceName><storageType>JSON</storageType><targetObjectName>Event</targetObjectName><writebackSequence>1</writebackSequence></writebacks>
-<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentReference</sourceFieldName><targetFieldName>ParentReference</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>DealName</sourceFieldName><targetFieldName>DealName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Amount</sourceFieldName><targetFieldName>Amount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Stage</sourceFieldName><targetFieldName>Stage</targetFieldName></fields><groupBy>Stage</groupBy><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Group</jsonStructureType><label>Deal JSON</label><name>Deal_JSON</name><operationType>Insert</operationType><shouldCreateTargetObject>false</shouldCreateTargetObject><sourceName>Deal</sourceName><storageType>JSON</storageType><targetObjectName>Deal</targetObjectName><writebackSequence>2</writebackSequence></writebacks>
-<atomicWritebacks><label>Event Report Composite</label><name>Event_Report_Composite</name><writebackObjectRelationships><childWritebackObjectName>Deal_JSON</childWritebackObjectName><childWritebackObjectField>ParentReference</childWritebackObjectField><parentWritebackObjectField>EventId</parentWritebackObjectField><parentWritebackObjectName>Event_JSON</parentWritebackObjectName><sequenceNumber>1</sequenceNumber></writebackObjectRelationships><writebackSequence>3</writebackSequence></atomicWritebacks>
+<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentId</sourceFieldName><targetFieldName>ParentId</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentName</sourceFieldName><targetFieldName>ParentName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Target</sourceFieldName><targetFieldName>Target</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>MatchTotal</sourceFieldName><targetFieldName>MatchTotal</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>MatchCount</sourceFieldName><targetFieldName>MatchCount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>MatchNames</sourceFieldName><targetFieldName>MatchNames</targetFieldName></fields><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Simple</jsonStructureType><label>Parent JSON</label><name>Parent_JSON</name><operationType>Insert</operationType><shouldCreateTargetObject>false</shouldCreateTargetObject><sourceName>Parent_With_Totals</sourceName><storageType>JSON</storageType><targetObjectName>Parent</targetObjectName><writebackSequence>1</writebackSequence></writebacks>
+<writebacks><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ParentReference</sourceFieldName><targetFieldName>ParentReference</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>ChildName</sourceFieldName><targetFieldName>ChildName</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Amount</sourceFieldName><targetFieldName>Amount</targetFieldName></fields><fields><isAutogenerated>false</isAutogenerated><runtimeParameter>false</runtimeParameter><sourceFieldName>Status</sourceFieldName><targetFieldName>Status</targetFieldName></fields><groupBy>Status</groupBy><isChangedRow>false</isChangedRow><isExistingDataset>false</isExistingDataset><jsonStructureType>Group</jsonStructureType><label>Child JSON</label><name>Child_JSON</name><operationType>Insert</operationType><shouldCreateTargetObject>false</shouldCreateTargetObject><sourceName>Child</sourceName><storageType>JSON</storageType><targetObjectName>Child</targetObjectName><writebackSequence>2</writebackSequence></writebacks>
+<atomicWritebacks><label>Parent Composite</label><name>Parent_Composite</name><writebackObjectRelationships><childWritebackObjectName>Child_JSON</childWritebackObjectName><childWritebackObjectField>ParentReference</childWritebackObjectField><parentWritebackObjectField>ParentId</parentWritebackObjectField><parentWritebackObjectName>Parent_JSON</parentWritebackObjectName><sequenceNumber>1</sequenceNumber></writebackObjectRelationships><writebackSequence>3</writebackSequence></atomicWritebacks>
 </BatchCalcJobDefinition>

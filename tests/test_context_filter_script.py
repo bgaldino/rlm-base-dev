@@ -27,9 +27,9 @@ def _raises(fn, *a):
 
 
 def test_single_condition():
-    c = mcf.build_condition({"attribute": "Stage", "operator": "EQUALS", "value": "Closed Won"})
-    check("single condition shape", c == {"attribute": "Stage", "operator": "EQUALS",
-                                          "operands": [{"value": "Closed Won", "type": "STRING"}]})
+    c = mcf.build_condition({"attribute": "Status", "operator": "EQUALS", "value": "Active"})
+    check("single condition shape", c == {"attribute": "Status", "operator": "EQUALS",
+                                          "operands": [{"value": "Active", "type": "STRING"}]})
     c = mcf.build_condition({"attribute": "Amount", "operator": "GT_EQ", "value": 5000, "type": "currency"})
     check("typed numeric operand uppercased, number kept",
           c["operands"] == [{"value": 5000, "type": "CURRENCY"}])
@@ -51,31 +51,31 @@ def test_composites():
 
 
 def test_filters_per_node():
-    out = mcf.build_filters_per_node({"Deal": {
-        "filter": {"attribute": "Stage", "operator": "EQUALS", "value": "Closed Won"},
+    out = mcf.build_filters_per_node({"Child": {
+        "filter": {"attribute": "Status", "operator": "EQUALS", "value": "Active"},
         "sort": [{"attribute": "Amount", "ascending": False}], "limit": 3}})
-    n = out["Deal"]
+    n = out["Child"]
     check("limit stringified", n["limit"] == "3")
     check("sort carried", n["orderByConditions"] == [
         {"orderByAttribute": "Amount", "ascending": False, "nullsFirst": False}])
-    check("sort without limit rejected", _raises(mcf.build_filters_per_node, {"Deal": {
+    check("sort without limit rejected", _raises(mcf.build_filters_per_node, {"Child": {
         "sort": [{"attribute": "Amount"}]}}))
-    check("empty node rejected", _raises(mcf.build_filters_per_node, {"Deal": {}}))
-    check("unknown key rejected", _raises(mcf.build_filters_per_node, {"Deal": {"where": 1}}))
+    check("empty node rejected", _raises(mcf.build_filters_per_node, {"Child": {}}))
+    check("unknown key rejected", _raises(mcf.build_filters_per_node, {"Child": {"where": 1}}))
     check("empty spec rejected", _raises(mcf.build_filters_per_node, {}))
 
 
 def test_roundtrip_compare():
-    want = mcf.build_filters_per_node({"Deal": {
+    want = mcf.build_filters_per_node({"Child": {
         "filter": {"attribute": "Amount", "operator": "GT", "value": 5000, "type": "CURRENCY"}, "limit": 3}})
     raw = json.dumps(want).replace('"', "&quot;")
     got = mcf.parse_filters_per_node(raw)
     check("unescapes HTML-escaped GET body", got == want)
     echoed = json.loads(json.dumps(want))
-    echoed["Deal"]["limit"] = 3
-    echoed["Deal"]["filterCondition"]["operands"][0]["value"] = 5000.0
+    echoed["Child"]["limit"] = 3
+    echoed["Child"]["filterCondition"]["operands"][0]["value"] = 5000.0
     check("limit int / number float compare equal", mcf.same_filters(echoed, want))
-    echoed["Deal"]["filterCondition"]["operands"][0]["value"] = 4000
+    echoed["Child"]["filterCondition"]["operands"][0]["value"] = 4000
     check("different value compares unequal", not mcf.same_filters(echoed, want))
 
 
