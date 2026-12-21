@@ -207,7 +207,8 @@ sets:
       - CopilotSalesforceAdminPSG
       - UnifiedCatalogDesignerPsl
   # Every build, for the build user: Help lists the group among what installing Billing
-  # Dispute Management's service process templates needs.
+  # Dispute Management's service process templates needs
+  # [Help: ind.billing_dispute_management_enable].
   unified_catalog_groups:
     kind: group
     names:
