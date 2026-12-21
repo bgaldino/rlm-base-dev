@@ -7,8 +7,8 @@
 # about names. Any name a step assigns that is not listed in them is REQUIRED: the assignment
 # fails, and the report flags it, when the org lacks it.
 #
-#   when_available  The build assigns it when the org has it. An org that lacks it is a
-#                   recorded skip, not a problem.
+#   when_available  The build assigns it when the org has it. An org that lacks it, or has
+#                   no free seat of such a license, is a recorded skip, not a problem.
 #   implied         The running user holds it without any step naming it, because another
 #                   assignment brings it. Never reported as unnamed.
 #   ignored         Known and deliberately not assigned. Never reported as unnamed.
@@ -54,7 +54,7 @@ when_available:
   - kind: group
     reason: Present on a Trialforce template org and absent on the standard scratch shapes.
     names:
-      - RLM_TSO
+      # RLM_TSO is not here: this repository deploys it when tso is on, so its steps must find it.
       - UnifiedCatalogDesignerPsl
 
 implied:

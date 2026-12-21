@@ -2692,7 +2692,7 @@ tasks:
       each step's when: evaluated against this project's flags; and reads config/access_catalog.yml for the names
       that are assigned only when available, held without being named, or deliberately ignored. Logs a count per
       state and warns for each name whose step runs but that the user does not hold (missing from the org, not
-      assigned, no free seat, no such user). Writes snapshot.json and report.json under .access/<org name>.
+      assigned, no free seat unless the catalog lists it as assigned only when available, no such user). Writes snapshot.json and report.json under .access/<org name>.
       -o baseline <path> compares with a saved baseline (config/access_baselines/) and reports only what
       differs, which after a release upgrade is what the new release added; -o write_baseline <path> saves this
       org's result as one. -o strict true fails the task when a name needs attention or the org differs from the

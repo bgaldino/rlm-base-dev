@@ -239,6 +239,14 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("license", "CoreLic")], "no_seat")
         self.assertEqual(s[("permission_set", "SetA")], "no_such_user")
 
+    def test_a_when_available_license_with_no_seat_is_a_skip_as_the_assign_task_treats_it(self):
+        snap = snapshot()
+        snap["available"]["license"]["TemplateLic"] = {"total": 1, "used": 1}
+        snap["assigned"][ac.RUNNING_USER]["license"] = ["CoreLic"]
+        report = self.report(dict(FLAGS, tso=True), snap)
+        self.assertEqual(self.states(report)[("license", "TemplateLic")], "skipped_no_seat")
+        self.assertNotIn("TemplateLic", [i["name"] for i in ac.attention(report)])
+
     def test_unnamed_available_leaves_out_named_implied_and_ignored(self):
         r = self.report()
         self.assertEqual(r["unnamed_available"], {"license": ["Extra"], "permission_set": ["PlatformSet"],
@@ -691,6 +699,21 @@ class AssignTaskRunTest(unittest.TestCase):
         self.assertFalse(assign_task.well_formed(ok, 2))
         self.assertFalse(assign_task.well_formed({"errors": []}, 1))
 
+    def test_an_insert_that_gets_no_answer_or_a_server_error_is_reported_as_in_doubt_and_not_resent(self):
+        def no_answer(method, url, json=None, **_):
+            self.posts.append(json["records"])
+            raise ConnectionError("reset")
+
+        def server_error(method, url, json=None, **_):
+            self.posts.append(json["records"])
+            return _Response({"message": "gateway"}, ok=False, status=504)
+
+        for request, text in ((no_answer, "got no answer"), (server_error, r"failed \(504\), so it may or may not")):
+            self.posts, self.task._request = [], request
+            with self.subTest(text=text), self.assertRaisesRegex(Exception, text):
+                self.task._run_task()
+            self.assertEqual(len(self.posts), 1)
+
     def test_an_accepted_insert_the_read_back_does_not_show_fails_even_when_tolerant(self):
         self.persist = False
         self.task.options["tolerant"] = True
@@ -739,6 +762,24 @@ class RepoPathTest(unittest.TestCase):
                 with self.subTest(bad=bad), self.assertRaises(Exception):
                     repo_path(str(work), bad, "catalog")
 
+    def test_a_link_below_a_top_level_entry_that_leads_out_is_refused(self):
+        import os
+        import tempfile
+        from tasks.rlm_access_report import repo_path
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, outside = Path(tmp) / "repo", Path(tmp) / "outside"
+            (repo / "config").mkdir(parents=True)
+            outside.mkdir()
+            (outside / "secret.yml").write_text("x\n")
+            os.symlink(outside, repo / "config" / "access_baselines", target_is_directory=True)
+            os.symlink(outside / "secret.yml", repo / "config" / "access_catalog.yml")
+            (repo / "config" / "real.yml").write_text("ok\n")
+            self.assertEqual(repo_path(str(repo), "config/real.yml", "catalog").read_text(), "ok\n")
+            repo_path(str(repo), "config/not_yet_written.json", "write_baseline")   # a file to be created
+            for bad in ("config/access_baselines/ent.json", "config/access_catalog.yml"):
+                with self.subTest(bad=bad), self.assertRaises(Exception):
+                    repo_path(str(repo), bad, "catalog")
+
 
 class RecalculateAccessSetTest(unittest.TestCase):
     """recalculate_permission_set_groups -o access_set: names from a group set of the catalog."""
@@ -752,7 +793,9 @@ class RecalculateAccessSetTest(unittest.TestCase):
 
     def test_names_come_from_the_set_with_the_optional_ones_marked(self):
         self.task.options = {"access_set": "tso_group"}
-        self.assertEqual(self.task._requested_groups(), (["RLM_TSO"], {"RLM_TSO"}))
+        self.assertEqual(self.task._requested_groups(), (["RLM_TSO"], set()))   # the repo deploys it: required
+        self.task.options = {"access_set": "tso_platform_groups"}
+        self.assertEqual(self.task._requested_groups()[1], {"UnifiedCatalogDesignerPsl"})
         self.task.options = {"access_set": "core_groups"}
         names, optional = self.task._requested_groups()
         self.assertEqual((len(names), optional), (11, set()))
@@ -776,11 +819,25 @@ class RecalculateAccessSetTest(unittest.TestCase):
                 self.task._requested_groups()
 
     def test_an_absent_when_available_group_is_left_out_and_nothing_is_recalculated(self):
-        self.task.options = {"access_set": "tso_group"}
+        from unittest import mock
+        fake = ({"license": {}, "permission_set": {}, "group": {"Maybe": {"tier": "when_available"}}},
+                {"optional": {"kind": "group", "names": ["Maybe"]}})
+        self.task.options = {"access_set": "optional"}
         asked = []
         self.task._query_groups = lambda names: asked.append(list(names)) or []
-        self.task._run_task()
-        self.assertEqual(asked, [["RLM_TSO"]])
+        with mock.patch.object(recalc_task, "read_catalog", return_value=fake):
+            self.task._run_task()
+        self.assertEqual(asked, [["Maybe"]])
+
+    def test_the_group_this_repository_deploys_is_required_wherever_a_set_names_it(self):
+        from tasks.rlm_access_report import read_catalog
+        catalog, sets = read_catalog(REPO / "config" / "access_catalog.yml")
+        self.assertIn("RLM_TSO", sets["tso_group"]["names"])
+        deployed = {p.name.split(".")[0] for folder in ("force-app", "unpackaged", "templates")
+                    for p in (REPO / folder).rglob("*.permissionsetgroup-meta.xml")}
+        self.assertIn("RLM_TSO", deployed)
+        optional = {n for n, entry in catalog["group"].items() if entry.get("tier") == "when_available"}
+        self.assertEqual(deployed & optional, set())   # a group the repo deploys must be found by its steps
 
 
 if __name__ == "__main__":

@@ -42,6 +42,7 @@ Every name a step assigns gets one state per user:
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
 | `no_seat` | As `not_assigned`, and the license has no free seat. | yes |
+| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` license with no free seat, which the build skips. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
 The task logs a count per state and a warning line for each name that needs attention, with the
@@ -121,7 +122,7 @@ scratch shape. With `-o baseline <path>` the task reports only the differences:
 
 | Difference | Usual cause |
 |---|---|
-| New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to an assignment list), or add it to the catalog as `ignored` with the reason. |
+| New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to a set in the catalog), or add it to the catalog as `ignored` with the reason. |
 | In the baseline, now gone from the org or named | The release or shape dropped it, or a step now assigns it. |
 | Now skipped as absent / no longer skipped | A `when_available` name appeared on or disappeared from this shape. |
 

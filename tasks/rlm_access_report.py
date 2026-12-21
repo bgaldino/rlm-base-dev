@@ -34,6 +34,7 @@ DEFAULT_CATALOG = "config/access_catalog.yml"
 STATE_TEXT = {
     "assigned": "assigned",
     "skipped_absent": "skipped: not on this org (when available)",
+    "skipped_no_seat": "skipped: no free seat on this org (when available)",
     "flag_off": "not run: its step's flag is off",
     "undetermined": "could not tell whether its step runs",
     "missing": "MISSING: its step runs, and the org does not have it",
@@ -108,13 +109,22 @@ def read_catalog(path):
 def repo_path(repo_root, relative, option):
     """A path option, taken under the repository root; one that leaves it is refused.
 
-    Links are not followed for that check: a build harness workspace is a folder of links to the
-    checkout, so a file under it resolves to a path outside it.
+    A build harness workspace is a folder whose top-level entries are links to the checkout, so the
+    root's own entries may be links, to anywhere: that is the workspace's design and is not
+    checked. Below one of them nothing may lead out: the path's real location must be inside the
+    real location of the top-level entry it goes through (so a link from one top-level folder into
+    another is refused too).
     """
     root = Path(os.path.abspath(repo_root))
     path = Path(os.path.abspath(root / relative))
+    refusal = TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
     if path != root and root not in path.parents:
-        raise TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
+        raise refusal
+    if path != root:
+        entry = Path(os.path.realpath(root / path.relative_to(root).parts[0]))
+        real = Path(os.path.realpath(path))
+        if real != entry and entry not in real.parents:
+            raise refusal
     return path
 
 
@@ -248,7 +258,7 @@ class ReportOrgAccess(OrgAccessTask):
     # --- local files ---
 
     def _repo_path(self, repo_root, relative, option):
-        """A path option, resolved under the repository root; one that leaves it is refused."""
+        """A path option, taken under the repository root (see repo_path); one that leaves it is refused."""
         root = Path(os.path.abspath(repo_root))
         path = repo_path(root, relative, option)
         if option == "write_baseline" and (path.suffix != ".json" or root / "config" / "access_baselines" != path.parent):

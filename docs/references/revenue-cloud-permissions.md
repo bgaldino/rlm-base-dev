@@ -73,15 +73,13 @@ Assigned at `assign_feature_psls` step 1 → `assign_org_access` — build step 
 
 ### Einstein / AI PSLs (set `einstein_licenses`) -- `einstein: true`
 
-Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 1.8.2 (3 active licenses).
+Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 1.8.2 (3 licenses).
 
 | PSL API Name | Capability Area |
 |---|---|
 | `AgentforceServiceAgentBuilderPsl` | Agentforce builder |
 | `EinsteinGPTCopilotPsl` | Einstein Copilot |
 | `EinsteinGPTPromptTemplatesPsl` | Prompt templates |
-
-> Several AI PSLs are commented out because they are unavailable on Enterprise dev scratch orgs (e.g., `RevenueIntelligencePsl`, `MySearchPsl`, `ScoringFrameworkPsl`).
 
 ### TSO PSLs (set `tso_licenses`) -- `tso: true`
 

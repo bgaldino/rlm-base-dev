@@ -126,7 +126,8 @@ class AssignOrgAccess(OrgAccessTask):
         if plan["missing"]:
             raise CommandException(
                 f"{set_name}: the org does not have {kind} {', '.join(plan['missing'])}. Nothing was assigned. "
-                f"If the org is not meant to have it, list it under when_available in {catalog_path}.")
+                f"If this repository deploys it, an earlier step should have; if it comes with the org and this "
+                f"org is not meant to have it, list it under when_available in {catalog_path}.")
 
         # A batch the org did not answer cleanly stops the sending; what earlier batches wrote is
         # still read back and reported below before the task fails for it.
@@ -162,7 +163,7 @@ class AssignOrgAccess(OrgAccessTask):
                 f"{', '.join(self._labels(unseen))}")
         if stopped:
             raise CommandException(
-                f"{set_name}: {stopped} {len(inserted)} assignment(s) from earlier batches are on the org "
+                f"{set_name}: {stopped} -- {len(inserted)} assignment(s) from earlier batches are on the org "
                 "and were read back; the write was not sent again.")
         if refused and not tolerant:
             raise CommandException(
@@ -219,7 +220,9 @@ class AssignOrgAccess(OrgAccessTask):
             except Exception as exc:  # noqa: BLE001 - no answer: the batch may or may not have been written
                 return results, f"the insert of {where} got no answer ({exc}), so it may or may not be on the org."
             if not response.ok:
-                return results, f"the insert of {where} failed ({response.status_code}): {response.text[:500]}"
+                # A 5xx can follow a commit (a gateway timing out on an insert the org finished).
+                doubt = ", so it may or may not be on the org" if response.status_code >= 500 else ""
+                return results, f"the insert of {where} failed ({response.status_code}){doubt}: {response.text[:500]}"
             try:
                 answer = response.json()
             except ValueError:

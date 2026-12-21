@@ -328,7 +328,9 @@ def _state(entry, snapshot, catalog):
     if kind == "license":
         seats = available[name]
         if seats.get("total") is not None and seats.get("used") is not None and seats["total"] - seats["used"] <= 0:
-            return "no_seat"
+            # As the assign task reads it: a when_available license with no free seat is a skip.
+            tier = catalog[kind].get(name, {}).get("tier")
+            return "skipped_no_seat" if tier == "when_available" else "no_seat"
     return "not_assigned"
 
 
