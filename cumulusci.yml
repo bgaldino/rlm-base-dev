@@ -294,6 +294,15 @@ project:
       - RLM_BillingEmployeeAgent
       - RLM_ApprovalAgent
 
+    ps_agent_access: &ps_agent_access
+      # Revenue Cloud agent tool access for the build user: the user side and the admin side
+      - RLM_AgentAccess
+      - RLM_AgentAccessAdmin
+
+    ps_agent_access_persona: &ps_agent_access_persona
+      # Revenue Cloud agent tool access for a persona: the user side only
+      - RLM_AgentAccess
+
     ps_constraints: &ps_constraints
       # Constraints-specific permission sets
       - RLM_Constraints
@@ -991,6 +1000,13 @@ tasks:
     group: Revenue Lifecycle Management
     options:
       path: unpackaged/post_agents/flows
+
+  deploy_agent_access:
+    description: Deploy the two Revenue Cloud agent access permission sets from unpackaged/post_agent_access (RLM_AgentAccess with RevAgenticApiAccess, RLM_AgentAccessAdmin with RevAgenticApiAdminAccess). No platform permission set grants either permission. Does not depend on any agent being published.
+    group: Revenue Lifecycle Management
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_agent_access
 
   deploy_agents:
     description: Deploy Agentforce Agent authoring bundles from unpackaged/post_agents/aiAuthoringBundles. Permission sets deploy separately (deploy_agent_permission_sets) after publish, because their agentAccesses reference a Bot that does not exist until publish_agents compiles the bundle.
@@ -4780,6 +4796,17 @@ flows:
         when: project_config.project__custom__agents
         options:
           api_names: *ps_aea
+      11:
+        # Revenue Cloud agent tool access (todo 576). Its own bundle, not post_agents: these
+        # two sets need no published agent, only the Revenue Cloud license the build user
+        # already holds. Steps 11-12 sit after step 10 so the cited step numbers above stay.
+        task: deploy_agent_access
+        when: project_config.project__custom__agents
+      12:
+        task: assign_permission_sets
+        when: project_config.project__custom__agents
+        options:
+          api_names: *ps_agent_access
   
   check_org_readiness:
     group: Revenue Lifecycle Management
@@ -5321,9 +5348,20 @@ flows:
           user_alias: salesrep
       15:
         # Verify the persona Org-Wide Defaults actually landed (raises on mismatch).
-        # Runs last so it confirms the final sharing state after all persona setup.
+        # Runs after all persona sharing setup so it confirms the final sharing state.
         task: verify_personas_org_wide_defaults
         when: project_config.project__custom__personas
+      16:
+        # Revenue Cloud agent tool access for the persona: the user side only, never
+        # RLM_AgentAccessAdmin (owner decision, todo 576). The set is deployed by
+        # prepare_agents step 11, which prepare_rlm_org runs before this flow, so the
+        # step is gated on agents as well as personas. The persona holds the Revenue
+        # Cloud license the permission needs through its permission set group.
+        task: assign_permission_sets
+        when: project_config.project__custom__personas and project_config.project__custom__agents
+        options:
+          api_names: *ps_agent_access_persona
+          user_alias: salesrep
 
   run_qb_extracts:
     group: Data Management - Extract
