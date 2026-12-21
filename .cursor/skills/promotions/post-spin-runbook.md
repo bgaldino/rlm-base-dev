@@ -38,14 +38,17 @@ it takes a complete one first, then the one with ApiName `GlobalPromotionsManage
 the `prepare_promotions` flow does that first (next section).
 
 **Licence the settings need.** The four settings the flow deploys can be turned on only where the org has
-the Global Promotions Management Basic licence (the scratch feature `GlobalPromotionsMgmtBasic`); the full
-Unified Promotions licence is not needed for any of them. [Platform behaviour, traced] On an org without
-the Basic licence `deploy_promotions_settings` cannot set the fields. Whether a Revenue Cloud contract
-includes the Basic licence is a licensing question this repo does not answer, so check the org before
-running the flow on one you did not build from this repo's shapes: `sf data query -q "SELECT
-DeveloperName, TotalLicenses FROM PermissionSetLicense WHERE DeveloperName =
-'GlobalPromotionsMgmtBasicPsl'" --target-org <sf_alias_or_username>`. Expect one row; none means the
-licence is missing.
+the Global Promotions Management Basic licence (the scratch feature `GlobalPromotionsMgmtBasic`).
+[Platform behaviour, traced] None of the four needs the full Unified Promotions licence.
+[Platform behaviour, traced] On an org without the Basic licence `deploy_promotions_settings` cannot set
+the fields. Whether a Revenue Cloud contract includes the Basic licence is a licensing question this repo
+does not answer, so check the org before running the flow on one you did not build from this repo's shapes:
+
+```bash
+sf data query -q "SELECT DeveloperName, TotalLicenses FROM PermissionSetLicense WHERE DeveloperName = 'GlobalPromotionsMgmtBasicPsl'" --target-org <sf_alias_or_username>
+```
+
+Expect one row; none means the licence is missing.
 
 Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build harness, stopped at
 `prepare_rlm_org` step 23 (`prepare_agents`, internal error, reproduced on one resume), so steps 24 onward
