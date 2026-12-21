@@ -51,6 +51,11 @@ when_available:
     names:
       - ERIBasic
       - EventMonitoringPermSet
+  - kind: permission_set
+    reason: On the org only once the Unified Promotions settings are on, and PromotionDesignerBasic needs a license that can have a single seat.
+    names:
+      - PromotionDesignerBasic
+      - RevPromotionsManagement
   - kind: group
     reason: Present on a Trialforce template org and absent on the standard scratch shapes.
     names:
@@ -206,6 +211,11 @@ sets:
     kind: permission_set
     names:
       - SalesCloudEinsteinAll
+  promotions_permission_sets:
+    kind: permission_set
+    names:
+      - PromotionDesignerBasic
+      - RevPromotionsManagement
   tso_permission_sets:
     kind: permission_set
     names:

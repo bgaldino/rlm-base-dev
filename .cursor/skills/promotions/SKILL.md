@@ -33,7 +33,7 @@ libraries and `Promotion` rows are not known to survive a spin or clone, so run 
 afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test]. [Open: spin an org from a
 template of an org with a populated promotions library and count RuleLibrary and Promotion rows; control:
 the source org's counts]
-The repo ships the setup as the on-demand flow `prepare_promotions` (settings, context, rule library, then
+The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule library, then
 `manage_promotions`). No other flow calls it and it has no feature flag. [Repo: cumulusci.yml]
 
 ## Quick Rules
@@ -56,7 +56,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
    `GlobalPromotionsManagement` when none is complete (finishing a Draft it left), and never edits an Active
    library, never deletes one, and never touches a promotion; the cases that stop it (several complete
    libraries, none named `GlobalPromotionsManagement`; an incomplete Active `GlobalPromotionsManagement`,
-   or one with no version) are in runbook step 4. Rerun is safe; revert leaves the library in place.
+   or one with no version) are in runbook step 5. Rerun is safe; revert leaves the library in place.
    Runbook: [post-spin-runbook.md](post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
@@ -103,7 +103,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 | [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set |
 | [post-spin-runbook.md](post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
-Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 5
+Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 6
 of the on-demand `prepare_promotions` flow), the example definition
 `scripts/promotions/promotion.example.json`, and `tests/test_promotions_task.py`.
 [Repo: tasks/rlm_promotions.py]

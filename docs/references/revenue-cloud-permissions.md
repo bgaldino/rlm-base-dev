@@ -337,6 +337,16 @@ Assigned by `assign_feature_permission_sets` steps 1–2 — build steps 1.16.1�
 | `EinsteinGPTPromptTemplateManager` | Prompt template management |
 | `SalesCloudEinsteinAll` | Sales Cloud Einstein features |
 
+### Promotions Permission Sets (set `promotions_permission_sets`) -- on demand
+
+Assigned to the running user by `prepare_promotions` (on demand; no default build runs it), when the org has
+them. Both appear only once the Unified Promotions settings are on.
+
+| Permission Set | What It Grants |
+|---|---|
+| `PromotionDesignerBasic` | Create and manage promotions. Needs a promotions license that can have a single seat; with no free seat the step records a skip |
+| `RevPromotionsManagement` | Apply promotions on a quote or order (the line side panel's Promotions tab fails without it). Needs `RevPromotionsManagementPsl`, a core license |
+
 ### TSO Permission Sets (set `tso_permission_sets`) -- `tso: true`
 
 Assigned in `prepare_tso` step 4.

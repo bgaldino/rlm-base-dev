@@ -249,7 +249,7 @@ class PromotionsOrgApi(BaseSalesforceTask):
 
 
 class ManagePromotions(PromotionsOrgApi):
-    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 5 of the on-demand prepare_promotions flow)."""
+    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 6 of the on-demand prepare_promotions flow)."""
 
     task_options = {
         "operation": {"description": "apply (default), revert or status.", "required": False},

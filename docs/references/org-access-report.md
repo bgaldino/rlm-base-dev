@@ -55,13 +55,15 @@ flow steps that assign it.
 
 | Tier | Meaning |
 |---|---|
-| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org. |
+| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org, and the two promotions permission sets. |
 | `implied` | The user holds it although no step names it, because another assignment brings it. Kept out of the "offered but not named" list. |
 | `ignored` | Known and deliberately not assigned. Kept out of the same list. The `reason` says why. |
 
 A name a step assigns that the catalog does not list is required. `tests/test_access_catalog.py`
 fails when a `when_available` name is assigned by no step, or when a step assigns a name the catalog
-calls `implied` or `ignored`.
+calls `implied` or `ignored`. A set whose step is under an on-demand flow (`promotions_permission_sets`,
+assigned by `prepare_promotions`) is not part of the default report: its names show as offered and unnamed
+until you run the report with `-o flow prepare_promotions`, and they are not called stale.
 
 ## Assigning from the catalog
 
