@@ -4,6 +4,7 @@ set groups), what the build's users hold, and compare both with what the flows a
 Read-only: SOQL queries and local files. Why: docs/references/org-access-report.md.
 """
 import json
+import os
 import time
 from pathlib import Path
 
@@ -105,9 +106,13 @@ def read_catalog(path):
 
 
 def repo_path(repo_root, relative, option):
-    """A path option, resolved under the repository root; one that leaves it is refused."""
-    root = Path(repo_root).resolve()
-    path = (root / relative).resolve()
+    """A path option, taken under the repository root; one that leaves it is refused.
+
+    Links are not followed for that check: a build harness workspace is a folder of links to the
+    checkout, so a file under it resolves to a path outside it.
+    """
+    root = Path(os.path.abspath(repo_root))
+    path = Path(os.path.abspath(root / relative))
     if path != root and root not in path.parents:
         raise TaskOptionsError(f"{option} must be a path inside the repository, got {relative!r}")
     return path
@@ -244,7 +249,7 @@ class ReportOrgAccess(OrgAccessTask):
 
     def _repo_path(self, repo_root, relative, option):
         """A path option, resolved under the repository root; one that leaves it is refused."""
-        root = repo_root.resolve()
+        root = Path(os.path.abspath(repo_root))
         path = repo_path(root, relative, option)
         if option == "write_baseline" and (path.suffix != ".json" or root / "config" / "access_baselines" != path.parent):
             raise TaskOptionsError(

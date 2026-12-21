@@ -674,6 +674,26 @@ class AssignTaskRunTest(unittest.TestCase):
             self.task._run_task()
 
 
+class RepoPathTest(unittest.TestCase):
+    """A path option must stay inside the repository, also when the repository is a folder of links."""
+
+    def test_a_linked_folder_is_inside_and_a_path_that_climbs_out_is_refused(self):
+        import os
+        import tempfile
+        from tasks.rlm_access_report import repo_path
+        with tempfile.TemporaryDirectory() as tmp:
+            real, work = Path(tmp) / "real", Path(tmp) / "work"
+            (real / "config").mkdir(parents=True)
+            (real / "config" / "access_catalog.yml").write_text("version: 1\n")
+            work.mkdir()
+            os.symlink(real / "config", work / "config", target_is_directory=True)   # as a harness workspace does
+            got = repo_path(str(work), "config/access_catalog.yml", "catalog")
+            self.assertEqual(got.read_text(), "version: 1\n")
+            for bad in ("../real/config/access_catalog.yml", "config/../../x.yml", "/etc/hosts"):
+                with self.subTest(bad=bad), self.assertRaises(Exception):
+                    repo_path(str(work), bad, "catalog")
+
+
 class RecalculateAccessSetTest(unittest.TestCase):
     """recalculate_permission_set_groups -o access_set: names from a group set of the catalog."""
 
