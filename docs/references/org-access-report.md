@@ -89,7 +89,7 @@ The step's `when:` still decides whether it runs. When it runs, the task reads t
 | Is on the org and the user holds it | Left alone. |
 | Is on the org and the user does not hold it | Assigned, then read back. An insert the org accepted that the read-back does not show fails the task. |
 | Is not on the org and the catalog lists it as `when_available` | Skipped and logged. |
-| Is `when_available` and the org refuses it because a license has no free seat: the license itself, or a permission set or group that needs it | Skipped and logged as a warning. A name that is not `when_available` fails the task here, as any other refusal does. |
+| Is `when_available` and the org refuses it because a license has no free seat: the license itself, or a permission set or group that needs it | Skipped and logged as a warning. The warning carries the org's reason. A name that is not `when_available` fails the task here, as any other refusal does (unless `-o tolerant true`). |
 | Is not on the org and is not `when_available` | The task fails before it assigns anything, naming it. |
 | Is in a batch of 200 the org fails or does not answer | The sending stops there and that batch is not sent again. What earlier batches assigned is still read back and reported, then the task fails. |
 | Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the two core group steps set it, as the task they replace passed over such refusals. |
@@ -113,7 +113,11 @@ Both tasks read `config/access_catalog.yml` and take no option for another file,
 states what the steps assign.
 
 The org refuses a permission set or group whose license is full with the same `LICENSE_LIMIT_EXCEEDED`
-code it gives for the license; for a group it comes beside a second code. Assigning a permission set
+code it gives for the license; for a group it comes beside `FIELD_INTEGRITY_EXCEPTION`. The task reads
+only those answers as a seat skip: the limit code beside any other code is a refusal. A group refused for
+a full license and for a permission its user license does not allow gives the same two codes, so read the
+warning's reason. The report reads seats from the permission set license of each permission set, and of a
+group's permission sets; a refusal for a license it cannot see that way shows as `not_assigned`. Assigning a permission set
 takes a seat of its license for the user when one is free. [Measured: 2026-12-21, 264, enterprise scratch
 shape, a one-seat license held by another user]
 

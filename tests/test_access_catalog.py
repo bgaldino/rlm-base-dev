@@ -270,6 +270,15 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("group", "GroupB")], "not_assigned")
         self.assertEqual(s[("permission_set", "SetA")], "not_assigned")
 
+    def test_a_name_with_one_item_that_needs_no_full_license_is_not_a_seat_skip(self):
+        snap = self.seat_snapshot()
+        del snap["available"]["group"]["GroupB"]                             # only packaged items of that name
+        snap["available"]["group"]["a__GroupB"] = {"name": "GroupB", "namespace": "a", "licenses": ["OneSeat"]}
+        snap["available"]["group"]["b__GroupB"] = {"name": "GroupB", "namespace": "b", "licenses": []}
+        self.assertEqual(self.states(self.report(snap=snap))[("group", "GroupB")], "not_assigned")
+        snap["available"]["group"]["b__GroupB"]["licenses"] = ["OneSeat"]
+        self.assertEqual(self.states(self.report(snap=snap))[("group", "GroupB")], "skipped_no_seat")
+
     def test_a_license_with_a_free_seat_or_one_the_org_does_not_list_is_not_a_seat_skip(self):
         snap = self.seat_snapshot()
         snap["available"]["license"]["OneSeat"] = {"total": 2, "used": 1}
@@ -631,17 +640,29 @@ class AssignTaskHelpersTest(unittest.TestCase):
         self.assertEqual(refused[1]["error"], "no reason given")
 
     def test_a_seat_limit_on_a_set_or_group_is_a_skip_only_for_a_when_available_name(self):
-        # As the org answers for a group whose license is full: the limit code beside a second one.
-        errors = [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "all in use", "fields": ["PermissionSetId"]},
-                  {"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "the user license doesn't allow it"}]
-        catalog = ac.load_catalog(CATALOG)                                   # GroupB is when_available
-        for kind in ("group", "permission_set"):
-            rows = [{"name": n, "user": ac.RUNNING_USER} for n in ("GroupB", "GroupA")]
+        limit = {"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "all in use", "fields": ["PermissionSetId"]}
+        other = {"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "the user license doesn't allow it"}
+        answers = {"permission_set": [limit], "group": [limit, other]}       # as the org answers for each kind
+        catalog = ac.load_catalog({"version": 1, "when_available": [
+            {"kind": kind, "reason": "r", "names": ["Optional"]} for kind in answers]})
+        for kind, errors in answers.items():
+            rows = [{"name": n, "user": ac.RUNNING_USER} for n in ("Optional", "Required")]
             inserted, no_seat, refused = self.mod.sort_results(
                 rows, [{"success": False, "errors": errors}] * 2, kind, catalog)
-            self.assertEqual(inserted, [])
-            self.assertEqual([r["name"] for r in no_seat], ["GroupB"] if kind == "group" else [], kind)
-            self.assertEqual([r["name"] for r in refused], ["GroupA"] if kind == "group" else ["GroupB", "GroupA"], kind)
+            self.assertEqual(inserted, [], kind)
+            self.assertEqual([r["name"] for r in no_seat], ["Optional"], kind)
+            self.assertIn("LICENSE_LIMIT_EXCEEDED: all in use", no_seat[0]["error"], kind)
+            self.assertEqual([r["name"] for r in refused], ["Required"], kind)
+
+    def test_the_limit_code_beside_an_unmeasured_code_or_a_lone_integrity_code_is_a_refusal(self):
+        catalog = ac.load_catalog({"version": 1, "when_available": [
+            {"kind": "group", "reason": "r", "names": ["Optional"]}]})
+        rows = [{"name": "Optional", "user": ac.RUNNING_USER}] * 2
+        results = [{"success": False, "errors": [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "m"},
+                                                 {"statusCode": "INSUFFICIENT_ACCESS", "message": "n"}]},
+                   {"success": False, "errors": [{"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "o"}]}]
+        inserted, no_seat, refused = self.mod.sort_results(rows, results, "group", catalog)
+        self.assertEqual((inserted, no_seat, len(refused)), ([], [], 2))
 
     def test_neither_task_takes_a_catalog_option(self):
         from tasks.rlm_access_report import ReportOrgAccess

@@ -338,13 +338,16 @@ def _state(entry, snapshot, catalog):
     if all(any(identity in holder[kind] for identity in identities) for holder in assigned.get("each") or [assigned]):
         return "assigned"
     holders = assigned.get("each") or [assigned]
-    if kind == "license":
-        needed = [name]
-    else:
-        # The licenses the name's items need; a user who already holds one needs no new seat for it.
-        needed = sorted({lic for key in identities for lic in available[key].get("licenses") or ()
-                         if not all(lic in holder["license"] for holder in holders)})
-    if any(_no_free_seat(snapshot["available"]["license"].get(lic)) for lic in needed):
+    seats = snapshot["available"]["license"]
+
+    def full(licenses):
+        """Whether one of these licenses has no free seat; one every user already holds costs no new seat."""
+        return any(_no_free_seat(seats.get(lic)) for lic in licenses
+                   if not all(lic in holder["license"] for holder in holders))
+
+    # A permission set or group: every item the name stands for must need a full license, since the
+    # assign task is satisfied by any one of them.
+    if full([name]) if kind == "license" else all(full(available[key].get("licenses") or ()) for key in identities):
         # As the assign task reads it: a when_available name with no free seat is a skip.
         tier = catalog[kind].get(name, {}).get("tier")
         return "skipped_no_seat" if tier == "when_available" else "no_seat"

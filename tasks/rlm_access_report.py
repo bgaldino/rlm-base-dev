@@ -39,7 +39,7 @@ STATE_TEXT = {
     "undetermined": "could not tell whether its step runs",
     "missing": "MISSING: its step runs, and the org does not have it",
     "not_assigned": "NOT ASSIGNED: on the org, its step runs, the user does not hold it",
-    "no_seat": "NO SEAT: on the org with no free seat, and the user does not hold it",
+    "no_seat": "NO SEAT: the license it is or needs has no free seat, and the user does not hold it",
     "no_such_user": "NO SUCH USER: no active user has this alias",
 }
 
@@ -336,7 +336,7 @@ class ReportOrgAccess(OrgAccessTask):
         groups = self._query("SELECT DeveloperName, NamespacePrefix, Status FROM PermissionSetGroup")
         components = self._query(
             "SELECT PermissionSetGroup.DeveloperName, PermissionSetGroup.NamespacePrefix, PermissionSet.LicenseId "
-            "FROM PermissionSetGroupComponent WHERE PermissionSetId != null")
+            "FROM PermissionSetGroupComponent")
         # LicenseId points at a permission set license or a user license; only the first has seats to run out of.
         license_names = {r["Id"]: r["DeveloperName"] for r in licenses}
         group_licenses = group_license_names(components, license_names)

@@ -59,25 +59,32 @@ def well_formed(answer, count):
     return True
 
 
+# What the org answers when a license has no free seat: the first alone for a license or a permission
+# set, both for a group. Why: docs/references/org-access-report.md → Assigning from the catalog.
+SEAT_CODES = {"LICENSE_LIMIT_EXCEEDED", "FIELD_INTEGRITY_EXCEPTION"}
+
+
 def sort_results(rows, results, kind, catalog):
     """Split the planned inserts by what the org answered: (inserted, no_seat, refused).
 
     An insert the org already had counts as inserted. A when_available name refused for a license
     with no free seat is a skip, whatever its kind: the org gives that code for the license itself
-    and for a permission set or group that needs it. Every other refusal is a failure to report.
+    and for a permission set or group that needs it, and for a group it comes beside
+    FIELD_INTEGRITY_EXCEPTION. The limit code beside any other code is not read as a seat skip.
+    Every other refusal is a failure to report. Skipped and refused rows carry the org's reason.
     """
     inserted, no_seat, refused = [], [], []
     for row, result in zip(rows, results):
         errors = result.get("errors") or []
         codes = {str(e.get("statusCode")) for e in errors}   # as text: a code of any shape sorts as a refusal
+        reason = "; ".join(f"{e.get('statusCode')}: {e.get('message')}" for e in errors) or "no reason given"
         if result.get("success") or codes == {"DUPLICATE_VALUE"}:
             inserted.append(row)
-        elif ("LICENSE_LIMIT_EXCEEDED" in codes
+        elif ("LICENSE_LIMIT_EXCEEDED" in codes and codes <= SEAT_CODES
               and catalog[kind].get(row["name"], {}).get("tier") == "when_available"):
-            no_seat.append(row)
+            no_seat.append({**row, "error": reason})
         else:
-            refused.append({**row, "error": "; ".join(
-                f"{e.get('statusCode')}: {e.get('message')}" for e in errors) or "no reason given"})
+            refused.append({**row, "error": reason})
     return inserted, no_seat, refused
 
 
@@ -149,8 +156,8 @@ class AssignOrgAccess(OrgAccessTask):
             f"{len(plan['skipped'])} not on this org, {len(no_seat)} without a free seat, {len(refused)} refused")
         if plan["skipped"]:
             self.logger.info(f"  not on this org (when available): {', '.join(sorted(plan['skipped']))}")
-        if no_seat:
-            self.logger.warning(f"  no free seat (when available): {', '.join(self._labels(no_seat))}")
+        for row in no_seat:
+            self.logger.warning(f"  no free seat (when available): {self._labels([row])[0]}: {row['error']}")
         for row in refused:
             self.logger.warning(f"  refused: {self._labels([row])[0]}: {row['error']}")
         if stopped:
