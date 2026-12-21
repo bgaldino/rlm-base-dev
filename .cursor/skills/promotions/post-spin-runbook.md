@@ -94,7 +94,7 @@ On a COMPLETE default build from a shape that turns the four Unified Promotions 
 (`orgs/README.md` → **The Unified Promotions settings**), two things differ: `PromotionProduct`
 is describable, and the standard permission sets `PromotionDesignerBasic`,
 `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement` exist beside `PromotionViewer`
-(the build assigns none of them). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
+(the build assigns none of them; `prepare_promotions` assigns the first and the third to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
 `Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
 `QuoteRecommendationSummary` are absent. Not repeated: the direct `RuleLibrary` insert, the promotions
 `GET` and the refresh action. The build completed and the quote-to-cash check
@@ -103,16 +103,20 @@ is describable, and the standard permission sets `PromotionDesignerBasic`,
 
 ## Setup flow: `prepare_promotions`
 
-On demand only; no other flow, default flag or build-harness step calls it. Five steps, each safe to rerun:
+On demand only; no other flow, default flag or build-harness step calls it. Six steps, each safe to rerun:
 
 1. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
    ProductCatalogManagement, UnifiedPromotions).
-2. `extend_context_promotions` creates the context `ExtendedCartEligiblePromotion` by extending the standard
+2. `assign_org_access` (set `promotions_permission_sets`) assigns the running user `PromotionDesignerBasic`
+   (create and manage promotions) and `RevPromotionsManagement` (apply them on a quote or order). An org that
+   lacks one, or has no free seat of the licence `PromotionDesignerBasic` needs, is a recorded skip.
+   [Measured: 2026-12-21, 264, enterprise scratch shape with the four settings on: both assigned and read back]
+3. `extend_context_promotions` creates the context `ExtendedCartEligiblePromotion` by extending the standard
    cart context.
-3. `apply_context_promotions` applies the context plan `Promotions`, which adds the attribute
+4. `apply_context_promotions` applies the context plan `Promotions`, which adds the attribute
    `CartLineProductSellingModel__c` tagged `productSellingModel__c` (the `__c` suffix is mandatory in an
    extended context).
-4. `create_promotions_rule_library` reuses a library of usage type `GlobalPromotionsForRLM` that is complete
+5. `create_promotions_rule_library` reuses a library of usage type `GlobalPromotionsForRLM` that is complete
    (latest version Active, with `accountId`, `contactId` and `productSellingModel` mapped), and otherwise
    creates `GlobalPromotionsManagement` beside any incomplete one. It finishes a Draft it left behind, and
    fails on an incomplete Active library with that name or one without a version (it never edits or deletes
@@ -120,7 +124,7 @@ On demand only; no other flow, default flag or build-harness step calls it. Five
    Both tasks share one rule: a complete library first, then ApiName `GlobalPromotionsManagement`. With
    several complete libraries and none so named, this step fails (as `manage_promotions` would) instead of
    guessing; name one with `ruleLibraryName` and run `manage_promotions` on its own.
-5. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
+6. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
    `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here;
    run the standalone task afterwards only for later promotions or a revert.

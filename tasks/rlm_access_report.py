@@ -263,7 +263,7 @@ class ReportOrgAccess(OrgAccessTask):
 
         aliases = sorted({e["assignee"] for e in intent if e["assignee"] != RUNNING_USER})
         snapshot = self._snapshot(aliases)
-        report = build_report(intent, catalog, snapshot)
+        report = build_report(intent, catalog, snapshot, sets)
         try:
             diff = compare_baseline(report, baseline) if baseline_file else None
         except CatalogError as exc:
@@ -385,7 +385,7 @@ class ReportOrgAccess(OrgAccessTask):
             self.logger.warning(
                 f"  {item['kind']} {item['name']}{who}: {STATE_TEXT[item['state']]} ({', '.join(item['steps'])})")
         for entry in report["catalog_names_no_step_assigns"]:
-            self.logger.warning(f"  catalog lists {entry} as when_available, but no step of the flow assigns it")
+            self.logger.warning(f"  catalog lists {entry} as when_available, but no set holds it and no step of the flow assigns it")
         counts = ", ".join(f"{len(report['unnamed_available'][k])} {k}" for k in KINDS)
         log(f"On the org and named by no step or catalog entry: {counts}")
         if diff is None:

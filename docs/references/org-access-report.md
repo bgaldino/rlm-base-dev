@@ -61,7 +61,9 @@ flow steps that assign it.
 
 A name a step assigns that the catalog does not list is required. `tests/test_access_catalog.py`
 fails when a `when_available` name is assigned by no step, or when a step assigns a name the catalog
-calls `implied` or `ignored`.
+calls `implied` or `ignored`. A set whose step is under an on-demand flow (`promotions_permission_sets`,
+assigned by `prepare_promotions`) is not part of the default report: its names show as offered and unnamed
+until you run the report with `-o flow prepare_promotions`, and they are not called stale.
 
 ## Assigning from the catalog
 

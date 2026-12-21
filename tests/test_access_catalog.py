@@ -333,6 +333,11 @@ class BuildReport(unittest.TestCase):
         cat = ac.load_catalog({"version": 1, "when_available": [{"kind": "license", "reason": "r", "names": ["Typo"]}]})
         r = ac.build_report(intent_of(), cat, snapshot())
         self.assertEqual(r["catalog_names_no_step_assigns"], ["license:Typo"])
+        held = {"on_demand": {"kind": "license", "names": ["Typo"]}}        # a set some other flow's step names
+        self.assertEqual(ac.build_report(intent_of(), cat, snapshot(), held)["catalog_names_no_step_assigns"], [])
+        other = {"on_demand": {"kind": "group", "names": ["Typo"]}}         # same name, another kind
+        self.assertEqual(ac.build_report(intent_of(), cat, snapshot(), other)["catalog_names_no_step_assigns"],
+                         ["license:Typo"])
 
 
 class Baseline(unittest.TestCase):
@@ -394,8 +399,18 @@ class ShippedFiles(unittest.TestCase):
     def test_every_assignment_step_condition_can_be_evaluated(self):
         self.assertEqual([e["name"] for e in self.intent if e["runs"] is ac.UNKNOWN], [])
 
+    ON_DEMAND = ("prepare_promotions",)     # flows with an assignment step that prepare_rlm_org never calls
+
     def test_every_when_available_name_is_assigned_by_some_step(self):
+        data = yaml.safe_load((REPO / "config" / "access_catalog.yml").read_text())
+        org = {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"}
         named = {(e["kind"], e["name"]) for e in self.intent}
+        for flow in self.ON_DEMAND:
+            own = ac.collect_intent(self.cci["flows"], flow, self.flags, org, self.cci["tasks"],
+                                    ac.load_sets(data, self.catalog))
+            self.assertTrue(own, flow)                                      # the flow still assigns something
+            self.assertFalse({(e["kind"], e["name"]) for e in own} & named, flow)   # and only names of its own
+            named |= {(e["kind"], e["name"]) for e in own}
         stale = [(k, n) for k in ac.KINDS for n, m in self.catalog[k].items()
                  if m["tier"] == "when_available" and (k, n) not in named]
         self.assertEqual(stale, [])

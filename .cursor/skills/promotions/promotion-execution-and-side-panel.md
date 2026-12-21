@@ -22,7 +22,8 @@ disposable org, not a shared one.
 
 [Measured: 2026-12-16, 264.15.x, ent-r1 harness build, browser]
 - Assign the standard permission set `RevPromotionsManagement` ("Apply Promotions on Sales Transactions") to
-  anyone who opens the tab; a build assigns the licence only. Without it the tab fails with "Something went
+  anyone who opens the tab; a build assigns the licence only, and `prepare_promotions` assigns the set to the
+  running user alone. Without it the tab fails with "Something went
   wrong" because its query cannot read `QuoteLinePriceAdjustment.AppliedPromotionDate` and `CouponCode`. A
   custom permission set granting read and edit on those two fields plus Promotion read fixed the query but the
   promotion-details call still failed server-side, so use the standard set.

@@ -378,7 +378,8 @@ def resolve_name(name: str, available: Dict[str, Dict[str, Any]]) -> List[str]:
     return sorted(key for key, meta in available.items() if meta.get("name") == name)
 
 
-def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, Any]) -> Dict[str, Any]:
+def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, Any],
+                 sets: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Compare what the flows assign with what the org offers and what the users hold.
 
     snapshot: {"available": {kind: {identity: {...}}}, "platform": {kind: [identities the platform
@@ -401,6 +402,10 @@ def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, 
         unnamed[kind] = sorted(
             name for name in snapshot["platform"][kind] if name not in named[kind] and name not in judged)
     named_as_written = {k: {e["name"] for e in items if e["kind"] == k} for k in KINDS}
+    # A set (load_sets) is what a step assigns, so a name in one is not stale when the step that
+    # names its set is under another flow than the one walked (an on-demand flow, for example).
+    for body in (sets or {}).values():
+        named_as_written[body["kind"]].update(body["names"])
     stale = sorted(
         f"{kind}:{name}" for kind in KINDS for name, meta in catalog[kind].items()
         if meta["tier"] == "when_available" and name not in named_as_written[kind])
