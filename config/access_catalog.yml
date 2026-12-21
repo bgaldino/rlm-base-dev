@@ -46,6 +46,14 @@ when_available:
       - SalesCloudUnlimitedAnalyticsAdminPsl
       - SalesCloudUnlimitedPsl
       - SalesEngagementBasicPsl
+  - kind: license
+    reason: For managing AI skills in the org. On the standard enterprise scratch shape; not measured on every edition.
+    names:
+      - EinsteinGPTAiSkillsManagerPsl
+  - kind: permission_set
+    reason: For managing AI skills in the org. On the standard enterprise scratch shape; not measured on every edition.
+    names:
+      - EinsteinGPTSkillManager
   - kind: permission_set
     reason: Present on a Trialforce template org and absent on the standard scratch shapes.
     names:
@@ -145,6 +153,7 @@ sets:
     kind: license
     names:
       - AgentforceServiceAgentBuilderPsl
+      - EinsteinGPTAiSkillsManagerPsl
       - EinsteinGPTCopilotPsl
       - EinsteinGPTPromptTemplatesPsl
   analytics_licenses:
@@ -222,6 +231,7 @@ sets:
     kind: permission_set
     names:
       - EinsteinGPTPromptTemplateManager
+      - EinsteinGPTSkillManager
   einstein_enterprise_permission_sets:
     kind: permission_set
     names:

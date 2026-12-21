@@ -73,13 +73,14 @@ Assigned at `assign_feature_psls` step 1 → `assign_org_access` — build step 
 
 ### Einstein / AI PSLs (set `einstein_licenses`) -- `einstein: true`
 
-Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 1.8.2 (3 licenses).
+Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 1.8.2 (4 licenses).
 
 | PSL API Name | Capability Area |
 |---|---|
 | `AgentforceServiceAgentBuilderPsl` | Agentforce builder |
 | `EinsteinGPTCopilotPsl` | Einstein Copilot |
 | `EinsteinGPTPromptTemplatesPsl` | Prompt templates |
+| `EinsteinGPTAiSkillsManagerPsl` | Managing AI skills in the org (assigned when the org has it) |
 
 ### TSO PSLs (set `tso_licenses`) -- `tso: true`
 
@@ -335,6 +336,7 @@ Assigned by `assign_feature_permission_sets` steps 1–2 — build steps 1.16.1�
 | Permission Set | Purpose |
 |---|---|
 | `EinsteinGPTPromptTemplateManager` | Prompt template management |
+| `EinsteinGPTSkillManager` | Managing AI skills in the org (assigned when the org has it) |
 | `SalesCloudEinsteinAll` | Sales Cloud Einstein features |
 
 ### Promotions Permission Sets (set `promotions_permission_sets`) -- on demand
@@ -402,14 +404,14 @@ The following table shows the sequence of all permission-related steps across th
 | 1.4 | `prepare_core` > `assign_org_access` | Core RLM PSLs (25) | Always |
 | 1.7 | `prepare_core` > `deploy_pre` | Deploy PSG metadata (`deploy_pre`) | Always |
 | 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | CLM PSLs (11) | `clm` |
-| 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Einstein AI PSLs (3) | `einstein` |
+| 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Einstein AI PSLs (4) | `einstein` |
 | 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | `EinsteinAnalyticsPlusPsl` | `analytics` |
 | 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | TSO PSLs (23) | `tso` |
 | 1.9 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate 11 core PSGs | Always |
 | 1.10 | `prepare_core` > `assign_org_access` | Assign 11 core PSGs | Always |
 | 1.11 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate `RLM_TSO` PSG | `tso` |
 | 1.12 | `prepare_core` > `assign_org_access` | `RLM_TSO` PSG | `tso` |
-| 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager` | `einstein` |
+| 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager` | `einstein` |
 | 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
 | 1.16.3 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `UnifiedCatalogAdminPsl` (group), when the org has it | -- |
 | 4.8 | `prepare_payments` > `assign_permission_sets` | `RLM_Payments` | `payments` |
@@ -705,7 +707,7 @@ longer be needed for the batch create; nothing watches for this.
 | *(always)* | Core RLM (25) | 11 core PSGs | -- |
 | `analytics` | `EinsteinAnalyticsPlusPsl` | -- | -- |
 | `clm` | CLM (11) | -- | -- |
-| `einstein` | AI (3) | -- | `EinsteinGPTPromptTemplateManager`, `SalesCloudEinsteinAll` |
+| `einstein` | AI (4) | -- | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager`, `SalesCloudEinsteinAll` |
 | `tso` | TSO (23) | `RLM_TSO`, Copilot (2), Catalog (2) | `ERIBasic`, `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes`, `OrchestrationProcessManagerPermissionSet`, `EventMonitoringPermSet` |
 | `quantumbit` | -- | -- | `RLM_QuantumBit`, `RLM_ExpressionSetManager`, `RLM_UtilitiesPermset`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` |
 | `quantumbit` + `calmdelete` | -- | -- | `RLM_CALM_SObject_Access` |
