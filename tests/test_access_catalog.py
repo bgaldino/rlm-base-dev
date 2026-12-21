@@ -373,6 +373,31 @@ class Holdings(unittest.TestCase):
                          {"license": ["Lic"], "permission_set": ["SetA", "pkg__SetA"], "group": []})
         self.assertEqual(out["salesrep"], {"license": [], "permission_set": [], "group": ["ns__G"]})
 
+    def test_users_sharing_an_alias_may_hold_different_packaged_items_of_one_name(self):
+        # The assign task leaves both alone (each holds an item the name stands for), so the report
+        # must read the alias as holding it; a user holding neither still shows.
+        rows = [{"AssigneeId": "U2", "PermissionSet": {"Name": "SetA", "NamespacePrefix": "pkgA"}},
+                {"AssigneeId": "U3", "PermissionSet": {"Name": "SetA", "NamespacePrefix": "pkgB"}}]
+        users = [{"Id": "U2", "Alias": "rep"}, {"Id": "U3", "Alias": "rep"}]
+        available = {"pkgA__SetA": {"name": "SetA"}, "pkgB__SetA": {"name": "SetA"}}
+        entry = {"kind": "permission_set", "name": "SetA", "assignee": "rep", "runs": True}
+        catalog = ac.load_catalog({"version": 1})
+
+        def state(set_rows):
+            snap = {"available": {"license": {}, "permission_set": available, "group": {}},
+                    "assigned": self.fn("U1", users, set_rows, [])}
+            return ac._state(entry, snap, catalog)
+
+        out = self.fn("U1", users, rows, [])
+        self.assertEqual(out["rep"]["permission_set"], [])          # no one item is held by both
+        self.assertEqual([h["permission_set"] for h in out["rep"]["each"]], [["pkgA__SetA"], ["pkgB__SetA"]])
+        self.assertEqual(state(rows), "assigned")
+        self.assertEqual(state(rows[:1]), "not_assigned")           # the second user holds neither
+        plan = ac.plan_assignments("permission_set", ["SetA"], catalog,
+                                   {k: {**v, "id": k} for k, v in available.items()},
+                                   [("rep", "U2"), ("rep", "U3")], {"U2": ["pkgA__SetA"], "U3": ["pkgB__SetA"]})
+        self.assertEqual(plan["assign"], [])                        # and the assign task agrees
+
     def test_an_alias_that_is_the_running_user_gets_the_running_users_holdings(self):
         out = self.fn("U1", [{"Id": "U1", "Alias": "admin"}],
                       [{"AssigneeId": "U1", "PermissionSet": {"Name": "SetA"}}], [])

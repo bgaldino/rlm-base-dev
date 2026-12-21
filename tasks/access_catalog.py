@@ -326,7 +326,9 @@ def _state(entry, snapshot, catalog):
     assigned = snapshot["assigned"].get(assignee)
     if assigned is None:
         return "no_such_user"
-    if any(identity in assigned[kind] for identity in identities):
+    # Per user, as the assign task decides it: each user of a shared alias must hold one of the
+    # items the name stands for, and they need not hold the same one.
+    if all(any(identity in holder[kind] for identity in identities) for holder in assigned.get("each") or [assigned]):
         return "assigned"
     if kind == "license":
         seats = available[name]
@@ -358,7 +360,8 @@ def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, 
     """Compare what the flows assign with what the org offers and what the users hold.
 
     snapshot: {"available": {kind: {identity: {...}}}, "platform": {kind: [identities the platform
-               owns]}, "assigned": {assignee: {kind: [identities]}}}. See `identity`; an entry of
+               owns]}, "assigned": {assignee: {kind: [identities]}}}; an assignee that is an alias
+               several users share also has "each", one {kind: [identities]} per user. See `identity`; an entry of
                "available" may carry "name", its name without the namespace.
     """
     items = []

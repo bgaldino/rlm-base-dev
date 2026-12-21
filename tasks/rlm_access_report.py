@@ -61,7 +61,8 @@ def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, reque
 
     An alias that is the running user's own gets the running user's holdings. When several active
     users share an alias, the alias holds only what all of them hold, so one user's assignment
-    cannot stand in for another's.
+    cannot stand in for another's; its entry then also carries `each`, the holdings of every one of
+    them, because a name that stands for several packaged items is met per user (see `_state`).
     """
     per_user = {}
 
@@ -93,6 +94,8 @@ def holdings_by_label(running_user_id, alias_rows, set_rows, license_rows, reque
         users = by_alias.get(str(alias).lower())
         if users:
             out[alias] = {k: sorted(set.intersection(*(per_user[u][k] for u in users))) for k in KINDS}
+            if len(users) > 1:
+                out[alias]["each"] = [{k: sorted(per_user[u][k]) for k in KINDS} for u in sorted(users)]
     return out
 
 
