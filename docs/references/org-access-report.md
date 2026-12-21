@@ -41,7 +41,7 @@ Every name a step assigns gets one state per user:
 | `undetermined` | The task could not tell whether a step runs: its `when:` reads a flag or org attribute the task does not have, or uses something other than `and`, `or`, `not`, `==`, `!=` and literals. | |
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
-| `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. | yes |
+| `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. A name that stands for several packaged items counts only when every one of them needs a full license. | yes |
 | `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
@@ -114,7 +114,7 @@ states what the steps assign.
 
 The org refuses a permission set or group whose license is full with the same `LICENSE_LIMIT_EXCEEDED`
 code it gives for the license; for a group it comes beside `FIELD_INTEGRITY_EXCEPTION`. The task reads
-only those answers as a seat skip: the limit code beside any other code is a refusal. A group refused for
+only those answers as a seat skip, each for its own kind: the limit code beside any other code is a refusal. A group refused for
 a full license and for a permission its user license does not allow gives the same two codes, so read the
 warning's reason. The report reads seats from the permission set license of each permission set, and of a
 group's permission sets; a refusal for a license it cannot see that way shows as `not_assigned`. Assigning a permission set

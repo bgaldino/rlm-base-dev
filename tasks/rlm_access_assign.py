@@ -59,9 +59,12 @@ def well_formed(answer, count):
     return True
 
 
-# What the org answers when a license has no free seat: the first alone for a license or a permission
-# set, both for a group. Why: docs/references/org-access-report.md → Assigning from the catalog.
-SEAT_CODES = {"LICENSE_LIMIT_EXCEEDED", "FIELD_INTEGRITY_EXCEPTION"}
+# What the org answers when a license has no free seat: the limit code alone for a license or a
+# permission set, and beside a second code for a group. Why: docs/references/org-access-report.md →
+# Assigning from the catalog.
+SEAT_LIMIT = "LICENSE_LIMIT_EXCEEDED"
+SEAT_CODES = {"license": {SEAT_LIMIT}, "permission_set": {SEAT_LIMIT},
+              "group": {SEAT_LIMIT, "FIELD_INTEGRITY_EXCEPTION"}}
 
 
 def sort_results(rows, results, kind, catalog):
@@ -70,7 +73,7 @@ def sort_results(rows, results, kind, catalog):
     An insert the org already had counts as inserted. A when_available name refused for a license
     with no free seat is a skip, whatever its kind: the org gives that code for the license itself
     and for a permission set or group that needs it, and for a group it comes beside
-    FIELD_INTEGRITY_EXCEPTION. The limit code beside any other code is not read as a seat skip.
+    FIELD_INTEGRITY_EXCEPTION (SEAT_CODES). The limit code beside any other code is not a seat skip.
     Every other refusal is a failure to report. Skipped and refused rows carry the org's reason.
     """
     inserted, no_seat, refused = [], [], []
@@ -80,7 +83,7 @@ def sort_results(rows, results, kind, catalog):
         reason = "; ".join(f"{e.get('statusCode')}: {e.get('message')}" for e in errors) or "no reason given"
         if result.get("success") or codes == {"DUPLICATE_VALUE"}:
             inserted.append(row)
-        elif ("LICENSE_LIMIT_EXCEEDED" in codes and codes <= SEAT_CODES
+        elif (SEAT_LIMIT in codes and codes <= SEAT_CODES[kind]
               and catalog[kind].get(row["name"], {}).get("tier") == "when_available"):
             no_seat.append({**row, "error": reason})
         else:

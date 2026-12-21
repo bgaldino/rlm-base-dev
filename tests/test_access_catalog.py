@@ -270,6 +270,16 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("group", "GroupB")], "not_assigned")
         self.assertEqual(s[("permission_set", "SetA")], "not_assigned")
 
+    def test_a_license_only_some_users_of_a_shared_alias_hold_still_costs_a_seat(self):
+        snap = self.seat_snapshot()
+        nothing = {"license": [], "permission_set": [], "group": []}
+        snap["assigned"]["salesrep"] = dict(nothing, each=[dict(nothing, license=["OneSeat"]), dict(nothing)])
+        items = {(i["name"], i["assignee"]): i["state"] for i in self.report(snap=snap)["items"]}
+        self.assertEqual(items[("SetA", "salesrep")], "no_seat")
+        snap["assigned"]["salesrep"]["each"][1]["license"] = ["OneSeat"]    # now both hold it
+        items = {(i["name"], i["assignee"]): i["state"] for i in self.report(snap=snap)["items"]}
+        self.assertEqual(items[("SetA", "salesrep")], "not_assigned")
+
     def test_a_name_with_one_item_that_needs_no_full_license_is_not_a_seat_skip(self):
         snap = self.seat_snapshot()
         del snap["available"]["group"]["GroupB"]                             # only packaged items of that name
@@ -663,6 +673,11 @@ class AssignTaskHelpersTest(unittest.TestCase):
                    {"success": False, "errors": [{"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "o"}]}]
         inserted, no_seat, refused = self.mod.sort_results(rows, results, "group", catalog)
         self.assertEqual((inserted, no_seat, len(refused)), ([], [], 2))
+        both = [{"success": False, "errors": results[0]["errors"][:1] + results[1]["errors"]}]
+        for kind in ("license", "permission_set"):                           # the pair is a group's answer only
+            catalog = ac.load_catalog({"version": 1, "when_available": [
+                {"kind": kind, "reason": "r", "names": ["Optional"]}]})
+            self.assertEqual(len(self.mod.sort_results(rows[:1], both, kind, catalog)[2]), 1, kind)
 
     def test_neither_task_takes_a_catalog_option(self):
         from tasks.rlm_access_report import ReportOrgAccess
@@ -807,8 +822,10 @@ class AssignTaskRunTest(unittest.TestCase):
         limit = {"success": False, "errors": [{"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "none"}]}
         self.held = {("U1", "L1")}
         self.answers = [limit]
-        self.task._run_task()
+        with self.assertLogs("test_assign", "WARNING") as logged:
+            self.task._run_task()
         self.assertEqual(self.task.return_values["skipped_no_seat"], ["TemplateLic"])
+        self.assertIn("no free seat (when available): TemplateLic: LICENSE_LIMIT_EXCEEDED: none", logged.output[0])
         self.held = {("U1", "L2")}
         with self.assertRaisesRegex(Exception, "refused 1 assignment"):
             self.task._run_task()
