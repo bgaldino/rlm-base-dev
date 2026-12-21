@@ -270,15 +270,39 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("group", "GroupB")], "not_assigned")
         self.assertEqual(s[("permission_set", "SetA")], "not_assigned")
 
-    def test_a_license_only_some_users_of_a_shared_alias_hold_still_costs_a_seat(self):
+    def test_a_shared_alias_is_a_seat_state_only_when_every_user_who_lacks_the_name_needs_a_seat(self):
         snap = self.seat_snapshot()
         nothing = {"license": [], "permission_set": [], "group": []}
-        snap["assigned"]["salesrep"] = dict(nothing, each=[dict(nothing, license=["OneSeat"]), dict(nothing)])
-        items = {(i["name"], i["assignee"]): i["state"] for i in self.report(snap=snap)["items"]}
-        self.assertEqual(items[("SetA", "salesrep")], "no_seat")
-        snap["assigned"]["salesrep"]["each"][1]["license"] = ["OneSeat"]    # now both hold it
-        items = {(i["name"], i["assignee"]): i["state"] for i in self.report(snap=snap)["items"]}
-        self.assertEqual(items[("SetA", "salesrep")], "not_assigned")
+        each = [dict(nothing), dict(nothing)]
+        snap["assigned"]["salesrep"] = dict(nothing, each=each)
+
+        def state():
+            return {(i["name"], i["assignee"]): i["state"] for i in self.report(snap=snap)["items"]}[("SetA", "salesrep")]
+        self.assertEqual(state(), "no_seat")            # neither holds the full license
+        each[0]["license"] = ["OneSeat"]                # one could be assigned without a new seat
+        self.assertEqual(state(), "not_assigned")
+        each[1]["license"] = ["OneSeat"]
+        self.assertEqual(state(), "not_assigned")
+
+    def test_users_of_a_shared_alias_who_each_hold_the_license_of_a_different_item_are_not_blocked(self):
+        snap = self.seat_snapshot()
+        snap["available"]["license"]["OtherSeat"] = {"total": 1, "used": 1}
+        snap["available"]["permission_set"] = {
+            "a__SetA": {"name": "SetA", "namespace": "a", "custom": True, "licenses": ["OneSeat"]},
+            "b__SetA": {"name": "SetA", "namespace": "b", "custom": True, "licenses": ["OtherSeat"]}}
+        nothing = {"license": [], "permission_set": [], "group": []}
+        each = [dict(nothing, license=["OneSeat"]), dict(nothing, license=["OtherSeat"])]
+        snap["assigned"]["salesrep"] = dict(nothing, each=each)
+
+        def state():
+            return {(i["name"], i["assignee"]): i["state"] for i in self.report(snap=snap)["items"]}[("SetA", "salesrep")]
+        self.assertEqual(state(), "not_assigned")       # each can take the item whose license they hold
+        each[1]["license"] = []                         # the second user now needs a seat for either item
+        self.assertEqual(state(), "not_assigned")       # the first is still assignable: the louder state
+        each[0]["license"] = []
+        self.assertEqual(state(), "no_seat")            # nobody who lacks it can be given any item
+        each[0]["permission_set"] = ["a__SetA"]         # a user who already has it is not counted
+        self.assertEqual(state(), "no_seat")
 
     def test_a_name_with_one_item_that_needs_no_full_license_is_not_a_seat_skip(self):
         snap = self.seat_snapshot()

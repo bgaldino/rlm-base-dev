@@ -337,17 +337,19 @@ def _state(entry, snapshot, catalog):
     # items the name stands for, and they need not hold the same one.
     if all(any(identity in holder[kind] for identity in identities) for holder in assigned.get("each") or [assigned]):
         return "assigned"
-    holders = assigned.get("each") or [assigned]
     seats = snapshot["available"]["license"]
+    # Per user, as the assign task meets it: a user who lacks the name is blocked when every item
+    # it stands for needs a full license that user does not already hold (a held one costs no new
+    # seat). A seat state needs every such user blocked; one who could be assigned is not_assigned.
+    lacking = [holder for holder in assigned.get("each") or [assigned]
+               if not any(key in holder[kind] for key in identities)]
 
-    def full(licenses):
-        """Whether one of these licenses has no free seat; one every user already holds costs no new seat."""
-        return any(_no_free_seat(seats.get(lic)) for lic in licenses
-                   if not all(lic in holder["license"] for holder in holders))
+    def blocked(holder):
+        options = [[name]] if kind == "license" else [available[key].get("licenses") or () for key in identities]
+        return all(any(_no_free_seat(seats.get(lic)) and lic not in holder["license"] for lic in needed)
+                   for needed in options)
 
-    # A permission set or group: every item the name stands for must need a full license, since the
-    # assign task is satisfied by any one of them.
-    if full([name]) if kind == "license" else all(full(available[key].get("licenses") or ()) for key in identities):
+    if lacking and all(blocked(holder) for holder in lacking):
         # As the assign task reads it: a when_available name with no free seat is a skip.
         tier = catalog[kind].get(name, {}).get("tier")
         return "skipped_no_seat" if tier == "when_available" else "no_seat"

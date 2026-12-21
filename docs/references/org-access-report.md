@@ -41,7 +41,7 @@ Every name a step assigns gets one state per user:
 | `undetermined` | The task could not tell whether a step runs: its `when:` reads a flag or org attribute the task does not have, or uses something other than `and`, `or`, `not`, `==`, `!=` and literals. | |
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
-| `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. A name that stands for several packaged items counts only when every one of them needs a full license. | yes |
+| `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. A name that stands for several packaged items counts only when every one of them needs such a license. It is judged per user: where several share an alias, every user who lacks the name must be blocked this way, and one who could still be assigned makes it `not_assigned`. | yes |
 | `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
