@@ -37,6 +37,14 @@ it takes a complete one first, then the one with ApiName `GlobalPromotionsManage
 `ruleLibraryName`, which is matched against the library Name. The task creates no licence, setting or library;
 the `prepare_promotions` flow does that first (next section).
 
+**Licence the settings need.** The four settings the flow deploys can be turned on only where the org has
+the Global Promotions Management Basic licence (the scratch feature `GlobalPromotionsMgmtBasic`); the full
+Unified Promotions licence is not needed for any of them. The Revenue Cloud licence on its own does not
+bring the Basic licence, so on an org without it `deploy_promotions_settings` cannot set the fields.
+[Platform behaviour, traced] Before running the flow on an org you did not build from this repo's shapes,
+check it: `sf data query -q "SELECT DeveloperName, TotalLicenses FROM PermissionSetLicense WHERE
+DeveloperName = 'GlobalPromotionsMgmtBasicPsl'" --target-org <sf_alias_or_username>` returns one row.
+
 Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build harness, stopped at
 `prepare_rlm_org` step 23 (`prepare_agents`, internal error, reproduced on one resume), so steps 24 onward
 (numbered to 37) never ran. Promotions were never set up:
@@ -74,6 +82,15 @@ run without `quote_id` instead, with no refresh); status only reads. The check i
 without the field, and the task never sets it. [Repo: tasks/rlm_promotions.py]
 [Open: on a freshly built org with Data Cloud, confirm turning Revenue Insights on afterwards makes the
 object describable; control: the same probes before and after enabling it]
+
+On a COMPLETE default build from a shape that turns the four Unified Promotions settings on
+(`orgs/README.md` → **The Unified Promotions settings**), the picture differs in two rows: `PromotionProduct`
+is describable, and the standard permission sets `PromotionDesignerBasic`,
+`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement` exist beside `PromotionViewer`
+(the build assigns none of them). The rest is unchanged: `Promotion` has 0 rows, only a `Dfo` rule library
+exists, and `QuoteLineItemRecommendation` and `QuoteRecommendationSummary` are absent. The build completed
+and a quote-to-cash check on it passed, so the settings alone did not change quoting or billing there.
+[Measured: 2026-12-21, 264, fresh default scratch build through the build harness]
 
 ## Setup flow: `prepare_promotions`
 

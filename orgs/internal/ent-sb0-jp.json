@@ -101,6 +101,12 @@
       "enableRatingWaterfall": true,
       "enableRatingWaterfallPersistence": true
     },
+    "industriesUnifiedPromotionsSettings": {
+      "enableGlobalPromotionsEvaluation": true,
+      "enableGlobalPromotionsForRevenueCloud": true,
+      "enableGlobalPromotionsProductCatalogManagement": true,
+      "enableUnifiedPromotions": true
+    },
     "lightningExperienceSettings": {
       "enableS1DesktopEnabled": true
     },
