@@ -21,10 +21,10 @@ The task is on demand and in no default flow. It runs SOQL queries only.
 
 | Input | Where it comes from |
 |---|---|
-| What the build assigns | The `api_names` of every `assign_permission_set_licenses`, `assign_permission_sets`, `assign_permission_set_groups` and `assign_permission_set_groups_tolerant` step under the flow (`-o flow`, default `prepare_rlm_org`), including the flows it calls. A task registered in `cumulusci.yml` on one of those tasks' classes counts as well, with its own options (the persona group task, for example). Each step's `when:` is evaluated with this project's flags and the org's edition. A `when:` on a step that calls a flow is ignored, as CumulusCI ignores it: the called flow's steps run on their own conditions. A step with `user_alias` assigns to that persona user. |
+| What the build assigns | The names of the catalog set every `assign_org_access` step names (`access_set`), and the `api_names` of every `assign_permission_set_licenses`, `assign_permission_sets`, `assign_permission_set_groups` and `assign_permission_set_groups_tolerant` step under the flow (`-o flow`, default `prepare_rlm_org`), including the flows it calls. A task registered in `cumulusci.yml` on one of those tasks' classes counts as well, with its own options (the persona group task, for example). Each step's `when:` is evaluated with this project's flags and the org's edition. A `when:` on a step that calls a flow is ignored, as CumulusCI ignores it: the called flow's steps run on their own conditions. A step with `user_alias` assigns to that persona user. |
 | What the build knows beyond that | `config/access_catalog.yml` (below). |
 | What the org offers | Its permission set licenses with seat counts, its permission sets (not profile-owned), and its permission set groups. A set or group in a namespace is listed as `namespace__Name`. A name in a step stands for the item of that name with no namespace; only when the org has none does it stand for the namespaced items of that name, and holding any one of them counts. Baselines list items in the same form, so regenerate a baseline saved before a change to it. |
-| What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. |
+| What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. A name that stands for several packaged items of that name is met when each of those users holds one of the items, not necessarily the same one, which is how the assignment step decides it. |
 
 The flags are the ones in `cumulusci.yml` when the task runs. To report on an org built with other
 flags (a `tso` build, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
@@ -42,6 +42,7 @@ Every name a step assigns gets one state per user:
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
 | `no_seat` | As `not_assigned`, and the license has no free seat. | yes |
+| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` license with no free seat, which the build skips. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
 The task logs a count per state and a warning line for each name that needs attention, with the
@@ -49,8 +50,8 @@ flow steps that assign it.
 
 ## The catalog
 
-`config/access_catalog.yml` holds the three judgements the assignment lists cannot express. Each
-block has a `kind` (`license`, `permission_set` or `group`), a `reason` and `names`.
+`config/access_catalog.yml` holds three judgements about names, and the sets the build assigns
+(next section). Each judgement block has a `kind` (`license`, `permission_set` or `group`), a `reason` and `names`.
 
 | Tier | Meaning |
 |---|---|
@@ -62,8 +63,51 @@ A name a step assigns that the catalog does not list is required. `tests/test_ac
 fails when a `when_available` name is assigned by no step, or when a step assigns a name the catalog
 calls `implied` or `ignored`.
 
-The assignment itself still runs from the lists in `cumulusci.yml`. The catalog does not change what
-a build assigns.
+## Assigning from the catalog
+
+The platform's licenses, permission sets and groups are assigned by `assign_org_access`, one step per
+set of the catalog's `sets`:
+
+```yaml
+# config/access_catalog.yml
+sets:
+  tso_licenses:
+    kind: license
+    names: [AutomatedActionsPsl, ...]
+
+# cumulusci.yml
+task: assign_org_access
+when: project_config.project__custom__tso
+options:
+  access_set: tso_licenses
+```
+
+The step's `when:` still decides whether it runs. When it runs, the task reads the org first:
+
+| The name | What happens |
+|---|---|
+| Is on the org and the user holds it | Left alone. |
+| Is on the org and the user does not hold it | Assigned, then read back. An insert the org accepted that the read-back does not show fails the task. |
+| Is not on the org and the catalog lists it as `when_available` | Skipped and logged. |
+| Is a `when_available` license with no free seat | Skipped and logged as a warning. |
+| Is not on the org and is not `when_available` | The task fails before it assigns anything, naming it. |
+| Is in a batch of 200 the org fails or does not answer | The sending stops there and that batch is not sent again. What earlier batches assigned is still read back and reported, then the task fails. |
+| Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the two core group steps set it, as the task they replace passed over such refusals. |
+
+`-o user_alias <alias>` assigns to every active user with that alias in place of the running user.
+A step may name several aliases, as a list or a comma-separated string; the report reads each as its own assignee.
+`recalculate_permission_set_groups -o access_set <group set>` takes the same names, and leaves out a
+`when_available` group the org lacks. It finds groups by name with no namespace, so it refuses a set
+that names a packaged group (`namespace__Name`).
+
+A name written without a namespace stands for the item of that name with no namespace or, when the org
+has none, for the packaged items of that name. A user who already holds one of those is left alone:
+the others are not assigned on top.
+
+The permission sets this repository deploys keep their own `assign_permission_sets` steps and
+`api_names` lists in `cumulusci.yml`: each is deployed by the step before it, so it does not vary by org.
+A set in the catalog cannot hold a name the catalog calls `implied` or `ignored`, and
+`tests/test_access_catalog.py` fails when a step names a set the catalog lacks or a set is named by no step.
 
 ## Offered but not named, and baselines
 
@@ -78,7 +122,7 @@ scratch shape. With `-o baseline <path>` the task reports only the differences:
 
 | Difference | Usual cause |
 |---|---|
-| New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to an assignment list), or add it to the catalog as `ignored` with the reason. |
+| New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to a set in the catalog), or add it to the catalog as `ignored` with the reason. |
 | In the baseline, now gone from the org or named | The release or shape dropped it, or a step now assigns it. |
 | Now skipped as absent / no longer skipped | A `when_available` name appeared on or disappeared from this shape. |
 

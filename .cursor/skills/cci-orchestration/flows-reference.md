@@ -96,10 +96,10 @@ Assign feature-gated permission sets after PSGs are updated
 
 **Steps:**
 
-1. **task** `assign_permission_sets`  `when: project_config.project__custom__einstein`
-   - `api_names`: `['EinsteinGPTPromptTemplateManager']`
-2. **task** `assign_permission_sets`  `when: project_config.project__custom__einstein and org_config.org_type != "Developer Edition"`
-   - `api_names`: `['SalesCloudEinsteinAll']`
+1. **task** `assign_org_access`  `when: project_config.project__custom__einstein`
+   - `access_set`: `einstein_permission_sets`
+2. **task** `assign_org_access`  `when: project_config.project__custom__einstein and org_config.org_type != "Developer Edition"`
+   - `access_set`: `einstein_enterprise_permission_sets`
 
 ---
 
@@ -109,14 +109,14 @@ Assign feature-gated permission set licenses after pre-deploy metadata is in pla
 
 **Steps:**
 
-1. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__clm`
-   - `api_names`: `['AIAcceleratorPsl', 'ClauseManagementUser', 'CLMAnalyticsPsl', 'ContractManagementUser', 'Contra...`
-2. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__einstein`
-   - `api_names`: `['AgentforceServiceAgentBuilderPsl', 'EinsteinGPTCopilotPsl', 'EinsteinGPTPromptTemplatesPsl']`
-3. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__analytics`
-   - `api_names`: `['EinsteinAnalyticsPlusPsl']`
-4. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__tso`
-   - `api_names`: `['AutomatedActionsPsl', 'EinsteinAgentCWUPsl', 'EinsteinAgentPsl', 'EinsteinCopilotReviewMyDayPsl...`
+1. **task** `assign_org_access`  `when: project_config.project__custom__clm`
+   - `access_set`: `clm_licenses`
+2. **task** `assign_org_access`  `when: project_config.project__custom__einstein`
+   - `access_set`: `einstein_licenses`
+3. **task** `assign_org_access`  `when: project_config.project__custom__analytics`
+   - `access_set`: `analytics_licenses`
+4. **task** `assign_org_access`  `when: project_config.project__custom__tso`
+   - `access_set`: `tso_licenses`
 
 ---
 
@@ -185,8 +185,8 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 **Steps:**
 
-1. **task** `assign_permission_set_groups`  `when: project_config.project__custom__agents`
-   - `api_names`: `['CopilotSalesforceUserPSG', 'CopilotSalesforceAdminPSG']`
+1. **task** `assign_org_access`  `when: project_config.project__custom__agents`
+   - `access_set`: `agents_groups`
 2. **task** `deploy_agents_settings`  `when: project_config.project__custom__agents`
 3. **task** `deploy_agent_classes`  `when: project_config.project__custom__agents`
 4. **task** `deploy_agent_flows`  `when: project_config.project__custom__agents`
@@ -333,20 +333,22 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 1. **task** `fix_scratch_org_identity`  `when: org_config.scratch`
 2. **task** `set_scratch_org_password`  `when: org_config.scratch`
 3. **task** `validate_setup`
-4. **task** `assign_permission_set_licenses`
-   - `api_names`: `['BREDesigner', 'BRERuntime', 'CorePricingDesignTime', 'DataProcessingEnginePsl', 'DecimalQuantit...`
+4. **task** `assign_org_access`
+   - `access_set`: `core_licenses`
 5. **task** `cleanup_settings_for_dev`
 6. **task** `deactivate_changed_decision_tables`
 7. **task** `deploy_pre`
 8. **flow** `assign_feature_psls`
 9. **task** `recalculate_permission_set_groups`
-   - `api_names`: `['RLM_QB_AI', 'RLM_RCB', 'RLM_RMI', 'RLM_CFG', 'RLM_CLM', 'RLM_DOC', 'RLM_DRO', 'RLM_NGP', 'RLM_P...`
-10. **task** `assign_permission_set_groups_tolerant`
-   - `api_names`: `['RLM_QB_AI', 'RLM_RCB', 'RLM_RMI', 'RLM_CFG', 'RLM_CLM', 'RLM_DOC', 'RLM_DRO', 'RLM_NGP', 'RLM_P...`
+   - `access_set`: `core_groups`
+10. **task** `assign_org_access`
+   - `access_set`: `core_groups`
+   - `tolerant`: `True`
 11. **task** `recalculate_permission_set_groups`  `when: project_config.project__custom__tso`
-   - `api_names`: `['RLM_TSO']`
-12. **task** `assign_permission_set_groups_tolerant`  `when: project_config.project__custom__tso`
-   - `api_names`: `['RLM_TSO']`
+   - `access_set`: `tso_group`
+12. **task** `assign_org_access`  `when: project_config.project__custom__tso`
+   - `access_set`: `tso_group`
+   - `tolerant`: `True`
 13. **flow** `extend_context_definitions`
 14. **task** `create_rule_library`  `when: project_config.project__custom__breconfig`
 15. **task** `create_dro_rule_library`  `when: project_config.project__custom__dro and project_config.project__custom__breconfig`
@@ -772,12 +774,12 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 
 **Steps:**
 
-1. **task** `assign_permission_set_groups`  `when: project_config.project__custom__tso`
-   - `api_names`: `['CopilotSalesforceUserPSG', 'CopilotSalesforceAdminPSG', 'UnifiedCatalogAdminPsl', 'UnifiedCatal...`
+1. **task** `assign_org_access`  `when: project_config.project__custom__tso`
+   - `access_set`: `tso_platform_groups`
 2. **task** `deploy_post_utils`  `when: project_config.project__custom__tso`
 3. **task** `deploy_post_tso`  `when: project_config.project__custom__tso`
-4. **task** `assign_permission_sets`  `when: project_config.project__custom__tso`
-   - `api_names`: `['ERIBasic', 'RLM_UtilitiesPermset', 'RLM_ExpressionSetManager', 'RLM_DecisionTableManager', 'RLM...`
+4. **task** `assign_org_access`  `when: project_config.project__custom__tso`
+   - `access_set`: `tso_permission_sets`
 
 ---
 

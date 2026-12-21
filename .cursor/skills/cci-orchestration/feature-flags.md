@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**46 feature flags**, **84 configuration values**, **44 YAML anchors** under `project.custom`.
+**46 feature flags**, **84 configuration values**, **31 YAML anchors** under `project.custom`.
 
 ---
 
@@ -66,7 +66,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `agents` (default: `True`)
 
-- `prepare_agents` step 1 → `assign_permission_set_groups`
+- `prepare_agents` step 1 → `assign_org_access`
 - `prepare_agents` step 2 → `deploy_agents_settings`
 - `prepare_agents` step 3 → `deploy_agent_classes`
 - `prepare_agents` step 4 → `deploy_agent_flows`
@@ -79,7 +79,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `analytics` (default: `True`)
 
-- `assign_feature_psls` step 3 → `assign_permission_set_licenses`
+- `assign_feature_psls` step 3 → `assign_org_access`
 - `prepare_analytics` step 1 → `enable_analytics_replication`
 
 ### `approvals` (default: `True`)
@@ -164,7 +164,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `clm` (default: `True`)
 
-- `assign_feature_psls` step 1 → `assign_permission_set_licenses`
+- `assign_feature_psls` step 1 → `assign_org_access`
 - `extend_context_definitions` step 1 → `enable_clm_context_service`
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_contracts`
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_contracts_extraction`
@@ -234,9 +234,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `einstein` (default: `True`)
 
-- `assign_feature_psls` step 2 → `assign_permission_set_licenses`
-- `assign_feature_permission_sets` step 1 → `assign_permission_sets`
-- `assign_feature_permission_sets` step 2 → `assign_permission_sets`
+- `assign_feature_psls` step 2 → `assign_org_access`
+- `assign_feature_permission_sets` step 1 → `assign_org_access`
+- `assign_feature_permission_sets` step 2 → `assign_org_access`
 
 ### `guidedselling` (default: `True`)
 
@@ -538,12 +538,12 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
 - `prepare_core` step 11 → `recalculate_permission_set_groups`
-- `prepare_core` step 12 → `assign_permission_set_groups_tolerant`
-- `assign_feature_psls` step 4 → `assign_permission_set_licenses`
-- `prepare_tso` step 1 → `assign_permission_set_groups`
+- `prepare_core` step 12 → `assign_org_access`
+- `assign_feature_psls` step 4 → `assign_org_access`
+- `prepare_tso` step 1 → `assign_org_access`
 - `prepare_tso` step 2 → `deploy_post_utils`
 - `prepare_tso` step 3 → `deploy_post_tso`
-- `prepare_tso` step 4 → `assign_permission_sets`
+- `prepare_tso` step 4 → `assign_org_access`
 - `prepare_billing` step 8 → `enable_timeline`
 - `prepare_prm` step 3 → `deploy_post_prm`
 - `prepare_prm` step 7 → `assign_permission_sets`
@@ -910,166 +910,3 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_UsageUploader`
-
-### `psg_tso`
-
-*1 items:*
-
-- `RLM_TSO`
-
-### `rlm_ai_ps_api_names`
-
-*1 items:*
-
-- `EinsteinGPTPromptTemplateManager`
-
-### `rlm_ai_ps_enterprise_api_names`
-
-*1 items:*
-
-- `SalesCloudEinsteinAll`
-
-### `rlm_ai_psg_api_names`
-
-*2 items:*
-
-- `CopilotSalesforceUserPSG`
-- `CopilotSalesforceAdminPSG`
-
-### `rlm_ai_psl_api_names`
-
-*3 items:*
-
-- `AgentforceServiceAgentBuilderPsl`
-- `EinsteinGPTCopilotPsl`
-- `EinsteinGPTPromptTemplatesPsl`
-
-### `rlm_clm_psl_api_names`
-
-*11 items:*
-
-- `AIAcceleratorPsl`
-- `ClauseManagementUser`
-- `CLMAnalyticsPsl`
-- `ContractManagementUser`
-- `ContractsAIUserPsl`
-- `DocGenDesignerPsl`
-- `DocumentBuilderUserPsl`
-- `InsightsCGAnalyticsPsl`
-- `Microsoft365WordPsl`
-- `ObligationManagementUser`
-- `OmniStudioDesigner`
-
-### `rlm_psg_api_names`
-
-*11 items:*
-
-- `RLM_QB_AI`
-- `RLM_RCB`
-- `RLM_RMI`
-- `RLM_CFG`
-- `RLM_CLM`
-- `RLM_DOC`
-- `RLM_DRO`
-- `RLM_NGP`
-- `RLM_PCM`
-- `RLM_PSL`
-- `RLM_USG`
-
-### `rlm_psl_api_names`
-
-*25 items:*
-
-- `BREDesigner`
-- `BRERuntime`
-- `CorePricingDesignTime`
-- `DataProcessingEnginePsl`
-- `DecimalQuantityDesigntimePsl`
-- `DecimalQuantityRuntimePsl`
-- `DocGenDesignerPsl`
-- `DocumentBuilderUserPsl`
-- `DynamicRevenueOrchestratorUserPsl`
-- `IndustriesConfiguratorPsl`
-- `Microsoft365WordPsl`
-- `OmniStudioDesigner`
-- `ProductCatalogManagementAdministratorPsl`
-- `ProductDiscoveryUserPsl`
-- `RatingDesignTimePsl`
-- `RatingRunTimePsl`
-- `RevenueLifecycleManagementUserPsl`
-- `RevLifecycleMgmtBillingPsl`
-- `UsageDesignTimePsl`
-- `UsageRunTimePsl`
-- `WalletManagementUserPsl`
-- `BillingAdvancedPsl`
-- `IndustriesARCPsl`
-- `CollectionsAndRecoveryPsl`
-- `RevPromotionsManagementPsl`
-
-### `rlm_tableaunext_ps_api_names`
-
-*4 items:*
-
-- `TableauEinsteinAdmin`
-- `TableauEinsteinBusinessUser`
-- `TableauEinsteinAnalyst`
-- `TableauSelfServiceAnalyst`
-
-### `rlm_tableaunext_psl_api_names`
-
-*1 items:*
-
-- `TableauEinsteinUserPsl`
-
-### `rlm_tso_ps_api_names`
-
-*11 items:*
-
-- `ERIBasic`
-- `RLM_UtilitiesPermset`
-- `RLM_ExpressionSetManager`
-- `RLM_DecisionTableManager`
-- `RLM_RebuildSearchIndex`
-- `RLM_UsageUploader`
-- `RLM_UsageOrchestration`
-- `RLM_UsageDatatables`
-- `RLM_RenewalQuotes`
-- `OrchestrationProcessManagerPermissionSet`
-- `EventMonitoringPermSet`
-
-### `rlm_tso_psg_api_names`
-
-*4 items:*
-
-- `CopilotSalesforceUserPSG`
-- `CopilotSalesforceAdminPSG`
-- `UnifiedCatalogAdminPsl`
-- `UnifiedCatalogDesignerPsl`
-
-### `rlm_tso_psl_api_names`
-
-*23 items:*
-
-- `AutomatedActionsPsl`
-- `EinsteinAgentCWUPsl`
-- `EinsteinAgentPsl`
-- `EinsteinCopilotReviewMyDayPsl`
-- `EinsteinDiscoveryInTableauPsl`
-- `EinsteinGPTCallExplorerPsl`
-- `EinsteinGPTCreateClosePlanPsl`
-- `EinsteinGPTGetProductPricingPsl`
-- `EinsteinGPTGroundingStructuredDataPsl`
-- `EinsteinGPTMeetingFollowUpPsl`
-- `EinsteinGPTSalesCallSummariesPsl`
-- `EinsteinGPTSalesEmailsPsl`
-- `EinsteinGPTSalesMiningPsl`
-- `EinsteinGPTSalesSummariesPsl`
-- `EinsteinGPTSendMeetingRequestPsl`
-- `EinsteinSalesGenerativeInsightsPsl`
-- `EinsteinSalesRepFeedbackPsl`
-- `ERIPlatformBasic`
-- `SalesActionFindPastCollaboratorsPsl`
-- `SalesActionReviewBuyingCommitteePsl`
-- `SalesCloudUnlimitedAnalyticsAdminPsl`
-- `SalesCloudUnlimitedPsl`
-- `SalesEngagementBasicPsl`

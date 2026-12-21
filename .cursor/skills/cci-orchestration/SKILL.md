@@ -239,7 +239,9 @@ when: org_config.scratch and not project_config.project__custom__tso
 ### 4. YAML Anchors (`project.custom`)
 
 The file uses YAML anchors (`&name`) extensively for:
-- **Permission set lists** (`&rlm_psl_api_names`, `&rlm_psg_api_names`, etc.)
+- **Repo-owned permission set lists** (`&ps_quantumbit`, `&ps_docgen`, etc.). The platform's licenses,
+  permission sets and groups are not anchors: they are the `sets` of `config/access_catalog.yml`, which a step
+  names with `task: assign_org_access` and `options: {access_set: <name>}`
 - **Decision table lists** (`&dt_rating_decision_tables`, etc.)
 - **Context definition settings** (`&sales_transaction_context_name`, etc.)
 - **Dataset paths** (`&quantumbit_product_dataset`, etc.)

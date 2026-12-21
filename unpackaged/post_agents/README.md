@@ -54,7 +54,7 @@ Each `*.bundle-meta.xml` contains only `<bundleType>AGENT</bundleType>` — **no
 
 Driven by the `prepare_agents` flow (`cumulusci.yml`):
 
-1. `assign_permission_set_groups` → `CopilotSalesforceUserPSG`, `CopilotSalesforceAdminPSG`
+1. `assign_org_access` (set `agents_groups` of `config/access_catalog.yml`) → `CopilotSalesforceUserPSG`, `CopilotSalesforceAdminPSG`
 2. `deploy_agents_settings` → `unpackaged/post_agents/settings`
 3. `deploy_agent_classes` → `unpackaged/post_agents/classes` (Apex invocable services used by Product Configuration flows; now consumed by the Quoting Assistant only)
 4. `deploy_agent_flows` → `unpackaged/post_agents/flows` (custom autolaunched flows backing Product Configuration actions; now consumed by the Quoting Assistant only)

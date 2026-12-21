@@ -1091,7 +1091,9 @@ CHECKS = [
                   "tests/test_external_credentials.py", "unpackaged/", "force-app/",
                   # It also asserts the launchers forward RLM_AWS_ACCOUNT_ID by name only.
                   "docker/rlm", "docker/compose.yaml", ".devcontainer/devcontainer.json"],
-        deps=["PyYAML"], gating=True,
+        # cumulusci and requests too: tests/test_access_catalog.py imports the assignment and
+        # recalculation tasks, which subclass CumulusCI's base classes and import requests.
+        deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
         # Robot results must never hold a session URL: runs the real setup/E2E navigation

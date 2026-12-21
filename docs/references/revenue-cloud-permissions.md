@@ -4,16 +4,20 @@ This document describes the Permission Set Licenses (PSLs), Permission Set Group
 
 ---
 
-To check a built org against these lists, and to see what an org offers that they do not name, run
-`report_org_access`: see [Org Access Report](org-access-report.md).
+The platform's licenses, permission sets and groups below are named in the `sets` of
+[`config/access_catalog.yml`](../../config/access_catalog.yml), one set per assignment step, and assigned by
+`assign_org_access` by what the org has: a name the catalog lists as `when_available` is skipped on an org that
+lacks it, and any other missing name fails the step. The permission sets this repository deploys are still the
+`api_names` of their own steps in `cumulusci.yml`. To check a built org against both, and to see what an org
+offers that neither names, run `report_org_access`: see [Org Access Report](org-access-report.md).
 
 ## Permission Set Licenses (PSLs)
 
 PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets. One exception: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` is assigned to that user inside `prepare_billing` > `prepare_billing_portal` (build step 13.20.7), just before its permission set.
 
-### Core RLM PSLs (`rlm_psl_api_names`) -- Always Assigned
+### Core RLM PSLs (set `core_licenses`) -- Always Assigned
 
-Assigned unconditionally at `prepare_core` step 4 → `assign_permission_set_licenses` — build step 1.4 (25 licenses).
+Assigned unconditionally at `prepare_core` step 4 → `assign_org_access` — build step 1.4 (25 licenses).
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -45,13 +49,13 @@ Assigned unconditionally at `prepare_core` step 4 → `assign_permission_set_lic
 
 ### `EinsteinAnalyticsPlusPsl` -- `analytics: true`
 
-Assigned at `assign_feature_psls` step 3 → `assign_permission_set_licenses` — build step 1.8.3 — when `analytics` is on
+Assigned at `assign_feature_psls` step 3 → `assign_org_access` — build step 1.8.3 — when `analytics` is on
 (separate from the AI list because it is required for RLM_RMI PSG functionality, and
 `analytics` defaults to true; it is genuinely skipped with `analytics: false`).
 
-### CLM PSLs (`rlm_clm_psl_api_names`) -- `clm: true`
+### CLM PSLs (set `clm_licenses`) -- `clm: true`
 
-Assigned at `assign_feature_psls` step 1 → `assign_permission_set_licenses` — build step 1.8.1 (11 licenses). Several overlap with core PSLs; Salesforce deduplicates automatically.
+Assigned at `assign_feature_psls` step 1 → `assign_org_access` — build step 1.8.1 (11 licenses). Several overlap with core PSLs; Salesforce deduplicates automatically.
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -67,9 +71,9 @@ Assigned at `assign_feature_psls` step 1 → `assign_permission_set_licenses` �
 | `ObligationManagementUser` | Obligation tracking |
 | `OmniStudioDesigner` | OmniStudio (also in the core PSL list) |
 
-### Einstein / AI PSLs (`rlm_ai_psl_api_names`) -- `einstein: true`
+### Einstein / AI PSLs (set `einstein_licenses`) -- `einstein: true`
 
-Assigned at `assign_feature_psls` step 2 → `assign_permission_set_licenses` — build step 1.8.2 (3 active licenses).
+Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 1.8.2 (3 licenses).
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -77,9 +81,7 @@ Assigned at `assign_feature_psls` step 2 → `assign_permission_set_licenses` �
 | `EinsteinGPTCopilotPsl` | Einstein Copilot |
 | `EinsteinGPTPromptTemplatesPsl` | Prompt templates |
 
-> Several AI PSLs are commented out because they are unavailable on Enterprise dev scratch orgs (e.g., `RevenueIntelligencePsl`, `MySearchPsl`, `ScoringFrameworkPsl`).
-
-### TSO PSLs (`rlm_tso_psl_api_names`) -- `tso: true`
+### TSO PSLs (set `tso_licenses`) -- `tso: true`
 
 Assigned in `assign_feature_psls` step 4 (23 licenses; `when tso`). These are Trialforce Source Org-specific licenses for Sales Cloud Unlimited, Einstein features, and engagement tools.
 
@@ -109,17 +111,13 @@ Assigned in `assign_feature_psls` step 4 (23 licenses; `when tso`). These are Tr
 | `SalesCloudUnlimitedPsl` | Sales Cloud Unlimited |
 | `SalesEngagementBasicPsl` | Sales engagement |
 
-### Tableau PSLs (`rlm_tableaunext_psl_api_names`) -- Not Assigned by Default
-
-Defined as a YAML anchor (`TableauEinsteinUserPsl`) but not assigned in any standard flow. Available for org-specific overrides.
-
 ---
 
 ## Permission Set Groups (PSGs)
 
 PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; `tso` adds a second recalculate/assign pair at 1.11 and 1.12). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
 
-### Core PSGs (`rlm_psg_api_names`) -- Always Assigned
+### Core PSGs (set `core_groups`) -- Always Assigned
 
 These 11 PSGs are assigned unconditionally. Together they provide admin-level access to all core RLM capabilities.
 
@@ -250,11 +248,11 @@ Which Help persona each pricing set serves, plus record sharing for runtime user
 
 #### RLM_QB_AI -- QuantumBit AI (empty)
 
-Placeholder PSG with no permission sets. AI permission sets are assigned separately via `rlm_ai_ps_api_names` when `einstein: true`.
+Placeholder PSG with no permission sets. AI permission sets are assigned separately via the `einstein_permission_sets` set when `einstein: true`.
 
 ### RLM_TSO -- Trialforce Source Org PSG -- `tso: true`
 
-Assigned in `prepare_core` step 12 via `assign_permission_set_groups_tolerant` (preceded by a `recalculate_permission_set_groups` at step 11). Contains 50 permission sets spanning Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. This is the catch-all PSG for trial/demo orgs that bundles permissions unavailable on Enterprise dev scratch orgs.
+Assigned in `prepare_core` step 12 via `assign_org_access` (preceded by a `recalculate_permission_set_groups` at step 11). Contains 50 permission sets spanning Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. This is the catch-all PSG for trial/demo orgs that bundles permissions unavailable on Enterprise dev scratch orgs.
 
 <details>
 <summary>Full list (50 permission sets)</summary>
@@ -262,7 +260,7 @@ Assigned in `prepare_core` step 12 via `assign_permission_set_groups_tolerant` (
 `AIAcceleratorPsl`, `AdvancedCsvDataImport`, `AnalyticsQueryService`, `CDPAdmin`, `CGAnalyticsAdmin`, `CLMAnalyticsAdmin`, `CallCoachingIncluded`, `CallCoachingUserPsl`, `ContractsAIClauseDesigner`, `ContractsAIRuntimeUser`, `DataCloudMtrcsVisualizationPsl`, `EinsteinActivityCaptureIncluded`, `EinsteinAgentCWU`, `EinsteinAnalyticsAdmin`, `EinsteinAnalyticsPlusAdmin`, `EinsteinAssistantPsl`, `EinsteinCopilotReviewMyDay`, `EinsteinDiscoveryInTableau`, `EinsteinGPTCallExplorerPsl`, `EinsteinGPTGetProductPricing`, `EinsteinGPTSalesCallSummaries`, `EinsteinGPTSalesEmails`, `EinsteinGPTSalesMiningPsl`, `EinsteinGPTSalesSummaries`, `EinsteinGPTSearchAnswers`, `EinsteinPredictionsManagerAdmin`, `EinsteinReplyRecommendations`, `EinsteinSearchAnswers`, `EinsteinSendMeetingRequestCopilot`, `EinsteinServiceInnovations`, `GenieAdmin`, `HighVelocitySalesCadenceCreatorIncluded`, `HighVelocitySalesQuickCadenceCreatorIncluded`, `HighVelocitySalesUserIncluded`, `InboxIncluded`, `MetadataStudioUser`, `NLPServicePsl`, `PipelineInspectionIncluded`, `PrismBackofficeUser`, `PrismPlaygroundUser`, `QueryForDataPipelines`, `SalesActionReviewBuyingCommittee`, `SalesCloudEinsteinIncluded`, `SalesCloudUnlimitedIncluded`, `SalesMeetingsIncluded`, `TableauEinsteinAdmin`, `TableauEinsteinAnalyst`, `TableauEinsteinIncludedAppBusinessUser`, `TableauIncludedAppManager`, `TableauUser`
 </details>
 
-### Copilot/Catalog PSGs (`rlm_tso_psg_api_names` / `rlm_ai_psg_api_names`)
+### Copilot/Catalog PSGs (sets `tso_platform_groups` / `agents_groups`)
 
 These Salesforce-managed PSGs are assigned in two contexts:
 
@@ -328,7 +326,7 @@ persona user instead. See the persona rows in the flow inventory below.
 | `RLM_CollectionsDashboard` | `billing_ui` | `prepare_billing` step 14 (running user), with `RLM_BillingUI` | Opens the Collections Dashboard for a collections user who does not hold `RLM_BillingUI`, together with the managed Billing Collections and Recovery Specialist set and nothing else (self-sufficient beside it, so the dashboard works with `billing_ui` on and `collections` off; `RLM_CollectionsUI` is not needed for it). Grants Apex class access to `RLM_CollectionsDashboardController` (the only class the `rlmCollectionsDashboard` component calls), the `RLM_Collections_Dashboard` tab set to Visible, and, read-only, every read the controller makes that the specialist set lacks: object read on `Case` and `Payment`; field read on `Case.AccountId`, `Case.Subject`, `Case.Description`, `Case.Reason`, `CollectionPlan.AccountId`, `CollectionPlan.Duedate`, `CollectionPlan.ClosedDate`, `CollectionPlan.DaysPastDue`, `CollectionPlanItem.InvoiceId`, `Task.ActivityDate` and `Task.WhatId` (the platform adds `Event.WhatId` with `Task.WhatId`, so the file lists it). Measured on 264 (2026-11-26, todo 435) as a Minimum Access user with the Billing and Billing Advanced licenses and only the specialist set and this set. `DebitMemo` is not granted, by owner decision: reading it needs the Manage Debit Memos user permission (measured), a manage permission too broad for a read-only collections role. The dashboard shows anything it could not read as not available, never as $0.00 or an empty "none", and says why: each unavailable card figure, payment promise summary, plan task list, my-plan list, progress panel and worklist tab carries a reason, `refused` (a USER_MODE refusal, "sObject type ... is not supported" or "No such column ...", measured on 264), shown as "You don't have access to ...", `failed` (any other error, and every failed call), shown as "... could not be loaded. Refresh the page to try again.", or `tooMany` (a read past its row bound: 10,000 rows, or what the call has left of its 50,000 query rows), shown as "Too many records to total here." for a figure or "... to list here." for a list, with the filters that narrow that section; the Total Balance says what it excludes and why (debit memos, refused, for this user). (`RLM_BillingUIAccessTest.collectionsUserCannotReadDebitMemos` pins the refusal, `RLM_CollectionsDashboardControllerTest.reasonFor_tellsARefusalFromAFailure` the reasons, `rlmCollectionsDashboard` Jest the display.) The page, its tab and this set ship together in `unpackaged/post_billing_ui`, because the controller and component do; the UX assembler adds the tab to the Billing - Collections console (`standard__CollectionConsole`) when `collections` is on too, so on an existing org deploy `deploy_post_billing_ui` before `assemble_and_deploy_ux`. A tab deployed through the Metadata API is hidden on every profile, so this set is what shows it. `RLM_BillingUIAccessTest.collectionsUserWithoutBillingUiCanRunTheDashboardReads` runs every controller read as that user; `RLM_CollectionsDashboardControllerTest` loads the dashboard as that user, with and without this set. |
 | `RLM_CollectionsUI` | `collections` | `prepare_collections` step 5 (running user) | **Read-only** access to `CollectionPlan`, to `BillingAccount` (the page's Billing Account field is a lookup, and its field grant has no effect for a user who cannot read the object; none of the managed collections sets grants `BillingAccount`, so this set does) and to all 18 permissionable `CollectionPlan` fields the Collection Plan record page (`RLM_Collection_Plan_Record_Page`) shows, so the page works with `collections` on and `billing_ui` off: AccountId, BillingAccountId, ClosedDate, CollectionPlanReasonId, CollectionPlanSegment, ContactId, DaysPastDue, Duedate, FirstCallDateTime, FirstEmailDateTime, FirstSmsDateTime, InitialDueAmount, IsClosed, PromiseToPayCount, RiskScore, Status, TotalTaxAmount and UsageType (AccountId, ClosedDate, DaysPastDue and Duedate overlap with `RLM_BillingUI`, which grants them for its controllers). `Name` and `TotalInvoiceBalance` need no grant (not permissionable). Measured on a 264 org: no managed billing role set grants any of the 18. The only other grants of AccountId, ClosedDate, DaysPastDue and Duedate are on five standard profiles (System Administrator, Standard User, Marketing User, Contract Manager and Solution Manager) and in `RLM_BillingUI`, so a Minimum Access user without `RLM_BillingUI` gets them only from this set. **Not self-sufficient by design:** the collections objects need the Billing Advanced license and the Collections and Recovery Specialist set. `RLM_CollectionsUIAccessTest` proves the grant as a Minimum Access user holding the Billing and Billing Advanced licenses plus the specialist set, and that the specialist set alone lacks it; `tests/test_collection_plan_page_fields.py` checks the page against the grants offline. Its `InitialDueAmount` read is also the field grant the standard Collections Specialist Console (a tab in the Billing - Collections app) needs for its Collection Progress chart. Help names the field on Collection Plan Item; on 264 it is on `CollectionPlan`. The managed specialist set grants no `InitialDueAmount`, so a collector who works that console holds this set beside it. |
 
-### Einstein / AI Permission Sets (`rlm_ai_ps_api_names`) -- `einstein: true`
+### Einstein / AI Permission Sets (set `einstein_permission_sets`) -- `einstein: true`
 
 Assigned by `assign_feature_permission_sets` steps 1–2 — build steps 1.16.1–1.16.2 — when `einstein` is on (`SalesCloudEinsteinAll` additionally requires a non-Developer-Edition org).
 
@@ -337,7 +335,7 @@ Assigned by `assign_feature_permission_sets` steps 1–2 — build steps 1.16.1�
 | `EinsteinGPTPromptTemplateManager` | Prompt template management |
 | `SalesCloudEinsteinAll` | Sales Cloud Einstein features |
 
-### TSO Permission Sets (`rlm_tso_ps_api_names`) -- `tso: true`
+### TSO Permission Sets (set `tso_permission_sets`) -- `tso: true`
 
 Assigned in `prepare_tso` step 4.
 
@@ -379,17 +377,6 @@ bundle fails with "An internal server error occurred" (`PRODUCT_DISCOVERY_SERVIC
 264, TSO-shaped scratch build]. The Partner Community license refuses the sales rep's equivalents. Setup steps:
 [`unpackaged/post_prm/README.md`](../../unpackaged/post_prm/README.md#partner-users).
 
-### Tableau Permission Sets (`rlm_tableaunext_ps_api_names`) -- Not Assigned by Default
-
-Defined as a YAML anchor but not assigned in any standard flow. Available for org-specific overrides.
-
-| Permission Set |
-|---|
-| `TableauEinsteinAdmin` |
-| `TableauEinsteinBusinessUser` |
-| `TableauEinsteinAnalyst` |
-| `TableauSelfServiceAnalyst` |
-
 ---
 
 ## Assignment Order in `prepare_rlm_org`
@@ -400,18 +387,18 @@ The following table shows the sequence of all permission-related steps across th
 
 | Step | Flow/Task | What is Assigned | Condition |
 |---|---|---|---|
-| 1.4 | `prepare_core` > `assign_permission_set_licenses` | Core RLM PSLs (25) | Always |
+| 1.4 | `prepare_core` > `assign_org_access` | Core RLM PSLs (25) | Always |
 | 1.7 | `prepare_core` > `deploy_pre` | Deploy PSG metadata (`deploy_pre`) | Always |
-| 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | CLM PSLs (11) | `clm` |
-| 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | Einstein AI PSLs (3) | `einstein` |
-| 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | `EinsteinAnalyticsPlusPsl` | `analytics` |
-| 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | TSO PSLs (23) | `tso` |
+| 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | CLM PSLs (11) | `clm` |
+| 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Einstein AI PSLs (3) | `einstein` |
+| 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | `EinsteinAnalyticsPlusPsl` | `analytics` |
+| 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | TSO PSLs (23) | `tso` |
 | 1.9 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate 11 core PSGs | Always |
-| 1.10 | `prepare_core` > `assign_permission_set_groups_tolerant` | Assign 11 core PSGs | Always |
+| 1.10 | `prepare_core` > `assign_org_access` | Assign 11 core PSGs | Always |
 | 1.11 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate `RLM_TSO` PSG | `tso` |
-| 1.12 | `prepare_core` > `assign_permission_set_groups_tolerant` | `RLM_TSO` PSG | `tso` |
-| 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_permission_sets` | `EinsteinGPTPromptTemplateManager` | `einstein` |
-| 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_permission_sets` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
+| 1.12 | `prepare_core` > `assign_org_access` | `RLM_TSO` PSG | `tso` |
+| 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager` | `einstein` |
+| 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
 | 4.8 | `prepare_payments` > `assign_permission_sets` | `RLM_Payments` | `payments` |
 | 7.2.3 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_Approvals` | `quantumbit` + `approvals` |
 | 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | `quantumbit` |
@@ -431,11 +418,11 @@ The following table shows the sequence of all permission-related steps across th
 | 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_set_licenses` | `BillingAdvancedExpCloudUserPsl`, to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_sets` | `BillingExperienceCloudUser`, to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 14.5 | `prepare_collections` > `assign_permission_sets` | `RLM_CollectionsUI` | `collections` |
-| 20.1 | `prepare_tso` > `assign_permission_set_groups` | Copilot + Catalog PSGs (4) | `tso` |
-| 20.4 | `prepare_tso` > `assign_permission_sets` | TSO permission sets (11) | `tso` |
+| 20.1 | `prepare_tso` > `assign_org_access` | Copilot + Catalog PSGs (4) | `tso` |
+| 20.4 | `prepare_tso` > `assign_org_access` | TSO permission sets (11) | `tso` |
 | 22.7 | `prepare_prm` > `assign_permission_sets` | `RLM_PRM` | `prm` + `prm_exp_bundle` + `tso` |
 | 22.10.3 | `prepare_prm` > `prepare_prm_pricing` > `assign_permission_sets` | `RLM_PRM_Pricing` | `prm` + `prm_pricing` |
-| 23.1 | `prepare_agents` > `assign_permission_set_groups` | Copilot PSGs (2) | `agents` |
+| 23.1 | `prepare_agents` > `assign_org_access` | Copilot PSGs (2) | `agents` |
 | 23.10 | `prepare_agents` > `assign_permission_sets` | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` | `agents` |
 | 24.3 | `prepare_constraints` > `assign_permission_sets` | `RLM_Constraints` | `tso` + `constraints` |
 | 25.1 | `prepare_guidedselling` > `assign_permission_sets` | `OmniStudioAdmin`, `ProductCatalogManagementAdministrator` | `guidedselling` |
@@ -724,7 +711,7 @@ longer be needed for the batch create; nothing watches for this.
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 
-3. **Tolerant assignment** -- `assign_permission_set_groups_tolerant` extends the standard CCI `AssignPermissionSetGroups` task to tolerate warnings about permissions unavailable on the target org edition (e.g., Enterprise vs. Unlimited). Used for core PSGs and `RLM_TSO`.
+3. **Tolerant assignment** -- the core PSGs and `RLM_TSO` are assigned by `assign_org_access` with `tolerant: true`, which logs an assignment the org refuses (for example a group holding a permission unavailable on the target org edition, Enterprise vs. Unlimited) as a warning and continues. The persona group step still uses `assign_permission_set_groups_tolerant`, which extends the standard CCI `AssignPermissionSetGroups` task the same way.
 
 4. **Persona PSGs target end users** -- Deployed by `prepare_personas` (step 29 of `prepare_rlm_org` when the `personas` flag is on; also runnable standalone via `cci flow run prepare_personas`). Designed for end-user role assignment rather than admin provisioning.
 

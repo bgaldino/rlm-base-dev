@@ -464,6 +464,7 @@ tasks:
 | `rlm_stamp_commit.py` | `StampGitCommit` | Git commit stamping into org |
 | `rlm_validate_setup.py` | `ValidateSetup` | Local environment validation |
 | `rlm_access_report.py` | `ReportOrgAccess` | Read-only: what the org offers and the users hold against what the flows assign (`report_org_access`; logic in `access_catalog.py`, guide `docs/references/org-access-report.md`) |
+| `rlm_access_assign.py` | `AssignOrgAccess` | Assigns one set of `config/access_catalog.yml` by what the org has, skipping `when_available` names it lacks, with read-back (`assign_org_access`; guide `docs/references/org-access-report.md`) |
 | `rlm_robot_e2e.py` | `RunE2ETests` | E2E Robot Framework test runner |
 | `rlm_reorder_app_launcher.py` | `ReorderAppLauncher` | App Launcher reordering via Aura API |
 | `rlm_analytics.py` | `EnableAnalyticsReplication` | Enable CRM Analytics replication |
