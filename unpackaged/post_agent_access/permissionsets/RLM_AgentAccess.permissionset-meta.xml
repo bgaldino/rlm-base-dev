@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!--
+      Lets a user's agent reach the Revenue Cloud agent tools (quote and order tasks): the
+      one user permission RevAgenticApiAccess and nothing else. Assigned to the build
+      user (prepare_agents) and to the salesrep persona (prepare_personas).
+
+      No license element, by this repository's convention: the permission rides on the
+      Revenue Cloud permission set license (RevenueLifecycleManagementUserPsl), which
+      the user must already hold or the assignment is refused. No platform permission
+      set grants it. Deployed by deploy_agent_access (prepare_agents), gated on agents.
+    -->
+    <description>Access to the Revenue Cloud agent tools for a user's agent. Requires the Revenue Cloud permission set license.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>RLM Agent Access</label>
+    <userPermissions>
+        <enabled>true</enabled>
+        <name>RevAgenticApiAccess</name>
+    </userPermissions>
+</PermissionSet>

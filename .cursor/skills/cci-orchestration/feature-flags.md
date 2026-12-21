@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**46 feature flags**, **84 configuration values**, **31 YAML anchors** under `project.custom`.
+**46 feature flags**, **84 configuration values**, **33 YAML anchors** under `project.custom`.
 
 ---
 
@@ -13,7 +13,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 | Flag | Default | Used in `when:` clauses |
 |------|---------|------------------------|
-| `agents` | `True` | 10 flow step(s) |
+| `agents` | `True` | 13 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 10 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
@@ -39,7 +39,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 14 flow step(s) |
+| `personas` | `True` | 15 flow step(s) |
 | `prm` | `True` | 24 flow step(s) |
 | `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 16 flow step(s) |
@@ -76,6 +76,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_agents` step 8 → `activate_agents`
 - `prepare_agents` step 9 → `deploy_agent_permission_sets`
 - `prepare_agents` step 10 → `assign_permission_sets`
+- `prepare_agents` step 11 → `deploy_agent_access`
+- `prepare_agents` step 12 → `assign_permission_sets`
+- `prepare_personas` step 16 → `assign_permission_sets`
 
 ### `analytics` (default: `True`)
 
@@ -296,6 +299,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 13 → `assign_permission_sets`
 - `prepare_personas` step 14 → `assign_permission_sets`
 - `prepare_personas` step 15 → `verify_personas_org_wide_defaults`
+- `prepare_personas` step 16 → `assign_permission_sets`
 
 ### `prm` (default: `True`)
 
@@ -789,6 +793,19 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 - `RLM_QuotingAssistant`
 - `RLM_BillingEmployeeAgent`
 - `RLM_ApprovalAgent`
+
+### `ps_agent_access`
+
+*2 items:*
+
+- `RLM_AgentAccess`
+- `RLM_AgentAccessAdmin`
+
+### `ps_agent_access_persona`
+
+*1 items:*
+
+- `RLM_AgentAccess`
 
 ### `ps_approvals`
 

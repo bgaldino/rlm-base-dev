@@ -197,6 +197,9 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 9. **task** `deploy_agent_permission_sets`  `when: project_config.project__custom__agents`
 10. **task** `assign_permission_sets`  `when: project_config.project__custom__agents`
    - `api_names`: `['RLM_QuotingAgent', 'RLM_QuotingAssistant', 'RLM_BillingEmployeeAgent', 'RLM_ApprovalAgent']`
+11. **task** `deploy_agent_access`  `when: project_config.project__custom__agents`
+12. **task** `assign_permission_sets`  `when: project_config.project__custom__agents`
+   - `api_names`: `['RLM_AgentAccess', 'RLM_AgentAccessAdmin']`
 
 ---
 
@@ -518,6 +521,9 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
    - `api_names`: `['RLM_UsageUploader']`
    - `user_alias`: `salesrep`
 15. **task** `verify_personas_org_wide_defaults`  `when: project_config.project__custom__personas`
+16. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__agents`
+   - `api_names`: `['RLM_AgentAccess']`
+   - `user_alias`: `salesrep`
 
 ---
 

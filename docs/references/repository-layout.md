@@ -50,6 +50,7 @@ rlm-base-dev/
 │   ├── pre/                    # Pre-deployment metadata
 │   │   ├── 5_decisiontables/   # Decision tables (structural edits to active ones: deactivate_changed_decision_tables)
 │   │   └── 6_fields/           # Custom fields core context plans map before the first procedure deploy
+│   ├── post_agent_access/      # Revenue Cloud agent tool access permission sets (prepare_agents step 11)
 │   ├── post_approvals/         # Approvals metadata
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
 │   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 12)

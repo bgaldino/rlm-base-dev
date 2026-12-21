@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**286 tasks** across **8 groups**.
+**287 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*198 task(s)*
+*199 task(s)*
 
 ### `activate_agents`
 
@@ -1609,6 +1609,18 @@
 - `dry_run`: `False`
 - `max_wait_seconds`: `45`
 - `poll_interval_seconds`: `3`
+
+---
+
+### `deploy_agent_access`
+
+**Description:** Deploy the two Revenue Cloud agent access permission sets from unpackaged/post_agent_access (RLM_AgentAccess with RevAgenticApiAccess, RLM_AgentAccessAdmin with RevAgenticApiAdminAccess). No platform permission set grants either permission. Does not depend on any agent being published.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_agent_access`
 
 ---
 
