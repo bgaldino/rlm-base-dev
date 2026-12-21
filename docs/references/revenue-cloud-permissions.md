@@ -379,12 +379,6 @@ bundle fails with "An internal server error occurred" (`PRODUCT_DISCOVERY_SERVIC
 264, TSO-shaped scratch build]. The Partner Community license refuses the sales rep's equivalents. Setup steps:
 [`unpackaged/post_prm/README.md`](../../unpackaged/post_prm/README.md#partner-users).
 
----|
-| `TableauEinsteinAdmin` |
-| `TableauEinsteinBusinessUser` |
-| `TableauEinsteinAnalyst` |
-| `TableauSelfServiceAnalyst` |
-
 ---
 
 ## Assignment Order in `prepare_rlm_org`

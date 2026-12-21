@@ -77,7 +77,8 @@ class AssignOrgAccess(OrgAccessTask):
             "required": False,
         },
         "user_alias": {
-            "description": "Alias, or aliases, of the active users to assign to. Default: the running user.",
+            "description": "Alias, or aliases, of the users to assign to: every active user with one of them. "
+                           "Default: the running user.",
             "required": False,
         },
         "tolerant": {
@@ -189,7 +190,9 @@ class AssignOrgAccess(OrgAccessTask):
                 for r in chunk]}
             response = self._request("POST", f"{api}/composite/sobjects", json=body)
             if not response.ok:
-                raise CommandException(f"Assignment failed ({response.status_code}): {response.text[:500]}")
+                raise CommandException(
+                    f"Assignment failed ({response.status_code}) after {start} of {len(rows)} row(s) were sent: "
+                    f"{response.text[:500]}")
             answer = response.json()
             if not isinstance(answer, list) or len(answer) != len(chunk):
                 raise CommandException(f"Assignment returned an unexpected answer: {str(answer)[:500]}")

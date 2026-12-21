@@ -22,6 +22,8 @@ import requests
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.access_catalog import CatalogError
+from tasks.rlm_access_report import DEFAULT_CATALOG, read_catalog, repo_path
 from tasks.soql_utils import option_flag, option_text, positive_int, project_api_version, requested_names, soql_quote
 
 try:
@@ -400,8 +402,6 @@ class RecalculatePermissionSetGroups(BaseSalesforceTask):
             return self._parse_names(self.options.get("api_names")), set()
         if requested_names(self.options.get("api_names"), "api_names", TaskOptionsError):
             raise TaskOptionsError("Give api_names or access_set, not both")
-        from tasks.access_catalog import CatalogError
-        from tasks.rlm_access_report import DEFAULT_CATALOG, read_catalog, repo_path
         try:
             catalog, sets = read_catalog(repo_path(self.project_config.repo_root, DEFAULT_CATALOG, "catalog"))
         except CatalogError as exc:
