@@ -127,8 +127,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_idempotency_tests` step 12 → `test_qb_billing_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`
@@ -139,15 +139,15 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 
 ### `billing_portal_deploy` (default: `True`)
 
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 
 ### `billing_ui` (default: `True`)
 
@@ -399,8 +399,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
 - `prepare_prm_pricing` step 4 → `insert_quantumbit_prm_pricing_data`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
@@ -500,8 +500,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 18 → `create_invoice_schedulers`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
@@ -516,8 +516,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_scratch` step 1 → `insert_scratch_data`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 
 ### `tax` (default: `True`)
 
@@ -526,8 +526,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 4 → `create_sequence_policies`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
-- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
-- `prepare_billing_portal` step 8 → `assign_permission_sets`
+- `prepare_billing_portal` step 7 → `assign_org_access`
+- `prepare_billing_portal` step 8 → `assign_org_access`
 - `prepare_tax` step 1 → `create_tax_engine`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`

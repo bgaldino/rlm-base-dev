@@ -271,11 +271,11 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 5. **task** `publish_community`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
    - `name`: `Billing Portal`
 6. **task** `create_billing_portal_sample_user`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
-7. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
-   - `api_names`: `['BillingAdvancedExpCloudUserPsl']`
+7. **task** `assign_org_access`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `access_set`: `billing_portal_licenses`
    - `user_alias`: `billport`
-8. **task** `assign_permission_sets`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
-   - `api_names`: `['BillingExperienceCloudUser']`
+8. **task** `assign_org_access`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `access_set`: `billing_portal_permission_sets`
    - `user_alias`: `billport`
 
 ---

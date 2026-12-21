@@ -427,8 +427,8 @@ The following table shows the sequence of all permission-related steps across th
 | 7.17 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_AssetLifecycleActions` | `quantumbit` + `asset_lifecycle_actions` |
 | 10.10 | `prepare_docgen` > `assign_permission_sets` | `RLM_DocGen` | `docgen` |
 | 13.14 | `prepare_billing` > `assign_permission_sets` | `RLM_BillingUI`, `RLM_BillingUIAssetAttributes`, `RLM_CollectionsDashboard` | `billing_ui` |
-| 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_set_licenses` | `BillingAdvancedExpCloudUserPsl`, to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
-| 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_sets` | `BillingExperienceCloudUser`, to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
+| 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingAdvancedExpCloudUserPsl` (set `billing_portal_licenses`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
+| 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingExperienceCloudUser` (set `billing_portal_permission_sets`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 14.5 | `prepare_collections` > `assign_permission_sets` | `RLM_CollectionsUI` | `collections` |
 | 20.1 | `prepare_tso` > `assign_org_access` | Copilot + Catalog PSGs (4) | `tso` |
 | 20.4 | `prepare_tso` > `assign_org_access` | TSO permission sets (11) | `tso` |
