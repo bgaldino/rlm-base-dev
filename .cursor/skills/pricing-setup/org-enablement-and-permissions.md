@@ -228,7 +228,7 @@ Simulate or a quote reprice (see [operations-and-troubleshooting](../pricing-pro
 ## Open questions
 
 - Help does not name the permission sets or licenses needed for the Einstein generative AI
-  feature (this repo's TSO list carries `EinsteinGPTGetProductPricingPsl`, which is a different
+  feature (this repo's template license list, set `tso_licenses`, carries `EinsteinGPTGetProductPricingPsl`, which is a different
   Sales Cloud feature as far as the docs show; no link established).
 - The Help persona table lists labels only; the analyst-to-`CorePricingManager` mapping above is
   inferred from the repo's group composition. The designer row's permission-set cell is blank in

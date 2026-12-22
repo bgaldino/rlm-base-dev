@@ -27,7 +27,7 @@ The task is on demand and in no default flow. It runs SOQL queries only.
 | What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. A name that stands for several packaged items of that name is met when each of those users holds one of the items, not necessarily the same one, which is how the assignment step decides it. |
 
 The flags are the ones in `cumulusci.yml` when the task runs. To report on an org built with other
-flags (a `tso` build, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
+flags (a build with `tso` or `billing_portal` on, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
 
 ## States
 
@@ -73,15 +73,15 @@ set of the catalog's `sets`:
 ```yaml
 # config/access_catalog.yml
 sets:
-  tso_licenses:
+  clm_licenses:
     kind: license
-    names: [AutomatedActionsPsl, ...]
+    names: [AIAcceleratorPsl, ...]
 
 # cumulusci.yml
 task: assign_org_access
-when: project_config.project__custom__tso
+when: project_config.project__custom__clm
 options:
-  access_set: tso_licenses
+  access_set: clm_licenses
 ```
 
 The step's `when:` still decides whether it runs. When it runs, the task reads the org first:
@@ -94,7 +94,7 @@ The step's `when:` still decides whether it runs. When it runs, the task reads t
 | Is `when_available` and the org refuses it because a license has no free seat: the license itself, or a permission set or group that needs it | Skipped and logged as a warning. The warning carries the org's reason. A name that is not `when_available` fails the task here, as any other refusal does (unless `-o tolerant true`). |
 | Is not on the org and is not `when_available` | The task fails before it assigns anything, naming it. |
 | Is in a batch of 200 the org fails or does not answer | The sending stops there and that batch is not sent again. What earlier batches assigned is still read back and reported, then the task fails. |
-| Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the core group step and the template org permission set step set it, as the tasks they replace passed over such refusals. |
+| Is refused by the org for another reason | The task fails after the read-back, with the org's reason. `-o tolerant true` logs it as a warning instead; the core group step sets it, as the task it replaces passed over such refusals, and so do the three every-build steps for the template org's licenses and permission sets (`tso_licenses`, `tso_member_permission_sets`, `template_permission_sets`), so a refusal on an org of another edition does not fail the build. |
 
 `-o user_alias <alias>` assigns to every active user with that alias in place of the running user.
 A step may name several aliases, as a list or a comma-separated string; the report reads each as its own assignee.

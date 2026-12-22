@@ -92,7 +92,7 @@ Stamp the git commit hash into the org
 
 ### `assign_feature_permission_sets`
 
-Assign feature-gated permission sets, and the Unified Catalog admin group every build, after PSGs are updated
+Assign feature-gated permission sets, and the Unified Catalog groups every build, after PSGs are updated
 
 **Steps:**
 
@@ -107,7 +107,7 @@ Assign feature-gated permission sets, and the Unified Catalog admin group every 
 
 ### `assign_feature_psls`
 
-Assign feature-gated permission set licenses after pre-deploy metadata is in place
+Assign feature-gated permission set licenses, and the template org licenses every build, after pre-deploy metadata is in place
 
 **Steps:**
 
@@ -117,8 +117,9 @@ Assign feature-gated permission set licenses after pre-deploy metadata is in pla
    - `access_set`: `einstein_licenses`
 3. **task** `assign_org_access`  `when: project_config.project__custom__analytics`
    - `access_set`: `analytics_licenses`
-4. **task** `assign_org_access`  `when: project_config.project__custom__tso`
+4. **task** `assign_org_access`
    - `access_set`: `tso_licenses`
+   - `tolerant`: `True`
 
 ---
 
@@ -349,7 +350,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 10. **task** `assign_org_access`
    - `access_set`: `core_groups`
    - `tolerant`: `True`
-12. **task** `assign_org_access`  `when: project_config.project__custom__tso`
+12. **task** `assign_org_access`
    - `access_set`: `tso_member_permission_sets`
    - `tolerant`: `True`
 13. **flow** `extend_context_definitions`
@@ -788,6 +789,9 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 3. **task** `deploy_post_tso`  `when: project_config.project__custom__tso`
 4. **task** `assign_org_access`  `when: project_config.project__custom__tso`
    - `access_set`: `tso_permission_sets`
+5. **task** `assign_org_access`
+   - `access_set`: `template_permission_sets`
+   - `tolerant`: `True`
 
 ---
 
