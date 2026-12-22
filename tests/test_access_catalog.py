@@ -1083,6 +1083,25 @@ class RecalculateAccessSetTest(unittest.TestCase):
         optional = {n for n, entry in catalog["group"].items() if entry.get("tier") == "when_available"}
         self.assertEqual(deployed & optional, set())   # a group the repo deploys must be found by its steps
 
+    def test_a_set_assigned_on_every_build_names_only_when_available_items(self):
+        import yaml
+        from tasks.rlm_access_report import read_catalog
+        catalog, sets = read_catalog(REPO / "config" / "access_catalog.yml")
+        every_build = ("tso_licenses", "tso_member_permission_sets", "template_permission_sets",
+                       "unified_catalog_groups")
+        flows = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["flows"]
+        steps = [step for flow in flows.values() for step in (flow.get("steps") or {}).values()
+                 if (step.get("options") or {}).get("access_set") in every_build]
+        self.assertEqual(sorted(s["options"]["access_set"] for s in steps), sorted(every_build))
+        for step in steps:
+            name = step["options"]["access_set"]
+            with self.subTest(access_set=name):
+                self.assertNotIn("when", step)   # no flag: it runs on every build
+                tiers = catalog[sets[name]["kind"]]
+                # A required name fails its step, before anything is assigned, on an org that lacks it.
+                self.assertEqual([n for n in sets[name]["names"]
+                                  if tiers.get(n, {}).get("tier") != "when_available"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

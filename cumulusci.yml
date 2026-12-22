@@ -95,7 +95,7 @@ project:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
     qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses)
-    tso: false                # Trialforce Source Org tooling: the Copilot groups, the post_tso bundle and the RLM tool permission sets. Template licenses and permission sets no longer need it: every build assigns those the org has.
+    tso: false                # Trialforce Source Org: Copilot groups, the post_utils and post_tso bundles, RLM tool permission sets, the PRM site bundle (with prm_exp_bundle); counts as quantumbit for settings and readiness. Template licenses are assigned on any build, when the org has them.
     pde: false                # Partner Development Environment (DE, no qbrix or custom UX)
     trial: false              # Public Trial org (EE, no qbrix or custom UX)
     refresh: false            # Data refresh mode — skips insert steps during re-runs
@@ -4052,9 +4052,12 @@ flows:
         options:
           access_set: analytics_licenses
       4:
+        # Every build, no flag: each license when the org has it. Tolerant, so a refusal on an
+        # org of another edition is a warning and not a failed build.
         task: assign_org_access
         options:
           access_set: tso_licenses
+          tolerant: true
 
   assign_feature_permission_sets:
     group: Revenue Lifecycle Management
@@ -4071,9 +4074,9 @@ flows:
         options:
           access_set: einstein_enterprise_permission_sets
       3:
-        # Every build, no flag: the Unified Catalog admin group for the build user. It is
-        # when_available in config/access_catalog.yml, so an org that lacks it, or whose
-        # single seat of its license another user holds, records a skip.
+        # Every build, no flag: the Unified Catalog admin and designer groups for the build
+        # user. Both are when_available in config/access_catalog.yml, so an org that lacks
+        # one, or whose single seat of the admin license another user holds, records a skip.
         task: assign_org_access
         options:
           access_set: unified_catalog_groups
@@ -4285,11 +4288,13 @@ flows:
         when: project_config.project__custom__tso
         options:
           access_set: tso_permission_sets
-      # Every build: each name is assigned when the org has it.
+      # Every build: each name is assigned when the org has it. Tolerant, so a refusal on an
+      # org of another edition is a warning and not a failed build.
       5:
         task: assign_org_access
         options:
           access_set: template_permission_sets
+          tolerant: true
 
   prepare_large_stx:
     group: Revenue Lifecycle Management

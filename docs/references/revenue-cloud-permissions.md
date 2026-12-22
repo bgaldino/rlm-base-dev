@@ -116,7 +116,7 @@ Assigned in `assign_feature_psls` step 4 on every build, each license when the o
 
 ## Permission Set Groups (PSGs)
 
-PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; `tso` then assigns the template org permission sets directly at 1.12). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
+PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; step 1.12 then assigns the template org permission sets directly on every build, each when the org has it). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
 
 ### Core PSGs (set `core_groups`) -- Always Assigned
 
@@ -364,7 +364,6 @@ Assigned in `prepare_tso` step 4 when `tso` is on, except `ERIBasic` and `EventM
 | `RLM_UsageOrchestration` | Usage orchestration component (Apex class only; launches client-specified autolaunched flows — broad capability) |
 | `RLM_UsageDatatables` | Usage datatables viewer (Apex class + READ-only usage-object permissions for rlmUsageDataTable LWC) |
 | `RLM_RenewalQuotes` | Renewal quick actions (`RLM_RenewalAssetLock` Apex class access, Asset, Account and Contact read) |
-| `RLM_AssetLifecycleActions` | Asset lifecycle actions (`asset_lifecycle_actions`): renewal quantity fields, `RLM_ApplyRenewalQuantity` class access, Asset, Account and Contact read |
 | `OrchestrationProcessManagerPermissionSet` | Orchestration process manager |
 | `EventMonitoringPermSet` | Event monitoring (step 5, every build, when available) |
 
@@ -724,7 +723,7 @@ longer be needed for the batch create; nothing watches for this.
 
 ## Implementation Notes
 
-1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at step 10 and, on `tso`, the template org permission sets at step 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
+1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at step 10 and the template org permission sets at step 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 

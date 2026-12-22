@@ -126,7 +126,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 17 | prepare_rating | Rating + rates + activation |
 | 18 | activate_and_deploy_expression_sets | ES activation |
 | 19 | prepare_approvals_pricing | Approval context + approval flags overlays (when `quantumbit` and `approvals`) |
-| 20 | prepare_tso | TSO-specific PSLs, PSGs, deploy |
+| 20 | prepare_tso | TSO-specific PSGs, permission sets, deploy |
 | 21 | prepare_procedureplans | Procedure plan definitions |
 | 22 | prepare_prm | PRM community + data |
 | 23 | prepare_agents | Agent classes + deploy |

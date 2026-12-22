@@ -119,6 +119,7 @@ Assign feature-gated permission set licenses, and the template org licenses ever
    - `access_set`: `analytics_licenses`
 4. **task** `assign_org_access`
    - `access_set`: `tso_licenses`
+   - `tolerant`: `True`
 
 ---
 
@@ -790,6 +791,7 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
    - `access_set`: `tso_permission_sets`
 5. **task** `assign_org_access`
    - `access_set`: `template_permission_sets`
+   - `tolerant`: `True`
 
 ---
 

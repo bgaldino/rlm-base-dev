@@ -72,8 +72,9 @@ External builds use standard scratch configs, not TFID snapshots:
 1. **Input baseline:** create the scratch org from **`tfid-cdo`**. This is the
    base shape (licenses, settings and tooling, but no RLM build), **not** the fully-built QB org.
 2. **Build:** run `cci flow run prepare_rlm_org` with `tso: true`. The flow
-   deploys TSO-specific metadata, assigns the TSO PSL/PSG sets (`*_tso_*` anchors
-   in `cumulusci.yml`), and skips steps the template is expected to cover (e.g.
+   deploys TSO-specific metadata, assigns the Copilot groups and the RLM tool permission
+   sets (the template's own licenses and permission sets are assigned on any build, when
+   the org has them), and skips steps the template is expected to cover (e.g.
    `enable_timeline`; whether a `tfid-cdo` org already has Timeline on is unverified).
 3. **Output capture:** once a build succeeds, enable Trialforce on that org to
    create a template ID, and record it in **`tfid-qb-tso.json`**. Releasing needs
