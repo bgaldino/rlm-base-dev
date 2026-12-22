@@ -731,7 +731,7 @@ foundations:
         - "Endpoints target 264 / v68.0; enums and behavior were live-verified on 262 / v67.0 and are NOT yet re-verified on 264 — re-verify against a 264 org"
         - "Toolkit reads are safe; mutators are preview-by-default (--confirm to write); destructive probing runs on disposable scratch orgs only, never beta"
         - "The CCI tasks remain the org-build path — the toolkit complements, does not duplicate, them"
-        - "check_decision_table_freshness requires post_utils deployed; it delegates to RLM_DecisionTableManagerController rather than recomputing freshness"
+        - "check_decision_table_freshness requires post_build_support deployed; it delegates to RLM_DecisionTableManagerController rather than recomputing freshness"
         - "A table's own row count is not queryable — DecisionTableDataset/Recordset reject aggregates and partial filters; only source counts exist"
 
     - id: product-catalog-modeling

@@ -1,0 +1,110 @@
+feature: utils
+feature_flag: utils
+# Adds the tools accordion to the top of the Home page: Decision Tables, Catalog Index and
+# Expression Sets, each with the facet that holds its component. The components ship in
+# unpackaged/post_utils. Without this patch the page's top region is empty.
+# The facets go after that region, not before it: writeback finds the end of an inserted block by
+# the template XML that follows it, and the accordion below changes the region itself.
+patches:
+  - type: insert_after_xml
+    anchor: |-
+      <name>top</name>
+              <type>Region</type>
+          </flexiPageRegions>
+    xml: |2
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>rlmDecisionTableManager</componentName>
+                      <identifier>c_rlmDecisionTableManager</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-b64ec531-2e4e-4c7d-9ff0-f595fc079b20</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>rlmRebuildSearchIndex</componentName>
+                      <identifier>c_rlmRebuildSearchIndex</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-cddf9fa3-d6eb-4ee1-91e1-09e257638263</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>rlmExpressionSetManager</componentName>
+                      <identifier>c_rlmExpressionSetManager</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-b1963750-cf9f-4873-bb80-3d1ed17c9bce</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>body</name>
+                          <value>Facet-b64ec531-2e4e-4c7d-9ff0-f595fc079b20</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>label</name>
+                          <value>Decision Tables</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>name</name>
+                          <value>accordionSection1</value>
+                      </componentInstanceProperties>
+                      <componentName>flexipage:accordionSection</componentName>
+                      <identifier>flexipage_accordionSection</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>body</name>
+                          <value>Facet-cddf9fa3-d6eb-4ee1-91e1-09e257638263</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>label</name>
+                          <value>Catalog Index</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>name</name>
+                          <value>accordionSection2</value>
+                      </componentInstanceProperties>
+                      <componentName>flexipage:accordionSection</componentName>
+                      <identifier>flexipage_accordionSection2</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>body</name>
+                          <value>Facet-b1963750-cf9f-4873-bb80-3d1ed17c9bce</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>label</name>
+                          <value>Expression Sets</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>name</name>
+                          <value>accordionSection--bgluctbhwkk</value>
+                      </componentInstanceProperties>
+                      <componentName>flexipage:accordionSection</componentName>
+                      <identifier>flexipage_accordionSection3</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-e239b2c5-4e4d-44aa-a897-714346a55877</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+  - type: add_component
+    region: top
+    component: flexipage:accordion
+    identifier: flexipage_accordion
+    properties:
+      accordionSections: Facet-e239b2c5-4e4d-44aa-a897-714346a55877
+      allowMultipleSectionsOpen: "true"
+      defaultSectionName: accordionSection1

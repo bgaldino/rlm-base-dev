@@ -1,9 +1,10 @@
 feature: large_stx
 feature_flag: large_stx
 # Adds the Set Up Quote screen action to the Account highlights panel.
-# Anchors after RLM_QuickQuote (inserted by the utils/quantumbit patch which
+# Anchors after RLM_QuickQuote (inserted by the utils patch, which
 # runs earlier) to produce the desired order: Edit → QuickQuote → SetUpQuote →
-# ResetAccount. Requires quantumbit=true to be active alongside large_stx=true.
+# ResetAccount. With utils=false that anchor is missing, so the assembler logs a
+# warning and leaves the action off the page.
 patches:
   - type: insert_action
     after: "Account.RLM_QuickQuote"

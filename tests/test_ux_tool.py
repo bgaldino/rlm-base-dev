@@ -1419,6 +1419,7 @@ def _deploy_gate(flow, task):
     ("APPROVALS_GATE", "prepare_approvals", "deploy_post_approvals"),
     ("PRM_PRICING_GATE", "deploy_post_prm_pricing", "deploy_post_prm_pricing_objects"),
     ("ASSET_LIFECYCLE_ACTIONS_GATE", "prepare_quantumbit", "deploy_post_asset_lifecycle_actions"),
+    ("UTILS_GATE", "prepare_utils", "deploy_post_utils"),
 ])
 def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
     from scripts.ux import _flags
@@ -1440,6 +1441,7 @@ def test_tables_use_the_compound_gates():
     assert patches["approvals"] == APPROVALS_GATE
     assert patches["prm_pricing"] == PRM_PRICING_GATE
     assert patches["asset_lifecycle_actions"] == _flags.ASSET_LIFECYCLE_ACTIONS_GATE
+    assert patches["utils"] == dict(_STANDALONE_ORDER)["utils"] == _flags.UTILS_GATE
     assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE
 
 
@@ -1476,6 +1478,96 @@ def test_every_gate_term_names_a_known_flag():
         for name, gate in table:
             for term in gate:
                 assert _flags.gate_flag(term) in UX_KNOWN_FLAGS, (name, term)
+
+
+def _post_utils_names():
+    """Every component unpackaged/post_utils ships, by the name a page would use."""
+    names = set()
+    for folder in (REPO_ROOT / "unpackaged" / "post_utils").iterdir():
+        if folder.name == "settings" or not folder.is_dir():
+            continue
+        for item in folder.iterdir():
+            if folder.name == "objects":   # the object is not the bundle's own; what is under it is
+                names |= {f.name.split(".")[0] for f in item.rglob("*-meta.xml") if f.parent != item}
+            elif folder.name == "quickActions":
+                names.add(".".join(item.name.split(".")[:2]))
+            else:
+                names.add(item.name.split(".")[0])
+    return names
+
+
+def _post_utils_mentions(text):
+    return sorted(set(re.findall(r"[\w.]+", text)) & _post_utils_names())
+
+
+def _placed_by_patch(node):
+    """The strings of a patch file less its anchors: what it puts on the page, not where."""
+    if isinstance(node, dict):
+        return " ".join(_placed_by_patch(v) for k, v in node.items()
+                        if k not in ("after", "anchor", "after_identifier", "before_identifier"))
+    if isinstance(node, list):
+        return " ".join(map(_placed_by_patch, node))
+    return str(node)
+
+
+def test_post_utils_names_are_found():
+    names = _post_utils_names()
+    assert {"rlmUsageUploader", "rlmDecisionTableManager", "Account.RLM_Reset_Account", "RLM_ARC_Assets",
+            "RLM_UtilitiesPermset"} <= names
+    assert _post_utils_mentions("<componentName>c:rlmUsageUploader</componentName>") == ["rlmUsageUploader"]
+    assert _post_utils_mentions("<value>Account.RLM_Reset_Account</value>") == ["Account.RLM_Reset_Account"]
+
+
+def test_only_utils_patches_name_a_post_utils_component():
+    """post_utils deploys only with utils on, so a template that names one of its components
+    outside a patch gated on utils makes prepare_ux fail on a build with utils off."""
+    from scripts.ux import _flags
+
+    templates = REPO_ROOT / "templates"
+    gated = {templates / "flexipages" / "patches" / d for g, d in _flags.FLEXIPAGE_PATCH_ORDER if "utils" in g}
+    found, inside = {}, set()
+    for path in sorted(p for p in templates.rglob("*") if p.is_file()):
+        if path.suffix in (".yml", ".yaml"):
+            text = _placed_by_patch(_flags.load_yaml(path))
+        elif path.suffix == ".xml":
+            text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S)
+        else:
+            continue
+        mentions = _post_utils_mentions(text)
+        if mentions and path.parent in gated:
+            inside.add(path.parent)
+        elif mentions:
+            found[str(path.relative_to(REPO_ROOT))] = mentions
+    assert found == {}
+    assert inside == gated   # and the scan does see the components the utils patches place
+
+
+UTILS_VARIANTS = [(), ("payments=false",), ("quantumbit=false",), ("quantumbit=false", "payments=false"),
+                  ("tso=true",), ("large_stx=true",), ("billing_ui=false",)]
+
+
+@pytest.mark.parametrize("extra", UTILS_VARIANTS)
+def test_utils_off_assembles_no_post_utils_component(tmp_path, extra):
+    out = _assemble_with(tmp_path, "utils=false", "asset_lifecycle_actions=false", *extra)
+    found = {}
+    for path in out.rglob("*.xml"):
+        mentions = _post_utils_mentions(re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S))
+        if mentions:
+            found[path.name] = mentions
+    assert found == {}
+
+
+@pytest.mark.parametrize("extra, reset, usage", [
+    ((), 1, 1),                                              # quantumbit page
+    (("quantumbit=false",), 1, 0),                           # payments page: no usage tab of its own
+    (("quantumbit=false", "payments=false"), 0, 1),          # base page: no Reset action
+])
+def test_utils_on_reaches_every_account_page(tmp_path, extra, reset, usage):
+    out = _assemble_with(tmp_path, "utils=true", *extra)
+    text = (out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml").read_text(encoding="utf-8")
+    assert text.count("Account.RLM_QuickQuote") == 1
+    assert text.count("Account.RLM_Reset_Account") == reset
+    assert len(re.findall(r"<componentName>(?:c:)?rlmUsageUploader<", text)) == usage
 
 
 CORE_BILLING_COMPONENTS = {

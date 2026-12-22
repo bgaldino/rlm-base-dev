@@ -207,7 +207,7 @@ project:
 
 ### 3. Feature Flags (`project.custom`)
 
-36 boolean flags control which features are deployed. Common flags:
+47 boolean flags control which features are deployed. Common flags:
 
 | Flag | Default | Purpose |
 |------|---------|---------|
@@ -221,6 +221,7 @@ project:
 | `constraints` | `true` | Constraint Builder |
 | `prm` | `true` | Partner Relationship Management |
 | `docgen` | `true` | Document Generation |
+| `utils` | `true` | Optional demo and admin tools (`post_utils`) |
 
 Flags are referenced in flow `when:` clauses:
 ```yaml
@@ -280,7 +281,7 @@ prepare_rlm_org
 ├── 4. prepare_payments
 ├── 5. deploy_full (force-app/main/default)
 ├── 6. prepare_price_adjustment_schedules
-├── 7. prepare_quantumbit (utils, approvals, QB metadata)
+├── 7. prepare_quantumbit (build support, tools [utils], approvals, QB metadata)
 ├── 8. prepare_product_data (PCM with product image URLs, Q3, org-default configurator flow)
 ├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data)
 ├── 10. prepare_docgen
@@ -310,7 +311,7 @@ prepare_rlm_org
 ├── 35. empty_recycle_bin (scratch orgs only)
 ├── 36. prepare_mcp [child steps gated on mcp; custom server on mcp_custom_server]
 ├── 37. stamp_git_commit
-└── 38. wait_for_org_readiness [quantumbit or tso] (waits for steps 33-34's async work)
+└── 38. wait_for_org_readiness (waits for steps 33-34's async work)
 ```
 
 `[child steps gated on <flag>]` means the flag turns that sub-flow's work off, but

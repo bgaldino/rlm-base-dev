@@ -283,7 +283,7 @@ class DecisionTableState(unittest.TestCase):
         state, detail, _ = mod.decision_table_state(
             anon(compiled=False, problem="Invalid type: RLM_DecisionTableManagerController"), ["A"])
         self.assertEqual(state, mod.FAILED)
-        self.assertIn("deploy_post_utils", detail)
+        self.assertIn("deploy_post_build_support", detail)
 
     def test_any_other_exception_or_unreadable_output_fails(self):
         state, detail, _ = mod.decision_table_state(anon(message="System.LimitException: Too many SOQL queries"), ["A"])
@@ -686,7 +686,7 @@ class Polling(unittest.TestCase):
 
     def test_a_probe_that_does_not_compile_fails_at_once(self):
         broken = anon(compiled=False, problem="Invalid type: RLM_DecisionTableManagerController")
-        with self.assertRaisesRegex(Exception, "deploy_post_utils"):
+        with self.assertRaisesRegex(Exception, "deploy_post_build_support"):
             self.run_task([broken, DONE_TABLES], [BUILT])
 
     def test_a_failed_index_build_fails_at_once(self):

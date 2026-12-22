@@ -1545,116 +1545,6 @@
     <flexiPageRegions>
         <itemInstances>
             <componentInstance>
-                <componentName>c:rlmUsageUploader</componentName>
-                <identifier>rlm_usage_uploader</identifier>
-            </componentInstance>
-        </itemInstances>
-        <name>Facet-3df90e65-2369-4a8c-823d-927e7e3926a1</name>
-        <type>Facet</type>
-    </flexiPageRegions>
-    <flexiPageRegions>
-        <itemInstances>
-            <componentInstance>
-                <componentName>c:rlmUsageOrchestration</componentName>
-                <identifier>rlm_usage_orchestration</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>cardTitle</name>
-                    <value>Usage</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>fieldSetName</name>
-                    <value>RLM_UsageDatatable</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>usageObject</name>
-                    <value>TransactionJournal</value>
-                </componentInstanceProperties>
-                <componentName>c:rlmUsageDataTable</componentName>
-                <identifier>c_rlmUsageDataTable</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>cardTitle</name>
-                    <value>Usage Summaries</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>fieldSetName</name>
-                    <value>RLM_UsageDatatable</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>usageObject</name>
-                    <value>UsageSummary</value>
-                </componentInstanceProperties>
-                <componentName>c:rlmUsageDataTable</componentName>
-                <identifier>c_rlmUsageDataTable2</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>cardTitle</name>
-                    <value>Liable Summaries</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>fieldSetName</name>
-                    <value>RLM_UsageDatatable</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>usageObject</name>
-                    <value>UsageBillingPeriodItem</value>
-                </componentInstanceProperties>
-                <componentName>c:rlmUsageDataTable</componentName>
-                <identifier>c_rlmUsageDataTable3</identifier>
-            </componentInstance>
-        </itemInstances>
-        <name>Facet-5c81d61a-1ee4-447a-b10f-fcecbbf1939e</name>
-        <type>Facet</type>
-    </flexiPageRegions>
-    <flexiPageRegions>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>active</name>
-                    <value>true</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>body</name>
-                    <value>Facet-3df90e65-2369-4a8c-823d-927e7e3926a1</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>title</name>
-                    <value>Add Usage</value>
-                </componentInstanceProperties>
-                <componentName>flexipage:tab</componentName>
-                <identifier>flexipage_tab8</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>body</name>
-                    <value>Facet-5c81d61a-1ee4-447a-b10f-fcecbbf1939e</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>title</name>
-                    <value>View Usage</value>
-                </componentInstanceProperties>
-                <componentName>flexipage:tab</componentName>
-                <identifier>flexipage_tab13</identifier>
-            </componentInstance>
-        </itemInstances>
-        <name>Facet-bdb0b551-6a9f-45fb-bc61-c56e46737fd1</name>
-        <type>Facet</type>
-    </flexiPageRegions>
-    <flexiPageRegions>
-        <itemInstances>
-            <componentInstance>
                 <componentInstanceProperties>
                     <name>label</name>
                     <value>Tabs</value>
@@ -1665,20 +1555,6 @@
                 </componentInstanceProperties>
                 <componentName>flexipage:tabset</componentName>
                 <identifier>flexipage_tabset3</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>label</name>
-                    <value>Tabs</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>tabs</name>
-                    <value>Facet-bdb0b551-6a9f-45fb-bc61-c56e46737fd1</value>
-                </componentInstanceProperties>
-                <componentName>flexipage:tabset</componentName>
-                <identifier>flexipage_tabset4</identifier>
             </componentInstance>
         </itemInstances>
         <name>Facet-f1357937-6517-458d-aef6-4b7026da4f10</name>

@@ -89,7 +89,10 @@ templates/
 │       ├── prm_pricing/                # RLM_Account_Record_Page, RLM_Quote_Record_Page
 │       ├── quantumbit/                 # RLM_Home_Page_Default
 │       ├── tso/                        # RLM_Billing_Home_Page, RLM_Collections_Account_Record_Page
-│       └── utils/                      # Account, Opportunity and Quote record pages
+│       ├── utils/                      # 5 pages: Account, Asset, Opportunity and Quote record pages, Home page
+│       ├── utils_standard/             # RLM_Account_Record_Page, base page (quantumbit=false, payments=false)
+│       ├── utils_payments/             # RLM_Account_Record_Page, payments page (payments=true, quantumbit=false)
+│       └── utils_quantumbit/           # RLM_Account_Record_Page, quantumbit page (quantumbit=true)
 ├── layouts/
 │   ├── base/                           # 18 base layouts (moved from force-app/main/default/layouts/)
 │   ├── billing/                        # 3 billing-specific layouts
@@ -131,7 +134,7 @@ templates/
 
 There is no `templates/flexipages/standalone/tso/`. The `tso` tier exists in the
 standalone order (`_STANDALONE_ORDER`) but no directory backs it, so it contributes
-nothing; the `utils` tier is in the order too (gated on `quantumbit`) with no
+nothing; the `utils` tier is in the order too (gated on `utils`) with no
 directory. TSO flexipage behavior is the two patches in `patches/tso/` plus the TSO
 application template.
 
@@ -149,7 +152,7 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
+`quantumbit → utils → utils_standard → utils_payments → utils_quantumbit → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -162,11 +165,18 @@ Account page has two patches because its Billing tab is laid out differently wit
 `billing_core_quantumbit` puts the components above that page's sub-tabs, `billing_core_standard`
 before the first related list of the base and payments pages.
 
+The `utils` patches place everything `unpackaged/post_utils` ships: no template outside them names
+one of its components, so a build with `utils` off assembles pages that need none of them
+(`tests/test_ux_tool.py` checks both). The Account page has three more patch directories because its
+base, payments and quantumbit sources are laid out differently: `utils_standard` adds the base
+page's usage tabs, `utils_payments` the payments page's Reset Account action, and
+`utils_quantumbit` both on the quantumbit page.
+
 **Tier gates**: each standalone directory and patch directory is keyed by a
 *gate*, the flags that must all be true for it to be assembled. A gate mirrors
 the `when:` of the `cumulusci.yml` steps that deploy the metadata the tier
 references, so a page never names a field, action or page the build did not
-deploy. Most gates are the tier's own flag; three are compound:
+deploy. Most gates are the tier's own flag; these mirror more than one flag:
 
 | Tier | Gate | Deploy steps it mirrors |
 |---|---|---|

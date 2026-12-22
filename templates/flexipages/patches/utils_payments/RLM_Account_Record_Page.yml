@@ -1,0 +1,19 @@
+feature: utils_payments
+feature_flag: utils
+# Adds the Reset Account action to the highlights panel of the payments Account page. The action
+# ships in unpackaged/post_utils.
+# Applies to the payments page only (payments=true, quantumbit=false); the base and quantumbit
+# pages have their own patches in utils_standard and utils_quantumbit.
+patches:
+  - type: insert_action
+    after: "BillNow"
+    actions:
+      # Admins only, as RLM_AccountUtilities enforces: shown with Modify All Data and View All Data.
+      - name: "Account.RLM_Reset_Account"
+        visibility:
+          - field: "$Permission.StandardPermission.ModifyAllData"
+            operator: "EQUAL"
+            value: "true"
+          - field: "$Permission.StandardPermission.ViewAllData"
+            operator: "EQUAL"
+            value: "true"

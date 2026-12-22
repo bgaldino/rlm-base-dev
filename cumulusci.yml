@@ -95,7 +95,7 @@ project:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
     qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses)
-    tso: false                # Trialforce Source Org: Copilot groups, the post_utils and post_tso bundles, RLM tool permission sets, the PRM site bundle (with prm_exp_bundle); counts as quantumbit for settings and readiness. Template licenses are assigned on any build, when the org has them.
+    tso: false                # Trialforce Source Org: Copilot groups, the post_tso bundle, the orchestration process manager permission set, the PRM site bundle (with prm_exp_bundle). Template licenses are assigned on any build, when the org has them.
     pde: false                # Partner Development Environment (DE, no qbrix or custom UX)
     trial: false              # Public Trial org (EE, no qbrix or custom UX)
     refresh: false            # Data refresh mode — skips insert steps during re-runs
@@ -138,11 +138,12 @@ project:
     constraints: true         # Constraint Builder
     constraints_data: true    # Constraint Builder sample data
     breconfig: false          # Business Rules Engine configuration
+    utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling
     index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the step 34 index rebuild. Opt-in: products loaded or edited after step 34 don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
-    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
+    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; with utils off its deploy fails): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
     mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; not activated by the build): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
@@ -183,7 +184,7 @@ project:
 
     ps_expression_set_manager: &ps_expression_set_manager
       # Expression Set Manager component (post_utils, deployed via
-      # deploy_post_utils in the quantumbit and tso flows). Deliberately NOT
+      # deploy_post_utils when utils is on). Deliberately NOT
       # RLM_UtilitiesPermset: that set grants RLM_AccountUtilities, whose
       # invocable deletes account-related orders/assets/contracts/invoices —
       # destructive access this component does not need.
@@ -191,7 +192,7 @@ project:
 
     ps_decision_table_manager: &ps_decision_table_manager
       # Decision Table Manager component (post_utils, deployed via
-      # deploy_post_utils in the quantumbit and tso flows). Deliberately NOT
+      # deploy_post_utils when utils is on). Deliberately NOT
       # RLM_UtilitiesPermset, for the same reason as the Expression Set Manager:
       # that set grants RLM_AccountUtilities' destructive invocable, which
       # refreshing a decision table does not need. Grants class access only —
@@ -202,7 +203,7 @@ project:
 
     ps_rebuild_search_index: &ps_rebuild_search_index
       # Rebuild Search Index component (post_utils, deployed via
-      # deploy_post_utils in the quantumbit and tso flows). Third of the three
+      # deploy_post_utils when utils is on). Third of the three
       # sections on RLM_Home_Page_Default, and the last to get a grant — until
       # this set existed the class was granted nowhere in the repo, so the
       # section only worked for a profile that already carried it. Least
@@ -243,8 +244,8 @@ project:
       - RLM_UsageDatatables
 
     ps_renewal_quotes: &ps_renewal_quotes
-      # Renewal quick actions (post_utils, deployed via deploy_post_utils in the
-      # quantumbit and tso flows): Generate Renewal Quote and Consolidate Renewals
+      # Renewal quick actions (post_utils, deployed via deploy_post_utils when
+      # utils is on): Generate Renewal Quote and Consolidate Renewals
       # both call RLM_RenewalAssetLock, so a non-admin needs class access to run
       # them. Least privilege: class access and Asset read only (its user-mode
       # query selects only Id; Account read comes with it, as Asset read requires
@@ -265,12 +266,11 @@ project:
       - RLM_QuantumBitDemoSetup
 
     ps_account_utilities: &ps_account_utilities
-      # Account Utilities reset (post_utils, deployed via deploy_post_utils in
-      # BOTH the quantumbit and tso flows), assigned to the running admin. The
+      # Account Utilities reset (post_utils, deployed via deploy_post_utils
+      # when utils is on), assigned to the running admin. The
       # reset is admin-only (todo 397): the Reset Account action is hidden from
       # anyone without Modify All Data and View All Data, and the class refuses
-      # them, so the set is not assigned to the salesrep persona. The tso flow
-      # assigns it via the tso_permission_sets set. Kept separate from
+      # them, so the set is not assigned to the salesrep persona. Kept separate from
       # ps_expression_set_manager so that component keeps its least-privilege grant.
       - RLM_UtilitiesPermset
 
@@ -1511,8 +1511,19 @@ tasks:
     options:
       path: unpackaged/post_constraints
 
+  deploy_post_build_support:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that
+      stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and
+      check_decision_table_freshness read, and the RLM_Refresh_Decision_Tables_Bulk flow it starts.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_build_support
+
   deploy_post_utils:
-    description: Deploy Utils Metadata
+    group: Revenue Lifecycle Management
+    description: Deploy the optional demo and admin tools (flag utils). Run deploy_post_build_support first; the Decision Table Manager and the refresh by usage type use its controller and flow
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_utils
@@ -1599,7 +1610,7 @@ tasks:
       operation: ensure
 
   deploy_post_commerce:
-    description: Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_utils first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
+    description: Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_build_support first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_commerce
@@ -2744,7 +2755,7 @@ tasks:
       step will legitimately show stale tables. Pass -o param1 json (or "strict,json")
       to also print the dependency map — per table, every object it reads and its
       verdict — as one DECISION_TABLE_MAP_JSON line. An unknown mode fails the run
-      rather than being ignored. Requires post_utils deployed.
+      rather than being ignored. Requires post_build_support deployed.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
       path: scripts/apex/checkDecisionTableFreshness.apex
@@ -3392,7 +3403,7 @@ tasks:
 
   rebuild_search_index:
     group: Revenue Lifecycle Management
-    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
+    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
   check_search_index_readiness:
@@ -3429,9 +3440,8 @@ tasks:
       after five minutes if tables are still pending with no refresh running and nothing
       changing, and after timeout_seconds (default 1200) naming what is still pending. A
       refresh status it does not recognise counts as running. Retries connection errors
-      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso
-      is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys
-      only under those flags.
+      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, on every build: it reads
+      RLM_DecisionTableManagerController, which deploy_post_build_support deploys.
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
 
   wait_for_snapshot_org_readiness:
@@ -3937,10 +3947,9 @@ flows:
       38:
         # Last, so steps 33 and 34's async decision table refreshes and index build have
         # the longest head start: a build that reports success can be transacted against.
-        # Gated like deploy_post_utils (prepare_quantumbit, prepare_tso): the wait reads
-        # RLM_DecisionTableManagerController, which that bundle deploys.
+        # No flag: the wait reads RLM_DecisionTableManagerController, which every build
+        # deploys (prepare_utils step 1).
         task: wait_for_org_readiness
-        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_snapshot_org:
     group: Revenue Lifecycle Management
@@ -3978,7 +3987,6 @@ flows:
         # No stamp_git_commit before this: RLM_Build_Info__mdt keeps naming the commit the
         # snapshot's org was built from, which is where its data and most metadata come from.
         task: wait_for_snapshot_org_readiness
-        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_core:
     group: Revenue Lifecycle Management
@@ -4182,12 +4190,28 @@ flows:
         options:
           api_names: *ps_dro_integrations
 
+  prepare_utils:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what the build itself uses (post_build_support, every build), then the optional
+      demo and admin tools (post_utils, flag utils). The tools come second: the Decision Table
+      Manager and the refresh by usage type use the first bundle's controller and flow.
+    steps:
+      1:
+        # No when: the UX step (its Build Info layout names RLM_Build_Info__mdt), the build
+        # stamp and the readiness wait need this bundle on every build.
+        task: deploy_post_build_support
+      2:
+        task: deploy_post_utils
+        when: project_config.project__custom__utils
+
   prepare_quantumbit:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: deploy_post_utils
-        when: project_config.project__custom__quantumbit
+        # Not QuantumBit branding, so not gated on quantumbit. Here, and first, because it
+        # follows deploy_full and precedes every step that uses either bundle.
+        flow: prepare_utils
       2:
         flow: prepare_approvals
       3:
@@ -4199,65 +4223,59 @@ flows:
         options:
           api_names: *ps_quantumbit
       5:
-        # deploy_post_utils (step 1) ships the Expression Set Manager component;
-        # assign its dedicated least-privilege permission set here so quantumbit
-        # builds (where tso=false) grant it. The tso flow assigns it via
-        # the tso_permission_sets set.
+        # Steps 5-11 and 14 assign the permission sets post_utils ships, so each needs
+        # utils and none needs quantumbit. This one: the Expression Set Manager
+        # component's dedicated least-privilege permission set.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_expression_set_manager
       6:
-        # The other component deploy_post_utils ships: the Account Utilities
-        # reset. Assigns its class access to the running admin, the only user the
-        # reset serves (admin-only, todo 397). The tso flow assigns it via
-        # the tso_permission_sets set.
+        # The Account Utilities reset. Assigns its class access to the running admin,
+        # the only user the reset serves (admin-only, todo 397).
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_account_utilities
       7:
-        # And the third: the Decision Table Manager on the Home page. Without
-        # this its accordion section renders for a persona user and every action
-        # fails on Apex class access. The tso flow assigns it via
-        # the tso_permission_sets set.
+        # The Decision Table Manager on the Home page. Without this its accordion
+        # section renders for a permission-set-only user and every action fails on
+        # Apex class access.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_decision_table_manager
       8:
-        # And the fourth: the Rebuild Search Index section, which shares the Home
+        # The Rebuild Search Index section, which shares the Home
         # page accordion with the Decision Table Manager above. Same failure
         # without it, and worse — until this grant existed the class was in no
-        # permission set at all, so nothing in any build ever granted it. The tso
-        # flow assigns it via the tso_permission_sets set.
+        # permission set at all, so nothing in any build ever granted it.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_rebuild_search_index
       9:
-        # Fifth, sixth, and seventh: the two usage controllers
+        # Steps 9-11: the two usage controllers
         # (RLM_UsageOrchestrationController, RLM_UsageUploaderController) and the
         # usage datatables viewer (RLM_UsageDataController). Same persona gap —
         # all three were deployed by deploy_post_utils but never assigned anywhere
         # in the repo, so their LWC components worked only for an admin. Split
         # into separate sets per #318 review: Orchestration controller accepts
-        # client-controlled flow names (arbitrary flow launch capability). The
-        # tso flow assigns all three via the tso_permission_sets set. These steps reach
+        # client-controlled flow names (arbitrary flow launch capability). These steps reach
         # the RUNNING user only; prepare_personas steps 13-14 give Datatables and
         # Uploader to the salesrep persona (todo 185).
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_usage_uploader
       10:
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_usage_orchestration
       11:
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_usage_datatables
       12:
@@ -4274,12 +4292,11 @@ flows:
         task: deploy_post_setup_guide
         when: project_config.project__custom__quantumbit
       14:
-        # The renewal quick actions deploy_post_utils (step 1) places on the
+        # The renewal quick actions post_utils ships for the
         # opportunity page call RLM_RenewalAssetLock; without this a non-admin sees
         # Generate Renewal Quote and Consolidate Renewals but faults running them.
-        # The tso flow assigns it via the tso_permission_sets set.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
           api_names: *ps_renewal_quotes
       15:
@@ -4289,8 +4306,9 @@ flows:
         flow: prepare_integrations
       16:
         # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
-        # quote redirect component. Before prepare_ux (prepare_rlm_org step 30), which places
-        # the quick actions and the two fields on the Asset, Opportunity and Quote pages.
+        # quote redirect component, so with utils off this deploy fails. Before prepare_ux
+        # (prepare_rlm_org step 30), which places the quick actions and the two fields on the
+        # Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions
         when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
       17:
@@ -4310,9 +4328,8 @@ flows:
         when: project_config.project__custom__tso
         options:
           access_set: tso_platform_groups
-      2:
-        task: deploy_post_utils
-        when: project_config.project__custom__tso
+      # There is no step 2: it deployed post_utils a second time. prepare_utils (in
+      # prepare_quantumbit, step 7 of prepare_rlm_org) now deploys it once, when utils is on.
       3:
         task: deploy_post_tso
         when: project_config.project__custom__tso
@@ -5065,8 +5082,8 @@ flows:
       request (bare, it waits on every table and fails on a template-spun org). Run it before
       stale_workshop_practice_entry: once the entry is staled it exits 1 on the stale table,
       the intended lab state, and check_search_index_readiness checks the index alone.
-      The readiness task needs post_utils' decision table controller, deployed only with
-      quantumbit or tso.
+      The readiness task needs the decision table controller in post_build_support, which every
+      build deploys.
       The per-org fixtures (stale_workshop_practice_entry,
       seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
     steps:
@@ -5193,10 +5210,11 @@ flows:
     steps:
       1:
         task: configure_revenue_settings
-        when: "not (project_config.project__custom__quantumbit or project_config.project__custom__tso)"
+        when: "not project_config.project__custom__utils"
       2:
+        # Both flows ship in post_utils. Without it, step 1 leaves the two settings as the org has them.
         task: configure_revenue_settings
-        when: "project_config.project__custom__quantumbit or project_config.project__custom__tso"
+        when: project_config.project__custom__utils
         options:
           create_contracts_flow: RLM_CreateContractFromQuote
           manage_assets_flow: RLM_ARC_Assets
@@ -5302,12 +5320,11 @@ flows:
         # decision-table metadata and queues the platform's own refresh action. It
         # deletes nothing, and the refresh is the same operation the Setup page offers.
         #
-        # Gated on quantumbit OR tso because the permission set ships with post_utils,
-        # which only those builds deploy: assigning it on a personas-only build would
-        # fail on a PermissionSet that was never deployed. The flags are checked, not
-        # whether the metadata landed, so running prepare_personas on its own needs
-        # post_utils deployed first (prepare_rlm_org deploys it in prepare_quantumbit
-        # and prepare_tso, before prepare_personas).
+        # Gated on utils because the permission set ships with post_utils: assigning it
+        # with utils off would fail on a PermissionSet that was never deployed. The flags
+        # are checked, not whether the metadata landed, so running prepare_personas on its
+        # own needs post_utils deployed first (prepare_rlm_org deploys it in prepare_utils,
+        # before prepare_personas).
         #
         # ⚠ The persona grant stops here, and does NOT extend to the other two
         # sections of that same accordion — RLM_ExpressionSetManager and
@@ -5320,7 +5337,7 @@ flows:
         # one of the three narrow enough to justify the persona assignment; the
         # persona sees the other two error, deliberately.
         task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
+        when: project_config.project__custom__personas and project_config.project__custom__utils
         options:
           api_names: *ps_decision_table_manager
           user_alias: salesrep
@@ -5361,10 +5378,10 @@ flows:
         # is class access to an invocable that only locks the assets being renewed, plus
         # the Asset (and required Account and Contact) read its user-mode query needs.
         #
-        # Gated on quantumbit OR tso: the permission set ships with post_utils, which only quantumbit and tso builds deploy, so assigning it on a
-        # personas-only build would fail on a PermissionSet that was never deployed.
+        # Gated on utils: the permission set ships with post_utils, so assigning it with
+        # utils off would fail on a PermissionSet that was never deployed.
         task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
+        when: project_config.project__custom__personas and project_config.project__custom__utils
         options:
           api_names: *ps_renewal_quotes
           user_alias: salesrep
@@ -5387,16 +5404,16 @@ flows:
         # persona's Process Usage button is left without it, deliberately (the step 9
         # reasoning).
         #
-        # Gated on quantumbit OR tso: both sets ship with post_utils, which only those
-        # builds deploy, so assigning them on a personas-only build would fail.
+        # Gated on utils: both sets ship with post_utils, so assigning them with utils
+        # off would fail.
         task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
+        when: project_config.project__custom__personas and project_config.project__custom__utils
         options:
           api_names: *ps_usage_datatables
           user_alias: salesrep
       14:
         task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
+        when: project_config.project__custom__personas and project_config.project__custom__utils
         options:
           api_names: *ps_usage_uploader
           user_alias: salesrep

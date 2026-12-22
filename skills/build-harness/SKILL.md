@@ -549,8 +549,8 @@ harness's own record, not the org's state, so read the org after a build or resu
 
 - **After a run or resume that exits 0.** Wait for: the decision table refreshes and the Product Catalog
   search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
-  both when `quantumbit` or `tso` is on; confirm in `scenario.log` that it ran and passed. Without it
-  (flags off, or a resume that stopped earlier), poll
+  both; confirm in `scenario.log` that it ran and passed. Without it (a resume that stopped earlier),
+  poll
   `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>`
   for the tables the `refresh_all_decision_tables` steps refresh under the build's flags (not every table in the org).
   A table is done when `Status` is `Active`, `RefreshStatus` is `Completed`, and the later of its two sync stamps is

@@ -69,7 +69,7 @@ Equivalent from a CLI runner:
 
 Mechanism and rules: [decision-tables](../decision-tables/SKILL.md). Apex cannot call the refresh action, so
 the snippet starts the controller, which starts `RLM_Refresh_Decision_Tables_Bulk`
-[Repo: unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls]. Only `SingleSobject` and
+[Repo: unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls]. Only `SingleSobject` and
 `MultipleSobjects` tables are chosen; CSV tables have no source rows to resync. Incremental is passed `false`:
 the flag `IsIncrementalSyncEnabled` is not consulted on Release 264 and the platform may choose the refresh
 type itself [Repo: skills/decision-tables/lifecycle-and-refresh.md].

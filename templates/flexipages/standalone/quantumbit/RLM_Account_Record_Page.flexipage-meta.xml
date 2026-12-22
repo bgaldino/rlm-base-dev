@@ -13,21 +13,6 @@
                             <value>Edit</value>
                         </valueListItems>
                         <valueListItems>
-                            <value>Account.RLM_Reset_Account</value>
-                            <visibilityRule>
-                                <criteria>
-                                    <leftValue>{!$Permission.StandardPermission.ModifyAllData}</leftValue>
-                                    <operator>EQUAL</operator>
-                                    <rightValue>true</rightValue>
-                                </criteria>
-                                <criteria>
-                                    <leftValue>{!$Permission.StandardPermission.ViewAllData}</leftValue>
-                                    <operator>EQUAL</operator>
-                                    <rightValue>true</rightValue>
-                                </criteria>
-                            </visibilityRule>
-                        </valueListItems>
-                        <valueListItems>
                             <value>PreviewInvoices</value>
                         </valueListItems>
                         <valueListItems>
@@ -1241,84 +1226,6 @@
     <flexiPageRegions>
         <itemInstances>
             <componentInstance>
-                <componentName>rlmUsageUploader</componentName>
-                <identifier>rlm_usage_uploader</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>orchestrationFlowApiName</name>
-                    <value>RLM_OrchestrateUsageManagement</value>
-                </componentInstanceProperties>
-                <componentName>rlmUsageOrchestration</componentName>
-                <identifier>c_rlmUsageOrchestration</identifier>
-            </componentInstance>
-        </itemInstances>
-        <name>Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5</name>
-        <type>Facet</type>
-    </flexiPageRegions>
-    <flexiPageRegions>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>cardTitle</name>
-                    <value>Usage</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>fieldSetName</name>
-                    <value>RLM_UsageDatatable</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>usageObject</name>
-                    <value>TransactionJournal</value>
-                </componentInstanceProperties>
-                <componentName>rlmUsageDataTable</componentName>
-                <identifier>c_rlmUsageDataTable</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>cardTitle</name>
-                    <value>Usage Summaries</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>fieldSetName</name>
-                    <value>RLM_UsageDatatable</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>usageObject</name>
-                    <value>UsageSummary</value>
-                </componentInstanceProperties>
-                <componentName>rlmUsageDataTable</componentName>
-                <identifier>c_rlmUsageDataTable2</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>cardTitle</name>
-                    <value>Liable Summaries</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>fieldSetName</name>
-                    <value>RLM_UsageDatatable</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>usageObject</name>
-                    <value>UsageBillingPeriodItem</value>
-                </componentInstanceProperties>
-                <componentName>rlmUsageDataTable</componentName>
-                <identifier>c_rlmUsageDataTable3</identifier>
-            </componentInstance>
-        </itemInstances>
-        <name>Facet-76337227-a895-4263-8ab3-adb5a209009d</name>
-        <type>Facet</type>
-    </flexiPageRegions>
-    <flexiPageRegions>
-        <itemInstances>
-            <componentInstance>
                 <componentInstanceProperties>
                     <name>body</name>
                     <value>Facet-1fae57a0-6690-43fe-9956-ad9c25559adb</value>
@@ -1357,34 +1264,6 @@
                 </componentInstanceProperties>
                 <componentName>flexipage:tab</componentName>
                 <identifier>flexipage_tab11</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>body</name>
-                    <value>Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>title</name>
-                    <value>Add Usage</value>
-                </componentInstanceProperties>
-                <componentName>flexipage:tab</componentName>
-                <identifier>flexipage_tab</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
-                <componentInstanceProperties>
-                    <name>body</name>
-                    <value>Facet-76337227-a895-4263-8ab3-adb5a209009d</value>
-                </componentInstanceProperties>
-                <componentInstanceProperties>
-                    <name>title</name>
-                    <value>View Usage</value>
-                </componentInstanceProperties>
-                <componentName>flexipage:tab</componentName>
-                <identifier>flexipage_tab4</identifier>
             </componentInstance>
         </itemInstances>
         <name>Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892</name>

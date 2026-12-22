@@ -720,7 +720,7 @@ CHECKS = [
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
         triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
                   "scripts/context_service/examples/contextServiceLifecycle.apex",
-                  "unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls",
+                  "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransactionTest.cls"],
         deps=[], gating=True,

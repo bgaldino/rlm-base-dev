@@ -151,7 +151,7 @@ Measured on a fresh 264 build, 40 tables:
   [Measured: 2026-11-19, 264, scratch, one org]. A screen flow with no run mode runs in the user's
   context and its subflow inherits that (inferred), so a non-admin's reset is expected to refresh
   nothing; the subflow still finished because the bulk flow's fault path counts the error instead
-  of raising it [Repo: unpackaged/post_utils/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml]. [Open: run the reset itself as a
+  of raising it [Repo: unpackaged/post_build_support/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml]. [Open: run the reset itself as a
   non-admin and read its screen and the table stamps; unchanged stamps with no screen error mean a silent no-op]
   Activating a contract or an order as that sales rep refreshed every table its activation flow
   names [Measured: 2026-11-18, 264, scratch] (order, and contract on 2026-11-19; one org; SKILL.md rule 1).

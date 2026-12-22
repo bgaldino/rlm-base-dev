@@ -5,9 +5,9 @@ and starts a Product Catalog search index build (step 34). Both run asynchronous
 a few minutes, and until both finish the catalog cannot be browsed: a Place Sales
 Transaction made right after a build is refused with INVALID_API_INPUT "Could not find
 product with ID" (todo 312). This task polls until both have finished, so a build that
-reports success is usable. It is step 38, run when ``quantumbit`` or ``tso`` is on: the
-decision table check reads ``RLM_DecisionTableManagerController``, which ``deploy_post_utils``
-deploys only under those flags.
+reports success is usable. It is step 38, on every build: the
+decision table check reads ``RLM_DecisionTableManagerController``, which
+``deploy_post_build_support`` deploys whatever the flags.
 
 - Decision tables: the task waits on the tables named in step 33's refresh steps (the
   ``RefreshDecisionTable`` tasks). It reads them from ``refresh_all_decision_tables`` in the
@@ -176,7 +176,7 @@ def decision_table_state(result, expected, flow=REFRESH_FLOW):
     notes = {"skipped": [], "warned": []}
     if not result.get("compiled"):
         return FAILED, ("The decision table check did not compile, so RLM_DecisionTableManagerController "
-                        f"is not deployed (run deploy_post_utils): {result.get('compileProblem')}"), notes
+                        f"is not deployed (run deploy_post_build_support): {result.get('compileProblem')}"), notes
     message = result.get("exceptionMessage") or ""
     if TABLES_PREFIX not in message:
         return FAILED, f"The decision table check failed: {message or result}", notes
