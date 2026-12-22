@@ -84,7 +84,9 @@ templates/
 │       ├── constraints/                # RLM_Product_Record_Page
 │       ├── docgen/                     # RLM_Quote_Record_Page
 │       ├── guidedselling/              # RLM_Product_Record_Page
-│       ├── large_stx/                  # Account, Order and Quote record pages
+│       ├── large_stx/                  # Order and Quote record pages
+│       ├── large_stx_utils/            # RLM_Account_Record_Page, utils=true (after the QuickQuote action)
+│       ├── large_stx_no_utils/         # RLM_Account_Record_Page, utils=false
 │       ├── personas/                   # RLM_Quote_Record_Page
 │       ├── prm_pricing/                # RLM_Account_Record_Page, RLM_Quote_Record_Page
 │       ├── quantumbit/                 # RLM_Home_Page_Default
@@ -152,7 +154,7 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → utils_standard → utils_payments → utils_quantumbit → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
+`quantumbit → utils → utils_standard → utils_payments → utils_quantumbit → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -165,12 +167,13 @@ Account page has two patches because its Billing tab is laid out differently wit
 `billing_core_quantumbit` puts the components above that page's sub-tabs, `billing_core_standard`
 before the first related list of the base and payments pages.
 
-The `utils` patches place everything `unpackaged/post_utils` ships: no template outside them names
-one of its components, so a build with `utils` off assembles pages that need none of them
+Only the `utils` patches place a component `unpackaged/post_utils` ships: no template outside them
+names one, so a build with `utils` off assembles pages that need none of them
 (`tests/test_ux_tool.py` checks both). The Account page has three more patch directories because its
 base, payments and quantumbit sources are laid out differently: `utils_standard` adds the base
 page's usage tabs, `utils_payments` the payments page's Reset Account action, and
-`utils_quantumbit` both on the quantumbit page.
+`utils_quantumbit` both on the quantumbit page. The Home page exists only with `quantumbit` on, so
+without it the Home page tools deploy but no page shows them.
 
 **Tier gates**: each standalone directory and patch directory is keyed by a
 *gate*, the flags that must all be true for it to be assembled. A gate mirrors

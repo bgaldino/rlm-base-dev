@@ -56,6 +56,10 @@ UTILS_GATE: Gate = ("utils",)
 UTILS_STANDARD_GATE: Gate = UTILS_GATE + ("!payments", "!quantumbit")
 UTILS_PAYMENTS_GATE: Gate = UTILS_GATE + ("payments", "!quantumbit")
 UTILS_QUANTUMBIT_GATE: Gate = UTILS_GATE + ("quantumbit",)
+#: The Account page's Set Up Quote action follows QuickQuote, which the utils patch inserts, so
+#: with utils off it needs another anchor.
+LARGE_STX_UTILS_GATE: Gate = ("large_stx", "utils")
+LARGE_STX_NO_UTILS_GATE: Gate = ("large_stx", "!utils")
 
 
 def gate_flag(term: str) -> str:
@@ -121,6 +125,8 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("tso",),           "tso"),
     (("constraints",),   "constraints"),
     (("large_stx",),     "large_stx"),
+    (LARGE_STX_UTILS_GATE,    "large_stx_utils"),
+    (LARGE_STX_NO_UTILS_GATE, "large_stx_no_utils"),
     (("collections",),   "collections"),
     (("personas",),      "personas"),
     (PRM_PRICING_GATE,   "prm_pricing"),

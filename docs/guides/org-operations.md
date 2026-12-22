@@ -177,7 +177,7 @@ Which step needs what:
 from inside it. Ask whoever provisioned the org whether the post-spin checks were already
 run. If they were not:
 
-- **In the org.** A QuantumBit build puts two utilities on its Home page: **Decision
+- **In the org.** A QuantumBit build with `utils` on (the default) puts two utilities on its Home page: **Decision
   Tables** (refresh the tables shown, and read each one as Fresh, Stale, Not comparable or
   Unknown) and **Catalog Index** (build the search index). The workshop's
   [environment check](workshop/block-0-environment-check.md#refresh-decision-tables-and-build-the-catalog-index)

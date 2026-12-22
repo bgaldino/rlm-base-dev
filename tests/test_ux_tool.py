@@ -1539,7 +1539,7 @@ def test_only_utils_patches_name_a_post_utils_component():
         elif mentions:
             found[str(path.relative_to(REPO_ROOT))] = mentions
     assert found == {}
-    assert inside == gated   # and the scan does see the components the utils patches place
+    assert {d.name for d in inside} == {"utils", "utils_standard", "utils_payments", "utils_quantumbit"}   # and the scan does see the components the utils patches place
 
 
 UTILS_VARIANTS = [(), ("payments=false",), ("quantumbit=false",), ("quantumbit=false", "payments=false"),
@@ -1568,6 +1568,15 @@ def test_utils_on_reaches_every_account_page(tmp_path, extra, reset, usage):
     assert text.count("Account.RLM_QuickQuote") == 1
     assert text.count("Account.RLM_Reset_Account") == reset
     assert len(re.findall(r"<componentName>(?:c:)?rlmUsageUploader<", text)) == usage
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false")])
+@pytest.mark.parametrize("utils", ["true", "false"])
+def test_large_stx_places_set_up_quote_with_and_without_utils(tmp_path, utils, extra):
+    """The action ships in post_large_stx, so it must not depend on an anchor utils inserts."""
+    out = _assemble_with(tmp_path, "large_stx=true", f"utils={utils}", *extra)
+    text = (out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml").read_text(encoding="utf-8")
+    assert text.count("Account.RLM_Set_Up_Quote") == 1
 
 
 CORE_BILLING_COMPONENTS = {
