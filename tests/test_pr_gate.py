@@ -4299,6 +4299,13 @@ for _rel in ("scripts/bin/x", "docs/SKILL.md", "tests/workflows/x", "docs/skills
     check(f"the look-alike {_rel} does not select skill_packaging",
           not pr_gate.selects(_sp, [_rel]), _rel)
 
+# tests/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
+# that read: named_paths() keeps a slash-free name only when it is a root-level file, and `skills` is
+# a folder. So the selection is asserted here, with a path no narrower trigger would match.
+_sce = check_named("sfdmu_csv_expectation")
+check("any file under skills/ selects sfdmu_csv_expectation, whose suite walks that tree",
+      _sce is not None and pr_gate.selects(_sce, ["skills/probe/any.md"]))
+
 print("\nEvery file a check reads can select that check")
 # The absence hole one level up from a missing check: a check that runs, but not when the
 # input it asserts against changes. Five of these shipped at once — a suite asserting that
@@ -4334,7 +4341,6 @@ NOT_INPUTS = {
         # surfaced locally and would not in CI.
         "../rlm-base-dev": "a local_path_hint resolved inside a throwaway temp tree",
         ".claude/skills": "a skill surface created inside a throwaway clone",
-        "skills": "a skill surface created inside a throwaway clone",
     },
     "tests/test_claude_hooks.py": {
         # Rule 4's fixture clone (a temp `.agents/artifacts` with its own `.git`). They exist in
@@ -6442,7 +6448,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 970
+EXPECTED = 971
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

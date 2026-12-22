@@ -11,7 +11,7 @@ separate Claude-only contract.
   versions and the catalog fallback.
 - **Outside a clone:** the plugin installs the skills and this repository's scripts (verified
   from the GitHub source); the zip and the installer carry the skill
-  files alone; the zip has been verified in Claude Code. See the [install guide](../../docs/guides/agent-skill-discovery.md).
+  files alone; the zip has been verified in Claude Code. Both were checked before the skills moved to `skills/` and have not been rerun since. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** `CLAUDE.md` is a symlink to `AGENTS.md`;
   `AGENTS.md` is the authoritative root contract — edit only `AGENTS.md`.
 - **Task-specific skills:** pick a skill by task in the router,

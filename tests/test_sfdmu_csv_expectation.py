@@ -2246,6 +2246,8 @@ def baseline_sites():
     # normalizer" — both are "NUMBER High" — and including them would fail "every hit claims 7"
     # below for a reason that has nothing to do with drift. Better to stop stating the bare number
     # there (the fix actually applied) than to teach this sweep the difference.
+    # `skills` is a single-segment directory too, and has to stay whole: tests/test_pr_gate.py asserts
+    # directly that any file under it selects this suite.
     roots = ["AGENTS.md", "scripts/ai", "docs/features", "skills", "tests/test_pr_gate.py"]
     sites = {}
     for root in roots:

@@ -11,7 +11,7 @@ project contract for every task in this repository.
   versions and the catalog fallback.
 - **Outside a clone:** the plugin installs the skills and this repository's scripts (verified in the
   Codex CLI from the GitHub source); the
-  zip and the installer carry the skill files alone; the zip has been verified in the Codex CLI. See the [install guide](../../docs/guides/agent-skill-discovery.md).
+  zip and the installer carry the skill files alone; the zip has been verified in the Codex CLI. Both were checked before the skills moved to `skills/` and have not been rerun since. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** read and obey `AGENTS.md` first.
 - **Task-specific skills:** pick a skill by task in the router,
   `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by

@@ -245,7 +245,7 @@ with TemporaryDirectory() as parent:
           found.path == fork and found.identity == "verified-self" and not found.rejected,
           (found.path, found.identity, found.rejected))
 
-    # The surface test is structural. Were PMOS to grow skills, it would pass for
+    # The surface test is structural. Were PMOS to grow a root `skills`, it would pass for
     # Foundations; its remote is what still says otherwise.
     grown = clone(parent, "pmos-grown", remote=PMOS_URL, surfaces=FOUNDATIONS_SURFACES)
     found = skill_manifest._discover_repo(
