@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**287 tasks** across **8 groups**.
+**288 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*199 task(s)*
+*200 task(s)*
 
 ### `activate_agents`
 
@@ -1847,6 +1847,18 @@
 
 ---
 
+### `deploy_post_integrations`
+
+**Description:** Deploy the mock integrations the tax and DRO data and Contracts AI use (unpackaged/post_integrations): external and named credentials, the DRO integration provider definitions and the DRO_Integrations permission set. The SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out when neither is set. Repo files are never modified (the value goes into the deploy zip).
+
+**Class:** `tasks.rlm_external_credentials.DeployWithAwsAccountId`
+
+**Options:**
+
+- `path`: `unpackaged/post_integrations`
+
+---
+
 ### `deploy_post_large_stx`
 
 **Description:** Deploy Large Sales Transaction metadata
@@ -2018,9 +2030,9 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata. The SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out when neither is set. Repo files are never modified (the value goes into the deploy zip).
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and images, and the QuantumBit flow, permission sets and pricing action parameters. The credentials and DRO integration providers deploy separately (deploy_post_integrations).
 
-**Class:** `tasks.rlm_external_credentials.DeployWithAwsAccountId`
+**Class:** `cumulusci.tasks.salesforce.Deploy`
 
 **Options:**
 

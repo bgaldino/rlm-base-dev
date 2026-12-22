@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**50 flows** across **5 groups**.
+**51 flows** across **5 groups**.
 
 ---
 
@@ -432,6 +432,18 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 
 ---
 
+### `prepare_integrations`
+
+Deploy the mock integrations (credentials and DRO integration providers) that the tax and DRO data and Contracts AI use, and give the running user access to their credential. No brand flag: a build without QuantumBit needs them too.
+
+**Steps:**
+
+1. **task** `deploy_post_integrations`  `when: project_config.project__custom__dro or project_config.project__custom__tax or project_config.project__custom__clm or project_config.project__custom__tso or project_config.project__custom__quantumbit`
+2. **task** `assign_permission_sets`  `when: project_config.project__custom__dro`
+   - `api_names`: `['DRO_Integrations']`
+
+---
+
 ### `prepare_large_stx`
 
 **Steps:**
@@ -660,8 +672,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 13. **task** `deploy_post_setup_guide`  `when: project_config.project__custom__quantumbit`
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
    - `api_names`: `['RLM_RenewalQuotes']`
-15. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__dro`
-   - `api_names`: `['DRO_Integrations']`
+15. **flow** `prepare_integrations`
 16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
    - `api_names`: `['RLM_AssetLifecycleActions']`

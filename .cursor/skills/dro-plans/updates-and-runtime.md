@@ -628,23 +628,24 @@ not that it answers). The two steps that depended on it then have no predecessor
 that already has it. `mfg-dro` has no conditions file yet, so a load of it (no cumulusci.yml task runs one today) would carry both of its tenant steps, which have different names from qb-dro's.
 
 **Mock provider for callout steps.** `DFOApexMockService` (definition in
-`unpackaged/post_quantumbit/integrationProviderDefinitions/`) returns success, response code 200, by default.
+`unpackaged/post_integrations/integrationProviderDefinitions/`) returns success, response code 200, by default.
 Set its provider attribute `Simulate_Failure` to `true` to fail every step that uses that definition, with
-response code 500. A `post_quantumbit` redeploy resets the attribute to `false`.
+response code 500. A `post_integrations` redeploy resets the attribute to `false`.
 
-**Credential access for callout steps.** Every named credential in `unpackaged/post_quantumbit/namedCredentials/`
+**Credential access for callout steps.** Every named credential in `unpackaged/post_integrations/namedCredentials/`
 (`BillingSystemNC`, `LogisticsSystemNC`, `OrderFulfillmentSystemNC`, `OrderFulfillmentSystemNCcanned` and
 `RLM_MockTax`) uses one external credential, `BillingSystemExtCredentials` [Repo:
-unpackaged/post_quantumbit/namedCredentials/], so any callout through `BillingSystemNC`, `LogisticsSystemNC`,
+unpackaged/post_integrations/namedCredentials/], so any callout through `BillingSystemNC`, `LogisticsSystemNC`,
 `OrderFulfillmentSystemNC` or `OrderFulfillmentSystemNCcanned` sends through it. Without principal access to it, a
 callout step on the mock provider (`DFOApexMockService`, which sends to `BillingSystemNC`) failed with
 `SF_DRO_STEP_API_00124` [Measured: 2026-11-25, 264, scratch, one org]; a callout through the other three would likely
 fail the same way [inferred: same external credential], though no shipped provider or Apex uses them (only their own metadata names them). `RLM_MockTax` is used only as the tax
 engine's merchant credential [Repo: datasets/sfdmu/qb/en-US/qb-tax/TaxEngine.csv], and the mock tax engine does not
 send through it: `RLM_MockTaxAdapter` makes no HTTP callout [Repo: unpackaged/pre/4_tax/RLM_MockTaxAdapter.cls]. The
-`DRO_Integrations` permission set (`unpackaged/post_quantumbit/`, deployed with the credential) grants that one
-principal and nothing else. `prepare_quantumbit` step 15 assigns it to the running user when `quantumbit` and `dro`
-are on, so a default build (tso off) needs no manual assignment. On a tso build `deploy_post_tso` overwrites
+`DRO_Integrations` permission set (`unpackaged/post_integrations/`, deployed with the credential) grants that one
+principal and nothing else. `prepare_integrations` (run as `prepare_quantumbit` step 15) deploys that bundle and then
+assigns the set to the running user when `dro` is on, with or without `quantumbit`, so a default build (tso off)
+needs no manual assignment. On a tso build `deploy_post_tso` overwrites
 `RLM_QuantumBit` with a copy that adds field permissions and grants to the `BillingSystemExtCredentials` and
 `SalesforceContractsExtCredentials` principals, which the running user, assigned `RLM_QuantumBit` at step 4, then
 holds. Personas are not covered on either build: neither `DRO_Integrations` (step 15) nor `RLM_QuantumBit` (step 4) is
@@ -658,13 +659,13 @@ assigned to them.
 - Which permission set grants the principal is visible as `SetupEntityAccess` rows of type
   `ExternalCredentialParameter`; on a non-tso build `DRO_Integrations` was the only grantor [Measured: 2026-11-26, 264,
   scratch, one org].
-- The grant cannot live in the base `RLM_QuantumBit` under `force-app`: that deploys before `deploy_quantumbit`
-  creates the credential, and builds without quantumbit never have it [Repo: cumulusci.yml].
+- The grant cannot live in the base `RLM_QuantumBit` under `force-app`: that deploys before
+  `deploy_post_integrations` creates the credential [Repo: cumulusci.yml].
 - `SalesforceContractsExtCredentials` (an `AwsSv4` credential for service `texttract`, Help's spelling) matches Help's
   Contracts AI extraction credential [Help: ind.sf_contracts_create_an_external_credential_and_named_credential;
   inferred from its shape]; no named credential, Apex, flow or DRO step in the repo calls through it (only its own metadata and the tso RLM_QuantumBit name it).
   `DRO_Integrations` does not grant its principal.
-  Its `AwsAccountId` is a committed placeholder: `deploy_quantumbit` sets it in the deploy zip from the
+  Its `AwsAccountId` is a committed placeholder: `deploy_post_integrations` sets it in the deploy zip from the
   sensitive `aws_account_id` option or `RLM_AWS_ACCOUNT_ID`, and leaves the parameter out when neither is
   set [Repo: tasks/rlm_external_credentials.py].
 - Of the shipped plans only `mfg-dro` (not wired into the build) has callout steps through these credentials (eight

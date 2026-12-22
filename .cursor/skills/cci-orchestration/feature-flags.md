@@ -23,14 +23,14 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `billing_ui` | `True` | 4 flow step(s) |
 | `breconfig` | `False` | 2 flow step(s) |
 | `calmdelete` | `True` | 1 flow step(s) |
-| `clm` | `True` | 6 flow step(s) |
+| `clm` | `True` | 7 flow step(s) |
 | `clm_data` | `False` | 2 flow step(s) |
 | `collections` | `True` | 5 flow step(s) |
 | `commerce` | `False` | 2 flow step(s) |
 | `constraints` | `True` | 4 flow step(s) |
 | `constraints_data` | `True` | 6 flow step(s) |
 | `docgen` | `True` | 10 flow step(s) |
-| `dro` | `True` | 11 flow step(s) |
+| `dro` | `True` | 12 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
@@ -55,9 +55,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `rating` | `True` | 14 flow step(s) |
 | `refresh` | `False` | 16 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
-| `tax` | `True` | 15 flow step(s) |
+| `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 16 flow step(s) |
+| `tso` | `False` | 17 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -171,6 +171,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `extend_context_definitions` step 1 → `enable_clm_context_service`
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_contracts`
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_contracts_extraction`
+- `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_clm` step 1 → `insert_clm_data`
 - `prepare_clm` step 2 → `insert_clm_clause_sets`
 
@@ -225,7 +226,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_core` step 15 → `create_dro_rule_library`
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_fulfillment_asset`
-- `prepare_quantumbit` step 15 → `assign_permission_sets`
+- `prepare_integrations` step 1 → `deploy_post_integrations`
+- `prepare_integrations` step 2 → `assign_permission_sets`
 - `prepare_dro` step 1 → `manage_fulfillment_scope_cnfg`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
@@ -436,6 +438,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
+- `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_quantumbit` step 1 → `deploy_post_utils`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
 - `prepare_quantumbit` step 4 → `assign_permission_sets`
@@ -449,7 +452,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 12 → `assign_permission_sets`
 - `prepare_quantumbit` step 13 → `deploy_post_setup_guide`
 - `prepare_quantumbit` step 14 → `assign_permission_sets`
-- `prepare_quantumbit` step 15 → `assign_permission_sets`
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
 - `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
@@ -521,6 +523,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `tax` (default: `True`)
 
+- `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_billing` step 2 → `insert_billing_data`
 - `prepare_billing` step 3 → `insert_q3_billing_data`
 - `prepare_billing` step 4 → `create_sequence_policies`
@@ -541,6 +544,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
+- `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_tso` step 1 → `assign_org_access`
 - `prepare_tso` step 2 → `deploy_post_utils`
 - `prepare_tso` step 3 → `deploy_post_tso`
