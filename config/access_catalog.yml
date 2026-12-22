@@ -100,6 +100,10 @@ ignored:
     names:
       - DynamicCommonOrchestratorAdvancedPsl
       - TaskBasedAgentsPsl
+  - kind: license
+    reason: The build admin's user license does not support it (the org refuses the assignment); it is for a self-service agent user. Revisit when the build creates such a user.
+    names:
+      - RevCloudSelfServeAgentPsl
 
 # The names each assignment step of the build assigns. A step names its set:
 #   task: assign_org_access
