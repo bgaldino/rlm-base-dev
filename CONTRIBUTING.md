@@ -152,7 +152,7 @@ carries the safety guards that cause the most review churn when missed:
   org**; `robot --dryrun` is not verification.
 
 Task-specific guidance lives in the skill files indexed in `AGENTS.md`
-(`.cursor/skills/**` — plain markdown, readable by any tool or human).
+(`skills/**` — plain markdown, readable by any tool or human).
 
 ## 6. Validate Before You Push
 
@@ -193,7 +193,7 @@ npx prettier --check <changed-files>
 npm test                                                   # Jest suites (`lwc/<component>/__tests__/`)
 ```
 
-See [lwc-authoring](.cursor/skills/lwc-authoring/SKILL.md) for component conventions.
+See [lwc-authoring](skills/lwc-authoring/SKILL.md) for component conventions.
 
 Jest suites live in `__tests__/` beside the component and mock its Apex imports. Neither
 deploy path ships them: `.forceignore` excludes `**/__tests__/**` from `sf` deploys, and
@@ -209,7 +209,7 @@ reports MISSING-DEP, which fails the gate. A skipped or todo test fails it too.
 `prettier --check` formats Apex but never compiles or runs it. **Apex changes
 need an org**: deploy, then run the tests, then confirm the permission set is
 actually sufficient at runtime. See
-[apex-authoring](.cursor/skills/apex-authoring/SKILL.md) for class and test conventions.
+[apex-authoring](skills/apex-authoring/SKILL.md) for class and test conventions.
 
 ```sh
 sf project deploy start --target-org <alias>
@@ -226,7 +226,7 @@ resume with `sf project deploy resume`.)
 
 A green test run is necessary but not sufficient — it runs as an admin. See the
 Validation Checks in
-[`.cursor/skills/apex-security-hardening/SKILL.md`](.cursor/skills/apex-security-hardening/SKILL.md)
+[`skills/apex-security-hardening/SKILL.md`](skills/apex-security-hardening/SKILL.md)
 for the read-back and `System.runAs` / persona walk that catch what admin
 context hides.
 
@@ -240,7 +240,7 @@ context hides.
 
 Documentation is part of the change, not a follow-up: when a task, flag, data
 plan, or flow changes, update the docs that name it. The change-surface map in
-[`.cursor/skills/doc-consistency/SKILL.md`](.cursor/skills/doc-consistency/SKILL.md)
+[`skills/doc-consistency/SKILL.md`](skills/doc-consistency/SKILL.md)
 lists exactly which docs each kind of change touches.
 
 Then commit:

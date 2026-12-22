@@ -3,7 +3,7 @@ description: List, claim, release or close a durable todo pack in the artifacts 
 argument-hint: list | show <id> | claim <id> | release <id> | close <id>
 ---
 
-Operate the durable todo tracker, following `.cursor/skills/todo-tracker/SKILL.md`.
+Operate the durable todo tracker, following `skills/todo-tracker/SKILL.md`.
 
 Requested: **$ARGUMENTS**
 

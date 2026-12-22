@@ -150,13 +150,13 @@ class Staleness(unittest.TestCase):
         self.assertEqual(self.rules("[Help: `ind.nope`] <!-- staleness: allow -->"), [])
 
     def test_main_output_and_exit(self):
-        bad = self.root / ".cursor/skills/s/SKILL.md"
+        bad = self.root / "skills/s/SKILL.md"
         touch(bad, "ok\nVerified on Release 262\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = css.main([], self.root)
         self.assertEqual(code, 1)
-        self.assertIn(".cursor/skills/s/SKILL.md:2: stale-pin:", out.getvalue())
+        self.assertIn("skills/s/SKILL.md:2: stale-pin:", out.getvalue())
         touch(bad, "fine\n")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(css.main([], self.root), 0)

@@ -22,7 +22,7 @@ Usage:
         --output scripts/erd/schema_diff/264-schema.json
 
 Use a fresh `prepare_rlm_org` scratch org. Ad-hoc orgs (the old `techido-260`
-example) are ruled out for baselines by .cursor/skills/schema-validation/SKILL.md.
+example) are ruled out for baselines by skills/schema-validation/SKILL.md.
 
 KNOWN LIMITATION — this cannot discover objects, only fields.
 

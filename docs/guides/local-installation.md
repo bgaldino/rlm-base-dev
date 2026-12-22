@@ -9,14 +9,14 @@ or contribute changes to it.
 > **Only using the skills, or working in an org somebody else built?** You can start
 > without any of this. Install the skills with the [install guide](agent-skill-discovery.md), sign
 > in with [Connect an org you were given](org-operations.md#connect-an-org-you-were-given),
-> and ask your agent to use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
+> and ask your agent to use the [`setup-tiers`](../../skills/setup-tiers/SKILL.md)
 > skill; each skill's Needs line says what its steps ask for.
 
 Before cloning, run the bootstrap commands from your chosen workspace directory.
 After cloning, run commands from the repository root unless a step says otherwise.
 For a containerized toolchain, use the [Docker guide](../../docker/README.md). An agent can
 walk you through the install and audit the result: point it at the
-[`toolchain`](../../.cursor/skills/toolchain/SKILL.md) skill.
+[`toolchain`](../../skills/toolchain/SKILL.md) skill.
 
 > **Pasting commands into an interactive zsh?** Run `setopt interactivecomments`
 > first. Without it zsh treats `#` as a command, so a comment line can run or
@@ -222,7 +222,7 @@ pyenv exec python --version
 
 Builds and the pre-merge gate need a git checkout, not a zip download or a plugin
 install. Builds also need a regular clone rather than a git worktree (the
-[`build-harness`](../../.cursor/skills/build-harness/SKILL.md) skill explains why under
+[`build-harness`](../../skills/build-harness/SKILL.md) skill explains why under
 "Where to run a build"); the gate runs from a worktree too.
 
 ```bash

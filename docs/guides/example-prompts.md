@@ -1,7 +1,7 @@
 # Example Prompts: getting started with your coding agent
 
 [Home](../../README.md) · [Documentation index](../index.md)
-[Outcome guide](outcome-guide.md) · [Skill catalog](../../.cursor/skills/README.md)
+[Outcome guide](outcome-guide.md) · [Skill catalog](../../skills/README.md)
 
 Copy a prompt, change the parts in angle brackets, and give it to a coding agent that
 has the skills. Most prompts name the skill so the agent reads the right guide first.
@@ -54,7 +54,7 @@ for each setup I lack. Do not install anything or sign in.
 
 ```text
 Look through the skills you have (in a clone, read AGENTS.md and the skill catalog in
-.cursor/skills/README.md). I want to <describe your goal in one sentence>. Which skill
+skills/README.md). I want to <describe your goal in one sentence>. Which skill
 covers it, which other skills does it hand off to, and what does its Needs line say I
 need before I start? Do not change any files.
 ```
@@ -215,7 +215,7 @@ orders. Tell me which checks still belong in the UI.
 ```
 
 With a browser and a chat assistant, paste the relevant
-[Advanced Approvals skill](../../.cursor/skills/advanced-approvals/SKILL.md).
+[Advanced Approvals skill](../../skills/advanced-approvals/SKILL.md).
 Ask the assistant to predict both chains and give you the click path and evidence
 to capture without making any writes. Create the same quote in the UI and use the
 [Lab 3 checks](workshop/lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).

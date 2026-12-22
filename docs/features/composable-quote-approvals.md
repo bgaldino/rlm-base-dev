@@ -206,7 +206,7 @@ Run these checks before treating an approval-flow change as ready:
   `cci task run apply_approval_flags_overlay -o overlay_file <one-off.json> --org <cci_alias>`.
   Never add `updateSteps` for the overlay's own steps to the shipped file: on a fresh org
   those steps don't exist yet, so the task fails. Deactivate the context version before changing a
-  mapping (`.cursor/skills/context-service/`). Reprice before testing.
+  mapping (`skills/context-service/`). Reprice before testing.
 - Preview Approvals doesn't show steps whose entry conditions depend on the
   `QueryApprovalData` background step's subflow. The Help workaround, mock output values set
   in Flow Builder, edits the flow: do it only in a throwaway version that is never committed

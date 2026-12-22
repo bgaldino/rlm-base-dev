@@ -285,5 +285,5 @@ cci flow run prepare_prm_pricing --org dev
 ## Related Documentation
 
 - [CCI Task/Flow Patterns](../../docs/analysis/cci-task-flow-patterns.md) - See `prepare_prm` flow details
-- [SFDMU Data Plans Skill](../../.cursor/skills/sfdmu-data-plans/SKILL.md) - Data plan authoring guidance
-- [Repository Integration Skill](../../.cursor/skills/repo-integration/SKILL.md) - Feature integration patterns
+- [SFDMU Data Plans Skill](../../skills/sfdmu-data-plans/SKILL.md) - Data plan authoring guidance
+- [Repository Integration Skill](../../skills/repo-integration/SKILL.md) - Feature integration patterns

@@ -8,7 +8,7 @@ records against each other. It never writes. Exit 0 when every check passes or i
 skipped, 1 when any check fails, 2 on bad input or a refused request.
 
 Checks (formulas are documented in
-``.cursor/skills/billing-operations/verification.md``):
+``skills/billing-operations/verification.md``):
 
 ``application_level``
     Line Level orgs put applications in ``PaymentLineInvoiceLine`` /

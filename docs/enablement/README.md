@@ -2,7 +2,7 @@
 
 Hands-on enablement exercises for Salesforce Revenue Cloud, maintained as part of the `rlm-base-dev` project so the materials stay aligned with the org-build automation.
 
-> **Audience for this README:** colleagues reviewing the enablement catalog. Reading this in full takes ~10 minutes and gives you enough context to start reviewing any individual exercise. If you're an authoring agent (Cursor, Claude, etc.) instead, your entry point is [`.cursor/skills/release-enablement/SKILL.md`](../../.cursor/skills/release-enablement/SKILL.md) — read that, not this.
+> **Audience for this README:** colleagues reviewing the enablement catalog. Reading this in full takes ~10 minutes and gives you enough context to start reviewing any individual exercise. If you're an authoring agent (Cursor, Claude, etc.) instead, your entry point is [`skills/release-enablement/SKILL.md`](../../skills/release-enablement/SKILL.md) — read that, not this.
 
 ---
 
@@ -16,7 +16,7 @@ Hands-on enablement exercises for Salesforce Revenue Cloud, maintained as part o
 - **Salesforce Help grounding** uses the per-article markdown snapshots: `docs/salesforce/264/help/` for the current release (1,703 articles) and `docs/salesforce/262/help/` for the prior GA reference (935 articles) — they replace the old per-release master Help PDFs
 - **Where to start your review** depends on your role — see [Reading paths by reviewer role](#reading-paths-by-reviewer-role) below
 
-> **Release context:** which release each branch carries is in [README → Branch Information](../../README.md#branch-information). 262 (Summer '26) is the **prior GA reference** and 264 (Winter '27) is the **current release cycle**; `docs/enablement/264/` has no 264 Hands-On extracts yet; it holds the QB demo script, relabeled from the 262 draft on 2026-10-29. The [264 feature index](../salesforce/264/feature-index.md) is populated from the Help corpus, but authoring waits on tier verification. The 264 Revenue release notes are captured under `docs/salesforce/264/release-notes/` (PR #480) and cross-referenced into the index; they label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; every tier still needs confirming on a live org at GA. The 262 Help-portal snapshot lives at [`../salesforce/262/help/`](../salesforce/262/help/) (935 articles, replaces the prior per-release master Help PDFs). The QB demo script, generated 2026-05-24 as the 262 draft via the [`qb-demo-script` SKILL](../../.cursor/skills/qb-demo-script/SKILL.md), now lives at [`264/qb-demo-script.md`](264/qb-demo-script.md) (262 orgs no longer exist); 262 per-area Hands-On extracts are still pending and will be derived from master coverage as it broadens.
+> **Release context:** which release each branch carries is in [README → Branch Information](../../README.md#branch-information). 262 (Summer '26) is the **prior GA reference** and 264 (Winter '27) is the **current release cycle**; `docs/enablement/264/` has no 264 Hands-On extracts yet; it holds the QB demo script, relabeled from the 262 draft on 2026-10-29. The [264 feature index](../salesforce/264/feature-index.md) is populated from the Help corpus, but authoring waits on tier verification. The 264 Revenue release notes are captured under `docs/salesforce/264/release-notes/` (PR #480) and cross-referenced into the index; they label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; every tier still needs confirming on a live org at GA. The 262 Help-portal snapshot lives at [`../salesforce/262/help/`](../salesforce/262/help/) (935 articles, replaces the prior per-release master Help PDFs). The QB demo script, generated 2026-05-24 as the 262 draft via the [`qb-demo-script` SKILL](../../skills/qb-demo-script/SKILL.md), now lives at [`264/qb-demo-script.md`](264/qb-demo-script.md) (262 orgs no longer exist); 262 per-area Hands-On extracts are still pending and will be derived from master coverage as it broadens.
 
 ---
 
@@ -34,7 +34,7 @@ Each section in a master exercise carries version-aware metadata (`introduced`, 
 
 Filtered views of the master, scoped to net-new and enhanced features for a specific release. **Used by sellers / SEs / customers** who already know the prior cycle and want only the delta. Currently maintained manually; eventual auto-gen will derive them mechanically from master frontmatter.
 
-The per-release directories also host **release-specific SE/partner artifacts** that aren't filtered views of master — currently the QB demo script ([`264/qb-demo-script.md`](264/qb-demo-script.md)). These have their own authoring SKILL (`.cursor/skills/qb-demo-script/`) and ground on the same QB scenario reference as the master exercises.
+The per-release directories also host **release-specific SE/partner artifacts** that aren't filtered views of master — currently the QB demo script ([`264/qb-demo-script.md`](264/qb-demo-script.md)). These have their own authoring SKILL (`skills/qb-demo-script/`) and ground on the same QB scenario reference as the master exercises.
 
 > **Why not just one document?** The same text serves these two audiences poorly. A workshop attendee learning Pricing for the first time needs foundational concepts (price books, procedures, selling models) **before** they hit "what's new in 260." A seller pitching 260 to an existing customer wants only the delta. Forcing both into one document means each audience reads through content they don't need.
 
@@ -145,7 +145,7 @@ Your goal: confirm the materials work for customer enablement (or could, after p
 
 ### 🤖 Authoring agent (you don't need this README)
 
-Read [`.cursor/skills/release-enablement/SKILL.md`](../../.cursor/skills/release-enablement/SKILL.md) and [`authoring-patterns.md`](../../.cursor/skills/release-enablement/authoring-patterns.md). Those are the entry points for any agent — Claude, Cursor, etc. — that's authoring or maintaining exercises. The skills tell you how to work; the QB Scenario Reference tells you what to anchor walkthroughs to.
+Read [`skills/release-enablement/SKILL.md`](../../skills/release-enablement/SKILL.md) and [`authoring-patterns.md`](../../skills/release-enablement/authoring-patterns.md). Those are the entry points for any agent — Claude, Cursor, etc. — that's authoring or maintaining exercises. The skills tell you how to work; the QB Scenario Reference tells you what to anchor walkthroughs to.
 
 ---
 
@@ -206,8 +206,8 @@ For an authoring agent picking up the work later, the captured release notes (e.
 
 Two implementation files for cross-workstation handoff:
 
-- [`.cursor/skills/release-enablement/SKILL.md`](../../.cursor/skills/release-enablement/SKILL.md) — workflow, source inventory pattern, frontmatter schema, two-tier model documentation
-- [`.cursor/skills/release-enablement/authoring-patterns.md`](../../.cursor/skills/release-enablement/authoring-patterns.md) — 11 patterns for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split)
+- [`skills/release-enablement/SKILL.md`](../../skills/release-enablement/SKILL.md) — workflow, source inventory pattern, frontmatter schema, two-tier model documentation
+- [`skills/release-enablement/authoring-patterns.md`](../../skills/release-enablement/authoring-patterns.md) — 11 patterns for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split)
 
 These were derived inductively — Pattern N was added only after at least two exercises had encountered the same edge case ("two implementations before abstraction").
 
@@ -299,7 +299,7 @@ Project conventions that affect this work:
 
 - All `.md` files in `docs/` use **lower-kebab-case** filenames
 - Markdown is the source; distribution artifacts (PDF / Word) render from markdown
-- Skills live at `.cursor/skills/` and are usable by any agent (Cursor-specific format but plain markdown)
+- Skills live at `skills/` and are usable by any agent (Cursor-specific format but plain markdown)
 
 ---
 
@@ -323,8 +323,8 @@ Project conventions that affect this work:
 | 📘 [Master PCM Exercise](master/01-product-catalog-management.md) | First master exercise — Part 1 of the workshop |
 | 📘 [Master Pricing Exercise](master/02-salesforce-pricing.md) | Second master exercise — Part 2 of the workshop |
 | 📊 [Coverage Matrix](coverage-matrix.md) | What's drafted across releases |
-| 🔧 [Release Enablement Skill](../../.cursor/skills/release-enablement/SKILL.md) | For authoring agents — workflow + source inventory |
-| 📐 [Authoring Patterns](../../.cursor/skills/release-enablement/authoring-patterns.md) | 11 patterns for edge cases |
+| 🔧 [Release Enablement Skill](../../skills/release-enablement/SKILL.md) | For authoring agents — workflow + source inventory |
+| 📐 [Authoring Patterns](../../skills/release-enablement/authoring-patterns.md) | 11 patterns for edge cases |
 | 📋 [264 Feature Index](../salesforce/264/feature-index.md) | What's new in 264 (current release cycle; Help-derived, tiers pending) |
 | 🎬 [264 QB Demo Script](264/qb-demo-script.md) | Per-release SE/partner demo script for 264 (relabeled from the 262 draft) |
 | 📚 [264 Help Snapshot](../salesforce/264/help/) | Per-article markdown mirror of help.salesforce.com for 264 (1,703 articles) |

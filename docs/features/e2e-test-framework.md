@@ -472,7 +472,7 @@ robot_my_test:
 contract (ag-Grid split containers correlated by vertical position, which the keyword still
 does; on 264 the `row-id` is shared across them and is the preferred address — async menu
 render, shadow-boundary text) is documented in
-`.cursor/skills/robot-testing/patterns.md`.
+`skills/robot-testing/patterns.md`.
 
 ### Async / API
 | Keyword | Arguments | Description |

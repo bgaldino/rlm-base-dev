@@ -12,7 +12,7 @@ troubleshoot it. What you can run depends on what you have installed.
 | A clone of this repository with the build toolchain: CumulusCI and SFDMU (`build`) | Everything on this page | [Local installation](local-installation.md), then [Quick start](#quick-start) |
 
 Not sure which row you are in? Ask your agent to use the
-[`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill; it checks and tells you.
+[`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill; it checks and tells you.
 
 From [Quick start](#quick-start) down, every section uses `cci` commands and needs the
 build toolchain (`build`), unless it says otherwise: run those commands from the root of a
@@ -30,9 +30,9 @@ a deployment.
 - [Troubleshooting](#troubleshooting)
 
 For the full sequence, read the [build-process guide](prepare-rlm-org-build-guide.md).
-Use the generated [task reference](../../.cursor/skills/cci-orchestration/tasks-reference.md),
-[flow reference](../../.cursor/skills/cci-orchestration/flows-reference.md), and
-[feature flags](../../.cursor/skills/cci-orchestration/feature-flags.md) for options,
+Use the generated [task reference](../../skills/cci-orchestration/tasks-reference.md),
+[flow reference](../../skills/cci-orchestration/flows-reference.md), and
+[feature flags](../../skills/cci-orchestration/feature-flags.md) for options,
 flow definitions, and flag conditions.
 
 ## Connect an org you were given
@@ -58,7 +58,7 @@ an agent's chat.
   line says what its steps use; the [example prompts](example-prompts.md) are grouped the
   same way.
 - Run anonymous Apex from the
-  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill,
+  [headless-org-operations](../../skills/headless-org-operations/SKILL.md) skill,
   which is written for a machine without this repository: it gives paste-ready snippets
   (refresh the Active decision tables, set the default app) to run with
   `sf apex run --file <file> --target-org <sf-alias>`. These write to the org; read the
@@ -122,7 +122,7 @@ Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
 `--keep-orgs` only stops the harness deleting the org after a successful build; it does
 not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
 raise `days` on the scenario and pass `--scenarios-file <copy>`; the
-[build-harness skill](../../.cursor/skills/build-harness/SKILL.md) has the recipe under
+[build-harness skill](../../skills/build-harness/SKILL.md) has the recipe under
 "Keep an org for a multi-day build". The Build Manager TUI defaults to 30 days.
 
 ### Deploy to an Existing Org
@@ -187,7 +187,7 @@ run. If they were not:
 - **Decision tables with the Salesforce CLI.** With the repository's files,
   `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
   ([toolkit](../../scripts/decision_tables/README.md)). Without them, the
-  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
+  [headless-org-operations](../../skills/headless-org-operations/SKILL.md) skill
   queues a refresh of the Active tables with anonymous Apex and gives a separate verify
   snippet; run it as a System Administrator, for the same reason. Neither covers the
   search index.
@@ -219,17 +219,17 @@ refresh clears this; an incremental one does not") needs a full refresh, but not
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
 type unless an admin turns on "Auto Select Refresh for Decision Tables" (Setup, Decision Tables,
 Settings), which hands the choice back to the request
-[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. [Open: does a non-incremental
+[Repo: skills/decision-tables/lifecycle-and-refresh.md]. [Open: does a non-incremental
 request then run full on a spun org? Settle it by turning the toggle on in a spun org, running
 `refresh_all_decision_tables`, then `check_decision_table_freshness`.] In 264 a refresh within a day of the template's last full sync can run incremental and
 leave the table Stale, so if it still reads Stale after the run above, rerun
 `refresh_all_decision_tables` once more than 24 hours after the table's last full sync
-[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
+[Repo: skills/decision-tables/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
 (40 Standard, 60 Advanced), and a refresh response other than Queued fails the task once every
 table has been tried, so do not loop the flow. Then continue with [Verify your org](#verify-your-org) from
 step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
 until an admin has run the rules once; see the
-[troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md) entry
+[troubleshooting skill](../../skills/troubleshooting/SKILL.md) entry
 "A non-admin's quote fails: Something went wrong while running configuration rules".
 
 ### Verify your org
@@ -465,7 +465,7 @@ Q3 moved onto the qb tax and billing data carries q3's own tax and billing recor
 In `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`, an Apex
 update applies the workaround for the Release 260 ExecuteOnRuleId-on-insert bug.
 That step runs whenever `dro=true`. See the
-[generated flow](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_dro)
+[generated flow](../../skills/cci-orchestration/flows-reference.md#prepare_dro)
 for the complete sequence and conditions.
 
 ### Extract Rating Data
@@ -507,7 +507,7 @@ that fails leaves the working tree as it was. Community creation precedes the de
 site's placeholder.
 
 See the [task implementations](../../tasks/rlm_community.py) and the
-[generated PRM flow](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_prm)
+[generated PRM flow](../../skills/cci-orchestration/flows-reference.md#prepare_prm)
 for the full behavior and conditions.
 
 ## Troubleshooting

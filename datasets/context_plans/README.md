@@ -60,11 +60,11 @@ The **authoritative** plan-file schema (every recognized key, the `dataType` /
 guardrail limits) lives in the context-service skill so there is a single source
 of truth:
 
-- **`.cursor/skills/context-service/data-model-and-api.md`** → *Repo plan-file
+- **`skills/context-service/data-model-and-api.md`** → *Repo plan-file
   format*, *Guardrail limits* — the schema tables.
-- **`.cursor/skills/context-service/authoring-and-lifecycle.md`** → extend vs
+- **`skills/context-service/authoring-and-lifecycle.md`** → extend vs
   clone, activation/deactivation, versioning, upgrade/Sync, gotchas.
-- **`.cursor/skills/context-service/SKILL.md`** → Quick Rules, DO NOT, task +
+- **`skills/context-service/SKILL.md`** → Quick Rules, DO NOT, task +
   script routing.
 
 ## Working with plans
@@ -87,4 +87,4 @@ cci task run manage_context_definition -o plan_file datasets/context_plans/Appro
 against an org and extract the drift back into a plan-JSON patch — see
 `scripts/context_service/README.md`. **Editing a plan?** Re-run the validator, and if you
 add/rename recognized keys, update the schema table in `data-model-and-api.md`
-in the same change (per `.cursor/skills/doc-consistency/SKILL.md`).
+in the same change (per `skills/doc-consistency/SKILL.md`).

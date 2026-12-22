@@ -4332,7 +4332,7 @@ NOT_INPUTS = {
         # surfaced locally and would not in CI.
         "../rlm-base-dev": "a local_path_hint resolved inside a throwaway temp tree",
         ".claude/skills": "a skill surface created inside a throwaway clone",
-        ".cursor/skills": "a skill surface created inside a throwaway clone",
+        "skills": "a skill surface created inside a throwaway clone",
     },
     "tests/test_claude_hooks.py": {
         # Rule 4's fixture clone (a temp `.agents/artifacts` with its own `.git`). They exist in
@@ -4651,13 +4651,13 @@ drift_code = "\n".join(ln for ln in drift_body.splitlines()
                        if not ln.lstrip().startswith("#"))
 check("the drift scope no longer includes hand-authored docs/references/",
       "docs/references/" not in drift_code,
-      "generate_cci_reference.py writes only to .cursor/skills/cci-orchestration/")
+      "generate_cci_reference.py writes only to skills/cci-orchestration/")
 # This check adjudicates hand edits to files that carry a "do not edit" banner, so each of
 # them has to be able to select it. Not reachable by the read-enumeration above: the scope
 # lives inside a cmd=None runtime branch, which is exactly where an ungated input hides.
 drift_check = check_named("cci_reference_drift")
 check("the cci_reference_drift check still exists under that name", drift_check is not None)
-drift_scope = [f".cursor/skills/cci-orchestration/{n}"
+drift_scope = [f"skills/cci-orchestration/{n}"
                for n in re.findall(r'"([^"]+\.md)"', drift_code)]
 check("the drift scope was parsed out of the function", len(drift_scope) == 3, drift_scope)
 unselecting = ([g for g in drift_scope if not pr_gate.selects(drift_check, [g])]
@@ -4673,7 +4673,7 @@ check("every generated file the drift check judges can select it", not unselecti
 real_run, real_git = pr_gate.run, pr_gate.git
 try:
     pr_gate.run = lambda cmd: (0, "regenerated", 0.0)
-    pr_gate.git = lambda argv, what: " M .cursor/skills/cci-orchestration/tasks-reference.md\n"
+    pr_gate.git = lambda argv, what: " M skills/cci-orchestration/tasks-reference.md\n"
     dirty_code, dirty_out, _ = pr_gate.run_cci_reference_drift()
     pr_gate.git = lambda argv, what: ""
     clean_code, _, _ = pr_gate.run_cci_reference_drift()

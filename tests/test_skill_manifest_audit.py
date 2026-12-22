@@ -185,8 +185,8 @@ def section(name, url, hints, marker):
             "local_path_hints": hints, "clone_markers": [marker]}
 
 
-FOUNDATIONS_SURFACES = (".cursor/skills", ".claude/skills")
-FOUNDATIONS = section("rlm-base-dev", URL, ["../rlm-base-dev"], ".cursor/skills")
+FOUNDATIONS_SURFACES = ("skills", ".claude/skills")
+FOUNDATIONS = section("rlm-base-dev", URL, ["../rlm-base-dev"], "skills")
 PMOS_URL = "https://git.example.com/bgaldino/pmos-revenue-cloud"
 
 with TemporaryDirectory() as parent:
@@ -200,7 +200,7 @@ with TemporaryDirectory() as parent:
 
     # An env-var hint (here: absolute, listed first) naming the main checkout still loses.
     found = skill_manifest._discover_repo(
-        section("rlm-base-dev", URL, [str(main), "../rlm-base-dev"], ".cursor/skills"),
+        section("rlm-base-dev", URL, [str(main), "../rlm-base-dev"], "skills"),
         manifest_root=wt)
     check("self wins its section ahead of an earlier absolute hint",
           found.path == wt, found.path)
@@ -222,7 +222,7 @@ with TemporaryDirectory() as parent:
     # ...but a clone of a different owner/repo at the same hint is still rejected.
     stale = clone(parent, "stale", remote=FOREIGN, surfaces=FOUNDATIONS_SURFACES)
     found = skill_manifest._discover_repo(
-        section("rlm-base-dev", URL, ["../stale"], ".cursor/skills"), manifest_root=pmos)
+        section("rlm-base-dev", URL, ["../stale"], "skills"), manifest_root=pmos)
     check("a foreign owner/repo at a hint path is still rejected",
           found.path is None and [p for p, _ in found.rejected] == [stale],
           (found.path, found.rejected))
@@ -245,11 +245,11 @@ with TemporaryDirectory() as parent:
           found.path == fork and found.identity == "verified-self" and not found.rejected,
           (found.path, found.identity, found.rejected))
 
-    # The surface test is structural. Were PMOS to grow .cursor/skills, it would pass for
+    # The surface test is structural. Were PMOS to grow skills, it would pass for
     # Foundations; its remote is what still says otherwise.
     grown = clone(parent, "pmos-grown", remote=PMOS_URL, surfaces=FOUNDATIONS_SURFACES)
     found = skill_manifest._discover_repo(
-        section("rlm-base-dev", URL, [], ".cursor/skills"), manifest_root=grown)
+        section("rlm-base-dev", URL, [], "skills"), manifest_root=grown)
     check("a self root whose remote names another repo is rejected, not verified-self",
           found.path is None and [p for p, _ in found.rejected] == [grown],
           (found.path, found.identity, found.rejected))
@@ -327,10 +327,10 @@ def fields(root, skills, pmos_skills=(), condensations=None):
 
 
 with TemporaryDirectory() as root:
-    for rel in ("docs/brief.md", ".cursor/rules/short.mdc", ".cursor/skills/s/SKILL.md"):
+    for rel in ("docs/brief.md", ".cursor/rules/short.mdc", "skills/s/SKILL.md"):
         Path(root, rel).parent.mkdir(parents=True, exist_ok=True)
         Path(root, rel).write_text("x\n")
-    canonical = ".cursor/skills/s/SKILL.md"
+    canonical = "skills/s/SKILL.md"
     good = [{"id": "a"}, {"id": "b", "visibility": "public", "home": "foundations",
                           "ssot_domain": ["sfdmu", "pricing"]},
             {"id": "c", "home": "pmos", "ssot_domain": []}]

@@ -6,7 +6,7 @@
 > checks in [Org operations](../../docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template).
 > To build your own, use the standard scratch shapes in [`orgs/README.md`](../README.md). To
 > work on a given org with a coding agent, [install the skills](../../docs/guides/agent-skill-discovery.md)
-> and ask the [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) skill what your setup can run. The
+> and ask the [setup-tiers](../../skills/setup-tiers/SKILL.md) skill what your setup can run. The
 > rest of this page is the maintainers' reference for how the templates are built and refreshed.
 
 This directory holds the scratch-org definition files that point at **Trialforce

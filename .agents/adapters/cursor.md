@@ -6,7 +6,7 @@ file-pattern rule files in this repository.
 ## Instruction mapping
 
 - **Discovery coverage:** compatible skill roots may be scanned alongside
-  `.cursor/skills/`. In the Cursor desktop app (3.35.4, checked
+  `skills/`. In the Cursor desktop app (3.35.4, checked
   2026-12-20) the agent listed each repository skill once; the Cursor Agent CLI was not
   checked. Use the canonical catalog paths if needed. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md).
@@ -14,7 +14,7 @@ file-pattern rule files in this repository.
   in Cursor. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** read and obey repo-root `AGENTS.md` as the canonical
   safety and project contract.
-- **Task-specific skills:** use `.cursor/skills/**` as plain Markdown skill
+- **Task-specific skills:** use `skills/**` as plain Markdown skill
   files. They are reusable by all tools even though Cursor can navigate them
   directly.
 - **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor-specific
@@ -29,7 +29,7 @@ file-pattern rule files in this repository.
 ## Authoritative files
 
 1. `AGENTS.md`
-2. Relevant `.cursor/skills/**` files
+2. Relevant `skills/**` files
 3. Relevant `.cursor/rules/*.mdc` files
 4. `.claude/skill-manifest.yml` for cross-repo skill resolution
 

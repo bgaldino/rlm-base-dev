@@ -78,7 +78,7 @@ releases:
         article_id_prefix: ind.pricing
       # Rating and usage are separate areas because the data model treats Rate
       # Management and Usage Management as separate domains (see
-      # .cursor/skills/revenue-cloud-data-model/SKILL.md):
+      # skills/revenue-cloud-data-model/SKILL.md):
       #   - Rate Management: RateCard, RateCardEntry, AssetRateCardEntry,
       #     AssetRateAdjustment, Rating Procedure (ExpressionSetDefinition),
       #     the Ratable / Liable Summary part of the rating pipeline.

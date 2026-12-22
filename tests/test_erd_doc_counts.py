@@ -135,11 +135,11 @@ ERD_DATA = os.path.join(REPO_ROOT, "docs", "erds", "erd-data.json")
 CLM_ERD_DATA = os.path.join(REPO_ROOT, "docs", "erds", "contracts-erd-data.json")
 CLM_SCHEMA = os.path.join(REPO_ROOT, "scripts", "erd", "schema_diff", "264-clm-schema.json")
 SKILL = os.path.join(
-    REPO_ROOT, ".cursor", "skills", "revenue-cloud-data-model", "SKILL.md"
+    REPO_ROOT, "skills", "revenue-cloud-data-model", "SKILL.md"
 )
 AI_README = os.path.join(REPO_ROOT, "scripts", "ai", "README.md")
 DOMAINS_DIR = os.path.join(
-    REPO_ROOT, ".cursor", "skills", "revenue-cloud-data-model", "domains"
+    REPO_ROOT, "skills", "revenue-cloud-data-model", "domains"
 )
 
 # Files that cite a headline triple. Each is checked wherever the phrasing appears;
@@ -148,7 +148,7 @@ DOMAINS_DIR = os.path.join(
 TRIPLE_SITES = [
     os.path.join(REPO_ROOT, "docs", "erds", "README.md"),
     SKILL,
-    os.path.join(REPO_ROOT, ".cursor", "skills", "schema-validation", "SKILL.md"),
+    os.path.join(REPO_ROOT, "skills", "schema-validation", "SKILL.md"),
     os.path.join(REPO_ROOT, "scripts", "ai", "README.md"),
 ]
 

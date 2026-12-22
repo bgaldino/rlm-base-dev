@@ -4,7 +4,7 @@ Scripts that support AI agent workflows by providing queryable interfaces to
 project data and auto-generating reference documentation for AI skills.
 
 These scripts are consumed by AI agents and the progressive-disclosure skill
-system (`.cursor/skills/`). They are **not** part of the CCI deployment
+system (`skills/`). They are **not** part of the CCI deployment
 pipeline and work with any AI coding agent.
 
 ---
@@ -31,8 +31,8 @@ The core Revenue Cloud counts remain documented in the reference files below; th
 |---|---|---|
 | `scripts/ai/README.md` (this file) | combined viewer objects, fields, relationships, and reference fields | the combined triple and reference-field total, yes |
 | `docs/erds/README.md` | objects, fields, relationships | yes, prose **and** the Statistics bullets |
-| `.cursor/skills/revenue-cloud-data-model/SKILL.md` | objects, fields, relationships | yes |
-| `.cursor/skills/schema-validation/SKILL.md` | objects, fields, relationships | yes |
+| `skills/revenue-cloud-data-model/SKILL.md` | objects, fields, relationships | yes |
+| `skills/schema-validation/SKILL.md` | objects, fields, relationships | yes |
 
 `python tests/test_erd_doc_counts.py` checks the base citations in the three core
 reference pages and checks this file's combined viewer total against both JSON sources.
@@ -52,7 +52,7 @@ python scripts/ai/query_erd.py stats                      # domain counts summar
 ```
 
 **Data source:** `docs/erds/erd-data.json`
-**Used by:** `.cursor/skills/revenue-cloud-data-model/SKILL.md`
+**Used by:** `skills/revenue-cloud-data-model/SKILL.md`
 
 ### `generate_cci_reference.py`
 
@@ -70,11 +70,11 @@ python scripts/ai/generate_cci_reference.py --dry-run       # preview without wr
 
 **Data source:** `cumulusci.yml`
 **Outputs:**
-- `.cursor/skills/cci-orchestration/tasks-reference.md` — all tasks by group
-- `.cursor/skills/cci-orchestration/flows-reference.md` — all flows with step trees
-- `.cursor/skills/cci-orchestration/feature-flags.md` — feature flags with usage index
+- `skills/cci-orchestration/tasks-reference.md` — all tasks by group
+- `skills/cci-orchestration/flows-reference.md` — all flows with step trees
+- `skills/cci-orchestration/feature-flags.md` — feature flags with usage index
 
-**Used by:** `.cursor/skills/cci-orchestration/SKILL.md`
+**Used by:** `skills/cci-orchestration/SKILL.md`
 
 ### `skill_manifest.py`
 
@@ -99,7 +99,7 @@ every fresh clone and in CI while passing on the one workstation holding the clo
 what made it unfit to be a gating check. Covered by `tests/test_skill_manifest_audit.py`.
 
 `--check` also fails when `foundations.skills`, the `AGENTS.md` skill list or the router in
-`.cursor/skills/README.md` is not what `generate_skill_manifest.py` would write, so a new
+`skills/README.md` is not what `generate_skill_manifest.py` would write, so a new
 skill, sub-file or link to another skill that was never added to them fails the gate.
 
 It also checks the hand-kept fields consumers read. On any skill entry: `visibility`
@@ -121,7 +121,7 @@ python scripts/ai/generate_skill_manifest.py            # rewrite the manifest a
 python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the diff instead
 ```
 
-- **Generated:** one entry per `.cursor/skills/<id>/SKILL.md`, its `path`, its `version`
+- **Generated:** one entry per `skills/<id>/SKILL.md`, its `path`, its `version`
   (right after `path`, copied from the SKILL.md `metadata:` map; removed when the skill has
   none), and its `sub_skills` (every other `.md` in the folder that git tracks or would add,
   minus `auto_generated_subfiles`). Listed files keep their order, new files follow in path
@@ -145,7 +145,7 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   check keeps failing until the description or a hand-written entry fixes it.
 
 - **Skill indexes:** the `AGENTS.md` list under `## AI Agent Skill Index` and the router
-  tables under `## Skill Router` in `.cursor/skills/README.md` are rewritten between their
+  tables under `## Skill Router` in `skills/README.md` are rewritten between their
   `<!-- BEGIN GENERATED: skill index ... -->` and `<!-- END GENERATED: skill index -->`
   lines, from each SKILL.md's front-matter `metadata:` map (two-space keys, one-line
   values, double-quoted by convention): `area` (`knowledge`, `configuration`,
@@ -162,7 +162,7 @@ It edits lines rather than reloading and dumping YAML, which would drop the mani
 comments. Covered by `tests/test_generate_skill_manifest.py`.
 
 **Data source:** `.claude/skill-manifest.yml`
-**Used by:** `.cursor/skills/pmos-integration/SKILL.md`, `pr_gate.py`
+**Used by:** `skills/pmos-integration/SKILL.md`, `pr_gate.py`
 
 ### `analyze_agent_tooling.py`
 
@@ -202,7 +202,7 @@ Two check modes:
   `## AI Agent Skill Index` section, before the next heading of any level and outside
   fenced code), when that index names a skill or path that does not exist,
   or when a skill has no `[...](<name>/SKILL.md)` link in the `## Skill Router` section of
-  `.cursor/skills/README.md` (outside fenced code). **Script reference parity** fails
+  `skills/README.md` (outside fenced code). **Script reference parity** fails
   when a `scripts/<dir>/` with a tracked `README.md` has no row in the `AGENTS.md`
   `### Script Reference` table (code spans in table rows, outside fenced code) and no
   entry, with its reason, in `SCRIPT_REFERENCE_EXEMPT`, or when a row names a
@@ -242,7 +242,7 @@ Two check modes:
 
 PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
+only under `skills/`, and generated sub-files in one form only: a skill's own
 `auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
 per line eight spaces in, each item a plain path (bare or wholly quoted). Any other line
 naming that key, any item that isn't a plain path, and a backslash anywhere in the manifest
@@ -276,11 +276,11 @@ python scripts/ai/pr_review.py verify 213                              # confirm
 
 The *judgment* half stays with the agent: verify each finding against the code,
 classify it real / partial / false-positive, and sweep the whole class before
-resolving (see `AGENTS.md` and `.cursor/skills/audit-review/SKILL.md`).
+resolving (see `AGENTS.md` and `skills/audit-review/SKILL.md`).
 
 **Used by:** `AGENTS.md` §"Responding to Automated PR Reviews", the `/pr-review`
 Claude command (`.claude/commands/pr-review.md`),
-`.cursor/skills/audit-review/SKILL.md`
+`skills/audit-review/SKILL.md`
 
 ### `check_branch_scope.py`
 
@@ -364,7 +364,7 @@ containment, other-base or fork guard (or dropping its first-parent scope), and 
 silently each fail the suite.
 
 **Used by:** `AGENTS.md` §"Merges and unintended diffs",
-`.cursor/skills/audit-review/SKILL.md` §"Step −1"
+`skills/audit-review/SKILL.md` §"Step −1"
 
 ### `check_commit_signatures.py`
 
@@ -466,7 +466,7 @@ Verified by `tests/test_check_sfdmu_layering.py`.
 
 Checks that the plugin manifests (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,
 `.codex-plugin/plugin.json`) and `skills.sh.json` all point at the one copy of the skills in
-`.cursor/skills/` and agree on the plugin name (the `skill_packaging` pr_gate check). It refuses
+`skills/` and agree on the plugin name (the `skill_packaging` pr_gate check). It refuses
 a `version` in any manifest (a pinned version keeps installed users on the cached copy; with none
 the commit is the version), the keys `hooks`, `mcpServers`, `commands`, `agents`, `lspServers`
 and `outputStyles`, any path at the repository root that a plugin install activates by itself
@@ -486,7 +486,7 @@ Tested by `tests/test_check_skill_packaging.py`.
 ### `build_skills_zip.py`
 
 Builds the skills zip, `rlm-base-skills-<version>.zip`: one folder per skill from
-`.cursor/skills/` plus the repository's `LICENSE.txt` (and `NOTICE` if there is one) at the
+`skills/` plus the repository's `LICENSE.txt` (and `NOTICE` if there is one) at the
 archive root (Apache-2.0 section 4(a); a missing, untracked or symlinked license stops the build),
 taken from git-tracked files only, with the executable bit taken from git's
 recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
@@ -512,8 +512,8 @@ rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expressio
 
 ### `check_skill_staleness.py`
 
-Scans `.cursor/skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
-changes under `.cursor/skills/`, `docs/salesforce/` or `.claude/skill-manifest.yml`). Active release
+Scans `skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
+changes under `skills/`, `docs/salesforce/` or `.claude/skill-manifest.yml`). Active release
 is `salesforce_release_active` in `.claude/skill-manifest.yml`. Text is read per block (paragraph,
 list item, table row, heading, or one fenced line), so wrapped labels and pins are read whole.
 Rules: `snapshot-link` (a `docs/salesforce/<N>/...` path for an older N when the active snapshot
@@ -1866,5 +1866,5 @@ check on `main`, `preview/*` and `release/*` (repository settings, applied separ
 ## Related
 
 - `AGENTS.md` — Canonical AI agent instructions (repo root)
-- `.cursor/skills/` — Per-topic skill guides (plain markdown, any agent)
+- `skills/` — Per-topic skill guides (plain markdown, any agent)
 - `.cursor/rules/` — File-specific auto-injection rules (Cursor only)

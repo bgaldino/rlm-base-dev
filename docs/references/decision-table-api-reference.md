@@ -5,7 +5,7 @@
 > Decision Table definitions and data. Runtime lookup and execution APIs are
 > outside this toolkit's scope.
 
-Use the [Decision Tables skill](../../.cursor/skills/decision-tables/SKILL.md)
+Use the [Decision Tables skill](../../skills/decision-tables/SKILL.md)
 for task routing and [the toolkit README](../../scripts/decision_tables/README.md)
 for commands.
 
@@ -304,8 +304,8 @@ mappings through REST, and correlates the results locally.
 
 ## Related references
 
-- [Decision Tables skill](../../.cursor/skills/decision-tables/SKILL.md)
-- [Authoring and data model](../../.cursor/skills/decision-tables/authoring-and-data-model.md)
-- [Lifecycle and refresh](../../.cursor/skills/decision-tables/lifecycle-and-refresh.md)
+- [Decision Tables skill](../../skills/decision-tables/SKILL.md)
+- [Authoring and data model](../../skills/decision-tables/authoring-and-data-model.md)
+- [Lifecycle and refresh](../../skills/decision-tables/lifecycle-and-refresh.md)
 - [Toolkit README](../../scripts/decision_tables/README.md)
 - [Operational examples](decision-table-examples.md)

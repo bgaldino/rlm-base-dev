@@ -1,7 +1,7 @@
 # Partner workshop: learn Revenue Cloud with the skills library
 
 A two-day, hands-on workshop for partners. Use the
-[skills library](../../../.cursor/skills/README.md) to investigate and run a Revenue Cloud
+[skills library](../../../skills/README.md) to investigate and run a Revenue Cloud
 deal, then prove what happened in a training org built from this repository. The skills
 help you predict, create a repeatable fixture, trace what the platform did and explain
 where the evidence disagrees. Prediction-only exercises stop before any writes. Day 1
@@ -46,7 +46,7 @@ Start the same way on either path. None of these steps needs a clone or a build 
 2. **Sign in to the org you were given,** in the browser
    ([environment check](block-0-environment-check.md)).
 3. **Find out what your setup can run.** Ask your agent to use the
-   [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../.cursor/skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available). Chat-assistant users
+   [`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available). Chat-assistant users
    can skip this step.
 
 Then choose how you work in the labs. If you are unsure, start with Browser/UI: it needs
@@ -79,7 +79,7 @@ Facilitators, and attendees who want to build an org of their own, need more: a 
 with the build toolchain (`build`), set up in [local installation](../local-installation.md),
 or the Docker image ([docker/README.md](../../../docker/README.md)). Builds run from a
 regular clone, not a git worktree
-([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). No lab step needs the
+([build-harness](../../../skills/build-harness/SKILL.md)). No lab step needs the
 build toolchain or Docker.
 
 Windows attendees who want a connected setup without installing the Salesforce CLI can
@@ -143,7 +143,7 @@ example if the draft action or schedule creation runs past the timebox.
 
 ## Plan and run a harness fixture
 
-Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and its
+Use [txn-data-harness](../../../skills/txn-data-harness/SKILL.md) and its
 [AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). The harness needs the
 Salesforce CLI signed in to your assigned org, Python (with the packages the
 [prep page](../partner-workshop-prep.md) lists) and the repository's files
@@ -330,6 +330,6 @@ orders, draft invoices) and never posts an invoice.
   Building an org needs a clone with the build toolchain (`build`):
   [local installation](../local-installation.md).
 - Plan a real project with the [outcome guide](../outcome-guide.md) and the
-  [implementation-planning skill](../../../.cursor/skills/implementation-planning/SKILL.md).
+  [implementation-planning skill](../../../skills/implementation-planning/SKILL.md).
 - Contribute a skill or a fix: [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the
-  [skill-authoring skill](../../../.cursor/skills/skill-authoring/SKILL.md).
+  [skill-authoring skill](../../../skills/skill-authoring/SKILL.md).

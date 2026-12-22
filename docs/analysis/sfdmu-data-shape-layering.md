@@ -5,7 +5,7 @@ built org without deleting anything, how to add a new shape, and the guardrails 
 destructive tasks that remain. This is the design record for the reload-safe conversions
 of the qb pricing, rates and rating plans (PRs #659, #662) and the q3 plans (#666, #670,
 #671). Plan-authoring rules live in the
-[sfdmu-data-plans skill](../../.cursor/skills/sfdmu-data-plans/SKILL.md); this page explains
+[sfdmu-data-plans skill](../../skills/sfdmu-data-plans/SKILL.md); this page explains
 the model behind them.
 
 ## The problem this solved

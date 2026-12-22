@@ -61,7 +61,7 @@ your facilitator prepared on Infinitech.
   Amsterdam source order produced two distinct assets this way. If not preparing the
   records yourself, obtain the order, order item and asset IDs from the facilitator.
 - **Connected fixture path:** use
-  [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and the
+  [txn-data-harness](../../../skills/txn-data-harness/SKILL.md) and the
   [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture). For the
   primary fixture use `QB-API-PROD`, USD / Term Annual, one annual term,
   `quantity: 1`, `discount: 0`, `count: 1`, and `target_stage: order_activated`,
@@ -155,7 +155,7 @@ total), the state periods I should see, the asset action, and the billing schedu
 should appear. Cite the files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/asset-lifecycle-changes/SKILL.md` and
+**Paste (chat users):** `skills/asset-lifecycle-changes/SKILL.md` and
 `amendments-and-attributes.md`.
 
 **A good answer** prices the added unit for the days from your amendment date to the end
@@ -225,7 +225,7 @@ quantity and end date after activation, and what happens to the billing schedule
 the files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/asset-lifecycle-changes/SKILL.md`,
+**Paste (chat users):** `skills/asset-lifecycle-changes/SKILL.md`,
 `prices-renewals-credits.md` and `cancel-swap-and-linking.md`.
 
 **A good answer** gives a negative line for the removed quantity, shows how the credit
@@ -289,8 +289,8 @@ takes, the formula, and how to see it on the quote line. Cite the files
 you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/asset-lifecycle-changes/SKILL.md` and its
-`prices-renewals-credits.md`, then `.cursor/skills/pricing-setup/SKILL.md` and its
+**Paste (chat users):** `skills/asset-lifecycle-changes/SKILL.md` and its
+`prices-renewals-credits.md`, then `skills/pricing-setup/SKILL.md` and its
 `price-revision-policies.md`.
 
 **A good answer** says the renewal takes the asset's current quantity, prices at the
@@ -351,7 +351,7 @@ fulfilment plan for the amendment compares with the original. Cite the files you
 mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/billing-operations/SKILL.md` and
+**Paste (chat users):** `skills/billing-operations/SKILL.md` and
 `backdated-asset-lifecycle.md`.
 
 **A good answer** says each order item gets billing schedules, the amendment gets its own

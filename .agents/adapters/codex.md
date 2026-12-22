@@ -14,8 +14,8 @@ project contract for every task in this repository.
   zip and the installer carry the skill files alone; the zip has been verified in the Codex CLI. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** read and obey `AGENTS.md` first.
 - **Task-specific skills:** pick a skill by task in the router,
-  `.cursor/skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
-  area), then read the relevant `.cursor/skills/**` Markdown files. These files are tool-neutral
+  `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
+  area), then read the relevant `skills/**` Markdown files. These files are tool-neutral
   despite the historical Cursor path.
 - **File-specific guidance:** when editing file types covered by
   `.cursor/rules/*.mdc`, read the matching rule file as reusable guidance.
@@ -29,7 +29,7 @@ project contract for every task in this repository.
 ## Authoritative files
 
 1. `AGENTS.md`
-2. Relevant `.cursor/skills/**` files
+2. Relevant `skills/**` files
 3. Relevant `.cursor/rules/*.mdc` files
 4. `.claude/skill-manifest.yml` for cross-repo skill resolution
 

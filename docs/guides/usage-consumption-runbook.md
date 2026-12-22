@@ -6,8 +6,8 @@ org. Written for SEs and demo users driving the QuantumBit consumption story.
 - **What the scenarios are**, with verified arithmetic → [QB Consumption Demo Scenarios](qb-consumption-demo-scenarios.md)
 - **How to execute one**, start to finish → this document
 
-> **Working with a coding agent?** Use the [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [usage-consumption](../../skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 >
 > Given an org somebody else built? Connect it first:
@@ -337,7 +337,7 @@ teardown is expected on a large graph and is real progress, not a failure.
 | Prices right in USD, wrong in another currency | A pricing lookup step missing `CurrencyIsoCode` |
 | `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | **Not supported by the platform:** Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says Consumption Management doesn't process monetary or quantity commitment products. Both model types hold every entitlement at `PENDING` with zero buckets while an `Anchor` on the same org reaches `PROCESSED`, so the asset looks fine and simply never rates (on 264: `CommitmentQuantity` re-measured 2026-12-07, `CommitmentSpend` 2026-08-14). Sell a token `Commit` product (`QB-CMT-TKN-*`) instead |
 
-Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/usage-and-billing-errors.md)
+Deeper diagnosis: [Troubleshooting skill](../../skills/troubleshooting/usage-and-billing-errors.md)
 → *Usage & Consumption Errors*.
 
 ## Reference
@@ -345,6 +345,6 @@ Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/u
 | Need | Where |
 |------|-------|
 | Scenario catalog + arithmetic | [qb-consumption-demo-scenarios.md](qb-consumption-demo-scenarios.md) |
-| Object/field model and platform rules | [`domains/usage.md`](../../.cursor/skills/revenue-cloud-data-model/domains/usage.md) |
-| Building assets, endpoint contracts | [`building-usage-assets.md`](../../.cursor/skills/usage-consumption/building-usage-assets.md) |
-| Verification layers, adding invariants | [`verification.md`](../../.cursor/skills/usage-consumption/verification.md) |
+| Object/field model and platform rules | [`domains/usage.md`](../../skills/revenue-cloud-data-model/domains/usage.md) |
+| Building assets, endpoint contracts | [`building-usage-assets.md`](../../skills/usage-consumption/building-usage-assets.md) |
+| Verification layers, adding invariants | [`verification.md`](../../skills/usage-consumption/verification.md) |

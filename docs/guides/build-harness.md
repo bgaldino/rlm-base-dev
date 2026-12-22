@@ -111,7 +111,7 @@ worked. Instance targeting is not available on every dev hub, and these results 
 and are not confirmed on another dev hub or release.
 How to take the snapshot, what a snapshot loses, why an org from one fails and how to check the
 result:
-[build-harness skill → Start an org from a snapshot](../../.cursor/skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
+[build-harness skill → Start an org from a snapshot](../../skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
 
 ### Resume from checkpoint
 

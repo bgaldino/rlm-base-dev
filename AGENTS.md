@@ -8,7 +8,7 @@
 ## Agent Entry Points
 
 1. Read this file for universal rules; use the **AI Agent Skill Index** below
-   or [.cursor/skills/README.md](.cursor/skills/README.md) to select task guidance.
+   or [skills/README.md](skills/README.md) to select task guidance.
    Read a skill before using its tools, and follow its linked sub-files as needed.
 2. `CLAUDE.md` is a symlink to this file; edit `AGENTS.md` only for the shared
    contract. `.github/copilot-instructions.md` is a separate pointer to it.
@@ -19,7 +19,7 @@
    Governance companions: `LICENSE.txt` (Apache-2.0), `CODE_OF_CONDUCT.md`, `SECURITY.md`.
 5. [`.agents/README.md`](.agents/README.md) describes routing, model guidance and
    project context; its adapters do not override this contract. Native discovery
-   links under `.agents/skills/` and `.claude/skills/` share `.cursor/skills/`
+   links under `.agents/skills/` and `.claude/skills/` share `skills/`
    content. [Discovery, no-clone installs](docs/guides/agent-skill-discovery.md);
    `setup-tiers` says what a setup can run.
 
@@ -103,7 +103,7 @@ copy is recognised by its `plugins/cache` path).
    and keep the PR blocked (label `blocked: needs-live-verification`) until a
    live run passes. Exempt: comment/`[Documentation]`-only edits, and resource
    files with no behavioral change. See
-   `.cursor/skills/robot-testing/SKILL.md` → **Verification**.
+   `skills/robot-testing/SKILL.md` → **Verification**.
 10. **DO NOT** run a full org build (`prepare_rlm_org`, or any flow that builds
    an org from scratch) with a bare `cci flow run`, verification builds
    included. Run it through the build harness
@@ -111,7 +111,7 @@ copy is recognised by its `plugins/cache` path).
    records each step under `.harness/runs/<run_id>/` and can `resume` a failed
    or interrupted build. Ask before it creates a scratch org. Check an org's
    state with `sf org display`, never `cci org info`: for a config with no live
-   org, `cci org info` creates one. See `.cursor/skills/build-harness/SKILL.md`.
+   org, `cci org info` creates one. See `skills/build-harness/SKILL.md`.
 
 ## Org Identity: CCI vs SF CLI
 
@@ -171,7 +171,7 @@ gated `sfdmu-v5-optimization` initiative (live verification + per-operation appr
 resolves only when its parts are exactly the parent's `externalId` in the same pass;
 self-references and differently keyed parents fail. **Fix:** a single-field reference
 (`ParentGroup.Code`), or key the parent on those parts. `scripts/ai/check_sfdmu_layering.py`
-flags it. History and fixed versions: `.cursor/skills/sfdmu-data-plans/SKILL.md` → **v5 Bugs**.
+flags it. History and fixed versions: `skills/sfdmu-data-plans/SKILL.md` → **v5 Bugs**.
 
 ### CRITICAL — Insert + deleteOldData requires explicit approval
 
@@ -218,7 +218,7 @@ Before opening or updating a PR, **run `python scripts/ai/pr_gate.py --base orig
 Every selected check gates; missing dependencies fail rather
 than skip. Inspect every result, including skips. Run locally even though CI
 runs the same gate. Detailed procedures, generator behavior and enforcement
-history: [.cursor/skills/audit-review/merge-and-review-procedures.md](.cursor/skills/audit-review/merge-and-review-procedures.md).
+history: [skills/audit-review/merge-and-review-procedures.md](skills/audit-review/merge-and-review-procedures.md).
 
 **Before each push, docs-only included, run a blind review pass, then the gate on the final diff:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
@@ -253,12 +253,12 @@ decision to record, not a workaround.
    to catch shifted documentation citations.
 3. After renaming a task or changing its description, search `README.md` and
    `docs/` for the old name and repair stale references.
-4. For Python tasks, follow `.cursor/skills/cci-orchestration/custom-task-authoring.md`;
+4. For Python tasks, follow `skills/cci-orchestration/custom-task-authoring.md`;
    use `username` for CLI calls, never `access_token`.
 
 ### Documentation consistency
 
-Follow `.cursor/skills/doc-consistency/SKILL.md` and its change-surface map.
+Follow `skills/doc-consistency/SKILL.md` and its change-surface map.
 Update task names, feature flags, plan READMEs, generated references and skill
 indexes in the same change as their source.
 
@@ -268,7 +268,7 @@ This repo is published to a public mirror. Do not cite internal sources by name 
 PR body or commit message: core paths, repo or branch names, internal classes, methods and
 line numbers, gate names, GUS work items, chat links, internal tools. Keep the claim, tag it
 with the bare `[Platform behaviour, traced]`, and describe an internal gate by its effect
-(`.cursor/skills/skill-authoring/SKILL.md` → Source tags). The `mirror_safety` gate check
+(`skills/skill-authoring/SKILL.md` → Source tags). The `mirror_safety` gate check
 (`scripts/ai/check_mirror_safety.py`) enforces the structural patterns and, where the maintainer has the private denylist, internal repo and tool names; class and method names it cannot
 tell from public ones remain your check; PR bodies and commit messages are not scanned.
 
@@ -277,13 +277,13 @@ tell from public ones remain your check; PR bodies and commit messages are not s
 1. Before merging, run `python scripts/ai/check_branch_scope.py --pr <n>`.
    Rebuild a `FOREIGN` branch from the base; do not revert on top of it.
    A `STACKED` branch must not merge before its parent. Pass `--pr` for both
-   signals; see `.cursor/skills/audit-review/SKILL.md` → **Step −1**.
+   signals; see `skills/audit-review/SKILL.md` → **Step −1**.
 2. Before push, inspect the diff/stat against the PR's base (`origin/main` unless
    the PR targets a `preview/*` or `release/*` branch). Watch `orgs/`, `datasets/`, `unpackaged/post_ux/` and scratch
    data for unrelated changes inherited from another branch.
 3. Changes under `unpackaged/post_ux/` must come from `assemble_and_deploy_ux`
    or the UX drift flows, never manual XML edits; see
-   `.cursor/skills/repo-integration/ux-assembly-retrieve.md`.
+   `skills/repo-integration/ux-assembly-retrieve.md`.
 
 ---
 
@@ -323,15 +323,15 @@ review round with zero unresolved threads.**
 
 Use `python scripts/ai/pr_review.py` (`status` / `handle` / `verify`) or the `/pr-review <pr>`
 command; options, manual REST/GraphQL and pagination are in the
-[review procedures](.cursor/skills/audit-review/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
+[review procedures](skills/audit-review/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
 Verification and class sweeps remain the agent's job.
 
 ---
 
 ## AI Agent Skill Index
 
-Skills are plain-markdown guides, one `SKILL.md` per directory under `.cursor/skills/`, readable by any agent.
-**Pick one by task in the router, [`.cursor/skills/README.md`](.cursor/skills/README.md)**
+Skills are plain-markdown guides, one `SKILL.md` per directory under `skills/`, readable by any agent.
+**Pick one by task in the router, [`skills/README.md`](skills/README.md)**
 ("I need to…" → skill), or by its `description`; read it before using its tools. Every
 top-level skill, by area:
 
@@ -374,9 +374,9 @@ Read it rather than guessing flags:
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `scripts/ai/build_skills_zip.py`, `check_skill_packaging.py` | `skill-authoring` |
-| `.cursor/skills/setup-tiers/scripts/*` | `setup-tiers` |
+| `skills/setup-tiers/scripts/*` | `setup-tiers` |
 | `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
-| `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
+| `skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
 | `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
@@ -394,7 +394,7 @@ create → query → persist needs Apex or a single Flow. Persist is **async**:
 confirm via `AsyncOperationTracker`, not the returned `referenceId`.
 
 Every agent obeys `.cursor/rules/analysis-artifacts.mdc`; the rule-to-skill table
-is in `.cursor/skills/README.md`.
+is in `skills/README.md`.
 
 ## Documentation Conventions
 

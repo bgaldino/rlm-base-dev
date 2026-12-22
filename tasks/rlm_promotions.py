@@ -3,7 +3,7 @@
 NOT part of any default build flow (only the on-demand prepare_promotions flow runs it): populated
 rule libraries and Promotion rows are post-spin data, so promotion setup is a manual step run once
 per org after the spin.
-Skill and runbook: .cursor/skills/promotions/SKILL.md.
+Skill and runbook: skills/promotions/SKILL.md.
 
 Chain (apply): resolve ids from the definition file -> create the promotion with the Global
 Promotions Management create API (compiles the rule into the rule library) -> activate -> optionally

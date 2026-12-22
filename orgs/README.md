@@ -56,7 +56,7 @@ With the settings on, a new org has the standard permission sets `PromotionDesig
 `PromotionViewer` [Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous`
 added, since neither file pins a release]. The
 settings make the sets available; they assign nothing and create no promotion, context or rule library.
-That setup stays in the on-demand `prepare_promotions` flow (`.cursor/skills/promotions/SKILL.md`), whose
+That setup stays in the on-demand `prepare_promotions` flow (`skills/promotions/SKILL.md`), whose
 first step deploys the same settings for an org that was not created from one of these shapes.
 `orgs/tfid/*.json` files are template pointers with no `settings`, so this does not apply there.
 
@@ -74,7 +74,7 @@ carries on, so the gap is easy to miss. Live-verified against a fresh scratch or
 in [PR #516](https://github.com/bgaldino/rlm-base-dev/pull/516) (234/234 rows
 loaded, no depth error). `orgs/tfid/*.json` files are template pointers with no
 `features` array, so the value does not apply there; see
-`.cursor/skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for the
+`skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for the
 failure mode and `datasets/sfdmu/qb/en-US/qb-pcm/README.md` for the dataset side.
 
 If you add a new scratch org definition under `orgs/`, carry this value forward —

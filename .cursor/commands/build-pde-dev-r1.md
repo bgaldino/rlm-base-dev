@@ -74,7 +74,7 @@ When you (the agent) run this command:
 
 1. From the repo root, execute `scripts/build_pde_dev_r1.sh`.
 2. Stream/inspect the CCI output. If the build fails, surface the failing step
-   and consult `.cursor/skills/troubleshooting/SKILL.md`. Do **not** re-commit
+   and consult `skills/troubleshooting/SKILL.md`. Do **not** re-commit
    or "fix" `cumulusci.yml` — the override is intentional and is auto-reverted.
 3. After the run, confirm `git status` shows **no** modification to
    `cumulusci.yml` (the trap should have restored it). If it somehow remained

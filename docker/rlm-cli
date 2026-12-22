@@ -147,7 +147,7 @@ ${B}All commands${R}:
                           Run the full build flow against a connected org.
   ${B}rlm open${R} [ALIAS]       Print a browser login URL for an org.
   ${B}rlm customize${R}          Interactive menu of individual build steps.
-  ${B}rlm ask${R} "PROMPT"       One-shot AI request (uses CLAUDE.md + .cursor/skills).
+  ${B}rlm ask${R} "PROMPT"       One-shot AI request (uses CLAUDE.md + skills).
   ${B}rlm assist${R} [PROMPT]    Interactive AI session.
   ${B}rlm auth-ai${R}            Sign the AI assistant in to your Claude account.
   ${B}rlm tui${R}                Launch the interactive Build Manager (advanced).
@@ -626,7 +626,7 @@ cmd_ask() {
   require_ai || return 1
   if [ "$#" -eq 0 ]; then err "Usage: rlm ask \"what you want\""; return 2; fi
   cd "$REPO"
-  # Print mode: grounded in CLAUDE.md/AGENTS.md + .cursor/skills from $REPO.
+  # Print mode: grounded in CLAUDE.md/AGENTS.md + skills from $REPO.
   claude -p "$*"
 }
 

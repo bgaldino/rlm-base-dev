@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flag stale release references and missing Help ids in `.cursor/skills/**/*.md`.
+"""Flag stale release references and missing Help ids in `skills/**/*.md`.
 
 The active release is `salesforce_release_active` in `.claude/skill-manifest.yml`. Per-release
 snapshots live under `docs/salesforce/<N>/`. Text is read in blocks (a paragraph, a list item,
@@ -43,7 +43,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 ALLOW = "<!-- staleness: allow -->"
 MANIFEST = Path(".claude/skill-manifest.yml")
-SKILLS = Path(".cursor/skills")
+SKILLS = Path("skills")
 SNAPSHOTS = Path("docs/salesforce")
 
 # Same pattern as scripts/doc_snapshot/check.py: one line, digits only, an optional trailing comment.

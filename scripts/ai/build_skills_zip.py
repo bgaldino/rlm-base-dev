@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the skills zip: one folder per skill, taken from `.cursor/skills/`, plus the license.
+"""Build the skills zip: one folder per skill, taken from `skills/`, plus the license.
 
 A person who will not clone the repo unzips it into a personal skills folder. The file list
 comes from git and is limited to files git tracks (committed or staged), so an ignored or
@@ -11,7 +11,7 @@ own executable bit on disk.
 
 A symlink among the skill files stops the build: an unzip without symlink support (Windows,
 some sandboxes) must still get real files. The check reads git's listing of tracked and
-untracked, non-ignored files, so an untracked, non-ignored symlink under `.cursor/skills` also
+untracked, non-ignored files, so an untracked, non-ignored symlink under `skills` also
 stops a local build, on purpose, even though it would not ship: it would be committed next. A
 file git lists that is missing from disk, or replaced by a folder, stops it too, since the zip
 would silently leave it out. Nothing is written when the build stops.

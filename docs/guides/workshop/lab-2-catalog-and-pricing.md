@@ -50,7 +50,7 @@ Use the same table with a pasted skill on the browser path.
 
 ## Background: the decisions behind a bundle
 
-The [product-catalog-modeling skill](../../../.cursor/skills/product-catalog-modeling/SKILL.md)
+The [product-catalog-modeling skill](../../../skills/product-catalog-modeling/SKILL.md)
 frames catalog design as a short list of decisions, each with a trade-off and a downstream
 effect. The ones this lab tests:
 
@@ -248,9 +248,9 @@ quantity elsewhere on the quote). Do not change an org or any file. Cite the fil
 used and mark anything you inferred.
 ```
 
-**Paste (chat users):** [constraint-models/SKILL.md](../../../.cursor/skills/constraint-models/SKILL.md),
-[configurator-behavior.md](../../../.cursor/skills/constraint-models/configurator-behavior.md),
-[cml-examples.md](../../../.cursor/skills/constraint-models/cml-examples.md), and the
+**Paste (chat users):** [constraint-models/SKILL.md](../../../skills/constraint-models/SKILL.md),
+[configurator-behavior.md](../../../skills/constraint-models/configurator-behavior.md),
+[cml-examples.md](../../../skills/constraint-models/cml-examples.md), and the
 relevant rules from the [checked-in QuantumBit bundle CML](../../../datasets/constraints/qb/QuantumBitBundle/blobs/ESDV_QuantumBitBundle_V1.ffxblob).
 
 **Verify:** use a fresh QB-COMPLETE bundle, not the 2.2 bundle with Additional API

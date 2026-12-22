@@ -190,5 +190,5 @@ Every record keeps `_sourceId` for traceability; the insert side must never use 
       creation. Desired end-state already matches source; the `--apply-config`
       deactivation stub stays a stub because there is nothing to deactivate. (Re-check
       before templating if a build step ever activates a DISTI procedure.)
-- [x] **Promoted to a registered skill** under `.cursor/skills/df-workshop-setup/`
-      (routed in `AGENTS.md`, `.cursor/skills/README.md`, `.claude/skill-manifest.yml`).
+- [x] **Promoted to a registered skill** under `skills/df-workshop-setup/`
+      (routed in `AGENTS.md`, `skills/README.md`, `.claude/skill-manifest.yml`).

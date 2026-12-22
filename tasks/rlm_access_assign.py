@@ -12,7 +12,7 @@ from tasks.access_catalog import RUNNING_USER, CatalogError, bare_name, identity
 from tasks.rlm_access_report import DEFAULT_CATALOG, OrgAccessTask, read_catalog, repo_path
 from tasks.soql_utils import option_flag, option_text, requested_names, soql_quote
 
-# Why: .cursor/skills/cci-orchestration/custom-task-authoring.md → Import Pattern.
+# Why: skills/cci-orchestration/custom-task-authoring.md → Import Pattern.
 try:
     from cumulusci.core.exceptions import CommandException, TaskOptionsError
 except ImportError:  # pragma: no cover - exercised only in the offline test environment

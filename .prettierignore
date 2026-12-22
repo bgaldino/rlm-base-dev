@@ -22,7 +22,7 @@ datasets/**/*.csv
 
 # Markdown is not Prettier-formatted in this repo. The bulk is generated doc
 # snapshots (docs/salesforce/** Help + dev-guide *.htm.md); authored docs (README,
-# .cursor/skills, docs/guides, enablement) are intentionally hand-formatted too.
+# skills, docs/guides, enablement) are intentionally hand-formatted too.
 **/*.md
 
 # Lock files

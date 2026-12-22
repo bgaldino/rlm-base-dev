@@ -17,7 +17,7 @@ Design contract:
   * PyYAML, when installed, is loaded lazily (via importlib, guarded against
     import failure) to parse the skill manifest for ``report``. Without it, a
     line-oriented fallback is used. The fallback recognises skill paths only
-    under ``.cursor/skills/`` and generated sub-files only under
+    under ``skills/`` and generated sub-files only under
     cci-orchestration, which is all the current manifest declares, so both give
     the same summary today.
   * Written artifacts are deterministic (no embedded wall-clock timestamps) so
@@ -54,7 +54,7 @@ REQUIRED_FILES = [
     "CLAUDE.md",
     ".github/copilot-instructions.md",
     ".claude/skill-manifest.yml",
-    ".cursor/skills/README.md",
+    "skills/README.md",
     "scripts/ai/README.md",
 ]
 
@@ -67,9 +67,9 @@ BASELINE_EXTRA_FILES = [
 
 MANIFEST_PATH = ".claude/skill-manifest.yml"
 AGENTS_PATH = "AGENTS.md"
-SKILLS_ROOT = ".cursor/skills"
+SKILLS_ROOT = "skills"
 RULES_ROOT = ".cursor/rules"
-SKILLS_README = ".cursor/skills/README.md"
+SKILLS_README = "skills/README.md"
 AI_README = "scripts/ai/README.md"
 
 REPORT_PATH = "docs/analysis/tooling-optimization-report.md"
@@ -355,7 +355,7 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
                     unreadable.append(stripped)
             if stripped.startswith("path:"):
                 value = _fallback_scalar(stripped.split(":", 1)[1])
-                if value.startswith(".cursor/skills/"):
+                if value.startswith("skills/"):
                     summary["skill_paths"].append(value)
     # Only an escape spells a key without its own text (`"auto\x5Fgenerated…"`, a quoted key
     # continued after a `\`); an alias or merge key repeats a key already written out. The
@@ -729,14 +729,14 @@ def _names_subfile(parent_text: str, sub: Path, skill_dir: Path, root: Path) -> 
       unregistered file passes on a longer sibling's name;
     - a bounded name still matches *another* skill's identically-named sub-file,
       because a path separator satisfies any word boundary — so a reference to
-      ``.cursor/skills/other/note.md`` would register your own ``note.md``;
+      ``skills/other/note.md`` would register your own ``note.md``;
     - and a mention in prose is not registration.
 
     So resolve each referenced token to a real path and compare it to this
     sub-file. Three bases are tried because all three are in live use: relative
     to the skill directory (``domains/usage.md``), relative to the skills root
     (``troubleshooting/large-deal-preprocess-reference.md``), and repo-relative
-    (``.cursor/skills/...``). Globs (``domains/*.md``) are matched against the
+    (``skills/...``). Globs (``domains/*.md``) are matched against the
     relative path, since that is how whole sub-directories get registered.
     """
     skills_root = root / SKILLS_ROOT
@@ -819,7 +819,7 @@ def rule_table_readable(root: Path) -> tuple[bool, str]:
     was the original check and it is a proxy: rename a rule, or add one while a row
     for a deleted rule lingers, and ``len(rows) == len(mdc)`` holds while the new
     rule has no mapping at all. Skill targets are also resolved on disk, because
-    ``normalize_equivalent_skill`` synthesizes ``.cursor/skills/<ref>`` from any
+    ``normalize_equivalent_skill`` synthesizes ``skills/<ref>`` from any
     backticked ``.md`` token without checking it exists -- so a typo like
     ``SKIL.md`` otherwise reads as a satisfied mapping.
     """
@@ -849,7 +849,7 @@ def rule_table_readable(root: Path) -> tuple[bool, str]:
             f"exist: {', '.join(stale)}"
         )
     # parse_rule_table keeps the cell's own path for display, which is normally
-    # relative to .cursor/skills/ ("cci-orchestration/SKILL.md") but may be written
+    # relative to skills/ ("cci-orchestration/SKILL.md") but may be written
     # repo-root-relative. Accept either, the same way normalize_equivalent_skill does.
     def resolves(ref: str) -> bool:
         return (root / SKILLS_ROOT / ref).exists() or (root / ref).exists()
@@ -1740,7 +1740,7 @@ class Analysis:
 
 
 def extract_agents_skill_references(agents_text: str, root: Path) -> list[str]:
-    """Advertised ``.cursor/skills/*.md`` references from AGENTS.md prose.
+    """Advertised ``skills/*.md`` references from AGENTS.md prose.
 
     Fenced code blocks are stripped first, and glob/template tokens are
     ignored, so only concrete skill-file references are checked.
@@ -1752,14 +1752,14 @@ def extract_agents_skill_references(agents_text: str, root: Path) -> list[str]:
         token = match.group(1).strip()
         if not looks_like_concrete_path(token):
             continue
-        if token.startswith(".cursor/skills/"):
+        if token.startswith("skills/"):
             refs.add(token)
             continue
         if token.startswith(("docs/", ".github/", ".claude/", "scripts/", "templates/")):
             continue
         first = token.split("/", 1)[0]
         if "/" in token and first in skill_dirs:
-            refs.add(f".cursor/skills/{token}")
+            refs.add(f"skills/{token}")
     return sorted(refs)
 
 
@@ -1775,10 +1775,10 @@ def normalize_equivalent_skill(cell: str) -> tuple[str, str]:
     if not match:
         return "missing", cell.strip()
     ref = match.group(1).strip()
-    if ref.startswith(".cursor/skills/"):
+    if ref.startswith("skills/"):
         return "skill", ref
     if ref.endswith(".md"):
-        return "skill", f".cursor/skills/{ref}"
+        return "skill", f"skills/{ref}"
     return "missing", ref
 
 
@@ -1823,7 +1823,7 @@ def extract_rule_mappings(
 ) -> list[RuleMapping]:
     """Map each ``.cursor/rules/*.mdc`` to its equivalent skill.
 
-    The canonical table lives in ``.cursor/skills/README.md``; ``AGENTS.md``
+    The canonical table lives in ``skills/README.md``; ``AGENTS.md``
     only points at it. Pass ``None`` to signal the section could not be found,
     which is reported distinctly from a rule genuinely lacking a row.
     """
@@ -1862,7 +1862,7 @@ def extract_rule_mappings(
         kind, target = by_rule[name]
         # A synthesized skill path is not evidence the file is there.
         # normalize_equivalent_skill turns any backticked `.md` token into
-        # `.cursor/skills/<ref>`, so `SKIL.md` and a since-renamed skill both read
+        # `skills/<ref>`, so `SKIL.md` and a since-renamed skill both read
         # as satisfied mappings. Resolve it when we have a root to resolve against.
         if kind == "skill" and root is not None and not (root / target).exists():
             kind = "broken"
@@ -1922,7 +1922,7 @@ def render_report_markdown(a: Analysis) -> str:
         "",
         f"- Overall status: **{'PASS' if a.passed else 'FAIL'}**",
         f"- Required files: **{sum(1 for c in a.required_files if c.ok)}/{len(a.required_files)}** present",
-        f"- Skills inventoried: **{len(a.skills)}** Markdown files under `.cursor/skills/`",
+        f"- Skills inventoried: **{len(a.skills)}** Markdown files under `skills/`",
         f"- Cursor rules inventoried: **{len(a.rules)}** `.mdc` files under `.cursor/rules/`",
         f"- AGENTS.md skill references: **{len(a.agents_skill_references)}** checked, "
         f"**{len(a.missing_agents_skill_references)}** missing",
@@ -1952,7 +1952,7 @@ def render_report_markdown(a: Analysis) -> str:
 
     lines += [
         "", "## Cursor Rule Coverage", "",
-        "Each `.cursor/rules/*.mdc` is checked against the `.cursor/skills/README.md` "
+        "Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` "
         "File-Specific Rules table for an equivalent skill or an explicit stand-alone note. See "
         "`.agents/context/rule-skill-coverage.md` for the full coverage matrix and "
         "recommendations.", "",
@@ -2061,7 +2061,7 @@ def cmd_report(root: Path, do_check: bool, do_json: bool) -> int:
 COVERAGE_HEADER = (
     "> **Auto-generated** by `scripts/ai/analyze_agent_tooling.py coverage`.\n"
     "> Do not edit manually — re-run the analyzer after changing `AGENTS.md`, "
-    "`.cursor/rules/`, or `.cursor/skills/README.md`."
+    "`.cursor/rules/`, or `skills/README.md`."
 )
 
 
@@ -2306,7 +2306,7 @@ def glob_covers(rules: list[RuleInfo], candidate: str) -> bool:
 
 
 def collect_rules(root: Path) -> list[RuleInfo]:
-    # `.cursor/skills/README.md` is the sole owner of the File-Specific Rules
+    # `skills/README.md` is the sole owner of the File-Specific Rules
     # table; AGENTS.md only points at it and is not parsed for rule rows.
     readme_rules = parse_rule_table(read_text(root / SKILLS_README))
     rules_dir = root / RULES_ROOT
@@ -2356,7 +2356,7 @@ def render_coverage_markdown(root: Path) -> str:
         "# Rule / Skill Coverage Matrix", "", COVERAGE_HEADER, "",
         "## Summary", "",
         f"- Cursor rule files found: **{len(rules)}**",
-        f"- Rules not listed in `.cursor/skills/README.md`: **{len(rules_not_in_readme)}**",
+        f"- Rules not listed in `skills/README.md`: **{len(rules_not_in_readme)}**",
         f"- Recommended skill rules still missing: **{len(recommended_gaps)}**",
         f"- High-risk AGENTS.md paths lacking both a rule and analyzer check: **{len(high_risk_gaps)}**",
         "",
@@ -2382,7 +2382,7 @@ def render_coverage_markdown(root: Path) -> str:
     if rules_not_in_readme:
         for r in rules_not_in_readme:
             lines.append(f"- `{r.path}` — owner/domain: **{r.owner}**; add it to "
-                         "`.cursor/skills/README.md` or document why it is intentionally omitted.")
+                         "`skills/README.md` or document why it is intentionally omitted.")
     else:
         lines.append("- None.")
 
@@ -2420,7 +2420,7 @@ def render_coverage_markdown(root: Path) -> str:
     lines += [
         "", "## Notes", "",
         "- `Listed in skill README` is true when the rule filename is present in the "
-        "File-Specific Rules table in `.cursor/skills/README.md`, which is the sole "
+        "File-Specific Rules table in `skills/README.md`, which is the sole "
         "owner of that table. `AGENTS.md` only points at it and is not parsed here.",
         "- High-risk path coverage is satisfied by either a matching `.cursor/rules/*.mdc` "
         "glob or an explicit analyzer/validator script listed in this report.",

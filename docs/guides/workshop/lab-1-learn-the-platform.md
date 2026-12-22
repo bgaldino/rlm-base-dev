@@ -119,7 +119,7 @@ SOQL would list the price book entries for SKU QB-API? Read only. Do not change 
 or any file. Cite the files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/revenue-cloud-data-model/SKILL.md`, then
+**Paste (chat users):** `skills/revenue-cloud-data-model/SKILL.md`, then
 `domains/pricing.md` and `domains/pcm.md` if asked.
 
 **A good answer** names the lookups from the quote line to its product, price book entry
@@ -170,8 +170,8 @@ apply. Read only. Do not change an org or any file. Cite the files you used and 
 anything you inferred rather than read.
 ```
 
-**Paste (chat users):** [pricing-procedures/SKILL.md](../../../.cursor/skills/pricing-procedures/SKILL.md)
-and [procedure-anatomy-and-ordering.md](../../../.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md).
+**Paste (chat users):** [pricing-procedures/SKILL.md](../../../skills/pricing-procedures/SKILL.md)
+and [procedure-anatomy-and-ordering.md](../../../skills/pricing-procedures/procedure-anatomy-and-ordering.md).
 Use the [checked-in procedure XML](../../../force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml)
 to cross-check a step; you do not need to paste the whole XML.
 
@@ -235,8 +235,8 @@ release this repository carries. Read only. Do not change an org or any file. Ci
 files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/revenue-cloud-docs/SKILL.md`,
-`.cursor/skills/pricing-setup/price-adjustment-schedules.md`, and the two Help articles
+**Paste (chat users):** `skills/revenue-cloud-docs/SKILL.md`,
+`skills/pricing-setup/price-adjustment-schedules.md`, and the two Help articles
 under `docs/salesforce/264/help/articles/`:
 [Pricing adjustment schedules](../../salesforce/264/help/articles/ind.pricing_price_adjustment_schedules_salesforce_pricing.htm.md) and
 [Create volume discount tiers](../../salesforce/264/help/articles/ind.pricing_create_price_adjustment_tiers_volume_discounts.htm.md).
@@ -277,7 +277,7 @@ repository, what does it extend, and which mapping applies to quotes? Read only.
 change an org or any file. Cite the files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `.cursor/skills/context-service/SKILL.md`, then
+**Paste (chat users):** `skills/context-service/SKILL.md`, then
 `data-model-and-api.md`. Chat users also need the line of `cumulusci.yml` that the
 assistant asks for: the context section names the definition and its mapping.
 

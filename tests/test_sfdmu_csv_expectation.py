@@ -2173,9 +2173,9 @@ _BASELINE_ROOT = "datasets/sfdmu"
 # needed to see it was already being computed and printed in the passing message, then discarded.
 # That is the same shape as the defect, one level up: a guard whose own coverage nobody measured.
 _EXPECTED_BASELINE_SITES = {
-    ".cursor/skills/doc-consistency/SKILL.md": 2,
-    ".cursor/skills/sfdmu-data-plans/SKILL.md": 1,
-    ".cursor/skills/troubleshooting/SKILL.md": 1,
+    "skills/doc-consistency/SKILL.md": 2,
+    "skills/sfdmu-data-plans/SKILL.md": 1,
+    "skills/troubleshooting/SKILL.md": 1,
     "AGENTS.md": 1,
     "docs/features/composable-quote-approvals.md": 1,
     "scripts/ai/README.md": 1,
@@ -2246,7 +2246,7 @@ def baseline_sites():
     # normalizer" — both are "NUMBER High" — and including them would fail "every hit claims 7"
     # below for a reason that has nothing to do with drift. Better to stop stating the bare number
     # there (the fix actually applied) than to teach this sweep the difference.
-    roots = ["AGENTS.md", "scripts/ai", "docs/features", ".cursor/skills", "tests/test_pr_gate.py"]
+    roots = ["AGENTS.md", "scripts/ai", "docs/features", "skills", "tests/test_pr_gate.py"]
     sites = {}
     for root in roots:
         base = REPO / root

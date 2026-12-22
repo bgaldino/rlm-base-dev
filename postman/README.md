@@ -63,7 +63,7 @@ markdown captured per release.
 - Snapshots live at `docs/salesforce/{release}/help/` (e.g. `docs/salesforce/262/help/`).
 - Refresh them per release with `python -m scripts.doc_snapshot help --release {release} --area all`
   (see `scripts/doc_snapshot/README.md`).
-- Authoring guidance: `.cursor/skills/revenue-cloud-docs/SKILL.md`.
+- Authoring guidance: `skills/revenue-cloud-docs/SKILL.md`.
 
 ---
 

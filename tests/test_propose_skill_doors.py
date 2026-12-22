@@ -45,7 +45,7 @@ def test_no_false_hits():
     check("words and prose are knowledge",
           prop.propose("Plain guidance, sfdmu and scientific words"), "knowledge")
     check("sf inside a word is not sf", prop.propose("`transfer` and `sfdmu_plan`"), "knowledge")
-    check("cci in a path segment word is not cci", prop.propose("`.cursor/skills/cci-orchestration/x.md`"), "knowledge")
+    check("cci in a path segment word is not cci", prop.propose("`skills/cci-orchestration/x.md`"), "knowledge")
     check("cci in prose outside code is ignored", prop.propose("Ask whether cci is installed."),
           "knowledge")
     check("empty text is knowledge", prop.propose(""), "knowledge")
@@ -108,7 +108,7 @@ def test_py_files_count_only_subprocess_style_string_arguments():
 
 def test_proposals_read_sub_files():
     with TemporaryDirectory() as root:
-        skills = Path(root, ".cursor/skills")
+        skills = Path(root, "skills")
         (skills / "a").mkdir(parents=True)
         (skills / "b").mkdir()
         (skills / "a/SKILL.md").write_text("# A\n\nprose only\n", encoding="utf-8")
