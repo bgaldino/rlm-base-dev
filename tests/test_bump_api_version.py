@@ -41,7 +41,7 @@ CURRENT = re.search(r'^\s*api_version:\s*"([0-9]{2}\.0)"', (ROOT / "cumulusci.ym
 # The formerly position-keyed lines, found by content so this test cannot drift either.
 FORMER = {
     "scripts/context_service/examples/contextServiceLifecycle.apex": "dataPath semantics",
-    "unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls": "bindingobjectformula (",
+    "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls": "bindingobjectformula (",
 }
 
 # Lines that state a floor ("only as of vNN") and would become false if retargeted, found by

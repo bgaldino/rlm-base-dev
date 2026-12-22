@@ -39,10 +39,9 @@ Run the check after the flow, whose own refresh builds the default-pricing table
 cci task run wait_for_org_readiness --org <alias> -o refresh_flow prepare_partner_workshop
 ```
 
-It reads the tables through `RLM_DecisionTableManagerController`, which `deploy_post_utils`
-deploys only when `quantumbit` (in `prepare_quantumbit`) or `tso` (in `prepare_tso`) is on
-[Repo: `cumulusci.yml`, `tasks/rlm_wait_for_org_readiness.py`]; the workshop's approver step
-needs `quantumbit` anyway. On an org with neither, check the index with
+It reads the tables through `RLM_DecisionTableManagerController`, which `deploy_post_build_support`
+deploys on every build
+[Repo: `cumulusci.yml`, `tasks/rlm_wait_for_org_readiness.py`]. On an org without it, check the index with
 `check_search_index_readiness` or the snapshots read below, and the default-pricing tables'
 last refresh in Setup.
 

@@ -169,9 +169,9 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
     ``prepare_rlm_org``).
 
     A request that fails (no response or a non-2xx one) fails the task by default:
-    ``prepare_rlm_org``'s last step, ``wait_for_org_readiness`` (run when ``quantumbit``
-    or ``tso`` is on), waits for the build this task starts, so a build that could not start one should stop here, where
-    rerunning the step retries it. Set ``raise_on_failure`` false to warn and continue.
+    ``prepare_rlm_org``'s last step, ``wait_for_org_readiness``, waits for the build this task
+    starts, so a build that could not start one should stop here, where rerunning the step
+    retries it. Set ``raise_on_failure`` false to warn and continue.
 
     A request that starts a build saves its server time in the CCI org config, and returns
     it as ``requested_at``: the wait counts only builds that finished after it.

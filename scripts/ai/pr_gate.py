@@ -720,7 +720,7 @@ CHECKS = [
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
         triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
                   "scripts/context_service/examples/contextServiceLifecycle.apex",
-                  "unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls",
+                  "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransactionTest.cls"],
         deps=[], gating=True,
@@ -1245,7 +1245,8 @@ CHECKS = [
         cmd=["python", "-m", "pytest", "-q", "tests/test_ux_tool.py"],
         triggers=["scripts/ux/", "templates/", "tasks/rlm_ux_assembly.py", "cumulusci.yml",
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
-                  "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/"],
+                  "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/",
+                  "unpackaged/post_utils/"],  # the suite checks templates name none of it outside utils patches
         deps=["pytest", "PyYAML"], gating=True,
     ),
     dict(

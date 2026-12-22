@@ -1,5 +1,7 @@
 """tasks/access_catalog.py and the shipped catalog and baseline: the logic behind report_org_access."""
+import itertools
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -756,6 +758,43 @@ class ShippedSetsTest(unittest.TestCase):
         custom = self.cci["project"]["custom"]
         self.assertEqual([k for k in custom if k.startswith("rlm_") and k.endswith("_api_names")], [])
         self.assertNotIn("psg_tso", custom)
+
+    def test_every_step_assigning_a_post_utils_permission_set_requires_utils(self):
+        """post_utils deploys only with utils on: assigning one of its sets without it fails the build."""
+        shipped = {f.name.split(".")[0] for f in
+                   (REPO / "unpackaged" / "post_utils" / "permissionsets").glob("*.permissionset-meta.xml")}
+        custom = self.cci["project"]["custom"]
+        assigned, loose = set(), []
+        for flow_name, flow in self.cci["flows"].items():
+            for number, step in (flow.get("steps") or {}).items():
+                if not isinstance(step, dict) or not step.get("task"):
+                    continue
+                where = f"{flow_name}/{number}"
+                kind, names = ac._step_assigns(step["task"], step.get("options") or {}, self.cci["tasks"],
+                                                self.sets, where)
+                hits = shipped & set(names) if kind == "permission_set" else set()
+                if not hits:
+                    continue
+                assigned |= hits
+                when = step.get("when")
+                flags = sorted(set(re.findall(r"project__custom__(\w+)", when or "")) - {"utils"})
+                for values in itertools.product((False, True), repeat=len(flags)):
+                    settings = {**custom, **dict(zip(flags, values)), "utils": False}
+                    if ac.evaluate_when(when, settings, ORG) is not False:
+                        loose.append((where, sorted(hits), when))
+                        break
+        self.assertEqual(loose, [])
+        self.assertEqual(assigned, shipped, "a post_utils permission set no step assigns")
+
+    def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
+        where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()
+                 for n, s in (flow.get("steps") or {}).items()
+                 if isinstance(s, dict) and s.get("task") in ("deploy_post_build_support", "deploy_post_utils")]
+        self.assertEqual(where, [("prepare_utils", 1, None),
+                                 ("prepare_utils", 2, "project_config.project__custom__utils")])
+        callers = [f for f, flow in self.cci["flows"].items() for s in (flow.get("steps") or {}).values()
+                   if isinstance(s, dict) and s.get("flow") == "prepare_utils"]
+        self.assertEqual(callers, ["prepare_quantumbit"])
 
     def test_a_recalculated_group_set_is_also_assigned(self):
         recalculated = {s["options"]["access_set"] for _, s in self._steps()

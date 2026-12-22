@@ -358,14 +358,6 @@ sets:
   tso_permission_sets:
     kind: permission_set
     names:
-      - RLM_UtilitiesPermset
-      - RLM_ExpressionSetManager
-      - RLM_DecisionTableManager
-      - RLM_RebuildSearchIndex
-      - RLM_UsageUploader
-      - RLM_UsageOrchestration
-      - RLM_UsageDatatables
-      - RLM_RenewalQuotes
       - OrchestrationProcessManagerPermissionSet
   # Every build, for the build user, each when the org has it. A Trialforce template org has
   # both; a standard scratch shape may have one or neither.

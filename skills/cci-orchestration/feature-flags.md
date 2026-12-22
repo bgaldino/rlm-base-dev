@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**46 feature flags**, **84 configuration values**, **33 YAML anchors** under `project.custom`.
+**47 feature flags**, **84 configuration values**, **33 YAML anchors** under `project.custom`.
 
 ---
 
@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 47 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 33 flow step(s) |
+| `quantumbit` | `True` | 16 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -57,7 +57,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 17 flow step(s) |
+| `tso` | `False` | 8 flow step(s) |
+| `utils` | `True` | 15 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -436,22 +437,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `quantumbit` (default: `True`)
 
-- `prepare_rlm_org` step 38 → `wait_for_org_readiness`
-- `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
 - `prepare_integrations` step 1 → `deploy_post_integrations`
-- `prepare_quantumbit` step 1 → `deploy_post_utils`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
 - `prepare_quantumbit` step 4 → `assign_permission_sets`
-- `prepare_quantumbit` step 5 → `assign_permission_sets`
-- `prepare_quantumbit` step 6 → `assign_permission_sets`
-- `prepare_quantumbit` step 7 → `assign_permission_sets`
-- `prepare_quantumbit` step 8 → `assign_permission_sets`
-- `prepare_quantumbit` step 9 → `assign_permission_sets`
-- `prepare_quantumbit` step 10 → `assign_permission_sets`
-- `prepare_quantumbit` step 11 → `assign_permission_sets`
 - `prepare_quantumbit` step 12 → `assign_permission_sets`
 - `prepare_quantumbit` step 13 → `deploy_post_setup_guide`
-- `prepare_quantumbit` step 14 → `assign_permission_sets`
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
 - `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
@@ -461,14 +451,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals_pricing` step 1 → `apply_context_approvals`
 - `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
 - `prepare_partner_workshop` step 1 → `assign_approver_group_members`
-- `prepare_revenue_settings` step 1 → `configure_revenue_settings`
-- `prepare_revenue_settings` step 2 → `configure_revenue_settings`
-- `prepare_personas` step 9 → `assign_permission_sets`
 - `prepare_personas` step 10 → `assign_permission_sets`
 - `prepare_personas` step 11 → `assign_permission_sets`
-- `prepare_personas` step 12 → `assign_permission_sets`
-- `prepare_personas` step 13 → `assign_permission_sets`
-- `prepare_personas` step 14 → `assign_permission_sets`
 
 ### `rates` (default: `True`)
 
@@ -542,17 +526,26 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `tso` (default: `False`)
 
-- `prepare_rlm_org` step 38 → `wait_for_org_readiness`
-- `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
 - `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_tso` step 1 → `assign_org_access`
-- `prepare_tso` step 2 → `deploy_post_utils`
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_org_access`
 - `prepare_billing` step 8 → `enable_timeline`
 - `prepare_prm` step 3 → `deploy_post_prm`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
+
+### `utils` (default: `True`)
+
+- `prepare_utils` step 2 → `deploy_post_utils`
+- `prepare_quantumbit` step 5 → `assign_permission_sets`
+- `prepare_quantumbit` step 6 → `assign_permission_sets`
+- `prepare_quantumbit` step 7 → `assign_permission_sets`
+- `prepare_quantumbit` step 8 → `assign_permission_sets`
+- `prepare_quantumbit` step 9 → `assign_permission_sets`
+- `prepare_quantumbit` step 10 → `assign_permission_sets`
+- `prepare_quantumbit` step 11 → `assign_permission_sets`
+- `prepare_quantumbit` step 14 → `assign_permission_sets`
 - `prepare_revenue_settings` step 1 → `configure_revenue_settings`
 - `prepare_revenue_settings` step 2 → `configure_revenue_settings`
 - `prepare_personas` step 9 → `assign_permission_sets`

@@ -12,7 +12,7 @@ When debugging issues or auditing org configurations, there was no way to trace 
 
 ### Custom Metadata Type
 
-**Object:** `RLM_Build_Info__mdt` (source in `unpackaged/post_utils/`, deployed by `deploy_post_utils` in the `prepare_quantumbit` and `prepare_tso` flows, so only builds with `quantumbit` or `tso` enabled get the type)
+**Object:** `RLM_Build_Info__mdt` (source in `unpackaged/post_build_support/`, deployed on every build by `deploy_post_build_support`, `prepare_utils` step 1)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -31,7 +31,7 @@ When debugging issues or auditing org configurations, there was no way to trace 
 
 The task reads the current git state and project config, generates a CMDT record XML in a temporary directory, and deploys it to the org via `sf project deploy start`. It runs as step 37 of `prepare_rlm_org`, before the final readiness wait (step 38, `wait_for_org_readiness`).
 
-**Non-fatal by design:** Deploy failures are logged as warnings. The task never fails a flow that has already completed all real work. This protects against network blips, builds where the CMDT type was never deployed (neither `quantumbit` nor `tso` enabled), or other transient issues.
+**Non-fatal by design:** Deploy failures are logged as warnings. The task never fails a flow that has already completed all real work. This protects against network blips, orgs where the CMDT type was never deployed (`deploy_post_build_support` did not run), or other transient issues.
 
 ```bash
 # Standalone usage

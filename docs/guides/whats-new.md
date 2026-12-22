@@ -7,7 +7,7 @@ the previous release. For the full history, see the repository's commit log.
 
 ## After 264.14 (not yet tagged)
 
-Scope: what changed on `main` after the `264.14` tag in how you get and use the skills.
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, and the new `utils` flag.
 Other changes since the tag are in the commit log until the next release section is written.
 
 ### Highlights
@@ -44,6 +44,9 @@ Other changes since the tag are in the commit log until the next release section
 | The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. In a clone, `.cursor/skills` is a link to `skills/`; on GitHub, a web link to a file under the old path does not follow it |
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
 | A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
+| The new `utils` flag (on by default) controls the optional demo and admin tools in `unpackaged/post_utils` and their permission sets, whatever `quantumbit` or `tso` says | Nothing for a default build. A build with `quantumbit` and `tso` off now gets the tools, except on the Home page, which only `quantumbit` builds have; set `utils: false` to leave them out |
+| With `utils` off, the quote-to-opportunity sync and renewal-close flows are absent, so activating an order no longer updates its opportunity from the quote or closes a renewal opportunity; Asynchronous Opportunity Sync is not turned on; the contract and asset flows in Revenue Settings are left as they are; and the account reset, usage, Home page, quick quote and renewal actions are not on the pages | Keep `utils` on where people order from renewal quotes or run the demo scripts. `asset_lifecycle_actions` needs it on |
+| What the build itself uses (the build stamp type, the readiness check's class, the bulk decision table refresh flow) moved to `unpackaged/post_build_support`, which every build deploys, and every build now ends with the readiness wait | Run `deploy_post_build_support`, not `deploy_post_utils`, before `check_decision_table_freshness` or `deploy_post_commerce` on an org this repository did not build |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
 
 ## 264.14

@@ -84,7 +84,7 @@ to the Standard User test users above with only Customize Application or only Mo
 and recipes to the one with both [Measured: 2026-11-19, 264, scratch, one org]. So the pair, not
 Modify All Data, passes that check; that the page uses the same check is inferred.
 The Manager shows freshness to any user with `RLM_DecisionTableManager` but disables Refresh unless the user has both Modify All
-Data and Customize Application [Repo: unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls].
+Data and Customize Application [Repo: unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls].
 
 After an in-org account reset, run the freshness check: the refresh the reset queues needs Modify
 All Data and Customize Application (measured facts: [usage-operations.md](../usage-consumption/usage-operations.md)).

@@ -156,7 +156,7 @@ repeat the API search to confirm the category link makes it findable.]
   once any build completed after the org was created, which a built org already satisfies. Wait on this
   rebuild with `cci task run wait_for_org_readiness --org <cci_alias>`, which counts only builds finished
   after `rebuild_search_index`'s saved request time, before searching. It also waits on the flow's decision tables
-  (through `RLM_DecisionTableManagerController`, deployed only when `quantumbit` or `tso` is on), fails when
+  (through `RLM_DecisionTableManagerController`, which every build deploys), fails when
   none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
   lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
   Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)

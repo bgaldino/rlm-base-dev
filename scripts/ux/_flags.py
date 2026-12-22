@@ -24,6 +24,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
     "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
+    "utils",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -46,6 +47,19 @@ BILLING_CORE_GATE: Gate = ("billing", "!billing_ui")
 #: (lists nested in sub-tabs), so each layout has its own billing_core patch.
 BILLING_CORE_STANDARD_GATE: Gate = BILLING_CORE_GATE + ("!quantumbit",)
 BILLING_CORE_QUANTUMBIT_GATE: Gate = BILLING_CORE_GATE + ("quantumbit",)
+
+#: The optional tools (post_utils): mirrors deploy_post_utils (prepare_utils).
+UTILS_GATE: Gate = ("utils",)
+#: The same tools on the Account page: its base, payments and quantumbit
+#: sources are laid out differently, so each has its own patch for the usage components and
+#: the Reset Account action. What is the same on every layout stays in ``utils``.
+UTILS_STANDARD_GATE: Gate = UTILS_GATE + ("!payments", "!quantumbit")
+UTILS_PAYMENTS_GATE: Gate = UTILS_GATE + ("payments", "!quantumbit")
+UTILS_QUANTUMBIT_GATE: Gate = UTILS_GATE + ("quantumbit",)
+#: The Account page's Set Up Quote action follows QuickQuote, which the utils patch inserts, so
+#: with utils off it needs another anchor.
+LARGE_STX_UTILS_GATE: Gate = ("large_stx", "utils")
+LARGE_STX_NO_UTILS_GATE: Gate = ("large_stx", "!utils")
 
 
 def gate_flag(term: str) -> str:
@@ -82,7 +96,7 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
     ("quantumbit",  ("quantumbit",)),
     ("tso",         ("tso",)),
     ("constraints", ("constraints",)),
-    ("utils",       ("quantumbit",)),  # utils deploys with quantumbit flow
+    ("utils",       UTILS_GATE),
     ("docgen",      ("docgen",)),
     ("approvals",   APPROVALS_GATE),
     ("collections", ("collections",)),
@@ -94,7 +108,10 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
 #: opposite order, so both must read this one list.
 FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("quantumbit",),    "quantumbit"),
-    (("quantumbit",),    "utils"),
+    (UTILS_GATE,         "utils"),
+    (UTILS_STANDARD_GATE,   "utils_standard"),
+    (UTILS_PAYMENTS_GATE,   "utils_payments"),
+    (UTILS_QUANTUMBIT_GATE, "utils_quantumbit"),
     (ASSET_LIFECYCLE_ACTIONS_GATE, "asset_lifecycle_actions"),
     (("guidedselling",), "guidedselling"),
     (("billing",),       "billing"),
@@ -108,6 +125,8 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("tso",),           "tso"),
     (("constraints",),   "constraints"),
     (("large_stx",),     "large_stx"),
+    (LARGE_STX_UTILS_GATE,    "large_stx_utils"),
+    (LARGE_STX_NO_UTILS_GATE, "large_stx_no_utils"),
     (("collections",),   "collections"),
     (("personas",),      "personas"),
     (PRM_PRICING_GATE,   "prm_pricing"),

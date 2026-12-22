@@ -3,8 +3,8 @@
     <!--
       Account-reset utilities. RLM_AccountUtilities' invocable deletes
       account-related orders, assets, contracts, invoices, quotes and
-      opportunities, so this set is destructive and stays scoped to the flows
-      that actually need it (tso). The Expression Set Manager has its own
+      opportunities, so this set is destructive. The build assigns it only to
+      the running admin (prepare_quantumbit, flag utils). The Expression Set Manager has its own
       least-privilege set: RLM_ExpressionSetManager.
     -->
     <classAccesses>

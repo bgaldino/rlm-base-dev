@@ -46,8 +46,8 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
    **Discovery**.
 2. **One snippet, no repo types** beyond what a built org already carries: standard and setup objects, the
    `RLM_DecisionTableManagerController` class, and the `RLM_Refresh_Decision_Tables_Bulk` flow
-   [Repo: unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls,
-   unpackaged/post_utils/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml].
+   [Repo: unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls,
+   unpackaged/post_build_support/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml].
 3. **Skip missing objects with a WARN; throw only when the operation's own core step fails.** A fleet differs
    org to org (Coworker on or off, an app present or not). A snippet that throws on a missing optional object
    fails the whole fleet.
@@ -67,7 +67,7 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
 - **DO NOT** call `refreshDecisionTable` from Apex (`Invocable.Action.createStandardAction` answers "isn't a
   valid action type"). Use the controller and its bulk flow, or REST
   `POST /actions/standard/refreshDecisionTable`
-  [Repo: unpackaged/post_utils/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml].
+  [Repo: unpackaged/post_build_support/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml].
 - **DO NOT** DML `DecisionTable` from Apex to refresh it; the refresh is a flow or REST action only
   [Repo: skills/decision-tables/SKILL.md].
 - **DO NOT** set `UserAppInfo.AppDefinitionId` from `AppMenuItem.ApplicationId`. That id can be a Connected
@@ -146,7 +146,7 @@ org where Coworker was off, and a fresh repo-built org, had none of the `AISearc
   [Open: whether tables past the pool are rejected or deferred; run the refresh snippet with `maxTables` of 5
   on one org, then read `DTVERIFY`, and count Standard and Advanced tables before a fleet run]
 - **Run level.** `refreshTables` is `with sharing` and refuses a user without Modify All Data and Customize
-  Application [Repo: unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls]. Run as a System
+  Application [Repo: unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls]. Run as a System
   Administrator.
 - **Same-org callout shape.** Anonymous Apex can call its own org's Metadata SOAP endpoint with
   `URL.getOrgDomainUrl()` and `UserInfo.getSessionId()`. `scripts/apex/deactivateDecisionTables.apex` shows only

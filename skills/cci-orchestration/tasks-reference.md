@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**288 tasks** across **8 groups**.
+**289 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*200 task(s)*
+*202 task(s)*
 
 ### `activate_agents`
 
@@ -1227,7 +1227,7 @@
 
 ### `check_decision_table_freshness`
 
-**Description:** Report every decision table's freshness verdict headlessly — the same comparison the Decision Table Manager component shows, without a browser. A table is Stale when any object it reads changed at or after its last sync, full or incremental, whichever is later — the tie counts as stale, because nothing establishes which came first — including objects it only pulls columns from. An object a source criterion reads on a related record is held to the last full sync, because an incremental does not apply that change. A table whose last full sync predates the org reads Stale: it was never built here. "Not comparable" means the check refused to guess (usually an unreproducible source criterion, or sharing that can hide rows from the running user), which is a refusal, not a failure. Pass -o param1 strict to FAIL on any stale table — off by default, because a build that loads data after its refresh step will legitimately show stale tables. Pass -o param1 json (or "strict,json") to also print the dependency map — per table, every object it reads and its verdict — as one DECISION_TABLE_MAP_JSON line. An unknown mode fails the run rather than being ignored. Requires post_utils deployed.
+**Description:** Report every decision table's freshness verdict headlessly — the same comparison the Decision Table Manager component shows, without a browser. A table is Stale when any object it reads changed at or after its last sync, full or incremental, whichever is later — the tie counts as stale, because nothing establishes which came first — including objects it only pulls columns from. An object a source criterion reads on a related record is held to the last full sync, because an incremental does not apply that change. A table whose last full sync predates the org reads Stale: it was never built here. "Not comparable" means the check refused to guess (usually an unreproducible source criterion, or sharing that can hide rows from the running user), which is a refusal, not a failure. Pass -o param1 strict to FAIL on any stale table — off by default, because a build that loads data after its refresh step will legitimately show stale tables. Pass -o param1 json (or "strict,json") to also print the dependency map — per table, every object it reads and its verdict — as one DECISION_TABLE_MAP_JSON line. An unknown mode fails the run rather than being ignored. Requires post_build_support deployed.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 
@@ -1823,6 +1823,18 @@
 
 ---
 
+### `deploy_post_build_support`
+
+**Description:** Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and check_decision_table_freshness read, and the RLM_Refresh_Decision_Tables_Bulk flow it starts.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_build_support`
+
+---
+
 ### `deploy_post_collections`
 
 **Description:** Deploy Collections metadata from unpackaged/post_collections (classes, decisionMatrixDefinition, flows, omniUiCard, permissionsets, queues, quickActions, standardValueSets, timelineObjectDefinitions). Flexipages, applications and list views for collections are not in this bundle; assemble_and_deploy_ux (prepare_ux flow) deploys them from templates/ (collections feature flag). The RLM_Create_Case_for_Collection flow is NOT here — it lives in unpackaged/post_collections_case_flow and is deployed by deploy_collections_case_flow AFTER seed_collections_case_matrix activates the decision matrix it invokes.
@@ -2001,6 +2013,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_setup_guide`
+
+---
+
+### `deploy_post_utils`
+
+**Description:** Deploy the optional demo and admin tools (flag utils). Run deploy_post_build_support first; the Decision Table Manager and the refresh by usage type use its controller and flow
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_utils`
 
 ---
 
@@ -2992,7 +3016,7 @@
 
 ### `rebuild_search_index`
 
-**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
+**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
 
 **Class:** `tasks.rlm_rebuild_search_index.RebuildSearchIndex`
 
@@ -3409,7 +3433,7 @@
 
 ### `wait_for_org_readiness`
 
-**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on the tables named in the refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the flow and its when: conditions). Its sync_pricing_data step names no tables, so a table only that step refreshes (one you mapped to a pricing recipe yourself) is not waited on until you add it to the list of a refresh_dt_* step that runs for your flags. A table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
+**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on the tables named in the refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the flow and its when: conditions). Its sync_pricing_data step names no tables, so a table only that step refreshes (one you mapped to a pricing recipe yourself) is not waited on until you add it to the list of a refresh_dt_* step that runs for your flags. A table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, on every build: it reads RLM_DecisionTableManagerController, which deploy_post_build_support deploys.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
 
@@ -3454,7 +3478,7 @@
 
 ## Uncategorized
 
-*21 task(s)*
+*20 task(s)*
 
 ### `create_partner_central`
 
@@ -3550,7 +3574,7 @@
 
 ### `deploy_post_commerce`
 
-**Description:** Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_utils first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
+**Description:** Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_build_support first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -3647,18 +3671,6 @@
 **Options:**
 
 - `path`: `unpackaged/post_tso`
-
----
-
-### `deploy_post_utils`
-
-**Description:** Deploy Utils Metadata
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_utils`
 
 ---
 

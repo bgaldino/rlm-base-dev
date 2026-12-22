@@ -260,7 +260,7 @@ product column too. The policy is per product *and* resource, not per resource.
 
 ## Step 5 — Reset
 
-**In the org (admins only).** The Reset Account action clears an account's
+**In the org (admins only; builds with `utils` on, the default).** The Reset Account action clears an account's
 orders, assets, contracts, invoices, quotes, opportunities **and its entire usage
 graph**. Its Transactional scope keeps the quotes and opportunities, except quotes
 built on its assets (renewals and amendments), renewal opportunities, and an

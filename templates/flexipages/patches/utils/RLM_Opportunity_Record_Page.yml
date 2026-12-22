@@ -1,5 +1,5 @@
 feature: utils
-feature_flag: quantumbit
+feature_flag: utils
 # Adds the RLM Create Quote from Renewal Opp and RLM Consolidate Renewal Opportunities
 # flow actions to the Opportunity record page highlights panel, after Delete (first
 # items in the overflow menu).

@@ -1,0 +1,120 @@
+feature: utils_quantumbit
+feature_flag: utils
+# Adds the Reset Account action (after QuickQuote, which the utils patch inserts first) and the
+# Usage tab's Add Usage and View Usage sub-tabs, each with the facet that holds its components, to
+# the quantumbit Account page. The action and the components ship in unpackaged/post_utils.
+# Applies to the quantumbit page only (quantumbit=true); the base and payments pages have their
+# own patches in utils_standard and utils_payments.
+patches:
+  - type: insert_action
+    after: "Account.RLM_QuickQuote"
+    actions:
+      # Admins only, as RLM_AccountUtilities enforces: shown with Modify All Data and View All Data.
+      - name: "Account.RLM_Reset_Account"
+        visibility:
+          - field: "$Permission.StandardPermission.ModifyAllData"
+            operator: "EQUAL"
+            value: "true"
+          - field: "$Permission.StandardPermission.ViewAllData"
+            operator: "EQUAL"
+            value: "true"
+  - type: insert_after_xml
+    anchor: |-
+      <name>Facet-j73ebqrdv3</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+    xml: |2
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>rlmUsageUploader</componentName>
+                      <identifier>rlm_usage_uploader</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>orchestrationFlowApiName</name>
+                          <value>RLM_OrchestrateUsageManagement</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageOrchestration</componentName>
+                      <identifier>c_rlmUsageOrchestration</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>cardTitle</name>
+                          <value>Usage</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>fieldSetName</name>
+                          <value>RLM_UsageDatatable</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>usageObject</name>
+                          <value>TransactionJournal</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageDataTable</componentName>
+                      <identifier>c_rlmUsageDataTable</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>cardTitle</name>
+                          <value>Usage Summaries</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>fieldSetName</name>
+                          <value>RLM_UsageDatatable</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>usageObject</name>
+                          <value>UsageSummary</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageDataTable</componentName>
+                      <identifier>c_rlmUsageDataTable2</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>cardTitle</name>
+                          <value>Liable Summaries</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>fieldSetName</name>
+                          <value>RLM_UsageDatatable</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>usageObject</name>
+                          <value>UsageBillingPeriodItem</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageDataTable</componentName>
+                      <identifier>c_rlmUsageDataTable3</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-76337227-a895-4263-8ab3-adb5a209009d</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+  - type: add_component
+    region: Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892
+    component: flexipage:tab
+    identifier: flexipage_tab
+    after_identifier: flexipage_tab11
+    properties:
+      body: Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5
+      title: Add Usage
+  - type: add_component
+    region: Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892
+    component: flexipage:tab
+    identifier: flexipage_tab4
+    after_identifier: flexipage_tab
+    properties:
+      body: Facet-76337227-a895-4263-8ab3-adb5a209009d
+      title: View Usage

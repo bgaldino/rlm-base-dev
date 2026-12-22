@@ -105,8 +105,8 @@ With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose fron
 | `PRICING_PROCEDURE` | Default pricing procedure name (default: "RLM Revenue Management Default Pricing Procedure"). Must be a SalesTransactionContext-based procedure: the platform refuses any other, so the `configure_revenue_settings` task checks its context definition first and fails before the pill is cleared. |
 | `USAGE_RATING_PROCEDURE` | Default usage rating procedure name (default: "RLM Default Rating Discovery Procedure"). |
 | `CREATE_ORDERS_FLOW` | API name of the Create Orders from Quotes flow (default: "RLM_CreateOrdersFromQuote"). |
-| `CREATE_CONTRACTS_FLOW` | API name of the Create Contracts from Quotes flow. Empty by default; `prepare_revenue_settings` sets it to `RLM_CreateContractFromQuote` for QuantumBit/TSO orgs. |
-| `MANAGE_ASSETS_FLOW` | API name of the Manage Assets flow. Empty by default; `prepare_revenue_settings` sets it to `RLM_ARC_Assets` for QuantumBit/TSO orgs. |
+| `CREATE_CONTRACTS_FLOW` | API name of the Create Contracts from Quotes flow. Empty by default; `prepare_revenue_settings` sets it to `RLM_CreateContractFromQuote` when `utils` is on. |
+| `MANAGE_ASSETS_FLOW` | API name of the Manage Assets flow. Empty by default; `prepare_revenue_settings` sets it to `RLM_ARC_Assets` when `utils` is on. |
 
 ### configure_core_pricing_setup.robot
 

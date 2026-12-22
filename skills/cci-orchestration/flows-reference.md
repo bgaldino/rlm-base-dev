@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**51 flows** across **5 groups**.
+**52 flows** across **5 groups**.
 
 ---
 
@@ -472,7 +472,7 @@ Stand up the build's org-side MCP surface, which predates the GA Salesforce MCP 
 
 ### `prepare_partner_workshop`
 
-Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild finishes in the background: before capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, which waits on this flow's tables and on a build after its request (bare, it waits on every table and fails on a template-spun org). Run it before stale_workshop_practice_entry: once the entry is staled it exits 1 on the stale table, the intended lab state, and check_search_index_readiness checks the index alone. The readiness task needs post_utils' decision table controller, deployed only with quantumbit or tso. The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
+Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild finishes in the background: before capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, which waits on this flow's tables and on a build after its request (bare, it waits on every table and fails on a template-spun org). Run it before stale_workshop_practice_entry: once the entry is staled it exits 1 on the stale table, the intended lab state, and check_search_index_readiness checks the index alone. The readiness task needs the decision table controller in post_build_support, which every build deploys. The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
 
 **Steps:**
 
@@ -515,7 +515,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 7. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__large_stx`
    - `api_names`: `['RLM_LargeSalesTransaction']`
    - `user_alias`: `salesrep`
-9. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
+9. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
    - `api_names`: `['RLM_DecisionTableManager']`
    - `user_alias`: `salesrep`
 10. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__quantumbit`
@@ -524,13 +524,13 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 11. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__quantumbit and project_config.project__custom__approvals`
    - `api_names`: `['RLM_Approvals']`
    - `user_alias`: `salesrep`
-12. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
+12. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
    - `api_names`: `['RLM_RenewalQuotes']`
    - `user_alias`: `salesrep`
-13. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
+13. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
    - `api_names`: `['RLM_UsageDatatables']`
    - `user_alias`: `salesrep`
-14. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
+14. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
    - `api_names`: `['RLM_UsageUploader']`
    - `user_alias`: `salesrep`
 15. **task** `verify_personas_org_wide_defaults`  `when: project_config.project__custom__personas`
@@ -648,29 +648,29 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 
 **Steps:**
 
-1. **task** `deploy_post_utils`  `when: project_config.project__custom__quantumbit`
+1. **flow** `prepare_utils`
 2. **flow** `prepare_approvals`
 3. **task** `deploy_quantumbit`  `when: project_config.project__custom__quantumbit`
 4. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
    - `api_names`: `['RLM_QuantumBit']`
-5. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+5. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_ExpressionSetManager']`
-6. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+6. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_UtilitiesPermset']`
-7. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+7. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_DecisionTableManager']`
-8. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+8. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_RebuildSearchIndex']`
-9. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+9. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_UsageUploader']`
-10. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+10. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_UsageOrchestration']`
-11. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+11. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_UsageDatatables']`
 12. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__calmdelete`
    - `api_names`: `['RLM_CALM_SObject_Access']`
 13. **task** `deploy_post_setup_guide`  `when: project_config.project__custom__quantumbit`
-14. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+14. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_RenewalQuotes']`
 15. **flow** `prepare_integrations`
 16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
@@ -699,8 +699,8 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 
 **Steps:**
 
-1. **task** `configure_revenue_settings`  `when: not (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
-2. **task** `configure_revenue_settings`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
+1. **task** `configure_revenue_settings`  `when: not project_config.project__custom__utils`
+2. **task** `configure_revenue_settings`  `when: project_config.project__custom__utils`
    - `create_contracts_flow`: `RLM_CreateContractFromQuote`
    - `manage_assets_flow`: `RLM_ARC_Assets`
 3. **task** `configure_core_pricing_setup`
@@ -747,7 +747,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 35. **task** `empty_recycle_bin`  `when: org_config.scratch`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`
-38. **task** `wait_for_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
+38. **task** `wait_for_org_readiness`
 
 ---
 
@@ -773,7 +773,7 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 6. **flow** `refresh_all_decision_tables`
 7. **task** `refresh_dt_qualification`
 8. **task** `rebuild_search_index`
-9. **task** `wait_for_snapshot_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
+9. **task** `wait_for_snapshot_org_readiness`
 
 ---
 
@@ -796,13 +796,23 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 
 1. **task** `assign_org_access`  `when: project_config.project__custom__tso`
    - `access_set`: `tso_platform_groups`
-2. **task** `deploy_post_utils`  `when: project_config.project__custom__tso`
 3. **task** `deploy_post_tso`  `when: project_config.project__custom__tso`
 4. **task** `assign_org_access`  `when: project_config.project__custom__tso`
    - `access_set`: `tso_permission_sets`
 5. **task** `assign_org_access`
    - `access_set`: `template_permission_sets`
    - `tolerant`: `True`
+
+---
+
+### `prepare_utils`
+
+Deploy what the build itself uses (post_build_support, every build), then the optional demo and admin tools (post_utils, flag utils). The tools come second: the Decision Table Manager and the refresh by usage type use the first bundle's controller and flow.
+
+**Steps:**
+
+1. **task** `deploy_post_build_support`
+2. **task** `deploy_post_utils`  `when: project_config.project__custom__utils`
 
 ---
 

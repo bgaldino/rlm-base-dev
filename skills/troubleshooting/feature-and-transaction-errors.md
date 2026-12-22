@@ -181,7 +181,7 @@ behaviour, traced].
 products, the error was measured to stop once the decision-table refresh and search index rebuild
 finished (`product-catalog-modeling/catalogs-and-loading.md` fact f). Straight after a build or a load
 the error persists until both finish; the catalog cannot be browsed before then [Owner, 2026-11-29].
-`prepare_rlm_org` waits for both at its last step when `quantumbit` or `tso` is on; after a load, run `refresh_all_decision_tables`
+`prepare_rlm_org` waits for both at its last step; after a load, run `refresh_all_decision_tables`
 and `rebuild_search_index`, then `cci task run wait_for_org_readiness --org <cci_alias>`, and retry
 once it passes.
 
@@ -203,7 +203,7 @@ write came between the sync and the order. A retry on that quote about 15 s late
 sync, created the order; the traced rule doesn't explain that. The other quote was ordered later,
 after another sync. Which other saves moved the quote was not identified.
 
-This repo's `post_utils` bundle turns the setting on [Repo: `unpackaged/post_utils/settings/RevenueManagement.settings-meta.xml`]. It read true after the build
+This repo's `post_utils` bundle (flag `utils`) turns the setting on [Repo: `unpackaged/post_utils/settings/RevenueManagement.settings-meta.xml`]. It read true after the build
 [Measured: 2026-11-12, 264, scratch]. It is declared with no default-on attribute, so it is
 expected off until set [Platform behaviour, traced]; the fresh-org value is not measured,
 because the build sets it.

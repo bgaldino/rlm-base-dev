@@ -74,4 +74,4 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 | Apex `RLM_ApplyRenewalQuantity` + `RLM_ApplyRenewalQuantityTest` | The invocable that applies the quantities |
 | Permission set `RLM_AssetLifecycleActions` | See above |
 
-Amend Assets (`RLM_AmendFromOpportunity`) uses the quote redirect component from `post_utils`, which `prepare_quantumbit` deploys first.
+Amend Assets (`RLM_AmendFromOpportunity`) uses the quote redirect component from `post_utils`, so this bundle also needs `utils` on (the default): with it off, the deploy fails naming `c:rlmQuoteRedirect`. `prepare_quantumbit` deploys `post_utils` first. On the pages, the patches place Amend Assets and Add Filtered Assets after actions the `utils` patches insert.
