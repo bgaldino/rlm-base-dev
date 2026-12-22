@@ -1033,8 +1033,8 @@ class RecalculateAccessSetTest(unittest.TestCase):
         self.task.logger = logging.getLogger("test_recalc")
 
     def test_names_come_from_the_set_with_the_optional_ones_marked(self):
-        self.task.options = {"access_set": "tso_platform_groups"}
-        self.assertEqual(self.task._requested_groups()[1], {"UnifiedCatalogDesignerPsl"})
+        self.task.options = {"access_set": "unified_catalog_groups"}
+        self.assertEqual(self.task._requested_groups()[1], {"UnifiedCatalogAdminPsl", "UnifiedCatalogDesignerPsl"})
         self.task.options = {"access_set": "core_groups"}
         names, optional = self.task._requested_groups()
         self.assertEqual((len(names), optional), (11, set()))

@@ -27,7 +27,7 @@ The task is on demand and in no default flow. It runs SOQL queries only.
 | What the users hold | The assignments of the running user and of each persona alias a step names. A permission set a user holds only as a member of a group is not counted as assigned on its own. When several active users share an alias, the alias counts as holding only what all of them hold. A name that stands for several packaged items of that name is met when each of those users holds one of the items, not necessarily the same one, which is how the assignment step decides it. |
 
 The flags are the ones in `cumulusci.yml` when the task runs. To report on an org built with other
-flags (a `tso` build, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
+flags (a build with `tso` or `billing_portal` on, for example), set the same flags in `cumulusci.yml` before running the task; it has no option for them.
 
 ## States
 
@@ -73,15 +73,15 @@ set of the catalog's `sets`:
 ```yaml
 # config/access_catalog.yml
 sets:
-  tso_licenses:
+  clm_licenses:
     kind: license
-    names: [AutomatedActionsPsl, ...]
+    names: [AIAcceleratorPsl, ...]
 
 # cumulusci.yml
 task: assign_org_access
-when: project_config.project__custom__tso
+when: project_config.project__custom__clm
 options:
-  access_set: tso_licenses
+  access_set: clm_licenses
 ```
 
 The step's `when:` still decides whether it runs. When it runs, the task reads the org first:

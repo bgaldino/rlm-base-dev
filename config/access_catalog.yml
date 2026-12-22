@@ -216,6 +216,7 @@ sets:
     kind: license
     names:
       - EinsteinAnalyticsPlusPsl
+  # Every build, for the build user: the template org's licenses, each when the org has it.
   tso_licenses:
     kind: license
     names:
@@ -261,19 +262,21 @@ sets:
       - RLM_PCM
       - RLM_PSL
       - RLM_USG
+  # With tso on. The agents flag assigns the same two groups (set agents_groups).
   tso_platform_groups:
     kind: group
     names:
       - CopilotSalesforceUserPSG
       - CopilotSalesforceAdminPSG
-      - UnifiedCatalogDesignerPsl
   # Every build, for the build user: Help lists the group among what installing Billing
   # Dispute Management's service process templates needs
-  # [Help: ind.billing_dispute_management_enable].
+  # [Help: ind.billing_dispute_management_enable]. The designer group comes with a Trialforce
+  # template org and is assigned when the org has it.
   unified_catalog_groups:
     kind: group
     names:
       - UnifiedCatalogAdminPsl
+      - UnifiedCatalogDesignerPsl
   agents_groups:
     kind: group
     names:
@@ -288,7 +291,7 @@ sets:
     kind: permission_set
     names:
       - SalesCloudEinsteinAll
-  # The platform permission sets the build user gets on a template build, each assigned
+  # Every build, for the build user: the template org's platform permission sets, each assigned
   # when the org has it. They were the members of the RLM_TSO permission set group.
   tso_member_permission_sets:
     kind: permission_set
@@ -355,7 +358,6 @@ sets:
   tso_permission_sets:
     kind: permission_set
     names:
-      - ERIBasic
       - RLM_UtilitiesPermset
       - RLM_ExpressionSetManager
       - RLM_DecisionTableManager
@@ -365,4 +367,10 @@ sets:
       - RLM_UsageDatatables
       - RLM_RenewalQuotes
       - OrchestrationProcessManagerPermissionSet
+  # Every build, for the build user, each when the org has it. A Trialforce template org has
+  # both; a standard scratch shape may have one or neither.
+  template_permission_sets:
+    kind: permission_set
+    names:
+      - ERIBasic
       - EventMonitoringPermSet

@@ -82,9 +82,9 @@ Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 
 | `EinsteinGPTPromptTemplatesPsl` | Prompt templates |
 | `EinsteinGPTAiSkillsManagerPsl` | Managing AI skills in the org (assigned when the org has it) |
 
-### TSO PSLs (set `tso_licenses`) -- `tso: true`
+### Template org PSLs (set `tso_licenses`) -- every build, when available
 
-Assigned in `assign_feature_psls` step 4 (23 licenses; `when tso`). These are Trialforce Source Org-specific licenses for Sales Cloud Unlimited, Einstein features, and engagement tools.
+Assigned in `assign_feature_psls` step 4 on every build, each license when the org has it (23 licenses). A Trialforce template org has them; the standard scratch shapes measured have none. These are licenses for Sales Cloud Unlimited, Einstein features, and engagement tools.
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -251,9 +251,9 @@ Which Help persona each pricing set serves, plus record sharing for runtime user
 
 Placeholder PSG with no permission sets. AI permission sets are assigned separately via the `einstein_permission_sets` set when `einstein: true`.
 
-### Template org permission sets (set `tso_member_permission_sets`) -- `tso: true`
+### Template org permission sets (set `tso_member_permission_sets`) -- every build, when available
 
-Assigned to the build user in `prepare_core` step 12 via `assign_org_access`, each one when the org has it. These 50 platform permission sets span Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. A Trialforce template org has them; a standard scratch shape has a few. They were the members of an `RLM_TSO` permission set group, which the repository no longer deploys; an org built earlier keeps that group until it is removed by hand.
+Assigned to the build user in `prepare_core` step 12 via `assign_org_access` on every build, each one when the org has it. These 50 platform permission sets span Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. A Trialforce template org has them; a standard scratch shape has a few. They were the members of an `RLM_TSO` permission set group, which the repository no longer deploys; an org built earlier keeps that group until it is removed by hand.
 
 <details>
 <summary>Full list (50 permission sets)</summary>
@@ -263,14 +263,14 @@ Assigned to the build user in `prepare_core` step 12 via `assign_org_access`, ea
 
 ### Copilot/Catalog PSGs (sets `tso_platform_groups` / `agents_groups` / `unified_catalog_groups`)
 
-These Salesforce-managed PSGs are assigned in three contexts:
+These Salesforce-managed PSGs are assigned in these contexts:
 
 | PSG | Assigned When | Flow Step |
 |---|---|---|
 | `CopilotSalesforceUserPSG` | `tso: true` OR `agents: true` | `prepare_tso` step 1 / `prepare_agents` step 1 |
 | `CopilotSalesforceAdminPSG` | `tso: true` OR `agents: true` | `prepare_tso` step 1 / `prepare_agents` step 1 |
 | `UnifiedCatalogAdminPsl` | every build, when the org has it and its license has a free seat (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
-| `UnifiedCatalogDesignerPsl` | `tso: true` only | `prepare_tso` step 1 |
+| `UnifiedCatalogDesignerPsl` | every build, when the org has it (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
 
 ---
 
@@ -351,11 +351,11 @@ them. Both appear only once the Unified Promotions settings are on.
 
 ### TSO Permission Sets (set `tso_permission_sets`) -- `tso: true`
 
-Assigned in `prepare_tso` step 4.
+Assigned in `prepare_tso` step 4 when `tso` is on, except `ERIBasic` and `EventMonitoringPermSet` (set `template_permission_sets`), which step 5 assigns on every build when the org has them.
 
 | Permission Set | Purpose |
 |---|---|
-| `ERIBasic` | ERI platform |
+| `ERIBasic` | ERI platform (step 5, every build, when available) |
 | `RLM_UtilitiesPermset` | Account-reset utilities (`RLM_AccountUtilities` Apex class access; admins only) -- destructive; also clears the account's usage graph |
 | `RLM_ExpressionSetManager` | Expression Set Manager component (Apex class, object reads, `RLM_SessionId` page, `ApiEnabled`) |
 | `RLM_DecisionTableManager` | Decision Table Manager component (`RLM_DecisionTableManagerController` Apex class access only) |
@@ -366,7 +366,7 @@ Assigned in `prepare_tso` step 4.
 | `RLM_RenewalQuotes` | Renewal quick actions (`RLM_RenewalAssetLock` Apex class access, Asset, Account and Contact read) |
 | `RLM_AssetLifecycleActions` | Asset lifecycle actions (`asset_lifecycle_actions`): renewal quantity fields, `RLM_ApplyRenewalQuantity` class access, Asset, Account and Contact read |
 | `OrchestrationProcessManagerPermissionSet` | Orchestration process manager |
-| `EventMonitoringPermSet` | Event monitoring |
+| `EventMonitoringPermSet` | Event monitoring (step 5, every build, when available) |
 
 ### Deploy-Only Permission Sets (Not Explicitly Assigned)
 
@@ -406,13 +406,13 @@ The following table shows the sequence of all permission-related steps across th
 | 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | CLM PSLs (11) | `clm` |
 | 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Einstein AI PSLs (4) | `einstein` |
 | 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | `EinsteinAnalyticsPlusPsl` | `analytics` |
-| 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | TSO PSLs (23) | `tso` |
+| 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Template org PSLs (23, each when the org has it) | -- |
 | 1.9 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate 11 core PSGs | Always |
 | 1.10 | `prepare_core` > `assign_org_access` | Assign 11 core PSGs | Always |
-| 1.12 | `prepare_core` > `assign_org_access` | Template org permission sets (50, each when the org has it) | `tso` |
+| 1.12 | `prepare_core` > `assign_org_access` | Template org permission sets (50, each when the org has it) | -- |
 | 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager` | `einstein` |
 | 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
-| 1.16.3 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `UnifiedCatalogAdminPsl` (group), when the org has it | -- |
+| 1.16.3 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `UnifiedCatalogAdminPsl` and `UnifiedCatalogDesignerPsl` (groups), each when the org has it | -- |
 | 4.8 | `prepare_payments` > `assign_permission_sets` | `RLM_Payments` | `payments` |
 | 7.2.3 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_Approvals` | `quantumbit` + `approvals` |
 | 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | `quantumbit` |
@@ -432,8 +432,9 @@ The following table shows the sequence of all permission-related steps across th
 | 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingAdvancedExpCloudUserPsl` (set `billing_portal_licenses`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingExperienceCloudUser` (set `billing_portal_permission_sets`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 14.5 | `prepare_collections` > `assign_permission_sets` | `RLM_CollectionsUI` | `collections` |
-| 20.1 | `prepare_tso` > `assign_org_access` | Copilot + Catalog PSGs (3) | `tso` |
-| 20.4 | `prepare_tso` > `assign_org_access` | TSO permission sets (11) | `tso` |
+| 20.1 | `prepare_tso` > `assign_org_access` | Copilot PSGs (2) | `tso` |
+| 20.4 | `prepare_tso` > `assign_org_access` | TSO permission sets (9) | `tso` |
+| 20.5 | `prepare_tso` > `assign_org_access` | `ERIBasic`, `EventMonitoringPermSet`, each when the org has it | -- |
 | 22.7 | `prepare_prm` > `assign_permission_sets` | `RLM_PRM` | `prm` + `prm_exp_bundle` + `tso` |
 | 22.10.3 | `prepare_prm` > `prepare_prm_pricing` > `assign_permission_sets` | `RLM_PRM_Pricing` | `prm` + `prm_pricing` |
 | 23.1 | `prepare_agents` > `assign_org_access` | Copilot PSGs (2) | `agents` |
@@ -703,11 +704,11 @@ longer be needed for the batch create; nothing watches for this.
 
 | Feature Flag | PSLs Assigned | PSGs Assigned | Permission Sets Assigned |
 |---|---|---|---|
-| *(always)* | Core RLM (25) | 11 core PSGs | -- |
+| *(always)* | Core RLM (25); template org PSLs (23, when available) | 11 core PSGs; Unified Catalog (2, when available) | Template org sets (50, when available), `ERIBasic`, `EventMonitoringPermSet` (when available) |
 | `analytics` | `EinsteinAnalyticsPlusPsl` | -- | -- |
 | `clm` | CLM (11) | -- | -- |
 | `einstein` | AI (4) | -- | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager`, `SalesCloudEinsteinAll` |
-| `tso` | TSO (23) | Copilot (2), Catalog (1) | Template org sets (50), `ERIBasic`, `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes`, `OrchestrationProcessManagerPermissionSet`, `EventMonitoringPermSet` |
+| `tso` | -- | Copilot (2) | `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes`, `OrchestrationProcessManagerPermissionSet` |
 | `quantumbit` | -- | -- | `RLM_QuantumBit`, `RLM_ExpressionSetManager`, `RLM_UtilitiesPermset`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` |
 | `quantumbit` + `calmdelete` | -- | -- | `RLM_CALM_SObject_Access` |
 | `quantumbit` + `approvals` | -- | -- | `RLM_Approvals` |

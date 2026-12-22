@@ -95,7 +95,7 @@ project:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
     qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses)
-    tso: false                # Trialforce Source Org (set true when targeting a TSO scratch org)
+    tso: false                # Trialforce Source Org tooling: the Copilot groups, the post_tso bundle and the RLM tool permission sets. Template licenses and permission sets no longer need it: every build assigns those the org has.
     pde: false                # Partner Development Environment (DE, no qbrix or custom UX)
     trial: false              # Public Trial org (EE, no qbrix or custom UX)
     refresh: false            # Data refresh mode — skips insert steps during re-runs
@@ -4009,7 +4009,6 @@ flows:
       # step 12 now assigns directly.
       12:
         task: assign_org_access
-        when: project_config.project__custom__tso
         options:
           access_set: tso_member_permission_sets
           tolerant: true
@@ -4035,7 +4034,7 @@ flows:
 
   assign_feature_psls:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission set licenses after pre-deploy metadata is in place
+    description: Assign feature-gated permission set licenses, and the template org licenses every build, after pre-deploy metadata is in place
     steps:
       1:
         task: assign_org_access
@@ -4054,13 +4053,12 @@ flows:
           access_set: analytics_licenses
       4:
         task: assign_org_access
-        when: project_config.project__custom__tso
         options:
           access_set: tso_licenses
 
   assign_feature_permission_sets:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission sets, and the Unified Catalog admin group every build, after PSGs are updated
+    description: Assign feature-gated permission sets, and the Unified Catalog groups every build, after PSGs are updated
     steps:
       1:
         task: assign_org_access
@@ -4287,6 +4285,11 @@ flows:
         when: project_config.project__custom__tso
         options:
           access_set: tso_permission_sets
+      # Every build: each name is assigned when the org has it.
+      5:
+        task: assign_org_access
+        options:
+          access_set: template_permission_sets
 
   prepare_large_stx:
     group: Revenue Lifecycle Management
