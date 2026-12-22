@@ -48,12 +48,12 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
    - Contains detailed task guides such as CCI orchestration, SFDMU data plans,
      Robot testing, UX assembly (under `repo-integration`), schema validation,
      and release enablement.
-   - Despite the historical `.cursor` path, these are plain Markdown skills for
-     any agent that can read repository files.
+   - These are plain Markdown skills for any agent that can read repository files.
    - Pick a skill by task in the router, `skills/README.md`; the
      `AGENTS.md` Skill Index lists every skill by area.
    - `.agents/skills/<name>` and `.claude/skills/<name>` are relative directory
-     links to that same content for native client discovery. See the
+     links to that same content for native client discovery; `.cursor/skills` is one
+     directory link to `skills/`, kept so the skills' former path still resolves. See the
      [discovery guide](../docs/guides/agent-skill-discovery.md) for tested
      clients, symlink limitations, and a plain-file fallback.
 

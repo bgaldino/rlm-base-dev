@@ -41,6 +41,7 @@ Other changes since the tag are in the commit log until the next release section
 
 | Change | What to do |
 |---|---|
+| The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. In a clone, `.cursor/skills` is a link to `skills/`; on GitHub, a web link to a file under the old path does not follow it |
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
 | A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
@@ -72,7 +73,8 @@ Scope: everything since the `264.4.11` tag (Release 264, Winter '27).
 
 ### New and expanded skills
 
-Skills live under `skills/`. **New** means not present at `264.4.11`.
+At `264.14` the skills lived under `.cursor/skills/`; the links below point to `skills/`, where they are now.
+**New** means not present at `264.4.11`.
 
 | Skill | What it covers | Status |
 |---|---|---|

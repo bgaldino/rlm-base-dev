@@ -21,7 +21,7 @@ metadata:
 
 Use this skill when creating, changing, splitting, registering, or testing an
 AI-agent skill in this repository. Skills are plain markdown guides that live
-under `skills/` for historical reasons, but they must remain consumable
+under `skills/`, and they must remain consumable
 by Cursor, Claude Code, GitHub Copilot, Codex, Windsurf, Aider, and any other
 agent that can read repository files.
 
@@ -300,6 +300,7 @@ track a relative directory symlink in both `.agents/skills/` and
 `.claude/skills/`, targeting `../../skills/<name>`. Link the whole
 directory so supporting files remain available; do not copy skill bodies.
 When adding or retiring a skill, update both link sets in the same change.
+`.cursor/skills` is one directory link to `skills/`, so it needs no per-skill entry.
 
 For a new skill, run from the repository root, replacing `skill-name`:
 

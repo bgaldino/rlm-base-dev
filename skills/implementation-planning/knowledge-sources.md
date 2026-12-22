@@ -68,7 +68,7 @@ cover() {
     d="$d ${c##*/}=$(grep -rliE "$2" "$c/articles" | wc -l | tr -d ' ')"; done
   a=$(grep -rliE "$2" $R/help/articles | head -3 | sed -E 's#.*/##; s#\.htm\.md$##' | tr '\n' ' ')
   s=$(grep -rliE "$2" skills --exclude-dir=implementation-planning \
-      | grep -v '^\skills/README\.md$' | sed -E 's#^\skills/##' | tr '\n' ' ')
+      | grep -v '^skills/README\.md$' | sed -E 's#^skills/##' | tr '\n' ' ')
   printf "%-22s help=%-4s%s\n    first help: %s\n    files: %s\n" "$1" "$h" "$d" "$a" "$s"
 }
 cover cost-book "\bcost books?\b"

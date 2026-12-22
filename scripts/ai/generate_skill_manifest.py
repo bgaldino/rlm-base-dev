@@ -721,7 +721,7 @@ AREAS = {
 AREA_INTROS = {
     "integrations": [
         "Use these only when you have access to the corresponding private repository.",
-        "Public contributions follow [CONTRIBUTING.md](../../CONTRIBUTING.md); no private",
+        "Public contributions follow [CONTRIBUTING.md](../CONTRIBUTING.md); no private",
         "tracker or sibling clone is required.",
     ],
 }

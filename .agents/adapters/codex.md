@@ -15,8 +15,7 @@ project contract for every task in this repository.
 - **Primary instructions:** read and obey `AGENTS.md` first.
 - **Task-specific skills:** pick a skill by task in the router,
   `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
-  area), then read the relevant `skills/**` Markdown files. These files are tool-neutral
-  despite the historical Cursor path.
+  area), then read the relevant `skills/**` Markdown files. These files are tool-neutral.
 - **File-specific guidance:** when editing file types covered by
   `.cursor/rules/*.mdc`, read the matching rule file as reusable guidance.
 - **Cross-repo discovery:** use `.claude/skill-manifest.yml` and

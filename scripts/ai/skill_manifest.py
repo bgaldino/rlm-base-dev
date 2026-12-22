@@ -448,12 +448,12 @@ def _discover_repo(
         """Whether ``cand`` carries the agent surface only this section's repo has.
 
         The manifest ships identically in both repos, so being the repo that
-        contains it cannot say which section it satisfies. Foundations has
-        ``skills`` and PMOS does not; Foundations ALSO has
+        contains it cannot say which section it satisfies. Foundations has a
+        root ``skills`` folder and PMOS does not; Foundations ALSO has
         ``.claude/skills`` (discovery links), so PMOS's surface alone would
         match a Foundations checkout — PMOS requires the absence of Foundations'
-        too. The surface is only a first test: should PMOS grow ``skills``
-        it would pass for Foundations here, which is why ``_identity_of`` still
+        too. The surface is only a first test: should PMOS grow a root
+        ``skills`` it would pass for Foundations here, which is why ``_identity_of`` still
         rejects a self root whose remote names a different repo. The names
         are matched literally, so a new section needs its surface added here or
         it simply gets no self-first treatment.
@@ -530,8 +530,8 @@ def _discover_repo(
                 rejected=rejected,
             )
         # Lenient match: the directory exists and carries a marker this repo
-        # section declares as distinctive of itself (Foundations ships
-        # skills/, PMOS ships .claude/skills/). Declaring the marker in the manifest keeps
+        # section declares as distinctive of itself (Foundations names a
+        # skill folder under its root skills/, PMOS names .claude/skills/). Declaring the marker in the manifest keeps
         # this generic — a new repo needs no code change here. A section with no
         # `clone_markers` gets the strict match above and nothing else.
         markers = repo_section.get("clone_markers") or []

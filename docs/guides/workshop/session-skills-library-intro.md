@@ -44,9 +44,9 @@ to right and tells you how to prove it.
 | Project rules | `AGENTS.md` | Safety rules every agent reads first |
 | What the skills point at | `datasets/`, `force-app/`, `scripts/`, `docs/` | The data plans, metadata, scripts and Help snapshots the skills cite. An agent that has these files (a plugin install or a clone) answers better than one given a pasted file |
 
-The `.cursor` folder name is historical. The skills are plain Markdown and work with
-any assistant that can read text. `.claude/skills/` and `.agents/skills/` are links to
-the same files, so coding agents find them natively in a clone.
+The skills are plain Markdown and work with any assistant that can read text.
+`.claude/skills/` and `.agents/skills/` hold links to the same files, so coding agents
+find them natively in a clone.
 
 ### Anatomy of a skill (show the decision-tables skill)
 

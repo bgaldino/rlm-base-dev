@@ -11,12 +11,13 @@ of a clone; a skills-only install carries the skill folders alone
 
 ```
 rlm-base-dev/
-├── skills/             # The skills library: one folder per skill (the one copy; edit here)
+├── skills/                     # The skills library: one folder per skill (the one copy; edit here)
 │   ├── README.md               # Skill catalog and router
 │   ├── setup-tiers/            # Finds out what a setup can run; ships its own detector script
 │   └── ...                     # One folder per skill, each with a SKILL.md
 ├── .agents/skills/             # Links into skills/ for Codex and compatible clients
 ├── .claude/skills/             # Links into skills/ for Claude Code
+├── .cursor/                    # Cursor rules/ and commands/; skills is a link to skills/, the former path
 ├── .claude-plugin/             # Claude Code plugin: plugin.json and marketplace.json
 ├── .codex-plugin/              # Codex plugin manifest (plugin.json)
 ├── skills.sh.json              # Points the `npx skills add` installer at skills/

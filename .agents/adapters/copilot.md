@@ -9,7 +9,7 @@ Copilot instruction file.
   and `.claude/skills/`, whose entries link to the canonical content. This
   layout has not been client-verified in Copilot; use the catalog fallback
   in the [discovery guide](../../docs/guides/agent-skill-discovery.md).
-- **Outside a clone:** no Copilot plugin ships (per GitHub's documentation, not tried here, its format cannot point at `skills/`);
+- **Outside a clone:** no Copilot plugin ships (per GitHub's documentation, not tried here, its format fixes skills at `skills/`, where they now are; no manifest has been written);
   the zip and the installer carry the skill files alone; the GitHub Copilot CLI's `copilot skill list` listed every skill from each (the guide's verified table has the detail). See the
   [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Copilot entry point:** `.github/copilot-instructions.md` points Copilot to

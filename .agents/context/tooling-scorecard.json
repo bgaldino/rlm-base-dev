@@ -155,11 +155,11 @@
   },
   "required_files": {
     ".claude/skill-manifest.yml": true,
-    "skills/README.md": true,
     ".github/copilot-instructions.md": true,
     "AGENTS.md": true,
     "CLAUDE.md": true,
-    "scripts/ai/README.md": true
+    "scripts/ai/README.md": true,
+    "skills/README.md": true
   },
   "rule_mappings": [
     {

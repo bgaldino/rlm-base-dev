@@ -107,9 +107,9 @@ to get the latest skills. Each version gets a new cache folder and old ones are 
 [Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
 Claude Code. In Codex, `codex plugin marketplace upgrade rlm-base` moved the installed copy to the
 newest commit, in the same `local` folder. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
-2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
-and ours are in `skills/`. Copilot users take the zip, the installer or a
-clone.
+2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`.
+Ours are there now, but no manifest has been written or tried. Copilot users take the zip, the
+installer or a clone.
 
 ### 4. Clone
 
@@ -136,8 +136,9 @@ makes no claim about it. Not tried: Cursor with the zip, installer or plugin, Wi
 published release of the zip (the zip tested here was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
-The plugin, zip and installer rows were run on 2026-12-20 with the 53 skills the library held: the plugin and zip
-rows on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
+The plugin, zip and installer rows were run on 2026-12-20, when the skills were still under
+`.cursor/skills/`; none has been rerun since they moved to `skills/`. The library held 53 skills. The plugin and zip
+rows were run on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
 org can do, the session used `setup-tiers` without being told to and gave its answer.
@@ -220,8 +221,9 @@ In a clone, each client finds the skills through its own project folder:
 | `skills/<name>/` | Canonical skill content; edit here |
 | `.agents/skills/<name>` | Relative directory link to the canonical skill for Codex and compatible clients |
 | `.claude/skills/<name>` | Relative directory link to the same skill for Claude Code and compatible clients |
+| `.cursor/skills` | One directory link to `skills/`, kept for compatibility: the skills were here before they moved |
 
-Each link targets `../../skills/<name>`, so the entry point and its
+Each per-skill link targets `../../skills/<name>`, so the entry point and its
 supporting files stay together. There is one content copy. Read
 [`AGENTS.md`](../../AGENTS.md) for repository-wide rules before using a skill.
 The cross-repository manifest in `.claude/skill-manifest.yml` is separate from
@@ -243,7 +245,8 @@ ODT paths and routes template work to `document-generation`.
 
 ### Verification coverage
 
-The following checks were run on macOS for this adapter change:
+The following checks were run on macOS while the skills were under `.cursor/skills/`; none has
+been rerun since they moved to `skills/`:
 
 | Client | Result |
 |--------|--------|
@@ -270,7 +273,7 @@ clone's copy, which matches the checkout.
 
 ## Windows, downloads, and missing skills
 
-Git must check out the adapters as symbolic links. Some Windows environments
+Git must check out the adapters (`.agents/skills/`, `.claude/skills/` and `.cursor/skills`) as symbolic links. Some Windows environments
 and archive extraction tools instead produce small text files containing the
 link target. Those files do not provide native discovery. Windows symlink
 checkout requires OS support/permission as well as Git's `core.symlinks`

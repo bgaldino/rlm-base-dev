@@ -469,8 +469,8 @@ Checks that the plugin manifests (`.claude-plugin/plugin.json`, `.claude-plugin/
 `skills/` and agree on the plugin name (the `skill_packaging` pr_gate check). It refuses
 a `version` in any manifest (a pinned version keeps installed users on the cached copy; with none
 the commit is the version), the keys `hooks`, `mcpServers`, `commands`, `agents`, `lspServers`
-and `outputStyles`, any path at the repository root that a plugin install activates by itself
-(`skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`,
+and `outputStyles`, any path at the repository root, other than `skills/` itself, that a plugin install activates by itself
+(`commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`,
 `workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
 builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
 file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing

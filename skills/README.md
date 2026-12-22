@@ -2,8 +2,8 @@
 
 These skills are **plain markdown files** usable by any AI agent (Cursor,
 Claude Code, GitHub Copilot, Codex, Windsurf, Aider, or any tool that
-can read files). They live under `skills/` for historical
-reasons but have no Cursor-specific dependencies.
+can read files). They live here, in `skills/`, one folder per skill,
+and have no Cursor-specific dependencies.
 
 ## Start here
 
@@ -122,7 +122,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 ### Optional maintainer integrations
 
 Use these only when you have access to the corresponding private repository.
-Public contributions follow [CONTRIBUTING.md](../../CONTRIBUTING.md); no private
+Public contributions follow [CONTRIBUTING.md](../CONTRIBUTING.md); no private
 tracker or sibling clone is required.
 
 | I need to... | Skill | Needs | Entry Point |
@@ -203,7 +203,7 @@ what the skill does and when to use it. See the
 [authoring requirements](skill-authoring/SKILL.md#discovery-metadata) for the
 format and validation constraints. Native discovery paths vary by agent;
 the router above remains a plain-file entry point. The repository includes
-shared-content links under `.agents/skills/` and `.claude/skills/`; see
+per-skill links under `.agents/skills/` and `.claude/skills/` to the folders here; see
 [native discovery setup and verification](../docs/guides/agent-skill-discovery.md).
 
 Each top-level skill should include the sections below. **Quick Rules** and

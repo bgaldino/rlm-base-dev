@@ -299,7 +299,7 @@ Project conventions that affect this work:
 
 - All `.md` files in `docs/` use **lower-kebab-case** filenames
 - Markdown is the source; distribution artifacts (PDF / Word) render from markdown
-- Skills live at `skills/` and are usable by any agent (Cursor-specific format but plain markdown)
+- Skills live at `skills/` and are usable by any agent (plain markdown)
 
 ---
 

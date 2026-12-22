@@ -87,7 +87,7 @@ foundations:
   # Paths that identify a candidate directory as THIS repo when it does not yet
   # ship the manifest itself. Any one existing is enough.
   clone_markers:
-    - "skills"
+    - "skills/cci-orchestration"
 
   # Skills that Foundations holds canonically.
   # PMOS skills can read these via cross-repo resolution.

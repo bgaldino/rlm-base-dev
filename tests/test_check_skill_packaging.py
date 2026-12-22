@@ -80,7 +80,7 @@ def test_good_tree():
 
 def test_named_problems():
     expect("a skills path that is not ./skills/", "skills",
-           lambda f: f[".claude-plugin/plugin.json"].update(skills="./.cursor/skills/"))
+           lambda f: f[".claude-plugin/plugin.json"].update(skills="./docs/skills/"))
     expect("the codex skills path is checked too", ".codex-plugin/plugin.json",
            lambda f: f[".codex-plugin/plugin.json"].update(skills="./x/"))
     expect("plugin names that differ", "name",
@@ -98,7 +98,7 @@ def test_named_problems():
     expect("invalid JSON names the file", ".claude-plugin/plugin.json",
            lambda f: f.update({".claude-plugin/plugin.json": "{nope"}))
     expect("skills.sh.json that differs", "skills.sh.json",
-           lambda f: f.update({"skills.sh.json": {"paths": ["./.cursor/skills"]}}))
+           lambda f: f.update({"skills.sh.json": {"paths": ["./docs/skills"]}}))
     expect("a missing manifest names the file", ".codex-plugin/plugin.json",
            lambda f: f.update({".codex-plugin/plugin.json": None}))
     expect("a missing skills.sh.json names the file", "skills.sh.json",

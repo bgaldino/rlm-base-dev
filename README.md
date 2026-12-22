@@ -85,7 +85,7 @@ how products, pricing, and usage grants relate. Cite the files you use.
 ```
 
 The skills are Markdown guides that any coding agent with file access can read. They
-live under `skills/` for historical reasons. Native skill discovery varies by
+live under `skills/`, one folder per skill. Native skill discovery varies by
 tool ([setup and verified clients](docs/guides/agent-skill-discovery.md)). In a clone,
 [AGENTS.md](AGENTS.md) provides the shared project instructions and safety rules.
 

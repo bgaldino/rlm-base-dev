@@ -4288,7 +4288,9 @@ print("\nEvery root path a plugin install discovers selects skill_packaging")
 _csp_src = pathlib.Path(REPO, "scripts/ai/check_skill_packaging.py").read_text()
 _auto = ast.literal_eval(re.search(r"AUTO_DISCOVERED = (\(.*?\))", _csp_src, re.S).group(1))
 _sp = next(c for c in pr_gate.CHECKS if c["name"] == "skill_packaging")
-for _rel in _auto:
+# `skills` is the one path a plugin install discovers that is meant to be there, so the checker does
+# not refuse it and it is named here: an edit to the skill tree must select the packaging check too.
+for _rel in ("skills", *_auto):
     _probes = [_rel] if "." in os.path.basename(_rel) else [_rel, _rel + "/x"]
     check(f"a root {_rel} selects skill_packaging",
           all(pr_gate.selects(_sp, [p_]) for p_ in _probes), _probes)

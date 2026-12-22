@@ -68,5 +68,5 @@ the old numbers was updated: `revenue-cloud-docs/SKILL.md` (4 spots incl. a wron
 errored-page claim), `cumulusci.yml` (area-snapshot comment block), `docs/enablement/README.md`,
 `docs/enablement/coverage-matrix.md`, `datasets/sfdmu/inapp/convert_from_legacy.py`,
 `datasets/sfdmu/inapp/README.md`,
-`docs/enablement/262/qb-demo-script.md`, and `skills/pmos-integration/SKILL.md`.
+`docs/enablement/262/qb-demo-script.md`, and `.cursor/skills/pmos-integration/SKILL.md`.
 The sweep covers both bare ("932 articles") and hyphenated ("932-article") phrasings.

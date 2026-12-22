@@ -11,7 +11,7 @@ own executable bit on disk.
 
 A symlink among the skill files stops the build: an unzip without symlink support (Windows,
 some sandboxes) must still get real files. The check reads git's listing of tracked and
-untracked, non-ignored files, so an untracked, non-ignored symlink under `skills` also
+untracked, non-ignored files, so an untracked, non-ignored symlink under `skills/` also
 stops a local build, on purpose, even though it would not ship: it would be committed next. A
 file git lists that is missing from disk, or replaced by a folder, stops it too, since the zip
 would silently leave it out. Nothing is written when the build stops.

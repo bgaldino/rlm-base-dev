@@ -19,9 +19,8 @@
    Governance companions: `LICENSE.txt` (Apache-2.0), `CODE_OF_CONDUCT.md`, `SECURITY.md`.
 5. [`.agents/README.md`](.agents/README.md) describes routing, model guidance and
    project context; its adapters do not override this contract. Native discovery
-   links under `.agents/skills/` and `.claude/skills/` share `skills/`
-   content. [Discovery, no-clone installs](docs/guides/agent-skill-discovery.md);
-   `setup-tiers` says what a setup can run.
+   links under `.agents/skills/` and `.claude/skills/` point into `skills/`.
+   [Discovery, no-clone installs](docs/guides/agent-skill-discovery.md); `setup-tiers` says what a setup can run.
 
 ## Project Overview
 
