@@ -247,7 +247,8 @@ BUNDLE = "unpackaged/post_integrations"
 OWNER = "deploy_post_integrations"
 # The credential moved out of post_quantumbit (todo 616), whose task is now a plain Deploy with
 # no placeholder handling: a credential file put back there would ship its committed value.
-elsewhere = sorted(str(f.relative_to(REPO)) for f in (REPO / "unpackaged").rglob("*.externalCredential-meta.xml")
+elsewhere = sorted(str(f.relative_to(REPO)) for top in ("unpackaged", "force-app", "templates")
+                   for f in (REPO / top).rglob("*.externalCredential*") if f.is_file()
                    if mod.PLACEHOLDER in f.read_text() and not str(f.relative_to(REPO)).startswith(BUNDLE + "/"))
 check("no file outside post_integrations carries the account-id placeholder", not elsewhere, elsewhere)
 

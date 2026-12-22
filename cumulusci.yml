@@ -4165,8 +4165,9 @@ flows:
       credential. No brand flag: a build without QuantumBit needs them too.
     steps:
       1:
-        # dro, tax and clm name these credentials and providers; the template org's
-        # RLM_QuantumBit permission set (post_tso) grants their principals. quantumbit stays
+        # The dro and tax data name these credentials and providers; clm is here for the
+        # Contracts AI credential (Help's setup; nothing in the repo calls through it); the
+        # template org's RLM_QuantumBit permission set (post_tso) grants both principals. quantumbit stays
         # in the gate only so that no build that had them loses them (todo 616).
         task: deploy_post_integrations
         when: project_config.project__custom__dro or project_config.project__custom__tax or project_config.project__custom__clm or project_config.project__custom__tso or project_config.project__custom__quantumbit
@@ -4284,7 +4285,7 @@ flows:
       15:
         # Not QuantumBit branding, so no quantumbit gate: the credentials and DRO providers
         # that the tax and DRO data name. Here because it must follow deploy_full (the
-        # providers name an Apex class) and precede prepare_dro and prepare_tax.
+        # providers name Apex classes) and precede prepare_dro and prepare_tax.
         flow: prepare_integrations
       16:
         # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
