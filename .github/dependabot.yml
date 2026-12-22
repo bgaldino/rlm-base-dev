@@ -29,8 +29,11 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # LWC tooling in package.json (all devDependencies). There's no lockfile, and
-  # every range uses ^, so expect PRs only for major-version bumps.
+  # LWC tooling in package.json (all devDependencies). package-lock.json is
+  # tracked, so in-range releases arrive as lockfile PRs (the direct
+  # devDependencies grouped as npm-dev) and major-version bumps as their own PRs.
+  # A transitive package with no in-range fix needs an entry under overrides in
+  # package.json, added by hand.
   - package-ecosystem: npm
     directory: /
     schedule:
