@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Offline checks for tasks/rlm_external_credentials.py and the deploy_quantumbit wiring.
+Offline checks for tasks/rlm_external_credentials.py and the deploy_post_integrations wiring.
 
     python tests/test_external_credentials.py
 
@@ -8,7 +8,7 @@ No org required, and no CumulusCI install: the module degrades on ImportError.
 
 Why this exists (todo 481): the public repo committed a real AWS account id as the
 SalesforceContractsExtCredentials AwsAccountId. The file now holds a placeholder and
-deploy_quantumbit sets the value in the deploy zip from the aws_account_id option or
+deploy_post_integrations sets the value in the deploy zip from the aws_account_id option or
 RLM_AWS_ACCOUNT_ID, or drops the parameter when neither is set. These checks pin that no
 12-digit parameterValue is committed, that both deploy shapes come out well-formed, that
 a real id pasted or retrieved back into the file fails the deploy, and that the repo file
@@ -35,7 +35,7 @@ _spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
-CREDENTIAL = REPO / "unpackaged/post_quantumbit/externalCredentials/SalesforceContractsExtCredentials.externalCredential-meta.xml"
+CREDENTIAL = REPO / "unpackaged/post_integrations/externalCredentials/SalesforceContractsExtCredentials.externalCredential-meta.xml"
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 CTX = SimpleNamespace(logger=SimpleNamespace(info=lambda *_: None))
 FAKE = "000000000000"  # obviously fake; never a real account
@@ -193,7 +193,7 @@ def run(options, env):
 try:
     shared = _Probe.transforms
     before = list(shared)
-    t, result = run({"path": "unpackaged/post_quantumbit"}, None)
+    t, result = run({"path": "unpackaged/post_integrations"}, None)
     added = [x for x in t.transforms if isinstance(x, mod.AwsAccountIdTransform)]
     check("with nothing configured the task deploys and drops the parameter",
           result == "deployed" and len(added) == 1 and added[0].account_id is None, (result, added))
@@ -230,7 +230,7 @@ if TaskRunner is None:
 else:
     logged = Log()
     stub = SimpleNamespace(task_options=mod.DeployWithAwsAccountId.task_options, logger=logged,
-                           options={"path": "unpackaged/post_quantumbit", "aws_account_id": FAKE})
+                           options={"path": "unpackaged/post_integrations", "aws_account_id": FAKE})
     TaskRunner._log_options(object.__new__(TaskRunner), stub)
     check("TaskRunner._log_options prints ******** for aws_account_id and never the value",
           any(line.strip() == "aws_account_id: ********" for line in logged.lines)
@@ -239,12 +239,18 @@ else:
 print("wiring")
 CCI_TEXT = (REPO / "cumulusci.yml").read_text()
 cfg = yaml.safe_load(CCI_TEXT)
-task = cfg["tasks"]["deploy_quantumbit"]
-check("deploy_quantumbit uses DeployWithAwsAccountId",
+task = cfg["tasks"]["deploy_post_integrations"]
+check("deploy_post_integrations uses DeployWithAwsAccountId",
       task["class_path"] == "tasks.rlm_external_credentials.DeployWithAwsAccountId", task["class_path"])
-check("deploy_quantumbit deploys post_quantumbit", task["options"]["path"] == "unpackaged/post_quantumbit")
-BUNDLE = "unpackaged/post_quantumbit"
-OWNER = "deploy_quantumbit"
+check("deploy_post_integrations deploys post_integrations", task["options"]["path"] == "unpackaged/post_integrations")
+BUNDLE = "unpackaged/post_integrations"
+OWNER = "deploy_post_integrations"
+# The credential moved out of post_quantumbit (todo 616), whose task is now a plain Deploy with
+# no placeholder handling: a credential file put back there would ship its committed value.
+elsewhere = sorted(str(f.relative_to(REPO)) for top in ("unpackaged", "force-app", "templates")
+                   for f in (REPO / top).rglob("*.externalCredential*") if f.is_file()
+                   if mod.PLACEHOLDER in f.read_text() and not str(f.relative_to(REPO)).startswith(BUNDLE + "/"))
+check("no file outside post_integrations carries the account-id placeholder", not elsewhere, elsewhere)
 
 
 def in_bundle(path):
@@ -290,7 +296,7 @@ def option_sets(config):
 
 
 def bundle_users(config):
-    """Places other than deploy_quantumbit whose options name the bundle or a subpath, in any option."""
+    """Places other than deploy_post_integrations whose options name the bundle or a subpath, in any option."""
     return [where for where, tname, opts in option_sets(config)
             if tname != OWNER and any(in_bundle(s) for s in strings(opts))]
 
@@ -317,13 +323,13 @@ synthetic = {
         6: None}}},
 }
 check("the scanner finds a task option other than path, a list item, a task step and a subflow step, "
-      "and passes deploy_quantumbit itself",
+      "and passes deploy_post_integrations itself",
       bundle_users(synthetic) == ["task by_base_path", "task by_list", "flow f.2",
                                   "flow f.3 (subflow sub) deploy_post_tso"], bundle_users(synthetic))
 check("the account-id scanner finds a task step and a subflow step",
       account_id_options(synthetic) == ["flow f.1", "flow f.4 (subflow sub) other"], account_id_options(synthetic))
 others = bundle_users(cfg)
-check("nothing but deploy_quantumbit deploys post_quantumbit (or a subpath), in any option of any task, "
+check("nothing but deploy_post_integrations deploys post_integrations (or a subpath), in any option of any task, "
       "flow step or subflow step", not others, others)
 set_ids = account_id_options(cfg)
 check("cumulusci.yml sets aws_account_id nowhere (tasks, flow steps, subflow steps)", not set_ids, set_ids)

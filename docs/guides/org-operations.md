@@ -449,10 +449,9 @@ non-scratch orgs. The QB path takes precedence when `qb=true`. Both load the sam
 q3-dro plan, which only sets the Q3 products' decomposition scope: the Q3 source org
 has no fulfillment design, so a Q3 org gets no step groups, steps or scenarios.
 
-A Q3 build keeps `quantumbit=true`. `create_tax_engine` (`prepare_tax` step 1) needs the
-`RLM_MockTax` named credential, and only the QuantumBit metadata deploys it. With
-`quantumbit=false` and `tax=true`, the build has no tax engine, and qb-tax's engine and taxable
-treatment are rejected.
+`create_tax_engine` (`prepare_tax` step 1) needs the `RLM_MockTax` named credential. It ships in
+`unpackaged/post_integrations`, which `prepare_integrations` deploys before `prepare_tax` whenever
+`tax` is on, with or without `quantumbit`.
 
 A Q3 build loads the qb tax and billing designs: `insert_tax_data` runs when `qb` or `q3` is on,
 and `insert_billing_data` when `qb` is on, or `q3` with `tax`. The q3-tax and q3-billing plans

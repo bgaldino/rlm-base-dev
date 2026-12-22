@@ -2,7 +2,7 @@
 Deploy a bundle whose AWS external credential carries the target AWS account id only at
 deploy time.
 
-``SalesforceContractsExtCredentials`` (``unpackaged/post_quantumbit``) is an ``AwsSv4``
+``SalesforceContractsExtCredentials`` (``unpackaged/post_integrations``) is an ``AwsSv4``
 external credential. Help's Contracts AI setup fills its AWS Account Id with the
 customer's own account (``ind.sf_contracts_create_an_external_credential_and_named_credential``),
 so the value is an environment detail, not something the public repo can carry. The

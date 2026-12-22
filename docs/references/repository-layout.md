@@ -61,6 +61,7 @@ rlm-base-dev/
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
+│   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
 │   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
