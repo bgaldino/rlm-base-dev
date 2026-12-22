@@ -57,7 +57,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 19 flow step(s) |
+| `tso` | `False` | 18 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -541,7 +541,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
-- `prepare_core` step 11 → `recalculate_permission_set_groups`
 - `prepare_core` step 12 → `assign_org_access`
 - `assign_feature_psls` step 4 → `assign_org_access`
 - `prepare_tso` step 1 → `assign_org_access`

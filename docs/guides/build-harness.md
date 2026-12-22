@@ -68,7 +68,7 @@ to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
 so concurrent runs (each with its own `--run-id`) do not share Robot's
 `output.xml`. Other steps that write into linked repo folders (SFDMU
-`export.json`, `.forceignore`, site XML patches, `unpackaged/post_ux/`) are not
+`export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
 
 ## Commands

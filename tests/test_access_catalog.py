@@ -1033,8 +1033,6 @@ class RecalculateAccessSetTest(unittest.TestCase):
         self.task.logger = logging.getLogger("test_recalc")
 
     def test_names_come_from_the_set_with_the_optional_ones_marked(self):
-        self.task.options = {"access_set": "tso_group"}
-        self.assertEqual(self.task._requested_groups(), (["RLM_TSO"], set()))   # the repo deploys it: required
         self.task.options = {"access_set": "tso_platform_groups"}
         self.assertEqual(self.task._requested_groups()[1], {"UnifiedCatalogDesignerPsl"})
         self.task.options = {"access_set": "core_groups"}
@@ -1044,7 +1042,7 @@ class RecalculateAccessSetTest(unittest.TestCase):
         self.assertEqual(self.task._requested_groups(), (["A", "B"], set()))
 
     def test_both_options_a_license_set_and_an_unknown_set_are_refused(self):
-        for options in ({"access_set": "tso_group", "api_names": "A"}, {"access_set": "core_licenses"},
+        for options in ({"access_set": "core_groups", "api_names": "A"}, {"access_set": "core_licenses"},
                         {"access_set": "nope"}, {}):
             self.task.options = options
             with self.subTest(options=options), self.assertRaises(Exception):
@@ -1070,13 +1068,18 @@ class RecalculateAccessSetTest(unittest.TestCase):
             self.task._run_task()
         self.assertEqual(asked, [["Maybe"]])
 
-    def test_the_group_this_repository_deploys_is_required_wherever_a_set_names_it(self):
+    def test_a_group_this_repository_deploys_is_never_when_available(self):
         from tasks.rlm_access_report import read_catalog
         catalog, sets = read_catalog(REPO / "config" / "access_catalog.yml")
-        self.assertIn("RLM_TSO", sets["tso_group"]["names"])
         deployed = {p.name.split(".")[0] for folder in ("force-app", "unpackaged", "templates")
                     for p in (REPO / folder).rglob("*.permissionsetgroup-meta.xml")}
-        self.assertIn("RLM_TSO", deployed)
+        self.assertIn("RLM_PSL", deployed)
+        self.assertNotIn("RLM_TSO", deployed)   # its members are assigned directly: set tso_member_permission_sets
+        members = sets["tso_member_permission_sets"]["names"]
+        self.assertEqual(len(members), 50)
+        # Each must stay when_available: a required one fails the step, before anything is
+        # assigned, on every org that lacks it.
+        self.assertEqual([n for n in members if catalog["permission_set"].get(n, {}).get("tier") != "when_available"], [])
         optional = {n for n, entry in catalog["group"].items() if entry.get("tier") == "when_available"}
         self.assertEqual(deployed & optional, set())   # a group the repo deploys must be found by its steps
 

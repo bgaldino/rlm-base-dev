@@ -4005,16 +4005,13 @@ flows:
         options:
           access_set: core_groups
           tolerant: true
-      11:
-        task: recalculate_permission_set_groups
-        when: project_config.project__custom__tso
-        options:
-          access_set: tso_group
+      # There is no step 11: it recalculated the RLM_TSO permission set group, whose members
+      # step 12 now assigns directly.
       12:
         task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          access_set: tso_group
+          access_set: tso_member_permission_sets
           tolerant: true
       13:
         flow: extend_context_definitions
