@@ -53,7 +53,7 @@
             <stringValue>{&quot;location&quot;:&quot;top&quot;,&quot;type&quot;:&quot;simple&quot;}</stringValue>
         </value>
     </customProperties>
-    <description>Screen flow to refresh Commerce decision tables. Aligns with CCI dt_commerce_decision_tables. Run when Commerce is enabled. The refresh is RLM_Refresh_Decision_Tables_Bulk, so a table whose refresh throws is counted and named on the result screen rather than ending the flow with the tables after it unrefreshed. Deploy unpackaged/post_utils first (deploy_post_utils), which ships that flow.</description>
+    <description>Screen flow to refresh Commerce decision tables. Aligns with CCI dt_commerce_decision_tables. Run when Commerce is enabled. The refresh is RLM_Refresh_Decision_Tables_Bulk, so a table whose refresh throws is counted and named on the result screen rather than ending the flow with the tables after it unrefreshed. Deploy unpackaged/post_build_support first (deploy_post_build_support), which ships that flow.</description>
     <environments>Default</environments>
     <interviewLabel>RLM Refresh Commerce Decision Tables {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM Refresh Commerce Decision Tables</label>
