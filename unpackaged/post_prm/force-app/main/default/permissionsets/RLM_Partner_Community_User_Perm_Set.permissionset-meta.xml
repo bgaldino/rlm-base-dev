@@ -1241,16 +1241,6 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
-        <field>OrderItem.RLM_Approval_Level_Calc__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>OrderItem.RLM_Approval__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
         <field>OrderItem.RoundedLineAmount</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -1890,16 +1880,6 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
-        <editable>false</editable>
-        <field>Quote.RLM_Approval_Level__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Quote.RLM_Approval_Status__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
         <editable>true</editable>
         <field>Quote.RLM_EndDate__c</field>
         <readable>true</readable>
@@ -1954,6 +1934,10 @@
         <field>Quote.TotalPrice</field>
         <readable>true</readable>
     </fieldPermissions>
+    <!-- The approval fields ship in post_approvals. With approvals on, deploy_post_prm replaces
+         the marker below with read grants for them (cumulusci.yml); otherwise it stays a
+         comment. Keep the marker. -->
+    <!-- APPROVALS_GRANTS -->
     <!-- The Quote and QuoteLineItem tax fields exist only with estimated tax on. With
          quote_est_tax and tax on, deploy_post_prm replaces the marker below with read grants for
          them (cumulusci.yml); otherwise it stays a comment. Keep the marker. -->
@@ -2101,16 +2085,6 @@
     <fieldPermissions>
         <editable>true</editable>
         <field>QuoteLineItem.QuoteActionId</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>QuoteLineItem.RLM_Approval_Level_Calc__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>QuoteLineItem.RLM_Approval__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

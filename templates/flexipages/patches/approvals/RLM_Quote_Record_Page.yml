@@ -1,6 +1,7 @@
 feature: approvals
 feature_flag: approvals
-# Adds approval submission action and approval-tracking fields to the Quote record page.
+# Adds the approval submission action, the approval-tracking fields and the approval workflow
+# component (which names the RLM_Quote_Smart_Approval flow) to the Quote record page.
 # Note: All fields use RLM_ prefix (not RC_) per project naming standards.
 patches:
   - type: insert_action
@@ -23,3 +24,11 @@ patches:
     after: "ValidationResult"
     fields:
       - "RLM_Approval_Level__c"
+
+  - type: add_component
+    region: Facet-f95e0684-fdc6-430c-8b5f-b645ddce0c50
+    before_identifier: runtime_approvals_approvalTrace
+    component: runtime_approvals:approvalsWorkflowComponent
+    identifier: runtime_approvals_approvalsWorkflowComponent
+    properties:
+      flowApiName: RLM_Quote_Smart_Approval

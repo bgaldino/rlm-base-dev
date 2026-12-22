@@ -102,7 +102,7 @@ assembled only when every flag in its gate is on. A gate term written `!flag` ne
 that flag off: `billing_core` (the platform's billing components) needs
 `billing and not billing_ui`, so it stands in for the `billing_ui` tier. Gates mirror the `when:` of the
 deploy steps that ship the metadata the tier references, so turning a parent flag
-off drops the tier too: `approvals` needs `quantumbit and approvals`,
+off drops the tier too:
 `asset_lifecycle_actions` needs `quantumbit and asset_lifecycle_actions`, and
 `prm_pricing` needs `prm and prm_pricing`. For example, `--flag prm=false` drops
 the Channel Program pages and the PRM pricing patches even though

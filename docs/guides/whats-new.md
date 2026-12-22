@@ -7,7 +7,7 @@ the previous release. For the full history, see the repository's commit log.
 
 ## After 264.14 (not yet tagged)
 
-Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, and the new `utils` flag.
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, and the `approvals` flag.
 Other changes since the tag are in the commit log until the next release section is written.
 
 ### Highlights
@@ -47,6 +47,8 @@ Other changes since the tag are in the commit log until the next release section
 | The new `utils` flag (on by default) controls the optional demo and admin tools in `unpackaged/post_utils` and their permission sets, whatever `quantumbit` or `tso` says | Nothing for a default build. A build with `quantumbit` and `tso` off now gets the tools, except on the Home page, which only `quantumbit` builds have; set `utils: false` to leave them out |
 | With `utils` off, the quote-to-opportunity sync and renewal-close flows are absent, so activating an order no longer updates its opportunity from the quote or closes a renewal opportunity; Asynchronous Opportunity Sync is not turned on; the contract and asset flows in Revenue Settings are left as they are; and the account reset, usage, Home page, quick quote and renewal actions are not on the pages | Keep `utils` on where people order from renewal quotes or run the demo scripts. `asset_lifecycle_actions` needs it on |
 | What the build itself uses (the build stamp type, the readiness check's class, the bulk decision table refresh flow) moved to `unpackaged/post_build_support`, which every build deploys, and every build now ends with the readiness wait | Run `deploy_post_build_support`, not `deploy_post_utils`, before `check_decision_table_freshness` or `deploy_post_commerce` on an org this repository did not build |
+| The `approvals` flag (on by default) now works by itself: it no longer needs `quantumbit` | Nothing for a default build. A build with `quantumbit` off now gets the quote approval (fields, flows, **Submit for Approval**, the approval level steps in the default pricing procedure, and `RLM_Approvals` for the running user and the sales rep persona); set `approvals: false` to leave it out |
+| With `approvals` off, no page, permission set or partner site page names an approval field or flow | Nothing. With it on, users keep the field access they had. Edit on the quote's approval status moved from the template org's copy of `RLM_QuantumBit` to a new set, `RLM_ApprovalStatusEdit`, which a template build assigns to the running user: assign it to anyone else you gave `RLM_QuantumBit` for that |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
 
 ## 264.14

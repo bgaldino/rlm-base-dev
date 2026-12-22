@@ -183,9 +183,14 @@ deploy. Most gates are the tier's own flag; these mirror more than one flag:
 
 | Tier | Gate | Deploy steps it mirrors |
 |---|---|---|
-| `approvals` (patch) | `quantumbit and approvals` | `prepare_approvals` → `deploy_post_approvals` |
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
 | `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
+
+The `approvals` patch is gated on its own flag, as `prepare_approvals` deploys
+`unpackaged/post_approvals/`. It adds everything on the Quote page that names something from
+that bundle: the submit action, the approval fields and the approval workflow component (whose
+`flowApiName` is `RLM_Quote_Smart_Approval`). The base page keeps the Approvals tab with the
+platform's own components.
 
 The `docgen` patch adds only the docgen action (`Quote.RLM_Create_Proposal`).
 The approval action and approval-tracking fields it once also inserted live in

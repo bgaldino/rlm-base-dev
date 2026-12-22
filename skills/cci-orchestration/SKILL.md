@@ -293,7 +293,7 @@ prepare_rlm_org
 ├── 16. prepare_clm
 ├── 17. prepare_rating (reload in place + activate for rating+rates)
 ├── 18. activate_and_deploy_expression_sets
-├── 19. prepare_approvals_pricing [child steps gated on quantumbit + approvals]
+├── 19. prepare_approvals_pricing [child steps gated on approvals]
 ├── 20. prepare_tso (TSO-specific PSGs, permission sets, deploy)
 ├── 21. prepare_procedureplans
 ├── 22. prepare_prm

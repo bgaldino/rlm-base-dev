@@ -3550,7 +3550,7 @@
 
 ### `deploy_post_approvals`
 
-**Description:** Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS, PathAssistant, quickAction, flows (RLM_Quote_Smart_Approval, RLM_Quote_Approval_Data, and RLM_AA_Reset_Quote_Status, which resets the quote status on recall or cancel), Apex class, and permission set. The two EmailTemplatePage FlexiPages (RLM_Quote_Discount_Approval_Template, RLM_Quote_Payment_Terms_Approval_Template) are excluded via .forceignore — EmailTemplatePage type cannot be deployed via Metadata API (platform restriction); Lightning Email Templates are created separately by create_approval_email_templates.
+**Description:** Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS, PathAssistant, quickAction, flows (RLM_Quote_Smart_Approval, RLM_Quote_Approval_Data, and RLM_AA_Reset_Quote_Status, which resets the quote status on recall or cancel), Apex class, and permission sets. The two EmailTemplatePage FlexiPages (RLM_Quote_Discount_Approval_Template, RLM_Quote_Payment_Terms_Approval_Template) are excluded via .forceignore — EmailTemplatePage type cannot be deployed via Metadata API (platform restriction); Lightning Email Templates are created separately by create_approval_email_templates.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -3635,7 +3635,7 @@
 
 ### `deploy_post_prm`
 
-**Description:** Deploy Partner Relationship Management Metadata (with quote_est_tax and tax, partners also get read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
+**Description:** Deploy Partner Relationship Management Metadata (with approvals, partners also get read access to the approval fields and the quote page's line approval column; with quote_est_tax and tax, read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
 
 **Class:** `tasks.rlm_community.DeployNetworkMetadataWithFragments`
 

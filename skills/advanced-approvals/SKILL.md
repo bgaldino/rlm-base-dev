@@ -126,15 +126,15 @@ scratch org built by this repo.
 
 ## What the repo ships
 
-With the `quantumbit` and `approvals` flags on, `prepare_rlm_org` builds a working quote
-approval (the alert definitions also need `qb`; all three default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`].
+With the `approvals` flag on, `prepare_rlm_org` builds a working quote
+approval, with or without `quantumbit` (the alert definitions also need `qb`; both default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`].
 This table is a snapshot as of 264 and will age. To see what ships now, run
 `grep -n -i approv cumulusci.yml` for the tasks, flows and flags, and
 `grep -rl "<processType>ApprovalWorkflow" unpackaged` for the approval orchestrations:
 
 | Piece | What it does |
 |---|---|
-| `unpackaged/post_approvals` (`deploy_post_approvals`) | Fields (`Quote.RLM_Approval_Level__c`, a MAX roll-up of `QuoteLineItem.RLM_Approval_Level_Calc__c`; `RLM_Approval__c` flag; `RLM_Approval_Status__c`; `RLM_Payment_Terms__c`), the flows, the `RLM_Submit_for_Approval` quick action, the Apex bridge, the `RLM_Approvals` permission set |
+| `unpackaged/post_approvals` (`deploy_post_approvals`) | Fields (`Quote.RLM_Approval_Level__c`, a MAX roll-up of `QuoteLineItem.RLM_Approval_Level_Calc__c`; `RLM_Approval__c` flag; `RLM_Approval_Status__c`; `RLM_Payment_Terms__c`), the flows, the `RLM_Submit_for_Approval` quick action, the Apex bridge, the `RLM_Approvals` permission set, and `RLM_ApprovalStatusEdit` (edit on the status field; assigned only on `tso` builds, to the running user) |
 | `datasets/expression_set_overlays/approval_flags.json` (`apply_approval_flags_overlay`) | Sets each line's level from its discount on every reprice: 15% to under 25% → 1 Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP |
 | `datasets/context_plans/Approvals` (`apply_context_approvals`) | Maps the two line fields into `RLM_SalesTransactionContext` so pricing can write them |
 | `RLM_Quote_Smart_Approval` (orchestration) | Background data step → approval stage with a Discount chain (Manager → Director → VP, cumulative) and a Finance chain (payment terms other than Net 30) → Approved or Rejected stage. Level 0 with Net 30 skips approval |
@@ -281,8 +281,8 @@ items:
   `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name IN ('RLM Quote Discount Approval Template','RLM Quote Payment Terms Approval Template')` (two rows; compare
   `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef WHERE Name IN ('RLM Quote Discount Approval Alert','RLM Quote Payment Term Approval Alert')`
   (two rows; compare `ApprovalAlertContentDef.csv`, each linked to its template), and
-  `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_Approvals' AND Assignee.Username = '<build_user_username>'`
-  (the username `sf org display --target-org <sf_alias_or_username>` prints). A rerun must leave the same counts (no duplicates).
+  `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name IN ('RLM_Approvals','RLM_ApprovalStatusEdit') AND Assignee.Username = '<build_user_username>'`
+  (the username `sf org display --target-org <sf_alias_or_username>` prints; expect `RLM_Approvals`, and both on a `tso` build). A rerun must leave the same counts (no duplicates).
 - **Submit, review, recall or cancel** (the actions in [actions-and-objects.md](actions-and-objects.md),
   including a headless test run). The orchestration is asynchronous: wait a few seconds, then poll the
   queries under *Headless test* until the `ApprovalSubmission` is terminal (Approved, Rejected,

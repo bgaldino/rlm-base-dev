@@ -105,7 +105,7 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 
 | Document | Description |
 |----------|-------------|
-| [Composable Quote Approvals](features/composable-quote-approvals.md) | QuantumBit approval workflow and approval chains |
+| [Composable Quote Approvals](features/composable-quote-approvals.md) | The shipped quote approval workflow and its approval chains |
 | [Dynamic UX Assembly](features/dynamic-ux-assembly.md) | UX templates, feature patches, and metadata assembly |
 | [E2E Test Framework](features/e2e-test-framework.md) | End-to-end UI tests, shadow DOM handling, and debugging |
 | [Git Commit Stamping](features/git-commit-stamping.md) | Build provenance recorded in Salesforce orgs |

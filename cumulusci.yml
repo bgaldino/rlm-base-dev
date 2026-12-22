@@ -106,7 +106,7 @@ project:
     billing_portal: false     # Self-Service Billing Portal community
     billing_portal_deploy: true  # Deploy post_billing_portal site content (requires billing_portal)
     payments: true            # Payments
-    approvals: true           # Approvals
+    approvals: true           # Quote approvals (post_approvals): fields, flows, submit action, permission sets, the approval level steps in the default pricing procedure. Needs no other flag; its alert definitions load with qb
     tax: true                 # Tax engine
     quote_est_tax: false      # Estimated tax on quotes and orders; needs tax (turned on after the tax engine). Off: a price-lowering Sales Price Amendment fails with it on
     calmdelete: true          # CALM Delete
@@ -170,6 +170,11 @@ project:
     ps_approvals: &ps_approvals
       # Approvals-specific permission sets
       - RLM_Approvals
+
+    ps_approval_status_edit: &ps_approval_status_edit
+      # Edit access to the quote's approval status, which RLM_Approvals gives read-only.
+      # For the template org's admin only; it ships in post_approvals too.
+      - RLM_ApprovalStatusEdit
 
     ps_quantumbit: &ps_quantumbit
       # QuantumBit-specific permission sets
@@ -1082,7 +1087,7 @@ tasks:
       path: unpackaged/post_tso
 
   deploy_post_prm:
-    description: Deploy Partner Relationship Management Metadata (with quote_est_tax and tax, partners also get read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
+    description: Deploy Partner Relationship Management Metadata (with approvals, partners also get read access to the approval fields and the quote page's line approval column; with quote_est_tax and tax, read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
     class_path: tasks.rlm_community.DeployNetworkMetadataWithFragments
     options:
       path: unpackaged/post_prm
@@ -1123,6 +1128,45 @@ tasks:
                   <field>QuoteLineItem.TotalTaxAmount</field>
                   <readable>true</readable>
               </fieldPermissions>
+        # The approval fields ship in post_approvals: name them only when approvals is on.
+        - path: permissionsets/RLM_Partner_Community_User_Perm_Set.permissionset
+          flag: approvals
+          marker: "<!-- APPROVALS_GRANTS -->"
+          text: |
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>OrderItem.RLM_Approval_Level_Calc__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>OrderItem.RLM_Approval__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>Quote.RLM_Approval_Level__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>Quote.RLM_Approval_Status__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>QuoteLineItem.RLM_Approval_Level_Calc__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>QuoteLineItem.RLM_Approval__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+        - path: experiences/rlm1/views/pRMUserQuoteDetailFlex.json
+          flag: approvals
+          marker: "QuoteLineItem.TotalPrice]"
+          text: "QuoteLineItem.TotalPrice,QuoteLineItem.RLM_Approval__c]"
 
   deploy_quote_est_tax_settings:
     group: Revenue Lifecycle Management
@@ -1419,7 +1463,7 @@ tasks:
       Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS,
       PathAssistant, quickAction, flows (RLM_Quote_Smart_Approval, RLM_Quote_Approval_Data,
       and RLM_AA_Reset_Quote_Status, which resets the quote status on recall or cancel),
-      Apex class, and permission set. The two EmailTemplatePage FlexiPages
+      Apex class, and permission sets. The two EmailTemplatePage FlexiPages
       (RLM_Quote_Discount_Approval_Template, RLM_Quote_Payment_Terms_Approval_Template)
       are excluded via .forceignore — EmailTemplatePage type cannot be
       deployed via Metadata API (platform restriction); Lightning Email Templates are created
@@ -5047,28 +5091,35 @@ flows:
     steps:
       1:
         task: deploy_post_approvals
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
       2:
         task: create_approval_email_templates
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
       3:
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
         options:
           api_names: *ps_approvals
       4:
         task: insert_qb_approvals_data
         when: project_config.project__custom__qb and project_config.project__custom__approvals
+      5:
+        # The template org's admin can edit the approval status. The grant was in post_tso's
+        # copy of RLM_QuantumBit, which deploys with approvals off too.
+        task: assign_permission_sets
+        when: project_config.project__custom__approvals and project_config.project__custom__tso
+        options:
+          api_names: *ps_approval_status_edit
 
   prepare_approvals_pricing:
     group: Revenue Lifecycle Management
     steps:
       1:
         task: apply_context_approvals
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
       2:
         task: apply_approval_flags_overlay
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
 
   prepare_partner_workshop:
     group: Revenue Lifecycle Management
@@ -5088,9 +5139,9 @@ flows:
       seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
     steps:
       1:
-        # The Lab 3 approval workflow deploys only with quantumbit and approvals (prepare_approvals).
+        # The Lab 3 approval workflow deploys only with approvals (prepare_approvals); its quotes use the qb products.
         task: assign_approver_group_members
-        when: project_config.project__custom__qb and project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__qb and project_config.project__custom__approvals
       2:
         task: seed_workshop_practice_entry
         when: project_config.project__custom__qb
@@ -5367,7 +5418,7 @@ flows:
         # The build-user assignment in prepare_approvals does not reach this
         # non-admin persona; reuse the feature's existing field-access set.
         task: assign_permission_sets
-        when: project_config.project__custom__personas and project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__personas and project_config.project__custom__approvals
         options:
           api_names: *ps_approvals
           user_alias: salesrep

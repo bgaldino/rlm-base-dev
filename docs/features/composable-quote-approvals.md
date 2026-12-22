@@ -1,7 +1,7 @@
 # Composable Quote Approvals
 
 Revenue Cloud Base Foundations uses one Advanced Approvals workflow for
-QuantumBit quote approval. The workflow keeps all approval dimensions in one
+quote approval, deployed with the `approvals` flag (on by default). The workflow keeps all approval dimensions in one
 submission and composes them with approval chains inside a single stage.
 
 Implemented in:

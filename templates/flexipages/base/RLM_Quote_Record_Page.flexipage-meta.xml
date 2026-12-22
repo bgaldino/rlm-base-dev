@@ -1418,16 +1418,6 @@
     <flexiPageRegions>
         <itemInstances>
             <componentInstance>
-                <componentInstanceProperties>
-                    <name>flowApiName</name>
-                    <value>RLM_Quote_Smart_Approval</value>
-                </componentInstanceProperties>
-                <componentName>runtime_approvals:approvalsWorkflowComponent</componentName>
-                <identifier>runtime_approvals_approvalsWorkflowComponent</identifier>
-            </componentInstance>
-        </itemInstances>
-        <itemInstances>
-            <componentInstance>
                 <componentName>runtime_approvals:approvalTrace</componentName>
                 <identifier>runtime_approvals_approvalTrace</identifier>
             </componentInstance>
