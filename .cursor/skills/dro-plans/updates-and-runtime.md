@@ -632,14 +632,11 @@ that already has it. `mfg-dro` has no conditions file yet, so a load of it (no c
 Set its provider attribute `Simulate_Failure` to `true` to fail every step that uses that definition, with
 response code 500. A `post_integrations` redeploy resets the attribute to `false`.
 
-**Credential access for callout steps.** Every named credential in `unpackaged/post_integrations/namedCredentials/`
-(`BillingSystemNC`, `LogisticsSystemNC`, `OrderFulfillmentSystemNC`, `OrderFulfillmentSystemNCcanned` and
-`RLM_MockTax`) uses one external credential, `BillingSystemExtCredentials` [Repo:
-unpackaged/post_integrations/namedCredentials/], so any callout through `BillingSystemNC`, `LogisticsSystemNC`,
-`OrderFulfillmentSystemNC` or `OrderFulfillmentSystemNCcanned` sends through it. Without principal access to it, a
-callout step on the mock provider (`DFOApexMockService`, which sends to `BillingSystemNC`) failed with
-`SF_DRO_STEP_API_00124` [Measured: 2026-11-25, 264, scratch, one org]; a callout through the other three would likely
-fail the same way [inferred: same external credential], though no shipped provider or Apex uses them (only their own metadata names them). `RLM_MockTax` is used only as the tax
+**Credential access for callout steps.** Both named credentials in `unpackaged/post_integrations/namedCredentials/`
+(`BillingSystemNC` and `RLM_MockTax`) use one external credential, `BillingSystemExtCredentials` [Repo:
+unpackaged/post_integrations/namedCredentials/], so any callout through `BillingSystemNC` sends through it. Without
+principal access to it, a callout step on the mock provider (`DFOApexMockService`, which sends to `BillingSystemNC`)
+failed with `SF_DRO_STEP_API_00124` [Measured: 2026-11-25, 264, scratch, one org]. `RLM_MockTax` is used only as the tax
 engine's merchant credential [Repo: datasets/sfdmu/qb/en-US/qb-tax/TaxEngine.csv], and the mock tax engine does not
 send through it: `RLM_MockTaxAdapter` makes no HTTP callout [Repo: unpackaged/pre/4_tax/RLM_MockTaxAdapter.cls]. The
 `DRO_Integrations` permission set (`unpackaged/post_integrations/`, deployed with the credential) grants that one
