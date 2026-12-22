@@ -116,7 +116,7 @@ Assigned in `assign_feature_psls` step 4 (23 licenses; `when tso`). These are Tr
 
 ## Permission Set Groups (PSGs)
 
-PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; `tso` adds a second recalculate/assign pair at 1.11 and 1.12). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
+PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; `tso` then assigns the template org permission sets directly at 1.12). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
 
 ### Core PSGs (set `core_groups`) -- Always Assigned
 
@@ -432,7 +432,7 @@ The following table shows the sequence of all permission-related steps across th
 | 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingAdvancedExpCloudUserPsl` (set `billing_portal_licenses`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingExperienceCloudUser` (set `billing_portal_permission_sets`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 14.5 | `prepare_collections` > `assign_permission_sets` | `RLM_CollectionsUI` | `collections` |
-| 20.1 | `prepare_tso` > `assign_org_access` | Copilot + Catalog PSGs (4) | `tso` |
+| 20.1 | `prepare_tso` > `assign_org_access` | Copilot + Catalog PSGs (3) | `tso` |
 | 20.4 | `prepare_tso` > `assign_org_access` | TSO permission sets (11) | `tso` |
 | 22.7 | `prepare_prm` > `assign_permission_sets` | `RLM_PRM` | `prm` + `prm_exp_bundle` + `tso` |
 | 22.10.3 | `prepare_prm` > `prepare_prm_pricing` > `assign_permission_sets` | `RLM_PRM_Pricing` | `prm` + `prm_pricing` |
@@ -723,7 +723,7 @@ longer be needed for the batch create; nothing watches for this.
 
 ## Implementation Notes
 
-1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at steps 10 and 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
+1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at step 10 and, on `tso`, the template org permission sets at step 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 

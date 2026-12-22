@@ -81,8 +81,7 @@ class CleanupSettingsForDev(BaseSalesforceTask):
         industries_file = settings_path / "Industries.settings-meta.xml"
         if industries_file.exists():
             self._cleanup_industries_settings(industries_file, org_features)
-        
-    
+
     def _read_org_features(self, config_file: str) -> Set[str]:
         """Read features from scratch org definition JSON file."""
         features = set()

@@ -1075,7 +1075,11 @@ class RecalculateAccessSetTest(unittest.TestCase):
                     for p in (REPO / folder).rglob("*.permissionsetgroup-meta.xml")}
         self.assertIn("RLM_PSL", deployed)
         self.assertNotIn("RLM_TSO", deployed)   # its members are assigned directly: set tso_member_permission_sets
-        self.assertEqual(len(sets["tso_member_permission_sets"]["names"]), 50)
+        members = sets["tso_member_permission_sets"]["names"]
+        self.assertEqual(len(members), 50)
+        # Each must stay when_available: a required one fails the step, before anything is
+        # assigned, on every org that lacks it.
+        self.assertEqual([n for n in members if catalog["permission_set"].get(n, {}).get("tier") != "when_available"], [])
         optional = {n for n, entry in catalog["group"].items() if entry.get("tier") == "when_available"}
         self.assertEqual(deployed & optional, set())   # a group the repo deploys must be found by its steps
 
