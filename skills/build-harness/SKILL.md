@@ -241,6 +241,11 @@ stored secrets work was not tested. The org keeps the snapshot's release, even w
 moved to a newer one. `RLM_Build_Info__mdt` still names the source build's commit, on purpose.
 Snapshots expire after 90 days (`ExpirationDate`).
 
+The flow's last step, the readiness wait, runs whatever the flags and reads a class in
+`unpackaged/post_build_support`. A snapshot of an org built with `quantumbit` and `tso` both off, before
+that bundle existed, lacks the class: run `cci task run deploy_post_build_support` on the new org, then
+the wait again [Repo: `cumulusci.yml` → `prepare_snapshot_org`, `prepare_utils`].
+
 #### When an org from a snapshot fails
 
 Everything in this subsection comes from one dev hub, on release 266, with sources on 264 and 266.

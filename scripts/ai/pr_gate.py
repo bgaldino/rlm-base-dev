@@ -1245,7 +1245,8 @@ CHECKS = [
         cmd=["python", "-m", "pytest", "-q", "tests/test_ux_tool.py"],
         triggers=["scripts/ux/", "templates/", "tasks/rlm_ux_assembly.py", "cumulusci.yml",
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
-                  "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/"],
+                  "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/",
+                  "unpackaged/post_utils/"],  # the suite checks templates name none of it outside utils patches
         deps=["pytest", "PyYAML"], gating=True,
     ),
     dict(
