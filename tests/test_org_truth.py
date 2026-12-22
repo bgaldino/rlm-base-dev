@@ -1,5 +1,5 @@
 """Offline tests for the read-only org-truth probe in
-.cursor/skills/implementation-planning/scripts/org_truth.py.
+skills/implementation-planning/scripts/org_truth.py.
 
 The probe must never write to an org and must report an unreadable section as
 unreadable, not as zero. Stdlib only. Run with: python tests/test_org_truth.py
@@ -15,7 +15,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "_org_truth", REPO / ".cursor" / "skills" / "implementation-planning" / "scripts" / "org_truth.py")
+    "_org_truth", REPO / "skills" / "implementation-planning" / "scripts" / "org_truth.py")
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 

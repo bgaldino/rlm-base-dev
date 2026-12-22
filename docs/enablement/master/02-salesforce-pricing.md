@@ -15,7 +15,7 @@ prerequisites:
   - "Standard Price Book; Attribute and Bundle Price Adjustment Schedules active (the volume schedule, Standard Price Adjustment Tier, stays Inactive by design)"
 sources:
   - "docs/enablement/master/qb-scenario-reference.md — canonical QB scenario reference"
-  - ".cursor/skills/release-enablement/authoring-patterns.md — Patterns 9 (Scenario Threading) + 10 (Version-Aware Section Metadata)"
+  - "skills/release-enablement/authoring-patterns.md — Patterns 9 (Scenario Threading) + 10 (Version-Aware Section Metadata)"
   - "docs/salesforce/260/revenue-cloud-spring-26-2026-01-15.pdf — Spring '26 master Help PDF"
   - "docs/enablement/{248,252,254,256,258}/ — read-only historical exercises (carry-forward source material)"
 sections:
@@ -118,7 +118,7 @@ QB orgs ship with the **Standard Price Book** (the default and only price book i
 3. View the related **Price Book Entries** list. Filter for `QB-API` to see all the entries.
 4. You'll see entries for Term Annual, Term Monthly, Evergreen Annual, etc., each with a UnitPrice. The Term Annual entry is the one that matters for Infinitech's standard 3-year deal.
 
-**Cost Books** (`CostBook`) track internal costs and are linked to Price Books via the `Pricebook2.CostBookId` field. The QuantumBit pricing plan loads a cost book and its `CostBookEntry` rows (`datasets/sfdmu/qb/en-US/qb-pricing/`), and the default pricing procedure turns them into line cost and margin (`.cursor/skills/pricing-setup/scenarios/cost-and-margin.md`).
+**Cost Books** (`CostBook`) track internal costs and are linked to Price Books via the `Pricebook2.CostBookId` field. The QuantumBit pricing plan loads a cost book and its `CostBookEntry` rows (`datasets/sfdmu/qb/en-US/qb-pricing/`), and the default pricing procedure turns them into line cost and margin (`skills/pricing-setup/scenarios/cost-and-margin.md`).
 
 ---
 

@@ -46,7 +46,7 @@ hold a measurement. See "Report a gap" at the end.
 
 ## Where the library is
 
-The skill router is `.cursor/skills/README.md` ("I need to..." leads to a skill). The
+The skill router is `skills/README.md` ("I need to..." leads to a skill). The
 people's index is `docs/guides/outcome-guide.md`. Starter prompts are in
 `docs/guides/example-prompts.md`. The Help snapshot for the release is under
 `docs/salesforce/264/help/articles/`, reached through the `revenue-cloud-docs` skill.
@@ -56,7 +56,7 @@ the skills by any route in the
 [discovery guide](../agent-skill-discovery.md). A zip or installer install has the skill folders only, so read
 the other paths on GitHub, or use a plugin install or a clone, which have them. The
 [exercise bank](advanced-exercise-bank.md) says which exercises need more, and the
-[`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill says what your setup can run. Each skill's
+[`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill says what your setup can run. Each skill's
 Needs line says what its steps ask for.
 
 Training orgs carry release 264 and QuantumBit sample data (QB-COMPLETE, QB-API, QB-DB,

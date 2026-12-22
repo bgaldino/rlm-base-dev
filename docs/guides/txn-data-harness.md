@@ -291,7 +291,7 @@ python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId>
 ```
 
-Checks and formulas: `.cursor/skills/billing-operations/verification.md`.
+Checks and formulas: `skills/billing-operations/verification.md`.
 
 To carry one quote to an applied payment and verify it in one command
 (`cli quote-to-cash`, or the `verify_quote_to_cash` CCI task), or to walk it

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
 generate_skill_manifest.py — regenerate the derived fields of the Foundations skill list,
-and the two skill indexes (AGENTS.md's list and the router in .cursor/skills/README.md).
+and the two skill indexes (AGENTS.md's list and the router in skills/README.md).
 
 `.claude/skill-manifest.yml` lists every skill under `foundations.skills`. Part of each
 entry can be read off the skill tree, and part is judgement only a person can supply.
 This script owns the first part and never touches the second:
 
-  Generated, from `.cursor/skills/<id>/` (the files git tracks or would add, so an
+  Generated, from `skills/<id>/` (the files git tracks or would add, so an
   ignored file never reaches the manifest; a plain directory walk outside a work tree):
     - one entry per skill folder that has a SKILL.md. A folder with no entry gets one,
       appended in id order, with `purpose` taken from its SKILL.md `description` and
       `consumed_by_pmos: []`;
-    - `path`, always `.cursor/skills/<id>/SKILL.md`;
+    - `path`, always `skills/<id>/SKILL.md`;
     - `version`, right after `path`: the SKILL.md `metadata:` map's `version`
       (`"MAJOR.MINOR.PATCH"`), removed when the skill has none. A skill whose entry has
       a non-empty `consumed_by_pmos` must have one; a missing or malformed version is
@@ -131,7 +131,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyze_agent_tooling  # noqa: E402
 
 MANIFEST = ".claude/skill-manifest.yml"
-SKILLS_DIR = ".cursor/skills"
+SKILLS_DIR = "skills"
 
 _ENTRY = re.compile(r"^    - id:\s*(\S+)\s*(#.*)?$")
 _FIELD = re.compile(r"^      ([A-Za-z_][A-Za-z0-9_]*):(.*)$")
@@ -316,7 +316,7 @@ def _listed_files(root: Path) -> set[str] | None:
 def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
     """The skill ids: each folder directly under the skill tree that has a SKILL.md."""
     if listed is not None:
-        return sorted({rel.split("/")[2] for rel in listed
+        return sorted({rel.split("/")[1] for rel in listed
                        if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
     return sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
 
@@ -721,7 +721,7 @@ AREAS = {
 AREA_INTROS = {
     "integrations": [
         "Use these only when you have access to the corresponding private repository.",
-        "Public contributions follow [CONTRIBUTING.md](../../CONTRIBUTING.md); no private",
+        "Public contributions follow [CONTRIBUTING.md](../CONTRIBUTING.md); no private",
         "tracker or sibling clone is required.",
     ],
 }

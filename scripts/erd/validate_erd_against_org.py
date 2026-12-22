@@ -61,7 +61,7 @@ Describe failures:
     build: a made-up type and the gated AssetTag both exit 1 with name NOT_FOUND, message "The
     requested resource does not exist", context SObjectDescribe], and a user without read access
     to an object got NOT_FOUND from `sf sobject describe` [Measured: 2026-11-19, 264, scratch,
-    one org; .cursor/skills/decision-tables/refresh-permissions.md].
+    one org; skills/decision-tables/refresh-permissions.md].
 
 What a live reconcile records, and so who must run it:
     relationshipType  Master-Detail from the describe's `cascadeDelete: true`; Lookup for a nillable

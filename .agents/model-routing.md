@@ -8,7 +8,7 @@ Use this routing guide when planning or reviewing AI-assisted repository work. P
 | --- | --- | --- |
 | Fast/static inventory | Efficient small model or script-only execution | Use for counts, lists, simple diffs, and deterministic repository scans. Prefer scripts when no judgment is required. |
 | File-presence checks, path checks, generated-reference freshness | Script-only | Validate with deterministic commands rather than model judgment. Examples include checking whether expected files exist, whether paths are referenced, or whether generated docs are stale. |
-| Skill/rule coverage classification | Efficient reasoning model | Use when mapping changed files to relevant `.cursor/skills/` or `.cursor/rules/` guidance and when classifying whether coverage is complete. |
+| Skill/rule coverage classification | Efficient reasoning model | Use when mapping changed files to relevant `skills/` or `.cursor/rules/` guidance and when classifying whether coverage is complete. |
 | Cross-cutting architecture recommendations | Frontier model | Use when recommendations span tasks, flows, metadata layout, data plans, templates, scripts, or release strategy. |
 | Salesforce release-impact reasoning | Most capable available model | Use for Release 262 impact analysis, feature-flag behavior, edition differences, or compatibility with prior release branches. |
 | SFDMU destructive-operation review | Most capable available model | Use for any review involving `operation: Insert`, `deleteOldData: true`, deletion ordering, external IDs, or idempotency risk. |
@@ -23,7 +23,7 @@ Escalate to a frontier or most capable available model when any of the following
 1. More than one major subsystem changed (see definition below).
 2. `cumulusci.yml` changed.
 3. `datasets/sfdmu/**` changed.
-4. `AGENTS.md`, `.cursor/skills/**`, `.cursor/rules/**`, or `.claude/skill-manifest.yml` changed.
+4. `AGENTS.md`, `skills/**`, `.cursor/rules/**`, or `.claude/skill-manifest.yml` changed.
 5. Any recommendation touches destructive Salesforce operations, credentials, org identity, or packaging.
 
 ### What counts as a "major subsystem"

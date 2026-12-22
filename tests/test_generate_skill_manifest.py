@@ -7,7 +7,7 @@ one half of that contract, on a throwaway tree, so a regression shows up as eith
 hand-written content or an undetected drift.
 
 The second half covers the skill indexes the same script generates: the AGENTS.md skill list
-and the router tables in .cursor/skills/README.md, rendered from each SKILL.md's front-matter
+and the router tables in skills/README.md, rendered from each SKILL.md's front-matter
 `metadata:` map between marker lines. It pins the rendering, the refusals (which must write
 nothing), the bytes outside the markers, and the `--check` drift gate. The section gate
 is pinned last: every SKILL.md needs `## Validation Checks`, and an `### Org read-back`
@@ -51,13 +51,13 @@ pmos:
 """
 
 ALPHA = """    - id: alpha
-      path: .cursor/skills/alpha/SKILL.md
+      path: skills/alpha/SKILL.md
       purpose: "Alpha, hand-written"
       consumed_by_pmos: [spec]
       sub_skills:
-        - .cursor/skills/alpha/zeta.md
+        - skills/alpha/zeta.md
         - docs/references/shared.md
-        - .cursor/skills/alpha/gone.md
+        - skills/alpha/gone.md
       tooling:
         # a comment the generator must keep
         - scripts/alpha.py
@@ -65,15 +65,15 @@ ALPHA = """    - id: alpha
         - "kept as written"
 """
 BETA = """    - id: "beta"
-      path: .cursor/skills/wrong/SKILL.md  # a note on path that must survive the rewrite
+      path: skills/wrong/SKILL.md  # a note on path that must survive the rewrite
       purpose: "Beta"
       consumed_by_pmos: []
       provenance: hand-authored
       auto_generated_subfiles:
-        - .cursor/skills/beta/generated.md
+        - skills/beta/generated.md
 """
 STALE = """    - id: stale
-      path: .cursor/skills/stale/SKILL.md
+      path: skills/stale/SKILL.md
       purpose: "No folder any more"
       consumed_by_pmos: []
 """
@@ -92,22 +92,22 @@ def tree(root, entries, alpha_version='  version: "1.2.3"\n'):
     """A throwaway skill tree. alpha is consumed by PMOS, so its metadata carries a version."""
     write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
     meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
-    write(root, ".cursor/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha."
+    write(root, "skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha."
           + meta.format("Alpha", "alpha") + alpha_version + "---\n\n# Alpha\n" + CHECKS)
     for name in ("zeta.md", "alpha-notes.md", "deep/nested.md"):
-        write(root, f".cursor/skills/alpha/{name}")
-    write(root, ".cursor/skills/beta/SKILL.md",
+        write(root, f"skills/alpha/{name}")
+    write(root, "skills/beta/SKILL.md",
           "---\nname: beta\ndescription: Beta." + meta.format("Beta", "beta")
           + "---\n\n# Beta\n" + CHECKS)
-    write(root, ".cursor/skills/beta/generated.md")
-    write(root, ".cursor/skills/beta/guide.md")
-    write(root, ".cursor/skills/delta/SKILL.md",
+    write(root, "skills/beta/generated.md")
+    write(root, "skills/beta/guide.md")
+    write(root, "skills/delta/SKILL.md",
           "---\nname: delta\ndescription: >-\n  Delta does \"quoted\" things\n"
           "  across two lines. Use when testing." + meta.format("Delta", "delta")
           + "---\n\n# Delta\n" + CHECKS)
-    write(root, ".cursor/skills/delta/ref/one.md")
+    write(root, "skills/delta/ref/one.md")
     markers = f"{gen.BEGIN}\n{gen.END}\n"
-    write(root, ".cursor/skills/README.md", "## Skill Router\n\n" + markers)
+    write(root, "skills/README.md", "## Skill Router\n\n" + markers)
     write(root, "AGENTS.md", "## AI Agent Skill Index\n\n" + markers)
 
 
@@ -127,26 +127,26 @@ def test_generated_fields():
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         result = gen.render(text, Path(root))
         alpha = entry_of(result.text, "alpha")
-        subs = [line.strip()[2:] for line in alpha if line.startswith("        - .cursor")
+        subs = [line.strip()[2:] for line in alpha if line.startswith("        - skills")
                 or line.startswith("        - docs")]
         check("listed sub-files keep their order; new ones follow in path order",
-              subs == [".cursor/skills/alpha/zeta.md", "docs/references/shared.md",
-                       ".cursor/skills/alpha/alpha-notes.md",
-                       ".cursor/skills/alpha/deep/nested.md"], subs)
+              subs == ["skills/alpha/zeta.md", "docs/references/shared.md",
+                       "skills/alpha/alpha-notes.md",
+                       "skills/alpha/deep/nested.md"], subs)
         check("a listed file inside the folder that no longer exists is dropped",
-              ".cursor/skills/alpha/gone.md" not in result.text, alpha)
+              "skills/alpha/gone.md" not in result.text, alpha)
         check("a listed file outside the folder is kept: no scan can find it",
               "        - docs/references/shared.md" in alpha, alpha)
         beta = entry_of(result.text, "beta")
         check("a wrong path is rewritten to the folder's SKILL.md",
-              any(line.startswith("      path: .cursor/skills/beta/SKILL.md") for line in beta), beta)
+              any(line.startswith("      path: skills/beta/SKILL.md") for line in beta), beta)
         check("a quoted id is read as its value, and a comment on path survives",
-              "      path: .cursor/skills/beta/SKILL.md  # a note on path that must survive "
+              "      path: skills/beta/SKILL.md  # a note on path that must survive "
               "the rewrite" in beta, beta)
         check("a new sub_skills list goes after consumed_by_pmos",
               beta.index("      sub_skills:") == beta.index("      consumed_by_pmos: []") + 1, beta)
         check("files listed as auto_generated_subfiles are not repeated in sub_skills",
-              beta.count("        - .cursor/skills/beta/generated.md") == 1, beta)
+              beta.count("        - skills/beta/generated.md") == 1, beta)
         check("the router README beside the skill folders is not a skill",
               "id: README" not in result.text and "README.md" not in "".join(alpha + beta),
               result.text)
@@ -226,12 +226,12 @@ def test_shapes_it_will_not_guess_at():
     shapes = {
         "a comment between entries": ALPHA + "  # -- section --\n" + BETA,
         "an entry that does not start with id": ALPHA + BETA.replace(
-            '    - id: "beta"\n      path: .cursor/skills/wrong/SKILL.md',
-            '    - path: .cursor/skills/wrong/SKILL.md\n      id: beta'),
+            '    - id: "beta"\n      path: skills/wrong/SKILL.md',
+            '    - path: skills/wrong/SKILL.md\n      id: beta'),
         "list items at the key's own indent": ALPHA + BETA.replace(
-            "        - .cursor/skills/beta/generated.md", "      - .cursor/skills/beta/generated.md"),
+            "        - skills/beta/generated.md", "      - skills/beta/generated.md"),
         "a path on the next line": ALPHA + BETA.replace(
-            "      path: .cursor/skills/wrong/SKILL.md", "      path:\n        .cursor/skills/beta/SKILL.md"),
+            "      path: skills/wrong/SKILL.md", "      path:\n        skills/beta/SKILL.md"),
     }
     for label, body in shapes.items():
         with TemporaryDirectory() as root:
@@ -246,21 +246,21 @@ def test_shapes_it_will_not_guess_at():
 def test_what_the_rewrite_keeps():
     with TemporaryDirectory() as root:
         inline = ALPHA.replace("""      sub_skills:
-        - .cursor/skills/alpha/zeta.md
+        - skills/alpha/zeta.md
         - docs/references/shared.md
-        - .cursor/skills/alpha/gone.md
-""", "      sub_skills:  # why these\n        - .cursor/skills/alpha/data.json\n")
+        - skills/alpha/gone.md
+""", "      sub_skills:  # why these\n        - skills/alpha/data.json\n")
         tree(root, [inline, BETA.replace("      provenance:", "      sub_skills: []  # none on purpose\n"
                                          "      provenance:")])
-        write(root, ".cursor/skills/alpha/data.json", "{}\n")
-        (Path(root) / ".cursor/skills/beta/guide.md").unlink()
+        write(root, "skills/alpha/data.json", "{}\n")
+        (Path(root) / "skills/beta/guide.md").unlink()
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         out = gen.render(text, Path(root)).text
         alpha = entry_of(out, "alpha")
         check("a comment on the sub_skills line stays on the regenerated field",
               "      sub_skills:  # why these" in alpha, alpha)
         check("a listed in-folder file that is not markdown but exists is kept",
-              "        - .cursor/skills/alpha/data.json" in alpha, alpha)
+              "        - skills/alpha/data.json" in alpha, alpha)
         beta = entry_of(out, "beta")
         check("an empty list with a comment stays, comment and all",
               "      sub_skills: []  # none on purpose" in beta, beta)
@@ -269,9 +269,9 @@ def test_what_the_rewrite_keeps():
 def test_values_it_will_not_write_unquoted():
     with TemporaryDirectory() as root:
         inline = ALPHA.replace("""      sub_skills:
-        - .cursor/skills/alpha/zeta.md
+        - skills/alpha/zeta.md
         - docs/references/shared.md
-        - .cursor/skills/alpha/gone.md
+        - skills/alpha/gone.md
 """, "      sub_skills: ['docs/references/shared,guide #1.md']\n")
         tree(root, [inline, BETA])
         text = Path(root, ".claude/skill-manifest.yml").read_text()
@@ -282,7 +282,7 @@ def test_values_it_will_not_write_unquoted():
 
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
-        write(root, ".cursor/skills/beta/shared: guide.md")
+        write(root, "skills/beta/shared: guide.md")
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         result = gen.render(text, Path(root))
         check("a new file whose name would need quoting is refused, not written bare",
@@ -290,19 +290,19 @@ def test_values_it_will_not_write_unquoted():
               and any("would need quoting" in p for p in result.problems), result.problems)
 
     with TemporaryDirectory() as root:
-        quoted_path = BETA.replace("      path: .cursor/skills/wrong/SKILL.md  # a note",
-                                   "      path: '.cursor/skills/beta/SKILL.md'  # a note")
+        quoted_path = BETA.replace("      path: skills/wrong/SKILL.md  # a note",
+                                   "      path: 'skills/beta/SKILL.md'  # a note")
         tree(root, [ALPHA, quoted_path])
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         beta = entry_of(gen.render(text, Path(root)).text, "beta")
         check("a correct quoted path is left alone",
-              "      path: '.cursor/skills/beta/SKILL.md'  # a note on path that must survive "
+              "      path: 'skills/beta/SKILL.md'  # a note on path that must survive "
               "the rewrite" in beta, beta)
 
     for name in ("true", "123", "no"):
         with TemporaryDirectory() as root:
             tree(root, [ALPHA, BETA])
-            write(root, f".cursor/skills/{name}/SKILL.md",
+            write(root, f"skills/{name}/SKILL.md",
                   f"---\nname: {name}\ndescription: A skill named {name}.\n"
                   + DOOR_META + "---\n")
             out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
@@ -316,14 +316,14 @@ def test_git_decides_what_is_in_the_folder():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
-        write(root, ".cursor/skills/alpha/node_modules/pkg/README.md")
+        write(root, "skills/alpha/node_modules/pkg/README.md")
         subprocess.run(["git", "init", "-q", root], check=True, env=env)
         # The throwaway repo's own exclude file, which git applies like an ignore file.
         write(root, os.path.join(".git", "info", "exclude"), "node_modules/\n")
         out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
         check("a gitignored .md is not listed", "node_modules" not in out, entry_of(out, "alpha"))
         check("an untracked file that is not ignored is listed: it is about to be committed",
-              "        - .cursor/skills/alpha/alpha-notes.md" in entry_of(out, "alpha"),
+              "        - skills/alpha/alpha-notes.md" in entry_of(out, "alpha"),
               entry_of(out, "alpha"))
 
 
@@ -336,7 +336,7 @@ def test_no_entry_without_a_usable_purpose():
     for label, front in cases.items():
         with TemporaryDirectory() as root:
             tree(root, [ALPHA, BETA])
-            write(root, ".cursor/skills/gamma/SKILL.md", front)
+            write(root, "skills/gamma/SKILL.md", front)
             text = Path(root, ".claude/skill-manifest.yml").read_text()
             result = gen.render(text, Path(root))
             again = gen.render(result.text, Path(root))
@@ -347,9 +347,9 @@ def test_no_entry_without_a_usable_purpose():
 
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
-        write(root, ".cursor/skills/gamma/SKILL.md",
+        write(root, "skills/gamma/SKILL.md",
               "---\nname: gamma\ndescription: A new skill.\n" + DOOR_META + "---\n")
-        write(root, ".cursor/skills/gamma/quick start.md")
+        write(root, "skills/gamma/quick start.md")
         try:
             result = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root))
         except ValueError as exc:
@@ -359,7 +359,7 @@ def test_no_entry_without_a_usable_purpose():
                   "other entries are still regenerated",
                   "id: gamma" not in result.text
                   and any("gamma" in p and "would need quoting" in p for p in result.problems)
-                  and any(line.startswith("      path: .cursor/skills/beta/SKILL.md")
+                  and any(line.startswith("      path: skills/beta/SKILL.md")
                           for line in entry_of(result.text, "beta")),
                   result.problems)
 
@@ -419,7 +419,7 @@ def test_check_gate():
             gen.main(["--root", root])
         ok, out = gate()
         check("--check passes once the list and indexes are regenerated", ok is True, out)
-        write(root, ".cursor/skills/beta/new-guide.md")
+        write(root, "skills/beta/new-guide.md")
         ok, out = gate()
         check("a sub-file added without regenerating fails it again",
               ok is False and "beta" in out, out)
@@ -428,7 +428,7 @@ def test_check_gate():
 def test_version():
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
-        write(root, ".cursor/skills/delta/SKILL.md", "---\nname: delta\ndescription: Delta.\n"
+        write(root, "skills/delta/SKILL.md", "---\nname: delta\ndescription: Delta.\n"
               'metadata:\n  area: "builds"\n  title: "Delta"\n  router: "Do delta"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
               '  version: "0.1.0"\n---\n')
         text = Path(root, ".claude/skill-manifest.yml").read_text()
@@ -501,8 +501,8 @@ LINK_CASES = {
     "a reference-style definition counts": (
         'Read [g][ref].\n\n[ref]: ../gamma/SKILL.md "Gamma"', ["gamma"]),
     "a URL is skipped, even one with a relative-looking path": (
-        "[u](https://example.com/.cursor/skills/beta/SKILL.md) [v](https:../beta/SKILL.md)", []),
-    "an absolute path is skipped": ("[a](/.cursor/skills/beta/SKILL.md)", []),
+        "[u](https://example.com/skills/beta/SKILL.md) [v](https:../beta/SKILL.md)", []),
+    "an absolute path is skipped": ("[a](/skills/beta/SKILL.md)", []),
     "a link in a ``` fence is skipped": ("```md\n[b](../beta/SKILL.md)\n```", []),
     "a link in a ~~~ fence is skipped, a ``` inside it included": (
         "~~~\n```\n[b](../beta/SKILL.md)\n~~~", []),
@@ -533,12 +533,12 @@ def links_tree(root, alpha_skill_md=None):
     tree(root, [ALPHA, BETA])
     meta = '\nmetadata:\n  area: "builds"\n  title: "{0}"\n  router: "Do {0}"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
     for name in ("gamma", "epsilon"):
-        write(root, f".cursor/skills/{name}/SKILL.md",
+        write(root, f"skills/{name}/SKILL.md",
               f"---\nname: {name}\ndescription: {name}." + meta.format(name)
               + f"---\n\n# {name}\n" + CHECKS)
-    write(root, ".cursor/skills/shared/notes.md")
+    write(root, "skills/shared/notes.md")
     if alpha_skill_md is not None:
-        write(root, ".cursor/skills/alpha/SKILL.md", alpha_skill_md + CHECKS)
+        write(root, "skills/alpha/SKILL.md", alpha_skill_md + CHECKS)
 
 
 def related(root, skill_id="alpha"):
@@ -560,7 +560,7 @@ def test_related_skills_links():
 
     with TemporaryDirectory() as root:
         links_tree(root)
-        write(root, ".cursor/skills/alpha/deep/nested.md", "[e](../../epsilon/SKILL.md)\n")
+        write(root, "skills/alpha/deep/nested.md", "[e](../../epsilon/SKILL.md)\n")
         check("a sub-file's link counts, resolved against the sub-file's own folder",
               related(root) == ["epsilon"], related(root))
 
@@ -573,7 +573,7 @@ def test_related_skills_field():
         alpha = entry_of(out, "alpha")
         at = alpha.index("      related_skills:")
         check("related_skills follows the sub_skills items, before the hand-written fields",
-              alpha[at - 1] == "        - .cursor/skills/alpha/deep/nested.md"
+              alpha[at - 1] == "        - skills/alpha/deep/nested.md"
               and alpha[at + 1:at + 4] == ["        - beta", "        - gamma", "      tooling:"],
               alpha)
         check("an entry whose files link to no skill gets no related_skills field",
@@ -597,7 +597,7 @@ def test_related_skills_field():
         check("a list written in another place goes back after sub_skills",
               gen.render(moved, Path(root)).text == out)
 
-        write(root, ".cursor/skills/alpha/SKILL.md", ALPHA_FRONT + "No links now.\n" + CHECKS)
+        write(root, "skills/alpha/SKILL.md", ALPHA_FRONT + "No links now.\n" + CHECKS)
         gone = gen.render(out, Path(root)).text
         check("a list that becomes empty is removed",
               not any("related_skills" in line for line in entry_of(gone, "alpha")),
@@ -623,7 +623,7 @@ def test_related_skills_check_gate():
               code == 1 and "-        - gamma" in buf.getvalue()
               and "+        - beta" in buf.getvalue(), buf.getvalue())
         manifest.write_text(generated)
-        write(root, ".cursor/skills/beta/guide.md", "[g](../gamma/SKILL.md)\n")
+        write(root, "skills/beta/guide.md", "[g](../gamma/SKILL.md)\n")
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = gen.main(["--check", "--root", root])
@@ -672,7 +672,7 @@ def index_skill(root, skill_id, meta_lines, body=None):
         meta_lines = [*meta_lines, 'full_doors: "knowledge"']
     meta = "".join(f"  {line}\n" for line in meta_lines)
     body = CHECKS if body is None else body
-    index_write(root, f".cursor/skills/{skill_id}/SKILL.md",
+    index_write(root, f"skills/{skill_id}/SKILL.md",
           f"---\nname: {skill_id}\ndescription: The {skill_id} skill.\nmetadata:\n{meta}---\n\n# X\n"
           + body)
 
@@ -681,9 +681,9 @@ def index_tree(root, skills=None, agents_region="", router_region=""):
     index_write(root, ".claude/skill-manifest.yml", INDEX_MANIFEST)
     for skill_id, meta in (INDEX_SKILLS if skills is None else skills).items():
         index_skill(root, skill_id, meta)
-    index_write(root, ".cursor/skills/zed/notes.md", "notes\n")
+    index_write(root, "skills/zed/notes.md", "notes\n")
     index_write(root, "AGENTS.md", f"{AGENTS_HEAD}{gen.BEGIN}\n{agents_region}{gen.END}{AGENTS_TAIL}")
-    index_write(root, ".cursor/skills/README.md",
+    index_write(root, "skills/README.md",
           f"{ROUTER_HEAD}{gen.BEGIN}\n{router_region}{gen.END}{ROUTER_TAIL}")
 
 
@@ -760,8 +760,8 @@ def test_outside_markers_and_idempotence():
         code, out = index_run("--root", root)
         check("a write run exits 0 and reports both indexes",
               code == 0 and "AGENTS.md: skill index updated" in out
-              and ".cursor/skills/README.md: skill index updated" in out, out)
-        agents, router = index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")
+              and "skills/README.md: skill index updated" in out, out)
+        agents, router = index_read(root, "AGENTS.md"), index_read(root, "skills/README.md")
         check("AGENTS.md bytes outside the markers are kept, CRLF lines included",
               agents.startswith(AGENTS_HEAD + gen.BEGIN + "\n")
               and agents.endswith(gen.END + AGENTS_TAIL) and "stale" not in agents, agents)
@@ -771,7 +771,7 @@ def test_outside_markers_and_idempotence():
         code, out = index_run("--root", root)
         check("a second run changes nothing",
               code == 0 and index_read(root, "AGENTS.md") == agents
-              and index_read(root, ".cursor/skills/README.md") == router and "current" in out, out)
+              and index_read(root, "skills/README.md") == router and "current" in out, out)
         code, out = index_run("--check", "--root", root)
         check("--check passes on a current tree", code == 0, out)
 
@@ -781,19 +781,19 @@ def test_check_reports_drift():
         index_tree(root)
         index_run("--root", root)
         index_skill(root, "newbie", ['area: "knowledge"', 'title: "Newbie"', 'router: "Be new"'])
-        before = index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")
+        before = index_read(root, "AGENTS.md"), index_read(root, "skills/README.md")
         code, out = index_run("--check", "--root", root)
         check("--check exits 1 when a skill is added without regenerating",
               code == 1 and "AGENTS.md: skill index is out of date" in out
-              and ".cursor/skills/README.md: skill index is out of date" in out, out)
+              and "skills/README.md: skill index is out of date" in out, out)
         check("--check prints a diff of each index and writes nothing",
               "+- **Knowledge and APIs:** `kappa`, `newbie`" in out
               and "+| Be new | Newbie | knowledge | [newbie/SKILL.md](newbie/SKILL.md) |" in out
-              and (index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")) == before, out)
+              and (index_read(root, "AGENTS.md"), index_read(root, "skills/README.md")) == before, out)
         index_skill(root, "newbie", ['area: "knowledge"', 'title: "Newbie"', 'router: "Be newer"'])
         index_run("--root", root)
         check("an edited router value lands on regeneration",
-              "| Be newer | Newbie | knowledge |" in index_read(root, ".cursor/skills/README.md"))
+              "| Be newer | Newbie | knowledge |" in index_read(root, "skills/README.md"))
 
 
 def test_refusals_write_nothing():
@@ -816,15 +816,15 @@ def test_refusals_write_nothing():
             index_tree(root)
             index_skill(root, "bad", meta)
             before = {rel: index_read(root, rel) for rel in
-                      ("AGENTS.md", ".cursor/skills/README.md", ".claude/skill-manifest.yml")}
+                      ("AGENTS.md", "skills/README.md", ".claude/skill-manifest.yml")}
             code, out = index_run("--root", root)
             after = {rel: index_read(root, rel) for rel in before}
             check(f"{label}: refused, naming the file, and nothing is written",
-                  code == 1 and ".cursor/skills/bad/SKILL.md" in out and after == before, out)
+                  code == 1 and "skills/bad/SKILL.md" in out and after == before, out)
 
     with TemporaryDirectory() as root:
         index_tree(root)
-        index_write(root, ".cursor/skills/none/SKILL.md", "---\nname: none\ndescription: D.\n---\n")
+        index_write(root, "skills/none/SKILL.md", "---\nname: none\ndescription: D.\n---\n")
         result = gen.render_indexes(Path(root))
         check("a SKILL.md with no metadata map is told what to add",
               any("none/SKILL.md" in p and "add area, title, router" in p
@@ -844,11 +844,11 @@ def test_marker_refusals():
             gen.END, gen.BEGIN).replace("@@", gen.END),
     }
     for label, mangle in shapes.items():
-        for rel in ("AGENTS.md", ".cursor/skills/README.md"):
+        for rel in ("AGENTS.md", "skills/README.md"):
             with TemporaryDirectory() as root:
                 index_tree(root)
                 index_write(root, rel, mangle(index_read(root, rel)))
-                before = {r: index_read(root, r) for r in ("AGENTS.md", ".cursor/skills/README.md")}
+                before = {r: index_read(root, r) for r in ("AGENTS.md", "skills/README.md")}
                 code, out = index_run("--root", root)
                 after = {r: index_read(root, r) for r in before}
                 check(f"{rel} with {label}: refused, and neither index is written",
@@ -866,13 +866,13 @@ def test_metadata_values():
         }
         for label, (raw, want) in cases.items():
             index_skill(root, "v", ['area: "knowledge"', 'title: "T"', f"router: {raw}"])
-            got = gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md")).get("router")
+            got = gen.skill_metadata(Path(root, "skills/v/SKILL.md")).get("router")
             check(f"metadata value: {label}", got == want, got)
         for raw in ("yes", "123", "'open", '"open', "[a, b]",
                     '"Do first\\nsecond"', '"a\\r\\nb"', '"a\\u2028b"', '"Do \\ud800 work"'):
             index_skill(root, "v", ['area: "knowledge"', 'title: "T"', f"router: {raw}"])
             try:
-                gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md"))
+                gen.skill_metadata(Path(root, "skills/v/SKILL.md"))
             except ValueError:
                 check(f"metadata value refused: {raw}", True)
             else:
@@ -982,13 +982,13 @@ def test_section_gate():
                 check(f"section gate: {label}", problems == [], problems)
             else:
                 check(f"section gate: {label}",
-                      any(p.startswith(".cursor/skills/s/SKILL.md: ") and want in p
+                      any(p.startswith("skills/s/SKILL.md: ") and want in p
                           for p in problems), problems)
     for raw in ('"false"', "true", '"yes"'):
         with TemporaryDirectory() as root:
             index_skill(root, "v", base + [f"writes_org: {raw}"])
             try:
-                gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md"))
+                gen.skill_metadata(Path(root, "skills/v/SKILL.md"))
             except ValueError:
                 check(f"writes_org value refused: {raw}", True)
             else:
@@ -1144,13 +1144,13 @@ def needs_tree(root, body="# X\n", meta=None, skills=None):
     index_tree(root, skills={} if skills is None else skills)
     index_skill(root, "s", ['area: "knowledge"', 'title: "S"', 'router: "R"',
                             *(DOORS_META if meta is None else meta)], CHECKS)
-    path = Path(root, ".cursor/skills/s/SKILL.md")
+    path = Path(root, "skills/s/SKILL.md")
     head = path.read_text(encoding="utf-8").split("# X\n")[0]
-    index_write(root, ".cursor/skills/s/SKILL.md", head + body + CHECKS)
+    index_write(root, "skills/s/SKILL.md", head + body + CHECKS)
 
 
 def skill_text(root):
-    return index_read(root, ".cursor/skills/s/SKILL.md")
+    return index_read(root, "skills/s/SKILL.md")
 
 
 def test_needs_region_written():
@@ -1168,7 +1168,7 @@ def test_needs_region_written():
         check("a second run changes nothing", code == 0 and skill_text(root) == text and "current" in out, out)
         code, out = index_run("--check", "--root", root)
         check("--check passes on the generated tree", code == 0, out)
-        index_write(root, ".cursor/skills/s/SKILL.md", text.replace(NEEDS_WS, "**Needs:** anything."))
+        index_write(root, "skills/s/SKILL.md", text.replace(NEEDS_WS, "**Needs:** anything."))
         hand = skill_text(root)
         code, out = index_run("--check", "--root", root)
         check("--check fails when the line is hand-edited, with a diff, and writes nothing",
@@ -1212,7 +1212,7 @@ def test_needs_region_written():
         with TemporaryDirectory() as root:
             needs_tree(root, **{k: v for k, v in kwargs.items() if k != "value"})
             files = {rel: index_read(root, rel) for rel in
-                     (".cursor/skills/s/SKILL.md", "AGENTS.md", ".cursor/skills/README.md",
+                     ("skills/s/SKILL.md", "AGENTS.md", "skills/README.md",
                       ".claude/skill-manifest.yml")}
             code, out = index_run("--root", root)
             after = {rel: index_read(root, rel) for rel in files}
@@ -1236,7 +1236,7 @@ def test_first_heading_edge_cases():
     with TemporaryDirectory() as root:
         needs_tree(root, "# S\n")
         front = skill_text(root).split("# S\n")[0].replace("---\n", "---\n# yaml comment\n", 1)
-        index_write(root, ".cursor/skills/s/SKILL.md", "\ufeff" + front + "# S\n" + CHECKS)
+        index_write(root, "skills/s/SKILL.md", "\ufeff" + front + "# S\n" + CHECKS)
         index_run("--root", root)
         text = skill_text(root)
         check("a BOM does not hide the front matter: its `# ` comment is not the heading",
@@ -1374,11 +1374,11 @@ def test_manifest_entry_doors():
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         alpha = entry_of(gen.render(text, Path(root)).text, "alpha")
         check("min_door and full_doors follow path and version in the manifest entry",
-              alpha[1:5] == ["      path: .cursor/skills/alpha/SKILL.md", '      version: "1.2.3"',
+              alpha[1:5] == ["      path: skills/alpha/SKILL.md", '      version: "1.2.3"',
                              '      min_door: "knowledge"', '      full_doors: "knowledge"'], alpha)
         again = gen.render(gen.render(text, Path(root)).text, Path(root))
         check("a second render changes nothing", again.text == gen.render(text, Path(root)).text)
-        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+        write(root, "skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
               'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
               '  min_door: "oops"\n  full_doors: "build"\n---\n' + CHECKS)
         result = gen.render(text, Path(root))
@@ -1391,7 +1391,7 @@ def test_mcp_measured_is_copied_into_the_manifest_entry_when_set():
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
         text = Path(root, ".claude/skill-manifest.yml").read_text()
-        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+        write(root, "skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
               'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
               '  min_door: "mcp"\n  full_doors: "mcp"\n  mcp_measured: "2026-12-20"\n---\n\n# Beta\n'
               + CHECKS)
@@ -1415,7 +1415,7 @@ def test_mcp_measured_without_an_mcp_door_never_reaches_the_manifest():
             tree(root, [ALPHA, BETA])
             text = Path(root, ".claude/skill-manifest.yml").read_text()
             escaped = value.replace('"', '\\"')
-            write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+            write(root, "skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
                   'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
                   f'  min_door: "{door}"\n  full_doors: "{door}"\n  mcp_measured: "{escaped}"\n'
                   "---\n\n# Beta\n" + CHECKS)
@@ -1432,7 +1432,7 @@ def test_mcp_measured_without_an_mcp_door_never_reaches_the_manifest():
 def test_a_bad_door_value_is_reported_once_by_check():
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
-        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+        write(root, "skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
               'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
               '  min_door: "oops"\n  full_doors: "build"\n---\n' + CHECKS)
         code, out = index_run("--check", "--root", root)
@@ -1445,7 +1445,7 @@ def test_an_empty_mcp_measured_is_refused_without_an_mcp_door():
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
         text = Path(root, ".claude/skill-manifest.yml").read_text()
-        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+        write(root, "skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
               'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
               '  min_door: "workstation"\n  full_doors: "workstation"\n  mcp_measured:\n'
               "---\n\n# Beta\n" + CHECKS)

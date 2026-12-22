@@ -5,7 +5,7 @@
 **Needs:** you can start with no clone and no build tools: an exercise's prompt goes to
 an assistant that has the skill files, and most org checks are a click path or a query in
 an org you own. Each exercise names its skills, and each skill's Needs line says what its
-steps ask for; the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill
+steps ask for; the [`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill
 says what your setup can run. The exercises also cite repository files outside
 the skills (data plans, guides and the Help snapshot): a zip or installer install does not
 have them, so read or paste them from GitHub, or use a plugin install or a clone.

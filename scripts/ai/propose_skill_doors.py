@@ -16,7 +16,7 @@ overstate, and a skill can call a tool for one optional step. `proposals(skills_
 It proposes only `build`, `workstation` or `knowledge`, never `mcp`: an `mcp` label needs a
 dated live measurement, which no command text can show.
 
-Run: python scripts/ai/propose_skill_doors.py [--skills-dir .cursor/skills]
+Run: python scripts/ai/propose_skill_doors.py [--skills-dir skills]
 Prints one `id<TAB>proposed full_doors` row per skill. Reads files only; writes nothing.
 """
 
@@ -145,7 +145,7 @@ def proposals(skills_dir: Path) -> list[tuple[str, str]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--skills-dir", type=Path, default=REPO_ROOT / ".cursor" / "skills")
+    parser.add_argument("--skills-dir", type=Path, default=REPO_ROOT / "skills")
     args = parser.parse_args(argv)
     for skill_id, door in proposals(args.skills_dir):
         print(f"{skill_id}\t{door}")

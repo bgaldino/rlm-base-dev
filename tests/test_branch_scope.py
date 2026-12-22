@@ -746,7 +746,7 @@ def test_documented_count_is_current(root):
     total = _counted_at = len(harness.results) + 1
     pattern = re.compile(r"tests/test_branch_scope\.py`?\s*\((\d+) checks")
     docs = ("scripts/ai/check_branch_scope.py", "scripts/ai/README.md",
-            ".cursor/skills/audit-review/SKILL.md")
+            "skills/audit-review/SKILL.md")
     cited, silent = {}, []
     for rel in docs:
         found = [int(m) for m in pattern.findall((REPO / rel).read_text(encoding="utf-8"))]

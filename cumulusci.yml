@@ -4360,7 +4360,7 @@ flows:
       assign that permission set to the running user, and activate the servers.
       Every step is gated on the mcp feature flag. This leaves one manual step per
       person — the browser OAuth login — which no flow can do for them; see
-      .cursor/skills/mcp-integration/SKILL.md.
+      skills/mcp-integration/SKILL.md.
     steps:
       1:
         task: deploy_post_mcp
@@ -4370,7 +4370,7 @@ flows:
         when: project_config.project__custom__mcp and project_config.project__custom__mcp_custom_server
       3:
         # Running user only. Every other MCP user needs RLM_McpSalesTransactions too, or
-        # their clone calls fail: see .cursor/skills/mcp-integration/SKILL.md.
+        # their clone calls fail: see skills/mcp-integration/SKILL.md.
         task: assign_permission_sets
         when: project_config.project__custom__mcp and project_config.project__custom__mcp_custom_server
         options:
@@ -5014,7 +5014,7 @@ flows:
           # manage_expression_sets only toggles the versions it is given
           # and safely skips versions that are already inactive or absent. Every version
           # step 10 activates must be deactivated here. See
-          # .cursor/skills/constraint-models/SKILL.md.
+          # skills/constraint-models/SKILL.md.
           version_full_names: "QuantumBitBundle_V1,Server2_V1"
       10:
         task: manage_expression_sets

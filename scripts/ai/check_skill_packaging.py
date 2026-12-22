@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the plugin manifests and skills.sh.json against the skill tree.
 
-`.cursor/skills/` is the only copy of the skills. The Claude Code and Codex plugin manifests
+`skills/` is the only copy of the skills. The Claude Code and Codex plugin manifests
 and `skills.sh.json` must all point at it, with the repository root as the plugin, and must
 agree with each other. A plugin that ships hooks or an MCP server would install more than the
 skills, so those keys are refused, and so is any file or folder at the repository root that a
@@ -25,8 +25,8 @@ import build_skills_zip as zipper  # noqa: E402
 
 PLUGIN_NAME = "revenue-cloud-foundations"
 MARKETPLACE_NAME = "rlm-base"
-SKILLS_PATH = "./.cursor/skills/"
-SKILLS_SH = {"paths": ["./.cursor/skills"]}
+SKILLS_PATH = "./skills/"
+SKILLS_SH = {"paths": ["./skills"]}
 PLUGIN_FILES = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 MARKET_FILE = ".claude-plugin/marketplace.json"
 SKILLS_SH_FILE = "skills.sh.json"
@@ -35,9 +35,9 @@ FORBIDDEN_KEYS = ("hooks", "mcpServers", "commands", "agents", "lspServers", "ou
 # activated for every user. This is the set Claude Code's documentation names as of 2026-12-18,
 # not a guarantee about later versions. A root `settings.json` is not in that documentation, so
 # it is deliberately not listed. None exists on the real tree (checked 2026-12-18); a future one
-# must be a deliberate decision, not an accident. `skills/` is listed too: the plugin points at
-# .cursor/skills/ explicitly, and a root skills/ folder would be a second copy of the skills.
-AUTO_DISCOVERED = ("skills", "commands", "agents", "hooks/hooks.json", ".mcp.json",
+# must be a deliberate decision, not an accident. The root `skills/` folder is the one such path
+# that is meant to exist: it is the only copy of the skills, and the manifests name it.
+AUTO_DISCOVERED = ("commands", "agents", "hooks/hooks.json", ".mcp.json",
                    ".lsp.json", "output-styles", "workflows", "themes",
                    "monitors/monitors.json", "bin", "SKILL.md")
 

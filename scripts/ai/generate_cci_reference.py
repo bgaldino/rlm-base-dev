@@ -2,7 +2,7 @@
 """Generate CCI reference markdown files from cumulusci.yml.
 
 Parses the project's cumulusci.yml and writes three auto-generated skill
-reference files into .cursor/skills/cci-orchestration/:
+reference files into skills/cci-orchestration/:
 
   - tasks-reference.md   — all tasks organised by group
   - flows-reference.md   — all flows with their steps and when: conditions
@@ -37,7 +37,7 @@ except Exception:
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CCI_YML = ROOT / "cumulusci.yml"
-OUTPUT_DIR = ROOT / ".cursor" / "skills" / "cci-orchestration"
+OUTPUT_DIR = ROOT / "skills" / "cci-orchestration"
 
 HEADER_NOTE = (
     "> **Auto-generated** by `scripts/ai/generate_cci_reference.py` from "

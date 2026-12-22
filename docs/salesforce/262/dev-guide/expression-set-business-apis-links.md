@@ -71,5 +71,5 @@ Curated links for Expression Set developer documentation (Industries Common Reso
 - These links are external Salesforce Developer docs and complement the local snapshot corpus under `docs/salesforce/262/dev-guide/articles/`.
 - This is a manually curated index intended for quick lookup.
 - For the local task-level guidance on reading/mutating Expression Sets, see the
-  **Expression Sets skill** (`.cursor/skills/expression-sets/SKILL.md`) and its
+  **Expression Sets skill** (`skills/expression-sets/SKILL.md`) and its
   reference (`docs/references/expression-set-connect-api-reference.md`).

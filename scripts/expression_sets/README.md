@@ -12,7 +12,7 @@ Auth is delegated to the **`sf` CLI** (`sf api request rest --target-org …`), 
 Pinned to Release 264 / API v68.0.
 
 Full guidance lives in the **expression-sets skill**:
-`.cursor/skills/expression-sets/SKILL.md` (+ `authoring-and-overlays.md`,
+`skills/expression-sets/SKILL.md` (+ `authoring-and-overlays.md`,
 `metadata-vs-connect.md`), with the exhaustive object/ID/enum/error reference in
 `docs/references/expression-set-connect-api-reference.md`.
 
@@ -424,7 +424,7 @@ expected behavior; the outputs are not dead code.
   — feed it to `relabel_expression_set.py --from-metadata` for a bulk manual fix.
   `--auto` is best-effort/lossy; prefer an explicit map (`--from-metadata` / `--labels-file`)
   when the true labels are known. See
-  `.cursor/skills/expression-sets/metadata-vs-connect.md` → *Step names vs. labels*.
+  `skills/expression-sets/metadata-vs-connect.md` → *Step names vs. labels*.
 - **`--target-org` is the SF CLI alias**, never the CCI alias. CCI alias `beta`
   → SF CLI alias `rlm-base__beta`.
 

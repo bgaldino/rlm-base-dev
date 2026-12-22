@@ -16,5 +16,5 @@ that pointed at them, and was in no flow, was retired in the same change.
 
 **How context definitions are built today:** the build extends the platform's standard definitions
 at runtime with the `extend_context_*`, `apply_context_*` and `manage_context_definition` tasks, driven by the JSON plans
-in `datasets/context_plans/`. See `.cursor/skills/context-service/SKILL.md`. Use these files to read
+in `datasets/context_plans/`. See `skills/context-service/SKILL.md`. Use these files to read
 the older MDAPI shape, not as a source to deploy.

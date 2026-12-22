@@ -1,4 +1,4 @@
-# Build the skills zip (one folder per skill, from .cursor/skills/, plus LICENSE.txt) and publish it, so a
+# Build the skills zip (one folder per skill, from skills/, plus LICENSE.txt) and publish it, so a
 # person can install the skills without cloning the repo.
 #
 # Triggers (never on ordinary pushes/PRs):

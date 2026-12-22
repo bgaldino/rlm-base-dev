@@ -10,7 +10,7 @@ working from PDFs or a browser. It covers two sources:
 
 It needs no Salesforce org and no CumulusCI. For how to *use* the saved docs
 when grounding product claims, see
-[`revenue-cloud-docs/SKILL.md`](../../.cursor/skills/revenue-cloud-docs/SKILL.md).
+[`revenue-cloud-docs/SKILL.md`](../../skills/revenue-cloud-docs/SKILL.md).
 
 ## Terms
 

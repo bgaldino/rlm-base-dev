@@ -6,7 +6,7 @@ handled). ``--target-org`` is the SF CLI alias or username, never the CCI alias.
 Shipped models (``datasets/constraints/``) go through the CCI tasks
 (``import_cml`` and ``prepare_constraints``); this tool is for everything else:
 measuring a model, cycling a one-off model, and building a disposable catalog
-plus constraint model for an experiment. Skill: ``.cursor/skills/constraint-models``.
+plus constraint model for an experiment. Skill: ``skills/constraint-models``.
 
     # byte length of every constraint model version (add --limit <bytes> for a share)
     python scripts/constraint_models/cml_tool.py size --target-org <sf_alias>

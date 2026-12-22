@@ -2,8 +2,8 @@
 
 This document covers the automated setup of Salesforce Revenue Cloud Document Generation (DocGen) in RLM environments, including both OmniDataTransform and Context Service template approaches, deployment quirks, and the post-deploy binary fix.
 
-> **Working with a coding agent?** Use the [document-generation](../../.cursor/skills/document-generation/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [document-generation](../../skills/document-generation/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 
 The CumulusCI tasks on this page need a clone with the build toolchain (`build`).

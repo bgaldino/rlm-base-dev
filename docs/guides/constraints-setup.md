@@ -5,7 +5,7 @@ This document describes the `prepare_constraints` flow, its dependencies, and ho
 ## Flow Order (prepare_constraints)
 
 The `prepare_constraints` flow runs ten steps grouped into two phases. The
-[generated flow reference](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_constraints)
+[generated flow reference](../../skills/cci-orchestration/flows-reference.md#prepare_constraints)
 provides the current ordering, task options, and guards.
 
 ### Phase 1: Metadata Setup (steps 1-4)

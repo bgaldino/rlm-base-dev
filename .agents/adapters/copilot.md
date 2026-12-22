@@ -9,7 +9,7 @@ Copilot instruction file.
   and `.claude/skills/`, whose entries link to the canonical content. This
   layout has not been client-verified in Copilot; use the catalog fallback
   in the [discovery guide](../../docs/guides/agent-skill-discovery.md).
-- **Outside a clone:** no Copilot plugin ships (per GitHub's documentation, not tried here, its format cannot point at `.cursor/skills/`);
+- **Outside a clone:** no Copilot plugin ships (per GitHub's documentation, not tried here, its format fixes skills at `skills/`, where they now are; no manifest has been written);
   the zip and the installer carry the skill files alone; the GitHub Copilot CLI's `copilot skill list` listed every skill from each (the guide's verified table has the detail). See the
   [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Copilot entry point:** `.github/copilot-instructions.md` points Copilot to
@@ -17,8 +17,8 @@ Copilot instruction file.
 - **Primary instructions:** `AGENTS.md` is the canonical safety and project
   contract.
 - **Task-specific skills:** pick a skill by task in the router,
-  `.cursor/skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
-  area), then read the relevant `.cursor/skills/**` Markdown files. These are tool-neutral.
+  `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
+  area), then read the relevant `skills/**` Markdown files. These are tool-neutral.
 - **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor-specific for
   injection, but Copilot can reuse their guidance manually.
 - **Cross-repo discovery:** `.claude/skill-manifest.yml` supports cross-repo
@@ -31,7 +31,7 @@ Copilot instruction file.
 
 1. `AGENTS.md`
 2. `.github/copilot-instructions.md` as Copilot's adapter pointer
-3. Relevant `.cursor/skills/**` files
+3. Relevant `skills/**` files
 4. Relevant `.cursor/rules/*.mdc` files
 5. `.claude/skill-manifest.yml` for cross-repo skill resolution
 

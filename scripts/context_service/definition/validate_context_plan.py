@@ -9,7 +9,7 @@ This validates this repo's context **plan** format (the JSON consumed by
 It is a static, offline check (no org, no network), modeled on
 ``scripts/validate_sfdmu_v5_datasets.py`` (offline validator) and
 ``scripts/ai/query_erd.py`` (describe/inspect CLI). See the context-service
-skill (``.cursor/skills/context-service/SKILL.md``) for the grounding.
+skill (``skills/context-service/SKILL.md``) for the grounding.
 
 Checks performed
 ----------------

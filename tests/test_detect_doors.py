@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Offline checks for .cursor/skills/setup-tiers/scripts/detect_doors.py.
+"""Offline checks for skills/setup-tiers/scripts/detect_doors.py.
 
 The detector tells a person which "doors" (knowledge, workstation, build) their machine
 opens. It must never raise, never sign in or install, and never print org details, so each
@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from _harness import Harness  # noqa: E402
 
-SCRIPT = HERE.parent / ".cursor" / "skills" / "setup-tiers" / "scripts" / "detect_doors.py"
+SCRIPT = HERE.parent / "skills" / "setup-tiers" / "scripts" / "detect_doors.py"
 spec = importlib.util.spec_from_file_location("detect_doors", SCRIPT)
 dd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dd)

@@ -165,8 +165,8 @@ the build with a dedicated task in `cumulusci.yml` (copy
 ## Related
 
 - Authoring rules (placement, dependency scopes, resets):
-  `.cursor/skills/expression-sets/authoring-and-overlays.md`; pricing element ordering
-  constraints: `.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md`
-- Skill entry point: `.cursor/skills/expression-sets/SKILL.md`
+  `skills/expression-sets/authoring-and-overlays.md`; pricing element ordering
+  constraints: `skills/pricing-procedures/procedure-anatomy-and-ordering.md`
+- Skill entry point: `skills/expression-sets/SKILL.md`
 - Toolkit guide: `scripts/expression_sets/README.md`
 - Connect API reference: `docs/references/expression-set-connect-api-reference.md`

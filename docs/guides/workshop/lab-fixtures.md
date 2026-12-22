@@ -7,7 +7,7 @@ when to run each part, and what still has to be prepared by hand.
 
 **Needs:** every `cci flow run` and `cci task run` step on this page needs a clone with
 the build toolchain (`build`), run from a regular clone, not a git worktree
-([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). Fixture seeding alone also has a route without CumulusCI, under
+([build-harness](../../../skills/build-harness/SKILL.md)). Fixture seeding alone also has a route without CumulusCI, under
 [The fixtures](#the-fixtures): it needs the Salesforce CLI signed in to the org, Python
 with `requests` and the repository's files (`workstation`), and has been run that way as
 a dry run from a clone only. The `sf api request` check by hand needs only the Salesforce CLI
@@ -84,7 +84,7 @@ To add more approvers, name them: `cci task run assign_approver_group_members --
 -o param1 "user1@example.com,user2@example.com"`. The task passes the list base64-encoded, so
 any character in a username reaches the script intact. A member who is not an admin also needs
 the reviewer grants in the advanced-approvals skill
-([matrix-modeling.md](../../../.cursor/skills/advanced-approvals/matrix-modeling.md) §4),
+([matrix-modeling.md](../../../skills/advanced-approvals/matrix-modeling.md) §4),
 which this task does not give.
 
 ## The fixtures

@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **277** Markdown files under `.cursor/skills/`
+- Skills inventoried: **277** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -21,288 +21,288 @@
 - ✅ `CLAUDE.md` — Found CLAUDE.md
 - ✅ `.github/copilot-instructions.md` — Found .github/copilot-instructions.md
 - ✅ `.claude/skill-manifest.yml` — Found .claude/skill-manifest.yml
-- ✅ `.cursor/skills/README.md` — Found .cursor/skills/README.md
+- ✅ `skills/README.md` — Found skills/README.md
 - ✅ `scripts/ai/README.md` — Found scripts/ai/README.md
 
 ## Skill Inventory
 
-- `.cursor/skills/README.md`
-- `.cursor/skills/advanced-approvals/SKILL.md`
-- `.cursor/skills/advanced-approvals/actions-and-objects.md`
-- `.cursor/skills/advanced-approvals/approval-operations.md`
-- `.cursor/skills/advanced-approvals/limitations.md`
-- `.cursor/skills/advanced-approvals/matrix-modeling.md`
-- `.cursor/skills/advanced-approvals/rule-based-auto-approvals.md`
-- `.cursor/skills/apex-authoring/SKILL.md`
-- `.cursor/skills/apex-security-hardening/SKILL.md`
-- `.cursor/skills/asset-lifecycle-changes/SKILL.md`
-- `.cursor/skills/asset-lifecycle-changes/amend-contract-assets.md`
-- `.cursor/skills/asset-lifecycle-changes/amendments-and-attributes.md`
-- `.cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md`
-- `.cursor/skills/asset-lifecycle-changes/change-policy-mapping.md`
-- `.cursor/skills/asset-lifecycle-changes/group-continuity.md`
-- `.cursor/skills/asset-lifecycle-changes/lifecycle-recipes.md`
-- `.cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md`
-- `.cursor/skills/asset-lifecycle-changes/verification.md`
-- `.cursor/skills/audit-review/SKILL.md`
-- `.cursor/skills/audit-review/external-review-briefing.md`
-- `.cursor/skills/audit-review/merge-and-review-procedures.md`
-- `.cursor/skills/billing-operations/SKILL.md`
-- `.cursor/skills/billing-operations/accounting.md`
-- `.cursor/skills/billing-operations/invoicing.md`
-- `.cursor/skills/billing-operations/open-questions.md`
-- `.cursor/skills/billing-operations/payments-and-credits.md`
-- `.cursor/skills/billing-operations/scheduler-and-invoice-measured.md`
-- `.cursor/skills/billing-operations/tax.md`
-- `.cursor/skills/billing-operations/verification.md`
-- `.cursor/skills/billing-setup/SKILL.md`
-- `.cursor/skills/billing-setup/measured-264.md`
-- `.cursor/skills/billing-setup/milestone-billing.md`
-- `.cursor/skills/billing-setup/order-to-billing-flow-entry-conditions.md`
-- `.cursor/skills/billing-setup/payment-terms.md`
-- `.cursor/skills/billing-setup/shipped-billing.md`
-- `.cursor/skills/build-harness/SKILL.md`
-- `.cursor/skills/cci-orchestration/SKILL.md`
-- `.cursor/skills/cci-orchestration/common-workflows.md`
-- `.cursor/skills/cci-orchestration/custom-task-authoring.md`
-- `.cursor/skills/cci-orchestration/feature-flags.md`
-- `.cursor/skills/cci-orchestration/flows-reference.md`
-- `.cursor/skills/cci-orchestration/org-cleanup.md`
-- `.cursor/skills/cci-orchestration/tasks-reference.md`
-- `.cursor/skills/collections/SKILL.md`
-- `.cursor/skills/collections/building-collections-uis.md`
-- `.cursor/skills/collections/object-model.md`
-- `.cursor/skills/collections/permissions-and-personas.md`
-- `.cursor/skills/collections/repo-collections-tier.md`
-- `.cursor/skills/collections/setup-and-operate.md`
-- `.cursor/skills/collections/troubleshooting.md`
-- `.cursor/skills/collections/verification.md`
-- `.cursor/skills/constraint-models/SKILL.md`
-- `.cursor/skills/constraint-models/cml-examples.md`
-- `.cursor/skills/constraint-models/computed-attribute-and-setup.md`
-- `.cursor/skills/constraint-models/configurator-behavior.md`
-- `.cursor/skills/constraint-models/configurator-ui-and-flows.md`
-- `.cursor/skills/constraint-models/import-and-deploy.md`
-- `.cursor/skills/constraint-models/measured-cml-behavior.md`
-- `.cursor/skills/constraint-models/quantities-from-attributes.md`
-- `.cursor/skills/constraint-models/ramp-groups.md`
-- `.cursor/skills/constraint-models/size-and-limits.md`
-- `.cursor/skills/constraint-models/tables-and-domains.md`
-- `.cursor/skills/constraint-models/tooling.md`
-- `.cursor/skills/context-service/SKILL.md`
-- `.cursor/skills/context-service/authoring-and-lifecycle.md`
-- `.cursor/skills/context-service/data-model-and-api.md`
-- `.cursor/skills/context-service/runtime-and-persistence.md`
-- `.cursor/skills/decision-tables/SKILL.md`
-- `.cursor/skills/decision-tables/authoring-and-data-model.md`
-- `.cursor/skills/decision-tables/discovery.md`
-- `.cursor/skills/decision-tables/examples-and-platform-facts.md`
-- `.cursor/skills/decision-tables/lifecycle-and-refresh.md`
-- `.cursor/skills/decision-tables/qualification-table-refresh.md`
-- `.cursor/skills/decision-tables/refresh-permissions.md`
-- `.cursor/skills/df-workshop-setup/SKILL.md`
-- `.cursor/skills/doc-consistency/SKILL.md`
-- `.cursor/skills/doc-consistency/erd-count-drift.md`
-- `.cursor/skills/document-generation/SKILL.md`
-- `.cursor/skills/document-generation/architecture-and-tokens.md`
-- `.cursor/skills/document-generation/data-mapper-authoring.md`
-- `.cursor/skills/document-generation/dynamic-images.md`
-- `.cursor/skills/document-generation/extract-engine-reference.md`
-- `.cursor/skills/document-generation/item-types-and-template-record.md`
-- `.cursor/skills/document-generation/quote-line-attributes-and-rep-access.md`
-- `.cursor/skills/document-generation/template-lifecycle-and-testing.md`
-- `.cursor/skills/document-generation/troubleshooting.md`
-- `.cursor/skills/dro-plans/SKILL.md`
-- `.cursor/skills/dro-plans/authoring-and-deployment.md`
-- `.cursor/skills/dro-plans/csv-and-sfdmu.md`
-- `.cursor/skills/dro-plans/examples-and-grounding.md`
-- `.cursor/skills/dro-plans/fulfillment-operations.md`
-- `.cursor/skills/dro-plans/objects-and-relationships.md`
-- `.cursor/skills/dro-plans/updates-and-runtime.md`
-- `.cursor/skills/expression-sets/SKILL.md`
-- `.cursor/skills/expression-sets/authoring-and-overlays.md`
-- `.cursor/skills/expression-sets/expression-set-types.md`
-- `.cursor/skills/expression-sets/metadata-vs-connect.md`
-- `.cursor/skills/expression-sets/multi-version-orgs.md`
-- `.cursor/skills/expression-sets/toolkit-quick-start-and-examples.md`
-- `.cursor/skills/headless-org-operations/SKILL.md`
-- `.cursor/skills/headless-org-operations/operations.md`
-- `.cursor/skills/implementation-planning/SKILL.md`
-- `.cursor/skills/implementation-planning/acceptance-chain.md`
-- `.cursor/skills/implementation-planning/build-order.md`
-- `.cursor/skills/implementation-planning/concept-map.md`
-- `.cursor/skills/implementation-planning/golden-tests.md`
-- `.cursor/skills/implementation-planning/knowledge-sources.md`
-- `.cursor/skills/implementation-planning/plan-template.md`
-- `.cursor/skills/implementation-planning/prediction-checks.md`
-- `.cursor/skills/implementation-planning/session-orchestration.md`
-- `.cursor/skills/lwc-authoring/SKILL.md`
-- `.cursor/skills/mcp-integration/SKILL.md`
-- `.cursor/skills/mcp-integration/mcp-door.md`
-- `.cursor/skills/mcp-integration/salesforce-mcp-server.md`
-- `.cursor/skills/mcp-integration/tool-design.md`
-- `.cursor/skills/odt-authoring/SKILL.md`
-- `.cursor/skills/overlay-pack/SKILL.md`
-- `.cursor/skills/pde-org-build/SKILL.md`
-- `.cursor/skills/pmos-integration/SKILL.md`
-- `.cursor/skills/pricing-procedures/SKILL.md`
-- `.cursor/skills/pricing-procedures/discovery-procedures.md`
-- `.cursor/skills/pricing-procedures/elements/aggregate-price.md`
-- `.cursor/skills/pricing-procedures/elements/assignment.md`
-- `.cursor/skills/pricing-procedures/elements/attribute-adjustment-matrix.md`
-- `.cursor/skills/pricing-procedures/elements/attribute-based-price.md`
-- `.cursor/skills/pricing-procedures/elements/bundle-based-price.md`
-- `.cursor/skills/pricing-procedures/elements/commitment-term-discount.md`
-- `.cursor/skills/pricing-procedures/elements/decision-table-lookups.md`
-- `.cursor/skills/pricing-procedures/elements/derived-price.md`
-- `.cursor/skills/pricing-procedures/elements/discount-distribution-service.md`
-- `.cursor/skills/pricing-procedures/elements/formula-based-pricing.md`
-- `.cursor/skills/pricing-procedures/elements/list-group-and-list-operation.md`
-- `.cursor/skills/pricing-procedures/elements/list-price.md`
-- `.cursor/skills/pricing-procedures/elements/manual-discount.md`
-- `.cursor/skills/pricing-procedures/elements/map-line-item.md`
-- `.cursor/skills/pricing-procedures/elements/price-adjustment-matrix.md`
-- `.cursor/skills/pricing-procedures/elements/price-propagation.md`
-- `.cursor/skills/pricing-procedures/elements/price-revision-compound-uplift.md`
-- `.cursor/skills/pricing-procedures/elements/price-revision.md`
-- `.cursor/skills/pricing-procedures/elements/price-tracking.md`
-- `.cursor/skills/pricing-procedures/elements/pricing-setting.md`
-- `.cursor/skills/pricing-procedures/elements/promotion-execution.md`
-- `.cursor/skills/pricing-procedures/elements/proration-and-subscription.md`
-- `.cursor/skills/pricing-procedures/elements/root-answer-child-price.md`
-- `.cursor/skills/pricing-procedures/elements/rounding-values.md`
-- `.cursor/skills/pricing-procedures/elements/stop-pricing.md`
-- `.cursor/skills/pricing-procedures/elements/volume-and-tier-discount.md`
-- `.cursor/skills/pricing-procedures/operations-and-troubleshooting.md`
-- `.cursor/skills/pricing-procedures/pricing-preference-and-plan-cache.md`
-- `.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md`
-- `.cursor/skills/pricing-procedures/runtime-and-observability.md`
-- `.cursor/skills/pricing-setup/SKILL.md`
-- `.cursor/skills/pricing-setup/attribute-adjustment-bulk-load.md`
-- `.cursor/skills/pricing-setup/contract-pricing.md`
-- `.cursor/skills/pricing-setup/cost-books.md`
-- `.cursor/skills/pricing-setup/elevated-data-access.md`
-- `.cursor/skills/pricing-setup/import-export-and-bulk-data.md`
-- `.cursor/skills/pricing-setup/multicurrency.md`
-- `.cursor/skills/pricing-setup/org-enablement-and-permissions.md`
-- `.cursor/skills/pricing-setup/price-adjustment-schedules.md`
-- `.cursor/skills/pricing-setup/price-books.md`
-- `.cursor/skills/pricing-setup/price-revision-policies.md`
-- `.cursor/skills/pricing-setup/pricing-actions.md`
-- `.cursor/skills/pricing-setup/pricing-recipes.md`
-- `.cursor/skills/pricing-setup/proration-and-selling-models.md`
-- `.cursor/skills/pricing-setup/scenarios/README.md`
-- `.cursor/skills/pricing-setup/scenarios/cost-and-margin.md`
-- `.cursor/skills/pricing-setup/scenarios/full-term-value.md`
-- `.cursor/skills/pricing-setup/scenarios/lowest-price-across-price-books.md`
-- `.cursor/skills/pricing-setup/scenarios/pricing-action-button.md`
-- `.cursor/skills/pricing-setup/scenarios/sequential-discounts.md`
-- `.cursor/skills/pricing-setup/scenarios/simple-pricing-procedure.md`
-- `.cursor/skills/pricing-wiring/SKILL.md`
-- `.cursor/skills/pricing-wiring/multicurrency-build.md`
-- `.cursor/skills/pricing-wiring/price-revision-cpi.md`
-- `.cursor/skills/pricing-wiring/procedure-plans-and-overlays.md`
-- `.cursor/skills/product-catalog-modeling/SKILL.md`
-- `.cursor/skills/product-catalog-modeling/attribute-measured-behavior.md`
-- `.cursor/skills/product-catalog-modeling/attributes-and-classifications.md`
-- `.cursor/skills/product-catalog-modeling/bundles-and-cardinality.md`
-- `.cursor/skills/product-catalog-modeling/catalog-measured-behavior.md`
-- `.cursor/skills/product-catalog-modeling/catalogs-and-loading.md`
-- `.cursor/skills/product-catalog-modeling/commercial-patterns.md`
-- `.cursor/skills/product-catalog-modeling/discovery-and-clone.md`
-- `.cursor/skills/product-catalog-modeling/selling-models-and-lifecycle.md`
-- `.cursor/skills/product-catalog-modeling/verified-behavior.md`
-- `.cursor/skills/promotions/SKILL.md`
-- `.cursor/skills/promotions/create-apply-verify.md`
-- `.cursor/skills/promotions/matching-and-tie-rules.md`
-- `.cursor/skills/promotions/post-spin-runbook.md`
-- `.cursor/skills/promotions/promotion-execution-and-side-panel.md`
-- `.cursor/skills/qb-demo-script/SKILL.md`
-- `.cursor/skills/quote-negotiation-rounds/SKILL.md`
-- `.cursor/skills/quote-negotiation-rounds/deep-clone.md`
-- `.cursor/skills/quote-negotiation-rounds/internal-round.md`
-- `.cursor/skills/ramped-quotes/SKILL.md`
-- `.cursor/skills/ramped-quotes/build-sequence.md`
-- `.cursor/skills/ramped-quotes/bundle-children-lifecycle.md`
-- `.cursor/skills/ramped-quotes/compound-uplift.md`
-- `.cursor/skills/ramped-quotes/custom-ramp-flow.md`
-- `.cursor/skills/ramped-quotes/field-legality.md`
-- `.cursor/skills/ramped-quotes/pitfalls.md`
-- `.cursor/skills/ramped-quotes/segment-editing-and-recipes.md`
-- `.cursor/skills/ramped-quotes/ui-group-ramp.md`
-- `.cursor/skills/ramped-quotes/verify-and-discover.md`
-- `.cursor/skills/rate-management/SKILL.md`
-- `.cursor/skills/rate-management/rating-procedures.md`
-- `.cursor/skills/release-enablement/SKILL.md`
-- `.cursor/skills/release-enablement/authoring-patterns.md`
-- `.cursor/skills/release-enablement/resume-enablement-work.md`
-- `.cursor/skills/renewal-asset-creation/SKILL.md`
-- `.cursor/skills/repo-integration/SKILL.md`
-- `.cursor/skills/repo-integration/dependency-ordering.md`
-- `.cursor/skills/repo-integration/new-feature-guide.md`
-- `.cursor/skills/repo-integration/ux-assembly-retrieve.md`
-- `.cursor/skills/revenue-cloud-data-model/SKILL.md`
-- `.cursor/skills/revenue-cloud-data-model/cross-domain-relationships.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/approvals.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/billing.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/configurator.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/dro.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/pcm.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/pricing.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/rates.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/transactions.md`
-- `.cursor/skills/revenue-cloud-data-model/domains/usage.md`
-- `.cursor/skills/revenue-cloud-docs/SKILL.md`
-- `.cursor/skills/rlm-business-apis/SKILL.md`
-- `.cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md`
-- `.cursor/skills/rlm-business-apis/measured-api-recipes.md`
-- `.cursor/skills/robot-testing/SKILL.md`
-- `.cursor/skills/robot-testing/live-ui-checks.md`
-- `.cursor/skills/robot-testing/patterns.md`
-- `.cursor/skills/robot-testing/setup-ui-shadow-dom.md`
-- `.cursor/skills/salesforce-contracts/SKILL.md`
-- `.cursor/skills/salesforce-contracts/content-and-migration.md`
-- `.cursor/skills/salesforce-contracts/contract-record-behaviors.md`
-- `.cursor/skills/salesforce-contracts/data-model-and-queries.md`
-- `.cursor/skills/salesforce-contracts/setup-and-diagnostics.md`
-- `.cursor/skills/salesforce-contracts/sharing-and-access.md`
-- `.cursor/skills/schema-validation/SKILL.md`
-- `.cursor/skills/schema-validation/release-data-plan-audit.md`
-- `.cursor/skills/setup-tiers/SKILL.md`
-- `.cursor/skills/sfdmu-data-plans/SKILL.md`
-- `.cursor/skills/sfdmu-data-plans/csv-locations-and-remedies.md`
-- `.cursor/skills/sfdmu-data-plans/object-plan-mapping.md`
-- `.cursor/skills/sfdmu-data-plans/plan-dependency-graph.md`
-- `.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md`
-- `.cursor/skills/sfdmu-data-plans/self-lookup-and-multipass.md`
-- `.cursor/skills/skill-authoring/SKILL.md`
-- `.cursor/skills/skill-authoring/cursor-rules-and-consumption.md`
-- `.cursor/skills/todo-tracker/SKILL.md`
-- `.cursor/skills/toolchain/SKILL.md`
-- `.cursor/skills/toolchain/managed-workstations.md`
-- `.cursor/skills/toolchain/sandboxed-agents.md`
-- `.cursor/skills/toolchain/verification-handoff.md`
-- `.cursor/skills/toolchain/workstation-audit.md`
-- `.cursor/skills/transaction-line-editor/SKILL.md`
-- `.cursor/skills/transaction-line-editor/import-lines-and-refresh.md`
-- `.cursor/skills/transaction-line-editor/page-configuration.md`
-- `.cursor/skills/transaction-line-editor/quoting-agent.md`
-- `.cursor/skills/transaction-line-editor/runtime-behavior.md`
-- `.cursor/skills/transaction-line-editor/stle-measured-behaviour.md`
-- `.cursor/skills/transaction-line-editor/ui-checks.md`
-- `.cursor/skills/troubleshooting/SKILL.md`
-- `.cursor/skills/troubleshooting/data-and-deploy-errors.md`
-- `.cursor/skills/troubleshooting/feature-and-transaction-errors.md`
-- `.cursor/skills/troubleshooting/large-deal-preprocess-reference.md`
-- `.cursor/skills/troubleshooting/permissions-and-context-errors.md`
-- `.cursor/skills/troubleshooting/pricing-and-rating-errors.md`
-- `.cursor/skills/troubleshooting/usage-and-billing-errors.md`
-- `.cursor/skills/txn-data-harness/SKILL.md`
-- `.cursor/skills/usage-consumption/SKILL.md`
-- `.cursor/skills/usage-consumption/building-usage-assets.md`
-- `.cursor/skills/usage-consumption/usage-operations.md`
-- `.cursor/skills/usage-consumption/usage-setup.md`
-- `.cursor/skills/usage-consumption/verification.md`
+- `skills/README.md`
+- `skills/advanced-approvals/SKILL.md`
+- `skills/advanced-approvals/actions-and-objects.md`
+- `skills/advanced-approvals/approval-operations.md`
+- `skills/advanced-approvals/limitations.md`
+- `skills/advanced-approvals/matrix-modeling.md`
+- `skills/advanced-approvals/rule-based-auto-approvals.md`
+- `skills/apex-authoring/SKILL.md`
+- `skills/apex-security-hardening/SKILL.md`
+- `skills/asset-lifecycle-changes/SKILL.md`
+- `skills/asset-lifecycle-changes/amend-contract-assets.md`
+- `skills/asset-lifecycle-changes/amendments-and-attributes.md`
+- `skills/asset-lifecycle-changes/cancel-swap-and-linking.md`
+- `skills/asset-lifecycle-changes/change-policy-mapping.md`
+- `skills/asset-lifecycle-changes/group-continuity.md`
+- `skills/asset-lifecycle-changes/lifecycle-recipes.md`
+- `skills/asset-lifecycle-changes/prices-renewals-credits.md`
+- `skills/asset-lifecycle-changes/verification.md`
+- `skills/audit-review/SKILL.md`
+- `skills/audit-review/external-review-briefing.md`
+- `skills/audit-review/merge-and-review-procedures.md`
+- `skills/billing-operations/SKILL.md`
+- `skills/billing-operations/accounting.md`
+- `skills/billing-operations/invoicing.md`
+- `skills/billing-operations/open-questions.md`
+- `skills/billing-operations/payments-and-credits.md`
+- `skills/billing-operations/scheduler-and-invoice-measured.md`
+- `skills/billing-operations/tax.md`
+- `skills/billing-operations/verification.md`
+- `skills/billing-setup/SKILL.md`
+- `skills/billing-setup/measured-264.md`
+- `skills/billing-setup/milestone-billing.md`
+- `skills/billing-setup/order-to-billing-flow-entry-conditions.md`
+- `skills/billing-setup/payment-terms.md`
+- `skills/billing-setup/shipped-billing.md`
+- `skills/build-harness/SKILL.md`
+- `skills/cci-orchestration/SKILL.md`
+- `skills/cci-orchestration/common-workflows.md`
+- `skills/cci-orchestration/custom-task-authoring.md`
+- `skills/cci-orchestration/feature-flags.md`
+- `skills/cci-orchestration/flows-reference.md`
+- `skills/cci-orchestration/org-cleanup.md`
+- `skills/cci-orchestration/tasks-reference.md`
+- `skills/collections/SKILL.md`
+- `skills/collections/building-collections-uis.md`
+- `skills/collections/object-model.md`
+- `skills/collections/permissions-and-personas.md`
+- `skills/collections/repo-collections-tier.md`
+- `skills/collections/setup-and-operate.md`
+- `skills/collections/troubleshooting.md`
+- `skills/collections/verification.md`
+- `skills/constraint-models/SKILL.md`
+- `skills/constraint-models/cml-examples.md`
+- `skills/constraint-models/computed-attribute-and-setup.md`
+- `skills/constraint-models/configurator-behavior.md`
+- `skills/constraint-models/configurator-ui-and-flows.md`
+- `skills/constraint-models/import-and-deploy.md`
+- `skills/constraint-models/measured-cml-behavior.md`
+- `skills/constraint-models/quantities-from-attributes.md`
+- `skills/constraint-models/ramp-groups.md`
+- `skills/constraint-models/size-and-limits.md`
+- `skills/constraint-models/tables-and-domains.md`
+- `skills/constraint-models/tooling.md`
+- `skills/context-service/SKILL.md`
+- `skills/context-service/authoring-and-lifecycle.md`
+- `skills/context-service/data-model-and-api.md`
+- `skills/context-service/runtime-and-persistence.md`
+- `skills/decision-tables/SKILL.md`
+- `skills/decision-tables/authoring-and-data-model.md`
+- `skills/decision-tables/discovery.md`
+- `skills/decision-tables/examples-and-platform-facts.md`
+- `skills/decision-tables/lifecycle-and-refresh.md`
+- `skills/decision-tables/qualification-table-refresh.md`
+- `skills/decision-tables/refresh-permissions.md`
+- `skills/df-workshop-setup/SKILL.md`
+- `skills/doc-consistency/SKILL.md`
+- `skills/doc-consistency/erd-count-drift.md`
+- `skills/document-generation/SKILL.md`
+- `skills/document-generation/architecture-and-tokens.md`
+- `skills/document-generation/data-mapper-authoring.md`
+- `skills/document-generation/dynamic-images.md`
+- `skills/document-generation/extract-engine-reference.md`
+- `skills/document-generation/item-types-and-template-record.md`
+- `skills/document-generation/quote-line-attributes-and-rep-access.md`
+- `skills/document-generation/template-lifecycle-and-testing.md`
+- `skills/document-generation/troubleshooting.md`
+- `skills/dro-plans/SKILL.md`
+- `skills/dro-plans/authoring-and-deployment.md`
+- `skills/dro-plans/csv-and-sfdmu.md`
+- `skills/dro-plans/examples-and-grounding.md`
+- `skills/dro-plans/fulfillment-operations.md`
+- `skills/dro-plans/objects-and-relationships.md`
+- `skills/dro-plans/updates-and-runtime.md`
+- `skills/expression-sets/SKILL.md`
+- `skills/expression-sets/authoring-and-overlays.md`
+- `skills/expression-sets/expression-set-types.md`
+- `skills/expression-sets/metadata-vs-connect.md`
+- `skills/expression-sets/multi-version-orgs.md`
+- `skills/expression-sets/toolkit-quick-start-and-examples.md`
+- `skills/headless-org-operations/SKILL.md`
+- `skills/headless-org-operations/operations.md`
+- `skills/implementation-planning/SKILL.md`
+- `skills/implementation-planning/acceptance-chain.md`
+- `skills/implementation-planning/build-order.md`
+- `skills/implementation-planning/concept-map.md`
+- `skills/implementation-planning/golden-tests.md`
+- `skills/implementation-planning/knowledge-sources.md`
+- `skills/implementation-planning/plan-template.md`
+- `skills/implementation-planning/prediction-checks.md`
+- `skills/implementation-planning/session-orchestration.md`
+- `skills/lwc-authoring/SKILL.md`
+- `skills/mcp-integration/SKILL.md`
+- `skills/mcp-integration/mcp-door.md`
+- `skills/mcp-integration/salesforce-mcp-server.md`
+- `skills/mcp-integration/tool-design.md`
+- `skills/odt-authoring/SKILL.md`
+- `skills/overlay-pack/SKILL.md`
+- `skills/pde-org-build/SKILL.md`
+- `skills/pmos-integration/SKILL.md`
+- `skills/pricing-procedures/SKILL.md`
+- `skills/pricing-procedures/discovery-procedures.md`
+- `skills/pricing-procedures/elements/aggregate-price.md`
+- `skills/pricing-procedures/elements/assignment.md`
+- `skills/pricing-procedures/elements/attribute-adjustment-matrix.md`
+- `skills/pricing-procedures/elements/attribute-based-price.md`
+- `skills/pricing-procedures/elements/bundle-based-price.md`
+- `skills/pricing-procedures/elements/commitment-term-discount.md`
+- `skills/pricing-procedures/elements/decision-table-lookups.md`
+- `skills/pricing-procedures/elements/derived-price.md`
+- `skills/pricing-procedures/elements/discount-distribution-service.md`
+- `skills/pricing-procedures/elements/formula-based-pricing.md`
+- `skills/pricing-procedures/elements/list-group-and-list-operation.md`
+- `skills/pricing-procedures/elements/list-price.md`
+- `skills/pricing-procedures/elements/manual-discount.md`
+- `skills/pricing-procedures/elements/map-line-item.md`
+- `skills/pricing-procedures/elements/price-adjustment-matrix.md`
+- `skills/pricing-procedures/elements/price-propagation.md`
+- `skills/pricing-procedures/elements/price-revision-compound-uplift.md`
+- `skills/pricing-procedures/elements/price-revision.md`
+- `skills/pricing-procedures/elements/price-tracking.md`
+- `skills/pricing-procedures/elements/pricing-setting.md`
+- `skills/pricing-procedures/elements/promotion-execution.md`
+- `skills/pricing-procedures/elements/proration-and-subscription.md`
+- `skills/pricing-procedures/elements/root-answer-child-price.md`
+- `skills/pricing-procedures/elements/rounding-values.md`
+- `skills/pricing-procedures/elements/stop-pricing.md`
+- `skills/pricing-procedures/elements/volume-and-tier-discount.md`
+- `skills/pricing-procedures/operations-and-troubleshooting.md`
+- `skills/pricing-procedures/pricing-preference-and-plan-cache.md`
+- `skills/pricing-procedures/procedure-anatomy-and-ordering.md`
+- `skills/pricing-procedures/runtime-and-observability.md`
+- `skills/pricing-setup/SKILL.md`
+- `skills/pricing-setup/attribute-adjustment-bulk-load.md`
+- `skills/pricing-setup/contract-pricing.md`
+- `skills/pricing-setup/cost-books.md`
+- `skills/pricing-setup/elevated-data-access.md`
+- `skills/pricing-setup/import-export-and-bulk-data.md`
+- `skills/pricing-setup/multicurrency.md`
+- `skills/pricing-setup/org-enablement-and-permissions.md`
+- `skills/pricing-setup/price-adjustment-schedules.md`
+- `skills/pricing-setup/price-books.md`
+- `skills/pricing-setup/price-revision-policies.md`
+- `skills/pricing-setup/pricing-actions.md`
+- `skills/pricing-setup/pricing-recipes.md`
+- `skills/pricing-setup/proration-and-selling-models.md`
+- `skills/pricing-setup/scenarios/README.md`
+- `skills/pricing-setup/scenarios/cost-and-margin.md`
+- `skills/pricing-setup/scenarios/full-term-value.md`
+- `skills/pricing-setup/scenarios/lowest-price-across-price-books.md`
+- `skills/pricing-setup/scenarios/pricing-action-button.md`
+- `skills/pricing-setup/scenarios/sequential-discounts.md`
+- `skills/pricing-setup/scenarios/simple-pricing-procedure.md`
+- `skills/pricing-wiring/SKILL.md`
+- `skills/pricing-wiring/multicurrency-build.md`
+- `skills/pricing-wiring/price-revision-cpi.md`
+- `skills/pricing-wiring/procedure-plans-and-overlays.md`
+- `skills/product-catalog-modeling/SKILL.md`
+- `skills/product-catalog-modeling/attribute-measured-behavior.md`
+- `skills/product-catalog-modeling/attributes-and-classifications.md`
+- `skills/product-catalog-modeling/bundles-and-cardinality.md`
+- `skills/product-catalog-modeling/catalog-measured-behavior.md`
+- `skills/product-catalog-modeling/catalogs-and-loading.md`
+- `skills/product-catalog-modeling/commercial-patterns.md`
+- `skills/product-catalog-modeling/discovery-and-clone.md`
+- `skills/product-catalog-modeling/selling-models-and-lifecycle.md`
+- `skills/product-catalog-modeling/verified-behavior.md`
+- `skills/promotions/SKILL.md`
+- `skills/promotions/create-apply-verify.md`
+- `skills/promotions/matching-and-tie-rules.md`
+- `skills/promotions/post-spin-runbook.md`
+- `skills/promotions/promotion-execution-and-side-panel.md`
+- `skills/qb-demo-script/SKILL.md`
+- `skills/quote-negotiation-rounds/SKILL.md`
+- `skills/quote-negotiation-rounds/deep-clone.md`
+- `skills/quote-negotiation-rounds/internal-round.md`
+- `skills/ramped-quotes/SKILL.md`
+- `skills/ramped-quotes/build-sequence.md`
+- `skills/ramped-quotes/bundle-children-lifecycle.md`
+- `skills/ramped-quotes/compound-uplift.md`
+- `skills/ramped-quotes/custom-ramp-flow.md`
+- `skills/ramped-quotes/field-legality.md`
+- `skills/ramped-quotes/pitfalls.md`
+- `skills/ramped-quotes/segment-editing-and-recipes.md`
+- `skills/ramped-quotes/ui-group-ramp.md`
+- `skills/ramped-quotes/verify-and-discover.md`
+- `skills/rate-management/SKILL.md`
+- `skills/rate-management/rating-procedures.md`
+- `skills/release-enablement/SKILL.md`
+- `skills/release-enablement/authoring-patterns.md`
+- `skills/release-enablement/resume-enablement-work.md`
+- `skills/renewal-asset-creation/SKILL.md`
+- `skills/repo-integration/SKILL.md`
+- `skills/repo-integration/dependency-ordering.md`
+- `skills/repo-integration/new-feature-guide.md`
+- `skills/repo-integration/ux-assembly-retrieve.md`
+- `skills/revenue-cloud-data-model/SKILL.md`
+- `skills/revenue-cloud-data-model/cross-domain-relationships.md`
+- `skills/revenue-cloud-data-model/domains/approvals.md`
+- `skills/revenue-cloud-data-model/domains/billing.md`
+- `skills/revenue-cloud-data-model/domains/configurator.md`
+- `skills/revenue-cloud-data-model/domains/dro.md`
+- `skills/revenue-cloud-data-model/domains/pcm.md`
+- `skills/revenue-cloud-data-model/domains/pricing.md`
+- `skills/revenue-cloud-data-model/domains/rates.md`
+- `skills/revenue-cloud-data-model/domains/transactions.md`
+- `skills/revenue-cloud-data-model/domains/usage.md`
+- `skills/revenue-cloud-docs/SKILL.md`
+- `skills/rlm-business-apis/SKILL.md`
+- `skills/rlm-business-apis/backdated-asset-lifecycle.md`
+- `skills/rlm-business-apis/measured-api-recipes.md`
+- `skills/robot-testing/SKILL.md`
+- `skills/robot-testing/live-ui-checks.md`
+- `skills/robot-testing/patterns.md`
+- `skills/robot-testing/setup-ui-shadow-dom.md`
+- `skills/salesforce-contracts/SKILL.md`
+- `skills/salesforce-contracts/content-and-migration.md`
+- `skills/salesforce-contracts/contract-record-behaviors.md`
+- `skills/salesforce-contracts/data-model-and-queries.md`
+- `skills/salesforce-contracts/setup-and-diagnostics.md`
+- `skills/salesforce-contracts/sharing-and-access.md`
+- `skills/schema-validation/SKILL.md`
+- `skills/schema-validation/release-data-plan-audit.md`
+- `skills/setup-tiers/SKILL.md`
+- `skills/sfdmu-data-plans/SKILL.md`
+- `skills/sfdmu-data-plans/csv-locations-and-remedies.md`
+- `skills/sfdmu-data-plans/object-plan-mapping.md`
+- `skills/sfdmu-data-plans/plan-dependency-graph.md`
+- `skills/sfdmu-data-plans/reload-and-status-objects.md`
+- `skills/sfdmu-data-plans/self-lookup-and-multipass.md`
+- `skills/skill-authoring/SKILL.md`
+- `skills/skill-authoring/cursor-rules-and-consumption.md`
+- `skills/todo-tracker/SKILL.md`
+- `skills/toolchain/SKILL.md`
+- `skills/toolchain/managed-workstations.md`
+- `skills/toolchain/sandboxed-agents.md`
+- `skills/toolchain/verification-handoff.md`
+- `skills/toolchain/workstation-audit.md`
+- `skills/transaction-line-editor/SKILL.md`
+- `skills/transaction-line-editor/import-lines-and-refresh.md`
+- `skills/transaction-line-editor/page-configuration.md`
+- `skills/transaction-line-editor/quoting-agent.md`
+- `skills/transaction-line-editor/runtime-behavior.md`
+- `skills/transaction-line-editor/stle-measured-behaviour.md`
+- `skills/transaction-line-editor/ui-checks.md`
+- `skills/troubleshooting/SKILL.md`
+- `skills/troubleshooting/data-and-deploy-errors.md`
+- `skills/troubleshooting/feature-and-transaction-errors.md`
+- `skills/troubleshooting/large-deal-preprocess-reference.md`
+- `skills/troubleshooting/permissions-and-context-errors.md`
+- `skills/troubleshooting/pricing-and-rating-errors.md`
+- `skills/troubleshooting/usage-and-billing-errors.md`
+- `skills/txn-data-harness/SKILL.md`
+- `skills/usage-consumption/SKILL.md`
+- `skills/usage-consumption/building-usage-assets.md`
+- `skills/usage-consumption/usage-operations.md`
+- `skills/usage-consumption/usage-setup.md`
+- `skills/usage-consumption/verification.md`
 
 ## Cursor Rule Inventory
 
@@ -321,38 +321,38 @@
 
 ## AGENTS.md Skill Reference Check
 
-- ✅ `.cursor/skills/README.md`
-- ✅ `.cursor/skills/audit-review/SKILL.md`
-- ✅ `.cursor/skills/build-harness/SKILL.md`
-- ✅ `.cursor/skills/cci-orchestration/custom-task-authoring.md`
-- ✅ `.cursor/skills/doc-consistency/SKILL.md`
-- ✅ `.cursor/skills/repo-integration/ux-assembly-retrieve.md`
-- ✅ `.cursor/skills/robot-testing/SKILL.md`
-- ✅ `.cursor/skills/sfdmu-data-plans/SKILL.md`
-- ✅ `.cursor/skills/skill-authoring/SKILL.md`
+- ✅ `skills/README.md`
+- ✅ `skills/audit-review/SKILL.md`
+- ✅ `skills/build-harness/SKILL.md`
+- ✅ `skills/cci-orchestration/custom-task-authoring.md`
+- ✅ `skills/doc-consistency/SKILL.md`
+- ✅ `skills/repo-integration/ux-assembly-retrieve.md`
+- ✅ `skills/robot-testing/SKILL.md`
+- ✅ `skills/sfdmu-data-plans/SKILL.md`
+- ✅ `skills/skill-authoring/SKILL.md`
 
 ## Cursor Rule Coverage
 
-Each `.cursor/rules/*.mdc` is checked against the `.cursor/skills/README.md` File-Specific Rules table for an equivalent skill or an explicit stand-alone note. See `.agents/context/rule-skill-coverage.md` for the full coverage matrix and recommendations.
+Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specific Rules table for an equivalent skill or an explicit stand-alone note. See `.agents/context/rule-skill-coverage.md` for the full coverage matrix and recommendations.
 
 - ✅ `analysis-artifacts.mdc` — explicit stand-alone note
-- ✅ `apex-classes.mdc` — mapped to `.cursor/skills/apex-authoring/SKILL.md`
-- ✅ `apex-scripts.mdc` — mapped to `.cursor/skills/troubleshooting/SKILL.md`
-- ✅ `cci-python-tasks.mdc` — mapped to `.cursor/skills/cci-orchestration/custom-task-authoring.md`
-- ✅ `cci-task-definitions.mdc` — mapped to `.cursor/skills/cci-orchestration/SKILL.md`
-- ✅ `context-plans.mdc` — mapped to `.cursor/skills/context-service/SKILL.md`
-- ✅ `doc-review.mdc` — mapped to `.cursor/skills/doc-consistency/SKILL.md`
-- ✅ `lwc-components.mdc` — mapped to `.cursor/skills/lwc-authoring/SKILL.md`
-- ✅ `robot-tests.mdc` — mapped to `.cursor/skills/robot-testing/SKILL.md`
-- ✅ `sfdmu-csv-data.mdc` — mapped to `.cursor/skills/sfdmu-data-plans/SKILL.md`
-- ✅ `sfdmu-export-json.mdc` — mapped to `.cursor/skills/sfdmu-data-plans/SKILL.md`
-- ✅ `ux-templates.mdc` — mapped to `.cursor/skills/repo-integration/SKILL.md`
+- ✅ `apex-classes.mdc` — mapped to `skills/apex-authoring/SKILL.md`
+- ✅ `apex-scripts.mdc` — mapped to `skills/troubleshooting/SKILL.md`
+- ✅ `cci-python-tasks.mdc` — mapped to `skills/cci-orchestration/custom-task-authoring.md`
+- ✅ `cci-task-definitions.mdc` — mapped to `skills/cci-orchestration/SKILL.md`
+- ✅ `context-plans.mdc` — mapped to `skills/context-service/SKILL.md`
+- ✅ `doc-review.mdc` — mapped to `skills/doc-consistency/SKILL.md`
+- ✅ `lwc-components.mdc` — mapped to `skills/lwc-authoring/SKILL.md`
+- ✅ `robot-tests.mdc` — mapped to `skills/robot-testing/SKILL.md`
+- ✅ `sfdmu-csv-data.mdc` — mapped to `skills/sfdmu-data-plans/SKILL.md`
+- ✅ `sfdmu-export-json.mdc` — mapped to `skills/sfdmu-data-plans/SKILL.md`
+- ✅ `ux-templates.mdc` — mapped to `skills/repo-integration/SKILL.md`
 
 ## Generated CCI Reference Files
 
-- ✅ `.cursor/skills/cci-orchestration/feature-flags.md` — Found .cursor/skills/cci-orchestration/feature-flags.md
-- ✅ `.cursor/skills/cci-orchestration/flows-reference.md` — Found .cursor/skills/cci-orchestration/flows-reference.md
-- ✅ `.cursor/skills/cci-orchestration/tasks-reference.md` — Found .cursor/skills/cci-orchestration/tasks-reference.md
+- ✅ `skills/cci-orchestration/feature-flags.md` — Found skills/cci-orchestration/feature-flags.md
+- ✅ `skills/cci-orchestration/flows-reference.md` — Found skills/cci-orchestration/flows-reference.md
+- ✅ `skills/cci-orchestration/tasks-reference.md` — Found skills/cci-orchestration/tasks-reference.md
 
 ## Skill Manifest Snapshot
 

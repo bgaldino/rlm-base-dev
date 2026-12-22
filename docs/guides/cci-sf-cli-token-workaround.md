@@ -242,5 +242,5 @@ skill's entry already points at the upgrade rather than the flag.)
 
 ## Related
 
-- `.cursor/skills/troubleshooting/SKILL.md` → Environment & Setup Errors
+- `skills/troubleshooting/SKILL.md` → Environment & Setup Errors
 - `docs/guides/dev-environment-setup.md` (toolchain setup)

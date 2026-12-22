@@ -1,12 +1,12 @@
 # Data Plans
 
-[Home](../../README.md) · [Documentation](../index.md) · [Data-plan skill](../../.cursor/skills/sfdmu-data-plans/SKILL.md)
+[Home](../../README.md) · [Documentation](../index.md) · [Data-plan skill](../../skills/sfdmu-data-plans/SKILL.md)
 
 Run commands from the repository root. Validation reports are regenerable output:
 write them to a temporary directory and do not commit them.
 
-> **Working with a coding agent?** Use the [sfdmu-data-plans](../../.cursor/skills/sfdmu-data-plans/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [sfdmu-data-plans](../../skills/sfdmu-data-plans/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 
 - [SFDMU plans and validation](#sfdmu-data-plans)
@@ -22,7 +22,7 @@ Data plans provide the reference data loaded during org setup. This project uses
 > and the target org's existing data. Read the per-plan README before reloading.
 > `qb-pricing`, `qb-rates`, `qb-rating` and `qb-rating-entitlements` match existing rows
 > and delete nothing, so they reload a built org cleanly. Fields locked on
-> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
+> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 > for these limitations and [Composite Key Optimizations](../../docs/references/sfdmu-composite-key-optimizations.md)
 > for migration history.
 

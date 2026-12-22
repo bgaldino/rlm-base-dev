@@ -34,12 +34,12 @@ def write(root, rel, text="x\n"):
 def tree(root):
     """Two skills, a sub-file, a nested scripts/ file, a loose README and a gitignored file."""
     for name in ("alpha", "beta"):
-        write(root, f".cursor/skills/{name}/SKILL.md", f"---\nname: {name}\n---\n")
-    write(root, ".cursor/skills/alpha/guide.md")
-    write(root, ".cursor/skills/alpha/scripts/x.py", "print(1)\n")
-    write(root, ".cursor/skills/README.md")
-    write(root, ".cursor/skills/loose/notes.md")  # a folder with no SKILL.md is not a skill
-    write(root, ".cursor/skills/alpha/node_modules/pkg/index.js")
+        write(root, f"skills/{name}/SKILL.md", f"---\nname: {name}\n---\n")
+    write(root, "skills/alpha/guide.md")
+    write(root, "skills/alpha/scripts/x.py", "print(1)\n")
+    write(root, "skills/README.md")
+    write(root, "skills/loose/notes.md")  # a folder with no SKILL.md is not a skill
+    write(root, "skills/alpha/node_modules/pkg/index.js")
     write(root, "LICENSE.txt", "Apache License\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True, env=ENV)
     # The throwaway repo's own ignore list, kept outside the tree so it is not itself a file.
@@ -53,8 +53,8 @@ def tree(root):
 def test_untracked_and_ignored_files_are_left_out():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
-        write(root, ".cursor/skills/alpha/untracked.md")
-        write(root, ".cursor/skills/gamma/SKILL.md", "---\nname: gamma\n---\n")
+        write(root, "skills/alpha/untracked.md")
+        write(root, "skills/gamma/SKILL.md", "---\nname: gamma\n---\n")
         with zipfile.ZipFile(bsz.build(Path(root), Path(out), "1.0.0")) as zf:
             names = zf.namelist()
         check("an untracked file in a skill is left out", "alpha/untracked.md" not in names, names)
@@ -66,11 +66,11 @@ def test_executable_bit_comes_from_git():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
         git = ["git", "-C", root]
-        subprocess.run(git + ["update-index", "--chmod=+x", ".cursor/skills/alpha/scripts/x.py"],
+        subprocess.run(git + ["update-index", "--chmod=+x", "skills/alpha/scripts/x.py"],
                        check=True, env=ENV)
         # On disk the bits say the opposite of git's record for both files.
-        os.chmod(Path(root, ".cursor/skills/alpha/scripts/x.py"), 0o644)
-        os.chmod(Path(root, ".cursor/skills/alpha/guide.md"), 0o755)
+        os.chmod(Path(root, "skills/alpha/scripts/x.py"), 0o644)
+        os.chmod(Path(root, "skills/alpha/guide.md"), 0o755)
         with zipfile.ZipFile(bsz.build(Path(root), Path(out), "1.0.0")) as zf:
             mode = {i.filename: i.external_attr >> 16 for i in zf.infolist()}
         check("git's 100755 makes an entry executable even if the disk bit is off",
@@ -167,7 +167,7 @@ def test_reproducible():
     with TemporaryDirectory() as root, TemporaryDirectory() as one, TemporaryDirectory() as two:
         tree(root)
         a = bsz.build(Path(root), Path(one), "1.0.0").read_bytes()
-        os.utime(Path(root, ".cursor/skills/alpha/guide.md"), (1, 1))
+        os.utime(Path(root, "skills/alpha/guide.md"), (1, 1))
         b = bsz.build(Path(root), Path(two), "1.0.0").read_bytes()
         check("two builds of one tree are byte-identical", a == b)
 
@@ -225,10 +225,9 @@ def test_symlink_in_any_parent_is_refused():
         print("  skip: symlinks cannot be created here")
         return
     import shutil
-    for label, rel in (("a skill folder", ".cursor/skills/alpha"),
-                       ("the skills root", ".cursor/skills"),
-                       ("the .cursor folder", ".cursor"),
-                       ("a nested folder", ".cursor/skills/alpha/scripts")):
+    for label, rel in (("a skill folder", "skills/alpha"),
+                       ("the skills root", "skills"),
+                       ("a nested folder", "skills/alpha/scripts")):
         with TemporaryDirectory() as root, TemporaryDirectory() as out, \
                 TemporaryDirectory() as elsewhere:
             tree(root)
@@ -265,15 +264,15 @@ def test_refusals_write_nothing():
     for label, (rel, dest) in cases.items():
         with TemporaryDirectory() as root, TemporaryDirectory() as out:
             tree(root)
-            os.symlink(dest, Path(root, ".cursor/skills", rel))
+            os.symlink(dest, Path(root, "skills", rel))
             refused(label, root, out, rel)
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
         subprocess.run(["git", "-C", root, "add", "-A"], check=True, env=ENV)
-        os.unlink(Path(root, ".cursor/skills/alpha/guide.md"))
+        os.unlink(Path(root, "skills/alpha/guide.md"))
         refused("a file git lists that is gone from disk", root, out, "alpha/guide.md")
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
-        write(root, ".cursor/skills/alpha/SKILL.md")  # a folder that is not a git work tree
+        write(root, "skills/alpha/SKILL.md")  # a folder that is not a git work tree
         try:
             bsz.build(Path(root), Path(out), "1.0.0")
             check("outside a git checkout the build is refused", False)
@@ -300,7 +299,7 @@ def test_tracked_file_replaced_on_disk_is_refused():
     for rel, what in cases:
         with TemporaryDirectory() as root, TemporaryDirectory() as out:
             tree(root)  # tree() stages everything, so the path is tracked
-            path = Path(root, ".cursor/skills", rel)
+            path = Path(root, "skills", rel)
             path.unlink()
             if what == "a link to a folder":
                 os.symlink("scripts", path)
@@ -309,7 +308,7 @@ def test_tracked_file_replaced_on_disk_is_refused():
             else:
                 path.mkdir()
                 if what == "a folder with a file":
-                    write(root, f".cursor/skills/{rel}/inner.md")
+                    write(root, f"skills/{rel}/inner.md")
             refused(f"tracked {rel} replaced by {what}", root, out, rel)
             try:
                 bsz.refuse_links_and_gaps(Path(root))
@@ -327,14 +326,14 @@ def test_git_tracked_symlink_modes_refused():
                                 ("160000", "a submodule entry", "submodule")):
         with TemporaryDirectory() as root, TemporaryDirectory() as out:
             tree(root)
-            write(root, ".cursor/skills/alpha/fake.md", "guide.md")  # a regular file on disk
+            write(root, "skills/alpha/fake.md", "guide.md")  # a regular file on disk
             blob = subprocess.run(["git", "-C", root, "hash-object", "-w",
-                                   ".cursor/skills/alpha/fake.md"], capture_output=True,
+                                   "skills/alpha/fake.md"], capture_output=True,
                                   text=True, check=True, env=ENV).stdout.strip()
             subprocess.run(["git", "-C", root, "update-index", "--add", "--cacheinfo",
-                            f"{mode},{blob},.cursor/skills/alpha/fake.md"], check=True, env=ENV)
+                            f"{mode},{blob},skills/alpha/fake.md"], check=True, env=ENV)
             check(f"{label}: the file on disk is not a symlink",
-                  not Path(root, ".cursor/skills/alpha/fake.md").is_symlink())
+                  not Path(root, "skills/alpha/fake.md").is_symlink())
             refused(label, root, out, "alpha/fake.md")
             try:
                 bsz.refuse_links_and_gaps(Path(root))
@@ -351,7 +350,7 @@ def test_a_non_utf8_file_name_is_a_clean_refusal():
         tree(root)
         blob = subprocess.run(["git", "-C", root, "hash-object", "-w", "--stdin"], input=b"x\n",
                               capture_output=True, check=True, env=ENV).stdout.decode().strip()
-        name = b".cursor/skills/alpha/bad-\xff.md"
+        name = b"skills/alpha/bad-\xff.md"
         subprocess.run([b"git", b"-C", os.fsencode(root), b"update-index", b"--add",
                         b"--cacheinfo", b"100644," + blob.encode() + b"," + name],
                        check=True, env=ENV)
@@ -378,6 +377,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=95)
+    harness = Harness("build_skills_zip", expected=92)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

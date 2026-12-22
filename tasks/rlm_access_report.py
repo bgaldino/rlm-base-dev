@@ -16,7 +16,7 @@ from tasks.access_catalog import (
 )
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 
-# Why: .cursor/skills/cci-orchestration/custom-task-authoring.md → Import Pattern.
+# Why: skills/cci-orchestration/custom-task-authoring.md → Import Pattern.
 try:
     import requests
     import yaml

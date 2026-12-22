@@ -2,7 +2,7 @@
 
 This is the page for getting the skills into your coding agent. You can start with no
 clone and no build tools: pick an install route below, then ask your agent to
-use the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill to see what
+use the [`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill to see what
 your setup can run. A clone stays the route for anyone who builds orgs or edits this
 repository.
 
@@ -21,7 +21,7 @@ Which routes have been tried in which client is in [What was verified](#what-was
 ## Install routes
 
 Each of the four is made from the one copy of the skills in the repository,
-`.cursor/skills/`: nothing is duplicated there. What a route puts on your computer can
+`skills/`: nothing is duplicated there. What a route puts on your computer can
 hold more than one copy (the installer's per-project run left two: see below).
 
 | Route | Needs | What it carries | What that lets you do |
@@ -107,9 +107,9 @@ to get the latest skills. Each version gets a new cache folder and old ones are 
 [Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
 Claude Code. In Codex, `codex plugin marketplace upgrade rlm-base` moved the installed copy to the
 newest commit, in the same `local` folder. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
-2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
-and ours are in `.cursor/skills/`. Copilot users take the zip, the installer or a
-clone.
+2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`.
+Ours are there now, but no manifest has been written or tried. Copilot users take the zip, the
+installer or a clone.
 
 ### 4. Clone
 
@@ -118,8 +118,8 @@ Follow [Use a clone](#use-a-clone) below.
 ## Four doors: what each setup can do
 
 Every skill states the setup it needs in a "Needs" line under its title, and the
-[skill catalog](../../.cursor/skills/README.md) repeats it in a Needs column. The library
-calls each setup a door. The [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md)
+[skill catalog](../../skills/README.md) repeats it in a Needs column. The library
+calls each setup a door. The [`setup-tiers`](../../skills/setup-tiers/SKILL.md)
 skill defines the four (the build toolchain setup includes the workstation one), checks
 which you have, and names the next step for one you lack.
 Ask your agent: "Use the setup-tiers skill. What can I do here?"
@@ -127,7 +127,7 @@ Ask your agent: "Use the setup-tiers skill. What can I do here?"
 The install route is part of three of them (the table above). The fourth, a Salesforce
 MCP Server connector on a prepared org (`mcp`), lets an agent read and act on that org
 through the connector. It does not depend on the route, and no other setup implies it: see
-[how](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md).
+[how](../../skills/mcp-integration/salesforce-mcp-server.md).
 
 ## What was verified
 
@@ -136,8 +136,9 @@ makes no claim about it. Not tried: Cursor with the zip, installer or plugin, Wi
 published release of the zip (the zip tested here was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
-The plugin, zip and installer rows were run on 2026-12-20 with the 53 skills the library held: the plugin and zip
-rows on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
+The plugin, zip and installer rows were run on 2026-12-20, when the skills were still under
+`.cursor/skills/`; none has been rerun since they moved to `skills/`. The library held 53 skills. The plugin and zip
+rows were run on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
 org can do, the session used `setup-tiers` without being told to and gave its answer.
@@ -208,7 +209,7 @@ repository-wide rules in [`AGENTS.md`](../../AGENTS.md).
 
 To build orgs from it, install the build toolchain:
 [local installation](local-installation.md). Start builds from the clone itself, not from
-a git worktree: the [`build-harness`](../../.cursor/skills/build-harness/SKILL.md) skill
+a git worktree: the [`build-harness`](../../skills/build-harness/SKILL.md) skill
 says why under "Where to run a build".
 
 ## Shared content and discovery paths
@@ -217,11 +218,12 @@ In a clone, each client finds the skills through its own project folder:
 
 | Path | Role |
 |------|------|
-| `.cursor/skills/<name>/` | Canonical skill content; edit here |
+| `skills/<name>/` | Canonical skill content; edit here |
 | `.agents/skills/<name>` | Relative directory link to the canonical skill for Codex and compatible clients |
 | `.claude/skills/<name>` | Relative directory link to the same skill for Claude Code and compatible clients |
+| `.cursor/skills` | One directory link to `skills/`, kept for compatibility: the skills were here before they moved |
 
-Each link targets `../../.cursor/skills/<name>`, so the entry point and its
+Each per-skill link targets `../../skills/<name>`, so the entry point and its
 supporting files stay together. There is one content copy. Read
 [`AGENTS.md`](../../AGENTS.md) for repository-wide rules before using a skill.
 The cross-repository manifest in `.claude/skill-manifest.yml` is separate from
@@ -243,7 +245,8 @@ ODT paths and routes template work to `document-generation`.
 
 ### Verification coverage
 
-The following checks were run on macOS for this adapter change:
+The following checks were run on macOS while the skills were under `.cursor/skills/`; none has
+been rerun since they moved to `skills/`:
 
 | Client | Result |
 |--------|--------|
@@ -270,7 +273,7 @@ clone's copy, which matches the checkout.
 
 ## Windows, downloads, and missing skills
 
-Git must check out the adapters as symbolic links. Some Windows environments
+Git must check out the adapters (`.agents/skills/`, `.claude/skills/` and `.cursor/skills`) as symbolic links. Some Windows environments
 and archive extraction tools instead produce small text files containing the
 link target. Those files do not provide native discovery. Windows symlink
 checkout requires OS support/permission as well as Git's `core.symlinks`
@@ -285,7 +288,7 @@ From the repository root, verify the shape of one link:
 ls -ld .agents/skills/odt-authoring .claude/skills/odt-authoring
 ```
 
-Both should be directory links to `../../.cursor/skills/odt-authoring`, and
+Both should be directory links to `../../skills/odt-authoring`, and
 `SKILL.md` should be readable through either path. If the client still omits
 the skill, restart its session and check its project-skill settings. In
 Claude Code, excluding `project` from `--setting-sources` also excludes these
@@ -296,12 +299,12 @@ project skills in the tested version.
 Give any agent with repository-file access this prompt:
 
 ```text
-Read AGENTS.md and .cursor/skills/README.md. Select and read the relevant
-.cursor/skills/<name>/SKILL.md and its linked references before answering
+Read AGENTS.md and skills/README.md. Select and read the relevant
+skills/<name>/SKILL.md and its linked references before answering
 my task. Follow the repository's validation and approval requirements.
 ```
 
-The [skill catalog](../../.cursor/skills/README.md) and canonical files remain
+The [skill catalog](../../skills/README.md) and canonical files remain
 usable when links are unavailable. Private maintainer artifacts are not
 required to browse the public skills; workflows such as the private todo
 tracker have their own access requirements.

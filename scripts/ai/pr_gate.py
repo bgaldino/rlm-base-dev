@@ -445,7 +445,7 @@ CHECKS = [
         # Stale release pins, links into an older docs/salesforce/<n>/ snapshot that the active
         # one also carries, and Help ids missing from the snapshots. It reads the skills against
         # the snapshots and the manifest's active release, so any of the three selects it.
-        triggers=["scripts/ai/check_skill_staleness.py", ".cursor/skills/",
+        triggers=["scripts/ai/check_skill_staleness.py", "skills/",
                   "docs/salesforce/", ".claude/skill-manifest.yml"],
         deps=[], gating=True,
     ),
@@ -465,17 +465,18 @@ CHECKS = [
         cmd=["python", "scripts/ai/check_skill_packaging.py"],
         # The plugin manifests (Claude Code, Codex) and skills.sh.json must agree on name and
         # set no version, declare nothing a plugin install would activate (hooks, MCP servers,
-        # agents, commands), the skill tree in .cursor/skills/ must have no symlinks or gaps,
-        # and none of the paths a plugin install discovers by itself may exist at the repository
-        # root. So the manifests, the tree and every one of those root paths select it. The root
-        # paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does not import
-        # the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers match by
-        # prefix: `skills/` is the root folder only (not `.cursor/skills/`, `scripts/bin/`,
-        # `docs/SKILL.md`), and `exact` catches a bare file where a folder is expected.
+        # agents, commands), the skill tree in skills/ must have no symlinks or gaps,
+        # and none of the other paths a plugin install discovers by itself may exist at the
+        # repository root. So the manifests, the tree and every one of those root paths select
+        # it. The root paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does
+        # not import the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers
+        # match by prefix: `commands/` is the root folder only (not `.claude/commands/`,
+        # `scripts/bin/`, `docs/SKILL.md`), and `exact` catches a bare file where a folder is
+        # expected.
         triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
                   ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
-                  "skills.sh.json", ".cursor/skills/",
-                  "skills/", "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
+                  "skills.sh.json", "skills/",
+                  "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
                   ".lsp.json", "output-styles/", "workflows/", "themes/",
                   "monitors/monitors.json", "bin/", "SKILL.md"],
         exact=["skills", "commands", "agents", "output-styles", "workflows", "themes", "bin"],
@@ -514,7 +515,7 @@ CHECKS = [
         # because this is the cheapest check in the matrix (~0.1s).
         triggers=[".agents/", ".claude/", ".cursor/", ".github/", "config/", "datasets/",
                   "docs/", "force-app/", "orgs/", "postman/", "robot/", "scripts/",
-                  "tasks/", "templates/", "unpackaged/",
+                  "skills/", "tasks/", "templates/", "unpackaged/",
                   "AGENTS.md", "CLAUDE.md", "REVIEW.md", "README.md", "cumulusci.yml"],
         deps=[], gating=True,
     ),
@@ -601,8 +602,8 @@ CHECKS = [
         # Files the suite reads: doc citations, ERD data/diagrams and both domain maps.
         # doc-consistency/ was here and the suite never reads it — over-selection is matrix
         # drift in a matrix whose job is preventing drift.
-        triggers=["tests/_harness.py", "docs/erds/", ".cursor/skills/revenue-cloud-data-model/",
-                  ".cursor/skills/schema-validation/",
+        triggers=["tests/_harness.py", "docs/erds/", "skills/revenue-cloud-data-model/",
+                  "skills/schema-validation/",
                   "scripts/ai/README.md", "tests/test_erd_doc_counts.py",
                   "scripts/erd/", ".claude/skill-manifest.yml"],
         deps=[], gating=True,
@@ -663,7 +664,7 @@ CHECKS = [
         triggers=["scripts/validate_sfdmu_v5_datasets.py", "scripts/sfdmu_export.py",
                   "tests/test_sfdmu_csv_expectation.py", "tests/_harness.py",
                   "tests/test_pr_gate.py", "datasets/sfdmu/",
-                  "AGENTS.md", "scripts/ai/", "docs/features/", ".cursor/skills/"],
+                  "AGENTS.md", "scripts/ai/", "docs/features/", "skills/"],
         deps=[], gating=True,
     ),
     dict(
@@ -699,7 +700,7 @@ CHECKS = [
         # The last two are read by the suite, which asserts both cite its current size — so
         # editing either without selecting this check is how a stale count survives.
         triggers=["tests/_harness.py", "scripts/ai/check_branch_scope.py", "tests/test_branch_scope.py",
-                  "scripts/ai/README.md", ".cursor/skills/audit-review/SKILL.md"],
+                  "scripts/ai/README.md", "skills/audit-review/SKILL.md"],
         deps=[], gating=True,
     ),
     dict(
@@ -736,10 +737,10 @@ CHECKS = [
                   # guide, since the suite also checks none of them loads nvm a second way or
                   # writes pyenv lines into a shell startup file.
                   "docs/guides/",
-                  ".cursor/skills/troubleshooting/SKILL.md", ".cursor/skills/toolchain/SKILL.md",
-                  ".cursor/skills/toolchain/workstation-audit.md",
-                  ".cursor/skills/toolchain/verification-handoff.md",
-                  ".cursor/skills/toolchain/managed-workstations.md",
+                  "skills/troubleshooting/SKILL.md", "skills/toolchain/SKILL.md",
+                  "skills/toolchain/workstation-audit.md",
+                  "skills/toolchain/verification-handoff.md",
+                  "skills/toolchain/managed-workstations.md",
                   "README.md", "CONTRIBUTING.md", "docker/README.md",
                   "tasks/rlm_validate_setup.py"],
         deps=[], gating=True,
@@ -861,9 +862,9 @@ CHECKS = [
         # hand edit to one is the exact case this check adjudicates, and it cannot adjudicate
         # what it is not selected for.
         triggers=["cumulusci.yml", "scripts/ai/generate_cci_reference.py",
-                  ".cursor/skills/cci-orchestration/tasks-reference.md",
-                  ".cursor/skills/cci-orchestration/flows-reference.md",
-                  ".cursor/skills/cci-orchestration/feature-flags.md"],
+                  "skills/cci-orchestration/tasks-reference.md",
+                  "skills/cci-orchestration/flows-reference.md",
+                  "skills/cci-orchestration/feature-flags.md"],
         deps=["PyYAML"], gating=True,
     ),
     dict(
@@ -884,7 +885,7 @@ CHECKS = [
                   # tests/test_configure_revenue_settings_guard.py asserts the task's default pricing
                   # procedure label equals this suite's default, so an edit to either must run it.
                   "robot/rlm-base/tests/setup/configure_revenue_settings.robot",
-                  ".agents/", ".claude/", ".cursor/", "docs/references/",
+                  ".agents/", ".claude/", ".cursor/", "skills/", "docs/references/",
                   "AGENTS.md", "CLAUDE.md", "README.md",
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
@@ -1678,7 +1679,7 @@ def run_cci_reference_drift():
     # Scoped to exactly the three files the generator writes. It was scoped to
     # docs/references/ as well, which it never writes and which is hand-authored — so any
     # unrelated edit there failed the check with "commit the regenerated result".
-    generated = [f".cursor/skills/cci-orchestration/{name}"
+    generated = [f"skills/cci-orchestration/{name}"
                  for name in ("tasks-reference.md", "flows-reference.md",
                               "feature-flags.md")]
     # Through git(), which dies on both a spawn failure and a non-zero exit. Here the

@@ -48,7 +48,7 @@ relation is cart-level.
 
 ## CCI integration
 
-Use the generated [`prepare_constraints` flow reference](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_constraints)
+Use the generated [`prepare_constraints` flow reference](../../skills/cci-orchestration/flows-reference.md#prepare_constraints)
 for current ordering, task options, and guards. The `constraints` flag controls
 metadata, permissions, and context setup; its transaction-processing seed also
 requires `quantumbit`. The independent `constraints_data` flag controls Robot
@@ -152,7 +152,7 @@ POST /services/data/v68.0/connect/cpq/configurator/actions/configure
 
 Require a successful model solve without model errors, then repeat after importing
 into already-active versions and cycling them. See the
-[constraint-model skill](../../.cursor/skills/constraint-models/SKILL.md) for
+[constraint-model skill](../../skills/constraint-models/SKILL.md) for
 association failure diagnosis and verification details.
 
 ## QuantumBitBundle rules

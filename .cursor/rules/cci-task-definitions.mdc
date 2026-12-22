@@ -85,4 +85,4 @@ flows:
 ```
 
 For detailed YAML anchor patterns, `prepare_rlm_org` step ordering, and
-`org_config.scratch` usage, see `.cursor/skills/cci-orchestration/SKILL.md`.
+`org_config.scratch` usage, see `skills/cci-orchestration/SKILL.md`.

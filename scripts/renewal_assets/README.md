@@ -2,7 +2,7 @@
 
 Standalone `sf`-CLI toolkit (no CCI) for producing renewal-ready Revenue Cloud
 **Assets** and giving them a realistic multi-year lifecycle history. Owned by the
-`renewal-asset-creation` skill (`.cursor/skills/renewal-asset-creation/SKILL.md`)
+`renewal-asset-creation` skill (`skills/renewal-asset-creation/SKILL.md`)
 — read that for the full workflow, Quick Rules, and Validation Checks. This file
 is the file-level reference.
 

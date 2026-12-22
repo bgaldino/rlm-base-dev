@@ -2,7 +2,7 @@
 """Offline checks for scripts/ai/check_skill_packaging.py.
 
 The repository is itself an installable plugin (Claude Code, Codex) and a skills.sh source.
-All of them must read the one copy of the skills under .cursor/skills/, so the check pins what
+All of them must read the one copy of the skills under skills/, so the check pins what
 the manifests say and fails with a named problem when they drift apart.
 
 Run: python tests/test_check_skill_packaging.py   (stdlib only; no org, no network)
@@ -48,8 +48,8 @@ def build(root, edit=None):
     files = copy.deepcopy(FILES)
     if edit:
         edit(files)
-    Path(root, ".cursor/skills/alpha").mkdir(parents=True, exist_ok=True)
-    Path(root, ".cursor/skills/alpha/SKILL.md").write_text("---\nname: alpha\n---\n")
+    Path(root, "skills/alpha").mkdir(parents=True, exist_ok=True)
+    Path(root, "skills/alpha/SKILL.md").write_text("---\nname: alpha\n---\n")
     if not Path(root, ".git").exists():
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         subprocess.run(["git", "init", "-q", str(root)], check=True, env=env)
@@ -79,8 +79,8 @@ def test_good_tree():
 
 
 def test_named_problems():
-    expect("a skills path that is not ./.cursor/skills/", "skills",
-           lambda f: f[".claude-plugin/plugin.json"].update(skills="./skills/"))
+    expect("a skills path that is not ./skills/", "skills",
+           lambda f: f[".claude-plugin/plugin.json"].update(skills="./docs/skills/"))
     expect("the codex skills path is checked too", ".codex-plugin/plugin.json",
            lambda f: f[".codex-plugin/plugin.json"].update(skills="./x/"))
     expect("plugin names that differ", "name",
@@ -98,13 +98,13 @@ def test_named_problems():
     expect("invalid JSON names the file", ".claude-plugin/plugin.json",
            lambda f: f.update({".claude-plugin/plugin.json": "{nope"}))
     expect("skills.sh.json that differs", "skills.sh.json",
-           lambda f: f.update({"skills.sh.json": {"paths": ["./skills"]}}))
+           lambda f: f.update({"skills.sh.json": {"paths": ["./docs/skills"]}}))
     expect("a missing manifest names the file", ".codex-plugin/plugin.json",
            lambda f: f.update({".codex-plugin/plugin.json": None}))
     expect("a missing skills.sh.json names the file", "skills.sh.json",
            lambda f: f.update({"skills.sh.json": None}))
     expect("a skills path that does not exist under the root", "does not exist",
-           mutate_tree=lambda r: __import__("shutil").rmtree(r / ".cursor/skills"))
+           mutate_tree=lambda r: __import__("shutil").rmtree(r / "skills"))
     expect("a marketplace entry whose name differs from the plugin", "marketplace",
            lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(name="other"))
     expect("a marketplace source that is not ./", "source",
@@ -139,15 +139,15 @@ def test_auto_discovered_paths_and_extra_keys():
 
 def test_links_and_gaps_refused():
     def link(root):
-        os.symlink("alpha", Path(root, ".cursor/skills/beta"))
+        os.symlink("alpha", Path(root, "skills/beta"))
     expect("a symlink in the skill tree", "is a symlink", mutate_tree=link)
     check_public = __import__("build_skills_zip")
     assert callable(check_public.refuse_links_and_gaps), "the guard keeps a public name"
     def gap(root):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        subprocess.run(["git", "-C", str(root), "add", ".cursor/skills/alpha/SKILL.md"],
+        subprocess.run(["git", "-C", str(root), "add", "skills/alpha/SKILL.md"],
                        check=True, env=env)
-        Path(root, ".cursor/skills/alpha/SKILL.md").unlink()
+        Path(root, "skills/alpha/SKILL.md").unlink()
     expect("a listed file missing from disk", "missing from disk", mutate_tree=gap)
     def non_git(root):
         __import__("shutil").rmtree(Path(root, ".git"))
@@ -158,11 +158,11 @@ def test_tracked_file_replaced_by_a_folder_refused():
     """The file lister skips a folder, so a tracked SKILL.md replaced by one would drop the skill."""
     def swap(root):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        path = Path(root, ".cursor/skills/alpha/SKILL.md")
+        path = Path(root, "skills/alpha/SKILL.md")
         subprocess.run(["git", "-C", str(root), "add", str(path)], check=True, env=env)
         path.unlink()
         path.mkdir()
-    expect("a tracked SKILL.md replaced by a folder", ".cursor/skills/alpha/SKILL.md",
+    expect("a tracked SKILL.md replaced by a folder", "skills/alpha/SKILL.md",
            mutate_tree=swap)
 
 
@@ -177,22 +177,22 @@ def test_symlinked_parent_folder_refused():
     def swap(root):
         import shutil
         copy = Path(root).parent / (Path(root).name + "-copy")
-        shutil.copytree(Path(root, ".cursor/skills/alpha"), copy)
-        shutil.rmtree(Path(root, ".cursor/skills/alpha"))
-        os.symlink(copy, Path(root, ".cursor/skills/alpha"))
-    expect("a skill folder replaced by a link", ".cursor/skills/alpha is a symlink",
+        shutil.copytree(Path(root, "skills/alpha"), copy)
+        shutil.rmtree(Path(root, "skills/alpha"))
+        os.symlink(copy, Path(root, "skills/alpha"))
+    expect("a skill folder replaced by a link", "skills/alpha is a symlink",
            mutate_tree=swap)
 
 
 def test_git_symlink_mode_reported():
     def tracked_link(root):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        path = Path(root, ".cursor/skills/alpha/fake.md")
+        path = Path(root, "skills/alpha/fake.md")
         path.write_text("guide.md")  # what core.symlinks=false checks a link out as
         blob = subprocess.run(["git", "-C", str(root), "hash-object", "-w", str(path)],
                               capture_output=True, text=True, check=True, env=env).stdout.strip()
         subprocess.run(["git", "-C", str(root), "update-index", "--add", "--cacheinfo",
-                        f"120000,{blob},.cursor/skills/alpha/fake.md"], check=True, env=env)
+                        f"120000,{blob},skills/alpha/fake.md"], check=True, env=env)
     expect("a path git tracks as a symlink though the file on disk is regular",
            "alpha/fake.md", mutate_tree=tracked_link)
 

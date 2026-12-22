@@ -142,7 +142,7 @@ project_config:
     billing_portal_deploy: true  # Also deploy this bundle and publish with it applied; with qb, tax and sample_data on and refresh off, also create the sample portal user
 ```
 
-`prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `.cursor/skills/cci-orchestration/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle; no sample portal user is created then.
+`prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `skills/cci-orchestration/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle; no sample portal user is created then.
 
 ## Testing
 
@@ -173,5 +173,5 @@ git diff --stat unpackaged/post_billing_portal/force-app/main/default/networks/
 
 ## Related Documentation
 
-- [Repository Integration Skill](../../.cursor/skills/repo-integration/SKILL.md) - Feature integration patterns
+- [Repository Integration Skill](../../skills/repo-integration/SKILL.md) - Feature integration patterns
 - [`docs/guides/post-billing-portal.md`](../../docs/guides/post-billing-portal.md) - Short pointer to this README
