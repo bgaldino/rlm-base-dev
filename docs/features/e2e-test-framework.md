@@ -125,6 +125,7 @@ tasks/
 ### Required Org State
 
 - QuantumBit product catalog loaded (`qb=true` in project config)
+- Built with `utils=true` (the default): Reset Account, Generate Renewal Quote and the `RLM_CreateContractFromQuote` flow ship in `unpackaged/post_utils`
 - Test Account exists (default: "Global Media" from sample data)
 - Account must have the "Reset Account" QuickAction available, and the run must sign in as an admin with Modify All Data and View All Data: the action is hidden from anyone else, and the reset refuses them
 - Browse Catalogs must be enabled on the Quote page
