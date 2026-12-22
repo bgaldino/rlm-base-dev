@@ -251,9 +251,9 @@ Which Help persona each pricing set serves, plus record sharing for runtime user
 
 Placeholder PSG with no permission sets. AI permission sets are assigned separately via the `einstein_permission_sets` set when `einstein: true`.
 
-### RLM_TSO -- Trialforce Source Org PSG -- `tso: true`
+### Template org permission sets (set `tso_member_permission_sets`) -- `tso: true`
 
-Assigned in `prepare_core` step 12 via `assign_org_access` (preceded by a `recalculate_permission_set_groups` at step 11). Contains 50 permission sets spanning Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. This is the catch-all PSG for trial/demo orgs that bundles permissions unavailable on Enterprise dev scratch orgs.
+Assigned to the build user in `prepare_core` step 12 via `assign_org_access`, each one when the org has it. These 50 platform permission sets span Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. A Trialforce template org has them; a standard scratch shape has a few. They were the members of an `RLM_TSO` permission set group, which the repository no longer deploys; an org built earlier keeps that group until it is removed by hand.
 
 <details>
 <summary>Full list (50 permission sets)</summary>
@@ -409,8 +409,7 @@ The following table shows the sequence of all permission-related steps across th
 | 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | TSO PSLs (23) | `tso` |
 | 1.9 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate 11 core PSGs | Always |
 | 1.10 | `prepare_core` > `assign_org_access` | Assign 11 core PSGs | Always |
-| 1.11 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate `RLM_TSO` PSG | `tso` |
-| 1.12 | `prepare_core` > `assign_org_access` | `RLM_TSO` PSG | `tso` |
+| 1.12 | `prepare_core` > `assign_org_access` | Template org permission sets (50, each when the org has it) | `tso` |
 | 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager` | `einstein` |
 | 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
 | 1.16.3 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `UnifiedCatalogAdminPsl` (group), when the org has it | -- |
@@ -708,7 +707,7 @@ longer be needed for the batch create; nothing watches for this.
 | `analytics` | `EinsteinAnalyticsPlusPsl` | -- | -- |
 | `clm` | CLM (11) | -- | -- |
 | `einstein` | AI (4) | -- | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager`, `SalesCloudEinsteinAll` |
-| `tso` | TSO (23) | `RLM_TSO`, Copilot (2), Catalog (2) | `ERIBasic`, `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes`, `OrchestrationProcessManagerPermissionSet`, `EventMonitoringPermSet` |
+| `tso` | TSO (23) | Copilot (2), Catalog (1) | Template org sets (50), `ERIBasic`, `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes`, `OrchestrationProcessManagerPermissionSet`, `EventMonitoringPermSet` |
 | `quantumbit` | -- | -- | `RLM_QuantumBit`, `RLM_ExpressionSetManager`, `RLM_UtilitiesPermset`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` |
 | `quantumbit` + `calmdelete` | -- | -- | `RLM_CALM_SObject_Access` |
 | `quantumbit` + `approvals` | -- | -- | `RLM_Approvals` |
@@ -728,7 +727,7 @@ longer be needed for the batch create; nothing watches for this.
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 
-3. **Tolerant assignment** -- the core PSGs and `RLM_TSO` are assigned by `assign_org_access` with `tolerant: true`, which logs an assignment the org refuses (for example a group holding a permission unavailable on the target org edition, Enterprise vs. Unlimited) as a warning and continues. The persona group step still uses `assign_permission_set_groups_tolerant`, which extends the standard CCI `AssignPermissionSetGroups` task the same way.
+3. **Tolerant assignment** -- the core PSGs and the template org permission sets are assigned by `assign_org_access` with `tolerant: true`, which logs an assignment the org refuses (for example a group holding a permission unavailable on the target org edition, Enterprise vs. Unlimited) as a warning and continues. The persona group step still uses `assign_permission_set_groups_tolerant`, which extends the standard CCI `AssignPermissionSetGroups` task the same way.
 
 4. **Persona PSGs target end users** -- Deployed by `prepare_personas` (step 29 of `prepare_rlm_org` when the `personas` flag is on; also runnable standalone via `cci flow run prepare_personas`). Designed for end-user role assignment rather than admin provisioning.
 

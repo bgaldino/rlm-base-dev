@@ -46,10 +46,6 @@ unpackaged/post_utils/flows/RLM_Event_Trigger.flow-meta.xml
 # AppSwitcher (TSO-only): uncomment to exclude from deploy (e.g. if target orgs lack referenced ConnectedApps)
 # unpackaged/post_tso_appmenu/appMenus/AppSwitcher.appMenu-meta.xml
 
-# TSO-only PSG: excluded from deploy_pre (which deploys all of unpackaged/pre/).
-# prepare_tso deploys this separately when tso=true.
-unpackaged/pre/3_permissionsetgroups/RLM_TSO.permissionsetgroup-meta.xml
-
 unpackaged/post_docgen/omniDataTransforms/GetInvoiceDetails_1.rpt-meta.xml
 unpackaged/post_docgen/omniDataTransforms/BillingDocumentGenerationGetInvoiceDetails_1.rpt-meta.xml
 

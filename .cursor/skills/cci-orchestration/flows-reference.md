@@ -349,10 +349,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 10. **task** `assign_org_access`
    - `access_set`: `core_groups`
    - `tolerant`: `True`
-11. **task** `recalculate_permission_set_groups`  `when: project_config.project__custom__tso`
-   - `access_set`: `tso_group`
 12. **task** `assign_org_access`  `when: project_config.project__custom__tso`
-   - `access_set`: `tso_group`
+   - `access_set`: `tso_member_permission_sets`
    - `tolerant`: `True`
 13. **flow** `extend_context_definitions`
 14. **task** `create_rule_library`  `when: project_config.project__custom__breconfig`
