@@ -29,7 +29,7 @@ data, running a build task) still need a clone with the build toolchain.
    points you to Salesforce's [install page](https://developer.salesforce.com/tools/salesforcecli).
    An org spun from a template also needs a one-time refresh of its decision tables and
    search index. Ask whoever gave you the org whether it was done. If it was not, you do
-   not need the build toolchain for it: on a QuantumBit build it can be done from inside the org
+   not need the build toolchain for it: on a build with `utils` on (the default) it can be done from inside the org
    ([the routes](docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template)).
 3. Ask your agent **"What can I do here?"** The
    [setup-tiers skill](skills/setup-tiers/SKILL.md) checks what your setup has
