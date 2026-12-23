@@ -54,7 +54,11 @@
       "flag_overrides": {
         "quantumbit": false
       },
-      "tested": null,
+      "tested": {
+        "release": "264",
+        "date": "2026-12-23",
+        "commit": "8e1ed0b81"
+      },
       "notes": "Every default capability and the qb sample products, with grey placeholder logos and unbranded pages. The base to build your own brand on."
     },
     {
@@ -72,7 +76,11 @@
         "personas": false,
         "billing_ui": false
       },
-      "tested": null,
+      "tested": {
+        "release": "264",
+        "date": "2026-12-23",
+        "commit": "8e1ed0b81"
+      },
       "notes": "Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components. Partner pricing, constraint models, guided selling, collections and agents stay on."
     },
     {
@@ -84,7 +92,11 @@
       "flag_overrides": {
         "tso": true
       },
-      "tested": null,
+      "tested": {
+        "release": "264",
+        "date": "2026-12-23",
+        "commit": "8e1ed0b81"
+      },
       "notes": "The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from the shape's template."
     }
   ]
