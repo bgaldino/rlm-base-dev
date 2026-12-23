@@ -30,8 +30,8 @@ Use this skill after billing is set up (see [billing-setup](../billing-setup/SKI
 you must decide, run or check what happens next: schedules, invoices, tax, cash, credits,
 the ledger. Every product claim comes from the 264 Help snapshot or the dev guide and is
 tagged `[Help: <article_id>]` (id without `.htm.md`), `[Dev guide: <page>]`,
-`[Repo: <path>]` or `[inferred]`. **A passage was measured live only
-where it carries** `[Measured: <date>, <release>, <org shape>]`; the rest is a read of those sources. An unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
+`[Repo: <path>]` or `[inferred]`. **A passage was measured live where it
+carries** `[Measured: <date>, <release>, <org shape>]` or its `T13` to `T16` shorthand, or says the harness measured it; the rest is a read of those sources. An unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
 the release patch in hand before relying on it or repeating it. Where billing-setup holds a
 measurement, link it instead of restating it.
 Object and field names are in `revenue-cloud-data-model` → `domains/billing.md`.
@@ -186,8 +186,8 @@ A snapshot; the files are the source [Repo]:
   opt-in `verify_quote_to_cash` CCI task; procedure in `docs/guides/quote-to-cash-runbook.md`.
 
 The quote-to-cash chain was run end to end (quote through an applied credit and payment, Line Level, 2026-11-26; see
-`docs/guides/quote-to-cash-runbook.md`). For any other procedure, look for a dated `[Measured: …]` tag in the sub-file that holds it: without
-one, it hasn't been run here.
+`docs/guides/quote-to-cash-runbook.md`). For any other procedure, look in the sub-file that holds it for a dated `[Measured: …]` tag (`T13` to
+`T16` in [scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md)), or for a passage that says the harness measured it. Without either, treat it as not run here.
 
 ## Discovery
 
@@ -364,8 +364,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `SELECT Id, Status, ReasonCode, TotalAmountWithTax, ReferenceEntityId FROM CreditMemo WHERE ReferenceEntityId IN ('<ids>') AND CreatedDate > <T0>` has one `Posted`
   memo per invoice, with your reason code and a total equal to the balance you recorded. Compare the two write-off totals only by their sum, which is that balance too.
 - **Payment run** ([payments-and-credits.md](payments-and-credits.md#payment-runs)). Before it, list the items the run should take, each one's `RequestedAmount` and its invoice's
-  `Balance`. Wait for: your scheduler's run to read `Completed`:
-  `SELECT Id, Status, CreatedDate, TotalFilteredScheduleItems, TotalFailedScheduleItems FROM PaymentBatchRun WHERE BillingBatchSchedulerId = '<scheduler>' ORDER BY CreatedDate DESC`.
+  `Balance`. Wait for: your scheduler's new run to read `Completed`. A daily or monthly scheduler keeps its earlier runs, so ask only for
+  runs from the start time you expect:
+  `SELECT Id, Status, CreatedDate, TotalFilteredScheduleItems, TotalFailedScheduleItems FROM PaymentBatchRun WHERE BillingBatchSchedulerId = '<scheduler>' AND CreatedDate >= <that start time> ORDER BY CreatedDate DESC`.
   The run is created at the scheduler's start time, not when you save it. `Failed` or `Stopped`, no run about two minutes after that start time, or one still going after about 10
   minutes, is a failure to investigate. A completed run can hold failed items, so read them:
   `SELECT Id, Status, RequestedAmount, ProcessedAmount, PaymentId, Payment.Amount, PaymentRunMatchingValue FROM PaymentScheduleItem WHERE Id IN ('<ids>')`.
