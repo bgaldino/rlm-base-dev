@@ -235,7 +235,7 @@ when: org_config.scratch and not project_config.project__custom__tso
 ```
 
 Some flags need each other. `config/flag_rules.yml` lists the combinations a build cannot finish
-with (error) or that do nothing (warning), and `check_flag_rules` (`prepare_core` step 0, and the
+with (error), and some where a flag does nothing or only part of its work (warning), and `check_flag_rules` (`prepare_core` step 0, and the
 harness before it creates an org) reads it. Run `cci task run check_flag_rules` after changing flags;
 it needs no org. `flag_rules_allow` builds past an error rule, by id
 ([how](../../docs/guides/build-harness.md#contradicting-flags)). When a new gate makes one flag need

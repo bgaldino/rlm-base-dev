@@ -185,8 +185,9 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
    dev hub can target an instance, a pinned source is therefore the option to try first [Open: confirm
    on a second dev hub or release]. Instance targeting is not available on every dev hub
    [owner, 2026-12-18].
-   No scenario in `scripts/build_harness/scenarios.json` sets `instance` (`ent-default` uses `ent`),
-   so for one that does, add it to a copy of that file and pass `--scenarios-file <copy>` (see
+   In `scripts/build_harness/scenarios.json` only the `cdo-template` profile uses a shape that sets
+   `instance`, and a snapshot of an org on that shape has not been tried (`ent-default` uses `ent`).
+   For another one that does, add it to a copy of that file and pass `--scenarios-file <copy>` (see
    **Keep an org for a multi-day build**):
 
    ```json

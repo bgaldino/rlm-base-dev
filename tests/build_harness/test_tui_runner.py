@@ -466,3 +466,10 @@ def test_run_build_shows_flag_warnings_and_goes_on(tmp_path, monkeypatch) -> Non
     assert code == 0 and commands
     lines = [e.payload["line"] for e in events if e.kind.name == "COMMAND_OUTPUT"]
     assert any("clm-data-needs-clm" in line for line in lines)
+
+
+def test_run_build_reports_an_override_it_cannot_read(tmp_path, monkeypatch) -> None:
+    code, commands, events = _flag_rules_build(tmp_path, monkeypatch, {"flag_rules_allow": True})
+    assert (code, commands) == (20, [])
+    failed = [e for e in events if e.kind.name == "RUN_FAILED"]
+    assert len(failed) == 1 and "comma-separated list" in failed[0].payload["message"]

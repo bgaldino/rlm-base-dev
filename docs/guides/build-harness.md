@@ -73,7 +73,8 @@ scenario's flags against the rules in `config/flag_rules.yml`. `check_flag_rules
 
 - An **error** stops the build with target `flag_rules`: a step would fail, or the combination was
   ruled out. `run` reports a failed scenario, `resume` exits 30, and `run_build` in the TUI returns 20.
-- A **warning** is printed and the build goes on: a flag is on and will do nothing.
+- A **warning** is printed and the build goes on: a flag is on, but all or part of what it does will
+  be missing. Not every such combination has a warning.
 
 Check the flags in `cumulusci.yml` without an org:
 
