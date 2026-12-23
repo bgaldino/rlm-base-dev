@@ -53,7 +53,8 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
      `AGENTS.md` Skill Index lists every skill by area.
    - `.agents/skills/<name>` and `.claude/skills/<name>` are relative directory
      links to that same content for native client discovery; `.cursor/skills` is one
-     directory link to `skills/`, kept so the skills' former path still resolves. See the
+     directory link to `skills/`, kept for this release so the skills' former path still resolves,
+     and removed in the next. See the
      [discovery guide](../docs/guides/agent-skill-discovery.md) for tested
      clients, symlink limitations, and a plain-file fallback.
 
