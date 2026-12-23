@@ -557,8 +557,9 @@ class DeployExpressionSets(Deploy):
             findings[-1] += (
                 " Later build steps do not repair this. For missing overlay steps or variables, "
                 f"run apply_expression_set_overlay with overlay_file {self.options['overlay_file']} "
-                "before the remaining steps; one that is stored but different needs an "
-                "updateSteps overlay.")
+                "before the remaining steps. A step that is stored but different needs an "
+                "updateSteps overlay; a variable, its name in removeVariables and its "
+                "definition in addVariables.")
         return findings
 
     def _conclude(self, findings: List[str], message: str) -> None:
@@ -573,7 +574,8 @@ class DeployExpressionSets(Deploy):
                 message + " The deploy has already been applied, and re-running this "
                 "step on a built org is refused by the platform, so do not re-run it "
                 "(a build-harness resume restarts at the failed step, so it would re-run "
-                "it too): for this org, run the prepare_rlm_org steps after this one, in "
+                "it too): for this org, first repair any overlay step or variable reported "
+                "above, then run the prepare_rlm_org steps after this one, in "
                 "order (cci flow info prepare_rlm_org lists them), and if the wrong "
                 "version executes, edit or re-rank the executing version "
                 "(scripts/expression_sets/set_step_formula.py for formulas). On a new "
@@ -587,8 +589,9 @@ class DeployExpressionSets(Deploy):
 
     def _query_all(self, soql: str, tooling: bool = False) -> Dict:
         """``query_all``, or one Tooling API query with ``tooling``, retried on a transient
-        error (``is_transient_query_error``) up to ``READBACK_QUERY_ATTEMPTS`` times, waiting 2 then 4 seconds. The sleep is
-        ``self._sleep`` when set (tests), else ``time.sleep`` looked up at call time."""
+        error (``is_transient_query_error``) up to ``READBACK_QUERY_ATTEMPTS`` times, waiting
+        2 then 4 seconds. The sleep is ``self._sleep`` when set (tests), else ``time.sleep``
+        looked up at call time."""
         for attempt in range(1, READBACK_QUERY_ATTEMPTS + 1):
             try:
                 if tooling:
