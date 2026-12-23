@@ -81,6 +81,10 @@
       negotiated), the per-lot path follows the pricing source [Platform behaviour, traced
       in part].
     - Read detail rows, or coalesce them, in anything that reports line prices.
+    - **Don't store your own data on detail rows.** The describe says `QuoteLineDetail` rows can't be created or deleted through the API. An update is accepted, but
+      it set the quote's `ValidationResult` to `TransactionIncomplete` (tried on a custom field), and each Force reprice deletes and re-creates the
+      rows, so expect to lose the edit [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]. [Open: deep-clone an amendment quote and compare its
+      detail rows with the source's.]
     - **Promotions.** On an amendment of an asset that isn't ramped, the pricing source decides whether a promotion
       is carried or evaluated again. One test setup discounted twice, on amendment and on renewal: [promotions](../promotions/promotion-execution-and-side-panel.md#amend-renew-and-cancel).
 

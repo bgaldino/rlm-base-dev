@@ -17,6 +17,11 @@ All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagg
   [`change-policy-mapping.md`](change-policy-mapping.md) are for that case. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `quantityChange` is required for a quantity amendment ("Missing required input parameter: quantityChange").
 - Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date is refused (below).
+- All assets in one request must belong to one account. A parent account's asset and a child account's asset together
+  were refused ("all assets in the request aren't related to the same account"), and `amendOpportunityId` from the parent account was refused for
+  the child's assets. For an account hierarchy run one request per account and group the quotes with a field or with opportunities on each
+  child account, or transfer the assets to one account first [Measured: 2026-12-13, 264.15.3, ent-r1 harness build; amend only]. Renew and cancel run the
+  same check [Platform behaviour, traced].
 - A contract id the asset does not belong to is refused for both actions; the asset must hold an Asset Contract
   Relationship to it. The rule covers amend, renew and cancel, and is skipped when the contract id is blank or for a
   transfer [Platform behaviour, traced].

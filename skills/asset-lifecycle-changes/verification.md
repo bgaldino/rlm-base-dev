@@ -232,6 +232,22 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
   [change-policy-mapping.md](change-policy-mapping.md) → Changes dated at or after the term
   end).
 
+## An order refused because the asset changed meanwhile
+
+An order whose lines were created before the asset's latest action is refused at activation ("We couldn't process your request because the
+asset was updated by another process.") and stays Draft, with the untouched assets on it [Measured: 2026-12-13, 264.15.3, ent-r1
+harness build]:
+
+- **Recover** by creating a new order from the same quote and activating that. Both quantity changes then stacked.
+- **An earlier date can still be refused.** This run used a usage-based product. When the quote's change was dated before the one that landed, the new
+  order was refused too ("Enter an amendment date that's on or after the start date of a future amendment or renewal, and make sure the asset isn't a
+  usage-based product."), and so was a fresh amendment with the earlier date. Moving the line's start date to the landed change's date, repricing and ordering
+  again worked. On an asset that isn't usage-based, amendments dated before a booked price change were accepted
+  ([above](#open-measure-before-promising)), but an earlier price
+  change then left two prices on the billing schedules ([don't stack price amendments](lifecycle-recipes.md#dates-and-start-rules)).
+- **Saving the stale quote gives no warning**, through Place or in the line editor (the editor on 2026-12-14, same build), so check for newer `AssetAction` rows on the source assets before
+  ordering an old amendment quote. What a stale renewal or cancellation order does wasn't run.
+
 ## Testing code that reacts to platform events
 
 `CreateAssetOrderEvent` supports only `describeSObjects()`

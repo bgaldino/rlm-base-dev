@@ -285,6 +285,19 @@ default flow for products and classifications without one
 registers `RLM_Product_Configurator_Flow` (non-blocking, instant pricing on) as the org default through
 `insert_default_configurator_flow` [Repo: cumulusci.yml].
 
+### On Experience Cloud LWR sites
+
+For users with the Customer Community Plus license, Help lists
+[Help: [tasks supported on LWR sites](https://help.salesforce.com/s/articleView?id=ind.rev_cloud_setup_transaction_management_tasks_supported_on_lwr_sites.htm&type=5), live page read 2026-12-23, not in the snapshot]:
+
+| Status | Tasks |
+|---|---|
+| Available | The line editor and its progress indicator, grouping, qualification rules, taxes, the Transaction Summary |
+| Available with extra setup | Create quotes and orders, orders from quotes, quote PDF, opportunity sync (each through a quick action or a flow); catalog browsing (the prebuilt Discover Products flow works by default; a custom flow needs its own page and a quick action) |
+| Not available | Configure products, line discounts, partner discounts, instant pricing, the line side panel, Add Assets, the Managed Asset Viewer and its side panel, the Asset State Period Chart, the Asset Summary, and amend, renew or cancel from the assets page |
+
+[Open: a custom page that calls the lifecycle actions as a portal user.]
+
 ## 7. Auto-refresh (STLE and Transaction Summary)
 
 [Help: ind.qocal_auto_refresh_stle_transaction_summary_help, ind.qocal_auto_refresh_stle_transaction_summary_considerations]

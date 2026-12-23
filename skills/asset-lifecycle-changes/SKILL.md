@@ -128,6 +128,7 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 | Prove a change's numbers and attributes end to end | This skill → [verification.md](verification.md) |
 | Cancellation, evergreen credit, swap, linking a renewal to an Opportunity or open quote | This skill → [cancel-swap-and-linking.md](cancel-swap-and-linking.md) |
 | Amend or renew against a contract id, and the errors those calls return | This skill → [amend-contract-assets.md](amend-contract-assets.md) |
+| Load a customer's existing subscriptions as assets | This skill → [asset-migration.md](asset-migration.md) |
 | Whether quote line groups survive order, asset, amend and renew | This skill → [group-continuity.md](group-continuity.md) |
 | Backdated changes, invoices and credit memos | `rlm-business-apis` → `backdated-asset-lifecycle.md` |
 | API request shapes (amend, renew, cancel, transfer, swap, upgrade, downgrade, rollback) | `rlm-business-apis`, `docs/api/transaction-management-apis-reference.md` |
@@ -146,9 +147,10 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
   test, the queries, the measured results, and what's still open.
 - [amendments-and-attributes.md](amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's (Quick Rules 2, 3, 7).
 - [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6); also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
-- [lifecycle-recipes.md](lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, billing schedules after a price change, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, and per-unit lifecycles.
-- [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, what a cancelled group still bills, evergreen quote vs invoice credit, swaps and their refusals, and linking renewals and amendments to Opportunities, open quotes and contracts; and Managed Asset Viewer filters.
+- [lifecycle-recipes.md](lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, billing schedules after a price change, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, start date and time zone, scheduled increases, re-banding, rollback and no revive, pause, blocking renewal, merging duplicates, and one asset per unit.
+- [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, what a cancelled group still bills, evergreen quote vs invoice credit, swaps (refusals, limits, pairing, bundle children), transfers, moving to evergreen, linking renewals and amendments to Opportunities, open quotes and contracts, and Managed Asset Viewer filters.
 - [amend-contract-assets.md](amend-contract-assets.md): read before calling `initiateAmendment` or `initiateRenewal` with a contract id: string ids, `renewContractId`, the date window, and what each refusal means.
+- [asset-migration.md](asset-migration.md): read when loading a customer's existing subscriptions as assets.
 - [group-continuity.md](group-continuity.md): read when a promise depends on quote line groups surviving order, asset, amend and renew, and for the asset-to-group join and a capture pattern.
 
 ## Examples
