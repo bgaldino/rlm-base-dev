@@ -415,6 +415,7 @@ foundations:
         - document-generation
         - revenue-cloud-data-model
         - rlm-business-apis
+        - troubleshooting
 
     - id: collections
       path: skills/collections/SKILL.md
