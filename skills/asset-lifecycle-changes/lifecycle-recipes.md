@@ -33,9 +33,10 @@ dates. Tags: `[Measured: <date>, <release>, <org shape>]`.
   [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. On monthly evergreen and term assets the old schedule got a cancellation
   date and a new one started at the new price [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. Other billing
   frequencies weren't run, and neither run was invoiced.
-- **Don't stack price amendments out of date order.** With a price change already booked for March, a second one dated January
-  was accepted. It replaced the March price on the asset, and the schedules then carried the old and the new price together from January to
-  March [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. After any stacked price change read
+- **Don't stack price amendments out of date order.** On one monthly evergreen asset with a price change already booked for
+  March, a second one dated January was accepted, ordered and activated. It replaced the March price on the asset, and the schedules then
+  carried the price in force and the new one together from January to March. A quantity amendment dated before the booked change kept it. No
+  invoice was run [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. After any stacked price change read
   `SELECT Id, Category, Quantity, UnitPrice, BillingScheduleStartDate, BillingScheduleEndDate, CancellationDate FROM BillingSchedule WHERE BillingScheduleGroup.ReferenceEntityId = '<asset>'`
   and check that each period has one net price.
 

@@ -121,7 +121,7 @@ other lines depends on the API [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1
 | Negative only | No tax; ends at `CompletedWithPricing` | Not run |
 
 - **The quote's tax then overstates the net.** Lines of 2,000 and -1,000 at 10% showed tax of 200, not 100.
-- An order made from such a quote started with no tax rows; a Force reprice taxed its positive line only.
+- An order made from an amendment quote with both kinds of line started with no tax rows; a Force reprice taxed its positive line only.
 - **A hand-written negative tax row doesn't last.** `QuoteItemTaxItem` accepts create and update
   [Dev guide: sforce_api_objects_quoteitemtaxitem], and a negative row rolled up to the quote's tax, but the next tax run
   deleted it. `OrderItemTaxLineItem` on an order behaved the same.

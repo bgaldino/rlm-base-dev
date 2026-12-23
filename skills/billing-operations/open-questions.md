@@ -1,8 +1,8 @@
 # Billing Operations — Open Questions
 
 Read this before promising any of these behaviors. Parent: [SKILL.md](SKILL.md). Each item is a
-question raised in field work and **not measured here**; where an article covers the area it is
-named, but nothing below is a measured fact. Each says what check would settle it. Measure one,
+question raised in field work. Its `[Open: ...]` part is **not measured here**; where another part is, the item
+links the result, and where an article covers the area it is named. Each says what check would settle it. Measure one,
 then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 
 ## Invoicing

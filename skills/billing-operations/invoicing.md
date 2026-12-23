@@ -38,7 +38,7 @@ recommends extending the standard definitions and using the extended copy
 
 ### Amend a billing-only schedule group
 
-A group with no asset behind it has no field for quantity, price, term or frequency, and Help shows no screen
+A group with no asset behind it has no editable field for quantity, price, term or frequency, and Help shows no screen
 for changing them [Help: ind.billing_schedule_group_update]. Call the Create Standalone Billing Schedules action
 (`createBillingSchedulesFromTrxn`) from a flow instead. Its inputs are `transactionDetails` (a JSON **string**),
 `contextDefinitionName`, `readContextMappingName` and `saveContextMappingName`; it runs asynchronously and returns
@@ -179,7 +179,7 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
 Documented or traced; no recovery was run here.
 
 - **Failed run.** Read the run's `RevenueTransactionErrorLog` rows and fix the cause. Click Recover on the invoice
-  batch run, then generate again [Help: ind.billing_invoice_run_sync_process], with a scheduler filtered to the affected accounts. The Invoice Run
+  batch run, then generate again [Help: ind.billing_invoice_run_sync_process], with a scheduler filtered to the affected accounts [inferred]. The Invoice Run
   Recovery API does the same from code, and is needed only while schedules remain in `Processing`, `Void In Progress` or
   `Error` [Dev guide: connect-resources-recover-errored-invoices-batch-run]. [Open: does the rerun bill only the schedules the failed run left unbilled?]
 - **Schedule stuck in `Error` or `Processing`.** Use the `recoverBillingSchedules` action or
@@ -279,11 +279,12 @@ Documented or traced; no recovery was run here.
 - **Credit memo PDF.** That API takes invoices only: a credit memo id returned "CreditMemo isn't a supported record ID for
   document generation." What worked, attaching a correct PDF to the memo: a custom document template, and an after-save flow on `CreditMemo`
   (Status = Posted) that creates a `DocumentGenerationProcess` with the values Help gives for invoices
-  [Help: ind.billing_invoice_document_generation_process_record] and the credit memo id as both the data mapper input and the reference object
+  [Help: ind.billing_invoice_document_generation_process_record], the template's `templateContentVersionId` in the request text
+  ([document-generation](../document-generation/template-lifecycle-and-testing.md)), and the credit memo id as both the data mapper input and the reference object
   [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. Two traps:
   - The memo number is still blank in that flow, so don't build the title from it. The document itself showed the number.
   - A template created through the API also needs a `DocumentTemplateContentDoc` row and a Transform data mapper. Without them generation
-    failed with "You must specify templateContentVersionId for your Request".
+    failed with "You must specify templateContentVersionId for your Request", even with the id in the request.
   - [Open: does the user who posts the memo need a DocGen permission set? The test user had one]
 
 ## Correcting an invoice

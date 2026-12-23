@@ -297,7 +297,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   several periods writes one line per period, each compared on its own. A merged line (`HasMultipleItems` true) has no
   `BillingScheduleId`: compare its `BillingPeriodItem` rows instead, each `Amount` with its own schedule's `BillingPeriodAmount`,
   and the line with their sum ([when lines merge](scheduler-and-invoice-measured.md#grouping)). For a partial period, record the
-  lines without comparing them (not measured); after a cancellation one line can cover the rest of the term
+  lines without comparing them (not measured). After a cancellation, or an amendment that cancels the original schedule (price,
+  frequency or end date), one zero line can net the original's remaining amount against the negative schedule: expect `ChargeAmount` 0 and
+  item amounts that offset, not period amounts
   ([asset-lifecycle-changes](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills)). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
   posting, not on a draft.
 - **Catch-up bill run.** It creates no invoices; it advances the schedules a legacy system already billed
@@ -321,7 +323,7 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   schedule's `BillingPeriodAmount` as above. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
   ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
 - **Void, correct, rebill** ([invoicing.md](invoicing.md#void-correct-rebill)). Before the void, record each affected schedule's
-  `NextBillingDate`. Wait for: the invoice to read `Voided` (`Void In Progress` after about two minutes is a failure to investigate).
+  `NextBillingDate`. Wait for: the invoice to read `Voided` (any other status after about two minutes, `Void In Progress` or still `Posted`, is a failure to investigate).
   Then `SELECT Id, Status, Balance FROM Invoice WHERE Id = '<invoice>'` has `Balance` 0,
   `SELECT Id, Status, TotalAmountWithTax FROM CreditMemo WHERE ReferenceEntityId = '<invoice>'` has one `Posted` memo equal to the
   invoice's `TotalAmountWithTax`, and
@@ -332,7 +334,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
 - **Standalone schedule amendment** ([invoicing.md](invoicing.md#amend-a-billing-only-schedule-group)). Before it, record the group's rows from
   `SELECT Id, Category, Quantity, UnitPrice, TotalAmount, BillingTermUnit, BillingScheduleStartDate, BillingScheduleEndDate, CancellationDate FROM BillingSchedule WHERE BillingScheduleGroupId = '<group>'`.
   Wait for: the returned `statusUrl` to report the request completed; an error, or no result after about two minutes, is a failure to investigate. Then
-  run the query again and compare the added rows with the request: quantity, dates, frequency, and the amount from the change date.
+  run the query again and compare the net, not each added row: one request can write several rows. For a quantity change, `Quantity` summed over
+  the rows covering each period from the change date equals the quantity you asked for. For a price, frequency or end-date change, the original has
+  `CancellationDate` equal to the change date, one added row is negative for its remainder, and one has the requested price, unit or end date.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its

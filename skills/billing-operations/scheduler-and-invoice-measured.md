@@ -67,22 +67,24 @@ to the normal value to release. T15
 
 ## Next billing date override
 
-`BillingScheduleGroup.NextBillingDateOverride` holds the group until its date. It is not bill-through: a run on or
-after that date bills every period due up to its target, one line each, and clears the override. T14 T15
+`BillingScheduleGroup.NextBillingDateOverride` holds the group until its date. It is not bill-through: on-demand
+generation with a target on or after that date bills every period due up to the target, one line each, and clears the override. T14 T15
+A batch run against an override was not measured.
 
 - **It holds on demand too.** An order-wide request with an earlier target left out the two schedules with an override
   and billed the third; asking for a held schedule by id was refused ("don't meet the filter criteria"). With the
   target on the override date it was invoiced, the line kept its original service date, and the override read null. T14
 - **Reading it.** While it waits, `EffectiveNextBillingDate` and the schedule's `NextBillingDate` don't change; only the
   override field shows the new date. T14
-- **Dates it accepts.** On or after today, and after the group's start date; for a recurring group also before its end
+- **Dates it accepts.** Not before today, by the refusal's own wording (Help says after today; today itself wasn't tried), and after the group's start date; for a recurring group also before its end
   date. T14 Help adds: schedules Ready for Invoicing, not all completely billed, not a milestone plan, and used once
   [Help: ind.billing_schedule_group_update_next_billing_date_override].
 - **One-time groups.** A date after the group's end date was accepted, so a one-time charge can be delayed. T14 Help still
   gives the old window (up to the end date), which left a one-time group no room. The change is reported from 264.5
   on, so an earlier patch may refuse it.
-- **To bill a one-time charge early**, don't use the override: generate for the order (`billingTransactionId`) with the target
-  on the charge's start date. That billed it a month before it started. T14
+- **To bill a one-time charge early**, don't use the override: generate for that charge's schedule id alone, with the target on its
+  start date. Measured with the order id (`billingTransactionId`) instead, which billed the charge a month before it started; the order's other
+  lines stayed out only because each had an override. An order id bills every line due by the target. T14
 
 ## Bill through a date
 
@@ -117,7 +119,7 @@ Voiding an invoice reverts its schedule to Ready For Invoicing. T15
   [Open: a document template that lists these rows under a merged line]
 - **Keep an amendment on its own line.** Setting that schedule's `InvoiceGroupType` to Billing Schedule before the run
   did it, but on a separate invoice. T13 No setting for separate lines on the same invoice was found in Help.
-- **Different periods never merge.** A run over several periods, or the catch-up after a suspension, writes one line
+- **Different periods don't merge**, except [after a cancellation](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills). A run over several periods, or the catch-up after a suspension, writes one line
   per period. T13 For one line across periods set `BillingTerm` before activation: monthly with a term of 3 gave one line of
   300 for three months. Afterwards it is fixed: an edit on the activated order product did not reach the schedule, and
   the schedule and group fields aren't editable. T13

@@ -220,8 +220,10 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
   so they don't settle it [Repo: `rlm-business-apis/backdated-asset-lifecycle.md`]. In the
   group-ramped bundle runs, a future ramped renewal, or an ordered plain renewal, refused an
   earlier amend [Repo: `ramped-quotes/bundle-children-lifecycle.md` → Amend date window],
-  which matches the amend article for that case. That record doesn't cover a future-dated
-  amendment or cancellation.
+  which matches the amend article for that case. Before a booked future-dated price change, an
+  earlier price and an earlier quantity amendment were accepted and activated
+  [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]
+  ([lifecycle-recipes.md](lifecycle-recipes.md)); an earlier cancellation wasn't tried.
 - **Amendment dates at a term end:** the recorded amend date window was measured on
   group-ramped bundles. Whether it holds for other assets, and its upper bound for assets
   with no end date, are open; on a plain Term Annual asset, 264.15.6, the start was inclusive and a date at 00:00:00 the next day, one second after the 23:59:59 end, was refused ([amend-contract-assets.md](amend-contract-assets.md#errors)). An amendment dated exactly on a renewal's start date was

@@ -84,7 +84,7 @@ Which SObject lives in which data plan, its externalId, operation, and upstream 
 | BillingTreatment | — | Update | 3 | Activate |
 | BillingPolicy | — | Update | 3 | Set DefaultBillingTreatmentId |
 
-`SequencePolicy` and `SeqPolicySelectionCondition` are not SFDMU objects: `create_sequence_policies` creates them through the Connect API from `SequencePolicies.json` (14 policies, 7 regions × Invoice/CreditMemo). Keep that task. From API 67.0 the dev guide documents creating, updating and deleting both objects through the sObject API, so a data tool could move them [Dev guide: sforce-api-objects-sequencepolicy] [Dev guide: sforce-api-objects-seqpolicyselectioncondition]. On 264 the describe marks only `Prefix` and `Suffix` as not createable [Repo: scripts/erd/schema_diff/264-schema.json]. [Open: insert one policy and one condition that way, then post an invoice it should number]
+`SequencePolicy` and `SeqPolicySelectionCondition` are not SFDMU objects: `create_sequence_policies` creates them through the Connect API from `SequencePolicies.json` (15 policies: 14 active, 7 regions × Invoice/CreditMemo, and one inactive example). Keep that task. From API 67.0 the dev guide documents creating, updating and deleting both objects through the sObject API, so a data tool could move them [Dev guide: sforce-api-objects-sequencepolicy] [Dev guide: sforce-api-objects-seqpolicyselectioncondition]. The dev guide's field table still shows `DateStampFormat` and `IncrementByNumber` without Create, but on 264 the describe marks only `Prefix` and `Suffix` as not createable [Repo: scripts/erd/schema_diff/264-schema.json]. [Open: insert one policy and one condition that way, then post an invoice it should number]
 
 ## qb-tax (2 passes)
 
