@@ -29,7 +29,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `commerce` | `False` | 2 flow step(s) |
 | `constraints` | `True` | 4 flow step(s) |
 | `constraints_data` | `True` | 7 flow step(s) |
-| `docgen` | `True` | 10 flow step(s) |
+| `docgen` | `True` | 11 flow step(s) |
 | `dro` | `True` | 12 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
@@ -39,7 +39,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 15 flow step(s) |
+| `personas` | `True` | 16 flow step(s) |
 | `prm` | `True` | 24 flow step(s) |
 | `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 16 flow step(s) |
@@ -224,6 +224,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_docgen` step 8 → `fix_document_template_binaries`
 - `prepare_docgen` step 9 → `apply_context_docgen`
 - `prepare_docgen` step 10 → `assign_permission_sets`
+- `prepare_personas` step 17 → `assign_permission_sets`
 
 ### `dro` (default: `True`)
 
@@ -305,6 +306,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 14 → `assign_permission_sets`
 - `prepare_personas` step 15 → `verify_personas_org_wide_defaults`
 - `prepare_personas` step 16 → `assign_permission_sets`
+- `prepare_personas` step 17 → `assign_permission_sets`
 
 ### `prm` (default: `True`)
 

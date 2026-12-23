@@ -539,6 +539,9 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 16. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__agents`
    - `api_names`: `['RLM_AgentAccess']`
    - `user_alias`: `salesrep`
+17. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__docgen`
+   - `api_names`: `['RLM_DocGen']`
+   - `user_alias`: `salesrep`
 
 ---
 

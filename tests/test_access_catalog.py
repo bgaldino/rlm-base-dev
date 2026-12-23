@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import yaml
@@ -841,6 +842,93 @@ class ShippedSetsTest(unittest.TestCase):
                     if named:
                         found[str(path.relative_to(REPO))] = sorted(named)
         self.assertEqual(found, {})
+
+    DOCGEN = REPO / "unpackaged" / "post_docgen"
+
+    @staticmethod
+    def _shipped_names(bundle):
+        """Name of each component a bundle ships, as a grant names it: Object.Field for a field. Standard objects are
+        left out, since they exist without the bundle that customizes them."""
+        names = set()
+        for f in bundle.rglob("*-meta.xml"):
+            name = re.sub(r"\.[A-Za-z]+-meta\.xml$", "", f.name)
+            if f.parent.name == "fields":
+                name = f"{f.parent.parent.name}.{name}"
+            if not f.name.endswith(".object-meta.xml") or re.search(r"__\w+$", name):
+                names.add(name)
+        return names
+
+    def test_no_grant_outside_post_docgen_needs_docgen(self):
+        """A permission set, group or profile that names what a build doesn't have fails its deploy. Outside post_docgen
+        one may name a docgen component only if force-app or its own bundle ships that component too."""
+        docgen = self._shipped_names(self.DOCGEN) - self._shipped_names(REPO / "force-app")
+        self.assertLessEqual({"Quote.RLM_Sales_Rep_Name__c", "Quote.RLM_Account_Name__c", "RLM_DocumentGenerationCreate",
+                              "RLM_Quote_Doc_Gen_wAttachments", "RLM_DocGen"}, docgen)
+        self.assertNotIn("QuoteLineItem.RLM_ProductName__c", docgen)  # force-app ships it too
+        kinds = tuple(f".{k}-meta.xml" for k in
+                      ("permissionset", "permissionsetgroup", "mutingpermissionset", "profile"))
+        bundles = [d for d in (REPO / "unpackaged").iterdir() if d.is_dir() and d != self.DOCGEN]
+        found, scanned = {}, set()
+        for root in bundles + [REPO / "force-app", REPO / "templates" / "profiles"]:
+            own = self._shipped_names(root)
+            for path in (f for f in root.rglob("*") if f.name.endswith(kinds)):
+                scanned.add(path.name)
+                named = {(e.text or "").strip() for e in ET.parse(path).iter()} & (docgen - own)
+                if named:
+                    found[str(path.relative_to(REPO))] = sorted(named)
+        self.assertIn("RLM_QuantumBit_Sales_Representative.permissionset-meta.xml", scanned)
+        # Grants also reach a package as text: a profile patch, or a fragment spliced in when a flag is on.
+        texts = {str(p.relative_to(REPO)): p.read_text(encoding="utf-8")
+                 for p in (REPO / "templates" / "profiles").rglob("*.yml") if p.parent.name != "docgen"}
+        for name, task in self.cci["tasks"].items():
+            for fragment in (task.get("options") or {}).get("fragments") or []:
+                if fragment.get("flag") != "docgen":
+                    texts[f"{name}: {fragment['path']}"] = fragment["text"]
+        self.assertTrue(any(k.startswith("deploy_post_prm") for k in texts))
+        for where, text in texts.items():
+            named = set(re.findall(r"[\w.]+", text)) & docgen
+            if named:
+                found[where] = sorted(named)
+        self.assertEqual(found, {})
+
+    def test_docgen_set_reads_every_docgen_field_and_edits_none(self):
+        """The persona's only source of these fields, so a field added to the bundle has to be added here."""
+        root = ET.parse(self.DOCGEN / "permissionsets" / "RLM_DocGen.permissionset-meta.xml").getroot()
+        ns = {"m": "http://soap.sforce.com/2006/04/metadata"}
+        grants = {g.findtext("m:field", None, ns): (g.findtext("m:readable", None, ns), g.findtext("m:editable", None, ns))
+                  for g in root.findall("m:fieldPermissions", ns)}
+        fields = {f"{f.parent.parent.name}.{f.name.split('.')[0]}" for f in self.DOCGEN.rglob("*.field-meta.xml")}
+        self.assertEqual(grants, {f: ("true", "false") for f in fields})
+
+    def _build_steps(self, flow="prepare_rlm_org", when=()):
+        """(task, step options, every condition on the way) of each task step of a build, in run order."""
+        for _, step in sorted(self.cci["flows"][flow]["steps"].items(), key=lambda kv: float(kv[0])):
+            gates = when + ((step["when"],) if step.get("when") else ())
+            if step.get("flow") and step["flow"] != "None":
+                yield from self._build_steps(step["flow"], gates)
+            elif step.get("task") and step["task"] != "None":
+                yield step["task"], step.get("options") or {}, gates
+
+    def test_the_sales_rep_persona_gets_the_docgen_set_exactly_when_both_flags_are_on(self):
+        steps = list(self._build_steps())
+        at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
+              for name in ("deploy_post_docgen", "create_personas_sales_rep_user")}
+        self.assertEqual([len(v) for v in at.values()], [1, 1])
+        assigned = [i for i, (task, options, _) in enumerate(steps) if options.get("user_alias") == "salesrep"
+                    and "RLM_DocGen" in ac._step_assigns(task, options, self.cci["tasks"], self.sets, task)[1]]
+        self.assertEqual(len(assigned), 1, "the persona user is not given RLM_DocGen, or is given it twice")
+        self.assertLess(max(at["deploy_post_docgen"] + at["create_personas_sales_rep_user"]), assigned[0])
+
+        def runs(index, flags):
+            return all(ac.evaluate_when(w, {**self.cci["project"]["custom"], **flags}, ORG) is True
+                       for w in steps[index][2])
+        names = sorted(set(re.findall(r"project__custom__(\w+)", " ".join(steps[assigned[0]][2])))
+                       | {"personas", "docgen"})
+        for values in itertools.product((False, True), repeat=len(names)):
+            flags = dict(zip(names, values))
+            self.assertEqual(runs(assigned[0], flags), flags["personas"] and flags["docgen"], flags)
+            if runs(assigned[0], flags):
+                self.assertTrue(runs(at["deploy_post_docgen"][0], flags), flags)
 
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
         where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()
