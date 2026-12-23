@@ -283,8 +283,8 @@ No patching — layouts are copied as-is.
 - `quantumbit=true` → `templates/applications/quantumbit/`
 - fallback → `templates/applications/base/`
 
-All three name the content asset `RLM_Brand_Logo_Square` as the app logo. Every build has it: a
-placeholder from `unpackaged/post_build_support`, which the brand bundle's own file is meant to replace
+All three name the content asset `RLM_Brand_Logo_Square` as the app logo. Every build has it: from
+the brand bundle, or with no brand on from `unpackaged/post_brand_placeholders`
 ([Lightning themes](../guides/lightning-themes.md#brand-images-with-neutral-names)).
 
 Non-TSO builds then apply the `actionOverrides` patches in

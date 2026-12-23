@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**290 tasks** across **8 groups**.
+**291 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*203 task(s)*
+*204 task(s)*
 
 ### `activate_agents`
 
@@ -1823,9 +1823,21 @@
 
 ---
 
+### `deploy_post_brand_placeholders`
+
+**Description:** Deploy plain grey images under the two names pages and apps use for a brand's logos (unpackaged/post_brand_placeholders), for a build with no brand. Never run it on an org that has or will get a brand: a content asset deployed again under the same name keeps its first image.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_brand_placeholders`
+
+---
+
 ### `deploy_post_build_support`
 
-**Description:** Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and check_decision_table_freshness read, the RLM_Refresh_Decision_Tables_Bulk flow it starts, and placeholders for the brand images pages and apps name. On an org with a brand, run the brand's deploy (deploy_quantumbit) again after it.
+**Description:** Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and check_decision_table_freshness read, and the RLM_Refresh_Decision_Tables_Bulk flow it starts.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2066,7 +2078,7 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Its RLM_Brand_Logo and RLM_Brand_Logo_Square have the names of the placeholders deploy_post_build_support ships, and are meant to replace them, so run it after that task. The credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 

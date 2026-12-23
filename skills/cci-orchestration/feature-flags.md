@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 48 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 7 flow step(s) |
+| `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -446,6 +446,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 13 → `deploy_post_setup_guide`
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
+- `prepare_quantumbit` step 18 → `deploy_post_brand_placeholders`
 - `prepare_personas` step 10 → `assign_permission_sets`
 
 ### `rates` (default: `True`)

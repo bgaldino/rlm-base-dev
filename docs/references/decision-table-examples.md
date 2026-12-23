@@ -482,8 +482,7 @@ incremental request on a table with `IsIncrementalSyncEnabled` false: 264 does n
 consult that flag.
 
 Deploy: `cci task run deploy_post_build_support` (the bulk flow and the controller; every build
-runs it; on an org with the QuantumBit brand, run `deploy_quantumbit` after it, because it also ships
-the placeholder logos), then `cci task run deploy_post_utils` (the Manager and the refresh by usage type; a build
+runs it), then `cci task run deploy_post_utils` (the Manager and the refresh by usage type; a build
 runs it when `utils` is on). Commerce flow: `cci task run deploy_post_commerce`, which no build
 flow runs; it also needs `post_build_support` first, because it calls
 `RLM_Refresh_Decision_Tables_Bulk`.

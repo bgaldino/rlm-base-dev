@@ -40,6 +40,12 @@ paths are forceignored.
 | Permission sets | `force-app/main/default/permissionsets/` | Must exist before assignment |
 | Context definitions | Extended at runtime | Created by `extend_context_*` tasks |
 | Flexipages/compact layouts | `templates/` → `unpackaged/post_ux/` | Referenced by actionOverrides |
+| Content assets | A bundle deployed before the page or app that names them | Named by developer name |
+
+**Never ship one content asset name in two bundles that both deploy.** The first file stays: a second
+deploy under the same developer name succeeds, but adds no version and changes no bytes
+[Measured: 2026-12-22, 264]. A later bundle cannot overwrite a placeholder, so gate the two bundles
+so that only one runs, as `deploy_quantumbit` and `deploy_post_brand_placeholders` do.
 
 ---
 
@@ -113,7 +119,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 4 | prepare_payments | Payments webhook + metadata |
 | 5 | deploy_full | `force-app/` bundle |
 | 6 | prepare_price_adjustment_schedules | PAS metadata |
-| 7 | prepare_quantumbit | Build support bundle (every build; steps 10, 30, 37 and 38 need it), tools (`utils`), QB metadata |
+| 7 | prepare_quantumbit | Build support bundle (every build; steps 30, 37 and 38 need it), tools (`utils`), QB metadata or, with no brand on, the placeholder logos steps 10 and 30 name |
 | 8 | prepare_product_data | qb product images, PCM (with their URLs), Q3; sets the org-wide default configurator flow |
 | 9 | prepare_pricing_data | Pricing |
 | 10 | prepare_docgen | DocGen |

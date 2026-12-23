@@ -32,12 +32,15 @@ neutral names, so the page or app does not depend on which brand is deployed:
 | `RLM_Brand_Logo` | The header of the quote document page (`RLM_QuantumBit_Quote`, `docgen` flag) | 453 x 291 |
 | `RLM_Brand_Logo_Square` | The Revenue Cloud app | 114 x 101 |
 
-`deploy_post_build_support` deploys a plain grey placeholder under each name on every build.
-`deploy_quantumbit` runs after it and deploys the QuantumBit files under the same names. To show
-your own logos, ship two content assets with these names in your bundle and deploy it after the
-build. Running `deploy_post_build_support` again deploys the placeholders again, so deploy the brand
-bundle after it. That a redeployed asset replaces the image a page or app already shows is not
-yet measured: check both places after you deploy.
+Exactly one bundle deploys these names. With `quantumbit` on it is `unpackaged/post_quantumbit`;
+with it off, `deploy_post_brand_placeholders` deploys a plain grey image under each name. The two
+never deploy together, because a content asset deployed again under the same name keeps its first
+image, although the deploy succeeds [Measured: 2026-12-22, 264].
+
+To show your own logos, build with `quantumbit` off and replace the two `.asset` files in
+`unpackaged/post_brand_placeholders/contentassets/` first, keeping the names. On an org that already
+has an image under these names, deploying another does not change it: see the
+[bundle's README](../../unpackaged/post_brand_placeholders/README.md).
 
 The images only the theme uses keep their QuantumBit names, because the branding sets that name
 them ship in the same bundle.

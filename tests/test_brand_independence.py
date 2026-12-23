@@ -22,7 +22,7 @@ from tasks import access_catalog as ac  # noqa: E402
 ORG = {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"}
 BRAND = REPO / "unpackaged" / "post_quantumbit"
 SETUP_GUIDE = REPO / "unpackaged" / "post_setup_guide"  # deployed only with quantumbit too
-SUPPORT = REPO / "unpackaged" / "post_build_support"
+PLACEHOLDERS = REPO / "unpackaged" / "post_brand_placeholders"
 IMAGES = REPO / "unpackaged" / "post_qb_images"
 NEUTRAL = {"RLM_Brand_Logo", "RLM_Brand_Logo_Square"}
 
@@ -79,25 +79,34 @@ class BrandIndependence(unittest.TestCase):
                     for name in {n for groups in names for n in groups if n}:
                         named.setdefault(name, []).append(str(path.relative_to(REPO)))
         self.assertLessEqual(NEUTRAL, set(named), "the scan no longer sees the pages that name the brand images")
-        self.assertEqual({n: p for n, p in named.items() if n in assets(BRAND) - assets(SUPPORT)}, {})
+        self.assertEqual({n: p for n, p in named.items() if n in assets(BRAND) - assets(PLACEHOLDERS)}, {})
 
     def test_every_neutral_image_has_a_placeholder_and_a_brand_file(self):
-        self.assertEqual(assets(SUPPORT), NEUTRAL)
+        self.assertEqual(assets(PLACEHOLDERS), NEUTRAL)
         self.assertLessEqual(NEUTRAL, assets(BRAND))
         for name in NEUTRAL:
-            placeholder, brand = (f / "contentassets" / f"{name}.asset" for f in (SUPPORT, BRAND))
+            placeholder, brand = (f / "contentassets" / f"{name}.asset" for f in (PLACEHOLDERS, BRAND))
             self.assertEqual(png_size(placeholder), png_size(brand), "same size, so a page lays out the same")
             self.assertNotEqual(placeholder.read_bytes(), brand.read_bytes())
             self.assertLess(placeholder.stat().st_size, 10_000)
 
-    def test_placeholders_deploy_on_every_build_before_the_brand_and_the_pages(self):
-        support, whens = self.only("deploy_post_build_support")
-        self.assertEqual(whens, ())
-        brand, _ = self.only("deploy_quantumbit")
-        docgen = min(i for i, (_, o, _) in enumerate(self.resolved()) if o.get("path") == "unpackaged/post_docgen")
-        ux, _ = self.only("assemble_and_deploy_ux")
-        self.assertLess(support, brand)
-        self.assertLess(brand, min(docgen, ux))
+    def test_exactly_one_bundle_deploys_the_neutral_images_in_every_flag_setting(self):
+        """The first file deployed under a content asset's name stays, so two bundles must never both run."""
+        ships = {str(p.parent.parent.relative_to(REPO)) for root in ("force-app", "unpackaged")
+                 for p in (REPO / root).rglob("*.asset-meta.xml") if p.name.split(".")[0] in NEUTRAL}
+        self.assertEqual(ships, {str(f.relative_to(REPO)) for f in (BRAND, PLACEHOLDERS)})
+        steps = list(self.resolved())
+        deploys = [(i, o["path"], whens) for i, (_, o, whens) in enumerate(steps) if o.get("path") in ships]
+        self.assertEqual(len(deploys), 2)
+        first_use = min([i for i, (_, o, _) in enumerate(steps) if o.get("path") == "unpackaged/post_docgen"]
+                        + [self.only("assemble_and_deploy_ux")[0]])
+        self.assertLess(max(i for i, _, _ in deploys), first_use)
+        names = sorted(set(re.findall(r"project__custom__(\w+)", " ".join(w for _, _, g in deploys for w in g))))
+        self.assertIn("quantumbit", names)
+        for values in itertools.product((False, True), repeat=len(names)):
+            flags = dict(zip(names, values))
+            on = [path for _, path, whens in deploys if self.runs(whens, **flags)]
+            self.assertEqual(on, [str((BRAND if flags["quantumbit"] else PLACEHOLDERS).relative_to(REPO))], flags)
 
     def resolved(self):
         for task, options, whens in self.steps():

@@ -58,7 +58,8 @@ rlm-base-dev/
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions
-│   ├── post_build_support/     # What the build itself uses: build stamp type, readiness controller, bulk refresh flow, brand image placeholders (every build)
+│   ├── post_brand_placeholders/ # Grey logos for a build with no brand (quantumbit off)
+│   ├── post_build_support/     # What the build itself uses: build stamp type, readiness controller, bulk refresh flow (every build)
 │   ├── post_commerce/          # Commerce metadata
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
