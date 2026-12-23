@@ -18,7 +18,7 @@ invocable, the server activations — comes from `unpackaged/post_mcp/`,
 `unpackaged/post_mcp_custom/` and `tasks/rlm_mcp.py`, orchestrated by the `prepare_mcp`
 flow. That activates the hosted Revenue Cloud servers the org is offered and builds the
 custom `RLMSalesTransactions` server; whether a hosted one is served depends on the org's
-permissions (SKILL.md, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
+permissions (`references/build-surface.md` in the skill, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
 to the hosted `revenue-cloud` server and the custom one: resolve an org, authenticate
 against the ECA, and present several servers to an agent as one connector.
 

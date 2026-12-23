@@ -1092,6 +1092,8 @@ foundations:
         - skills/mcp-integration/tool-design.md
         - skills/mcp-integration/salesforce-mcp-server.md
         - skills/mcp-integration/mcp-door.md
+        - skills/mcp-integration/references/build-surface.md
+        - skills/mcp-integration/references/verification-status.md
       related_skills:
         - product-catalog-modeling
       tooling:
