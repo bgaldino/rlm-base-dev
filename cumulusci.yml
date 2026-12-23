@@ -131,7 +131,7 @@ project:
     # ── AI & Analytics ─────────────────────────────────────────────────────────
     einstein: true            # Einstein AI
     agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py omits an on-disk bundle that cannot compile from publish, activation and deactivation. RLM_Quoting_Assistant and RLM_Revenue_Quote_Management are excluded for now (todo 538, a platform publish defect).
-    analytics: true           # Enable CRM Analytics (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
+    analytics: true           # Enable CRM Analytics, and the QuantumBit brand's Analytics setting. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
 
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
@@ -1074,8 +1074,8 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Deploy the CRM Analytics setting the QuantumBit brand turns on
-      (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit because the platform
-      refused the setting in a build with the analytics flag off.
+      (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with
+      the analytics flag off leaves it out.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit_analytics
@@ -4146,7 +4146,7 @@ flows:
 
   assign_feature_psls:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission set licenses, and the template org licenses every build, after pre-deploy metadata is in place
+    description: Assign feature-gated permission set licenses, and the Analytics and template org licenses every build, after pre-deploy metadata is in place
     steps:
       1:
         task: assign_org_access
@@ -4159,8 +4159,10 @@ flows:
         options:
           access_set: einstein_licenses
       3:
+        # Every build, no flag: the platform adds UseTemplatedApp to RLM_RCB and RLM_RMI, and
+        # without this license the org refuses both groups (prepare_core step 10). Not
+        # tolerant: that step is, so a refusal here would surface only in prepare_billing.
         task: assign_org_access
-        when: project_config.project__custom__analytics
         options:
           access_set: analytics_licenses
       4:
@@ -4423,8 +4425,8 @@ flows:
         task: deploy_post_brand_placeholders
         when: not project_config.project__custom__quantumbit
       19:
-        # Apart from step 3: with analytics off the org has no Analytics license assigned
-        # (assign_feature_psls) and refused this setting, which failed the whole bundle.
+        # Apart from step 3, so that analytics off leaves this setting out: an org built that
+        # way refused it, which failed the whole bundle.
         task: deploy_quantumbit_analytics_settings
         when: project_config.project__custom__quantumbit and project_config.project__custom__analytics
 

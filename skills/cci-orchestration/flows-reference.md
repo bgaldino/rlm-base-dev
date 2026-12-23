@@ -107,7 +107,7 @@ Assign feature-gated permission sets, and the Unified Catalog groups every build
 
 ### `assign_feature_psls`
 
-Assign feature-gated permission set licenses, and the template org licenses every build, after pre-deploy metadata is in place
+Assign feature-gated permission set licenses, and the Analytics and template org licenses every build, after pre-deploy metadata is in place
 
 **Steps:**
 
@@ -115,7 +115,7 @@ Assign feature-gated permission set licenses, and the template org licenses ever
    - `access_set`: `clm_licenses`
 2. **task** `assign_org_access`  `when: project_config.project__custom__einstein`
    - `access_set`: `einstein_licenses`
-3. **task** `assign_org_access`  `when: project_config.project__custom__analytics`
+3. **task** `assign_org_access`
    - `access_set`: `analytics_licenses`
 4. **task** `assign_org_access`
    - `access_set`: `tso_licenses`

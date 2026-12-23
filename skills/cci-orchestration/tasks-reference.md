@@ -2098,7 +2098,7 @@
 
 ### `deploy_quantumbit_analytics_settings`
 
-**Description:** Deploy the CRM Analytics setting the QuantumBit brand turns on (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit because the platform refused the setting in a build with the analytics flag off.
+**Description:** Deploy the CRM Analytics setting the QuantumBit brand turns on (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with the analytics flag off leaves it out.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 

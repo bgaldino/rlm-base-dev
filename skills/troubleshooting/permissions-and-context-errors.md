@@ -1,6 +1,6 @@
 # Permission, PSG and Context Definition Errors
 
-Moved from `SKILL.md`; text unchanged. Permission set group, field-visibility and context-definition failures (step 1). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+Moved from `SKILL.md`. Permission set group, field-visibility and context-definition failures (step 1). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
 
 ## Permission & PSG Errors
 
@@ -14,6 +14,17 @@ then polls. If it times out:
 1. Check PSG status in Setup → Permission Set Groups
 2. Manually trigger recalculation
 3. Increase `timeout_seconds` option (default 300s)
+
+### Core group refused: "The user license doesn't allow the permission: UseTemplatedApp"
+
+**Symptom:** `core_groups` logs `2 refused` for `RLM_RCB` and `RLM_RMI` and the build goes on, then
+`deploy_post_billing` fails because an action such as
+`createBillingSchedulesFromBillingTransaction` cannot be found.
+**Cause:** the user had no license that allows `UseTemplatedApp`, which the platform adds to both
+groups. `assign_feature_psls` step 3 assigns `EinsteinAnalyticsPlusPsl` for this on every build; a
+build from before that change skipped it with `analytics` off.
+**Fix:** `cci task run assign_org_access -o access_set analytics_licenses --org <alias>`, then the same
+with `-o access_set core_groups`, and check that the second reports 0 refused.
 
 ### PSG reads "Updated" but its users lack fields a member set grants
 

@@ -14,7 +14,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | Flag | Default | Used in `when:` clauses |
 |------|---------|------------------------|
 | `agents` | `True` | 13 flow step(s) |
-| `analytics` | `True` | 3 flow step(s) |
+| `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 11 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
 | `billing` | `True` | 27 flow step(s) |
@@ -83,7 +83,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `analytics` (default: `True`)
 
-- `assign_feature_psls` step 3 → `assign_org_access`
 - `prepare_quantumbit` step 19 → `deploy_quantumbit_analytics_settings`
 - `prepare_analytics` step 1 → `enable_analytics_replication`
 
