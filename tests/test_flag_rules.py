@@ -106,8 +106,11 @@ class Allow(unittest.TestCase):
     def test_a_value_that_is_not_a_list_of_names_is_refused(self):
         self.assertEqual(fr.parse_allow(["a", " b "]), ["a", "b"])
         for value in (True, 3, {"a": 1}, [1]):
-            with self.subTest(value), self.assertRaises(fr.FlagRulesError):
-                fr.parse_allow(value)
+            with self.subTest(value):
+                self.assertRaises(fr.FlagRulesError, fr.parse_allow, value)
+                result = fr.check({**CUSTOM, "flag_rules_allow": value})
+                self.assertTrue(result.failed)
+                self.assertIn("must be a comma-separated list", fr.report(result))
 
     def test_the_hint_names_everything_the_build_needs_allowed(self):
         text = fr.report(fr.check({**self.FLAGS, "flag_rules_allow": "billing-needs-tax"}))

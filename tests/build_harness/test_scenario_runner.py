@@ -697,6 +697,14 @@ def test_contradicting_flags_stop_the_scenario_before_any_command(tmp_path, monk
     assert "tso-needs-billing" in (scenario_dir / "scenario.log").read_text(encoding="utf-8")
 
 
+def test_an_override_that_cannot_be_read_fails_its_scenario_only(tmp_path, monkeypatch) -> None:
+    """A result, not an exception: that would end a run of several scenarios without its reports."""
+    result, commands, _ = _flag_rules_run(tmp_path, monkeypatch, {"flag_rules_allow": True})
+    assert commands == []
+    assert (result["status"], result["failed_target"]) == ("failed", "flag_rules")
+    assert "comma-separated list" in result["failure_signature"]
+
+
 def test_an_allowed_rule_and_a_warning_are_logged_and_the_build_goes_on(tmp_path, monkeypatch) -> None:
     flags = {"tso": True, "clm_data": True, "flag_rules_allow": "tso-needs-billing"}
     result, commands, scenario_dir = _flag_rules_run(tmp_path, monkeypatch, flags)

@@ -17,7 +17,7 @@ BASES = ("measured", "derived", "decided")
 
 
 class FlagRulesError(ValueError):
-    """The rules file, or the list of allowed rules, cannot be used."""
+    """The rules file, or the value of the list of allowed rules, cannot be read."""
 
 
 @dataclass
@@ -25,11 +25,12 @@ class Result:
     errors: List[Dict[str, Any]] = field(default_factory=list)
     warnings: List[Dict[str, Any]] = field(default_factory=list)
     allowed: List[Dict[str, Any]] = field(default_factory=list)
-    unknown: List[str] = field(default_factory=list)
+    #: What is wrong with the list of allowed rules, one message each.
+    allow_errors: List[str] = field(default_factory=list)
 
     @property
     def failed(self) -> bool:
-        return bool(self.errors or self.unknown)
+        return bool(self.errors or self.allow_errors)
 
 
 def load_rules(path: Path = RULES_FILE) -> List[Dict[str, Any]]:
@@ -78,10 +79,18 @@ def _holds(flags: Mapping[str, Any], wanted: Mapping[str, bool]) -> bool:
 def check(flags: Mapping[str, Any], allow: Any = None, rules: Optional[List[Dict[str, Any]]] = None) -> Result:
     """Sort the rules these flags break. `allow` defaults to the flags' own flag_rules_allow."""
     rules = load_rules() if rules is None else rules
-    names = parse_allow(flags.get(ALLOW_KEY) if allow is None else allow)
+    result = Result()
+    try:
+        names = parse_allow(flags.get(ALLOW_KEY) if allow is None else allow)
+    except FlagRulesError as exc:  # reported as a broken rule is, so a run of several scenarios goes on
+        names = []
+        result.allow_errors.append(f"{exc}.")
     # Only an error can be allowed: naming a warning would do nothing, so it counts as a mistake.
     known = {rule["id"] for rule in rules if rule["severity"] == "error"}
-    result = Result(unknown=[name for name in dict.fromkeys(names) if name not in known])
+    result.allow_errors += [
+        f"{ALLOW_KEY} names {name}, which is not the id of an error rule in config/flag_rules.yml."
+        for name in dict.fromkeys(names) if name not in known
+    ]
     for rule in rules:
         if not _holds(flags, rule["when"]) or _holds(flags, rule["needs"]):
             continue
@@ -96,13 +105,12 @@ def check(flags: Mapping[str, Any], allow: Any = None, rules: Optional[List[Dict
 
 def report(result: Result) -> str:
     """What a person sees. Empty when there is nothing to say."""
-    lines = [f"ERROR   {ALLOW_KEY} names {name}, which is not the id of an error rule in config/flag_rules.yml."
-             for name in result.unknown]
+    lines = [f"ERROR   {message}" for message in result.allow_errors]
     for label, rules in (("ERROR  ", result.errors), ("ALLOWED", result.allowed), ("WARNING", result.warnings)):
         lines += [f"{label} {rule['id']}: {' '.join(rule['message'].split())} ({rule['fails_at']})" for rule in rules]
     if not lines:
         return ""
-    counts = [(len(result.errors) + len(result.unknown), "error"), (len(result.allowed), "allowed"),
+    counts = [(len(result.errors) + len(result.allow_errors), "error"), (len(result.allowed), "allowed"),
               (len(result.warnings), "warning")]
     summary = ", ".join(f"{n} {word}{'s' if n > 1 and word != 'allowed' else ''}" for n, word in counts if n)
     if result.errors:

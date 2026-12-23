@@ -19,7 +19,7 @@ non-fatal by default (warns and continues), so it is safe to run as the first
 step of a build flow or standalone.
 
 Usage:
-    In cumulusci.yml (as the first step of prepare_core, gated on scratch):
+    In cumulusci.yml (as step 1 of prepare_core, gated on scratch):
         fix_scratch_org_identity:
             class_path: tasks.rlm_fix_scratch_identity.FixScratchOrgIdentity
 
