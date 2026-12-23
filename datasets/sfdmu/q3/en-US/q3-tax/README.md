@@ -32,7 +32,7 @@ Product2.csv                             # 78 records
 
 ## Notes
 
-- **Mapping source:** the `sdb39-q3` source org's products (2026-11-02), translated to the qb-tax policy names:
+- **Mapping source:** the q3 source org's products (2026-11-02), translated to the qb-tax policy names:
 
   | Q3 source policy | qb-tax policy | Products |
   |---|---|---|

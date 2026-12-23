@@ -31,7 +31,7 @@ Product2.csv                             # 78 records
 
 ## Notes
 
-- **Source:** the `sdb39-q3` source org (2026-11-03). 32 of its 78 products have a
+- **Source:** the q3 source org (2026-11-03). 32 of its 78 products have a
   `DecompositionScope`, all `OrderLineItem`. It has **no fulfillment design**: 0 step
   groups, steps, dependencies, scenarios, workspaces, decomposition rules, fallout or
   jeopardy rules. So this plan ships none, and the Q3 products get no DRO fulfillment plans.
@@ -42,5 +42,5 @@ Product2.csv                             # 78 records
   inserted none. `Product2.csv` was unchanged: all 78 rows match the source by name.
 - **Product2 match:** the Update matches on `StockKeepingUnit`, which q3-pcm sets
   on every Q3 product. Most source-org products have no SKU, and two share the product
-  code `LPB001`, so compare against `sdb39-q3` by name, and extract from a built org.
+  code `LPB001`, so compare against the source org by name, and extract from a built org.
   A build with `q3` on holds the qb products too, so keep only the q3 SKUs from the extraction.

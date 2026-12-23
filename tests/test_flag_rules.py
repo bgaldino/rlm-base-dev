@@ -174,6 +174,9 @@ class Wiring(unittest.TestCase):
                     self.assertLess(both.index(after[task]), both.index(task), task)
                 loads = set(after) | set(after.values()) | {"create_sequence_policies"}
                 self.assertFalse(loads & set(build(q3=True, qb=False)))
+                held = {"insert_tax_data", "insert_billing_data", "create_sequence_policies"}
+                self.assertLessEqual(held, set(qb))
+                self.assertFalse(held & set(build(q3=True, refresh=True)), "not on a refresh")
                 for flag in set(FLAGS) - {"q3"}:
                     ran = set(build(**{"q3": True, flag: not CUSTOM[flag]}))
                     for task in q3:
