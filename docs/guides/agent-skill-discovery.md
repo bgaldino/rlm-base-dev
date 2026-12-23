@@ -169,7 +169,8 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 ### Since the move to `skills/`
 
 Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills. These checks
-cover installing, updating and listing; no skill was loaded in a session. For a short time after
+cover installing, updating and listing; no skill was loaded in a session on these routes. From a
+clone, one was, in Cursor only ([verification coverage](#verification-coverage)). For a short time after
 the move the repository kept a link to `skills/` at the old path, `.cursor/skills`. The two
 `npx skills update` results that compare all 53 skills come from the repository without that link; the plugin,
 `npx skills add` and `--discover` results come from when it was there.
@@ -281,7 +282,7 @@ checked without the former `.cursor/skills` link:
 |--------|--------|
 | Claude Code `2.1.353` | Listed once in a new session's skill list, in a fresh clone and a fresh, signed-out profile [Measured: 2026-12-23]. No skill was loaded |
 | Codex CLI `0.179.0` | Listed once by the CLI's app server, in a fresh clone and a fresh, signed-out Codex home [Measured: 2026-12-23]. No skill was loaded |
-| Cursor desktop app `3.35.4` (installed under the name Grok Build) | Listed once under Settings > Customize > Skills, in a new window on a fresh clone. The `toolchain` entry opens `.claude/skills/toolchain/SKILL.md` with its content [Measured: 2026-12-23]. The agent was not asked to list or load a skill |
+| Cursor desktop app `3.35.4` (installed under the name Grok Build) | Listed once under Settings > Customize > Skills, in a new window on a fresh clone. The `toolchain` entry opens `.claude/skills/toolchain/SKILL.md` with its content. In a new agent chat, `/toolchain verify` selected the skill, and the agent ran its read-only checks and returned its result table; which path it read the skill from was not observed [Measured: 2026-12-23]. That is one read-only invocation of one skill |
 | GitHub Copilot CLI `1.0.129` | Listed once by `copilot skill list`, from `.agents/skills`, in a fresh clone [Measured: 2026-12-23]. Loading a skill in a session is unchecked |
 | GitHub Copilot desktop app (version not recorded) | In a session set to run on the computer, listed once in the `/` command list, in a fresh clone [Measured: 2026-12-23]. In a session set to run in the cloud, that list shows only built-in skills; whether such a session finds the project's skills when it runs is unchecked, and so is loading a skill in either |
 
@@ -295,7 +296,7 @@ not been rerun since:
 | Cursor Agent CLI `2026.05.01-eea359f` | Invocation could not run without authentication; discovery and duplicate handling remain unverified |
 | Cursor desktop app `3.35.4` (installed under the name Grok Build; the version its agent reported; checked 2026-12-20 with the 53 skills the library held) | Asked to list its skills, the agent named all 53 repository skills once each, beside its own. No invocation was tried |
 
-Together these results cover discovery and one read-only invocation, not every workflow
+Together these results cover discovery and, in Codex CLI, Claude Code and the Cursor desktop app, one read-only invocation each, not every workflow
 or client version. Keep the catalog fallback below available.
 
 Official references describe the respective discovery locations:

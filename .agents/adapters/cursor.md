@@ -8,7 +8,7 @@ file-pattern rule files directly.
 - **Discovery coverage:** the skills live in `skills/`. `.agents/skills/` and
   `.claude/skills/` hold a link per skill, and Cursor may scan both. The Cursor desktop app
   (3.35.4, checked 2026-12-23) lists each repository skill once; the entry opened came
-  from `.claude/skills/`. The Cursor Agent CLI's discovery is unchecked. Use the canonical catalog paths if needed. See the
+  from `.claude/skills/`, and one read-only invocation (`/toolchain verify`) worked. The Cursor Agent CLI's discovery is unchecked. Use the canonical catalog paths if needed. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md).
 - **Outside a clone:** the zip and the installer carry the skill files alone, not yet verified
   in Cursor. See the [install guide](../../docs/guides/agent-skill-discovery.md).
