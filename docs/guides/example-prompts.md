@@ -232,6 +232,13 @@ the agent to stop at that step and tell you.
 
 State the org and what the agent may change. Use a scratch or sandbox org first.
 
+**Connect your org** (you do not need the setup above for this one: it signs in, and may install the Salesforce CLI, Python or this library's plugin after asking)
+
+```text
+Use the setup skill to connect my org at <your org's URL>. Tell me what you find first,
+ask before you install anything, and stay read-only.
+```
+
 **Prove a quote reaches an invoice**
 
 ```text

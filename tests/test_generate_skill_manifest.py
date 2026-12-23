@@ -1114,6 +1114,11 @@ def test_needs_line():
           line("build", ("build",), skill_id="toolchain") == (
               "**Needs:** To read, plan and run every step: a full clone; this skill sets up "
               "the build toolchain. " + OUTSIDE))
+    check("the setup skill's own line says it sets up what is missing",
+          line("knowledge", ("workstation",), skill_id="setup") == (
+              "**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI, "
+              "Python and the repository files (plugin or clone); this skill sets up what is "
+              "missing. " + OUTSIDE))
     check("another skill's id keeps the pointer",
           "`toolchain` skill" in line("knowledge", ("build",), skill_id="other"))
     check("a minimum that is the only full door is said once",
@@ -1466,6 +1471,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=300)
+    harness = Harness("generate_skill_manifest", expected=301)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

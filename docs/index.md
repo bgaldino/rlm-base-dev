@@ -10,6 +10,7 @@ Each skill's "Needs" line says what its steps ask for beyond that:
 | Goal | Guide |
 |---|---|
 | Install the skills in your coding agent, with no clone | [Use the skills in your coding agent](guides/agent-skill-discovery.md) |
+| Connect your org and install only what is missing, with your agent running the steps | [Setup skill](../skills/setup/SKILL.md) |
 | Find out what your setup can run, and what the rest would take | [Setup tiers skill](../skills/setup-tiers/SKILL.md) |
 | Give your agent a first task | [Skills quick start](../README.md#start-with-a-skill) |
 | Find the skill for an outcome, and the order to chain them | [Outcome guide](guides/outcome-guide.md) |

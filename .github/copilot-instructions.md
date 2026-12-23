@@ -21,7 +21,7 @@ AI agent instructions file. Read it for:
 
 If the person only wants to use the skills on an org somebody else built, do not start them
 on this repository's build toolchain. Read `skills/setup-tiers/SKILL.md` to find out
-what their setup can run; the no-clone install routes are in
+what their setup can run, or `skills/setup/SKILL.md` to connect their org; the no-clone install routes are in
 `docs/guides/agent-skill-discovery.md`.
 
 ## Reviewing a pull request

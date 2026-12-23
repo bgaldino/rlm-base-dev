@@ -105,7 +105,10 @@ codex plugin add revenue-cloud-foundations@rlm-base
 A plugin install copies the whole repository into the client's plugin cache, so skills can
 run this repository's scripts and read its data. Measured from the GitHub source on
 2026-12-20: about 155 MB in Claude Code, which also keeps a clone of the marketplace (about
-235 MB), and about 425 MB in Codex, whose copy keeps the git history.
+235 MB), and about 425 MB in Codex, whose copy keeps the git history; Codex keeps a clone of the
+marketplace too, about the same size again [Measured: 2026-12-23]. Both clients need Git. The
+[`setup`](../../skills/setup/SKILL.md) skill can run these commands for you, asking first, and
+says [how to remove the plugin](../../skills/setup/installs.md#this-librarys-plugin).
 
 **Updating.** The plugin manifests set no `version`, so in Claude Code the commit is the
 version and each new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off

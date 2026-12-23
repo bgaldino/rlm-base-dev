@@ -37,6 +37,10 @@ flow definitions, and flag conditions.
 
 ## Connect an org you were given
 
+To have your agent do this with you, ask it to use the
+[`setup`](../../skills/setup/SKILL.md) skill: it installs only what is missing, asks before each
+install, and tells you whether the org is production. By hand:
+
 This needs the Salesforce CLI
 ([install page](https://developer.salesforce.com/tools/salesforcecli)) and the org's login
 from whoever provisioned it. It needs no clone and no CumulusCI.

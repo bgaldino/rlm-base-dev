@@ -738,8 +738,13 @@ _DOOR_NEEDS = {
                     "(plugin or clone)"),
     "build": "a full clone with the build toolchain (the `toolchain` skill)",
 }
-#: What `build` reads as in the `toolchain` skill's own Needs line, which cannot point at itself.
-_BUILD_SELF = "a full clone; this skill sets up the build toolchain"
+#: What a door reads as in the Needs line of the skill that opens it, which must not ask for
+#: what it is there to set up.
+_SELF_NEEDS = {
+    "toolchain": {"build": "a full clone; this skill sets up the build toolchain"},
+    "setup": {"workstation": ("the `sf` CLI, Python and the repository files (plugin or clone); "
+                              "this skill sets up what is missing")},
+}
 NEEDS_BEGIN = "<!-- BEGIN GENERATED: needs -->"
 NEEDS_END = "<!-- END GENERATED: needs -->"
 _METADATA_KEY = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$")
@@ -874,11 +879,11 @@ def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
                skill_id: str = "") -> str:
     """The generated "Needs" line for a skill's SKILL.md. `repo_url` is the manifest's.
 
-    The `toolchain` skill's line does not point at the `toolchain` skill. The link is to
+    A skill that opens a door says so instead (`_SELF_NEEDS`). The link is to
     `tree/main` on purpose: the public reading copy of the repository is the current line.
     Several full doors are joined with " or " in the order `full_doors` lists them.
     """
-    phrases = {**_DOOR_NEEDS, **({"build": _BUILD_SELF} if skill_id == "toolchain" else {})}
+    phrases = {**_DOOR_NEEDS, **_SELF_NEEDS.get(skill_id, {})}
     if full_doors == ("knowledge",):
         # `knowledge` stands alone (parse_doors refuses it beside another door), so a
         # knowledge-only skill has no setup and no paths outside its folder to name.

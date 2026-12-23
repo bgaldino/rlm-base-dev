@@ -10,7 +10,8 @@ and have no Cursor-specific dependencies.
 In a clone, read [AGENTS.md](../AGENTS.md) for the shared safety rules, then choose a
 capability below. Not sure what your setup can run? Start with
 [setup-tiers](setup-tiers/SKILL.md): it checks what you have and says which skills are
-usable.
+usable. To connect an org, use [setup](setup/SKILL.md): it installs only what is missing, and
+asks first.
 
 Most skills can be read and planned from with the skill files alone, and no org connection;
 a skill's **Needs** line says when it asks for more, even to plan.
@@ -97,6 +98,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | knowledge → build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and the platform's schema definitions | Schema Validation | workstation → build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
+| Get connected: sign in to an org, install only what is missing, run a read-only check | Setup | knowledge → workstation | [setup/SKILL.md](setup/SKILL.md) |
 | Find out what this setup can do: which doors are open and which skills are usable | Setup Tiers | knowledge | [setup-tiers/SKILL.md](setup-tiers/SKILL.md) |
 | Create/modify SFDMU data plans | SFDMU Data Plans | knowledge → build | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
 | Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | knowledge → build | [toolchain/SKILL.md](toolchain/SKILL.md) |
