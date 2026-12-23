@@ -185,7 +185,7 @@ the payment later unapplied gave 0, 1,000, 700, 500 and 800 at five dates, as ex
 
 - **Don't date by `AppliedDateTime`.** An unapply row copies the original's, which gave 1,000 instead of 500 at one date.
 - An application made without an effective date gets the time it was applied.
-- Not measured: Header Level, converted negative lines and separate tax lines. As a check, run the sum for today first and compare it with `Balance`.
+- Not measured: Header Level, converted negative lines, separate tax lines, write-offs, tax adjustments and voided invoices. As a check, run the sum for today first and compare it with `Balance`.
 - An account statement can't do this: its totals are as of the moment it is generated [Help: ind.billing_account_statement_pdf_details].
 
 ## Orders that failed to become assets or schedules
@@ -195,7 +195,10 @@ category and primary record replaces it, so an old row doesn't prove the order i
 [Dev guide: sforce-api-objects-revenuetransactionerrorlog].
 
 The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
-([billing-setup](../billing-setup/order-to-billing-flow-entry-conditions.md)). So also list activated orders that have no billing schedule or asset, with SOQL.
+([billing-setup](../billing-setup/order-to-billing-flow-entry-conditions.md)). So also look for activated orders with no schedule or asset, by comparing
+lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't put
+either lookup inside a `NOT IN` subquery: both can point to several objects, and a semi-join on such a lookup matches nothing without an error
+([usage and billing errors](../troubleshooting/usage-and-billing-errors.md)). A line on a do-not-bill treatment is expected to have no schedule.
 
 ## Validation Checks
 

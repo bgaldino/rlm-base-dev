@@ -67,8 +67,10 @@ Read this to map a collections concept to an object, field or picklist. Parent:
   measurement is of object permissions, not of a user's visible rows, so whether the specialist set
   alone shows a collector another user's promises, or Payment Operations or Payment Admin is also
   needed, is [Open: as a user with the specialist set alone, query PaymentSchedule for a promise another user created].
-- A payment run sends the gateway a promise item's full amount even when every invoice on the plan is already settled:
-  [payment runs](../billing-operations/payments-and-credits.md#payment-runs) has the measurement and what to do.
+- **A promise can be charged after the customer paid.** When its schedule references the collection plan, as the repo's flow creates it, a payment
+  run sends the gateway the item's full amount even if every invoice on the plan is settled. An item whose schedule references a
+  settled invoice is canceled instead [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. What to do:
+  [payment runs](../billing-operations/payments-and-credits.md#payment-runs).
 
 ## Invoice facts a collections figure rests on
 

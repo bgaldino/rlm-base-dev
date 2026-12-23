@@ -163,10 +163,10 @@ is not measured [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
   `PATCH /services/data/v68.0/payments/merchant-accounts/{merchantAccountId}/saved-payment-methods/{savedPaymentMethodId}?effectiveAccountId={accountId}`
   with `{"markAsDefault": true}`, which also clears the old default [Platform behaviour, traced]. [Open: call it on an account with two
   saved methods and read `IsDefault` on both]
-- **Tokens stay with their gateway.** A saved method holds the token its gateway issued and requires a `MerchantAccountId`. A third-party
-  adapter's Sale request received a method created from such a token; the adapter was a mock, with no callout
-  [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. Don't plan to charge one gateway's token through another [inferred], and
-  move methods with the migration in *Gateway* above.
+- **Tokens stay with their gateway.** A saved method holds the token its gateway issued and requires a `MerchantAccountId`. The Billing
+  Checkout API created a method from a made-up token and passed it to a third-party adapter's Sale request; the adapter was a mock, with no callout
+  [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. [Open: import a method as in *Gateway* above, then charge it in a payment run].
+  That import brings in tokens a gateway already issued; don't expect it to make one gateway's token work on another [inferred].
 
 ## Level 2 and Level 3 card data
 
@@ -186,9 +186,10 @@ Payment reconciliation reads payment advice (lockbox files, documents, emails) a
 invoices [Help: ind.billing_payment_reconciliation]. It proposes matches; it doesn't record or apply cash. Not measured.
 
 - **Setup** [Help: ind.billing_payment_reconciliation_setup]: the Billing Admin and Data Cloud Architect permission sets, Data 360 connected,
-  Document AI, an Ingestion API connector, a vector search index on Account, and the Payment Reconciliation data kit. The repo configures none
+  Document AI, a custom batch data transform that turns the extracted text and numbers into the currency and date types reconciliation needs,
+  a vector search index on Account, an Ingestion API connector, and the Payment Reconciliation data kit. The repo configures none
   of it ([known limitations](../../docs/guides/known-limitations-264.md)).
-- **Run** two data transforms, `PaymentAdvicePaymentProofReconciliation` (advice to proof) and `PaymentAdviceInvoiceReconciliation` (advice
+- **Run** two more data transforms, `PaymentAdvicePaymentProofReconciliation` (advice to proof) and `PaymentAdviceInvoiceReconciliation` (advice
   to open invoices with a balance), from the Data Transforms tab or by API [Help: ind.billing_payment_reconciliation_run].
 - **What counts as a match.** The currency code must agree first. Then the payer is scored against accounts, an amount within 2% matches,
   and a date within 5 days matches. A short payment is recorded as a deduction with its code, such as `EARLYPAY`
@@ -213,8 +214,9 @@ open [Help: ind.billing_setup_credit_memos_payments_application_rules]:
   [Help: ind.billing_rules_based_credits_payments_application].
 - **Same currency only.** A payment run applies payments only to invoices of the same currency
   [Help: ind.billing_payment_batch_run_overview], and in a multi-currency org the apply call refuses a mismatch
-  [Platform behaviour, traced]. For a customer who pays in another currency, record the payment in the invoice's currency at the
-  amount the bank credited, and book any difference outside Billing [inferred].
+  [Platform behaviour, traced]. For a customer who pays in another currency, convert outside Billing and record the payment in the
+  invoice's currency at the converted amount. Keep the received amount, currency and rate in custom fields on the payment, and book any
+  difference outside Billing [inferred].
 
 **Settings code.** The value is stored coded: the build deploys `ruleBasedCrAndPymtAppln` =
 `{"first":"Payments","rules":["EA","OI","HI"]}` (the metadata has no separate enable element)
@@ -460,7 +462,7 @@ memo's amount and moved the memo to Draft Invoice Generated [Measured: 2026-12-1
 invoice moved the memo to Posted Invoice Generated [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. For a conversion by hand, Help
 has you select Manually Processed on the memo, which sets Posted Invoice Generated
 [Help: ind.billing_debit_memo_consideration_and_result]. Ingestion with the memo as `referenceEntityId` changed the
-status without that step.
+status without that step [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build].
 
 **Afterwards.** The status is Draft or Posted Invoice Generated, and the invoice line's Reference Entity Item is the memo line
 [Help: ind.billing_debit_memo_consideration_and_result], as measured. If the invoice holding the line is voided, deleted

@@ -77,10 +77,19 @@ A close checks the order of periods, not whether the work in the period is finis
 A draft invoice is the only exception that was run. Help says the job evaluates posted invoices and processed payments among others
 [Help: ind.billing_legal_entity_accounting_periods_close_result], so expect open payments, draft orders and unbilled schedules not to stop it either [inferred].
 
-**Look before closing.** Count, for the entity and the period's dates: draft invoices (`LegalEntityId`, `InvoiceDate`), payments with `Balance`
-greater than 0, draft orders, and billing schedules Ready For Invoicing. A flow with these four counts matched the same queries
-[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. A draft has no accounting period yet, so filter on dates
-[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build].
+**Look before closing.** A draft has no accounting period yet, so count by legal entity and by the period's dates. A flow with these six counts returned the
+same numbers as direct queries [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]:
+
+| Count | Filter besides the entity | Date |
+|---|---|---|
+| Draft invoices | `Status` Draft | `InvoiceDate` in the period |
+| Draft credit memos | `Status` Draft | `EffectiveDate` in the period, or `CreditDate` when it is blank [inferred] |
+| Payments not processed yet | `Status` neither Processed nor Canceled | `EffectiveDate` in the period [inferred] |
+| Payments with money left to apply | `Status` Processed, `Balance` greater than 0 | `EffectiveDate` in the period [inferred] |
+| Draft orders | `Status` Draft | `EffectiveDate` in the period |
+| Unbilled schedules | `Status` Ready For Invoicing | `NextBillingDate` on or before the period's end |
+
+`BillingSchedule` has no legal entity of its own: filter on `BillingScheduleGroup.LegalEntityId`.
 
 **Block the close while a draft exists.** A before-save flow on `LegalEntyAccountingPeriod`, run when `ClosureStage` changes from blank, looked for a
 draft invoice in the period and raised a custom error. The close was refused, the period stayed Open with `ClosureStage` blank, and after the draft was posted the
@@ -89,6 +98,9 @@ same period closed [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness bui
 - The user sees only "An error occurred while trying to update the record. Please try again.", not your message
   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Tell the accounting team what it means.
 - A retry after a failed start skips the check, because `ClosureStage` is no longer blank [inferred].
+- It needs transaction journals on: with them off, the close doesn't write `ClosureStage` first, so the flow never runs
+  [Platform behaviour, traced]. Not measured with journals off.
+- Running a closing definition directly, such as a clone, goes around it [inferred].
 
 **A cloned closing definition** ends with the period Closed, or Error if its job fails, but the foreign exchange and ledger-summary jobs that follow the shipped one
 don't run [Platform behaviour, traced].
@@ -158,6 +170,7 @@ What the runs showed about rules and rows:
 
 - **Equal priorities add up.** Three invoice line rules of priority 1 each wrote a debit and a credit, so every line got six journals
   [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. Give segment rules different priorities, or criteria that exclude each other.
+  The rules this repo loads have this problem: see [What the repo ships](#what-the-repo-ships).
 - **Split application rules by `Type`.** With one unfiltered rule on `PaymentLineInvoiceLine` and on `CreditMemoLineInvoiceLine`, an unapply posted in the
   same direction as the apply, so receivables were off by twice the amount unapplied. Separate rules with the criterion `Type` Equals Applied and Unapplied, with the
   accounts swapped, posted it correctly [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
@@ -225,7 +238,12 @@ legal entity accounting periods; it reads the legal entities that `qb-tax` creat
 `deploy_billing_id_settings` sets the org defaults
 [Repo: datasets/sfdmu/qb/en-US/qb-billing/README.md,
 datasets/sfdmu/qb/en-US/qb-tax/README.md, billing-setup/shipped-billing.md].
-That journals appear correctly on a posted invoice for the repo's rules: not measured.
+
+**The shipped invoice line rules overlap.** The plan loads three active rules of priority 1 for `InvoiceLine` on the US entity (USD Revenue Rule, USD Invoice Line
+Hardware and the SaaS deferred revenue rule), all debiting 1100, and loads no criteria records for the last two
+[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. A harness build with three priority-1 invoice line rules wrote three debit and credit pairs
+for every line [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], so receivables come out three times too high [inferred]. Before you demonstrate the ledger, deactivate two of the
+rules or give them criteria that exclude each other.
 
 ## Read-backs
 
@@ -234,14 +252,14 @@ SELECT Id, Name, Status FROM LegalEntity
 SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod
 SELECT Id, Name, AccountingCode FROM GeneralLedgerAccount
 SELECT Id, Name, LegalEntityId FROM GeneralLedgerAcctAsgntRule
-SELECT Id, ActivityDate, Debit, Credit, ReferenceTransactionRecordId, GeneralLedgerAcctAsgntRuleId FROM TransactionJournal
+SELECT Id, ActivityDate, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, ReferenceTransactionRecordId, GeneralLedgerAcctAsgntRuleId, GenlLdgrJournalEntryRuleId FROM TransactionJournal
 SELECT Id, PrimaryRecordId, PrimaryRecord2Id, ErrorMessage, Request FROM RevenueTransactionErrorLog WHERE Category = 'Transaction Journal Generation'
 SELECT Id, LegalEntityAccountingPeriodId FROM GeneralLdgrAcctPrdSummary
 ```
 
 Check: every legal entity used by a treatment has an Open period covering the invoice date;
 each transaction type per entity has an assignment rule; a posted invoice produces a
-balanced pair of journals for each rule that applies; a closed period's closing balances become the next period's
+balanced pair of journals for each rule that applies, or for each of that rule's journal entry rules when it has them; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
 (the balances were not compared in the measured close). A draft posted after its period closed lands in the next open one
 ([What a close checks](#what-a-close-checks)); for quote and order creation see

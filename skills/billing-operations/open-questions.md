@@ -54,8 +54,9 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 - **Payment method sets on a payment link.** Routing payment runs by `PaymentRunMatchingValue` is measured
   ([payments-and-credits.md](payments-and-credits.md#payment-runs)). [Open: on an org with a Salesforce Payments merchant and a Pay Now store, create links with two
   method sets and read what the pay page offers]
-- **One payment item over two invoices**, a treatment detail's matching value against a flow's, and changing the default saved method: the open checks are in
-  [payments-and-credits.md](payments-and-credits.md#payment-runs). What a run does to a promise item after a manual payment is measured there.
+- **One payment item over two invoices** and a treatment detail's matching value against a flow's: the open checks are in
+  [payments-and-credits.md](payments-and-credits.md#payment-runs). Changing the default saved method, and charging an imported one:
+  [Saved payment methods](payments-and-credits.md#saved-payment-methods). What a run does to a promise item after a manual payment is measured there.
 
 ## Accounting
 
