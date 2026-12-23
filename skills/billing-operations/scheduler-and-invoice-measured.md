@@ -92,8 +92,8 @@ Call the Invoice Creation API (`POST /commerce/invoicing/invoices/collection/act
 `Posted`), `invoiceDate`, `billingScheduleIds` (up to 200) and the bill-through date as `targetDate`
 [Dev guide: connect-resources-create-invoices-from-billing-schedules].
 
-- **Send the schedule ids alone.** An account id in the same request takes precedence and bills its other schedules too. T15 Expect the
-  same of an order id [inferred].
+- **Send the schedule ids alone.** An account id in the same request takes precedence and bills its other schedules too. T15 An order
+  id (`billingTransactionId`) takes precedence over both [Dev guide: connect-resources-create-invoices-from-billing-schedules].
 - **On or before.** A period that starts on the target date is billed. T15
 - **The rest of a term:** the term's end date as target billed all twelve months of a monthly schedule on one invoice, one line per
   period; posting it left the schedule `CompletelyBilled` and its sibling on the same order untouched. T15
@@ -120,7 +120,9 @@ Voiding an invoice reverts its schedule to Ready For Invoicing. T15
   [Open: a document template that lists these rows under a merged line]
 - **Keep an amendment on its own line.** Setting that schedule's `InvoiceGroupType` to Billing Schedule before the run
   did it, but on a separate invoice. T13 No setting for separate lines on the same invoice was found in Help.
-- **Different periods don't merge**, except [after a cancellation](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills). A run over several periods, or the catch-up after a suspension, writes one line
+- **Different periods don't merge**, except where a negative schedule nets out the original's remaining term:
+  [after a cancellation](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills), or on a
+  [rebill after a void and a price amendment](invoicing.md#void-correct-rebill). A run over several periods, or the catch-up after a suspension, writes one line
   per period. T13 For one line across periods set `BillingTerm` before activation: monthly with a term of 3 gave one line of
   300 for three months. Afterwards it is fixed: an edit on the activated order product did not reach the schedule, and
   the schedule and group fields aren't editable. T13

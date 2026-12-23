@@ -29,8 +29,8 @@ cancellation schedule. Once the invoice is posted, both read `CompletelyBilled`
 | On the next billing date | One zero line for the remaining term |
 | Inside a period not yet billed (15 January) | Two lines, +900 for the remaining term and -854.84 from the cancellation date; the net of 45.16 is the charge for 1 to 14 January |
 
-- The zero line has quantity 0, `HasMultipleItems` true and no `BillingScheduleId`; its two `BillingPeriodItem` rows (+900 and -900)
-  name the schedules.
+- The zero line has quantity 0, `HasMultipleItems` true and no `BillingScheduleId`; its two `BillingPeriodItem` rows, equal and
+  opposite (+900 and -900 in the first case), name the schedules.
 - **To put these lines on their own invoice**, call the Invoice Creation API for both schedule ids with `action` `Posted` and the target date equal to the
   original schedule's `BilledThroughPeriod`. For a cancellation inside a billed period the lines were the same, and a
   later run left both schedules out. The unbilled-period case was billed only by a scheduled run.

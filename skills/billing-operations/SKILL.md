@@ -331,7 +331,7 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `SELECT Id, Status, NextBillingDate FROM BillingSchedule WHERE Id IN ('<ids>')` shows the date moved back to the voided period. After the
   correction, read the group fields you changed; after the rebill, check the new invoice as for on-demand generation.
 - **Next billing date override.** Wait for: none. `SELECT Id, NextBillingDateOverride, EffectiveNextBillingDate FROM BillingScheduleGroup WHERE Id = '<group>'`
-  has the override you set, and `EffectiveNextBillingDate` unchanged. After the run that bills it, the override is null.
+  has the override you set, and `EffectiveNextBillingDate` unchanged. After on-demand generation bills it, the override is null; a batch run is not measured.
 - **Standalone schedule amendment** ([invoicing.md](invoicing.md#amend-a-billing-only-schedule-group)). Before it, record the group's rows from
   `SELECT Id, Category, Quantity, UnitPrice, TotalAmount, BillingTermUnit, BillingScheduleStartDate, BillingScheduleEndDate, CancellationDate FROM BillingSchedule WHERE BillingScheduleGroupId = '<group>'`.
   Wait for: the returned `statusUrl` to report the request completed; an error, or no result after about two minutes, is a failure to investigate. Then

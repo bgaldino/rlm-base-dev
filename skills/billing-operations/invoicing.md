@@ -49,8 +49,9 @@ as an admin, from an autolaunched flow with no Apex:
 - **One request per call.** Two inputs in one call were both refused (`LIMIT_EXCEEDED`), so don't call it from a
   bulk record-triggered flow.
 - **Sub-action names depend on the key.** A request keyed on `BillingScheduleGroupId__std` took `QuantityAmendment` and
-  `ChangeEndDate`; it refused `QuantityAmend` and `EndDateChange`, which the dev guide lists for amendments
-  [Dev guide: connect-requests-billing-schedule-input-for-amendment]. A price change is `PriceAmend`.
+  `ChangeEndDate`; it refused `QuantityAmend` and `EndDateChange`, the names the dev guide uses for requests keyed on
+  `RelatedTransactionId__std`; its group-keyed samples show the accepted names. A price change is `PriceAmend` for either key
+  [Dev guide: connect-requests-billing-schedule-input-for-amendment]; it was measured in a separate run, not through this flow.
 - **Frequency.** `BillingFrequencyChange` to Quarter was refused until the request gave a billing start month. A billing
   term change was refused as unsupported.
 - **What it writes.** A quantity increase added one schedule. A frequency or end-date change cancelled the original from
@@ -309,11 +310,13 @@ Void a Posted Invoice API permission set, which the API needs [Dev guide: connec
    void only the most recent invoice on a billing schedule." After voiding the newer invoice the older one could be voided, and each
    void moved the schedule's next billing date back.
 2. **Correct the data before generating again.** On the schedule group, a new payment term, billing address, bill-to contact and tax
-   treatment all landed on the rebilled invoice. The billing account isn't a group field. For an amount, amend after the void.
+   treatment all landed on the rebilled invoice. The group's billing account (`BillingAccountId`) can't be edited, so this
+   doesn't correct a wrong account. For an amount, amend after the void.
 3. **Generate again.** The group correction gave one invoice for both voided periods.
 
 - **Void before a price change.** Void, amend, generate gave one corrected charge plus a zero line. The same amendment without the
-  void gave a net-negative invoice and an automatic credit memo, with the original still posted.
+  void gave a net-negative invoice and an automatic credit memo, with the original still posted; that request had to leave out the
+  original schedule's id, or the whole call was refused ("don't meet the filter criteria").
 - **No link to the original.** The rebilled invoice's `ReferenceEntityId` was null; the void's credit memo points to the voided invoice.
 - **A wrong Description** can be edited on the posted invoice, with no void.
 
