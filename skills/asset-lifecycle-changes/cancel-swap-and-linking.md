@@ -152,7 +152,9 @@ permission gate are in the same file → Managed Asset Viewer: what an admin can
 [Open: each needs a live check before it is stated as fact]
 - A renewal line's quantity is editable in standard Revenue Cloud (blocked only in Communications promotions orgs
   unless an edit-on-amend setting is on); the renew API takes no quantity.
-- An inactive price book entry blocks cancel, amend and renew line inserts; a qualification rule is the end-of-sale lever.
+- An inactive price book entry blocks cancel, amend and renew line inserts; a qualification rule is the end-of-sale lever
+  in Browse Catalogs and Quick Add only, because a Place call still saves the product
+  ([`discovery-and-clone.md`](../product-catalog-modeling/discovery-and-clone.md)).
 - Removing a one-time line on a renewal counts as a cancellation with full credit.
 - Asset, state period and contract-relationship starts derive from the order item start; the relationship must start
   on or after the contract start.

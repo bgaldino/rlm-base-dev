@@ -5,15 +5,23 @@
 > It extends [`runtime-behavior.md`](runtime-behavior.md) and [`page-configuration.md`](page-configuration.md);
 > facts there are not repeated. Tags: `T15` = `[Measured: 2026-12-15, 264.15.x (USA1016), ent-r1 harness build]`,
 > `T16` = `[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. The editor is UI-only
-> evidence: browser runs, with SOQL read-back. Behaviour on other builds is `[Open]` unless tagged.
+> evidence: browser runs, with SOQL read-back. `T14` = `[Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]`. Behaviour on other builds is `[Open]` unless tagged.
 
 ## 1. Cells, Save and errors
 
 - **When the Save bar appears.** Number cell: after Enter or Tab. Popup cell (picklist, Adjustment Type):
   after Tab or a click outside the popup; Enter with focus on the list reopens it. STLE Save commits a cell
-  that is still open; the legacy TLE Save does not [T15].
-- **Enter commits a cell.** There is no multi-line entry in a cell; the Rich cell is a plain textarea. The
-  side panel is read-only, its edit icon opens the layout's edit form, and rich text shows as raw HTML there [T15].
+  that is still open [T15]; the legacy TLE Save does not [Platform behaviour, traced], so press Enter or Tab first there.
+- **Enter commits a cell.** There is no multi-line entry in a cell; the Rich cell is a plain textarea. A
+  line's side panel is read-only, its edit icon opens the layout's edit form, and rich text shows as raw HTML there [T15].
+- **Side panel layout.** A line's Details tab is one flat list with no sections. Its edit form is laid out by the page
+  layout's sections and saves at once, without the Save bar; the grid shows the new value without a reload, but a
+  Quantity change made there did not reprice the line, so click Reprice All after one. A group's panel does show its page layout's sections, has a pencil on
+  each field, and saves through the editor's Save bar [T14].
+- **Rows load expanded.** The STLE opens every bundle level and group expanded on each load, and no component property changes
+  that. A row the rep collapses stays collapsed through Reprice All, then opens again on reload. The legacy TLE opened the
+  same bundles collapsed [T14].
+- **Deleting a line** asks for confirmation, and the line is removed only on Save [Measured: 2026-11-26, 264, ent-sb0 harness build].
 - **Multi-line paste** into a cell blanks the focused cell, and the line then prices at zero [T15]. Grid
   copy is single-cell only [T15].
 - **Failed save.** A rejected save (validation or pricing error on a row) shows the action-bar Error icon and
@@ -23,18 +31,28 @@
 - **Edits to a custom field that is not in the context definition are dropped silently on save.** Custom
   cells are read-only on unsaved quick-add rows. A formula column needs no mapping [T15].
 - **Dependent picklists** and `$Source.Product2Id` lookup filters work on saved rows [T15].
+  A lookup such as Product can't be the controlling field: a controlling field must be a picklist or checkbox. To limit
+  values by product, either have a flow set a controlling picklist on the line (its column can stay hidden), or use a
+  lookup to an option object filtered on `$Source.Product2Id`; the lookup filter was also enforced on API writes [T15].
+  A field the filter reads need not be a column on current 264 [Platform behaviour, traced].
+  [Open: search a lookup whose filter reads a line field that is not a column, and check that only matching records show]
 - **Header labels.** A column header shows the label only; the side-panel read view shows no field help, the
   edit form does. A merged-column header is the line field's label (STLE only) [T15].
+  Renaming a standard line field (Setup > Rename Tabs and Labels) changed its column header and its entry in the
+  Adjustment Type picker, for the whole org; the merged column's own header stayed "Adjustment Type" [T15].
 - **Lookup columns.** `displayFields` refuse a raw lookup Id: use `<Object>.<Lookup>__r.Name[<Object>]`
   (the `X__r.Name[Object__c]` form). The column is headed with the lookup's label; a two-hop column shows an
   empty cell; the side-panel label carries a `[rel__r]` prefix (open defect, scheduled 268) [T15].
 - **Columns.** The first column is always the product column: putting Quantity first or removing Product Name
-  changes nothing, and a user's column freeze is lost on reload. The editor needs a Product Name column for
+  changes nothing, and a user's column freeze is lost on reload.
+  Reps can't drag a header to reorder columns; the order comes from Display Columns [Platform behaviour, traced]. The editor needs a Product Name column for
   quick add. Column widths change between loads, so scripted runs resolve a cell from its header and open it
   with click then Enter, not by coordinates (`robot-testing/patterns.md`) [T15] [T16].
 - **Grid height.** The grid fills from where the editor starts down to the window bottom, with a floor of
   305 px (about eight rows). Components above the editor push it down and shrink it to the floor, which an
   ordinary window can reach. Put the editor first on its tab; there is no line-count setting [T15] [T16].
+  Longer quotes scroll inside the grid. If the height looks wrong, switch to another tab and back: that restored a
+  height forced out of range in a test [T15].
 - **Refresh.** Refresh Tab (and `refreshTab()`) reloads the STLE. An open STLE picks up server-side price
   changes without a reload; only the viewing user's own commits auto-refresh (section 6). Lines with a null
   group are hidden but counted in the totals; set the group id when writing lines through Place [T16].
@@ -43,11 +61,15 @@
 
 - **Quick Add.** Results sort by product name ascending, 12 per page (more only on scroll), one row per price
   book entry, in a 200 px popover. The input row is hidden once lines exist: use the row-end plus button.
-  It is pinned right and its search opens in the left-pinned column. An empty quote shows a search row
+  It is pinned right, sits on top-level lines only (not bundle components), and its search opens in the left-pinned column;
+  the editor header has no Quick Add. An empty quote shows a search row
   automatically. Unsaved cells are locked. It finds only catalog-indexed products: after adding products,
   rebuild the PCM index and refresh the price book entry decision table before Quick Add or a clone sees
   them (a new entry gives `ProductDetailsNotFound` until then) [T15].
 - **Row template.** A Quick Add row shows no product code; the catalog is its subtitle [T15].
+- **Finding a product by code.** Typing a product code or SKU works only with **Use Indexed Data for Product Listing and
+  Search** on, those fields searchable in the product index, and a full rebuild done; searchable fields and a rebuild alone
+  returned nothing. With **Partial Search** also on, a contiguous part of the code matched. Press Enter to run the search [T14].
 - **Browse Catalogs.** Add saves the quote. Save & Exit returns to the product list (the PLP) with only
   Close; there is no Add Items to Quote button; View Quote Lines is a preview. Only the large-transaction
   variant returns to the quote. A double Save & Exit duplicates lines. Configuring a product already on the
@@ -68,7 +90,12 @@
   and custom group columns need the context definition (`page-configuration.md` section 8) [T15].
 - **Line order through the API.** PST inserts lines in arbitrary order unless `SortOrder` is sent; the editor
   displays by SortOrder ascending, and a clone keeps the order only when the source had SortOrder [T15]
-  (`../rlm-business-apis/SKILL.md`).
+  (`../rlm-business-apis/SKILL.md`). Cloning one line inside its quote copies its SortOrder, so the copy ties with its source [T14].
+- **What sets the displayed order.** The sort field is fixed: `SortOrder` for quote lines and groups, `LineNumber` for order
+  products, with no admin setting [Platform behaviour, traced]. Lines with no SortOrder show in creation order, and bundle
+  children stay under their root whatever their own value. A before-save flow that set SortOrder on line create changed the
+  displayed order without making the quote stale, and Create Order copied the values to `OrderItem.LineNumber` [T14]. Sorting by a
+  column header changes only the view, not SortOrder [Platform behaviour, traced].
 
 ## 4. Custom fields on lines (survive save, Place and copy to order)
 
@@ -83,7 +110,13 @@
   [T15] (`../context-service/SKILL.md`). One unmapped Quote header field was kept by a Place PATCH
   (`../rlm-business-apis/measured-api-recipes.md`).
 - A QuoteLineItem validation rule that reads the account must use `Quote.QuoteAccount` (`Quote.Account` does not
-  compile). One failing line fails the whole Place call and, for the validation-rule failure measured, leaves a header with no lines [T15]; which refusals leave a header is in `../rlm-business-apis/measured-api-recipes.md` and, for validation-rule failures, `../rlm-business-apis/SKILL.md` (Place failures and line dates).
+  compile). Help says a formula can't span a derived lookup, and names `Quote.AccountId` and
+  `QuoteLineItem.ParentQuoteLineItemId` [Help: ind.qocal_view_and_edit_quotes]. Measured: a formula that spans `ParentQuoteLineItem` fails to
+  deploy ([`full-term-value.md`](../pricing-setup/scenarios/full-term-value.md)), and a validation rule couldn't read the parent line's Id to tell
+  a bundle child from a standalone line ([`selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md)).
+  A span through `QuoteAccount` works: the
+  approvals bundle ships `QuoteAccount.Name` [Repo: unpackaged/post_approvals/objects/Quote/fields/RLM_Account_Name__c.field-meta.xml].
+  One failing line fails the whole Place call and, for the validation-rule failure measured, leaves a header with no lines [T15]; which refusals leave a header is in `../rlm-business-apis/measured-api-recipes.md` and, for validation-rule failures, `../rlm-business-apis/SKILL.md` (Place failures and line dates).
 - **Attribute as a column.** The prehook (primary) or an async flow copies an attribute to a custom line field
   that the Display Column shows. An async flow write flags the quote `TransactionIncomplete`, which blocks
   Create Order until a reprice; Refresh clears the flag [T15] [T16].

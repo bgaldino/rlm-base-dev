@@ -79,8 +79,13 @@ Tier names are from the platform's element registration, no Tier step ships in t
 - Ordering is element order in the procedure; there is no separate priority field
   on these elements. [inferred from Repo]
 - Each element writes `NetUnitPrice`/`Subtotal`; with `HideWaterfall=false` its step
-  shows in the price waterfall (tier steps list each band with lower/upper bound,
-  type, value and discounted price). [Repo][Platform behaviour, traced]
+  shows in the price waterfall [Repo]. Tier Discount steps list each band applied, with lower/upper bound,
+  type, value and discounted price [Platform behaviour, traced]. A Volume Discount step does not
+  show its band: the line editor's Net Unit Price hover showed only the applied value and amount, and
+  the waterfall API returned the line quantity as both `LowerBound` and `UpperBound`
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. To show the bands, read
+  `PriceAdjustmentTier` for the line's product, selling model, schedule and currency within the effective dates
+  (query in [`price-adjustment-schedules.md`](../../pricing-setup/price-adjustment-schedules.md#verify)).
 - Output Resolution is supported only on List Price, Price Tracking and Price Adjustment
   Matrix, and its Stack/Sequence strategies only on the matrix [Help
   ind.pricing_procedure_output_resolution.htm]. It is **not** available on Volume or

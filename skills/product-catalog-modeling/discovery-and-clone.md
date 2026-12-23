@@ -206,9 +206,15 @@ Qualification rules decide which products and categories a transaction may see; 
   a context definition, decision tables (usage Product Qualification and Product Category Qualification) [Help: `ind.product_catalog_create_dt_for_product`],
   and a qualification procedure; test with Simulate, then activate. [Help: same article, `ind.product_catalog_simulate_and_activate_a_qualification_rule_procedure`]
 - **Default and precedence:** no rule means qualified; qualification beats disqualification on categories. [Help: same article]
-  IsQualified counts as qualified when True or Null and disqualified when False, so a lookup with no row
-  leaves the product qualified; restricting by region needs disqualification rows (or rows carrying False). [Help: `ind.product_catalog_attribute_mapping_in_qualification_rule_procedures`]
-- **Where it applies:** disqualified products do not appear in Browse Catalogs and cannot be added. [Help: `ind.product_catalog_qualification_rules`]
+  IsQualified counts as qualified when True or Null and disqualified when False, so a product with no
+  row at all stays qualified. [Help: `ind.product_catalog_attribute_mapping_in_qualification_rule_procedures`] A product that has qualification rows but
+  matches none of them is disqualified, so qualification rows can restrict by region
+  ([rule behavior](../decision-tables/qualification-table-refresh.md#qualification-rule-behavior)).
+- **Where it applies:** disqualified products do not appear in Browse Catalogs and, per Help, cannot be added. [Help: `ind.product_catalog_qualification_rules`]
+  Measured, Place Sales Transaction does not enforce the rule: with the shipped procedure, Quick Add and Browse Catalogs both hid products
+  that had a product or category **qualification** row but did not match it, but a Place call saved them, with catalog validation and configuration rules off and on.
+  (Category **disqualification** rows need an element the shipped procedure lacks: [`catalog-measured-behavior.md`](catalog-measured-behavior.md#category-disqualification).)
+  Where it must hold for API or imported lines, add your own check on save. [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
   The configurator evaluates qualification from a user context passed by the Data Manager and returns
   `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`, `ind.product_configurator_data_types_for_configurator_user_interface`] Qualification does
   not apply within product details when the configurator calls product discovery for them. [Help: `ind.product_catalog_product_catalog_management_limits`]
@@ -225,7 +231,7 @@ Qualification rules decide which products and categories a transaction may see; 
 - [Open: point Product Discovery Settings at a procedure that reads a disqualification table keyed on product and
   region (region mapped from the account). Quote two accounts in different regions; confirm Browse Catalogs and the
   configurator show only allowed components; control: a component with no rule; negative: a quote with no account;
-  change a row, refresh, recheck; add a category-level element inside the Product Qualification procedure and confirm it applies. Restore the setting afterwards.]
+  change a row, refresh, recheck. Restore the setting afterwards.]
 
 ## Recommendations
 

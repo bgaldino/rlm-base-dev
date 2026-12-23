@@ -18,7 +18,12 @@ steps [Help: ind.qocal_customize_transaction_line_editor]:
    pick side panel fields.
 4. For the STLE with group ramps, pick the fields for the View Ramp Details and Edit Ramp Schedule
    window.
-5. Save, activate, and pick a form factor.
+5. Save, activate, and pick a form factor. The STLE supports only the desktop (Large) form factor, so it can't go on a phone
+   record page [Platform behaviour, traced].
+
+The line editor can't be a step in a guided flow: a screen flow containing the quote and order line table, or the partner
+portal's, was refused at deploy, while one containing the Product List Container deployed
+[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build].
 
 The editor shows as **Quote Line Items** on a quote and **Order Products** on an order. Users need a
 Revenue Cloud permission set such as Assetize Order or Price and Tax Calculation for Quoting
@@ -218,6 +223,14 @@ below are what the 264 editor does.
   Adjustment and opened the same action. `ManageHeaderAdjustment` (the Help table's name) and an invented name
   deployed without error and were silently dropped: no button, no message. Use `QuoteAdjustment` (quote) as
   the repo does [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
+- **Hiding a button, or showing it to some users only:** once a custom layout is saved the editor uses it instead of the default
+  [Help: ind.qocal_action_button_group_important_considerations], so leave out an action such as Add Assets to remove its
+  button [inferred]. That removes the button only, not the API route. The layout editor described above has no field for a
+  per-user or per-record rule [inferred]; the header itself hides only
+  actions the rep has no access to or that don't apply to the record's state
+  [Help: release-notes.rn_transaction_management_stle_enhance_button_groups]. For different buttons by persona, assign different record
+  pages by app, record type or profile [inferred]. [Open: leave Add Assets out on a page assigned to one profile; check that the
+  button is gone there, the other actions stay, and another profile still sees it]
 - **Browse Catalogs** is not in the picker [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. The repo's placement on the record-page highlights panel stands.
 - **Limits:** App Builder clamps a group's count to the number of actions in it (11 typed in a 6-action group
   became 6) and saved two groups with 14 visible slots without a warning [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. At run time only actions that apply
@@ -278,7 +291,9 @@ registers `RLM_Product_Configurator_Flow` (non-blocking, instant pricing on) as 
 
 - **Setup:** Setup > Change Data Capture > select **Quote** and **Order**. Don't select child
   objects; the parents cover lines, groups, line details and line attributes. Selecting only one
-  object limits auto-refresh to that object. No new permission is needed.
+  object limits auto-refresh to that object. Help lists no extra permission, but a measured rep with Read and Edit on Quote
+  got no refresh until View All on Quote was added; read the caution about that grant in
+  [`stle-measured-behaviour.md`](stle-measured-behaviour.md) section 6 first.
 - **In this repo** the `enable_change_data_capture` task does this, adding only what is missing and
   warning instead of failing if the org's CDC allocation is used up; it is step 17 of `prepare_core`
   [Repo: cumulusci.yml].
