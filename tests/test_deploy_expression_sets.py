@@ -16,9 +16,11 @@ must expect only what was actually deployed.
 import base64
 import importlib.util
 import io
+import json
 import logging
 import re
 import sys
+import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +35,7 @@ mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
 
+from scripts.expression_sets._overlay import apply_overlay  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("deploy expression sets")
@@ -200,6 +203,7 @@ def make_task(mode, rows, package_b64):
     task.options = {"version_check": mode}
     task.org_config = type("Org", (), {"name": "tk-org", "username": "u@x.test"})()
     task.version_check = mode
+    task.overlay = None
     task._deployed_package = package_b64
     task._sf_client = _FakeSf(
         [{"Id": f"9QL{i}", "ExpressionSetDefinition": {"DeveloperName": d}}
@@ -504,7 +508,210 @@ try:
 finally:
     restore()
 
-check("the option is declared on the task",
-      "version_check" in mod.DeployExpressionSets.task_options)
+check("the options are declared on the task",
+      {"version_check", "overlay_file", "apply_overlay"} <= set(mod.DeployExpressionSets.task_options))
+
+# ---------------------------------------------------------------------------
+print("\n[4] the approval steps in the package (todo 620)")
+
+OVERLAY_FILE = REPO / "datasets" / "expression_set_overlays" / "approval_flags.json"
+check("the task merges the approvals overlay when the approvals flag is on",
+      "overlay_file: datasets/expression_set_overlays/approval_flags.json" in body
+      and "apply_overlay: $project_config.project__custom__approvals" in body)
+
+overlay = mod.load_overlay(OVERLAY_FILE)
+base_xml = mod.package_member(package, PRICING)
+merged_package = mod.overlay_package(package, overlay)
+merged_xml = mod.package_member(merged_package, PRICING)
+MD = mod._MD_NS
+
+
+def version_parts(xml):
+    version = mod.ET.fromstring(xml).find(f"{MD}versions")
+    return tuple({e.findtext(f"{MD}name"): e for e in version.findall(f"{MD}{kind}")}
+                 for kind in ("steps", "variables"))
+
+
+def field(element, name):
+    return element.findtext(f"{MD}{name}")
+
+
+base_steps, base_vars = version_parts(base_xml)
+steps, variables = version_parts(merged_xml)
+new_steps = {s["name"]: s for s in overlay["addSteps"]}
+check("the package gains the overlay's 12 steps and 8 variables, and nothing else",
+      steps.keys() - base_steps.keys() == new_steps.keys() and len(new_steps) == 12
+      and variables.keys() - base_vars.keys() == {v["name"] for v in overlay["addVariables"]}
+      and base_steps.keys() <= steps.keys() and base_vars.keys() <= variables.keys())
+
+anchor = int(field(base_steps["Calculatecostandmarginforpricedlines"], "sequenceNumber"))
+top = {n: int(field(e, "sequenceNumber")) for n, e in steps.items() if not field(e, "parentStep")}
+check("the four groups follow the cost and margin step in band order",
+      [top[f"RLMApprovalFlags{n}"] for n in ("Reset", "Manager", "Director", "VP")]
+      == [anchor + i for i in range(1, 5)], top)
+check("every later top-level step moves down four and the order has no gap",
+      sorted(top.values()) == list(range(1, len(top) + 1))
+      and all(top[n] == int(field(e, "sequenceNumber"))
+              + (4 if int(field(e, "sequenceNumber")) > anchor else 0)
+              for n, e in base_steps.items() if not field(e, "parentStep")))
+
+
+def without_sequence(element):
+    return {k: v for k, v in mod._xml_fields(element).items() if k != "sequenceNumber"}
+
+
+check("no existing step or variable changes in any other way",
+      all(without_sequence(steps[n]) == without_sequence(e) for n, e in base_steps.items())
+      and all(mod._xml_fields(variables[n]) == mod._xml_fields(e) for n, e in base_vars.items()))
+check("the new steps carry the overlay's readable labels, so nothing has to restore them",
+      all(field(steps[n], "label") == s["label"] != n for n, s in new_steps.items()))
+blank = variables["RLMApprovalLabelNone"]
+check("the blank indicator is sent with no value (stored as null)",
+      blank.find(f"{MD}value") is None and field(variables["RLMApprovalLevelNone"], "value") == "0")
+check("overlay-only and Connect-only names stay out of the XML",
+      b"<placement" not in merged_xml and b"shouldExposeExecPathMsgOnly" not in merged_xml
+      and all(field(e, "shouldExposExecPathMsgOnly") == "true" for e in steps.values()))
+order = [c.tag.replace(MD, "") for c in steps["RLMApprovalFlagsAssignVP"]]
+check("a new step's fields are in the source files' order", order == sorted(order), order)
+check("the other definitions in the package are untouched",
+      all(mod.package_member(package, n) == mod.package_member(merged_package, n)
+          for n in names - {PRICING}))
+check("the merged version still deploys as _V1, VersionNumber 1, Active",
+      mod.deployed_versions(merged_package) == mod.deployed_versions(package))
+
+
+def raises(fn, *needles):
+    try:
+        fn()
+    except mod.TaskOptionsError as exc:
+        return all(n in str(exc) for n in needles)
+    return False
+
+
+check("steps already in the source are refused, not doubled",
+      raises(lambda: mod.overlay_package(merged_package, overlay), "already has", "not both"))
+check("a package without the overlay's definition or version is refused",
+      raises(lambda: mod.overlay_package(package, dict(overlay, expressionSetApiName="X")), "X")
+      and raises(lambda: mod.overlay_package(package, dict(overlay, versionApiName="X_V9")), "X_V9"))
+with tempfile.TemporaryDirectory() as tmp:
+    bad = Path(tmp) / "bad.json"
+    bad.write_text(json.dumps(dict(overlay, removeSteps=[{"name": "A"}])), encoding="utf-8")
+    check("an overlay that removes or edits steps is refused",
+          raises(lambda: mod.load_overlay(bad), "removeSteps is not supported"))
+    check("a missing overlay file is refused",
+          raises(lambda: mod.load_overlay(Path(tmp) / "none.json"), "Could not read"))
+
+
+def stored_metadata(xml):
+    """The Tooling Metadata an org returns for ``xml``: typed values, nulls for what is absent."""
+    def value(element):
+        if len(element):
+            out = {"dataType": None}
+            for child in element:
+                key, item = child.tag.replace(MD, ""), value(child)
+                if key in ("parameters", "criteria"):
+                    out.setdefault(key, []).append(item)
+                else:
+                    out[key] = item
+            return out
+        text = element.text
+        if element.tag == f"{MD}sequenceNumber":
+            return int(text)
+        return {"true": True, "false": False}.get(text, text)
+    return {kind: [value(e) for e in part.values()]
+            for kind, part in zip(("steps", "variables"), version_parts(xml))}
+
+
+print("\n[5] the stored steps are read back, and reruns")
+
+good = stored_metadata(merged_xml)
+check("a stored version equal to the package has no finding",
+      mod.stored_content_findings(merged_xml, V1, good) == [])
+lost = mod.stored_content_findings(merged_xml, V1, stored_metadata(base_xml))
+check("approval steps the org did not store are findings",
+      len(lost) == 2 and "RLMApprovalFlagsReset (missing)" in lost[0]
+      and "RLMApprovalLabelNone (missing)" in lost[1], lost)
+relabelled = json.loads(json.dumps(good))
+next(s for s in relabelled["steps"] if s["name"] == "RLMApprovalFlagsVP")["label"] = "RLMApprovalFlagsVP"
+found = mod.stored_content_findings(merged_xml, V1, relabelled)
+check("a label the org did not keep is a finding",
+      len(found) == 1 and "RLMApprovalFlagsVP (different label)" in found[0], found)
+
+
+class _ToolingSf(_FakeSf):
+    metadata = good
+
+    def toolingexecute(self, action, params=None):
+        self.queries.append(params["q"])
+        return {"records": [{"Metadata": self.metadata}] if self.metadata else []}
+
+
+def read_back(metadata, mode="fail"):
+    task = make_task(mode, deployed_rows(), merged_package)
+    task.overlay = overlay
+    task._sf_client.__class__ = _ToolingSf
+    task._sf_client.metadata = metadata
+    try:
+        task._check_versions()
+    except mod.CumulusCIFailure:
+        return task, True
+    return task, False
+
+
+task, failed = read_back(good)
+check("the task passes when the stored steps match",
+      not failed and any("stored steps and variables match" in m for _, m in task.logs), task.logs)
+check("the stored version is found by definition and VersionNumber",
+      f"DeveloperName = '{PRICING}'" in task._sf_client.queries[-1]
+      and "VersionNumber = 1" in task._sf_client.queries[-1], task._sf_client.queries)
+check("it fails when the approval steps are not stored, and when nothing is",
+      read_back(stored_metadata(base_xml))[1] and read_back(None)[1])
+check("version_check warn reports the same difference and continues",
+      not read_back(stored_metadata(base_xml), "warn")[1])
+check("with no overlay the read-back makes no extra query",
+      len(ok._sf_client.queries) == 2)
+
+# A full rerun starts from the source again: step 3 sends it without the approval steps and
+# step 19 with them, so the org ends the same whatever it held before.
+check("the source holds no approval step, so a rerun rebuilds the same package",
+      not any("Approval" in n for n in base_steps)
+      and mod.package_member(mod.overlay_package(package, overlay), PRICING) == merged_xml)
+
+
+def connect_form(metadata):
+    """The stored version as Connect returns it: no label, the field's full spelling, and
+    empty lists where the metadata form has nothing."""
+    out = json.loads(json.dumps(metadata))
+    for step in out["steps"]:
+        step.pop("label")
+        step["shouldExposeExecPathMsgOnly"] = step.pop("shouldExposExecPathMsgOnly")
+        step.update({f"{k}MessageTokenMappings": [] for k in ("failed", "noResult", "passed")})
+    return {"versions": [dict(out, apiName=V1)]}
+
+
+# prepare_approvals_pricing on an org that already has the steps: same graph, so the Connect
+# write stores what was there. On an org without them, it reaches the deployed package's order.
+built = connect_form(good)
+check("replaying the overlay on a built org changes no step or variable",
+      apply_overlay(built, overlay, version_api_name=V1) == built)
+late = apply_overlay(connect_form(stored_metadata(base_xml)), overlay, version_api_name=V1)
+check("adding the overlay later gives the same step order as the build",
+      {s["name"]: (s.get("parentStep"), s["sequenceNumber"]) for s in late["versions"][0]["steps"]}
+      == {s["name"]: (s.get("parentStep"), s["sequenceNumber"]) for s in good["steps"]})
+
+task, restore = stubbed_task()
+try:
+    _BaseStub.package = package
+    task.logger = logging.getLogger("test_deploy_es_overlay")
+    results = {}
+    for flag in ("True", "False"):
+        task._init_options({"overlay_file": str(OVERLAY_FILE), "apply_overlay": flag})
+        results[flag] = task._get_package_zip("path")
+    check("approvals on: the merged package is sent and kept for the read-back",
+          mod.package_member(results["True"], PRICING) == merged_xml)
+    check("approvals off: the package is byte for byte what it was",
+          results["False"] == package and task._deployed_package == package)
+finally:
+    restore()
 
 sys.exit(harness.finish())

@@ -18,7 +18,8 @@ Recipe after deploying or editing a procedure that an active plan version runs:
 1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), run `deactivate_expression_sets`, deploy, then set `IsActive = true` again. The deploy needs the plan version inactive, and without it
    fails with a generic "unexpected error"; the expression-set version gate (`deactivate_expression_sets`) is a second gate.
    Deploy with `activate_and_deploy_expression_sets`: it substitutes the `__LOOKUPID_*__` placeholders a raw deploy of a shipped procedure fails on,
-   flips the tracked Draft versions to Active and reads each version back. `deploy_expression_sets` keeps the Draft statuses, so after
+   flips the tracked Draft versions to Active and reads each version back. With the `approvals` flag on it also adds the approval steps to the
+   default pricing procedure: run `apply_context_approvals` first, or pass `-o apply_overlay false` for an org without approvals. `deploy_expression_sets` keeps the Draft statuses, so after
    `deactivate_expression_sets` the procedure stays inactive and reactivating the plan does not restore it. Both tasks cover `force-app` only;
    deploy a feature-bundle procedure with that bundle's own task and activate its version
    [Repo: skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml].

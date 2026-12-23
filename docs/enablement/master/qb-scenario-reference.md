@@ -429,7 +429,7 @@ The full 36-step build process is documented at `docs/guides/prepare-rlm-org-bui
 2. **Metadata Deployment (4–7):** Payments site, deploy_full, price adjustment schedule activation, QuantumBit metadata
 3. **Product Catalog & Pricing (8–9):** PCM data (including product image URLs) + pricing data
 4. **Business Process Configuration (10–17):** DocGen, DRO, Tax, Billing, Collections, Analytics, CLM, Rating
-5. **Expression Sets & Permissions (18–23):** Expression set activation (active), approval context mappings and pricing overlay, TSO permissions, procedure plans, PRM, Agentforce
+5. **Expression Sets & Permissions (18–23):** Approval context mappings, expression set activation (active, with the approval pricing steps), TSO permissions, procedure plans, PRM, Agentforce
 6. **Constraints & Guided Selling (24–25):** `prepare_constraints` (metadata + CML imports), guided selling
 7. **Final Configuration & Personalization (26–32):** Revenue settings, pricing discovery, search index rebuild, large STX, personas, UX assembly, scratch seed data
 8. **Finalization (33–38):** Decision table refresh, Recycle Bin purge, optional MCP surface setup (`mcp` flag), git commit stamp, readiness wait

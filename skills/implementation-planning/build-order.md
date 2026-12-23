@@ -111,9 +111,9 @@ citations, has nothing here to track.
 | 6 (fulfillment) | `prepare_dro` | After pricing data |
 | 6 (tax) | `prepare_tax` | Before billing; billing reads its legal entity. It also turns estimated tax on, when the `quote_est_tax` and `tax` flags are on and an active tax policy exists |
 | 6 (billing, usage) | `prepare_billing`, `prepare_rating` | The flow runs rating after billing; the rating data plan loads its own usage resource billing policies (`datasets/sfdmu/qb/en-US/qb-rating/README.md`) |
-| 5 (procedure plans) | `prepare_procedureplans` | After expression-set activation and the approvals pricing overlay |
+| 5 (procedure plans) | `prepare_procedureplans` | After expression-set activation, which includes the approval steps |
 | 6 (contracts) | `prepare_clm` | |
-| 6 (approvals) | `prepare_approvals` (within `prepare_quantumbit`), then `prepare_approvals_pricing` | Fields, flows, orchestration and alert data deploy before the catalog; the level bands (the approval-flags overlay) come after expression-set activation |
+| 6 (approvals) | `prepare_approvals` (within `prepare_quantumbit`), then `apply_context_approvals` and `activate_and_deploy_expression_sets` | Fields, flows, orchestration and alert data deploy before the catalog; the level bands (the approval-flags overlay) are deployed with the default pricing procedure when it is activated |
 | 6 (constraints) | `prepare_constraints` | After the catalog |
 | 7 (documents) | `prepare_docgen` | Runs early, right after pricing data and before fulfillment |
 | 7 (UX) | `prepare_ux` | Runs late, after objects and pages exist |

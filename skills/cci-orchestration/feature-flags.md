@@ -15,7 +15,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 |------|---------|------------------------|
 | `agents` | `True` | 13 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
-| `approvals` | `True` | 11 flow step(s) |
+| `approvals` | `True` | 12 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
 | `billing` | `True` | 27 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
@@ -88,6 +88,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `approvals` (default: `True`)
 
+- `prepare_rlm_org` step 18 → `apply_context_approvals`
 - `prepare_approvals` step 1 → `deploy_post_approvals`
 - `prepare_approvals` step 2 → `create_approval_email_templates`
 - `prepare_approvals` step 3 → `assign_permission_sets`

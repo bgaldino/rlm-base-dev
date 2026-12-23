@@ -4,7 +4,7 @@ The shipped quote approval: fields, flows, the submit action and permission sets
 
 | Component | What it is |
 |-----------|------------|
-| Fields on Quote, QuoteLineItem and OrderItem | Approval level, status and flag, payment terms, discount percent. The two line fields are written by the pricing procedure once `prepare_approvals_pricing` has run |
+| Fields on Quote, QuoteLineItem and OrderItem | Approval level, status and flag, payment terms, discount percent. The two line fields are written by the pricing procedure once it has the approval steps: `prepare_rlm_org` steps 18 and 19 add them, or `prepare_approvals_pricing` on an org already built |
 | `RLM_Quote_Smart_Approval` and five supporting flows | The approval orchestration, its data and comments, and the quote status updates |
 | `RLM_AA_Submit_Approval` + test | The Apex action that starts the orchestration |
 | `Quote.RLM_Submit_for_Approval` | The quick action on the Quote page |

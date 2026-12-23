@@ -228,9 +228,13 @@ branches overwrite it. Order matters — the reset must come before the branches
   `activate_and_deploy_expression_sets` and **before** `prepare_procedureplans`.
   The apply deactivates and reactivates the procedure; doing it before
   procedure plans are wired to it avoids cascading through those plans.
+- An overlay with only `addSteps` and `addVariables` can instead be merged into the
+  package that `activate_and_deploy_expression_sets` deploys (`overlay_file`,
+  `apply_overlay`), so the procedure is activated once. The task takes one overlay.
 
 Worked example: `datasets/expression_set_overlays/approval_flags.json`
-(applied by `prepare_approvals_pricing`). The `RLMApprovalFlagsReset`
+(merged at activation in the build; `prepare_approvals_pricing` applies it to a
+built org). The `RLMApprovalFlagsReset`
 `ListGroup` clears both flag fields on every line, then one `ListGroup` per
 band sets them. That overlay selects "every line" with an
 `IsNull OR IsNotNull` filter on the same field; that is how this example does

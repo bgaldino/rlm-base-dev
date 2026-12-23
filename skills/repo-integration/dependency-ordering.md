@@ -130,8 +130,8 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 15 | prepare_analytics | CRM Analytics replication |
 | 16 | prepare_clm | CLM |
 | 17 | prepare_rating | Rating + rates + activation |
-| 18 | activate_and_deploy_expression_sets | ES activation |
-| 19 | prepare_approvals_pricing | Approval context + approval flags overlays (when `approvals`) |
+| 18 | apply_context_approvals | Approval context tags (when `approvals`); step 19's approval steps write them |
+| 19 | activate_and_deploy_expression_sets | ES activation, with the approval steps merged in (when `approvals`) |
 | 20 | prepare_tso | TSO-specific PSGs, permission sets, deploy |
 | 21 | prepare_procedureplans | Procedure plan definitions |
 | 22 | prepare_prm | PRM community + data |

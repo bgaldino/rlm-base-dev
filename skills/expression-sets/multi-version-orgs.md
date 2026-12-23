@@ -83,7 +83,8 @@ edit, list the versions:
   raw Connect PATCH on a disposable set.] Platform version chains share one label.
 - **A deploy is read back.** `activate_and_deploy_expression_sets` fails when a
   deployed repo version is missing, sits under a different `VersionNumber` than the
-  package, is inactive, or is not the version that executes. The deploy handler
+  package, is inactive, or is not the version that executes, and when the version it
+  merged an overlay into stored other steps or variables than it sent. The deploy handler
   matches versions by number, and its code path suggests such a version can be
   skipped silently [Platform behaviour, traced]; the one construction measured (lower
   version deleted, `_V1` redeployed at the freed number) failed the deploy loudly

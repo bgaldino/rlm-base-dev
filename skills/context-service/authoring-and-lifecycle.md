@@ -193,7 +193,7 @@ The typical order when standing up context configuration on an org:
    flow.
 2. **`apply_context_*` / `manage_context_definition`** (live) — apply this repo's
    additive plans (attributes, mappings, tags, traversal hydration) onto those
-   bases. The feature flows run them where a plan belongs to that feature
+   bases. `prepare_rlm_org` runs `apply_context_approvals` itself (step 18); the feature flows run them where a plan belongs to that feature
    (`prepare_docgen`, `prepare_billing`, `prepare_prm`, `deploy_post_prm_pricing`,
    `prepare_approvals_pricing`, `prepare_constraints`); they also run standalone.
 3. **No MDAPI path.** The `deploy_context_definitions` task was retired on 2026-10-28.

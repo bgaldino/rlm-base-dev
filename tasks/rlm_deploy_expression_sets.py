@@ -44,9 +44,20 @@ the wrong version executes, edit or re-rank the executing version
 (``scripts/expression_sets/set_step_formula.py`` for formulas). ``warn`` logs the same
 findings and lets the build go on; set it for future builds on an org whose version
 chain is known and accepted.
+
+**Overlay.** ``overlay_file`` names a declarative overlay (``datasets/expression_set_overlays``)
+whose steps and variables are merged into the package before it is sent, when
+``apply_overlay`` is true. ``prepare_rlm_org`` uses it to put the approval steps into the
+default pricing procedure before its first activation, so the build needs no Connect
+PATCH, label restore or second activation. The deployed form carries each step's label,
+which the Connect form cannot. After the deploy the stored steps and variables of that
+version are read back and compared with the package; a difference is a ``version_check``
+finding. Only ``addSteps`` and ``addVariables`` are supported, and only for steps the
+source does not have. To change a built org use ``apply_expression_set_overlay``.
 """
 import base64
 import io
+import json
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -55,7 +66,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import project_api_version, soql_quote
+from tasks.soql_utils import option_flag, project_api_version, soql_quote
 
 try:
     from cumulusci.tasks.salesforce import Deploy
@@ -80,6 +91,8 @@ from scripts.expression_sets._guards import (  # noqa: E402
     rank_order_warning,
     version_rows,
 )
+from scripts.expression_sets._overlay import add_steps, add_variables  # noqa: E402
+from scripts.expression_sets._schema import OVERLAY_OPS, validate_overlay  # noqa: E402
 
 # The last line of every read-back failure. The build harness classifies a failed
 # step by one line of its output (scripts/build_harness/harness/failure.py: the
@@ -170,6 +183,175 @@ def deployed_versions(package_zip_b64: Optional[str]) -> List[Dict]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# Overlay merge: the package's metadata form of a declarative overlay
+# ---------------------------------------------------------------------------
+
+_PACKAGE_OVERLAY_OPS = {"addSteps", "addVariables"}
+# The Metadata API spells this field without the second "e"; Connect, and so an overlay, with it.
+_METADATA_FIELD_NAMES = {"shouldExposeExecPathMsgOnly": "shouldExposExecPathMsgOnly"}
+
+
+def load_overlay(path) -> Dict:
+    """Read and check an overlay a package can carry. Raises TaskOptionsError."""
+    try:
+        overlay = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise TaskOptionsError(f"Could not read overlay_file {path}: {exc}") from exc
+    errors = [f"{i.location}: {i.message}" for i in validate_overlay(overlay).errors]
+    if not errors:
+        errors += [f"{key} is required" for key in ("expressionSetApiName", "versionApiName")
+                   if not overlay.get(key)]
+        errors += [f"{key} is not supported in a deploy, only addSteps and addVariables"
+                   for key in sorted((OVERLAY_OPS - _PACKAGE_OVERLAY_OPS) & overlay.keys())]
+    if errors:
+        raise TaskOptionsError(f"overlay_file {path}: " + "; ".join(errors))
+    return overlay
+
+
+def _append_fields(parent: ET.Element, fields: Dict) -> None:
+    """Add ``fields`` under ``parent`` as Metadata API XML, in name order as the source
+    files have them. An empty value is left out: the platform stores null for it."""
+    for key in sorted(fields):
+        value = fields[key]
+        for item in value if isinstance(value, list) else [value]:
+            if item is None or item == "":
+                continue
+            child = ET.SubElement(parent, f"{_MD_NS}{key}")
+            if isinstance(item, dict):
+                _append_fields(child, item)
+            else:
+                child.text = str(item).lower() if isinstance(item, bool) else str(item)
+
+
+def _insert_after_last(version: ET.Element, tag: str, items: List[Dict]) -> None:
+    """Add one ``<tag>`` per item after the version's last ``<tag>``."""
+    position = max((i for i, child in enumerate(version) if child.tag == f"{_MD_NS}{tag}"),
+                   default=len(version) - 1)
+    for offset, item in enumerate(items, start=1):
+        element = ET.Element(f"{_MD_NS}{tag}")
+        _append_fields(element, item)
+        version.insert(position + offset, element)
+
+
+def _named_version(root: ET.Element, api_name: str) -> Optional[ET.Element]:
+    return next((v for v in root.findall(f"{_MD_NS}versions")
+                 if v.findtext(f"{_MD_NS}fullName") == api_name), None)
+
+
+def overlay_xml(xml_bytes: bytes, overlay: Dict) -> bytes:
+    """``xml_bytes`` (an expressionSetDefinition) with the overlay's steps and variables.
+
+    Placement and renumbering come from the shared overlay merge (``_overlay.add_steps``),
+    so the sequence numbers are the ones ``apply_expression_set_overlay`` gives. Pure.
+    """
+    root = ET.fromstring(xml_bytes)
+    api_name = overlay["versionApiName"]
+    version = _named_version(root, api_name)
+    if version is None:
+        raise TaskOptionsError(f"The deployed package has no version {api_name} for the overlay.")
+
+    elements = {e.findtext(f"{_MD_NS}name"): e for e in version.findall(f"{_MD_NS}steps")}
+    variables = {e.findtext(f"{_MD_NS}name") for e in version.findall(f"{_MD_NS}variables")}
+    new_steps, new_variables = overlay.get("addSteps") or [], overlay.get("addVariables") or []
+    clash = sorted(({s["name"] for s in new_steps} & elements.keys())
+                   | ({v["name"] for v in new_variables} & variables))
+    if clash:
+        raise TaskOptionsError(
+            f"{api_name} already has {', '.join(clash)}, which the overlay adds. Keep them in "
+            "the source file or in the overlay, not both.")
+
+    steps = [{"name": name, "parentStep": e.findtext(f"{_MD_NS}parentStep"),
+              "sequenceNumber": int(e.findtext(f"{_MD_NS}sequenceNumber"))}
+             for name, e in elements.items()]
+    labels = {s["name"]: s.get("label") or (overlay.get("labels") or {}).get(s["name"]) or s["name"]
+              for s in new_steps}
+    added = []
+    for step in add_steps(steps, new_steps, error_cls=TaskOptionsError):
+        element = elements.get(step["name"])
+        if element is None:
+            added.append({**{_METADATA_FIELD_NAMES.get(k, k): v for k, v in step.items()},
+                          "label": labels[step["name"]]})
+        else:
+            element.find(f"{_MD_NS}sequenceNumber").text = str(step["sequenceNumber"])
+    _insert_after_last(version, "steps", added)
+    _insert_after_last(version, "variables", add_variables([], new_variables))
+    return ET.tostring(root, encoding="UTF-8", xml_declaration=True,
+                       default_namespace=_MD_NS.strip("{}"))
+
+
+def package_member(package_zip_b64: str, definition: str) -> bytes:
+    """The XML of one expression set definition in a base64 package."""
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(package_zip_b64))) as zf:
+        return zf.read(next(n for n in zf.namelist()
+                            if n.rsplit("/", 1)[-1] == definition + MDAPI_SUFFIX))
+
+
+def overlay_package(package_zip_b64: str, overlay: Dict) -> str:
+    """The base64 package with ``overlay`` merged into its expression set definition."""
+    member = overlay["expressionSetApiName"] + MDAPI_SUFFIX
+    out, merged = io.BytesIO(), False
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(package_zip_b64))) as source, \
+            zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            content = source.read(info)
+            if info.filename.rsplit("/", 1)[-1] == member:
+                content, merged = overlay_xml(content, overlay), True
+            target.writestr(info, content)
+    if not merged:
+        raise TaskOptionsError(f"The deployed package has no {member} for the overlay.")
+    return base64.b64encode(out.getvalue()).decode("utf-8")
+
+
+def _xml_fields(element: ET.Element):
+    """An XML element as ``{name: [values]}``, or its text when it has no children."""
+    if not len(element):
+        return element.text or ""
+    out: Dict = {}
+    for child in element:
+        value = _xml_fields(child)
+        if value != "":
+            out.setdefault(child.tag.replace(_MD_NS, ""), []).append(value)
+    return out
+
+
+def _stored_fields(value):
+    """A Tooling ``Metadata`` value in the shape ``_xml_fields`` gives, without nulls."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            items = [_stored_fields(i) for i in (item if isinstance(item, list) else [item])
+                     if i is not None and i != ""]
+            if items:
+                out[key] = items
+        return out
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def stored_content_findings(xml_bytes: bytes, api_name: str, stored: Dict) -> List[str]:
+    """Compare a sent version's steps and variables with the ``Metadata`` the org stored.
+    One message per kind (steps, variables) that differs. Pure."""
+    version = _named_version(ET.fromstring(xml_bytes), api_name)
+    findings = []
+    for kind in ("steps", "variables"):
+        sent = {f["name"][0]: f for f in map(_xml_fields, version.findall(f"{_MD_NS}{kind}"))}
+        org = {f["name"][0]: f for f in map(_stored_fields, stored.get(kind) or [])}
+        problems = []
+        for name in sorted(sent.keys() | org.keys()):
+            a, b = sent.get(name), org.get(name)
+            if a == b:
+                continue
+            if a is None or b is None:
+                problems.append(f"{name} ({'unexpected' if a is None else 'missing'})")
+            else:
+                fields = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+                problems.append(f"{name} (different {', '.join(fields)})")
+        if problems:
+            findings.append(f"{api_name}: {len(problems)} stored {kind} differ from the deployed "
+                            f"package: {'; '.join(problems)}.")
+    return findings
+
+
 def version_findings(expected: List[Dict], org_versions: Dict[str, List[Dict]],
                      now=None, target_org: Optional[str] = None) -> List[str]:
     """Compare what the deploy sent with the org's ExpressionSetVersion rows.
@@ -251,16 +433,39 @@ class DeployExpressionSets(Deploy):
             ),
             "required": False,
         },
+        "overlay_file": {
+            "description": (
+                "Overlay JSON (addSteps and addVariables only) to merge into the package "
+                "before the deploy, so the version is activated once with those steps. The "
+                "context tags the steps write must exist first."
+            ),
+            "required": False,
+        },
+        "apply_overlay": {
+            "description": "Merge overlay_file (default: true). False deploys the source as it is.",
+            "required": False,
+        },
     }
 
     def _init_options(self, kwargs):
         super()._init_options(kwargs)
         self.version_check = version_check_mode(self.options.get("version_check"))
+        path = self.options.get("overlay_file")
+        wanted = option_flag(self.options.get("apply_overlay"), "apply_overlay",
+                             TaskOptionsError, True)
+        # Read before the deploy, so a bad file fails with nothing sent.
+        self.overlay = load_overlay(path) if path and wanted else None
 
     def _get_package_zip(self, path):
         # Keep the exact package sent (converted with .forceignore applied, then
         # transformed), so the read-back expects only what was deployed.
         package_zip = super()._get_package_zip(path)
+        if self.overlay and isinstance(package_zip, str):
+            package_zip = overlay_package(package_zip, self.overlay)
+            self.logger.info(
+                f"Merged overlay {self.options['overlay_file']} into "
+                f"{self.overlay['versionApiName']}: {len(self.overlay.get('addSteps') or [])} "
+                f"step(s), {len(self.overlay.get('addVariables') or [])} variable(s).")
         self._deployed_package = package_zip if isinstance(package_zip, str) else None
         return package_zip
 
@@ -284,6 +489,7 @@ class DeployExpressionSets(Deploy):
             findings = version_findings(
                 expected, org_versions,
                 target_org=getattr(getattr(self, "org_config", None), "username", None))
+            findings += self._overlay_findings()
             notes = {d: rank_order_warning(org_versions.get(d) or []) for d in definitions}
         except Exception as exc:  # noqa: BLE001 — a query or an unreadable version date
             # The read-back could not run (a persisting transient error after the
@@ -301,12 +507,33 @@ class DeployExpressionSets(Deploy):
                 f"Version read-back: all {len(expected)} deployed version(s) exist under "
                 "their deployed VersionNumber, and each one the deploy activated is the "
                 "version that executes."
+                + (" The overlaid version's stored steps and variables match the package."
+                   if getattr(self, "overlay", None) else "")
             )
             return
         self._conclude(findings, (
             f"{len(findings)} expression set version finding(s) after the deploy; the "
             "deployed change may not be what pricing runs."
         ))
+
+    def _overlay_findings(self) -> List[str]:
+        """Differences between the overlaid version as sent and as stored; none without
+        an overlay."""
+        overlay = getattr(self, "overlay", None)
+        if not overlay:
+            return []
+        definition, api_name = overlay["expressionSetApiName"], overlay["versionApiName"]
+        sent = package_member(self._deployed_package, definition)
+        number = next(v["versionNumber"] for v in versions_from_xml(definition, sent)
+                      if v["apiName"] == api_name)
+        # By definition and VersionNumber: a Connect PATCH can rewrite the DeveloperName.
+        rows = self._query_all(
+            "SELECT Metadata FROM ExpressionSetDefinitionVersion WHERE "
+            f"ExpressionSetDefinition.DeveloperName = {soql_quote(definition)} "
+            f"AND VersionNumber = {number}", tooling=True).get("records", [])
+        if not rows:
+            return [f"{definition}: no stored definition for {api_name} to compare."]
+        return stored_content_findings(sent, api_name, rows[0].get("Metadata") or {})
 
     def _conclude(self, findings: List[str], message: str) -> None:
         """Log ``findings``, then fail (``version_check: fail``) or warn and go on."""
@@ -332,12 +559,14 @@ class DeployExpressionSets(Deploy):
             )
         self.logger.warning(message + " Continuing (version_check: warn).")
 
-    def _query_all(self, soql: str) -> Dict:
-        """``query_all``, retried on a transient error (``is_transient_query_error``)
-        up to ``READBACK_QUERY_ATTEMPTS`` times, waiting 2 then 4 seconds. The sleep is
+    def _query_all(self, soql: str, tooling: bool = False) -> Dict:
+        """``query_all``, or one Tooling API query with ``tooling``, retried on a transient
+        error (``is_transient_query_error``) up to ``READBACK_QUERY_ATTEMPTS`` times, waiting 2 then 4 seconds. The sleep is
         ``self._sleep`` when set (tests), else ``time.sleep`` looked up at call time."""
         for attempt in range(1, READBACK_QUERY_ATTEMPTS + 1):
             try:
+                if tooling:
+                    return self._sf.toolingexecute("query", params={"q": soql})
                 return self._sf.query_all(soql)
             except Exception as exc:  # noqa: BLE001 -- classified, then re-raised
                 if attempt == READBACK_QUERY_ATTEMPTS or not is_transient_query_error(exc):

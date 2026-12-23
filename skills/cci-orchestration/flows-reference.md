@@ -230,6 +230,8 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 ### `prepare_approvals_pricing`
 
+Add the approval context tags and pricing steps to an org that is already built (one built with approvals off, for example). Not part of prepare_rlm_org, whose steps 18 and 19 do the same before the default pricing procedure is first activated. Safe to rerun.
+
 **Steps:**
 
 1. **task** `apply_context_approvals`  `when: project_config.project__custom__approvals`
@@ -715,8 +717,8 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 15. **flow** `prepare_analytics`
 16. **flow** `prepare_clm`
 17. **flow** `prepare_rating`
-18. **task** `activate_and_deploy_expression_sets`
-19. **flow** `prepare_approvals_pricing`
+18. **task** `apply_context_approvals`  `when: project_config.project__custom__approvals`
+19. **task** `activate_and_deploy_expression_sets`
 20. **flow** `prepare_tso`
 21. **flow** `prepare_procedureplans`
 22. **flow** `prepare_prm`

@@ -276,7 +276,8 @@ XML (not your clone) with placeholders resolved, so it cannot validate a clone o
 version. It overwrites the org's copy, and an active version blocks the deploy: the
 `prepare_expression_sets` flow deactivates versions first and
 `activate_and_deploy_expression_sets` flips the tracked Drafts back to Active and fails
-when a deployed version is not the one that executes (see the expression-sets skill →
+when a deployed version is not the one that executes; with the `approvals` flag on it also adds the approval
+steps, whose context tags `apply_context_approvals` must have added first (see the expression-sets skill →
 Multi-version orgs). Never run it to "check" a working org.
 
 Checklist:
