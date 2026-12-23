@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 feature flags**, **85 configuration values**, **34 YAML anchors** under `project.custom`.
+**47 feature flags**, **85 configuration values**, **28 YAML anchors** under `project.custom`.
 
 ---
 
@@ -39,7 +39,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 16 flow step(s) |
+| `personas` | `True` | 13 flow step(s) |
 | `prm` | `True` | 24 flow step(s) |
 | `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 16 flow step(s) |
@@ -58,7 +58,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
 | `tso` | `False` | 9 flow step(s) |
-| `utils` | `True` | 15 flow step(s) |
+| `utils` | `True` | 5 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -301,9 +301,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 9 → `assign_permission_sets`
 - `prepare_personas` step 10 → `assign_permission_sets`
 - `prepare_personas` step 11 → `assign_permission_sets`
-- `prepare_personas` step 12 → `assign_permission_sets`
-- `prepare_personas` step 13 → `assign_permission_sets`
-- `prepare_personas` step 14 → `assign_permission_sets`
 - `prepare_personas` step 15 → `verify_personas_org_wide_defaults`
 - `prepare_personas` step 16 → `assign_permission_sets`
 - `prepare_personas` step 17 → `assign_permission_sets`
@@ -538,19 +535,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_utils` step 2 → `deploy_post_utils`
 - `prepare_quantumbit` step 5 → `assign_permission_sets`
-- `prepare_quantumbit` step 6 → `assign_permission_sets`
-- `prepare_quantumbit` step 7 → `assign_permission_sets`
-- `prepare_quantumbit` step 8 → `assign_permission_sets`
-- `prepare_quantumbit` step 9 → `assign_permission_sets`
-- `prepare_quantumbit` step 10 → `assign_permission_sets`
-- `prepare_quantumbit` step 11 → `assign_permission_sets`
-- `prepare_quantumbit` step 14 → `assign_permission_sets`
 - `prepare_revenue_settings` step 1 → `configure_revenue_settings`
 - `prepare_revenue_settings` step 2 → `configure_revenue_settings`
 - `prepare_personas` step 9 → `assign_permission_sets`
-- `prepare_personas` step 12 → `assign_permission_sets`
-- `prepare_personas` step 13 → `assign_permission_sets`
-- `prepare_personas` step 14 → `assign_permission_sets`
 
 ### `ux` (default: `True`)
 
@@ -773,12 +760,6 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 - `Rate_Adjustment_by_Tier_Resolution_Decision_Table`
 - `Rate_Card_Entry_Resolution_Entries_2`
 
-### `ps_account_utilities`
-
-*1 items:*
-
-- `RLM_UtilitiesPermset`
-
 ### `ps_aea`
 
 *4 items:*
@@ -825,12 +806,6 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 
 - `RLM_Constraints`
 
-### `ps_decision_table_manager`
-
-*1 items:*
-
-- `RLM_DecisionTableManager`
-
 ### `ps_docgen`
 
 *1 items:*
@@ -842,12 +817,6 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `DRO_Integrations`
-
-### `ps_expression_set_manager`
-
-*1 items:*
-
-- `RLM_ExpressionSetManager`
 
 ### `ps_guidedselling`
 
@@ -898,32 +867,24 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 
 - `RLM_QuantumBitDemoSetup`
 
-### `ps_rebuild_search_index`
+### `ps_utils`
 
-*1 items:*
+*8 items:*
 
+- `RLM_ExpressionSetManager`
+- `RLM_UtilitiesPermset`
+- `RLM_DecisionTableManager`
 - `RLM_RebuildSearchIndex`
-
-### `ps_renewal_quotes`
-
-*1 items:*
-
+- `RLM_UsageUploader`
+- `RLM_UsageOrchestration`
+- `RLM_UsageDatatables`
 - `RLM_RenewalQuotes`
 
-### `ps_usage_datatables`
+### `ps_utils_persona`
 
-*1 items:*
+*4 items:*
 
+- `RLM_DecisionTableManager`
+- `RLM_RenewalQuotes`
 - `RLM_UsageDatatables`
-
-### `ps_usage_orchestration`
-
-*1 items:*
-
-- `RLM_UsageOrchestration`
-
-### `ps_usage_uploader`
-
-*1 items:*
-
 - `RLM_UsageUploader`
