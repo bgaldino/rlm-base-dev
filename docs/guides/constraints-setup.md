@@ -159,7 +159,7 @@ All values are configurable via `cumulusci.yml` task options. All procedure fiel
 
 ### reconfigure_pricing_discovery (step 27 of prepare_rlm_org)
 
-Runs inside `prepare_pricing_discovery`. Salesforce autoproc creates `Salesforce_Default_Pricing_Discovery_Procedure` in scratch orgs with an incorrect context definition. This Python CCI task performs a deactivate-reconfigure-reactivate cycle via REST API:
+Runs inside `prepare_pricing_discovery`. In some scratch orgs, Salesforce autoproc creates `Salesforce_Default_Pricing_Discovery_Procedure` with an incorrect context definition. Where it exists, this Python CCI task performs the deactivate-reconfigure-reactivate cycle below via REST API; where it does not, the task activates `RLM_DefaultPricingDiscoveryProcedure` instead:
 
 1. Deactivates the expression set version
 2. Updates the `ExpressionSetDefinitionContextDefinition` junction to point at `RLM_SalesTransactionContext`

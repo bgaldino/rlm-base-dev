@@ -5,7 +5,8 @@
 > `ind.pricing_ensure_price_transparency_using_the_price_tracking_element.htm`,
 > `ind.pricing_update_your_product_price_range_entries_decision_table.htm`,
 > `ind.pricing_set_price_history_tracking.htm` (referenced); shipped XML: none;
-> traced platform behaviour only.
+> traced platform behaviour; steps saved and run on fresh 264 scratch orgs on 2026-11-30 and
+> 2026-12-07 (see [Measured](#measured)).
 
 Fetches and/or saves a product's historical minimum and maximum recorded price
 for a product, selling model, price book and currency combination, so the
@@ -47,8 +48,8 @@ Builder name is Price Tracking; the stored `actionType` is `MinimumPrice`
 |---|---|
 | Help: every run or simulation saves its result to Product Price History Log, and a larger same-day price "overwrites" the maximum entry. Traced: only Save and Save and Get write history (Get only reads the range table), and the overwrite is the net effect of the purge job below, not an inline overwrite. So a Get-only step may record nothing: it wrote 0 rows (see Measured). | [Help][Platform behaviour, traced]; Get wrote no rows [Measured: 2026-11-30, 264, fresh scratch build] |
 | Product Price Range stores the min/max for the configured duration and is the source for Get / Save & Get. | [Help] |
-| The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Two same-day Save and Get runs seconds apart each inserted a row, so no uniqueness check rejected the second [Measured: 2026-11-30, 264, fresh scratch build]; no purge ran in that window. | [Platform behaviour, traced]; [Measured: 2026-11-30, 264, fresh scratch build] |
-| A scheduled purge job later reads rows created since its previous run, grouped by range and day. Per group it keeps one row at the minimum price (if minimum tracking is on) and one at the maximum price (if maximum tracking is on); ties keep the lowest record name, and one row survives when both are equal. All other rows for that range and day are deleted. It then recomputes the range's recorded min/max over the configured duration (null when 0). So within a day only the minimum and/or maximum row remain, per enabled tracking. | [Platform behaviour, traced] |
+| The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Two same-day Save and Get runs seconds apart each inserted a row, at the same price [Measured: 2026-11-30, 264, fresh scratch build] and at different prices [Measured: 2026-12-07, 264, fresh scratch build], so no uniqueness check rejected the second. | [Platform behaviour, traced]; measured as noted |
+| A scheduled purge job later reads rows created since its previous run, grouped by range and day. Per group it keeps one row at the minimum price (if minimum tracking is on) and one at the maximum price (if maximum tracking is on); ties keep the lowest record name, and one row survives when both are equal. All other rows for that range and day are deleted. It then recomputes the range's recorded min/max over the configured duration (null when 0). So within a day only the minimum and/or maximum row remain, per enabled tracking. With minimum tracking only, two rows of one day (450, then 405) became one, the 405 row, but the range's recorded minimum was still empty (see [Measured](#measured)). | [Platform behaviour, traced]; one row per day [Measured: 2026-12-09, 264, fresh scratch build] |
 | The async save runs only when price tracking is enabled in the org. | [Platform behaviour, traced] |
 | To rerun Get you must manually refresh the decision table. | [Help] |
 | If maximum tracking is enabled in Price Tracking History settings but the Product Price Range Entries decision table lacks `MaxRecordedPrice`, the procedure fails at execution. | [Help] |
@@ -110,6 +111,7 @@ None. Discover live:
 | Line error `TRACKED_PRICE_NULL` ("Specify a valid tracked price value and try again."), `TRANSACTION_DATE_NULL` ("Specify a valid transaction date and try again."), `CURRENCY_ISO_CODE_NULL` ("Specify a valid currency ISO code and try again.") | The tag is on the step but empty for the line; the currency error also needs price tracking enabled in the org. Skipped when the tag is not on the step | Map `TrackedPrice`, `TransactionDate`, currency [Platform behaviour, traced] |
 | `UNEXPECTED_ERROR_DURING_LOOKUP` | Lookup failed unexpectedly | Check the lookup table and rerun [Platform behaviour, traced] |
 | Get returns old value | Table not refreshed | Refresh table [Help] |
+| `runSalesforceHeadlessPricing` fails with "The rule API name Salesforce Default Pricing Discovery Procedure is invalid" | Seen after price tracking was enabled on a built org, when the request sends neither `discoveryProcedure` nor `skipDiscovery` | Pass `discoveryProcedure` `RLM_DefaultPricingDiscoveryProcedure` (it must have an active version), or call `POST /connect/core-pricing/pricing` [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds]; see [Measured](#measured) |
 | Few history-log rows per day | Purge job deleted all but the day's minimum and/or maximum row | Expected [Platform behaviour, traced]; Help describes the same-day maximum overwrite [Help] |
 
 ## Help coverage
@@ -124,6 +126,23 @@ None. Discover live:
   The deploy succeeded and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
   earlier precheck on the same org, before the deploy, found neither sObject.
   [Measured: 2026-11-30, 264, fresh scratch build]
+- **After that deploy, `runSalesforceHeadlessPricing` sent with neither `discoveryProcedure` nor `skipDiscovery`
+  failed.** On two built orgs the REST action then returned
+  "The rule API name Salesforce Default Pricing Discovery Procedure is invalid"
+  [Measured: 2026-11-30 and 2026-12-07, 264, two fresh scratch builds]. On the second org the same call had completed
+  shortly before the deploy; that the deploy is the cause is [inferred], since turning tracking off again was not tried.
+  - What worked: passing `discoveryProcedure` `RLM_DefaultPricingDiscoveryProcedure` in the same action
+    [Measured: 2026-11-30, 264, fresh scratch build], or calling `POST /connect/core-pricing/pricing` instead,
+    which named no discovery procedure [Measured: 2026-12-07, 264, fresh scratch build].
+  - `RLM_DefaultPricingDiscoveryProcedure` needs an active version. The repo ships it Inactive, and the build activates it only when
+    `Salesforce_Default_Pricing_Discovery_Procedure` is absent [Repo: tasks/rlm_reconfigure_expression_set.py], so check
+    it first.
+  - On the second org `Salesforce_Default_Pricing_Discovery_Procedure` was absent after the build, and was created and
+    active right after the deploy. Running `reconfigure_pricing_discovery`, deactivating that procedure, and activating it
+    again each left the call failing [Measured: 2026-12-07, 264, fresh scratch build].
+  - Not checked: `skipDiscovery` `true`, which `scripts/expression_sets/run_headless_pricing.py` sends, and saving a
+    quote in the UI. Enable tracking on a disposable org first. [Open: with price tracking on, run that script and save
+    a quote in the UI]
 - Step shape that saved and ran: `MinimumPrice` after List Price, inputs `ProductId`, `PricebookId`,
   `ProductSellingModelId`, `CurrencyIsoCode`, the Product Price Range Entries V2 table; Save adds
   `TrackedPrice` and `TransactionDate`. Two saves were refused: an output bound to a name that is
@@ -141,9 +160,17 @@ None. Discover live:
   separate maximum switch, stayed off), so the step had no `MaxRecordedPrice` output and the
   `SavedMaxRecordedPrice` path was not exercised.
   [Measured: 2026-11-30, 264, fresh scratch build]
+- Same-day purge, minimum tracking only: two Save and Get runs 22 seconds apart, at net 450 and then 405, each
+  inserted a history row with the same date [Measured: 2026-12-07, 264, fresh scratch build]. Two days later only the
+  405 row was left. The 450 row was hard-deleted: a query that includes deleted rows did not return it. The range
+  row had last been modified at 02:00 UTC, less than two hours after the saves, and no scheduled or Apex job for the
+  purge was visible. 405 was both the lowest and the latest price, so this run fits the traced rule (keep the
+  minimum) but does not prove it. The range row's recorded minimum was still empty.
+  [Measured: 2026-12-09, 264, fresh scratch build]
 
 ## Open questions
-- Whether a uniqueness check applies to same-day inserts beyond the two measured seconds apart, and what
-  the purge does to them (it did not run in the measured window). [Open: two same-day saves at different
-  prices, then read history after the purge job runs]
+- Which same-day row the purge keeps when the lowest price is not the latest. [Open: with minimum tracking on, save
+  405 and then 450 on one day, and read the history after the next purge]
+- Why the range's recorded minimum stayed empty after the purge, when the trace says the purge recomputes it. [Open:
+  read the configured duration and the range row after a purge on an org with saves on several days]
 - Relation to Price History settings: confirm in a live Builder. [Open: compare the step in a live Builder with Price Tracking History settings on and off]

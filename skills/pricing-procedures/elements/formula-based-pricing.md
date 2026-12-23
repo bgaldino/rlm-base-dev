@@ -27,7 +27,7 @@ unit-price derivations.
 | Hide in waterfall | `HideWaterfall` | `Literal` | yes | `false` shipped [Repo] |
 | Real time | `IsRealTime` | `Literal` | yes | `false` shipped [Repo]. The platform does not declare it as a parameter of this element and only lookup-backed elements read it; write `false` as shipped and treat it as inert here [Platform behaviour, traced][inferred]; `true` changed no output in one run [Measured: 2026-11-30, 264, fresh scratch build] |
 | Output Variable | `Output Variable` | `Parameter` | no | Legacy single-formula output kept for backward compatibility; the platform still registers it as an optional output. New steps use `formula-section-0-output`; keep it only when copying an older step [Repo][Platform behaviour, traced] |
-| (write back) | `writeBackData` | `Literal` | no | `[]` in some steps [Repo]. The platform's formal parameters for this element do not include it; leave `[]` or omit [inferred]; `[]` ships on these steps, so `[]` is safe as shipped [inferred], not measured separately (the measured failure below used `true`). Searched the rules-engine metadata and runtime for `writeBackData`: no handler found [Platform behaviour, traced]; it appears as `[]` in 2 shipped procedures (PRM, Recalc) [Repo] |
+| (write back) | `writeBackData` | `Literal` | no | `[]` in some steps [Repo]. The platform's formal parameters for this element do not include it; leave `[]` or omit: `[]` changed no pricing output [Measured: 2026-12-07, 264, fresh scratch build], while `true` fails every run (see [Measured](#measured)). Searched the rules-engine metadata and runtime for `writeBackData`: no handler found [Platform behaviour, traced]; it appears as `[]` in 2 shipped procedures (PRM, Recalc) [Repo] |
 
 Operators and functions: Help points to "Operators and Functions in Expression Sets" (not in the snapshot) [Help]. Shipped XML uses `+ - * /`, `IF` and `ISNULL` only (one `IF ( ISNULL (` formula in the PRM procedure); `ROUND` and `NOTNULL` do not appear in any shipped procedure [Repo]. The platform rewrites `ROUND(`, `ISNULL(` and `ISNOTNULL(` (case-insensitive, `(` after optional spaces) to its own engine variants before validating and loading a formula [Platform behaviour, traced]; the null-check function is `ISNOTNULL`, and `NOTNULL` is not rewritten, so do not rely on it [Platform behaviour, traced]. A formula that is exactly one list function (SUM, AVG, MIN, MAX) over a multi-value tag aggregates that line's child values [Platform behaviour, traced]. Results are computed at scale 16; a `Percent` output is multiplied by 100, and a formula that is just a single `Percent` tag returns that tag divided by 100 [Platform behaviour, traced]. The Expression field holds 4,000 characters; a formula longer than that fails to save [Platform behaviour, traced].
 
@@ -140,12 +140,15 @@ Copies of the default procedure, cost-margin formula, one quote line (qty 3).
   has no such parameter, so nothing was duplicated. It saved through Connect, then every run failed
   with `SF-Pricing-00021` ("couldn't process your JSON structure for the element FormulaBasedPricing").
   So a `true` literal is accepted on save, and the element's JSON parse rejects it at run time;
-  do not add one. The shipped `[]` form
-  was not measured.
+  do not add one.
   [Measured: 2026-11-30, 264, fresh scratch build]
+- `writeBackData` `[]` (the shipped form), added as a Literal to the same three steps: Completed, no errors, and
+  every tag in the pricing result matched the default's. Two of the three steps ran on this line. This was a
+  headless run; saved record fields were not compared.
+  [Measured: 2026-12-07, 264, fresh scratch build]
 
 ## Open questions
-- `writeBackData`: no handler found (searched) [Platform behaviour, traced], yet the element's JSON parse rejects
-  `true`, so do not read the missing handler as inert. Whether `[]` or other values do anything
-  was not measured. [Open: run a copy of the default with `writeBackData` `[]` added to its formula
-  steps and compare outputs]
+- `writeBackData`: no handler found (searched) [Platform behaviour, traced]. `[]` is inert in the pricing result and
+  `true` fails (see [Measured](#measured)). What a non-empty list does, and whether any value changes what is saved
+  to the record, was not measured. [Open: run a copy with a non-empty list, and reprice a saved quote through the `[]`
+  copy and the default, then compare the record fields]

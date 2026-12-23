@@ -91,8 +91,15 @@ Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.p
 | Symptom / error | Cause | Fix |
 |---|---|---|
 | Flag stays after line stops matching | No reset-first step | Add unconditional reset group before branches |
+| Output keeps its old value, no error, and the waterfall shows no input for the row | The input is a `Literal` (seen on a Currency row), or the input tag is absent on the line [Platform behaviour, traced] | Use a version-variable constant, type `Parameter`, for a fixed value (see [Measured](#measured)); otherwise check that the input tag is populated |
 | Value not saved to record | Output tag not mapped to a record field | Map tag in the context definition |
 | Row ignored / wrong row mapped | Gap in `sectionJsonString1..N` numbering, or an unsuffixed `sectionJsonString` that overrides the numbered parts | Number parts without gaps, use one scheme; keep `sectionCount` equal to rows (the limit check reads it); copy a shipped step |
 
-## Open questions
-- Literal inputs (not a named constant): row JSON carries per-side `isFormula`/`isContextTag` flags [Platform behaviour, traced], which hints non-tag inputs exist, but nothing ships; test live. Use a version-variable constant as shipped.
+## Measured
+- In the one step tested (a Currency row), a Literal input saved but had no effect. A copy of the default had the
+  input of `AssignInputUnitPricetoNetUnitPrice` changed to type `Literal` with value `123.45`, in both the parameter
+  and the row JSON. It saved and read back as the literal. The run Completed with no error, the waterfall showed no
+  input for the row, and `NetUnitPrice` kept its earlier value (450). A second copy with `isContextTag` and
+  `isFormula` set to `false` on the row behaved the same. Other data types were not run. To assign a fixed value, use
+  a version-variable constant (type `Parameter`), as the shipped steps do.
+  [Measured: 2026-12-07, 264, fresh scratch build]
