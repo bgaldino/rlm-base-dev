@@ -5,7 +5,7 @@ description: >-
   Salesforce MCP Server, workstation, full build) and which skills they can use. Use
   when someone asks what this library can do for them, what to install, or when a
   skill's Needs line names a door that is not open; a hand check works with no Python,
-  and a detector script is optional.
+  and a detector script is optional. To sign in or install something, use setup.
 metadata:
   area: builds
   title: "Setup Tiers"
@@ -55,7 +55,8 @@ anything.
    every step: <setup>.` or `**Needs:** To read, plan and run every step: <setup>.` (a
    skill with no setup says `these skill files only`). Map each phrase to a door:
    these skill files = `knowledge`; the phrase "the `sf` CLI or Python, and the repository
-   files a step names (plugin or clone)" = `workstation`. That door is open only when the `sf`
+   files a step names (plugin or clone)" = `workstation`. A line that ends "this skill sets up what is
+   missing" is the `setup` skill's own: it is usable now, whatever is missing. The `workstation` door is open only when the `sf`
    CLI lists an unexpired org, Python and the repository's files are all present, but when
    it is `partly`, do not sort workstation skills as out of reach wholesale: the detector's
    reason names the missing parts, and a workstation skill is usable when its steps use only
@@ -96,6 +97,7 @@ anything.
 |---|---|---|
 | "What can I do here?", "what do I need to install?" | Yes | Do the hand checks, then report. |
 | A skill's Needs line names a door you cannot confirm | Yes | Check that door, then say what is missing. |
+| A person wants an org connected, or the `sf` CLI, Python or the repository files installed | No | Use [`setup`](../setup/SKILL.md). It asks before each install. |
 | A person wants the toolchain set up or repaired | No | Use `toolchain`. |
 | A person wants to connect through the MCP Server | No | Read `mcp-integration/salesforce-mcp-server.md`. |
 
@@ -173,7 +175,7 @@ python3 /path/to/setup-tiers/scripts/detect_doors.py
 Replace the path with where this skill's folder is installed. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
 yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
-Python gets its own step; only a missing `sf` gets the plugin pointer straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the plugin's login step; a failed `sf org list` goes to `troubleshooting` only. Only the current folder's checkout can open the build door, so neither a plugin's files nor the script's own clone hide or stand in for it. It never raises: a missing tool, a timeout or unreadable output becomes
+Python gets its own step, and it and the missing-files step name the `setup` skill; only a missing `sf` also gets the install page straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the `setup` skill's sign-in; a failed `sf org list` goes to `troubleshooting` only. Only the current folder's checkout can open the build door, so neither a plugin's files nor the script's own clone hide or stand in for it. It never raises: a missing tool, a timeout or unreadable output becomes
 `partly` or `no` with a plain reason. It is standard library only and runs on an older
 Python.
 
@@ -203,7 +205,7 @@ Python.
 
 | Door | Where to go |
 |---|---|
-| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. For a missing org, first have them run `sf org list` themselves (see `troubleshooting`): an empty list is not proof that no sign-in is stored, so send them to the login step only if it shows none. A missing Python is a separate step: install Python 3 and put it on PATH. The plugin's hooks need a POSIX host and the MCP server it bundles is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
+| `workstation` | This library's [`setup`](../setup/SKILL.md) skill: it installs what is missing (the `sf` CLI, Python, this library's plugin or a clone for the repository files), asking first, and walks the person through signing in. For a missing org, first have them run `sf org list` themselves (see `troubleshooting`): an empty list is not proof that no sign-in is stored, so send them to sign in only if it shows none. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. Salesforce's sf-skills collection also has setup and login commands, in its `salesforce-development` plugin [Read: 2026-12-23, version 2.11.0]; its hooks need a POSIX host and Python. When it is installed, `setup` uses it for the `sf` check. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
 | `build` | Follow this library's `toolchain` skill. |
 | `mcp` | Read `mcp-integration/salesforce-mcp-server.md`. |
 
@@ -215,7 +217,7 @@ Python.
 - *A skill says it needs `workstation` and `sf org list` returned no unexpired org:* report
   `workstation` as partly open ("`sf` is installed; no unexpired org was returned, so sign-in
   is unconfirmed") and ask the person to run `sf org list` themselves (see `troubleshooting`)
-  before the plugin's login step. Do not sign in.
+  before the `setup` skill's sign-in. Do not sign in.
 
 ## Validation Checks
 

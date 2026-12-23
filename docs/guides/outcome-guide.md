@@ -36,6 +36,7 @@ setup can run, see [Get set up](#get-set-up) below.
 
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
+| Connect my org, installing only what is missing | Use the CLI and Python I have or install them after asking me, sign me in, say whether the org is production, and run one read-only check | [Setup](../../skills/setup/SKILL.md) |
 | Know what my setup can run, and what to install for more | Check which setups I have, list the skills I can use, and name the next step for each missing one | [Setup tiers](../../skills/setup-tiers/SKILL.md) |
 
 ## What a skill gives you, and what it does not

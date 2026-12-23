@@ -36,6 +36,7 @@ Other changes since the tag are in the commit log until the next release section
 
 | Skill | What it covers | Status |
 |---|---|---|
+| [setup](../../skills/setup/SKILL.md) | Connecting an org with the Salesforce CLI, installing only what is missing (asking first), and one read-only check | New |
 | [setup-tiers](../../skills/setup-tiers/SKILL.md) | Which setups a person has, which skills they can use, and the next step for a missing setup | New |
 
 ### Behavior changes and things to know

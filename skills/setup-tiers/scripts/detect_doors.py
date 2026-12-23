@@ -47,11 +47,11 @@ MAX_LEVELS = 8
 MARKER = "scripts/verify_org_state.py"
 DISCOVERY_GUIDE = "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
 
-NEXT_WORKSTATION = ("Follow the setup and login steps of the sf-skills "
-                    "`salesforce-development` plugin, or install the Salesforce CLI from "
+NEXT_WORKSTATION = ("Use this library's `setup` skill, which asks before it installs anything, or "
+                    "install the Salesforce CLI from "
                     "https://developer.salesforce.com/tools/salesforcecli.")
-NEXT_PYTHON = "Install Python 3 and put it on PATH."
-NEXT_FILES = "Install the plugin or clone the repository (routes in %s)." % DISCOVERY_GUIDE
+NEXT_PYTHON = "Install Python 3 and put it on PATH (the `setup` skill can do it)."
+NEXT_FILES = "Install the plugin (the `setup` skill can do it) or clone the repository (routes in %s)." % DISCOVERY_GUIDE
 NEXT_TIMEOUT = "If sf keeps timing out, see the `toolchain` skill."
 # An empty or failed list proves nothing about stored sign-ins (scratch orgs are dropped from the
 # list when their dev hub cannot be reached), so the person looks before anyone signs in.
@@ -59,8 +59,7 @@ NEXT_ORG_UNKNOWN = ("Run `sf org list` yourself and see the `troubleshooting` sk
                     "fails or looks incomplete.")
 NEXT_ORG_UNCONFIRMED = ("Run `sf org list` yourself (the `troubleshooting` skill covers a list "
                         "that looks incomplete) before signing in; only if it shows no org, "
-                        "follow the setup and login steps of the sf-skills "
-                        "`salesforce-development` plugin.")
+                        "sign in with this library's `setup` skill.")
 AGAIN = " Then run this again."
 NEXT_BUILD = "Follow this library's `toolchain` skill, then run this again from a clone."
 NEXT_CD = "cd %s and run this again from there."  # a clone of this repository exists elsewhere
