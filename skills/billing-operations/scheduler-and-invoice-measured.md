@@ -198,7 +198,7 @@ delivery by invoice. [Open: the exact finished value and retry behaviour were no
   `billingAccountId` and no lines. Ingested lines need `billingAddressId`. T15
 - Lines on one ingested invoice can carry different legal entities; posting gives each line its
   own entity's accounting period. T15
-- The header takes the org's default legal entity unless the request sends `legalEntityId`, even when every line names another. T14
+- On an invoice ingested with its own lines, not from a memo, the header takes the org's default legal entity unless the request sends `legalEntityId`, even when every line names another. T14
 
 ## Reporting and visibility
 

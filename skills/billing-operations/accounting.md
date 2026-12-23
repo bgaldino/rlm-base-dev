@@ -77,17 +77,18 @@ A close checks the order of periods, not whether the work in the period is finis
 A draft invoice is the only exception that was run. Help says the job evaluates posted invoices and processed payments among others
 [Help: ind.billing_legal_entity_accounting_periods_close_result], so expect open payments, draft orders and unbilled schedules not to stop it either [inferred].
 
-**Look before closing.** A draft has no accounting period yet, so count by legal entity and by the period's dates. A flow with these six counts returned the
-same numbers as direct queries [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]:
+**Look before closing.** A draft has no accounting period yet, so count by legal entity and by the period's dates. A flow that made these six counts returned the
+same numbers as direct queries [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. The credit memo and payment filters below were corrected afterwards and
+not run again:
 
 | Count | Filter besides the entity | Date |
 |---|---|---|
-| Draft invoices | `Status` Draft | `InvoiceDate` in the period |
-| Draft credit memos | `Status` Draft | `EffectiveDate` in the period, or `CreditDate` when it is blank [inferred] |
-| Payments not processed yet | `Status` neither Processed nor Canceled | `EffectiveDate` in the period [inferred] |
-| Payments with money left to apply | `Status` Processed, `Balance` greater than 0 | `EffectiveDate` in the period [inferred] |
-| Draft orders | `Status` Draft | `EffectiveDate` in the period |
-| Unbilled schedules | `Status` Ready For Invoicing | `NextBillingDate` on or before the period's end |
+| Draft invoices | `Status = 'Draft'` | `InvoiceDate` in the period |
+| Draft credit memos | `Status = 'Draft'` | None: count them all. The period follows Credit Date [Help: ind.billing_legal_entity_accounting_periods_create_result], which is the posting date [Dev guide: sforce-api-objects-creditmemo] |
+| Payments not processed yet | `Status IN ('Draft','Pending')` | `EffectiveDate` in the period [Help: ind.billing_legal_entity_accounting_periods_create_result] |
+| Payments with money left to apply | `Status = 'Processed'` and `Balance > 0` | `EffectiveDate` in the period [Help: ind.billing_legal_entity_accounting_periods_create_result] |
+| Draft orders | `Status = 'Draft'` | `EffectiveDate` in the period |
+| Unbilled schedules | `Status = 'ReadyForInvoicing'` | `NextBillingDate` on or before the period's end |
 
 `BillingSchedule` has no legal entity of its own: filter on `BillingScheduleGroup.LegalEntityId`.
 
@@ -174,7 +175,8 @@ What the runs showed about rules and rows:
 - **Split application rules by `Type`.** With one unfiltered rule on `PaymentLineInvoiceLine` and on `CreditMemoLineInvoiceLine`, an unapply posted in the
   same direction as the apply, so receivables were off by twice the amount unapplied. Separate rules with the criterion `Type` Equals Applied and Unapplied, with the
   accounts swapped, posted it correctly [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
-- **`ActivityDate` is when the journal's transaction was processed**, not its business date: invoices posted for 1 and 2 December and
+- **`ActivityDate` is when the source record was processed**, measured as its
+  [`LastModifiedDate`](scheduler-and-invoice-measured.md#reporting-and-visibility), not its business date: invoices posted for 1 and 2 December and
   applications effective on 5 and 10 December all carried the day they were entered [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
 - **Criteria** take up to 10 conditions on standard or custom fields of the transaction [Help: ind.billing_general_ledger_account_assignment_rules_criteria].
 
@@ -242,7 +244,7 @@ datasets/sfdmu/qb/en-US/qb-tax/README.md, billing-setup/shipped-billing.md].
 **The shipped invoice line rules overlap.** The plan loads three active rules of priority 1 for `InvoiceLine` on the US entity (USD Revenue Rule, USD Invoice Line
 Hardware and the SaaS deferred revenue rule), all debiting 1100, and loads no criteria records for the last two
 [Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. A harness build with three priority-1 invoice line rules wrote three debit and credit pairs
-for every line [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], so receivables come out three times too high [inferred]. Before you demonstrate the ledger, deactivate two of the
+for every line [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], so each line would debit receivables for three times its charge [inferred]. Before you demonstrate the ledger, deactivate two of the
 rules or give them criteria that exclude each other.
 
 ## Read-backs

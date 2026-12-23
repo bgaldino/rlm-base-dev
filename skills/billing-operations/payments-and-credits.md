@@ -116,8 +116,8 @@ run then did depended on what the schedule points to [Measured: 2026-12-14, 264.
 - **Help differs on the second row**: its status table says the item is Canceled when the invoice balance is less than the
   schedule line [Help: ind.billing_payment_batch_run_overview].
 - So a promise recorded against a plan can collect twice [inferred]. Cancel its open items when the customer pays, by hand or with a
-  record-triggered flow on `Invoice` (after update, posted, balance reaching zero). Such a flow canceled Ready and Draft items that
-  reference the invoice, and the plan's items once all its invoices were settled. It could not reach the
+  record-triggered flow on `Invoice` (after update, posted, balance reaching zero). Such a flow canceled an item that
+  references the invoice, and the plan's Ready and Draft items once all its invoices were settled. It could not reach the
   invoice's automatic schedule: a reference to `Invoice.PaymentScheduleId` in the flow is refused [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
 
 **Failed items.** Read the error logs on the run and the schedule. To try again by hand, cancel the failed item, create a new one with the same details and
@@ -432,7 +432,8 @@ The Help article on conversion results, cited below, was read live on 2026-12-23
 showed something else, both are given.
 
 A memo needs at least one line before it can be Posted, and it converts only when it is Posted and its invoice generation status is
-Ready for Invoice Generation [Help: ind.billing_debit_memo_consideration_and_result]. A Draft memo was not
+Ready for Invoice Generation [Help: ind.billing_debit_memo_consideration_and_result]. A run also needs the memo's next billing date (`NextBillingDate`) to be on or
+before the run's target date [Help: ind.billing_debit_memo_create]. A Draft memo was not
 billed; after posting it read Ready within seconds [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build].
 
 **By a run.** The memo joins an invoice that the same run generates from billing schedules; a run doesn't make an invoice for a memo alone.

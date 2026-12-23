@@ -30,11 +30,8 @@ Use this skill after billing is set up (see [billing-setup](../billing-setup/SKI
 you must decide, run or check what happens next: schedules, invoices, tax, cash, credits,
 the ledger. Every product claim comes from the 264 Help snapshot or the dev guide and is
 tagged `[Help: <article_id>]` (id without `.htm.md`), `[Dev guide: <page>]`,
-`[Repo: <path>]` or `[inferred]`. **This skill is a read of Help, plus a few facts measured
-live**, each tagged `[Measured: <date>, <release>, <org shape>]` (Line Level application, unapply, rule-based application and
-automatic payment schedules in [payments-and-credits.md](payments-and-credits.md), the invoice PDF recipe and the
-Billing Forecast run in [invoicing.md](invoicing.md), and grouping, merging, holds and run identity in
-[scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md)); an unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
+`[Repo: <path>]` or `[inferred]`. **A passage was measured live only
+where it carries** `[Measured: <date>, <release>, <org shape>]`; the rest is a read of those sources. An unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
 the release patch in hand before relying on it or repeating it. Where billing-setup holds a
 measurement, link it instead of restating it.
 Object and field names are in `revenue-cloud-data-model` → `domains/billing.md`.
@@ -188,15 +185,9 @@ A snapshot; the files are the source [Repo]:
 - Quote to cash, end to end: `cli quote-to-cash` in the Transaction Data Harness and the
   opt-in `verify_quote_to_cash` CCI task; procedure in `docs/guides/quote-to-cash-runbook.md`.
 
-Whether any of these has been run end to end for a given stage here: not measured, except the
-quote-to-cash chain (quote through an applied credit and payment, Line Level, 2026-11-26), the
-Line Level application, line-level unapply, rule-based application (how an unmatched payment is
-placed is still open), the automatic payment schedule on posting, the Billing Forecast run and the
-invoice PDF fetch
-(the quote-to-cash run in `docs/guides/quote-to-cash-runbook.md`; *Measured: Line Level
-application*, *Measured: unapply*, *Measured: rule-based application* and *Billing Settings that
-change behavior* in [payments-and-credits.md](payments-and-credits.md); *Fetching an invoice PDF through the API* and
-*Billing Forecast: generate and read back* in [invoicing.md](invoicing.md)).
+The quote-to-cash chain was run end to end (quote through an applied credit and payment, Line Level, 2026-11-26; see
+`docs/guides/quote-to-cash-runbook.md`). For any other procedure, look for a dated `[Measured: …]` tag in the sub-file that holds it: without
+one, it hasn't been run here.
 
 ## Discovery
 
@@ -382,11 +373,11 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   Each item with an open invoice is `Applied` with one payment for the smaller of the requested amount and the invoice's balance, and the balance fell by what was applied to it; an item whose invoice was already
   settled is `Canceled`, not charged; `Failed` or `Apply Failed` is a failure to investigate. (An item over several invoices is not measured.) An item on a schedule that references a collection plan has no such check: compare its payment with the requested amount. Items you filtered out keep their status.
 - **Debit memo to invoice** ([payments-and-credits.md](payments-and-credits.md#from-debit-memo-to-invoice)). Before it, read the memo's lines
-  (`SELECT Id, ChargeAmount FROM DebitMemoLine WHERE DebitMemoId = '<memo>'`). Wait for: the run, as for *Invoice generation, scheduled batch*, or for ingestion,
+  (`SELECT Id, ChargeAmount FROM DebitMemoLine WHERE DebitMemoId = '<memo>'`) and, for a run, check that its `NextBillingDate` is on or before the run's target date: a later memo rightly stays Ready. Wait for: the run, as for *Invoice generation, scheduled batch*, or for ingestion,
   `SELECT Id, Status, InvoiceGenerationStatus FROM DebitMemo WHERE Id = '<memo>'` to read `Draft Invoice Generated` or `Posted Invoice Generated` (still `Ready for Invoice Generation` or `Processing` after about
   two minutes is a failure to investigate). The memo reads `Draft Invoice Generated` if the new invoice is a draft and `Posted Invoice Generated` once it is posted, and
   `SELECT Id, InvoiceId, ChargeAmount FROM InvoiceLine WHERE ReferenceEntityItemId IN ('<memo line ids>')` has exactly one line per memo line with its charge. A memo still Ready after a completed
-  run was not converted: read `RevenueTransactionErrorLog`, and check the tax engine first, since the message doesn't name it.
+  run was not converted: read `RevenueTransactionErrorLog`, and then check the tax engine, since the message doesn't name it.
 - **Accounting period close** ([accounting.md](accounting.md#what-a-close-checks)). Wait for:
   `SELECT Id, Status, ClosureStage FROM LegalEntyAccountingPeriod WHERE Id = '<period>'` to read Closed with `ClosureStage` `Completed` (about eleven minutes measured, Pending Closure
   meanwhile). `Error`, a period still `Open` after about two minutes, or one still pending after about 30 minutes, is a failure to investigate. `Open` with a `ClosureStage` that is no longer blank after those

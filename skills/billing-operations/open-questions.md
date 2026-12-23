@@ -56,7 +56,8 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
   method sets and read what the pay page offers]
 - **One payment item over two invoices** and a treatment detail's matching value against a flow's: the open checks are in
   [payments-and-credits.md](payments-and-credits.md#payment-runs). Changing the default saved method, and charging an imported one:
-  [Saved payment methods](payments-and-credits.md#saved-payment-methods). What a run does to a promise item after a manual payment is measured there.
+  [Saved payment methods](payments-and-credits.md#saved-payment-methods). What a run does to a promise item after a manual payment is measured
+  under [Payment runs](payments-and-credits.md#payment-runs).
 
 ## Accounting
 
