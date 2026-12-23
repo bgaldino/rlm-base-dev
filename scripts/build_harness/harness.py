@@ -2,7 +2,7 @@
 """Local build profiling harness for prepare_rlm_org.
 
 This runner is intentionally both human-friendly and AI-agent friendly:
-- Stable subcommands: run / resume / report / prune
+- Stable subcommands: run / resume / report / prune / profiles
 - Deterministic exit codes for automation
 - Structured machine-readable outputs per run
 - Checkpoint-based resume from last successful top-level prepare_rlm_org step
@@ -391,6 +391,39 @@ def cmd_prune(args: argparse.Namespace) -> int:
     return EXIT_SUCCESS
 
 
+def _tested_text(scenario: Dict[str, Any]) -> str:
+    tested = scenario.get("tested")
+    if not tested:
+        return "not tested"
+    if isinstance(tested, dict):
+        return ", ".join(f"{key} {value}" for key, value in tested.items())
+    return str(tested)
+
+
+def cmd_profiles(args: argparse.Namespace) -> int:
+    """List the profiles, or print one profile's flags as project.custom lines."""
+    scenarios = load_scenarios_from_file(Path(args.scenarios_file))
+    profiles = {item["scenario_id"]: item for item in scenarios if not item.get("in_matrix", True)}
+    if args.show:
+        if args.show not in profiles:
+            raise ValueError(f"Unknown profile {args.show!r}. Profiles: {', '.join(profiles) or 'none'}")
+        profile = profiles[args.show]
+        print(f"# {args.show}: org shape {profile['org_shape']}. Set these under project.custom in cumulusci.yml.")
+        for name, value in profile.get("flag_overrides", {}).items():
+            print(f"    {name}: {json.dumps(value)}")
+        return EXIT_SUCCESS
+    for name, profile in profiles.items():
+        flags = ", ".join(f"{key} {json.dumps(value)}" for key, value in profile.get("flag_overrides", {}).items())
+        print(name)
+        print(f"  shape:  {profile['org_shape']}")
+        print(f"  flags:  {flags or 'the defaults'}")
+        print(f"  tested: {_tested_text(profile)}")
+        print(f"  notes:  {profile.get('notes', '')}")
+    if not profiles:
+        print("No profiles in the scenarios file.")
+    return EXIT_SUCCESS
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build profiling harness for dev/ent org shapes.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -405,7 +438,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--scenario",
         action="append",
-        help="Scenario id to run (can pass multiple). Defaults to all scenarios.",
+        help="Scenario id to run (can pass multiple). Defaults to every scenario except the profiles.",
     )
     run.add_argument(
         "--snapshot",
@@ -453,6 +486,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prune.add_argument("--format", choices=("markdown", "json"), default="markdown")
     prune.set_defaults(func=cmd_prune)
+
+    profiles = sub.add_parser("profiles", help="List the profiles: scenarios built only when named.")
+    profiles.add_argument("--show", metavar="ID", help="Print one profile's flags as lines for project.custom.")
+    profiles.add_argument(
+        "--scenarios-file",
+        default=str(DEFAULT_SCENARIOS_FILE),
+        help="Path to scenario manifest JSON.",
+    )
+    profiles.set_defaults(func=cmd_profiles)
 
     return parser
 

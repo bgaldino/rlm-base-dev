@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 feature flags**, **84 configuration values**, **34 YAML anchors** under `project.custom`.
+**47 feature flags**, **85 configuration values**, **34 YAML anchors** under `project.custom`.
 
 ---
 
@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 48 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 8 flow step(s) |
+| `quantumbit` | `True` | 9 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -83,7 +83,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `analytics` (default: `True`)
 
-- `assign_feature_psls` step 3 → `assign_org_access`
+- `prepare_quantumbit` step 19 → `deploy_quantumbit_analytics_settings`
 - `prepare_analytics` step 1 → `enable_analytics_replication`
 
 ### `approvals` (default: `True`)
@@ -449,6 +449,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
 - `prepare_quantumbit` step 18 → `deploy_post_brand_placeholders`
+- `prepare_quantumbit` step 19 → `deploy_quantumbit_analytics_settings`
 - `prepare_personas` step 10 → `assign_permission_sets`
 
 ### `rates` (default: `True`)
@@ -601,6 +602,7 @@ Non-boolean scalar values under `project.custom` used as YAML anchors for contex
 | `core_pricing_recipe_table_mappings` | `datasets/tooling/PricingRecipeTableMappings/core_ngp_default.json` |
 | `default_context_start_date` | `2020-01-01T00:00:00.000Z` |
 | `default_context_ttl` | `30` |
+| `flag_rules_allow` | `` |
 | `fulfillment_asset_context_base_reference` | `FulfillmentAssetContext__stdctx` |
 | `fulfillment_asset_context_default_mapping` | `FulfillAssetEntitiesMapping` |
 | `fulfillment_asset_context_name` | `RLM_FulfillmentAssetContext` |

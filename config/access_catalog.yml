@@ -212,6 +212,7 @@ sets:
       - EinsteinGPTAiSkillsManagerPsl
       - EinsteinGPTCopilotPsl
       - EinsteinGPTPromptTemplatesPsl
+  # Every build: the org refuses the core groups RLM_RCB and RLM_RMI to a user without it.
   analytics_licenses:
     kind: license
     names:

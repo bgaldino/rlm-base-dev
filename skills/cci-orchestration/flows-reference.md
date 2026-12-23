@@ -107,7 +107,7 @@ Assign feature-gated permission sets, and the Unified Catalog groups every build
 
 ### `assign_feature_psls`
 
-Assign feature-gated permission set licenses, and the template org licenses every build, after pre-deploy metadata is in place
+Assign feature-gated permission set licenses, and the Analytics and template org licenses every build, after pre-deploy metadata is in place
 
 **Steps:**
 
@@ -115,7 +115,7 @@ Assign feature-gated permission set licenses, and the template org licenses ever
    - `access_set`: `clm_licenses`
 2. **task** `assign_org_access`  `when: project_config.project__custom__einstein`
    - `access_set`: `einstein_licenses`
-3. **task** `assign_org_access`  `when: project_config.project__custom__analytics`
+3. **task** `assign_org_access`
    - `access_set`: `analytics_licenses`
 4. **task** `assign_org_access`
    - `access_set`: `tso_licenses`
@@ -338,6 +338,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 
 **Steps:**
 
+0. **task** `check_flag_rules`
 1. **task** `fix_scratch_org_identity`  `when: org_config.scratch`
 2. **task** `set_scratch_org_password`  `when: org_config.scratch`
 3. **task** `validate_setup`
@@ -683,6 +684,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
    - `api_names`: `['RLM_AssetLifecycleActions']`
 18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit`
+19. **task** `deploy_quantumbit_analytics_settings`  `when: project_config.project__custom__quantumbit and project_config.project__custom__analytics`
 
 ---
 

@@ -234,6 +234,14 @@ when: project_config.project__custom__billing and not project_config.project__cu
 when: org_config.scratch and not project_config.project__custom__tso
 ```
 
+Some flags need each other. `config/flag_rules.yml` lists the combinations a build cannot finish
+with (error), and some where a flag does nothing or only part of its work (warning), and `check_flag_rules` (`prepare_core` step 0, and the
+harness before it creates an org) reads it. Run `cci task run check_flag_rules` after changing flags;
+it needs no org. `flag_rules_allow` builds past an error rule, by id
+([how](../../docs/guides/build-harness.md#contradicting-flags)). When a new gate makes one flag need
+another, fix the build first; if nobody needs the two apart, add a rule. `tests/test_flag_rules.py`
+fails when a flag set that breaks no rule names a component it does not deploy.
+
 > For the complete list of flags, defaults, and every `when:` clause referencing
 > them, read `skills/cci-orchestration/feature-flags.md`.
 
@@ -275,7 +283,7 @@ Flows are organized as a hierarchy. The main entry point is `prepare_rlm_org`
 
 ```
 prepare_rlm_org
-├── 1. prepare_core (PSLs, PSGs, context defs, deploy_pre)
+├── 1. prepare_core (flag check, PSLs, PSGs, context defs, deploy_pre)
 ├── 2. prepare_decision_tables
 ├── 3. prepare_expression_sets
 ├── 4. prepare_payments

@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**291 tasks** across **8 groups**.
+**293 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*204 task(s)*
+*206 task(s)*
 
 ### `activate_agents`
 
@@ -1234,6 +1234,14 @@
 **Options:**
 
 - `path`: `scripts/apex/checkDecisionTableFreshness.apex`
+
+---
+
+### `check_flag_rules`
+
+**Description:** Check the feature flags in project.custom against config/flag_rules.yml and stop if they contradict each other. Prints each broken rule; warnings do not stop it. Set project.custom.flag_rules_allow, or the allow option, to a comma-separated list of rule ids to go on anyway. Makes no org call. Run without an org: cci task run check_flag_rules
+
+**Class:** `tasks.rlm_check_flag_rules.CheckFlagRules`
 
 ---
 
@@ -2078,13 +2086,25 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The brand's CRM Analytics setting (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
 **Options:**
 
 - `path`: `unpackaged/post_quantumbit`
+
+---
+
+### `deploy_quantumbit_analytics_settings`
+
+**Description:** Deploy the CRM Analytics setting the QuantumBit brand turns on (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with the analytics flag off leaves it out.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_quantumbit_analytics`
 
 ---
 

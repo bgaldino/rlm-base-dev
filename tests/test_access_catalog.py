@@ -910,6 +910,20 @@ class ShippedSetsTest(unittest.TestCase):
             elif step.get("task") and step["task"] != "None":
                 yield step["task"], step.get("options") or {}, step.get("when")
 
+    def test_the_license_two_core_groups_need_is_assigned_first_on_every_build(self):
+        """The platform adds UseTemplatedApp to RLM_RCB and RLM_RMI, and no member's own license allows
+        it. A flag on this step left the admin without both groups when the flag was off."""
+        self.assertIn("EinsteinAnalyticsPlusPsl", self.sets["analytics_licenses"]["names"])
+        steps = list(self._build_steps())
+        at = {name: [i for i, (task, options, _) in enumerate(steps)
+                     if task == "assign_org_access" and options.get("access_set") == name]
+              for name in ("analytics_licenses", "core_groups")}
+        self.assertEqual([len(v) for v in at.values()], [1, 1])
+        self.assertLess(at["analytics_licenses"][0], at["core_groups"][0])
+        _, options, when = steps[at["analytics_licenses"][0]]
+        self.assertIsNone(when)
+        self.assertNotIn("tolerant", options)
+
     def test_the_sales_rep_persona_gets_the_docgen_set_exactly_when_both_flags_are_on(self):
         steps = list(self._build_steps())
         at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]

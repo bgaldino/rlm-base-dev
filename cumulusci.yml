@@ -131,7 +131,7 @@ project:
     # ── AI & Analytics ─────────────────────────────────────────────────────────
     einstein: true            # Einstein AI
     agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py omits an on-disk bundle that cannot compile from publish, activation and deactivation. RLM_Quoting_Assistant and RLM_Revenue_Quote_Management are excluded for now (todo 538, a platform publish defect).
-    analytics: true           # Enable CRM Analytics (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
+    analytics: true           # Enable CRM Analytics, and the QuantumBit brand's Analytics setting. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
 
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
@@ -143,13 +143,13 @@ project:
     index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the step 34 index rebuild. Opt-in: products loaded or edited after step 34 don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
-    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; with utils off its deploy fails): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
+    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
     mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; not activated by the build): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
-    q3: false                 # Q3 data
+    q3: false                 # Q3 data. Its steps still run only with qb off, which check_flag_rules refuses unless flag_rules_allow names q3-needs-qb
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
@@ -158,6 +158,7 @@ project:
     # ── Deployment Options ─────────────────────────────────────────────────────
     personas: true            # Persona profiles and permission set groups (post_personas)
     locale: en_US             # Default locale
+    flag_rules_allow: ""      # Ids of error rules in config/flag_rules.yml to build past, comma-separated. Empty: check_flag_rules (prepare_core step 0) stops a build whose flags contradict each other
 
 #------------------------------#
 # PERMISSION SETS AND LICENSES #
@@ -1062,11 +1063,22 @@ tasks:
       Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
       brand images, and the QuantumBit flow and permission sets. Not for an
       org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed
-      again under the same name keeps its first image. The credentials and DRO integration providers
+      again under the same name keeps its first image. The brand's CRM Analytics setting
+      (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers
       (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit
+
+  deploy_quantumbit_analytics_settings:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the CRM Analytics setting the QuantumBit brand turns on
+      (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with
+      the analytics flag off leaves it out.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_quantumbit_analytics
 
   deploy_post_brand_placeholders:
     group: Revenue Lifecycle Management
@@ -2579,6 +2591,15 @@ tasks:
       default_transaction_type: Advanced Configurator
       asset_context: RLM_AssetContext
 
+  check_flag_rules:
+    group: Revenue Lifecycle Management
+    description: >
+      Check the feature flags in project.custom against config/flag_rules.yml and stop if they
+      contradict each other. Prints each broken rule; warnings do not stop it. Set
+      project.custom.flag_rules_allow, or the allow option, to a comma-separated list of rule ids
+      to go on anyway. Makes no org call. Run without an org: cci task run check_flag_rules
+    class_path: tasks.rlm_check_flag_rules.CheckFlagRules
+
   validate_setup:
     group: Revenue Lifecycle Management
     description: >
@@ -4057,6 +4078,10 @@ flows:
   prepare_core:
     group: Revenue Lifecycle Management
     steps:
+      0:
+        # First, so contradicting flags stop the build before it changes the org. The harness
+        # makes the same check before it creates one.
+        task: check_flag_rules
       1:
         # Repair isScratch (false or missing) on EE scratch orgs (SF CLI bug)
         # before any scratch-only CLI command runs. In this flow that's the
@@ -4121,7 +4146,7 @@ flows:
 
   assign_feature_psls:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission set licenses, and the template org licenses every build, after pre-deploy metadata is in place
+    description: Assign feature-gated permission set licenses, and the Analytics and template org licenses every build, after pre-deploy metadata is in place
     steps:
       1:
         task: assign_org_access
@@ -4134,8 +4159,10 @@ flows:
         options:
           access_set: einstein_licenses
       3:
+        # Every build, no flag: the platform adds UseTemplatedApp to RLM_RCB and RLM_RMI, and
+        # without this license the org refuses both groups (prepare_core step 10). Not
+        # tolerant: that step is, so a refusal here would surface only in prepare_billing.
         task: assign_org_access
-        when: project_config.project__custom__analytics
         options:
           access_set: analytics_licenses
       4:
@@ -4397,6 +4424,11 @@ flows:
         # prepare_docgen and prepare_ux (steps 10 and 30 of prepare_rlm_org), which name both images.
         task: deploy_post_brand_placeholders
         when: not project_config.project__custom__quantumbit
+      19:
+        # Apart from step 3, so that analytics off leaves this setting out: an org built that
+        # way refused it, which failed the whole bundle.
+        task: deploy_quantumbit_analytics_settings
+        when: project_config.project__custom__quantumbit and project_config.project__custom__analytics
 
   prepare_tso:
     group: Revenue Lifecycle Management

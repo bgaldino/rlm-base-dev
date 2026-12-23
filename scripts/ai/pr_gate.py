@@ -1044,7 +1044,8 @@ CHECKS = [
              "tests/test_external_credentials.py",
              "tests/test_rlm_stamp_commit.py",
              "tests/test_access_catalog.py",
-             "tests/test_brand_independence.py"],  # run in sequence
+             "tests/test_brand_independence.py",
+             "tests/test_flag_rules.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1074,6 +1075,9 @@ CHECKS = [
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships.
                   "templates/", "datasets/sfdmu/qb/", "tests/test_brand_independence.py",
+                  # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
+                  # scans the deployed folders and the page templates as scripts/ux assembles them.
+                  "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
@@ -1148,7 +1152,9 @@ CHECKS = [
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
-                  "cumulusci.yml", "force-app/", "unpackaged/"],
+                  "cumulusci.yml", "force-app/", "unpackaged/",
+                  # The harness and the TUI check a build's flags through this module before an org exists.
+                  "tasks/flag_rules.py", "config/flag_rules.yml"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(

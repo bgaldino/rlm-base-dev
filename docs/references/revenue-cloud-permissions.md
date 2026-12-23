@@ -47,11 +47,14 @@ Assigned unconditionally at `prepare_core` step 4 → `assign_org_access` — bu
 | `CollectionsAndRecoveryPsl` | Collections |
 | `RevPromotionsManagementPsl` | Promotions management |
 
-### `EinsteinAnalyticsPlusPsl` -- `analytics: true`
+### `EinsteinAnalyticsPlusPsl` (set `analytics_licenses`) -- Always Assigned
 
-Assigned at `assign_feature_psls` step 3 → `assign_org_access` — build step 1.8.3 — when `analytics` is on
-(separate from the AI list because it is required for RLM_RMI PSG functionality, and
-`analytics` defaults to true; it is genuinely skipped with `analytics: false`).
+Assigned at `assign_feature_psls` step 3 → `assign_org_access` — build step 1.8.3 — on every build.
+`RLM_RCB` and `RLM_RMI` need it: on the standard scratch orgs measured, the platform adds the
+`UseTemplatedApp` permission to both groups, no member set's own license allows it, and without
+this license the org refuses both assignments. The core group step only logs that as a warning, and
+the build failed later, at `deploy_post_billing`. The `analytics` flag does not turn this license
+off; it gates `prepare_analytics` and the QuantumBit brand's Analytics setting.
 
 ### CLM PSLs (set `clm_licenses`) -- `clm: true`
 
@@ -397,7 +400,7 @@ The following table shows the sequence of all permission-related steps across th
 | 1.7 | `prepare_core` > `deploy_pre` | Deploy PSG metadata (`deploy_pre`) | Always |
 | 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | CLM PSLs (11) | `clm` |
 | 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Einstein AI PSLs (4) | `einstein` |
-| 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | `EinsteinAnalyticsPlusPsl` | `analytics` |
+| 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | `EinsteinAnalyticsPlusPsl` | Always |
 | 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Template org PSLs (23, each when the org has it) | -- |
 | 1.9 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate 11 core PSGs | Always |
 | 1.10 | `prepare_core` > `assign_org_access` | Assign 11 core PSGs | Always |
@@ -698,8 +701,7 @@ longer be needed for the batch create; nothing watches for this.
 
 | Feature Flag | PSLs Assigned | PSGs Assigned | Permission Sets Assigned |
 |---|---|---|---|
-| *(always)* | Core RLM (25); template org PSLs (23, when available) | 11 core PSGs; Unified Catalog (2, when available) | Template org sets (50, when available), `ERIBasic`, `EventMonitoringPermSet` (when available), `RLM_QuantumBit` |
-| `analytics` | `EinsteinAnalyticsPlusPsl` | -- | -- |
+| *(always)* | Core RLM (25); `EinsteinAnalyticsPlusPsl`; template org PSLs (23, when available) | 11 core PSGs; Unified Catalog (2, when available) | Template org sets (50, when available), `ERIBasic`, `EventMonitoringPermSet` (when available), `RLM_QuantumBit` |
 | `clm` | CLM (11) | -- | -- |
 | `einstein` | AI (4) | -- | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager`, `SalesCloudEinsteinAll` |
 | `tso` | -- | Copilot (2) | `OrchestrationProcessManagerPermissionSet` |
