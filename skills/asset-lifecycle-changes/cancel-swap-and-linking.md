@@ -61,7 +61,11 @@ and the invoice credit separately** in any plan; billing detail: `rlm-business-a
   (Amend, negative, source asset) and a swap-in line (Add), both dated the swap date, co-termed, and carrying the same
   `ReplacementGroupId`; the order items carried a shared one too. After activation the old asset had a "Change / Swaps"
   action and a state period at 0 from the swap date, and the new asset a "Generate / Swaps" action. The control
-  amendment got "Upsells", no replacement group [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. A 2-out/1-in or 1-out/2-in swap was not driven.
+  amendment got "Upsells", no replacement group [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
+- **A swap group can hold several assets each way.** Two for one, one for two and three for three were each quoted, ordered
+  and activated through the API, with one replacement group per swap group. The group is the only link: no `AssetRelationship` rows were written, so use
+  one group per business pairing [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]. The same swap from the
+  Managed Assets viewer was not run.
 - **Same-product selling-model swap works** (no same-product refusal): swap the asset to the same product's entry on
   another selling model, setting the swap-in line `EndDate` and `BillingTreatmentId` (and `BillingFrequency`) on the
   request. Values matched day-prorated expectations; the new asset carries the new selling model and the old asset
@@ -111,8 +115,11 @@ Read quote values before activation for cancellations as well as renewals.
   returns a linked, priced quote in the same call. Sync drops `OpportunityLineItem.AssetId` on renewal forecast records.
 - **Add to an open quote:** `initiateAmendment` accepts `amendRecordId` as an **input** (the dev guide lists it as
   output only) and then adds the selected assets to that quote, so a flow can do it with no Apex. The server refuses duplicates.
-- **Renewal stacking:** a second renewal of an asset that already has one was refused live with "already renewed", even
-  though Help describes the future-dated case; the gate is a release control, so test it on the target org.
+- **Renewal stacking:** a second renewal of an asset that already has one was refused live with "already renewed" in this
+  run, though Help allows it for termed assets. On a later build it was accepted: with no dates passed the second renewal took the
+  next period. With a start date passed that the first renewal already covered, it gave a second line for the same period,
+  and that order activated, so two assets carried two renewals for one period [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. A release
+  control gates stacking; whether that explains the difference wasn't established, so test the target org. Don't rely on the refusal: leave already renewed assets out of the request.
 - **Renewal quantity:** editing a renewal line's quantity through Place (Skip, then Force) reprices at the prior net,
   with one positive detail row and no negative row. A flow that needs this pairs an apply-renewal-quantity invocable
   with an async after-commit flow on `CalculationStatus`.
@@ -165,8 +172,8 @@ lifecycle invocable once with every asset id rather than ticking rows [Help: `in
   Opportunity, to be newer than the order's activation, because a rerun on the same account reuses an earlier
   Opportunity.
 
-Pointer, not measured here: a swap group uses `ReplacementGroupId` (QuoteLineItem, OrderItem), a group lookup
-that the 264 schema marks neither createable nor updateable; see
+A swap group uses `ReplacementGroupId` (QuoteLineItem, OrderItem), a group lookup that the 264 schema marks neither
+createable nor updateable; measured under [Swaps](#swaps), and see
 [amendments-and-attributes.md](amendments-and-attributes.md) → Swap shape. The viewer's buttons, flow and
 permission gate are in the same file → Managed Asset Viewer: what an admin can change.
 
@@ -179,7 +186,9 @@ permission gate are in the same file → Managed Asset Viewer: what an admin can
   in Browse Catalogs and Quick Add only, because a Place call still saves the product
   ([`discovery-and-clone.md`](../product-catalog-modeling/discovery-and-clone.md)).
 - Removing a one-time line on a renewal counts as a cancellation with full credit.
-- Asset, state period and contract-relationship starts derive from the order item start; the relationship must start
-  on or after the contract start.
+- An asset-contract relationship must start on or after the contract start. (Measured: asset and state period
+  starts come from the order item start, not the activation date. Lines starting 2026-11-11 on an order activated a month
+  later gave both that start. The relationship got it too, but so did the contract, so which of the two it follows
+  wasn't separated [Measured: 2026-12-11, 264.15.2, ent-r0 harness build].)
 - Usage grants on amendment (null versus stamped value comparison), temporary now-plus-future price patterns, and
   promotion commitment periods: wave 2 (usage and billing lines), not covered here.

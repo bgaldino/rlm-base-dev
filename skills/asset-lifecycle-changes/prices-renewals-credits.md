@@ -12,8 +12,10 @@
       Detail rows are also generated for negative quantity reductions, early renewals and reconfiguration,
       among others [Dev guide: `sforce-api-objects-quotelinedetail`]. There is no standard blended net unit
       price on such a line [inferred]. A custom line field that totals the detail rows and divides by
-      quantity can show one [inferred] [Open: check whether a flow can be triggered on `QuoteLineDetail`, then
-      fill the field from a flow on the detail rows]. The line editor showed no detail rows under a renewal
+      quantity can show one [inferred]. A flow can fill such a field: a record-triggered flow on `QuoteLineDetail`
+      fired when the platform wrote the rows, and again after each Force reprice, which replaces them. The one
+      tested copied a detail row's net unit price to the line; a weighted total was not built [Measured:
+      2026-12-11, 264.15.2, ent-r0 harness build]. The line editor showed no detail rows under a renewal
       line, though the price is on `QuoteLineDetail` [Measured: 2026-11-29, 264, fresh scratch]; see
       [transaction-line-editor/runtime-behavior.md](../transaction-line-editor/runtime-behavior.md#7-amendment-renewal-and-cancellation-lines).
     - On a renewal, a cancellation or a negative amendment, the unit price moves to
@@ -105,8 +107,15 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
   to 1200 moved the amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and
   `NetUnitPrice` stayed 1000 [Measured: 2026-11-26, 264 scratch org, one asset]. That asset's `PricingSource`
   wasn't recorded, and it decides which price an amendment line takes (`LastTransaction` keeps the last net
-  price; see [change-policy-mapping.md](change-policy-mapping.md)), so don't generalise this to every asset. A price adjustment
-  schedule, contract price or price revision as the way to reprice an amendment line wasn't measured.
+  price; see [change-policy-mapping.md](change-policy-mapping.md)), so don't generalise this to every asset. A contract price
+  or price revision as the way to reprice an amendment line wasn't measured; a volume schedule is, next.
+- **A quantity-0 price amendment is banded on the full asset quantity.** On a standalone Term Annual asset of 15 units
+  at 95 (list 100, 5% up to 10 units, 15% from 11), an amendment with quantity change 0 and `UnitPrice` 99.99 credited
+  each earlier lot at 95 and charged all 15 at 84.99, with the shipped default procedure and Force pricing. The band applies
+  to the price you enter, so entering an already discounted price discounts it again: 85 on 10 units gave 80.75. On twin assets, re-entering the list price left the line No Change, a new `Discount` was ignored, and
+  a line that added 5 units and changed the price priced only the 5 (quoted, not ordered) [Measured: 2026-12-13, 264.15.3, ent-r1 harness build]. The traced
+  description of the last-transaction steps in [change-policy-mapping.md](change-policy-mapping.md) says such a line skips the volume step; why
+  this one didn't wasn't traced.
 
 ## Rule 5: one-time lines have no term to renew; Term Defined bundles renew in place
 

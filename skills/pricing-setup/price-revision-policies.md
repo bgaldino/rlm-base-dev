@@ -54,7 +54,7 @@ Assignment: sales reps pick the policy on the quote or order line (`PriceRevisio
 
 ## Data and automation
 
-Objects `PriceRevisionPolicy`, `IndexRate` load by API/import like any custom-style object; keep ranges non-overlapping per region. This repo ships `qb-price-revision` data and a CPI verification recipe: [`../pricing-wiring/price-revision-cpi.md`](../pricing-wiring/price-revision-cpi.md). Annual CPI anniversary amendments (year 2 and 3 priced automatically with a customer notification) are described in Help; the mechanism is not specified. [Help]
+Objects `PriceRevisionPolicy`, `IndexRate` load by API/import like any custom-style object; keep ranges non-overlapping per region. This repo ships `qb-price-revision` data and a CPI verification recipe: [`../pricing-wiring/price-revision-cpi.md`](../pricing-wiring/price-revision-cpi.md). Help also describes automatic price updates at contract anniversaries (years 2 and 3) without naming a mechanism [Help: `ind.qocal_consumer_price_index_and_price_uplifts`]. No shipped job that makes them was found on 264, so don't promise them: a scheduled job of your own can create price amendments that carry the indexed price. One such job was built and run on a monthly evergreen asset [Measured: 2026-12-14, 264.15.3, ent-r1 harness build].
 
 ## Verify
 

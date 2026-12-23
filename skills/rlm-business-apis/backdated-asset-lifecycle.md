@@ -22,7 +22,8 @@ From *Backdate Asset Transactions* and *Considerations for Assets with Backdated
   future-dated cancel. No amending a usage product that has both a future-dated and a backdated
   change. No reducing quantity below what's available in the line's date range.
 - **Rollback can't undo a backdated change.** Only future-dated transactions that haven't started
-  can be rolled back (*Transaction Rollbacks Considerations*), though *Future-Dated Changes* considerations say a rollback amendment can't roll back a future-dated amendment; the pages conflict. Measured: the rollback of a
+  can be rolled back (*Transaction Rollbacks Considerations*), though *Future-Dated Changes* considerations say a rollback amendment can't roll back a future-dated amendment. The first page matches what was
+  measured: two activated future-dated quantity amendments were rolled back before their start date [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. Measured: the rollback of a
   backdated amendment is refused with *"We couldn't complete the rollback. The asset's amendment
   period has started."*
 - With Revenue Cloud Billing, billing aligns to the backdated date, prorates the affected period

@@ -15,8 +15,8 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 | | Tier as an attribute (one product) | Tier as separate products |
 |---|---|---|
 | Change at quote time | Change the answer on the same line | Product variation Change action deletes and recreates the line without discounts, promotions or adjustments. Not available on bundle components, ramped groups, supplemental order items, or amendment, renewal or cancellation orders. Variations can sit in static bundles, not configurable ones. [Help: `ind.qocal_product_variation_use_in_transaction_management`, `ind.qocal_product_variation_important_considerations`] |
-| Change after the sale | Attribute amendment on the same asset; Help describes upgrading from a basic to an enterprise edition this way. [Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`] Help states that changing a price-impacting field on an amendment performs a cancel and reprice for the remainder of the term [Help: `ind.qocal_field_and_pricing_amendments`]; that an attribute change follows the same pair is [inferred]. | Swap or Upgrade/Downgrade: a SwapOut line and a SwapIn line, relationship kept; Upgrade and Downgrade are API only. [Help: `ind.qocal_swap_upgrade_downgrade_amendments`] |
-| Not supported | Per-tier SKU, price book entry or category placement; those need products | Swaps of ramp, expired, usage-based or derived-price assets; swaps with Dynamic Revenue Orchestrator; no rollback of swaps. [Help: `ind.qocal_swap_upgrade_downgrade_important_considerations`] |
+| Change after the sale | Attribute amendment on the same asset; Help describes upgrading from a basic to an enterprise edition this way. [Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`] Help states that changing a price-impacting field on an amendment performs a cancel and reprice for the remainder of the term [Help: `ind.qocal_field_and_pricing_amendments`]; that an attribute change follows the same pair is [inferred]. | Swap or Upgrade/Downgrade: a SwapOut line and a SwapIn line, relationship kept; Help calls Upgrade and Downgrade API only [Help: `ind.qocal_swap_upgrade_downgrade_amendments`]; this repo's asset flow offers both. [Repo: `rlm-business-apis/backdated-asset-lifecycle.md`] |
+| Not supported | Per-tier SKU, price book entry or category placement; those need products | Swaps of ramp, expired, usage-based or derived-price assets; no rollback of swaps. [Help: `ind.qocal_swap_upgrade_downgrade_important_considerations`] That page also rules out swaps with Dynamic Revenue Orchestrator, but Help's swap example runs through it [Help: `ind.qocal_asset_swap_example`], and swap orders created fulfillment plans on one org (not followed to completion) [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]: test it. |
 
 - A plan held as a root answer moved all of the component's units to the other plan on amendment. [Repo: `asset-lifecycle-changes/change-policy-mapping.md`]
   A root answer change re-derived the children. [Repo: `constraint-models/quantities-from-attributes.md`]
@@ -39,7 +39,8 @@ billing schedules to match [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0
    Needs the Sales Price Amendments setting. [Help: same article] Estimated tax on quotes and orders was off in the measured run; with it on, a
    price-lowering amendment failed with `AmountNegative` on 264.7 ([ramped-quotes](../ramped-quotes/verify-and-discover.md#status)).
 2. Once activated, book a future-dated price amendment at the period end that restores the original price. [Help: `ind.qocal_future_dated_order_amendments`]
-   Both sit on the asset's state periods, so billing follows each effective date.
+   Both sit on the asset's state periods, so billing follows each effective date. On a product with a volume schedule, read
+   [how a price amendment is banded](../asset-lifecycle-changes/prices-renewals-credits.md#price-book-and-entry-price-on-an-amendment) first; this pattern wasn't measured with one.
 3. Approvals by offer type or size: [advanced-approvals](../advanced-approvals/SKILL.md). Guardrails (contract-end window, past-due) are validation rules or approval entry conditions on quote fields.
 
 A later price amendment (one evergreen asset) or an early renewal (one term asset) dated before the restore replaced it, so book the restore again
@@ -47,7 +48,8 @@ A later price amendment (one evergreen asset) or an early renewal (one term asse
 (no invoice was run): [lifecycle-recipes.md](../asset-lifecycle-changes/lifecycle-recipes.md) has the check.
 
 Limits: you cannot amend, renew or cancel before a future asset state period on ramp deals, cannot amend a usage product with both future-dated and back-dated changes, and cannot use a rollback amendment to roll back a future-dated amendment change. [Help: `ind.qocal_future_dated_order_amendments_important_considerations`]
-The rollback page says future-dated transactions that have not started can be rolled back; the two Help pages conflict. [Help: `ind.qocal_rollback_important_considerations`]
+The rollback page says future-dated transactions that have not started can be rolled back [Help: `ind.qocal_rollback_important_considerations`], and the org followed that page:
+two activated future-dated quantity amendments were rolled back before their start date [Measured: 2026-12-14, 264.15.3, ent-r1 harness build].
 Help reads both ways on a change dated before an already scheduled one. [Repo: `asset-lifecycle-changes/change-policy-mapping.md`]
 Externally billed accounts need the outside bill to honour both dated changes. [inferred]
 

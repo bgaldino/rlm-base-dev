@@ -10,7 +10,7 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "1.0.0"
+  version: "1.1.0"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
@@ -40,7 +40,7 @@ skill), adapted to this repo's conventions
 
 ## Quick Rules
 
-1. **Assets are built through Quote → Order → Activation, never inserted.**
+1. **This skill builds assets through Quote → Order → Activation; it never inserts them.**
    `build_quote_to_asset.py` places the quote via Place Sales Transaction, orders
    via `createOrdersFromQuote`, and activates by the Draft → Activated transition
    — the same path a seller/admin uses, so the platform derives `LifecycleEndDate`
@@ -87,7 +87,7 @@ skill), adapted to this repo's conventions
    values are present; amend, renew and cancel activation copy the asset's existing
    value [Platform behaviour, traced]. One measurement saw a line sold for 3 Annual
    give an asset renewal term of 1 Annual [Measured: 2026-11-11, 264, scratch],
-   consistent with the selling model's pricing term. A longer renewal therefore needs a renewal end date or a selling model whose
+   consistent with the selling model's pricing term. A longer renewal therefore needs a renewal start and end date (`renewStartDate` and `renewEndDate`; an end date alone was refused, step 4) or a selling model whose
    pricing term matches, not a larger sale term [inferred]. How the line's pricing
    term is populated was not fully traced.
    An order linked to a contract with `RenewalTerm2` 1 and unit Annual (set before activation) left the
@@ -122,7 +122,10 @@ skill), adapted to this repo's conventions
 - **DO NOT** insert `Asset`, `AssetStatePeriod`, or `AssetAction` to *create* an
   asset or hand-set `LifecycleEndDate` — build it through the flow so the platform
   derives lifecycle records. (The augment Apex only *adds* history to an asset the
-  platform already made, and reuses that asset's own selling model.)
+  platform already made, and reuses that asset's own selling model.) This is the
+  rule for demo renewal data. Loading a customer's installed base without its order history is a
+  different job, and Help documents inserting the records directly for it
+  [Help: [direct asset creation](https://help.salesforce.com/s/articleView?id=ind.rev_asset_migration_flow_direct_assets_creation.htm&type=5), live page read 2026-12-23, not in the snapshot].
 - **DO NOT** expect a second `augment_asset_lifecycle.apex` run to change an
   already-augmented asset — the pristine guard skips it (a no-op, not a duplicate
   series). `reset_augment.apex` first to rebuild the history.
@@ -189,9 +192,16 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
-was refused ("already renewed") [Measured: 2026-11-26, 264, ent-sb0 harness build], and renewal timing, Opportunity
-linking and credits are in `asset-lifecycle-changes`. [Open: the shipped auto-renew flow templates and what they pass to
-`initiateRenewal` (including a one-month extension through `renewEndDate`) were desk-researched only.]
+was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/cancel-swap-and-linking.md#linking-a-renewal-or-amendment));
+renewal timing, Opportunity linking and credits are in `asset-lifecycle-changes`.
+
+**What the auto-renew template passes.** It sends `initiateRenewal` only the asset ids and the output type
+[Platform behaviour, traced], so it renews for a full term: a copy renewed a 12-month asset for 12 more months. For a one-month
+extension, pass both `renewStartDate` (the day after the asset's end) and `renewEndDate`; an end date alone was refused
+("Enter a renewal term start date"). A copy that did so created a one-month order; once the bill-to contact and addresses were set on it
+by hand and it was activated (next paragraph), the asset ran one month longer. In a flow
+formula `DATETIMEVALUE(TEXT(date))` gave null, and with null dates the action renewed for the full term;
+`DATETIMEVALUE(TEXT(date) & " 00:00:00")` worked [Measured: 2026-12-11, 264.15.2, ent-r0 harness build].
 
 **Auto-renew template, measured.** Scheduled copies of the auto-renew template selected only assets whose quote line
 carried the auto-renew flag and created one Draft renewal order each (an unflagged control got none). In a billing org

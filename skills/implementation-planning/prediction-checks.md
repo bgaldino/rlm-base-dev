@@ -55,9 +55,11 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
       of a bundle's units to another plan: the split puts two components in a group whose
       maximum is one (`product-catalog-modeling` → `bundles-and-cardinality.md`, Two kinds
       of cardinality), and a configuration rule written for the new sale refuses it too.
-    - A component can't be canceled or renewed alone (`asset-lifecycle-changes` Quick
-      Rule 3).
-    - Where any change needs it, the item is its own top-level line. Cross-line checks
+    - A component can't be renewed alone, nor canceled from its own asset; an optional Term
+      Defined one can be canceled inside an amendment of the bundle; required and evergreen ones
+      weren't tried (`asset-lifecycle-changes` Quick Rule 3).
+    - Where a change needs the item renewed alone, or canceled in a way that amendment doesn't
+      cover, the item is its own top-level line. Cross-line checks
       then sit on a virtual `Quote` container (`constraint-models` →
       `quantities-from-attributes.md`, Checks across top-level lines). If the plan also
       builds group ramps, that container sees every segment's lines at once: a `[0..1]`

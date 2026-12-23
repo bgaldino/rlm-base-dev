@@ -217,7 +217,10 @@ asset's own source was not traced). The volume step also bands on `LineItemQuant
 [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml], which on an amendment line is the delta, not the new total.
 On a procedure cloned from the shipped default, which has the same lanes, added units took the
 asset's last net price, with no volume step [Measured: 2026-11-11, 264, fresh ent-sb0 scratch
-org]. The amendment flow itself is in
+org]. This describes positive adds. An amendment with quantity change 0 and a changed `UnitPrice` behaved
+differently: the shipped procedure banded it on the full asset quantity, although the trace puts such a line in the
+last-transaction lane and its delta is 0 [Measured: 2026-12-13, 264.15.3, ent-r1 harness build]; why wasn't traced. The numbers are in
+[`prices-renewals-credits.md`](../../asset-lifecycle-changes/prices-renewals-credits.md#price-book-and-entry-price-on-an-amendment); the amendment flow itself is in
 [`../../asset-lifecycle-changes/SKILL.md`](../../asset-lifecycle-changes/SKILL.md).
 
 A source rule like "added units price at the band for the new total; existing units keep their

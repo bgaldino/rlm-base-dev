@@ -491,14 +491,14 @@ For workshop attendees: the Preview lets you build the propagation rules iterati
 
 > **Version:** introduced 258 (Winter '26) · available 258+ · *Scenario step: Revision 1*
 
-**Price Revision Policy** lets you define how prices change over time — driven by Consumer Price Index (CPI) uplifts, contract anniversaries, or custom revision schedules.
+**Price Revision Policy** lets you define how a price is uplifted at renewal: by a Consumer Price Index (CPI) rate or by a flat percentage.
 
-**For Infinitech's 3-year deal:** they negotiate annual CPI-linked uplifts on their software subscriptions. Without Price Revision, you'd manually update prices each year. With it, configure a Price Revision Policy of type "Price Index" linked to CPI data, and the system applies the uplift at each policy interval.
+**For Infinitech's 3-year deal:** they negotiate annual CPI-linked uplifts on their software subscriptions. Without Price Revision, you'd work out each uplifted price by hand. With it, configure a Price Revision Policy of type "Price Index" linked to CPI data, and pricing applies the uplift at renewal. A CPI uplift inside the term, such as at each anniversary, needs a price amendment, and no shipped job creating those was found on 264. A fixed yearly uplift can be a group ramp instead.
 
 **Configuration:**
 
 1. Setup → Pricing → **Price Revision Policies** → New
-2. Set type to **Price Index** (or **Fixed Schedule** for non-CPI-driven revisions)
+2. Set type to **Price Index** (or **Flat** for a fixed percentage)
 3. Define the index source (Consumer Price Index records loaded into `IndexRate` object)
 4. Add the **Price Revision Element** to the Pricing Procedure
 5. Save and activate
