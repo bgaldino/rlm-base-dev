@@ -10,7 +10,7 @@
 > `ind.pricing_get_ready_to_build_pricing_procedures.htm`, `ind.pricing_set_up_price_waterfall_salesforce_pricing.htm`;
 > repo: `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml`,
 > `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`, `cumulusci.yml`,
-> `docs/references/revenue-cloud-permissions.md`. Not live-verified.
+> `docs/references/revenue-cloud-permissions.md`. Not live-verified except where tagged [Measured].
 
 What has to be on, licensed, assigned and shared before a pricing procedure can be built or
 run. Everything downstream (decision tables, recipes, procedures, runtime APIs) assumes this.
@@ -82,7 +82,7 @@ Setup has two similarly named pages. "Salesforce Pricing Settings" holds only th
 | Price Logs Capture | Captures pricing API logs for the Pricing Operations Console | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Advanced price log settings | Finer-grained log categories | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Parallel element execution | Runs elements concurrently | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
-| Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo] | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
+| Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo]. After it was enabled on two built orgs, `runSalesforceHeadlessPricing` calls sent with neither `discoveryProcedure` nor `skipDiscovery` failed [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds]; the linked file has the workaround | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
 
 ### Configure Salesforce Pricing objects (page layouts)
 
