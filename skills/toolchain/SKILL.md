@@ -135,6 +135,13 @@ for any agent.
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
+**Optional extra check for `sf`.** If Salesforce's `salesforce-development` plugin is installed, its scan
+(`salesforce-development:platform-environment-validate`) also says whether `sf` is behind the latest release.
+`validate_setup` stays the authority for builds: the scan does not check SFDMU, CumulusCI, Python or the gate
+interpreter. Two cautions: it contacts the default org if one is set, and it writes files into `.sf/` in the current
+folder. Ask before running it, and check for a default org first
+([how](../setup/salesforce-plugin.md)).
+
 ## Examples
 
 **"Check my setup."** Run `python3 scripts/ai/toolchain_audit.py --section 1`, then
