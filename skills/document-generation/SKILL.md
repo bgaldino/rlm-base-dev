@@ -79,6 +79,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 | Add fields/tokens to an existing template | Yes |
 | Troubleshoot blank output or generation errors | Yes |
 | Add dynamic images to a template | Yes — see `dynamic-images.md` |
+| Size a large document or a large quote, or plan a move off package templates | Yes — see `large-files-and-limits.md` |
 | Print configurator attributes on a quote line, or fix a rep's generation | Yes — see `quote-line-attributes-and-rep-access.md` |
 | Create ODT items programmatically via API | Use `../odt-authoring/SKILL.md` |
 
@@ -96,6 +97,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 | Formula catalog, filter mechanics, hierarchy and array semantics, Preview API | [extract-engine-reference.md](extract-engine-reference.md) |
 | Dynamic images (`IMG_` tokens) | [dynamic-images.md](dynamic-images.md) |
 | Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md) |
+| Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](large-files-and-limits.md) |
 | What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
 
 ---

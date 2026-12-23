@@ -392,6 +392,19 @@ day): `PricingTermCount` 3 and `NetTotalPrice` 45,000 [Measured: 2026-11-26, 264
 harness build]. The response carries each result's `dataPath` as a list, for example
 `["CTX_Quote_1", "CTX_QuoteLineItem_2"]`.
 
+### Compare two procedures on the same lines
+
+To see what a changed procedure would do before making it the default, send the same request twice and change only
+`pricingProcedureId`. Both procedures must use the same context definition and mapping; keep `persistContext` false so
+neither run is saved. Both versions must be active, but neither has to be the default. Compare `NetUnitPrice` line by
+line, and include a line that should not change as the control. With the helper, run it once per `--procedure` on one
+`--request` file.
+
+Three one-time lines (list 1499, 599 and 889, the last with a 10 percent discount) priced through the default and through a
+copy whose discount step was altered: the first two matched, the third was 800.1 against 879 [Measured: 2026-12-14,
+264.15.3, ent-r1 harness build]. A procedure with a Promotion Execution step fails the whole call while the org's
+promotions settings are off: [elements/promotion-execution.md](elements/promotion-execution.md#troubleshooting).
+
 ### Reference key, waterfall detail and the console
 
 [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]

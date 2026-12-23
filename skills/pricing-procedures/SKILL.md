@@ -9,7 +9,7 @@ metadata:
   area: configuration
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
-  version: "1.0.3"
+  version: "1.1.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -166,7 +166,7 @@ snapshot of the procedures this repo deploys; check it again with the discovery 
 | Rounding Values | `RoundingValues` | [`elements/rounding-values.md`](elements/rounding-values.md) | no |
 | Stop Pricing | `StopPricing` | [`elements/stop-pricing.md`](elements/stop-pricing.md) | no |
 | Price Tracking | `MinimumPrice` | [`elements/price-tracking.md`](elements/price-tracking.md) | no |
-| Promotion Execution | `PromotionExecution` (or `AdvancedPromotionExecution` / `GPMPromotionExecution`, by org enablement) | [`elements/promotion-execution.md`](elements/promotion-execution.md) | no |
+| Promotion Execution | `PromotionExecution` for Revenue Cloud procedures (other variants: see the file) | [`elements/promotion-execution.md`](elements/promotion-execution.md) | no |
 
 Discovery-only elements (`MapProduct`, `RuleFetch`, `AssetDiscovery`) are covered in
 [`discovery-procedures.md`](discovery-procedures.md). No element file yet: `PriceGuidance`

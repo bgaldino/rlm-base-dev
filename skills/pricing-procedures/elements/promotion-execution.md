@@ -1,7 +1,7 @@
 # Promotion Execution (`PromotionExecution`)
 
 > Release 264 / API v68.0. Sources: `ind.pricing_promotion_execution_element.htm`
-> (stub); shipped XML: none; traced platform behaviour only.
+> (stub); shipped XML: none; traced platform behaviour, plus the lines tagged Measured.
 
 Connects Global Promotions Management (GPM) with Revenue Cloud: executes
 the applicable promotions for the transaction line items.
@@ -31,7 +31,7 @@ Builder registry [Platform behaviour, traced]: one `actionType` per Builder elem
 | GPM Promotion Execution | `GPMPromotionExecution` | Unified Promotions (or Basic + Standalone) enabled |
 | Promotions Discount | `PromotionsDiscount` | Custom pricing element pilot (exposed together with `ApexAction`) |
 
-In a 264 org with Unified Promotions expect `GPMPromotionExecution`; confirm by retrieving a Builder-saved procedure.
+For a Revenue Cloud pricing procedure use `PromotionExecution`: with Unified Promotions on, the import refused `GPMPromotionExecution` for the Revenue Cloud procedure subtype, and a copy of the default procedure with `PromotionExecution` applied promotions [Measured: 2026-12-14, 264.15.3, ent-r1 harness build].
 
 ## Configuration
 
@@ -105,6 +105,7 @@ output for the discount; confirm GPM promotion setup first (outside this skill).
 
 | Symptom / error | Cause | Fix |
 |---|---|---|
+| The whole pricing call fails with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for pricing") | The org's promotions settings are off, or the step's rule library was created while they were off | Turn the settings on, then create a new library and its promotions: [setup order](../../promotions/promotion-execution-and-side-panel.md#promotion-execution-step-path) [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] |
 | Promotion not applied | Promotion not set up or not active in GPM | Verify in GPM (inferred) |
 | Propagation procedure misprices | Propagation plus `PromotionExecution` (or Advanced, Communications subtype) in one procedure | Do not combine [Help][Platform behaviour, traced] |
 | Save fails: the rule library "either doesn't exist, its context definition isn't the same…" | Rule library missing, on another context definition, or not a promotions library | Create the library on the procedure's context definition [Platform behaviour, traced] |

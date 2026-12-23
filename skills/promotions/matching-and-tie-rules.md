@@ -8,8 +8,8 @@ Create and verify calls: [create-apply-verify.md](create-apply-verify.md).
 A quote line gets a `Category = 'Promotion'` recommendation only if its pricing procedure contains a
 promotion element. A line whose recommendation reads "No Promotion element found in default Pricing
 procedure" is structurally unmatchable: no promotion, however configured, fixes it.
-[Measured: 2026-09-08, 264, demo org, not a fresh build] The elements are `PromotionExecution` or the
-Unified Promotions variant `GPMPromotionExecution`; see
+[Measured: 2026-09-08, 264, demo org, not a fresh build] In a Revenue Cloud procedure the element is
+`PromotionExecution`; the import refused the variant `GPMPromotionExecution` there. See
 [../pricing-procedures/elements/promotion-execution.md](../pricing-procedures/elements/promotion-execution.md).
 [Repo: skills/pricing-procedures/elements/promotion-execution.md]
 
@@ -27,9 +27,11 @@ promotion that matches no line of that quote].
 
 ## What a match depends on
 
-- Scope: product (`scope SimpleProduct` with the product) plus the selling model in the reward. The
-  measured promotions had no `PromotionQualifier` or `PromotionTarget` rows; scoping lived in the compiled
-  rule and one `PromotionProduct` junction row. [Measured: 2026-09-08, 264, demo org, not a fresh build]
+- Scope: product (`scope SimpleProduct` with the product) or category (`scope Category`, see
+  [create-apply-verify.md](create-apply-verify.md#target-a-category-instead-of-a-product)), plus the selling
+  model in the reward. The measured product promotions had no `PromotionQualifier` or `PromotionTarget` rows;
+  scoping lived in the compiled rule and one `PromotionProduct` junction row.
+  [Measured: 2026-09-08, 264, demo org, not a fresh build]
 - Active promotion inside its date window. [Measured: 2026-09-08, 264, demo org, not a fresh build]
   The measured promotions ran from the build date to a far-future end date.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
