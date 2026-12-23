@@ -16,6 +16,7 @@ from scripts.build_harness.harness.config import (
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
 from scripts.build_harness.harness.io import append_jsonl, now_utc, write_json
 from scripts.build_harness.harness.provenance import write_build_provenance
+from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
@@ -270,6 +271,43 @@ def run_single_scenario(
                     "failure_class": "none",
                     "retries_used": 0,
                 }
+            )
+
+        rules_result = flag_rules.check(flags)
+        rules_report = flag_rules.report(rules_result)
+        if rules_report:
+            with log_path.open("a", encoding="utf-8") as handle:
+                handle.write(rules_report + "\n")
+            if stream_output:
+                for line in rules_report.splitlines():
+                    print(f"[{scenario_id}] {line}")
+        if rules_result.failed:
+            cleanup_workspace = False
+            # One line: the reports print a signature as inline code.
+            rules_signature = " | ".join(rules_report.splitlines())
+            record_event(
+                {
+                    "phase": "preflight",
+                    "step_number": 0,
+                    "target_type": "preflight",
+                    "target_name": "flag_rules",
+                    "status": "failed",
+                    "duration_seconds": 0.0,
+                    "exit_code": 1,
+                    "failure_signature": rules_signature,
+                    "failure_class": "deterministic",
+                    "retries_used": 0,
+                }
+            )
+            return build_failure_result(
+                status="resume_blocked" if is_resume else "failed",
+                failed_step=resume_from_step if is_resume else 0,
+                failed_target="flag_rules",
+                failure_phase="preflight",
+                failure_signature=rules_signature,
+                failure_class="deterministic",
+                retry_count=0,
+                can_resume=False,
             )
 
         if not skip_validate and not is_resume:

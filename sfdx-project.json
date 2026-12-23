@@ -37,6 +37,7 @@
     { "path": "unpackaged/post_procedureplans" },
     { "path": "unpackaged/post_qb_images" },
     { "path": "unpackaged/post_quantumbit" },
+    { "path": "unpackaged/post_quantumbit_analytics" },
     { "path": "unpackaged/post_quote_est_tax_settings" },
     { "path": "unpackaged/post_setup_guide" },
     { "path": "unpackaged/post_tso" },

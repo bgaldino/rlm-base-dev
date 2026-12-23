@@ -193,12 +193,18 @@ def load_scenarios(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 f"{scenario_id!r}: must match {_SCENARIO_ID_RE.pattern} "
                 "(letters, digits, '-', '_'; no path separators or '..')"
             )
+        if not isinstance(scenario.get("in_matrix", True), bool):
+            raise ValueError(f"{scenario_id}: in_matrix must be true or false")
     return scenarios
 
 
 def select_scenarios(all_scenarios: List[Dict[str, Any]], requested: Optional[List[str]]) -> List[Dict[str, Any]]:
     if not requested:
-        return all_scenarios
+        # A profile (in_matrix false) is built only when named.
+        matrix = [item for item in all_scenarios if item.get("in_matrix", True)]
+        if not matrix:
+            raise ValueError("Every scenario in the file has in_matrix false; name one with --scenario")
+        return matrix
     index = {item["scenario_id"]: item for item in all_scenarios}
     missing = [scenario_id for scenario_id in requested if scenario_id not in index]
     if missing:

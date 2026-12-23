@@ -4,7 +4,9 @@ import argparse
 import importlib.util
 from pathlib import Path
 
-from scripts.build_harness.harness.io import write_json
+import yaml
+
+from scripts.build_harness.harness.io import load_json, write_json
 
 
 _HARNESS_CLI_PATH = Path(__file__).resolve().parents[2] / "scripts" / "build_harness" / "harness.py"
@@ -232,3 +234,36 @@ def test_cmd_report_rewrites_human_readable_artifacts(tmp_path, monkeypatch) -> 
     assert captured_summary["path"] == run_dir
     assert (run_dir / "report.md").read_text(encoding="utf-8") == "fresh report"
     assert (run_dir / "agent_summary.md").read_text(encoding="utf-8") == "fresh summary"
+
+
+def test_profiles_lists_only_profiles_and_says_what_is_not_tested(tmp_path, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    path = tmp_path / "scenarios.json"
+    tested = {"date": "2026-12-24", "commit": "abc1234", "release": "264"}
+    base = {"org_shape": "ent", "notes": "n", "in_matrix": False}
+    write_json(path, {"scenarios": [
+        {"scenario_id": "in-the-matrix", "org_shape": "ent"},
+        {**base, "scenario_id": "one", "flag_overrides": {"ux": False}, "tested": None},
+        {**base, "scenario_id": "two", "flag_overrides": {}, "tested": tested},
+    ]})
+    assert harness.main(["profiles", "--scenarios-file", str(path)]) == harness.EXIT_SUCCESS
+    out = capsys.readouterr().out
+    assert "in-the-matrix" not in out
+    assert "ux false" in out and "tested: not tested" in out
+    assert "tested: commit abc1234, date 2026-12-24, release 264" in out
+
+
+def test_profiles_show_prints_lines_for_project_custom(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    scenarios = load_json(harness.DEFAULT_SCENARIOS_FILE)["scenarios"]
+    profiles = [item for item in scenarios if item.get("in_matrix") is False]
+    assert profiles
+    for profile in profiles:
+        assert harness.main(["profiles", "--show", profile["scenario_id"]]) == harness.EXIT_SUCCESS
+        assert yaml.safe_load(capsys.readouterr().out) == profile["flag_overrides"]
+
+
+def test_profiles_show_refuses_a_matrix_scenario(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    assert harness.main(["profiles", "--show", "ent-default"]) == harness.EXIT_CONFIG_ERROR
+    assert "ent-no-brand" in capsys.readouterr().err

@@ -48,7 +48,7 @@ Do **not** use this skill when:
 
 **Every full org build goes through the harness, never a bare `cci flow run prepare_rlm_org`:** only the harness records where a build is and can resume it. Check an org's state with `sf org display`, never `cci org info`, which creates a scratch org for a config that has none.
 
-1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
+1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Use JSON mode (`--format json`) when another agent or script needs structured output.
@@ -73,12 +73,20 @@ Do **not** use this skill when:
 
 The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/build_harness/scenarios.json` against scratch orgs and writing structured artifacts under `.harness/runs/<run_id>/`.
 
-Current scenario matrix:
+Current scenario matrix, built by a `run` with no `--scenario`:
 
 - `dev-default`
 - `ent-default`
 - `dev-lightweight`
 - `ent-lightweight`
+
+Profiles (`in_matrix: false`), built only when named. `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`:
+
+- `ent-no-brand`
+- `ent-baseline`
+- `cdo-template` (shape `tfid-cdo`)
+
+A profile's `tested` field is filled in by hand, only after a build of it passed and was read back (date, commit, release). Until then it stays `null` and is listed as "not tested".
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`. The CLI materializes each scenario into `scenarios/<scenario_id>/cci_project/` with an override-aware `cumulusci.yml`, then runs CCI from that project root so nested `when:` checks see the scenario flags.
 
@@ -106,9 +114,10 @@ Start harness and TUI builds from the main checkout or from a regular `git clone
 - `cci project info` run from a worktree's root looks normal and does not reveal this. Check the folder you start from instead: `test -d .git` must succeed there.
 - CCI's root override (`CUMULUSCI_AUTO_DETECT=1` with `CUMULUSCI_REPO_ROOT`, which `tests/test_doc_build_steps.py` uses to read flows from a worktree) is not a fix for builds. The root must be each run's own `cci_project/`; pointing it at the worktree skips the scenario's generated `cumulusci.yml` and the per-run Robot output.
 - The harness now checks this before any org is created or resumed, with two checks (`execution.py::verify_project_flags`). First, the workspace's `.git` must be a directory (the workspace links the checkout's `.git`, so this is false exactly in a git worktree); this alone catches a worktree whose overrides happen to equal the enclosing checkout's defaults, where the flag comparison would pass while CumulusCI still used that checkout's `tasks/`. Second, it runs `cci project info` in the workspace (read-only, no org, about 0.6 seconds) and compares the boolean flags (the only values `when:` reads; the `rlm_*_api_names`, `ps_*` and `dt_*` lists are skipped) with what CumulusCI loaded, exactly (`True`/`False`). A mismatch, a boolean flag absent from the output, a missing `custom:` block (or one with no flags under it), or no boolean flag to check stops the scenario with target `project_root_flags`, phase `preflight` (`status: failed` on `run`, `resume_blocked` on `resume`; the failure is also recorded as a `preflight` row in `step_results.jsonl`; the TUI's `run_build` emits `run_failed` and returns 20, a value the TUI app does not use), and a message naming each flag and the value CumulusCI loaded. Only a `cci` timeout is `transient`. A `cci` that cannot run (missing or not executable), any non-zero exit (its text is not pattern-matched: `cci project info` reads local files with no org call, so a number or name that happens to contain `503` or `timeout` must not read as a passing condition), and a wrong or unreadable setup are `deterministic`; the message carries the chosen line of stderr, or of stdout when stderr is empty. No preflight failure is left `unknown`. On `resume`, only a `transient` failure keeps `can_resume` true (the checkpoint and org are untouched); any other class sets it false, because an `unknown` class would make the policy recommend `resume` on every attempt and an agent following it would loop on exit 30. Even a transient failure is retried only twice: the consecutive transient `project_root_flags` rows at the end of `step_results.jsonl` are counted into `retry_count`. Any later row ends the run, including a step row, another preflight row, or the `success` `project_root_flags` row written when a later attempt passes after an earlier failure; unparsable lines and bytes that are not UTF-8 are skipped. After the second retry the result's `failure_class` is `deterministic`, its signature says the `cci` command timed out on repeated attempts, `can_resume` is false and the policy is `manual_fix_required` (the log row keeps `transient`). The budget is per run directory (its `step_results.jsonl`): `resume` reuses the directory and sees it, while every `run` allocates a new run directory (an existing run id is refused) and starts over, where a single timeout stays `rerun_full`. The parser reads `key: value` and `key:` lines directly under `custom:`. CumulusCI prints a multi-line string value's continuation lines as they are, at column 0 or indented, so lines not shaped like `key: value` or `key:` are ignored, and a column-0 line ends the block only when it is shaped like a top-level key. Limit: a continuation that is itself shaped like `key: value` is read as a flag. If it repeats a real flag with a different value the name is reported as ambiguous and the preflight fails for that flag instead of guessing; a continuation line that is the only occurrence of a name is not detected. A column-0 continuation shaped like a top-level key ends the block early, so flags after it are reported absent (it fails safe). `tests/build_harness/fixtures/cci_project_info.txt` is a trimmed capture of real `cci project info` output, parsed in a test. Every `when:` in the flow, nested tasks included, reads that same `project.custom`, so a matching check means the nested checks see the overrides. Measured 2026-11-24 from a regular clone: with `inapp` and `mcp` overridden on, CumulusCI's flow steps for `deploy_post_inapp`, `load_inapp_dataset` and `deploy_post_mcp` all saw them true from the workspace, and a plain checkout of the same files reported both false.
+- After that check the harness and the TUI check the flags against `config/flag_rules.yml` (`tasks/flag_rules.py`). A broken error rule stops the scenario with target `flag_rules`, before any org is created or resumed; a warning is printed. The override, `flag_rules_allow` in the scenario's `flag_overrides`, names single rules. See [Contradicting flags](../../docs/guides/build-harness.md#contradicting-flags). `prepare_core` step 0 repeats the check inside the build.
 - Harness unit tests (`tests/build_harness/`) mock their subprocesses and run fine from a worktree. Only builds are affected.
 
-### Run all scenarios
+### Run every scenario in the matrix
 
 ```bash
 python scripts/build_harness/harness.py run
@@ -132,7 +141,7 @@ An org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --d
 
 | Entrypoint | Source of `days` | Current value |
 |------------|------------------|---------------|
-| Harness CLI `run` | the scenario's `days` in the scenarios file (`harness/scenario_runner.py`; `1` when absent) | `1` in all four scenarios in `scripts/build_harness/scenarios.json` |
+| Harness CLI `run` | the scenario's `days` in the scenarios file (`harness/scenario_runner.py`; `1` when absent) | `1` in every scenario in `scripts/build_harness/scenarios.json` |
 | TUI | `orgs.scratch.<shape>.days` in `cumulusci.yml` (`tui/runner.py::load_tui_config`), prefilled when a shape is picked and editable in wizard step 2 | `30` on every shape |
 
 - `run` and `resume` have no `--days` option. For a longer-lived harness org, give the scenario a larger `days` in a copy of the manifest and pass `--scenarios-file <copy>`; pass the same file to `resume`, which reloads the scenario from it. Editing `scripts/build_harness/scenarios.json` changes the shared matrix.
@@ -529,7 +538,7 @@ exported win, and one invalid line rejects the whole file with a warning.
 - `tests/build_harness/test_tui_app.py` - TUI pure helpers and app-level behavior
 - `tests/build_harness/test_tui_launcher.py` - `tui-cci` launcher behavior
 - `tests/build_harness/test_tui_runner.py` - TUI build runner wiring and flag-group parser behavior
-- `tests/build_harness/test_harness_cli.py` - run/resume/report/prune CLI guardrails and path safety
+- `tests/build_harness/test_harness_cli.py` - run/resume/report/prune/profiles CLI guardrails and path safety
 
 Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock subprocesses for TUI runner coverage instead of creating real orgs.
 

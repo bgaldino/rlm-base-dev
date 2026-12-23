@@ -1,7 +1,7 @@
 {
   "version": 1,
   "matrix_name": "dev-ent-core",
-  "description": "Core profiling matrix focused on dev/ent org shapes with current cumulusci.yml defaults.",
+  "description": "Core profiling matrix focused on dev/ent org shapes with current cumulusci.yml defaults, plus profiles (in_matrix false) that are built only when named.",
   "scenarios": [
     {
       "scenario_id": "dev-default",
@@ -44,6 +44,48 @@
         "analytics": false
       },
       "notes": "Enterprise equivalent lightweight profile for dev-vs-ent comparison."
+    },
+    {
+      "scenario_id": "ent-no-brand",
+      "org_shape": "ent",
+      "org_alias_prefix": "harness-ent-no-brand",
+      "days": 1,
+      "in_matrix": false,
+      "flag_overrides": {
+        "quantumbit": false
+      },
+      "tested": null,
+      "notes": "Every default capability and the qb sample products, with grey placeholder logos and unbranded pages. The base to build your own brand on."
+    },
+    {
+      "scenario_id": "ent-baseline",
+      "org_shape": "ent",
+      "org_alias_prefix": "harness-ent-baseline",
+      "days": 1,
+      "in_matrix": false,
+      "flag_overrides": {
+        "quantumbit": false,
+        "utils": false,
+        "approvals": false,
+        "ux": false,
+        "docgen": false,
+        "personas": false,
+        "billing_ui": false
+      },
+      "tested": null,
+      "notes": "Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components. Partner pricing, constraint models, guided selling, collections and agents stay on."
+    },
+    {
+      "scenario_id": "cdo-template",
+      "org_shape": "tfid-cdo",
+      "org_alias_prefix": "harness-cdo-template",
+      "days": 1,
+      "in_matrix": false,
+      "flag_overrides": {
+        "tso": true
+      },
+      "tested": null,
+      "notes": "The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from the shape's template."
     }
   ]
 }

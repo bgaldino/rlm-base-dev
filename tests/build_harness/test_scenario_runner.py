@@ -649,3 +649,58 @@ def test_repeated_passes_after_a_failure_write_exactly_one_success_row(tmp_path,
     _rerun_preflight(tmp_path)
     statuses = [r["status"] for r in _read_step_results(tmp_path) if r.get("target_name") == "project_root_flags"]
     assert statuses == ["failed", "success"]
+
+
+def _flag_rules_run(tmp_path, monkeypatch, flags, *, is_resume=False):
+    run_dir = tmp_path / "runs" / "run-10"
+    run_dir.mkdir(parents=True)
+    project_root = run_dir / "scenarios" / "ent-default" / "cci_project"
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: pytest.fail("org probe ran"))
+    commands = []
+
+    def _run_command(_root, command, *_args, **_kwargs):
+        commands.append(list(command))
+        return {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _run_command)
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path,
+        scenario={**_base_scenario(), "flag_overrides": flags},
+        run_dir=run_dir,
+        prepare_steps=[],
+        default_flags={},
+        base_cci={},
+        skip_validate=False,
+        keep_orgs=True,
+        is_resume=is_resume,
+        resume_from_step=3 if is_resume else None,
+        existing_alias="demo-org" if is_resume else None,
+    )
+    return result, commands, run_dir / "scenarios" / "ent-default"
+
+
+@pytest.mark.parametrize("is_resume", [False, True])
+def test_contradicting_flags_stop_the_scenario_before_any_command(tmp_path, monkeypatch, is_resume) -> None:
+    result, commands, scenario_dir = _flag_rules_run(tmp_path, monkeypatch, {"tso": True}, is_resume=is_resume)
+    assert commands == []
+    assert result["status"] == ("resume_blocked" if is_resume else "failed")
+    assert result["failed_step"] == (3 if is_resume else 0)
+    assert result["failed_target"] == "flag_rules" and result["can_resume"] is False
+    assert result["policy"]["recommended_action"] == "manual_fix_required"
+    assert "tso-needs-billing" in result["failure_signature"]
+    assert "\n" not in result["failure_signature"], "the reports print it as inline code"
+    rows = _read_step_results(tmp_path)
+    assert [(row["phase"], row["target_name"], row["status"]) for row in rows] == [("preflight", "flag_rules", "failed")]
+    assert "tso-needs-billing" in (scenario_dir / "scenario.log").read_text(encoding="utf-8")
+
+
+def test_an_allowed_rule_and_a_warning_are_logged_and_the_build_goes_on(tmp_path, monkeypatch) -> None:
+    flags = {"tso": True, "clm_data": True, "flag_rules_allow": "tso-needs-billing"}
+    result, commands, scenario_dir = _flag_rules_run(tmp_path, monkeypatch, flags)
+    assert result["status"] == "success"
+    assert commands[0] == ["cci", "task", "run", "validate_setup"]
+    log = (scenario_dir / "scenario.log").read_text(encoding="utf-8")
+    assert "ALLOWED tso-needs-billing" in log and "WARNING clm-data-needs-clm" in log

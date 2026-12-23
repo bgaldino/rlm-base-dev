@@ -128,6 +128,15 @@ class TestSelectScenarios:
         assert select_scenarios(all_scenarios, None) == all_scenarios
         assert select_scenarios(all_scenarios, []) == all_scenarios
 
+    def test_a_profile_is_selected_only_by_name(self, all_scenarios) -> None:
+        all_scenarios[1]["in_matrix"] = False
+        assert [s["scenario_id"] for s in select_scenarios(all_scenarios, None)] == ["minimal", "trial"]
+        assert [s["scenario_id"] for s in select_scenarios(all_scenarios, ["ent-full"])] == ["ent-full"]
+
+    def test_raises_when_only_profiles_are_left_to_select(self) -> None:
+        with pytest.raises(ValueError, match="name one"):
+            select_scenarios([{"scenario_id": "p", "in_matrix": False}], None)
+
     def test_filters_to_requested_ids_in_request_order(self, all_scenarios) -> None:
         result = select_scenarios(all_scenarios, ["trial", "minimal"])
         assert [s["scenario_id"] for s in result] == ["trial", "minimal"]
@@ -161,6 +170,11 @@ class TestLoadScenarios:
     def test_rejects_unsafe_scenario_id(self, bad_id) -> None:
         with pytest.raises(ValueError, match="Invalid scenario_id"):
             load_scenarios({"scenarios": [{"scenario_id": bad_id}]})
+
+    def test_rejects_an_in_matrix_that_is_not_true_or_false(self) -> None:
+        # The text "false" would count as true and add an org to every unnamed run.
+        with pytest.raises(ValueError, match="in_matrix"):
+            load_scenarios({"scenarios": [{"scenario_id": "x", "in_matrix": "false"}]})
 
 
 class TestLoadDefaultFlags:

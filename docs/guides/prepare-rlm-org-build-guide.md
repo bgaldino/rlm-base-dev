@@ -39,7 +39,9 @@ Before diving into the flow itself, it helps to understand the tools that power 
 
 One of the most important concepts to understand is that `prepare_rlm_org` is not a fixed sequence — it's a *conditional* sequence controlled by more than 40 feature flags (booleans under `project.custom`). These flags live in `cumulusci.yml` under `project.custom` and determine which steps execute for a given build.
 
-For example, if you're building an org that doesn't need billing capabilities, you set `billing: false` and the entire billing data load, activation, and settings deployment is skipped. If you want the QuantumBit product dataset (the default demo data shape), `qb: true` enables it. If you're building a Trialforce Source Org for trial generation, `tso: true` activates additional permission sets and metadata bundles specific to that org type.
+For example, if you're building an org that doesn't need billing capabilities, you set `billing: false` and `ux: false` (the app names billing pages, so a build with `ux` on needs `billing`) and the entire billing data load, activation, and settings deployment is skipped. If you want the QuantumBit product dataset (the default demo data shape), `qb: true` enables it. If you're building a Trialforce Source Org for trial generation, `tso: true` activates additional permission sets and metadata bundles specific to that org type.
+
+Not every combination works. The build's first task, `check_flag_rules` (`prepare_core` step 0), stops a build whose flags contradict each other and says which to change: see [Contradicting flags](build-harness.md#contradicting-flags).
 
 This flag-driven design means a single flow definition serves dozens of different org configurations — from minimal developer scratch orgs to fully loaded demo environments to Trialforce Source Orgs.
 
@@ -71,7 +73,7 @@ The 37 steps of `prepare_rlm_org` can be understood as eight logical phases. Eac
 
 **Why it matters:** This is the scaffolding that everything else depends on. Permission set licenses (PSLs) unlock Salesforce features at the platform level — without the `RatingDesignTimePsl`, for instance, the org physically cannot store usage rating records. Permission set groups (PSGs) bundle the fine-grained permissions that users need to interact with RLM features.
 
-**Key sub-flow: `prepare_core`** runs first and performs the heaviest lifting. On scratch orgs only (`when: org_config.scratch`), its steps 1-2 come first: `fix_scratch_org_identity` repairs the local `isScratch` flag the SF CLI can leave false on Enterprise Edition scratch orgs (so scratch-only commands such as `sf org create user` work later), and `set_scratch_org_password` sets a permanent admin password so Robot frontdoor logins aren't redirected to Change Your Password.
+**Key sub-flow: `prepare_core`** runs first and performs the heaviest lifting. Its step 0, `check_flag_rules`, stops the build if its feature flags contradict each other. On scratch orgs only (`when: org_config.scratch`), its steps 1-2 come first: `fix_scratch_org_identity` repairs the local `isScratch` flag the SF CLI can leave false on Enterprise Edition scratch orgs (so scratch-only commands such as `sf org create user` work later), and `set_scratch_org_password` sets a permanent admin password so Robot frontdoor logins aren't redirected to Change Your Password.
 
 1. **Environment validation** (`validate_setup`, `prepare_core` step 3) — Confirms that Python, CCI, sf CLI, SFDMU v5, and Node.js are all installed and at compatible versions. This catches common "it works on my machine" problems before the build even starts.
 

@@ -32,7 +32,7 @@ def _build_config(*, overrides: Dict[str, bool]) -> BuildConfig:
 
 def test_run_build_materializes_workspace_with_overrides(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(runner, "ROOT", tmp_path)
-    base_cci = {"project": {"custom": {"commerce": True, "billing": True}}, "flows": {"prepare_rlm_org": {"steps": {}}}, "orgs": {"scratch": {"ent": {"config_file": "orgs/ent.json", "days": 30}}}}
+    base_cci = {"project": {"custom": {"commerce": True, "approvals": True}}, "flows": {"prepare_rlm_org": {"steps": {}}}, "orgs": {"scratch": {"ent": {"config_file": "orgs/ent.json", "days": 30}}}}
     monkeypatch.setattr(runner, "load_cci", lambda _: base_cci)
     monkeypatch.setattr(runner, "load_prepare_steps", lambda _: [])
 
@@ -59,7 +59,7 @@ def test_run_build_materializes_workspace_with_overrides(tmp_path, monkeypatch) 
 
     assert code == 0
     assert observed["project_root"] is not None
-    assert observed["custom"] == {"commerce": False, "billing": True}
+    assert observed["custom"] == {"commerce": False, "approvals": True}
     assert observed["commands"][:2] == [
         ["cci", "org", "scratch", "ent", "ent-tui-a3f9", "--days", "30"],
         ["cci", "org", "info", "ent-tui-a3f9"],
@@ -435,3 +435,34 @@ def test_run_build_fails_loudly_when_cci_ignores_the_overrides(tmp_path, monkeyp
     assert commands == []
     failed = [e for e in events if e.kind.name == "RUN_FAILED"]
     assert failed and "large_stx=False" in failed[0].payload["message"]
+
+
+def _flag_rules_build(tmp_path, monkeypatch, custom: Dict[str, Any]):
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    base_cci = {"project": {"custom": custom}, "flows": {"prepare_rlm_org": {"steps": {}}}, "orgs": {"scratch": {"ent": {"config_file": "orgs/ent.json", "days": 30}}}}
+    monkeypatch.setattr(runner, "load_cci", lambda _: base_cci)
+    monkeypatch.setattr(runner, "load_prepare_steps", lambda _: [])
+    monkeypatch.setattr(runner, "cleanup_scenario_project_root", lambda _root: None)
+    commands: List[Any] = []
+    monkeypatch.setattr(
+        runner,
+        "_run_command",
+        lambda *args, **kwargs: commands.append(args[0]) or {"duration_seconds": 0, "exit_code": 0, "failure_signature": ""},
+    )
+    events: List[RunEvent] = []
+    code = runner.run_build(config=_build_config(overrides={}), stop_event=Event(), emit=_emit_collector(events))
+    return code, commands, events
+
+
+def test_run_build_stops_before_the_org_when_flags_contradict(tmp_path, monkeypatch) -> None:
+    code, commands, events = _flag_rules_build(tmp_path, monkeypatch, {"tso": True})
+    assert (code, commands) == (20, [])
+    failed = [e for e in events if e.kind.name == "RUN_FAILED"]
+    assert len(failed) == 1 and "tso-needs-billing" in failed[0].payload["message"]
+
+
+def test_run_build_shows_flag_warnings_and_goes_on(tmp_path, monkeypatch) -> None:
+    code, commands, events = _flag_rules_build(tmp_path, monkeypatch, {"clm_data": True})
+    assert code == 0 and commands
+    lines = [e.payload["line"] for e in events if e.kind.name == "COMMAND_OUTPUT"]
+    assert any("clm-data-needs-clm" in line for line in lines)

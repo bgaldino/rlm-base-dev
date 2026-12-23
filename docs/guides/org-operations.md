@@ -273,7 +273,7 @@ cci task list
 
 Use the local build harness to profile, resume, and report on `prepare_rlm_org`
 runs across the standard `dev` and `ent` scratch org scenarios. A bare `run` builds
-every scenario and, by default, **deletes each org after a successful build**. To build one
+every scenario except the [profiles](build-harness.md#profiles) and, by default, **deletes each org after a successful build**. To build one
 org and keep it, name the scenario and pass `--keep-orgs`:
 
 ```bash
@@ -443,7 +443,8 @@ plan for scratch and non-scratch orgs. `insert_qb_dro_data` replaces
 `UserAndGroup.csv` with the target org's default user Name before loading. No
 separate scratch-specific **QuantumBit** DRO plan is required.
 
-For **Q3** (`dro=true`, `q3=true`, `qb=false`), the flow selects
+For **Q3** (`dro=true`, `q3=true`, `qb=false`; a full build refuses `q3` without `qb` unless
+`flag_rules_allow` names `q3-needs-qb`), the flow selects
 `insert_q3_dro_data_scratch` for scratch orgs and `insert_q3_dro_data_prod` for
 non-scratch orgs. The QB path takes precedence when `qb=true`. Both load the same
 q3-dro plan, which only sets the Q3 products' decomposition scope: the Q3 source org
