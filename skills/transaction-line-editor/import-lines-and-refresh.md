@@ -30,7 +30,7 @@ in `page-configuration.md`; day-to-day use is in `runtime-behavior.md`. Source t
   `ImportQLISuccess` [Open: build that flow, import a quote, and confirm the quote prices]. Help says not to use the calculation status as a
   state machine: its values are often imprecise [Help: ind.qocal_differences_between_calculation_status_field_and_validation_result_field].
 - Dates and terms in imports: the import definition can be cloned (Save As) and edited to default differently
-  [Platform behaviour, traced]. Which Start Date a line without one takes is open (section 3).
+  [Platform behaviour, traced]. Which Start Date an imported line without one takes is open (section 3).
 
 ## 2. The refresh banner and Hide Price Refresh Notification
 
@@ -40,6 +40,11 @@ in `page-configuration.md`; day-to-day use is in `runtime-behavior.md`. Source t
   [Help: ind.qocal_turn_on_quote_and_order_capture, ind.qocal_view_and_edit_quotes].
 - An API or Apex edit of a non-price field (a line Description) also set the quote stale and showed the banner [Measured: 2026-11-26, 264, ent-sb0 harness build]. The
   trigger is not a price-field list [Platform behaviour, traced].
+- **Orders differ by how they were made.** On an order made by Create Order, a direct write of a line's Description or a custom field set the
+  stale flag and activation was refused. On an order built through Place Sales Transaction the same kind of write left the flag clear,
+  even a Quantity edit that made the total wrong, and the order still activated after a Description write [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Help says
+  any outside update sets the flag [Help: ind.qocal_limitations_for_using_quote_and_order_capture], so don't rely on it for such orders:
+  after a direct write that affects price, reprice (Reprice All, or Place with Force pricing) before activating.
 - The banner's Refresh link and **Reprice All** both clear the stale flag; it stays clear on reload and returns only
   after a later edit outside the editor [Measured: 2026-11-26, 264, ent-sb0 harness build].
 - **Hide Price Refresh Notification hides only the banner.** The stale flag (`Quote.ValidationResult` =
@@ -58,8 +63,11 @@ in `page-configuration.md`; day-to-day use is in `runtime-behavior.md`. Source t
 
 - The quote has a Start Date and an Expiration Date but no term or end date; lines have Start Date, End Date,
   Subscription Term and unit [Repo: scripts/erd/schema_diff/264-schema.json].
-- Whether a line added through the editor, Place Sales Transaction or CSV import takes today's date or the quote's Start Date
-  [Open: add a line each way on a quote whose Start Date is not today and read each line's Start Date].
+- **Term-defined lines added through Browse Catalogs or Configure start today, not on the quote's Start Date.** On a quote with a future Start Date, a line added through Browse
+  Catalogs and a bundle child added through Configure both took today's date. Place Sales Transaction does not default
+  the Start Date: it stored the one it was sent and rejected a term-defined line without one [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. A flow that corrects this can't test for a blank Start Date, because Browse Catalogs and Configure had already filled it; the
+  measured guard and its repricing caution are in [`stle-measured-behaviour.md`](stle-measured-behaviour.md) section 4
+  (Header-to-line dates). [Open: on such a quote, add a line with Quick Add and import a CSV line with no Start Date, and read each line's Start Date]
 - For ramped groups, a group's End Date sets the end date of its term-defined lines, and editing a
   ramp segment's dates updates its lines [Help: ind.qocal_ramp_deal_for_groups_create].
 - Building a header default is a customer build. Candidate designs [Open: build one design, add a line, and read the line's dates and the banner] are custom header term fields plus a before-save flow on line create; an after-save

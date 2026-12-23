@@ -84,6 +84,13 @@ Setup has two similarly named pages. "Salesforce Pricing Settings" holds only th
 | Parallel element execution | Runs elements concurrently | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo]. After it was enabled on two built orgs, `runSalesforceHeadlessPricing` calls sent with neither `discoveryProcedure` nor `skipDiscovery` failed [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds]; the linked file has the workaround | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
 
+**Decimal places are on Revenue Settings, not on either page above.** **Decimal Places for Unit Price** (off until turned on;
+2 to 6, default 2) sets how many decimals unit prices, list prices and discounts show on product discovery, quote and
+order pages. It changes the display only: a value with more decimals is shown rounded, and clicking into the field
+shows the stored value. At least two decimals always show, and further trailing zeros are dropped. Standard summary and
+total fields keep their own setting. [Help: `ind.product_catalog_configure_decimal_support_for_unit_level_prices`]
+To round the stored price, use [Rounding Values](../pricing-procedures/elements/rounding-values.md).
+
 ### Configure Salesforce Pricing objects (page layouts)
 
 Requires Salesforce Pricing Design Time. [Help] `ind.pricing_configure_salesforce_pricing_objects.htm`

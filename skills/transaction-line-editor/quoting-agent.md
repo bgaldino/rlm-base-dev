@@ -57,10 +57,29 @@ commits planner action ids; the platform mints them on each publish [Repo: unpac
   its Get Product element that checks the Currency ISO Code field on the product, and add the product and currency to
   the Get Price Book Entry filter (condition requirement All Conditions Are Met)
   [Help: ind.qocal_agentforce_quote_mgmt_setup].
+- **No header discounts.** The shipped bundle tells the agent never to apply a header-level discount, only line discounts
+  [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent].
+- **No action for ramps, rates or usage tiers.** The subagent's action list has none
+  [Help: ind.rev_agent_qocal_topic_quote_management]; whether its generic Update Record action can change a tier record was not tested.
+  For a ramp, write a custom Apex action (section 4) that passes a group ramp action to Place [inferred]: the steps are in
+  [`ramped-quotes/build-sequence.md`](../ramped-quotes/build-sequence.md) and the Apex overload in
+  [`segment-editing-and-recipes.md`](../ramped-quotes/segment-editing-and-recipes.md).
+- **Adding 1,000 or more of a product fails.** The standard `quotingAI__addQuoteLineItemToQuote` flow added a line for quantity 999 and
+  returned "Invalid Apex Context while converting Apex Object to JSON" for 1000, 1234 and 1500.5, because it turns the number
+  into text with a thousands separator. A copy of the flow that passes `TEXT({!quantity})` added 1000, 1234 and 25000. Telling
+  the agent to leave out the separator can't help: the flow adds it [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. [Open: run the copy
+  behind an agent action in a conversation]
 - The Consumption Management topic needs rate management and usage management turned on
   [Help: ind.qocal_agentforce_quote_mgmt_setup].
 - The shipped Revenue Quote Management instructions refuse to create or update a quote when the original action type
   is Renew, and the agent never guesses record ids [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent].
+
+### Reading products out of free text
+
+The **Extract Product Mentions** prompt template finds product names, quantities and attributes in emails, Slack messages and
+call summaries, and can be called from an invocable action, an agent action, the Connect REST API or Connect in Apex. Overriding the standard
+template changes only its instructions; to ground it with more data, create a Flex template [Help: ind.qocal_extract_product_mentions]. The standard template
+gets only the text, not your catalog [Platform behaviour, traced], so match each returned name to a product before adding a line.
 
 ## 4. A custom action that prices or places a quote
 

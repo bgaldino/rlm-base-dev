@@ -14,7 +14,7 @@ Tags follow [`SKILL.md`](SKILL.md) and the canonical set in [skill-authoring](..
 |---|---|---|
 | Browse Catalogs (quick action on a quote or order) | Product list for a catalog and category | The flow named in Product Discovery Settings (custom flow) [Help: `ind.qocal_set_up_product_discovery`] |
 | Product Discovery component on a record page or in a flow | Same list APIs | Component properties (below) [Help: `ind.product_catalog_product_discovery_component_properties`] |
-| Line editor Quick Add search | Product search | Not documented in Help for 264 [Open: see "Uncategorized priced products"] |
+| Line editor Quick Add search | Product search | On or off with **Show product quick add** [Help: `ind.qocal_customize_transaction_line_editor`]; what it searches is not documented in Help for 264 [Open: see "Uncategorized priced products"] |
 | Guide Me (guided selection) | Indexed search plus an assessment form | Index configuration and an assessment OmniScript [Help: `ind.product_catalog_guided_product_selection`] |
 | Product list, search and guided-selection APIs | Same engine | `catalogId` is optional on the input [Dev guide: `connect-requests-product-list-input`, `connect-requests-search-products-input`] |
 
@@ -33,6 +33,29 @@ component, and the Product List Page flow component. Properties a partner usuall
 - **Recommended Products** adds a tab of products recommended by the Configuration Rules on the
   current transaction. [Help: same article]
 - **Show guided product selection** adds the Guide Me button. [Help: same article]
+- **Hide Add for Configurable Products** and **Hide Add for Static Products** remove the Add button for those
+  products. **Configure Action Display Type** shows the Configure icon as a labelled button, and **Configure
+  Label** sets its text (default Configure). All but the label default to False. [Help: same article]
+- **No property hides the search box.** The property table lists none, and the product list page always shows the
+  box [Platform behaviour, traced]. The line editor's Quick Add can be hidden (**Show product quick add**).
+  [Help: `ind.qocal_customize_transaction_line_editor`]
+
+**"Configuration required".** `ConfigureDuringSale` has only Allowed and NotAllowed, and no property opens the
+configurator when a product is added. The closest setup is **Hide Add for Configurable Products** with a labelled
+Configure button, so the rep has to go through Configure. It covers the product list only, not Quick Add or API lines. [inferred]
+
+**Objects other than quote and order.** Browse Catalogs works on quotes and orders, and an account page has **View
+Catalogs**. [Help: `ind.qocal_discover_and_configure_products`] On other objects, such as an opportunity, put the Product List Page in a custom component, subscribe to the `productDiscovery_notification` message
+channel and write the records yourself. [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`]
+Set its target object (**Add Products To**) to None, since it accepts only Quote, Order or None [Platform behaviour, traced], and give it a
+**Custom Action Label**. [Help: `ind.product_catalog_product_discovery_component_properties`] [Open: run it on an opportunity page: do products list,
+does the message carry product and price book entry ids; control: the same component on a quote]
+For an opportunity, adding the products on a quote and syncing is the supported route
+([quote-negotiation-rounds](../quote-negotiation-rounds/SKILL.md#final-round-to-order)).
+
+**Transaction preview** (View Quote Line Items on the browse page) shows up to the 50 most recently added items, and only
+the main product of a bundle. Help lists the Product Catalog Management Designer permission for it.
+[Help: `ind.product_catalog_preview_transactions_while_browsing_the_catalog`]
 
 How additional fields render:
 
@@ -145,6 +168,13 @@ repeat the API search to confirm the category link makes it findable.]
   Boolean fields can be **Filterable**. Standard or custom Product2 fields work, as do fields common to
   Product Attribute Definition and Product Classification Attribute. Combined searchable and filterable
   fields and attributes are capped at 87. **Rebuild the index** after any change. [Help: `ind.product_catalog_configure_search_options`]
+- **Matching rules.** Prefix matching is on by default: a term of 3 or more characters matches the start of the
+  Product Name, Code or SKU. [Help: `ind.product_catalog_search_considerations`] **Partial Search** (Index Settings
+  tab, then a Full rebuild) also matches any part of the Code or SKU, not the name, and ignores hyphens, underscores, spaces,
+  periods and slashes; use 3 or more characters. [Help: `ind.product_catalog_partial_search`,
+  `ind.product_catalog_configure_partial_search`] Both work only on fields marked Searchable. In Quick Add, a code or SKU
+  search also needed **Use Indexed Data for Product Listing and Search** on:
+  [`stle-measured-behaviour.md`](../transaction-line-editor/stle-measured-behaviour.md).
 - `PUT /connect/pcm/index/configurations` replaces the whole list. A PUT of 3 of the 4 configured entries
   left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
   GET first, then PUT the full intended list: append an entry to add one, and omit it to remove one. Read
@@ -206,9 +236,18 @@ Qualification rules decide which products and categories a transaction may see; 
   a context definition, decision tables (usage Product Qualification and Product Category Qualification) [Help: `ind.product_catalog_create_dt_for_product`],
   and a qualification procedure; test with Simulate, then activate. [Help: same article, `ind.product_catalog_simulate_and_activate_a_qualification_rule_procedure`]
 - **Default and precedence:** no rule means qualified; qualification beats disqualification on categories. [Help: same article]
-  IsQualified counts as qualified when True or Null and disqualified when False, so a lookup with no row
-  leaves the product qualified; restricting by region needs disqualification rows (or rows carrying False). [Help: `ind.product_catalog_attribute_mapping_in_qualification_rule_procedures`]
-- **Where it applies:** disqualified products do not appear in Browse Catalogs and cannot be added. [Help: `ind.product_catalog_qualification_rules`]
+  IsQualified counts as qualified when True or Null and disqualified when False, so a product with no
+  row at all stays qualified. [Help: `ind.product_catalog_attribute_mapping_in_qualification_rule_procedures`] A product that has qualification rows but
+  matches none of them is disqualified, so qualification rows can restrict by region
+  ([rule behavior](../decision-tables/qualification-table-refresh.md#qualification-rule-behavior)).
+- **Where it applies:** disqualified products do not appear in Browse Catalogs and, per Help, cannot be added. [Help: `ind.product_catalog_qualification_rules`]
+  Measured, Place Sales Transaction does not enforce the rule: with the shipped procedure, Quick Add and Browse Catalogs both hid products
+  that had a product or category **qualification** row but did not match it, but a Place call saved them, with catalog validation and configuration rules off and on.
+  (Category **disqualification** rows need an element the shipped procedure lacks: [`catalog-measured-behavior.md`](catalog-measured-behavior.md#category-disqualification).)
+  Where it must hold for API or imported lines, add your own check on save. [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
+  Quick Add's search request carried the account, price book and currency but no transaction id (same run), so a rule that
+  reads a quote field is expected to let every product through there. [inferred] For such rules turn off **Show product
+  quick add**. [Open: a rule keyed on a quote field: compare Quick Add with Browse Catalogs]
   The configurator evaluates qualification from a user context passed by the Data Manager and returns
   `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`, `ind.product_configurator_data_types_for_configurator_user_interface`] Qualification does
   not apply within product details when the configurator calls product discovery for them. [Help: `ind.product_catalog_product_catalog_management_limits`]
@@ -225,7 +264,7 @@ Qualification rules decide which products and categories a transaction may see; 
 - [Open: point Product Discovery Settings at a procedure that reads a disqualification table keyed on product and
   region (region mapped from the account). Quote two accounts in different regions; confirm Browse Catalogs and the
   configurator show only allowed components; control: a component with no rule; negative: a quote with no account;
-  change a row, refresh, recheck; add a category-level element inside the Product Qualification procedure and confirm it applies. Restore the setting afterwards.]
+  change a row, refresh, recheck. Restore the setting afterwards.]
 
 ## Recommendations
 

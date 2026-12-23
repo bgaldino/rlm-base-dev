@@ -81,8 +81,27 @@ Measured traps:
   applied of a column filter and a predefined or advanced filter wins
   [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters]. Choosing Errored Lines with unsaved
   edits first asked to discard them [Measured: 2026-11-29, 264, fresh scratch]; the other predefined filters were not tried.
+  **Bulk edit after filtering:** ticking the header checkbox on a filtered grid, editing one cell and saving changed only the rows shown. Those rows
+  include the whole of each matching bundle and the group row, so the group's own field changed too [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
 - **Variation products:** quick add lists variations, not their parents. Row action **Change** replaces
   the line with a new one and drops its discounts and adjustments [Help: ind.qocal_product_variation_use_in_transaction_management].
+- **Size limits, standard transaction:** 1,000 lines, 3,000 line attributes and 5,000 total records (lines and their related records together) per quote
+  [Help: ind.qocal_limits]. With **Increased Attribute Limits** on, Salesforce Support can raise attributes to 10,000
+  [Help: ind.qocal_manage_transaction_processing_and_attribute_handling].
+- **Size limits, large transaction** (**Large Transaction Processing** in Revenue Settings, plus the Large Transaction
+  permission [Help: release-notes.rn_large_txn_recover_faster_from_quote_and_order_calculation_errors]; this repo's `large_stx`
+  flag, off by default, turns the setting on, but its permission set doesn't include that permission, so check that users have it
+  [Repo: unpackaged/post_large_stx_settings, unpackaged/post_large_stx]): up to 15,000 lines for pricing,
+  configuration rules, opportunity sync (which also needs **Asynchronous Opportunity Sync** on
+  [Help: release-notes.rn_large_txn_sync_large_quotes_to_opportunities]) and CLM Document Generation
+  [Help: release-notes.rn_large_txn].
+  **Large-deal pricing failed on the one scratch build measured**, which had `large_stx` on but not the `LargeTransactionPilot` feature:
+  `SF-Pricing-00010`, so no order could be created from the quote [Measured: 2026-11-28, 264, fresh ent-sb0 scratch build]. Whether the
+  pilot feature fixes it is not known. What worked and what failed is in the [build guide](../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals without the `LargeTransactionPilot` feature). The attribute ceiling is 45,000 by default and
+  60,000 at most [Platform behaviour, traced]. Large transactions need the Product Catalog Management cache, so the org can't use data
+  translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
+  tables [Help: ind.product_catalog_product_catalog_management_limits].
+  [Open: start a renewal from an asset sold on a large transaction and record whether large-transaction processing is refused]
 
 ## 3. Line groups
 
@@ -101,6 +120,11 @@ Measured traps:
   root's group; on an already grouped quote it changed nothing visible [Measured: 2026-11-29, 264, fresh scratch].
 - Sort Order on the Quote Line Groups related list sets group order; blank ones go last, by creation date.
 - **Ungroup** returns to a flat list. Groups carry over from quote to order.
+- **A new group gets no dates from the quote.** A group created through Place on a quote with a Start Date had null dates. A
+  before-save flow on QuoteLineGroup create filled them for groups made through Place and DML; let it run only when the group's Start Date
+  is blank, `IsRamped` is false and `Type` is not `RampScheduleGroup`, so ramp segments keep their own dates, and take the end from a custom end date field, or from the start plus a custom term field, because the quote has neither as standard.
+  On a group that is not ramped the dates are informational: moving a line into it left the line's dates alone [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+  [Open: click Add Group in the editor with such a flow active and read the group's dates]
 - Lines created through the Place Sales Transaction API should carry a group ID when the STLE will be
   used on that quote afterwards [Dev guide: connect-resources-place-sales-transaction].
 - Group ramps (Create Ramp Schedule, segments, uplift) are covered in
@@ -173,7 +197,8 @@ needing a refresh, though it says Reprice All skips configuration; for configura
 Prices (Help's action name, measured only as the banner's Refresh link; see [`ui-checks.md`](ui-checks.md), item 2). Any update to an order or its products outside the
 line editor, including Description, sets the validation result to Transaction Incomplete, and the order
 must be repriced before activation; the same applies to quote lines
-[Help: ind.qocal_limitations_for_using_quote_and_order_capture].
+[Help: ind.qocal_limitations_for_using_quote_and_order_capture]. Measured exception: an order built through Place Sales
+Transaction did not get the flag ([`import-lines-and-refresh.md`](import-lines-and-refresh.md), section 2).
 
 Measured: **Reprice All on a quote whose lines are already priced changed nothing** and showed "The prices
 were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. The message's
