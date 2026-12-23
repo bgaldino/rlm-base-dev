@@ -153,7 +153,7 @@ through the connector. It does not depend on the route, and no other setup impli
 
 Only this has been run. Anything not listed is not yet verified, and the guide
 makes no claim about it. Not tried: Cursor with the zip, installer or plugin, Windows, and a
-published release of the zip (the zip tested here was built
+published release of the zip (the zip tried in clients on 2026-12-20 was built
 by the release workflow run by hand, which keeps it as a workflow artifact).
 
 The first table was run on 2026-12-20, when the skills were still under `.cursor/skills/`. What
@@ -187,7 +187,7 @@ cover installing, updating and listing; no skill was loaded in a session.
 |-------|--------|
 | Plugin, Claude Code `2.1.353` | A fresh install succeeds and its copy holds the 53 skills under `skills/` [Measured: 2026-12-22]. An install of the last commit before the move, updated with `claude plugin marketplace update rlm-base` and then `claude plugin update revenue-cloud-foundations@rlm-base`, moves to the new commit; a new session lists the 53 skills once each, from the new copy [Measured: 2026-12-23, fresh profile, a local copy of the repository as the source] |
 | Plugin, Codex CLI `0.179.0` | The same two results; the update command is `codex plugin marketplace upgrade rlm-base`, and the list was read from the CLI's app server, not a session [Measured: 2026-12-22 and 2026-12-23, fresh Codex home, a local copy of the repository as the source of the update] |
-| `npx skills add bgaldino/rlm-base-dev --all -y` | 53 skill folders in the project's `.agents/skills`, and the same 53 in `.claude/skills` [Measured: 2026-12-22, clean container with Node 22] |
+| `npx skills add bgaldino/rlm-base-dev --all -y` | 53 skill folders in the project's `.agents/skills`, and the same 53 in `.claude/skills` [Measured: 2026-12-22, clean container with Node 22]. No second copy in `agent/skills` with installer `1.12.2` [Measured: 2026-12-23] |
 | `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra. From an older commit that held 52 skills, the update left 52, and adding `--discover` brought in the missing one [Measured: 2026-12-23, clean containers with Node 22] |
 | `npx skills update`, installer `1.12.2`, per user, from the same commit | Reports "All global skills are up to date" and leaves the old files. Running `npx skills add` again brings all 53 up to date, each listed once. A per-user install made after the move updates normally [Measured: 2026-12-23, clean containers with Node 22] |
 | Zip | Built with `scripts/ai/build_skills_zip.py`: 53 skill folders, identical to `skills/`, and `LICENSE.txt`, with no symbolic links [Measured: 2026-12-23]. The release workflow has not been run since the move, and this zip was not loaded in a client |
