@@ -311,7 +311,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 
 **Steps:**
 
-1. **task** `insert_qb_transactionprocessingtypes_data`  `when: project_config.project__custom__constraints and project_config.project__custom__quantumbit`
+1. **task** `insert_qb_transactionprocessingtypes_data`  `when: project_config.project__custom__constraints or project_config.project__custom__constraints_data`
 2. **task** `deploy_post_constraints`  `when: project_config.project__custom__constraints`
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__constraints`
    - `api_names`: `['RLM_Constraints']`
@@ -624,9 +624,10 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 
 **Steps:**
 
-1. **task** `insert_quantumbit_pcm_data`  `when: project_config.project__custom__qb`
-2. **task** `insert_q3_pcm_data`  `when: project_config.project__custom__q3 and not project_config.project__custom__qb`
-3. **task** `insert_default_configurator_flow`
+1. **task** `deploy_post_qb_images`  `when: project_config.project__custom__qb`
+2. **task** `insert_quantumbit_pcm_data`  `when: project_config.project__custom__qb`
+3. **task** `insert_q3_pcm_data`  `when: project_config.project__custom__q3 and not project_config.project__custom__qb`
+4. **task** `insert_default_configurator_flow`
 
 ---
 
@@ -653,7 +654,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 1. **flow** `prepare_utils`
 2. **flow** `prepare_approvals`
 3. **task** `deploy_quantumbit`  `when: project_config.project__custom__quantumbit`
-4. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
+4. **task** `assign_permission_sets`
    - `api_names`: `['RLM_QuantumBit']`
 5. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
    - `api_names`: `['RLM_ExpressionSetManager']`
@@ -678,6 +679,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
    - `api_names`: `['RLM_AssetLifecycleActions']`
+18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit`
 
 ---
 

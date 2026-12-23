@@ -12,7 +12,7 @@
                 </componentInstanceProperties>
                 <componentInstanceProperties>
                     <name>staticImageUrl</name>
-                    <value>{[devName:RLM_QuantumBit]}</value>
+                    <value>{[devName:RLM_Brand_Logo]}</value>
                 </componentInstanceProperties>
                 <componentName>runtime_service_fieldservice:serviceDocumentStaticImage</componentName>
                 <identifier>serviceDocumentStaticImage</identifier>

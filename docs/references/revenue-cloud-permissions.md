@@ -302,7 +302,7 @@ persona user instead. See the persona rows in the flow inventory below.
 
 | Permission Set | Feature Flag(s) | Flow / Step | What It Grants |
 |---|---|---|---|
-| `RLM_QuantumBit` | `quantumbit` | `prepare_quantumbit` step 4 | FLS on custom QB fields (Order, Quote, etc.); on a tso build `deploy_post_tso` replaces it with a copy that adds field permissions and grants to the `BillingSystemExtCredentials` and `SalesforceContractsExtCredentials` principals |
+| `RLM_QuantumBit` | *(none)* | `prepare_quantumbit` step 4, on every build | FLS on the fields `force-app` adds to Order, Quote and their lines, and on contract fields; on a tso build `deploy_post_tso` replaces it with a copy that adds field permissions and grants to the `BillingSystemExtCredentials` and `SalesforceContractsExtCredentials` principals |
 | `RLM_CALM_SObject_Access` | `quantumbit` + `calmdelete` | `prepare_quantumbit` step 12 | SObject access for CALM Delete operations |
 | `RLM_Approvals` | `approvals` | `prepare_approvals` step 3 (running user) · `prepare_personas` step 11 (salesrep user, when `personas` is on) | FLS on approval fields (read-only on both stored pricing outputs on quote lines and order products: the pricing engine writes them in system context, and user edit access would let a rep lower the level before submitting) + `RLM_AA_Submit_Approval` Apex class |
 | `RLM_ApprovalStatusEdit` | `tso` + `approvals` | `prepare_approvals` step 5 (running user) | Edit on `Quote.RLM_Approval_Status__c`, which `RLM_Approvals` gives read-only. It deploys with `approvals` on any build and is assigned only on a tso build. Someone with this set can mark a quote approved without an approval |
@@ -408,7 +408,7 @@ The following table shows the sequence of all permission-related steps across th
 | 4.8 | `prepare_payments` > `assign_permission_sets` | `RLM_Payments` | `payments` |
 | 7.2.3 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_Approvals` | `approvals` |
 | 7.2.5 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_ApprovalStatusEdit` | `tso` + `approvals` |
-| 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | `quantumbit` |
+| 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | *(none)* |
 | 7.5 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_ExpressionSetManager` | `utils` |
 | 7.6 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_UtilitiesPermset` | `utils` |
 | 7.7 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_DecisionTableManager` | `utils` |
@@ -697,12 +697,11 @@ longer be needed for the batch create; nothing watches for this.
 
 | Feature Flag | PSLs Assigned | PSGs Assigned | Permission Sets Assigned |
 |---|---|---|---|
-| *(always)* | Core RLM (25); template org PSLs (23, when available) | 11 core PSGs; Unified Catalog (2, when available) | Template org sets (50, when available), `ERIBasic`, `EventMonitoringPermSet` (when available) |
+| *(always)* | Core RLM (25); template org PSLs (23, when available) | 11 core PSGs; Unified Catalog (2, when available) | Template org sets (50, when available), `ERIBasic`, `EventMonitoringPermSet` (when available), `RLM_QuantumBit` |
 | `analytics` | `EinsteinAnalyticsPlusPsl` | -- | -- |
 | `clm` | CLM (11) | -- | -- |
 | `einstein` | AI (4) | -- | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager`, `SalesCloudEinsteinAll` |
 | `tso` | -- | Copilot (2) | `OrchestrationProcessManagerPermissionSet` |
-| `quantumbit` | -- | -- | `RLM_QuantumBit` |
 | `utils` | -- | -- | `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` |
 | `quantumbit` + `calmdelete` | -- | -- | `RLM_CALM_SObject_Access` |
 | `approvals` | -- | -- | `RLM_Approvals` |

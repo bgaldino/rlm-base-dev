@@ -150,7 +150,7 @@ project:
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
     q3: false                 # Q3 data
-    quantumbit: true          # QuantumBit app deployment
+    quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
     sample_data: true         # Sample data
@@ -177,7 +177,7 @@ project:
       - RLM_ApprovalStatusEdit
 
     ps_quantumbit: &ps_quantumbit
-      # QuantumBit-specific permission sets
+      # The quote and order fields force-app adds. Assigned on every build, whatever quantumbit says
       - RLM_QuantumBit
 
     ps_dro_integrations: &ps_dro_integrations
@@ -1060,11 +1060,33 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
-      images, and the QuantumBit flow, permission sets and pricing action parameters. The
-      credentials and DRO integration providers deploy separately (deploy_post_integrations).
+      brand images, and the QuantumBit flow and permission sets. Not for an
+      org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed
+      again under the same name keeps its first image. The credentials and DRO integration providers
+      (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit
+
+  deploy_post_brand_placeholders:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy plain grey images under the two names pages and apps use for a brand's logos
+      (unpackaged/post_brand_placeholders), for a build with no brand. Never run it on an org that
+      has or will get a brand: a content asset deployed again under the same name keeps its first
+      image.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_brand_placeholders
+
+  deploy_post_qb_images:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the product images the qb product data names (unpackaged/post_qb_images): static
+      resources that Product2.DisplayUrl points at. Run before insert_quantumbit_pcm_data.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_qb_images
 
   deploy_post_integrations:
     group: Revenue Lifecycle Management
@@ -4177,12 +4199,17 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: insert_quantumbit_pcm_data
+        # The images the qb product plan names (Product2.DisplayUrl). They belong to the
+        # data, so they follow qb, not quantumbit.
+        task: deploy_post_qb_images
         when: project_config.project__custom__qb
       2:
+        task: insert_quantumbit_pcm_data
+        when: project_config.project__custom__qb
+      3:
         task: insert_q3_pcm_data
         when: project_config.project__custom__q3 and not project_config.project__custom__qb
-      3:
+      4:
         # Every build: make the RLM configurator flow (deployed by deploy_full) the
         # org default, so unassigned products open with non-blocking + instant pricing.
         task: insert_default_configurator_flow
@@ -4262,8 +4289,9 @@ flows:
         task: deploy_quantumbit
         when: project_config.project__custom__quantumbit
       4:
+        # Every build: the set ships in force-app and is what gives the running user access
+        # to fields force-app adds to Quote, Order and their lines. Only its name is QuantumBit.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
         options:
           api_names: *ps_quantumbit
       5:
@@ -4363,6 +4391,12 @@ flows:
         options:
           api_names:
             - RLM_AssetLifecycleActions
+      18:
+        # No brand is on: a second brand adds its flag here. Never together with a brand's
+        # bundle, because the first file deployed under a content asset's name stays. Before
+        # prepare_docgen and prepare_ux (steps 10 and 30 of prepare_rlm_org), which name both images.
+        task: deploy_post_brand_placeholders
+        when: not project_config.project__custom__quantumbit
 
   prepare_tso:
     group: Revenue Lifecycle Management
@@ -5021,8 +5055,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
+        # The settings step below (5) picks one of these types, so this runs whenever that
+        # does. Plain records with no brand metadata, so no quantumbit gate.
         task: insert_qb_transactionprocessingtypes_data
-        when: project_config.project__custom__constraints and project_config.project__custom__quantumbit
+        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
       2:
         task: deploy_post_constraints
         when: project_config.project__custom__constraints

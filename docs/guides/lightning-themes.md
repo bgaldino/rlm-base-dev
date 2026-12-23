@@ -22,6 +22,29 @@ theme the same way.
 Deploying the theme alone only adds it to the list. The settings file is what activates it, and
 deploying it has the same effect as the **Activate** button.
 
+## Brand images with neutral names
+
+Two images are named outside the theme, by a page or an app that every build can have. Those use
+neutral names, so the page or app does not depend on which brand is deployed:
+
+| Content asset | Shown on | Size of the QuantumBit file |
+|---|---|---|
+| `RLM_Brand_Logo` | The header of the quote document page (`RLM_QuantumBit_Quote`, `docgen` flag) | 453 x 291 |
+| `RLM_Brand_Logo_Square` | The Revenue Cloud app | 114 x 101 |
+
+Exactly one bundle deploys these names. With `quantumbit` on it is `unpackaged/post_quantumbit`;
+with it off, `deploy_post_brand_placeholders` deploys a plain grey image under each name. The two
+never deploy together, because a content asset deployed again under the same name keeps its first
+image, although the deploy succeeds [Measured: 2026-12-22, 264].
+
+To show your own logos, build with `quantumbit` off and replace the two `.asset` files in
+`unpackaged/post_brand_placeholders/contentassets/` first, keeping the names. On an org that already
+has an image under these names, deploying another does not change it: see the
+[bundle's README](../../unpackaged/post_brand_placeholders/README.md).
+
+The images only the theme uses keep their QuantumBit names, because the branding sets that name
+them ship in the same bundle.
+
 ## Ship your own theme
 
 1. Add the images as `ContentAsset` files (`<Name>.asset` holds the image bytes, and the meta file

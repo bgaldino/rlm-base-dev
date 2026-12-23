@@ -1440,6 +1440,10 @@ def test_tables_use_the_compound_gates():
     patches = {d: g for g, d in FLEXIPAGE_PATCH_ORDER}
     assert patches["approvals"] == APPROVALS_GATE
     assert patches["prm_pricing"] == PRM_PRICING_GATE
+    # The Account page differs with quantumbit, so each of these has one patch per layout.
+    for name, gate in (("prm_pricing", PRM_PRICING_GATE), ("billing", ("billing",))):
+        assert patches[f"{name}_standard"] == gate + ("!quantumbit",)
+        assert patches[f"{name}_quantumbit"] == gate + ("quantumbit",)
     assert patches["asset_lifecycle_actions"] == _flags.ASSET_LIFECYCLE_ACTIONS_GATE
     assert patches["utils"] == dict(_STANDALONE_ORDER)["utils"] == _flags.UTILS_GATE
     assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE
@@ -1564,7 +1568,7 @@ def test_only_utils_patches_name_a_post_utils_component():
     outside a patch gated on utils makes prepare_ux fail on a build with utils off."""
     found, inside = _template_mentions(_post_utils_mentions, _patch_dirs_gated_on("utils"))
     assert found == {}
-    assert inside == {"utils", "utils_standard", "utils_payments", "utils_quantumbit"}   # and the scan does see the components the utils patches place
+    assert inside == {"utils", "utils_payments", "utils_quantumbit"}   # and the scan does see the components the utils patches place
 
 
 UTILS_VARIANTS = [(), ("payments=false",), ("quantumbit=false",), ("quantumbit=false", "payments=false"),
@@ -1584,7 +1588,7 @@ def test_utils_off_assembles_no_post_utils_component(tmp_path, extra):
 
 @pytest.mark.parametrize("extra, reset, usage", [
     ((), 1, 1),                                              # quantumbit page
-    (("quantumbit=false",), 1, 0),                           # payments page: no usage tab of its own
+    (("quantumbit=false",), 1, 1),                           # payments page
     (("quantumbit=false", "payments=false"), 0, 1),          # base page: no Reset action
 ])
 def test_utils_on_reaches_every_account_page(tmp_path, extra, reset, usage):
@@ -2179,3 +2183,133 @@ def test_no_flexipage_ships_from_both_a_bundle_and_templates():
     templated = {p.name for p in (REPO_ROOT / "templates" / "flexipages").rglob("*.flexipage-meta.xml")}
     assert "RLM_Collections_Dashboard.flexipage-meta.xml" in bundled
     assert not bundled & templated
+
+
+# --- every flag combination: no page, facet or patch anchor is missing ---------------------------
+
+#: Pages whose ``feedTabContent`` facet comes from the platform page they extend (parentFlexiPage),
+#: not from their own file. They have shipped and deployed this way on every build.
+INHERITED_FACETS = {("RLM_Opportunity_Record_Page", "feedTabContent"), ("RLM_Case_Record_Page", "feedTabContent")}
+
+#: The component properties that hold the name of a facet.
+FACET_PROPERTIES = {"body", "columns", "tabs", "accordionSections"}
+
+
+def _dangling_references(out):
+    """What the assembled metadata names and nothing defines: a page an app or object opens (or its
+    utility bar) that is not in the output, and a facet a page uses that the page does not define."""
+    found = set()
+    pages = {p.name.split(".")[0] for p in (out / "flexipages").glob("*.xml")}
+    for path in out.rglob("*.xml"):
+        root, name = ET.parse(path).getroot(), path.name.split(".")[0]
+        for override in root.iter(f"{{{NS}}}actionOverrides"):
+            page = override.findtext(f"{{{NS}}}content")
+            if (override.findtext(f"{{{NS}}}type") or "").lower() == "flexipage" and page not in pages:
+                found.add((name, page))
+        found |= {(name, bar.text) for bar in root.iter(f"{{{NS}}}utilityBar") if bar.text not in pages}
+        if path.parent.name != "flexipages":
+            continue
+        defined = [r.findtext(f"{{{NS}}}name") for r in root.iter(f"{{{NS}}}flexiPageRegions")]
+        assert len(defined) == len(set(defined)), f"{path.name} defines a region twice"
+        used = {v.text for v in root.iter(f"{{{NS}}}value") if (v.text or "").startswith("Facet-")}
+        used |= {p.findtext(f"{{{NS}}}value") for p in root.iter(f"{{{NS}}}componentInstanceProperties")
+                 if p.findtext(f"{{{NS}}}name") in FACET_PROPERTIES}
+        found |= {(name, facet) for facet in used - {None} - set(defined)}
+    return found - INHERITED_FACETS
+
+
+#: Each flag that changes a page or an app, against its default. Left out, because the app or
+#: another flag's page names what the flag ships whatever quantumbit says (a conflict between
+#: flags, todo 616): ``billing=false``, and ``tso=true`` with ``payments=false``.
+PAGE_FLAG_CHANGES = [
+    (), ("tso=true",), ("payments=false",), ("billing_ui=false",), ("prm=false",), ("prm_pricing=false",),
+    ("approvals=false",), ("utils=false",), ("docgen=false",), ("collections=false",), ("constraints=false",),
+    ("rates=false",), ("guidedselling=true",), ("large_stx=true",), ("large_stx=true", "utils=false"),
+    ("payments=false", "prm=false"), ("payments=false", "billing_ui=false"),
+    ("personas=false",), ("asset_lifecycle_actions=true",),
+]
+
+
+@pytest.mark.parametrize("quantumbit", ["true", "false"])
+@pytest.mark.parametrize("changes", PAGE_FLAG_CHANGES, ids=lambda c: ",".join(c) or "defaults")
+def test_every_page_and_facet_named_is_assembled(tmp_path, caplog, quantumbit, changes):
+    out = _assemble_with(tmp_path, f"quantumbit={quantumbit}", *changes)
+    assert _dangling_references(out) == set()
+    # A patch whose anchor is missing only warns, and its content is then left off the page.
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == []
+
+
+def test_the_dangling_check_sees_a_missing_page_and_facet(tmp_path):
+    out = _assemble_with(tmp_path)
+    account = out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml"
+    facet = "Facet-2f95b3e5-6e75-47de-bc77-230fb17aac4d"
+    account.write_text(account.read_text(encoding="utf-8").replace(f"<name>{facet}</name>", "<name>Facet-x</name>"),
+                       encoding="utf-8")
+    (out / "flexipages" / "RLM_Home_Page_Default.flexipage-meta.xml").unlink()
+    assert _dangling_references(out) == {
+        ("RLM_Account_Record_Page", facet), ("RLM_Revenue_Cloud", "RLM_Home_Page_Default")}
+
+
+@pytest.mark.parametrize("extra, tab, after", [
+    ((), "feedTabContent", "flexipage_fieldSection2"),
+    (("quantumbit=false",), "detailTabContent", "flexipage_fieldSection6"),
+    (("quantumbit=false", "payments=false"), "detailTabContent", "flexipage_fieldSection6"),
+])
+def test_every_account_page_gets_partner_info_and_the_statement_action(tmp_path, extra, tab, after):
+    out = _assemble_with(tmp_path, *extra)
+    path = out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml"
+    text = path.read_text(encoding="utf-8")
+    assert text.count("<value>GenerateStatementOfAccount</value>") == 1
+    assert text.count("<fieldItem>Record.RLM_Primary_Reseller__c</fieldItem>") == 1
+    region = next(r for r in ET.parse(path).getroot().iter(f"{{{NS}}}flexiPageRegions")
+                  if r.findtext(f"{{{NS}}}name") == tab)
+    ids = [i.text for i in region.iter(f"{{{NS}}}identifier")]
+    assert ids.index("flexipage_fieldSection_partner_info") == ids.index(after) + 1
+
+
+def _tabs_and_components(page, facet):
+    """``(title, [(component, properties), ...])`` of each tab in a facet, in order."""
+    regions = {r.findtext(f"{{{NS}}}name"): r for r in ET.parse(page).getroot().iter(f"{{{NS}}}flexiPageRegions")}
+
+    def items(name):
+        for comp in regions[name].iter(f"{{{NS}}}componentInstance"):
+            yield comp.findtext(f"{{{NS}}}componentName"), {
+                p.findtext(f"{{{NS}}}name"): p.findtext(f"{{{NS}}}value")
+                for p in comp.findall(f"{{{NS}}}componentInstanceProperties")}
+    return [(props["title"], list(items(props["body"]))) for _, props in items(facet)]
+
+
+@pytest.mark.parametrize("utils", ["true", "false"])
+def test_the_no_brand_account_page_has_the_brand_pages_usage_tabs(tmp_path, utils):
+    """The same sub-tabs with the same components; the two tool tabs only with utils."""
+    pages = {}
+    for brand in ("true", "false"):
+        out = _assemble_with(tmp_path / brand, f"quantumbit={brand}", f"utils={utils}")
+        page = out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml"
+        assert "Usage" in [title for title, _ in _tabs_and_components(page, "maintabs")]
+        pages[brand] = _tabs_and_components(page, "Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892")
+    assert pages["false"] == pages["true"]
+    tools = ["Add Usage", "View Usage"] if utils == "true" else []
+    assert [title for title, _ in pages["false"]] == ["Wallets", "Rates & Grants", "Policies"] + tools
+
+
+def test_the_two_partner_info_patches_add_the_same_facets():
+    """Only the anchors and the tab differ between the layouts."""
+    from scripts.ux._flags import load_yaml
+
+    added = []
+    for name in ("prm_pricing_standard", "prm_pricing_quantumbit"):
+        path = REPO_ROOT / "templates/flexipages/patches" / name / "RLM_Account_Record_Page.yml"
+        facets, section = load_yaml(path)["patches"]
+        added.append((facets["xml"], section["component"], section["identifier"], section["properties"]))
+    assert added[0] == added[1]
+
+
+def test_the_app_opens_the_same_quote_page_with_and_without_quantumbit(tmp_path):
+    for value in ("true", "false"):
+        out = _assemble_with(tmp_path / value, f"quantumbit={value}")
+        root = ET.parse(out / "applications" / "RLM_Revenue_Cloud.app-meta.xml").getroot()
+        assert ["RLM_Quote_Record_Page"] == [
+            o.findtext(f"{{{NS}}}content") for o in root.iter(f"{{{NS}}}actionOverrides")
+            if o.findtext(f"{{{NS}}}pageOrSobjectType") == "Quote"]
+        assert root.findtext(f"{{{NS}}}brand/{{{NS}}}logo") == "RLM_Brand_Logo_Square"

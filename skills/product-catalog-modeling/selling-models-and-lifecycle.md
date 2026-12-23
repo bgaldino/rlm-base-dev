@@ -257,13 +257,13 @@ In this repo:
 
 - **QuantumBit uses static-resource paths.** The qb plan stores `/resource/<name>`,
   with the files shipped as static resources in two places: most in
-  `unpackaged/post_quantumbit/staticresources/`, and six (`powersupply`, `liquidcooler`,
+  `unpackaged/post_qb_images/staticresources/`, and six (`powersupply`, `liquidcooler`,
   `nvexpand`, `RAIDController`, `cacheboost`, `cpuheatsink`) in
   `force-app/main/default/staticresources/`. A product with no art of its own points at one
   shared logo, and most do. Every path names a resource that ships in one of the two places;
   point a product at an existing image rather than at a name that does not ship
   (`PROD-455868158` reuses `powerswerve`). [Repo:
-  datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv; unpackaged/post_quantumbit/staticresources/;
+  datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv; unpackaged/post_qb_images/staticresources/;
   force-app/main/default/staticresources/] An org built with `qb` on before that fix
   keeps `/resource/omniserver`, which does not resolve, on `PROD-455868158`. Fix that one record:
   `sf data update record --sobject Product2 --where "StockKeepingUnit='PROD-455868158'" --values "DisplayUrl=/resource/powerswerve" --target-org <sf_alias>`
@@ -278,12 +278,11 @@ In this repo:
   after the product plan blanked the images whenever the product plan was reloaded alone; the
   URLs now live in the product CSV. [Repo: datasets/sfdmu/qb/en-US/qb-pcm/README.md]
 - **Deploy the resource before the plan that points at it.** `prepare_rlm_org` deploys
-  `force-app` (`deploy_full`, step 5) and the QuantumBit metadata (`prepare_quantumbit`, step 7)
-  before the product plan (`prepare_product_data`, step 8), so the paths resolve when the first
-  quote opens. Both flags default on, but the `post_quantumbit` resources (all but the six in
-  `force-app`) deploy only when `quantumbit` is on, while the qb product plan loads when `qb` is on;
-  a build with `qb` on and `quantumbit` off loads paths whose resources were never deployed. A new image is two changes in one PR: the resource,
-  and the CSV row. [Repo: cumulusci.yml, prepare_rlm_org steps 5, 7 and 8]
+  `force-app` (`deploy_full`, step 5) and then the qb images
+  (`deploy_post_qb_images`) before the product plan (`prepare_product_data`, step 8), so the paths resolve when the first quote
+  opens. The images and the plan both follow `qb`, whatever `quantumbit` says. A new image is two
+  changes in one PR: the resource, and the CSV row. [Repo: cumulusci.yml, prepare_rlm_org steps 5
+  and 8; tests/test_brand_independence.py checks that every path ships]
 - **Decide the fallback on purpose.** Choose a shared placeholder for products without art,
   or accept a blank; do not leave the choice to whichever rows were filled in.
 - **The q3 plan uses one shipped placeholder for every product.** All 78 rows of
