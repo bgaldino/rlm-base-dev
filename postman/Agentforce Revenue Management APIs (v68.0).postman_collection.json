@@ -2917,7 +2917,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correlationId\": \"8545b5aa-f3e6-429a-8f21-9cc4ce50b1d7\",\n  \"indexConfigurations\": [\n    {\n      \"attributeFieldId\": \"{{attributeFieldId}}\",\n      \"name\": \"RLM_Primary_Goal__c\",\n      \"type\": \"Custom\",\n      \"isSearchable\": true\n    },\n    {\n      \"name\": \"Code\",\n      \"type\": \"Standard\",\n      \"isSearchable\": true\n    },\n    {\n      \"facetDisplayRank\": 1,\n      \"isFacetable\": false,\n      \"isSearchable\": true,\n      \"name\": \"Family\",\n      \"type\": \"Standard\"\n    }\n  ]\n}",
+              "raw": "{\n  \"correlationId\": \"8545b5aa-f3e6-429a-8f21-9cc4ce50b1d7\",\n  \"indexConfigurations\": [\n    {\n      \"attributeFieldId\": \"{{attributeFieldId}}\",\n      \"name\": \"RLM_Primary_Goal__c\",\n      \"type\": \"Custom\",\n      \"isSearchable\": true\n    },\n    {\n      \"name\": \"ProductCode\",\n      \"type\": \"Standard\",\n      \"isSearchable\": true\n    },\n    {\n      \"facetDisplayRank\": 1,\n      \"isFacetable\": false,\n      \"isSearchable\": true,\n      \"name\": \"Family\",\n      \"type\": \"Standard\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2939,7 +2939,7 @@
                 "configurations"
               ]
             },
-            "description": "Custom entries must name a real indexed custom field (name = field API name, attributeFieldId = its field ID, from GET index/configurations). Not confirmed live: the test org's write approval was denied for this call."
+            "description": "Custom entries must name a real indexed custom field (name = field API name, attributeFieldId = its field ID, from GET index/configurations). Not confirmed live. Sent once, the standard entry was refused with PCM_INDEX_CONFIGURATION_006 (\"Code and Standard are not valid values for the Name and Type parameters\"); it now names the field `ProductCode`, as GET index/configurations reports it, and that body has not been re-sent."
           },
           "response": []
         },
@@ -3023,7 +3023,7 @@
                 }
               ]
             },
-            "description": "The guide types setting as an array of Setting Input (defaultLanguage, supportedLanguages), but its example sends one object that also carries productsGrouping; this body follows the example.\n\nNot confirmed live: the test org's write approval was denied for this call.\n\nproductsGrouping must be one of BestMatch, VariationParent, NoGrouping; supportedLanguages must be active languages. settingId could not be discovered."
+            "description": "The guide types setting as an array of Setting Input (defaultLanguage, supportedLanguages), but its example sends one object that also carries productsGrouping; this body follows the example.\n\nNot confirmed live. Sent once without a settingId, it returned 500 PCM_INDEX_AND_SEARCH_5001, and GET index/setting returns no ID to send.\n\nproductsGrouping must be one of BestMatch, VariationParent, NoGrouping; supportedLanguages must be active languages."
           },
           "response": []
         },
@@ -4682,7 +4682,7 @@
                     }
                   ]
                 },
-                "description": "Body differs from the guide's example: each version carries effectiveTo, because the Procedure Plan Definition Version Input marks it required.\n\nThis body creates the definition with its first version, Quote_Definition_V1. A definition holds one version, so Procedure Plan Version (which adds a version) needs a definition created with procedurePlanDefinitionVersions set to []. developerName must be unique: change it before sending again."
+                "description": "Body differs from the guide's example: each version carries effectiveTo, because the Procedure Plan Definition Version Input marks it required.\n\nThis body creates the definition with its first version, Quote_Definition_V1. A definition holds one version, so Procedure Plan Version (which adds a version) needs a definition created with procedurePlanDefinitionVersions set to []. developerName must be unique, and only one definition can exist for a primary object, process type and subtype: a second send fails with \"A procedure plan definition with this primary object, process type, and subtype combination already exists\" even under a new developerName. Delete the earlier definition, or change primaryObject, before sending again."
               },
               "response": []
             },
@@ -7624,7 +7624,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"description\": \"Unapply credit memo from invoice to revert an error\",\n  \"effectiveDate\": \"2024-07-01\"\n}",
+                  "raw": "{\n  \"description\": \"Unapply credit memo from invoice to revert an error\",\n  \"effectiveDate\": \"{{dateToday}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -7822,7 +7822,7 @@
                 "description": "Unapply a credit memo line from an invoice line and return the invoice line and the credit memo line to their pre-application states.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-credits.\n\ncreditMemoLineInvoiceLineId is a CreditMemoLineInvoiceLine record (prefix 4sG) in Applied type, returned by Create and Apply Credit Memo or Apply Credit.\n\nLive 264 returned 200 and created the Unapplied record. A CreditMemoLineInvoiceLine can be unapplied once: send it again and it fails, so apply the credit again for a new ID.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"description\": \"Unapply a credit memo line from invoice line 1\",\n  \"effectiveDate\": \"2024-07-01\"\n}",
+                  "raw": "{\n  \"description\": \"Unapply a credit memo line from invoice line 1\",\n  \"effectiveDate\": \"{{dateToday}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -7942,7 +7942,7 @@
                 "description": "Create a credit memo and apply it to an invoice. The credit memo can fully or partially credit the invoice.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-credits.\n\nInvoice must be Posted; amountToCredit cannot exceed the line balance.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"type\": \"POSTED\",\n  \"taxStrategy\": \"Calculate\",\n  \"taxEffectiveDate\": \"2024-07-20\",\n  \"effectiveDate\": \"2024-07-20\",\n  \"description\": \"Credit Invoice\",\n  \"invoiceLines\": [\n    {\n      \"invoiceLineId\": \"{{invoiceLineId}}\",\n      \"amountToCredit\": 5\n    }\n  ]\n}",
+                  "raw": "{\n  \"type\": \"POSTED\",\n  \"taxStrategy\": \"Calculate\",\n  \"taxEffectiveDate\": \"2024-07-20\",\n  \"effectiveDate\": \"{{dateToday}}\",\n  \"description\": \"Credit Invoice\",\n  \"invoiceLines\": [\n    {\n      \"invoiceLineId\": \"{{invoiceLineId}}\",\n      \"amountToCredit\": 5\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8473,7 +8473,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"invoices\": [\n    {\n      \"shouldCalculateTax\": false,\n      \"taxCalculationStatus\": \"Posted\",\n      \"graph\": {\n        \"graphId\": \"CreateInvoice\",\n        \"records\": [\n          {\n            \"referenceId\": \"refAccount\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"Account\",\n                \"method\": \"GET\",\n                \"id\": \"{{defaultAccountId}}\"\n              }\n            }\n          },\n          {\n            \"referenceId\": \"refContact\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"Contact\",\n                \"method\": \"GET\",\n                \"id\": \"{{contactId}}\"\n              }\n            }\n          },\n          {\n            \"referenceId\": \"refInvoice\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"Invoice\",\n                \"method\": \"POST\"\n              },\n              \"billingAccountId\": \"@{refAccount.Id}\",\n              \"billToContactId\": \"@{refContact.Id}\",\n              \"paymentTermId\": \"{{paymentTermId}}\",\n              \"referenceEntityId\": \"{{referenceEntityId}}\",\n              \"status\": \"Draft\",\n              \"invoiceDate\": \"{{dateToday}}\",\n              \"currencyIsoCode\": \"USD\",\n              \"dueDate\": \"{{dateToday}}\",\n              \"invoiceNumber\": \"INV-SAMPLE-1\",\n              \"description\": \"Sample Invoice\",\n              \"uniqueIdentifier\": \"5873af8f-f007-4aa0-9e3d-53a08c3f5901\"\n            }\n          },\n          {\n            \"referenceId\": \"refBillingAddress\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceAddressGroup\",\n                \"method\": \"POST\"\n              },\n              \"street\": \"123 Main St\",\n              \"city\": \"NewYork\",\n              \"postalCode\": \"10001\",\n              \"state\": \"New York\",\n              \"country\": \"US\",\n              \"longitude\": \"123.456\",\n              \"latitude\": \"78.910\",\n              \"invoiceId\": \"@{refInvoice.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refShippingAddress\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceAddressGroup\",\n                \"method\": \"POST\"\n              },\n              \"street\": \"123 Main St\",\n              \"city\": \"NewYork\",\n              \"postalCode\": \"10001\",\n              \"state\": \"New York\",\n              \"country\": \"US\",\n              \"longitude\": \"123.456\",\n              \"latitude\": \"78.910\",\n              \"invoiceId\": \"@{refInvoice.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refShipFromAddress\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceAddressGroup\",\n                \"method\": \"POST\"\n              },\n              \"street\": \"1 Market Street\",\n              \"city\": \"San Francisco\",\n              \"postalCode\": \"94105\",\n              \"state\": \"CA\",\n              \"country\": \"US\",\n              \"longitude\": \"123.456\",\n              \"latitude\": \"78.910\",\n              \"invoiceId\": \"@{refInvoice.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLine1\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLine\",\n                \"method\": \"POST\"\n              },\n              \"name\": \"productName1\",\n              \"product2Id\": \"{{product2Id}}\",\n              \"invoiceLineStartDate\": \"{{dateToday}}\",\n              \"invoiceLineEndDate\": \"{{dateToday}}\",\n              \"quantity\": \"10\",\n              \"unitPrice\": \"10\",\n              \"chargeAmount\": \"100\",\n              \"invoiceId\": \"@{refInvoice.id}\",\n              \"referenceEntityItemId\": \"{{referenceEntityItemId}}\",\n              \"billingAddressId\": \"@{refBillingAddress.id}\",\n              \"shippingAddressId\": \"@{refShippingAddress.id}\",\n              \"shipFromAddressId\": \"@{refShipFromAddress.id}\",\n              \"taxTreatmentId\": \"{{taxTreatmentId}}\",\n              \"legalEntityId\": \"{{legalEntityId}}\",\n              \"legalEntityAccountingPeriodId\": \"{{legalEntityAccountingPeriodId}}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLine2\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLine\",\n                \"method\": \"POST\"\n              },\n              \"name\": \"productName2\",\n              \"product2Id\": \"{{product2Id}}\",\n              \"invoiceLineStartDate\": \"{{dateToday}}\",\n              \"invoiceLineEndDate\": \"{{dateToday}}\",\n              \"quantity\": \"10\",\n              \"unitPrice\": \"10\",\n              \"chargeAmount\": \"100\",\n              \"invoiceId\": \"@{refInvoice.id}\",\n              \"referenceEntityItemId\": \"{{referenceEntityItemId}}\",\n              \"billingAddressId\": \"@{refBillingAddress.id}\",\n              \"shippingAddressId\": \"@{refShippingAddress.id}\",\n              \"shipFromAddressId\": \"@{refShipFromAddress.id}\",\n              \"taxTreatmentId\": \"{{taxTreatmentId}}\",\n              \"legalEntityId\": \"{{legalEntityId}}\",\n              \"legalEntityAccountingPeriodId\": \"{{legalEntityAccountingPeriodId}}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLineTax\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLineTax\",\n                \"method\": \"POST\"\n              },\n              \"taxAmount\": 7.25,\n              \"taxCode\": \"CA-94121\",\n              \"taxName\": \"CALIFORNIA\",\n              \"taxRate\": 0.25,\n              \"taxEffectiveDate\": \"{{dateToday}}\",\n              \"taxDocumentNumber\": \"123\",\n              \"taxExemptAmount\": 0,\n              \"taxTransactionNumber\": \"kl\",\n              \"description\": \"Associated tax line.\",\n              \"invoiceLineId\": \"@{refInvoiceLine1.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLineTax1\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLineTax\",\n                \"method\": \"POST\"\n              },\n              \"taxAmount\": \"10\",\n              \"taxCode\": \"CA-94121\",\n              \"taxName\": \"CALIFORNIA\",\n              \"taxRate\": 0.25,\n              \"taxEffectiveDate\": \"{{dateToday}}\",\n              \"taxDocumentNumber\": \"123\",\n              \"taxExemptAmount\": 0,\n              \"taxTransactionNumber\": \"125\",\n              \"invoiceLineId\": \"@{refInvoiceLine2.id}\",\n              \"description\": \"Associated tax line.\"\n            }\n          }\n        ]\n      }\n    }\n  ]\n}",
+                  "raw": "{\n  \"invoices\": [\n    {\n      \"shouldCalculateTax\": false,\n      \"taxCalculationStatus\": \"Posted\",\n      \"graph\": {\n        \"graphId\": \"CreateInvoice\",\n        \"records\": [\n          {\n            \"referenceId\": \"refAccount\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"Account\",\n                \"method\": \"GET\",\n                \"id\": \"{{defaultAccountId}}\"\n              }\n            }\n          },\n          {\n            \"referenceId\": \"refContact\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"Contact\",\n                \"method\": \"GET\",\n                \"id\": \"{{contactId}}\"\n              }\n            }\n          },\n          {\n            \"referenceId\": \"refInvoice\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"Invoice\",\n                \"method\": \"POST\"\n              },\n              \"billingAccountId\": \"@{refAccount.Id}\",\n              \"billToContactId\": \"@{refContact.Id}\",\n              \"paymentTermId\": \"{{paymentTermId}}\",\n              \"referenceEntityId\": \"{{referenceEntityId}}\",\n              \"status\": \"Draft\",\n              \"invoiceDate\": \"{{dateToday}}\",\n              \"currencyIsoCode\": \"USD\",\n              \"dueDate\": \"{{dateToday}}\",\n              \"invoiceNumber\": \"INV-SAMPLE-1\",\n              \"description\": \"Sample Invoice\",\n              \"uniqueIdentifier\": \"{{$guid}}\"\n            }\n          },\n          {\n            \"referenceId\": \"refBillingAddress\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceAddressGroup\",\n                \"method\": \"POST\"\n              },\n              \"street\": \"123 Main St\",\n              \"city\": \"NewYork\",\n              \"postalCode\": \"10001\",\n              \"state\": \"New York\",\n              \"country\": \"US\",\n              \"longitude\": \"123.456\",\n              \"latitude\": \"78.910\",\n              \"invoiceId\": \"@{refInvoice.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refShippingAddress\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceAddressGroup\",\n                \"method\": \"POST\"\n              },\n              \"street\": \"123 Main St\",\n              \"city\": \"NewYork\",\n              \"postalCode\": \"10001\",\n              \"state\": \"New York\",\n              \"country\": \"US\",\n              \"longitude\": \"123.456\",\n              \"latitude\": \"78.910\",\n              \"invoiceId\": \"@{refInvoice.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refShipFromAddress\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceAddressGroup\",\n                \"method\": \"POST\"\n              },\n              \"street\": \"1 Market Street\",\n              \"city\": \"San Francisco\",\n              \"postalCode\": \"94105\",\n              \"state\": \"CA\",\n              \"country\": \"US\",\n              \"longitude\": \"123.456\",\n              \"latitude\": \"78.910\",\n              \"invoiceId\": \"@{refInvoice.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLine1\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLine\",\n                \"method\": \"POST\"\n              },\n              \"name\": \"productName1\",\n              \"product2Id\": \"{{product2Id}}\",\n              \"invoiceLineStartDate\": \"{{dateToday}}\",\n              \"invoiceLineEndDate\": \"{{dateToday}}\",\n              \"quantity\": \"10\",\n              \"unitPrice\": \"10\",\n              \"chargeAmount\": \"100\",\n              \"invoiceId\": \"@{refInvoice.id}\",\n              \"referenceEntityItemId\": \"{{referenceEntityItemId}}\",\n              \"billingAddressId\": \"@{refBillingAddress.id}\",\n              \"shippingAddressId\": \"@{refShippingAddress.id}\",\n              \"shipFromAddressId\": \"@{refShipFromAddress.id}\",\n              \"taxTreatmentId\": \"{{taxTreatmentId}}\",\n              \"legalEntityId\": \"{{legalEntityId}}\",\n              \"legalEntityAccountingPeriodId\": \"{{legalEntityAccountingPeriodId}}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLine2\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLine\",\n                \"method\": \"POST\"\n              },\n              \"name\": \"productName2\",\n              \"product2Id\": \"{{product2Id}}\",\n              \"invoiceLineStartDate\": \"{{dateToday}}\",\n              \"invoiceLineEndDate\": \"{{dateToday}}\",\n              \"quantity\": \"10\",\n              \"unitPrice\": \"10\",\n              \"chargeAmount\": \"100\",\n              \"invoiceId\": \"@{refInvoice.id}\",\n              \"referenceEntityItemId\": \"{{referenceEntityItemId}}\",\n              \"billingAddressId\": \"@{refBillingAddress.id}\",\n              \"shippingAddressId\": \"@{refShippingAddress.id}\",\n              \"shipFromAddressId\": \"@{refShipFromAddress.id}\",\n              \"taxTreatmentId\": \"{{taxTreatmentId}}\",\n              \"legalEntityId\": \"{{legalEntityId}}\",\n              \"legalEntityAccountingPeriodId\": \"{{legalEntityAccountingPeriodId}}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLineTax\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLineTax\",\n                \"method\": \"POST\"\n              },\n              \"taxAmount\": 7.25,\n              \"taxCode\": \"CA-94121\",\n              \"taxName\": \"CALIFORNIA\",\n              \"taxRate\": 0.25,\n              \"taxEffectiveDate\": \"{{dateToday}}\",\n              \"taxDocumentNumber\": \"123\",\n              \"taxExemptAmount\": 0,\n              \"taxTransactionNumber\": \"kl\",\n              \"description\": \"Associated tax line.\",\n              \"invoiceLineId\": \"@{refInvoiceLine1.id}\"\n            }\n          },\n          {\n            \"referenceId\": \"refInvoiceLineTax1\",\n            \"record\": {\n              \"attributes\": {\n                \"type\": \"InvoiceLineTax\",\n                \"method\": \"POST\"\n              },\n              \"taxAmount\": \"10\",\n              \"taxCode\": \"CA-94121\",\n              \"taxName\": \"CALIFORNIA\",\n              \"taxRate\": 0.25,\n              \"taxEffectiveDate\": \"{{dateToday}}\",\n              \"taxDocumentNumber\": \"123\",\n              \"taxExemptAmount\": 0,\n              \"taxTransactionNumber\": \"125\",\n              \"invoiceLineId\": \"@{refInvoiceLine2.id}\",\n              \"description\": \"Associated tax line.\"\n            }\n          }\n        ]\n      }\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8811,7 +8811,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"schedulerName\": \"InvoiceScheduler\",\n  \"startDate\": \"{{dateTomorrow}}\",\n  \"invoiceStatus\": \"POSTED\",\n  \"preferredTime\": \"00:45\",\n  \"targetDate\": \"{{dateIn30Days}}\",\n  \"invoiceDate\": \"{{dateIn30Days}}\",\n  \"frequencyCadence\": \"Once\",\n  \"frequencyCadenceOptions\": {},\n  \"timezone\": \"Asia/Kolkata\",\n  \"status\": \"Draft\",\n  \"filterCriteria\": [\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{defaultAccountId}}\",\n      \"criteriaSequence\": 1,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingAccount\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{legalEntityId}}\",\n      \"criteriaSequence\": 2,\n      \"objectName\": \"BillingScheduleGroup\",\n      \"fieldName\": \"LegalEntity\"\n    },\n    {\n      \"operation\": \"InList\",\n      \"value\": \"OneTime,Recurring\",\n      \"criteriaSequence\": 3,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingTermUnit\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"USD\",\n      \"criteriaSequence\": 4,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"Currency_Iso_code\"\n    }\n  ]\n}",
+                  "raw": "{\n  \"schedulerName\": \"InvoiceScheduler {{$timestamp}}\",\n  \"startDate\": \"{{dateTomorrow}}\",\n  \"invoiceStatus\": \"POSTED\",\n  \"preferredTime\": \"00:45\",\n  \"targetDate\": \"{{dateIn30Days}}\",\n  \"invoiceDate\": \"{{dateIn30Days}}\",\n  \"frequencyCadence\": \"Once\",\n  \"frequencyCadenceOptions\": {},\n  \"timezone\": \"Asia/Kolkata\",\n  \"status\": \"Draft\",\n  \"filterCriteria\": [\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{defaultAccountId}}\",\n      \"criteriaSequence\": 1,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingAccount\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{legalEntityId}}\",\n      \"criteriaSequence\": 2,\n      \"objectName\": \"BillingScheduleGroup\",\n      \"fieldName\": \"LegalEntity\"\n    },\n    {\n      \"operation\": \"InList\",\n      \"value\": \"OneTime,Recurring\",\n      \"criteriaSequence\": 3,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingTermUnit\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"USD\",\n      \"criteriaSequence\": 4,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"Currency_Iso_code\"\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8834,7 +8834,23 @@
                 },
                 "description": "Create an invoice scheduler to automatically generate invoices. Use the criteria and filters of the invoice scheduler to set up the invoice run schedules based on your requirements.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoice-scheduler.\n\nThe v66 collection called this operation at /commerce/billing/invoice-schedulers; that route is not in the 264 guide.\n\nBody differs from the guide's property table: each filterCriteria entry carries criteriaSequence, which the Batch Invoice Filter Criteria Input leaves out but live 264 requires.\n\nstartDate must be on or after today in the scheduler timezone, so refresh the dates; every filterCriteria entry needs a criteriaSequence; the InvoiceRunMatchingValue 'Batch 2,3,4' filter was rejected ('Invalid value for Dynamic Enum Run Batch') so it is removed. Draft status lets you update it."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 2xx', function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                      "// Update Invoice Scheduler sends the scheduler this request created.",
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "    const s = pm.response.json().billingBatchScheduler;",
+                      "    if (s && s.id) { pm.environment.set('invoiceSchedulerId', s.id); }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Billing: Update Invoice Scheduler",
@@ -8881,10 +8897,10 @@
                     "{{invoiceSchedulerId}}"
                   ]
                 },
-                "description": "Update an existing invoice scheduler. Supported only for invoice schedulers with Draft or Inactive status.\n\nAvailable from API v63.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoice-scheduler.\n\nPath variable {{invoiceSchedulerId}}: the guide calls this ID billingBatchSchedulerId.\n\nBody differs from the guide's property table: each filterCriteria entry carries criteriaSequence, which the Batch Invoice Filter Criteria Input leaves out but live 264 requires.\n\nPUT only works on a scheduler in Draft or Inactive status (earlier 405 came from the empty id in the path). Same body rules as Create Invoice Scheduler.",
+                "description": "Update an existing invoice scheduler. Supported only for invoice schedulers with Draft or Inactive status.\n\nAvailable from API v63.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoice-scheduler.\n\nPath variable {{invoiceSchedulerId}}: the guide calls this ID billingBatchSchedulerId.\n\nBody differs from the guide's property table: each filterCriteria entry carries criteriaSequence, which the Batch Invoice Filter Criteria Input leaves out but live 264 requires.\n\nPUT only works on a scheduler in Draft or Inactive status. Create Invoice Scheduler saves invoiceSchedulerId; with it empty, the path ends in a slash and the call returns 405. Same body rules as Create Invoice Scheduler.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"schedulerName\": \"InvoiceScheduler Updated\",\n  \"startDate\": \"{{dateTomorrow}}\",\n  \"invoiceStatus\": \"POSTED\",\n  \"preferredTime\": \"00:45\",\n  \"targetDate\": \"{{dateIn30Days}}\",\n  \"invoiceDate\": \"{{dateIn30Days}}\",\n  \"frequencyCadence\": \"Once\",\n  \"frequencyCadenceOptions\": {},\n  \"timezone\": \"Asia/Kolkata\",\n  \"status\": \"Draft\",\n  \"filterCriteria\": [\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{defaultAccountId}}\",\n      \"criteriaSequence\": 1,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingAccount\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{legalEntityId}}\",\n      \"criteriaSequence\": 2,\n      \"objectName\": \"BillingScheduleGroup\",\n      \"fieldName\": \"LegalEntity\"\n    },\n    {\n      \"operation\": \"InList\",\n      \"value\": \"OneTime,Recurring\",\n      \"criteriaSequence\": 3,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingTermUnit\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"USD\",\n      \"criteriaSequence\": 4,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"Currency_Iso_code\"\n    }\n  ]\n}",
+                  "raw": "{\n  \"schedulerName\": \"InvoiceScheduler Updated {{$timestamp}}\",\n  \"startDate\": \"{{dateTomorrow}}\",\n  \"invoiceStatus\": \"POSTED\",\n  \"preferredTime\": \"00:45\",\n  \"targetDate\": \"{{dateIn30Days}}\",\n  \"invoiceDate\": \"{{dateIn30Days}}\",\n  \"frequencyCadence\": \"Once\",\n  \"frequencyCadenceOptions\": {},\n  \"timezone\": \"Asia/Kolkata\",\n  \"status\": \"Draft\",\n  \"filterCriteria\": [\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{defaultAccountId}}\",\n      \"criteriaSequence\": 1,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingAccount\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"{{legalEntityId}}\",\n      \"criteriaSequence\": 2,\n      \"objectName\": \"BillingScheduleGroup\",\n      \"fieldName\": \"LegalEntity\"\n    },\n    {\n      \"operation\": \"InList\",\n      \"value\": \"OneTime,Recurring\",\n      \"criteriaSequence\": 3,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"BillingTermUnit\"\n    },\n    {\n      \"operation\": \"Equals\",\n      \"value\": \"USD\",\n      \"criteriaSequence\": 4,\n      \"objectName\": \"BillingSchedule\",\n      \"fieldName\": \"Currency_Iso_code\"\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9015,7 +9031,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"effectiveDate\": \"2025-05-22T11:30:25.000Z\",\n  \"comments\": \"Unapply payment\"\n}",
+                  "raw": "{\n  \"effectiveDate\": \"{{dateTimeNow}}\",\n  \"comments\": \"Unapply payment\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9041,7 +9057,7 @@
                     "unapply"
                   ]
                 },
-                "description": "Revert the application of a payment line from an invoice, and return the payment and invoices to their pre-application state.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nThe v66 collection called this operation at /commerce/billing/payments/actions/unapply; that route is not in the 264 guide.\n\nNot confirmed live: the test org's write approval was denied for this call.\n\nSet paymentId and paymentLineId (from the Apply Payment response) to a record ID from your org before sending."
+                "description": "Revert the application of a payment line from an invoice, and return the payment and invoices to their pre-application state.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nThe v66 collection called this operation at /commerce/billing/payments/actions/unapply; that route is not in the 264 guide.\n\nLive, through the v68.0 route on an org upgraded from 264: returned 201 with the Unapplied payment line's id; the applied line's UnappliedStatus became Yes and the payment balance and invoice balance went back up by the amount. effectiveDate is sent as now: an earlier fixed date was accepted and recorded an unapply dated before the payment existed.\n\nSet paymentId and paymentLineId (from the Apply Payment response) to a record ID from your org before sending."
               },
               "response": []
             },
@@ -9140,7 +9156,7 @@
                 "description": "Make a refund transaction against a payment.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nNot confirmed live: the test org's write approval was denied for this call.\n\nSet refundId (needs an existing refund; this org has none) to a record ID from your org before sending.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"appliedToId\": \"{{appliedToId}}\",\n  \"amount\": 10,\n  \"effectiveDate\": \"2020-08-11T07:53:15.000Z\",\n  \"comments\": \"Payment application.\"\n}",
+                  "raw": "{\n  \"appliedToId\": \"{{appliedToId}}\",\n  \"amount\": 10,\n  \"effectiveDate\": \"{{dateTimeNow}}\",\n  \"comments\": \"Payment application.\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9197,7 +9213,7 @@
                 "description": "Create a payment scheduler to automate and process payment runs on a recurring basis.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-batch-scheduler.\n\ncriteriaMatchType is MatchAny, as the guide's example writes it and live 264 accepts (the property table's valid values read `Match Any`).\n\nUse criteriaMatchType MatchAny, a future startDate and preferredTime as HH:mm; each filter value must be a defined PaymentRunMatchingValue picklist value, which the repo build does not ship, so the call fails until the admin defines them.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"schedulerName\": \"Payment Scheduler\",\n  \"startDate\": \"{{dateTomorrow}}\",\n  \"endDate\": \"{{dateOneYearOut}}\",\n  \"preferredTime\": \"02:05\",\n  \"frequencyCadence\": \"Monthly\",\n  \"recursEveryMonthOnDay\": \"28\",\n  \"criteriaMatchType\": \"MatchAny\",\n  \"status\": \"Active\",\n  \"filterCriteria\": [\n    {\n      \"objectName\": \"PaymentScheduleItem\",\n      \"fieldName\": \"PaymentRunMatchingValue\",\n      \"operation\": \"Equals\",\n      \"value\": \"1\",\n      \"criteriaSequence\": 1\n    },\n    {\n      \"objectName\": \"PaymentScheduleItem\",\n      \"fieldName\": \"PaymentRunMatchingValue\",\n      \"operation\": \"Equals\",\n      \"value\": \"2\",\n      \"criteriaSequence\": 2\n    },\n    {\n      \"objectName\": \"PaymentScheduleItem\",\n      \"fieldName\": \"PaymentRunMatchingValue\",\n      \"operation\": \"Equals\",\n      \"value\": \"3\",\n      \"criteriaSequence\": 3\n    }\n  ]\n}",
+                  "raw": "{\n  \"schedulerName\": \"Payment Scheduler {{$timestamp}}\",\n  \"startDate\": \"{{dateTomorrow}}\",\n  \"endDate\": \"{{dateOneYearOut}}\",\n  \"preferredTime\": \"02:05\",\n  \"frequencyCadence\": \"Monthly\",\n  \"recursEveryMonthOnDay\": \"28\",\n  \"criteriaMatchType\": \"MatchAny\",\n  \"status\": \"Active\",\n  \"filterCriteria\": [\n    {\n      \"objectName\": \"PaymentScheduleItem\",\n      \"fieldName\": \"PaymentRunMatchingValue\",\n      \"operation\": \"Equals\",\n      \"value\": \"1\",\n      \"criteriaSequence\": 1\n    },\n    {\n      \"objectName\": \"PaymentScheduleItem\",\n      \"fieldName\": \"PaymentRunMatchingValue\",\n      \"operation\": \"Equals\",\n      \"value\": \"2\",\n      \"criteriaSequence\": 2\n    },\n    {\n      \"objectName\": \"PaymentScheduleItem\",\n      \"fieldName\": \"PaymentRunMatchingValue\",\n      \"operation\": \"Equals\",\n      \"value\": \"3\",\n      \"criteriaSequence\": 3\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9552,7 +9568,12 @@
                       "const statusCode = pm.response.code;",
                       "pm.test(`Response code is 2xx - Actual: ${statusCode}`, () => {",
                       "    pm.expect(statusCode).to.be.within(200, 299);",
-                      "});"
+                      "});",
+                      "// Update Sequence Policy and Assign Sequence Values send the policy this request created.",
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "    const id = pm.response.json().sequencePolicyId;",
+                      "    if (id) { pm.environment.set('sequencePolicyId', id); }",
+                      "}"
                     ]
                   }
                 }
@@ -9585,10 +9606,10 @@
                     "policy"
                   ]
                 },
-                "description": "Create a sequence policy to configure a unique, sequential number for posted invoices or credit memos.\n\nAvailable from API v65.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-sequencing.\n\nDates must be yyyy-MM-dd HH:mm:ss. On a live 264 org AppType=RLM is rejected (\"isn't a valid filterValue for the filterField AppType\"), and filterCriteria must be omitted when there is at most one selection condition, so the sample uses one Status condition.",
+                "description": "Create a sequence policy to configure a unique, sequential number for posted invoices or credit memos.\n\nAvailable from API v65.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-sequencing.\n\nDates must be yyyy-MM-dd HH:mm:ss. On a live 264 org AppType=RLM is rejected (\"isn't a valid filterValue for the filterField AppType\"), and filterCriteria must be omitted when there is at most one selection condition, so the sample uses one Status condition.\n\nThe policy is created inactive. An active Invoice policy whose selection condition matches the same invoices as another active policy (a build's legal-entity policies, for example) makes every later invoice post fail: the invoice goes to Error with \"You can't have multiple matching sequence policies for a target object ID\". Activate it with Update Sequence Policy only when no other active policy matches.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Sample Sequence Policy\",\n  \"description\": \"This is a sample sequence policy.\",\n  \"effectiveFromDateTime\": \"2025-08-10 00:00:00\",\n  \"expirationDateTime\": \"2035-09-20 00:00:00\",\n  \"isActive\": true,\n  \"sequenceMode\": \"Basic\",\n  \"targetObject\": \"Invoice\",\n  \"dateStampFormat\": \"Yyyy\",\n  \"sequenceStartNumber\": 1,\n  \"incrementNumber\": 1,\n  \"maximumSequenceNumber\": 1000,\n  \"minimumSequenceNumberWidth\": 2,\n  \"sequencePattern\": \"INV-{SequenceValue}-abc\",\n  \"selectionCondition\": [\n    {\n      \"filterField\": \"Status\",\n      \"operator\": \"Equals\",\n      \"filterValue\": \"Posted\",\n      \"conditionNumber\": 1\n    }\n  ]\n}",
+                  "raw": "{\n  \"name\": \"Sample Sequence Policy {{$timestamp}}\",\n  \"description\": \"This is a sample sequence policy.\",\n  \"effectiveFromDateTime\": \"2025-08-10 00:00:00\",\n  \"expirationDateTime\": \"2035-09-20 00:00:00\",\n  \"isActive\": false,\n  \"sequenceMode\": \"Basic\",\n  \"targetObject\": \"Invoice\",\n  \"dateStampFormat\": \"Yyyy\",\n  \"sequenceStartNumber\": 1,\n  \"incrementNumber\": 1,\n  \"maximumSequenceNumber\": 1000,\n  \"minimumSequenceNumberWidth\": 2,\n  \"sequencePattern\": \"INV-{SequenceValue}-abc\",\n  \"selectionCondition\": [\n    {\n      \"filterField\": \"Status\",\n      \"operator\": \"Equals\",\n      \"filterValue\": \"Posted\",\n      \"conditionNumber\": 1\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9646,7 +9667,7 @@
                 "description": "Update the settings of a sequence policy that defines how unique, sequential numbers are generated by using specific patterns, values, and filters.\n\nAvailable from API v65.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-sequencing.\n\nThe earlier 405 came from an empty sequencePolicyId. Send only editable fields (name, description, dates, maximumSequenceNumber, isActive, selectionCondition); immutable fields are rejected and an active policy must be deactivated first (isActive false).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Sample Sequence Policy\",\n  \"description\": \"Updated description.\",\n  \"isActive\": false\n}",
+                  "raw": "{\n  \"name\": \"Sample Sequence Policy Updated {{$timestamp}}\",\n  \"description\": \"Updated description.\",\n  \"isActive\": false\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9701,7 +9722,7 @@
                     "assign"
                   ]
                 },
-                "description": "Assign sequence pattern values to objects based on the configured sequence policy.\n\nAvailable from API v65.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-sequencing.\n\nUse two distinct target IDs that have no sequence value yet (for example freshly posted invoices) and an active, effective policy.",
+                "description": "Assign sequence pattern values to objects based on the configured sequence policy.\n\nAvailable from API v65.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-sequencing.\n\nUse two distinct target IDs that have no sequence value yet (for example freshly posted invoices) and an active, effective policy.\n\nCreate Sequence Policy creates its policy inactive. To assign with it, activate it with Update Sequence Policy, and deactivate it again afterwards if another active policy matches the same invoices; otherwise later invoice posts fail with \"multiple matching sequence policies\".",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"targetObjectIds\": [\n    \"{{targetObjectId}}\",\n    \"{{targetObjectId2}}\"\n  ],\n  \"sequencePolicyId\": \"{{sequencePolicyId}}\"\n}",
@@ -10212,7 +10233,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"ExampleDefinition\",\n  \"description\": \"Example Description\",\n  \"developerName\": \"ExampleDefinition\",\n  \"startDate\": \"2026-01-01T00:00:00.000Z\",\n  \"isActive\": false\n}",
+              "raw": "{\n  \"name\": \"ExampleDefinition{{$timestamp}}\",\n  \"description\": \"Example Description\",\n  \"developerName\": \"ExampleDefinition{{$timestamp}}\",\n  \"startDate\": \"2026-01-01T00:00:00.000Z\",\n  \"isActive\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11301,7 +11322,7 @@
                   "    pm.execution.setNextRequest(pm.info.requestName);",
                   "} else {",
                   "    pm.collectionVariables.unset('billingScheduleIdTries');",
-                  "    pm.test('billingScheduleId found', () => { pm.expect.fail('no record found'); });",
+                  "    pm.test('billingScheduleId found', () => { pm.expect.fail('no ReadyForInvoicing schedule for billingOrderId billed to defaultAccountId'); });",
                   "    pm.execution.setNextRequest(null);  // stop the run rather than continue on a stale or empty ID",
                   "}"
                 ],
@@ -11325,7 +11346,7 @@
                   "const missing = ['billingOrderId', 'defaultAccountId'].filter(function (k) { return !pm.variables.get(k); });",
                   "if (missing.length) {",
                   "    pm.collectionVariables.unset('billingScheduleIdTries');",
-                  "    pm.test('billingOrderId and defaultAccountId set', () => { pm.expect.fail(missing.join(' and ') + ' empty: run the Setup Runner and the Quote-to-Cash Runner first, or set billingOrderId to an activated order'); });",
+                  "    pm.test('billingOrderId and defaultAccountId set', () => { pm.expect.fail(missing.join(' and ') + ' empty: run the Setup Runner and the Quote-to-Cash Runner first, or set billingOrderId to an activated order billed to defaultAccountId'); });",
                   "    pm.execution.setNextRequest(null);",
                   "    pm.execution.skipRequest();",
                   "}"
@@ -11348,7 +11369,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{billingOrderId}}' AND Status = 'ReadyForInvoicing' ORDER BY CreatedDate DESC LIMIT 1",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{billingOrderId}}' AND BillingAccountId = '{{defaultAccountId}}' AND Status = 'ReadyForInvoicing' ORDER BY CreatedDate DESC LIMIT 1",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -11361,11 +11382,11 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{billingOrderId}}' AND Status = 'ReadyForInvoicing' ORDER BY CreatedDate DESC LIMIT 1"
+                  "value": "SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{billingOrderId}}' AND BillingAccountId = '{{defaultAccountId}}' AND Status = 'ReadyForInvoicing' ORDER BY CreatedDate DESC LIMIT 1"
                 }
               ]
             },
-            "description": "Activating the order creates its billing schedules asynchronously, one per order product, so read one back with a SOQL query scoped to the order and to schedules not yet invoiced. Calling Create Standalone Billing Schedules for the activated order instead is refused, because the order already has schedules. The order is `billingOrderId`, which the Quote-to-Cash Runner sets when it activates its order; set it by hand to bill another activated order on `defaultAccountId`. If `billingOrderId` or `defaultAccountId` is empty, the step fails and stops the run before querying: SOQL reads an empty string as null, so the query would match a standalone schedule, which has no order, and Steps 3c and 4 need the account. In the Runner, the step retries an empty result up to 10 times, 3 seconds apart; if no schedule appears, it fails and stops the run. Sent on its own, an empty result passes the status check but sets no `billingScheduleId`. A run stopped during the retries, or an empty manual Send, leaves its retry count behind, and the next Billing Runner run gets that many fewer retries; the Quote-to-Cash Runner's Step 1 clears it. On a match it also records the org's time from the response's Date header in `billingRunStart`, which bounds Step 2b to invoices created by this run. The query takes the newest ready schedule only (LIMIT 1), so an order with several order products is billed one schedule per run. Run against a live 264 org."
+            "description": "Activating the order creates its billing schedules asynchronously, one per order product, so read one back with a SOQL query scoped to the order, to its billing account `defaultAccountId` and to schedules not yet invoiced. Calling Create Standalone Billing Schedules for the activated order instead is refused, because the order already has schedules. The order is `billingOrderId`, which the Quote-to-Cash Runner sets when it activates its order; set it by hand to bill another activated order on `defaultAccountId`. Step 3c pays on `defaultAccountId`, so an order billed to another account finds no schedule and the step fails after its retries. If `billingOrderId` or `defaultAccountId` is empty, the step fails and stops the run before querying: SOQL reads an empty string as null, so the query would match a standalone schedule, which has no order, and Steps 3c and 4 need the account. In the Runner, the step retries an empty result up to 10 times, 3 seconds apart; if no schedule appears, it fails and stops the run. Sent on its own, an empty result passes the status check but sets no `billingScheduleId`. A run stopped during the retries, or an empty manual Send, leaves its retry count behind, and the next Billing Runner run gets that many fewer retries; the Quote-to-Cash Runner's Step 1 clears it. On a match it also records the org's time from the response's Date header in `billingRunStart`, which bounds Step 2b to invoices created by this run. The query takes the newest ready schedule only (LIMIT 1), so an order with several order products is billed one schedule per run. Run against a live 264 org."
           },
           "response": []
         },
