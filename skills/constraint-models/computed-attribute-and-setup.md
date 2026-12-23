@@ -27,9 +27,10 @@ field after the configurator saves.
 
 ### React to an attribute change without a line trigger
 
-`QuoteLineItemAttribute` has no change event: a trigger on one does not compile. Subscribe to
+`QuoteLineItemAttribute` has no change event: a trigger on one does not compile
+[Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Subscribe to
 `QuoteSaveEvent` instead, from a platform-event flow or an Apex trigger
-[Dev guide: `sforce-api-objects-quotesaveevent`]. [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]:
+[Dev guide: `sforce-api-objects-quotesaveevent`]. Measured in the same run:
 
 - It fired once per save for an attribute-only change, from the configurator and from Place Sales
   Transaction, with pricing `Skip` as well. The line itself was not touched under `Skip`, so a

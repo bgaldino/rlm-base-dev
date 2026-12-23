@@ -37,11 +37,13 @@ The way to pair a quote line with its opportunity product depends on the async s
 | Off | Set, already when the opportunity product is inserted [M13] | That lookup |
 | On | Null on every line [M13] | A Text formula field on the opportunity product, `CASESAFEID(QuoteLineItemId)`. The field it reads is hidden from describe and SOQL; the formula exposes it [M13] |
 
-- **Async off:** two triggers. One on the opportunity product (after insert) copies the values on the first
+- **Async off:** start the sync by writing the quote's Id to `Opportunity.SyncedQuoteId` [M13]; Start Sync on the quote is the
+  documented button [Help: `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`] but was not measured,
+  and `syncQuoteOpportunity` is gated on the async setting. To carry custom fields, use two triggers. One on the opportunity product (after insert) copies the values on the first
   sync; one on the quote line copies later edits, because an edit to a custom field alone does not make the
   sync write the opportunity product [M13]. The copy saves the opportunity product, so check that prices on
   the quote do not move [inferred from the write-back above].
-- **Async on:** a platform-event flow on `QuoteToOpportunitySyncEvent`
+- **Async on:** start the sync with `syncQuoteOpportunity`. A platform-event flow on `QuoteToOpportunitySyncEvent`
   [Dev guide: `sforce-api-objects-quotetoopportunitysyncevent`] calls an Apex action that matches on the formula and copies the
   fields. The flow's start takes no filter, so test `HasErrors` = false in a Decision. The flow and the Apex need API version 68.0;
   at 66.0 the event was an invalid type [M13]. On an eight-line quote, three lines of one product and a
@@ -52,7 +54,9 @@ The way to pair a quote line with its opportunity product depends on the async s
 
 ## Split one quote into several orders
 
-**Set up** [Help: `ind.qocal_split_quote_into_multiple_orders`]: in Revenue Settings turn on **Advanced
+**Set up.** An org built from this repo already has the setting on and `RLM_CreateOrdersFromQuote` registered
+[Repo: `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`, `cumulusci.yml`]; edit that flow rather than registering a
+second one. On another org [Help: `ind.qocal_split_quote_into_multiple_orders`]: in Revenue Settings turn on **Advanced
 Order Creation From Quote** (it takes effect after about 10 minutes, or at once if you log out and in); save the **Create Orders From
 Quote** flow template as a new flow, customize and activate it; enter its API name in **Set Up Flow for
 Creating Orders from Quotes**. Users need the Create Orders from Quotes permission and the
@@ -105,10 +109,13 @@ The recipient lookup itself is refused as a split field.
 
 ## Read back
 
-**Sync.** Wait for: with async on, `Opportunity.LastSyncTime` not earlier than the quote's `LastModifiedDate`, then
-your copy automation; with async off, the copy automation only (`LastSyncTime` stayed null [M13]). Read both sides:
+**Sync.** Wait for: with async on, `Opportunity.LastSyncTime` not earlier than the quote's `LastModifiedDate` (first two
+queries), then your copy automation; with async off, the copy automation only (`LastSyncTime` stayed null [M13]). A sync
+event with `HasErrors` true, or no match in about 5 minutes, is a stop. Then read both sides (last two queries):
 
 ```bash
+sf data query -q "SELECT LastSyncTime, SyncedQuoteId FROM Opportunity WHERE Id = '<OpportunityId>'" --target-org <sf_alias_or_username>
+sf data query -q "SELECT LastModifiedDate, IsSyncing FROM Quote WHERE Id = '<QuoteId>'" --target-org <sf_alias_or_username>
 sf data query -q "SELECT Id, OpportunityLineItemId, Quantity, <Custom_Field__c> FROM QuoteLineItem WHERE QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
 sf data query -q "SELECT Id, <Pairing_Formula__c>, Quantity, UnitPrice, <Custom_Field__c> FROM OpportunityLineItem WHERE OpportunityId = '<OpportunityId>'" --target-org <sf_alias_or_username>
 ```
@@ -118,11 +125,13 @@ one opportunity product with the same quantity and the same custom value.
 
 **Split.** Wait for: with several orders, the `AsyncOperationTracker` record named by the action's `requestId` and
 `statusUrl` to reach `Completed` [Dev guide: `actions-obj-create-orders-from-quote`]. `Failure`,
-`CompletedWithFailures` or no end state in about 5 minutes is a stop: read the error, don't create the orders again. A single order is synchronous. Then:
+`CompletedWithFailures` or no end state in about 5 minutes is a stop: read the error, don't create the orders again. A single order is synchronous.
 
 ```bash
+sf data query -q "SELECT Id, Status FROM AsyncOperationTracker WHERE Id = '<requestId>'" --target-org <sf_alias_or_username>
 sf data query -q "SELECT Order.OrderNumber, Order.EffectiveDate, Order.ShippingStreet, Product2.Name, Quantity, TotalPrice, <Site__c> FROM OrderItem WHERE Order.QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
 ```
 
 There must be as many order products as quote lines, one value of the split field in each order, and, after
-stamping, each site's address on its order.
+stamping, each site's address on its order. For a split by group, compare each order's products and quantities with the
+lines of its quote line group (`SELECT QuoteLineGroup.Name, Product2.Name, Quantity FROM QuoteLineItem WHERE QuoteId = '<QuoteId>'`).

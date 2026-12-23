@@ -69,7 +69,8 @@ path or consequence was not established (the text says what is missing).
 6. **One round syncs at a time, and only the final round becomes the order.** Keep the current
    customer-facing round synced. One quote syncs per opportunity: setting
    `Opportunity.SyncedQuoteId` to a new round unsynced the previous one
-   [Measured: 2026-11-10, 264]. Sync with `syncQuoteOpportunity`, not that field write. With
+   [Measured: 2026-11-10, 264]. With Asynchronous Opportunity Sync on (this repo's default), sync with
+   `syncQuoteOpportunity`, not that field write. With
    Asynchronous Opportunity Sync on (the measured case; it applies only to quotes with the
    Revenue Cloud pricing type) the write only marks the quote as
    syncing, and no completion step was found in the logic read, so waiting does not help for the field write; and `createOrdersFromQuote` refused the quote
@@ -220,17 +221,17 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    (a retry about 15 s later without a re-sync worked once; the rule doesn't explain it). Which saves
    change the quote's last modified time was not established
    [Platform behaviour, traced in part]. The check applies only with Asynchronous Opportunity
-   Sync on; without it the field write is expected to run an older inline sync and order
-   creation not to check sync state [inferred: only the early return and the order-side guard
-   were read]. The setting is declared with no default-on attribute [Platform behaviour, traced], so it
+   Sync on; without it the field write runs an older inline sync, which created the opportunity
+   products [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], and order
+   creation is expected not to check sync state [inferred: only the order-side guard was read]. The setting is declared with no default-on attribute [Platform behaviour, traced], so it
    is expected to be off until set; whether a fresh 264 org ships it on was not established. The
    `syncQuoteOpportunity` action's access check is that same setting. This repo's `post_utils`
    settings bundle turns it on (`enableAsynchronousQuoteOpportunitySync`); on an org built
    another way, read that setting.
    Sync carries term-defined lines and bundle children to the opportunity as flat OpportunityLineItems
    [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; the Product List Page accepts only Quote,
-   Order or None as its target object, so products are chosen on the quote, then synced. A `SyncedQuoteId`
-   write alone copies no lines. Which fields sync, what is locked and how to carry custom fields:
+   Order or None as its target object, so products are chosen on the quote, then synced. With async on, a
+   `SyncedQuoteId` write alone copies no lines. Which fields sync, what is locked and how to carry custom fields:
    [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md).
 2. Create Order [Help: `ind.qocal_create_orders_from_a_quote`], or
    `createOrdersFromQuote` with `quoteId` [Dev guide: `actions-obj-create-orders-from-quote`].
