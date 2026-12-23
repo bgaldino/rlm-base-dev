@@ -52,10 +52,12 @@ default pricing procedure before its first activation, so the build needs no Con
 PATCH, label restore or second activation. The deployed form carries each step's label,
 which the Connect form cannot. After the deploy the stored steps and variables of that
 version are read back and compared with the package; a difference is a ``version_check``
-finding. Only ``addSteps`` and ``addVariables`` are supported, and only for steps the
+finding. No later build step repairs one: add what is missing with
+``apply_expression_set_overlay`` before running the remaining steps. Only ``addSteps`` and ``addVariables`` are supported, and only for steps the
 source does not have. To change a built org use ``apply_expression_set_overlay``.
 """
 import base64
+import html
 import io
 import json
 import sys
@@ -303,16 +305,26 @@ def overlay_package(package_zip_b64: str, overlay: Dict) -> str:
     return base64.b64encode(out.getvalue()).decode("utf-8")
 
 
+def _by_name(items: List) -> List:
+    """``items`` in name order when each is named (step parameters): their stored order
+    is not content, as in ``_schema.step_content_differences``. Execution order is
+    ``sequenceNumber``, which is compared."""
+    if all(isinstance(i, dict) and i.get("name") for i in items):
+        return sorted(items, key=lambda i: i["name"])
+    return items
+
+
 def _xml_fields(element: ET.Element):
-    """An XML element as ``{name: [values]}``, or its text when it has no children."""
+    """An XML element as ``{name: [values]}``, or its text when it has no children. HTML
+    entities inside the text are transport encoding, so both sides are unescaped."""
     if not len(element):
-        return element.text or ""
+        return html.unescape(element.text or "")
     out: Dict = {}
     for child in element:
         value = _xml_fields(child)
         if value != "":
             out.setdefault(child.tag.replace(_MD_NS, ""), []).append(value)
-    return out
+    return {key: _by_name(items) for key, items in out.items()}
 
 
 def _stored_fields(value):
@@ -323,9 +335,9 @@ def _stored_fields(value):
             items = [_stored_fields(i) for i in (item if isinstance(item, list) else [item])
                      if i is not None and i != ""]
             if items:
-                out[key] = items
+                out[key] = _by_name(items)
         return out
-    return str(value).lower() if isinstance(value, bool) else str(value)
+    return str(value).lower() if isinstance(value, bool) else html.unescape(str(value))
 
 
 def stored_content_findings(xml_bytes: bytes, api_name: str, stored: Dict) -> List[str]:
@@ -535,7 +547,14 @@ class DeployExpressionSets(Deploy):
             f"AND VersionNumber = {number}", tooling=True).get("records", [])
         if not rows:
             return [f"{definition}: no stored definition for {api_name} to compare."]
-        return stored_content_findings(sent, api_name, rows[0].get("Metadata") or {})
+        findings = stored_content_findings(sent, api_name, rows[0].get("Metadata") or {})
+        if findings:
+            findings[-1] += (
+                " Later build steps do not repair this. For missing overlay steps or variables, "
+                f"run apply_expression_set_overlay with overlay_file {self.options['overlay_file']} "
+                "before the remaining steps; one that is stored but different needs an "
+                "updateSteps overlay.")
+        return findings
 
     def _conclude(self, findings: List[str], message: str) -> None:
         """Log ``findings``, then fail (``version_check: fail``) or warn and go on."""

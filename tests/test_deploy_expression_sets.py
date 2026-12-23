@@ -633,6 +633,15 @@ lost = mod.stored_content_findings(merged_xml, V1, stored_metadata(base_xml))
 check("approval steps the org did not store are findings",
       len(lost) == 2 and "RLMApprovalFlagsReset (missing)" in lost[0]
       and "RLMApprovalLabelNone (missing)" in lost[1], lost)
+reordered = json.loads(json.dumps(good).replace("'", "&#39;"))
+for step in reordered["steps"]:
+    ((step.get("customElement") or {}).get("parameters") or []).sort(key=lambda p: p["name"], reverse=True)
+check("the test copy really is reordered and encoded", reordered != good
+      and "&#39;" in json.dumps(reordered) and [
+          p["name"] for s in reordered["steps"] for p in (s.get("customElement") or {}).get("parameters") or []]
+      != [p["name"] for s in good["steps"] for p in (s.get("customElement") or {}).get("parameters") or []])
+check("parameters in another order, or text with HTML entities, is not a finding",
+      mod.stored_content_findings(merged_xml, V1, reordered) == [])
 relabelled = json.loads(json.dumps(good))
 next(s for s in relabelled["steps"] if s["name"] == "RLMApprovalFlagsVP")["label"] = "RLMApprovalFlagsVP"
 found = mod.stored_content_findings(merged_xml, V1, relabelled)
@@ -651,6 +660,7 @@ class _ToolingSf(_FakeSf):
 def read_back(metadata, mode="fail"):
     task = make_task(mode, deployed_rows(), merged_package)
     task.overlay = overlay
+    task.options = {"overlay_file": "overlay.json"}
     task._sf_client.__class__ = _ToolingSf
     task._sf_client.metadata = metadata
     try:
@@ -668,6 +678,9 @@ check("the stored version is found by definition and VersionNumber",
       and "VersionNumber = 1" in task._sf_client.queries[-1], task._sf_client.queries)
 check("it fails when the approval steps are not stored, and when nothing is",
       read_back(stored_metadata(base_xml))[1] and read_back(None)[1])
+check("the finding says how to add the missing steps",
+      any("run apply_expression_set_overlay with overlay_file overlay.json" in m
+          for _, m in read_back(stored_metadata(base_xml))[0].logs))
 check("version_check warn reports the same difference and continues",
       not read_back(stored_metadata(base_xml), "warn")[1])
 check("with no overlay the read-back makes no extra query",
