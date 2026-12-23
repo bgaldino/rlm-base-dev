@@ -100,8 +100,8 @@ creates engines, policies and treatments [Help: ind.billing_tax_engine_create] [
     (Geo records need ISO codes to match). Blank state, city and zip on a rate act as wildcards.
   - Rates stack by priority; a rate with Net basis applies to the line amount plus the tax
     already computed by earlier rates (1000 at 10% Gross then 5% Net gave 100 + 55).
-  - A negative invoice line gets credit tax (a credit tax document); Place Sales Transaction skips
-    tax on negative-quantity lines by design.
+  - A negative invoice line gets credit tax (a credit tax document). Quote and order lines differ: see
+    *Estimated tax with negative lines* below.
   - In a multi-currency org the engine sends a `CurrencyIsoCode` condition. If the shipped
     Revenue Standard Tax Entries table has no `CurrencyIsoCode` column (it was created before
     multi-currency was enabled), tax fails with "Decision Table lookup failed"
@@ -109,6 +109,24 @@ creates engines, policies and treatments [Help: ind.billing_tax_engine_create] [
     table with the same parameters plus a `CurrencyIsoCode` input (Equals, `doesConsiderNullValue`
     false), create it with `scripts/decision_tables/create_decision_table.py --spec` (see the
     `decision-tables` skill), and point the engine's `DecisionTableId` at the copy.
+
+## Estimated tax with negative lines
+
+On a quote or order with estimated tax on, a line with a negative quantity gets no tax. What happens to the
+other lines depends on the API [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]:
+
+| Lines | Place Sales Transaction | Older Place Quote API |
+|---|---|---|
+| Positive and negative | Positive lines taxed, negative ones skipped; ends at `CompletedWithTax` | No line taxed; ends at `CompletedWithPricing` |
+| Negative only | No tax; ends at `CompletedWithPricing` | Not run |
+
+- **The quote's tax then overstates the net.** Lines of 2,000 and -1,000 at 10% showed tax of 200, not 100.
+- An order made from an amendment quote with both kinds of line started with no tax rows; a Force reprice taxed its positive line only.
+- **A hand-written negative tax row doesn't last.** `QuoteItemTaxItem` accepts create and update
+  [Dev guide: sforce_api_objects_quoteitemtaxitem], and a negative row rolled up to the quote's tax, but the next tax run
+  deleted it. `OrderItemTaxLineItem` on an order behaved the same.
+- **Keep a custom tax amount in a custom field**, which survived the reprice. Writing one on a line set
+  `ValidationResult` to `TransactionIncomplete` until a Force reprice.
 
 ## Header tax
 

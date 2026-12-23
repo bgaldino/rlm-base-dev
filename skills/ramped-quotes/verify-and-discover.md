@@ -24,10 +24,13 @@ do not *end* in `Queued`) and `TaxCalculationInProcess` is not `…InProgress`:
     (`connect-requests-place-sales-transaction-input.md`), so `CompletedWithPricing`
     is **still in flight**; wait for `CompletedWithTax`.
   - **`taxPref: "Skip"`:** terminal on any org.
-  - The platform also skips tax when any line has a **negative quantity**, so a
-    quantity reduction (a negative-quantity line) is terminal at `CompletedWithPricing`
-    even with estimated tax on. A price-lowering amendment instead fails with
-    `AmountNegative` while estimated tax is on.
+  - **Only negative-quantity lines:** tax doesn't run, so a quote that is just a quantity
+    reduction is terminal at `CompletedWithPricing` even with estimated tax on. With a positive
+    line on the quote too, Place Sales Transaction taxes that line and ends at `CompletedWithTax`, so
+    keep waiting; the older Place Quote API skips tax for the whole quote
+    ([measured](../billing-operations/tax.md#estimated-tax-with-negative-lines)). A price-lowering
+    amendment instead failed with `AmountNegative` while estimated tax was on (264.7, 2026-10-14; not re-run since)
+    [Repo: unpackaged/post_quote_est_tax_settings].
   - Robust pollers accept both values as settled; see `E2ECommon.robot`
     `@{QUOTE_CALC_PRICED}`.
 - **Settled — failure (the poll stops):** any `…Failed` — `TaxCalculationFailed`,

@@ -34,7 +34,9 @@ can't initiate a transaction with an earlier start date [Help: `ind.qocal_amend_
 `ind.qocal_cancel_assets`]. *Future-Dated Changes* says you can pick a date before an
 existing future asset state period [Help: `ind.qocal_future_dated_order_amendments`], and
 its examples add licenses on May 1 "even though you scheduled 5 more licenses for June 1"
-[Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`]. Which applies is **Open**
+[Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`]. On one 264 org, a price and a quantity
+amendment dated before a booked price change were both accepted, ordered and activated [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]; the price one
+left two prices together on the billing schedules, with no invoice run ([lifecycle-recipes.md](lifecycle-recipes.md)). Whether that holds on every org, and for a cancellation, is **Open**
 ([verification.md](verification.md) → Open).
 
 Run the examples in effective-date order, each through activation and a decision-table
@@ -110,7 +112,8 @@ metadata], so the capability's state on that org is unknown. On that org [Measur
 ordered and activated accepted a Connect amend and a cancel dated before its renewal start,
 and an amend dated on the start; the refusal the trace predicts for the capability off did
 not appear at quote stage, which may only mean the capability is on there. The quotes were
-not ordered, so a refusal at order or activation is untested. Treat the gate as unexplained,
+not ordered, so a refusal at order or activation is untested for a booked renewal; before a booked price
+change, earlier amendments activated (above). Treat the gate as unexplained,
 not as a platform defect.
 
 Measured confirmation of the traced gate with the capability on and off, whether the date

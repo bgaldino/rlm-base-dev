@@ -33,7 +33,8 @@ tagged `[Help: <article_id>]` (id without `.htm.md`), `[Dev guide: <page>]`,
 `[Repo: <path>]` or `[inferred]`. **This skill is a read of Help, plus a few facts measured
 live**, each tagged `[Measured: <date>, <release>, <org shape>]` (Line Level application, unapply, rule-based application and
 automatic payment schedules in [payments-and-credits.md](payments-and-credits.md), the invoice PDF recipe and the
-Billing Forecast run in [invoicing.md](invoicing.md)); an unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
+Billing Forecast run in [invoicing.md](invoicing.md), and grouping, merging, holds and run identity in
+[scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md)); an unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
 the release patch in hand before relying on it or repeating it. Where billing-setup holds a
 measurement, link it instead of restating it.
 Object and field names are in `revenue-cloud-data-model` → `domains/billing.md`.
@@ -57,7 +58,8 @@ Object and field names are in `revenue-cloud-data-model` → `domains/billing.md
    Help warns that deleting a posted invoice (possible only with a cloned Billing Admin
    permission set) risks data integrity; void it instead, which creates a credit memo [Help:
    ind.billing_invoice_delete, ind.billing_invoices_void]. Voids run in reverse
-   chronological order, most recent first, and an invoice partly or fully settled by credit
+   chronological order, most recent first on each billing schedule
+   ([measured](invoicing.md#void-correct-rebill)), and an invoice partly or fully settled by credit
    memos, payments or write-offs can't be voided; use a credit memo or write-off for those
    [Help: ind.billing_invoices_void].
 4. **Convert synchronous automation before the first run.** Record-triggered flows and Apex
@@ -140,13 +142,15 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
 
 ## Sub-files
 
-- [invoicing.md](invoicing.md): read when choosing how invoices are produced (batch,
-  on-demand, preview, standalone ingestion), setting a run's dates, grouping or splitting
-  invoices, suspending billing, generating invoice documents (including fetching an
+- [invoicing.md](invoicing.md): read for [what Billing doesn't include](invoicing.md#what-billing-doesnt-include) (e-invoicing, fiscal
+  certification, payables, a minimum invoice amount), or when choosing how invoices are produced (batch,
+  on-demand, preview, standalone ingestion), checking size limits, invoicing one contract, amending a
+  billing-only schedule group, setting a run's dates, reviewing drafts, recovering a failed run, grouping or splitting
+  invoices, suspending billing, voiding and rebilling, numbering invoices, generating invoice documents (including fetching an
   invoice PDF through the API), or running and reading back a Billing Forecast.
 - [scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md): read when scripting
-  invoice schedulers through the Connect API, holding or bill-through of schedules, exclude
-  holidays and weekends, custom group keys, invoicing on order activation, post-run hooks,
+  invoice schedulers through the Connect API, holding or bill-through of schedules, the next billing date
+  override, exclude holidays and weekends, custom group keys, why invoice lines merged, invoicing on order activation, post-run hooks,
   promotion values on an invoice, debit-memo ingestion, or scheduler permissions.
 - [tax.md](tax.md): read when choosing a tax engine, building tax policies and treatments,
   explaining estimated vs actual tax, or importing external tax.
@@ -155,7 +159,7 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
   memos, writing off, applying a payment or credit through the API at Line Level, unapplying
   one, running rule-based application, or checking the automatic payment schedule after posting.
 - [open-questions.md](open-questions.md): read before promising a behavior raised in field work
-  that has no measurement here (on-demand limits, suspend and resume, tax-only credits, GL rules).
+  that has no measurement here (two orders in one Preview API call, suspending with a draft open, tax-only credits, GL rules).
 - [accounting.md](accounting.md): read when setting up legal entities, accounting periods,
   ledger accounts and journal rules, or closing a period.
 - [verification.md](verification.md): read when checking, read-only, that invoice, line
@@ -284,15 +288,21 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   until the run you started (newer than `T0`) has `Status` `Completed`; any other final status is a failed run to
   investigate, not to wait out; no new run after about two minutes, or a run not `Completed` after about 10 minutes,
   is also a failure. Then query `Invoice`
-  (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`BillingScheduleId`, `ChargeAmount`,
+  (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`BillingScheduleId`, `HasMultipleItems`, `ChargeAmount`,
   `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with
   that run's `InvoiceBatchRunId` number what the run's filters should select (none missing, none doubled; the total is
   the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and each line's
   `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`) rounded to the currency's
   precision, so allow half a unit of it per line (JPY has no decimals: a 44,033.42 period bills 44,033;
-  [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)). That is measured only for
-  one full period per line; for a partial period or a run that bills several periods, record the lines without
-  comparing them (not measured). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
+  [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)). A run over
+  several periods writes one line per period, each compared on its own. A merged line (`HasMultipleItems` true) has no
+  `BillingScheduleId`: compare its `BillingPeriodItem` rows instead, each `Amount` with its own schedule's `BillingPeriodAmount`,
+  and the line with their sum ([when lines merge](scheduler-and-invoice-measured.md#grouping)). For a partial period, record the
+  lines without comparing them (not measured). After a cancellation, don't compare
+  with the period amount: match the lines to the case in the table of
+  [asset-lifecycle-changes](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills) (a credit, a zero line, or two
+  lines whose net is the charge up to the cancellation date). A rebill after a void and a price amendment also carries one zero line, the original's
+  remaining amount netted against the negative schedule; frequency and end-date amendments are not measured for this. A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
   posting, not on a draft.
 - **Catch-up bill run.** It creates no invoices; it advances the schedules a legacy system already billed
   ([invoicing.md](invoicing.md) → *Suspend, resume and catch-up*). Whether it writes an `InvoiceBatchRun` is not
@@ -307,13 +317,30 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `SELECT Id, Status, Balance FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`, where `<acct>`
   is the billing account whose due schedules you invoiced: the rows must number exactly the invoices those schedules
   should add (only new invoices, so no prior count is added). Fewer rows after about two minutes is a failure to
-  investigate. The status the action gives a new invoice is not measured: record it, and fail only on an
-  `... In Progress` status still there at two minutes. Posting drafts creates no invoices, so for draft-to-posted skip
+  investigate. The Invoice Creation API gives the status you send as `action` (Draft or Posted); the status the Generate
+  Invoices quick action gives is not measured, so record it. Fail on an `... In Progress` status still there at two minutes. Posting drafts creates no invoices, so for draft-to-posted skip
   the count. Wait for: each invoice you posted to read `Posted`; poll by Id, and any not `Posted` after about two
   minutes (still `Draft`, in an `... In Progress` status, or any other status) is a failure to investigate. For both,
   read the `InvoiceLine` rows of those Ids (the new rows, or the ones you posted) and compare `ChargeAmount` with the
   schedule's `BillingPeriodAmount` as above. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
   ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
+- **Void, correct, rebill** ([invoicing.md](invoicing.md#void-correct-rebill)). Before the void, record each affected schedule's
+  `NextBillingDate`. Wait for: the invoice to read `Voided` (any other status after about two minutes, `Void In Progress` or still `Posted`, is a failure to investigate).
+  Then `SELECT Id, Status, Balance FROM Invoice WHERE Id = '<invoice>'` has `Balance` 0,
+  `SELECT Id, Status, TotalAmountWithTax FROM CreditMemo WHERE ReferenceEntityId = '<invoice>'` has one `Posted` memo equal to the
+  invoice's `TotalAmountWithTax`, and
+  `SELECT Id, Status, NextBillingDate FROM BillingSchedule WHERE Id IN ('<ids>')` shows the date moved back to the voided period. After the
+  correction, read the group fields you changed; after the rebill, check the new invoice as for on-demand generation.
+- **Next billing date override.** Wait for: none. `SELECT Id, NextBillingDateOverride, EffectiveNextBillingDate FROM BillingScheduleGroup WHERE Id = '<group>'`
+  has the override you set, and `EffectiveNextBillingDate` unchanged. After on-demand generation bills it, the override is null; a batch run is not measured.
+- **Standalone schedule amendment** ([invoicing.md](invoicing.md#amend-a-billing-only-schedule-group)). Before it, record the group's rows from
+  `SELECT Id, Category, Quantity, UnitPrice, TotalAmount, BillingTermUnit, BillingScheduleStartDate, BillingScheduleEndDate, CancellationDate FROM BillingSchedule WHERE BillingScheduleGroupId = '<group>'`.
+  Wait for: the returned `statusUrl` to report the request completed; an error, or no result after about two minutes, is a failure to investigate. Then
+  run the query again and compare the net, not each added row: one request can write several rows. For a quantity change, `Quantity` summed over
+  the rows covering each period from the change date equals the sum you recorded for that period plus the signed change you sent (it is a delta, not a
+  target). For `PriceAmend`, a frequency or an end-date change on a group with one original row, that row has `CancellationDate` equal to the change
+  date, one added row is negative for its remainder, and one has the requested price, unit or end date. `DeltaPriceAmend`, and these changes on a group with
+  several rows, are not measured: record the rows and report them as unverified.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
