@@ -69,8 +69,8 @@ Anything untagged is a pointer to a sub-file.
    templates [Help: ind.billing_dunning_orchestration_enable]; the campaign email path needs
    Data 360 and Marketing Cloud, and emails can instead be sent directly from the Collection Plan
    record page [Help: ind.billing_collections_dunning_process_setup]. Not measured here. Step design: `dro-plans`.
-7. **Write-off and late fee need Reason Code values that a fresh build lacks.** Add them before a
-   workshop run ([object-model.md](object-model.md), [setup-and-operate.md](setup-and-operate.md)).
+7. **Write-off and late fee need Reason Code values.** A build with `collections` on ships "Bad Debt" for credit memos;
+   an older org, and the Debit Memo reason a late fee uses, still need one added before a workshop run ([object-model.md](object-model.md), [setup-and-operate.md](setup-and-operate.md)).
 8. **Collections demos need seed data you create.** Nothing seeds `CollectionPlan` rows; the build
    seeds only the five reasons CPR01 to CPR05 and the case decision matrix
    [Repo: scripts/apex/seedCollectionsCaseMatrix.apex]
@@ -195,12 +195,13 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Type, Status, U
   of the items' invoice balances; after a promise, one `PaymentSchedule` of Type PromiseToPay whose
   items' `RequestedAmount` sum to `TotalRequestedAmount`. Values you typed (`DaysPastDue`, `Duedate`,
   `Status`) must read back as entered; DML on them fires no automation.
-- **Write-off** (`writeOffInvoices` POST, `RLM_WriteOffInvoices`). Wait for: none known; the result
-  fields are not yet measured. Query the invoice
+- **Write-off** (`writeOffInvoices` POST, `RLM_WriteOffInvoices`). Before it, record the invoice's `Balance`. Wait for:
+  `WriteOffStatus` to read `Completed` (asynchronous, up to about three minutes measured; still not there after 5 minutes, or
+  any failed status, is a failure to investigate). Query the invoice
   (`SELECT Id, Balance, WriteOffStatus, WriteOffTotalChargeAmount, WriteOffTotalTaxAmount FROM Invoice WHERE Id = '<id>'`)
   and the credit memo (`SELECT Id, Category, ReasonCode, Status, Balance FROM CreditMemo WHERE ReferenceEntityId = '<invoice id>'`):
-  expect one credit memo carrying the reason code you sent. Until a write-off has been read this
-  way on the build in hand, label the outcome "unverified: human must read back"
-  ([setup-and-operate.md](setup-and-operate.md) → Write off).
+  expect the invoice's `Balance` 0, the two write-off totals adding up to the balance you recorded, and one new `Posted` credit memo carrying
+  the reason code you sent ([measured](../billing-operations/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)). An API call answers success before
+  this is done, so its response is not the check.
 - **Late fee and dunning** have no headless route. Say so and label the result "unverified: human
   must read back" after the UI run.

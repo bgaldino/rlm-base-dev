@@ -415,6 +415,7 @@ foundations:
         - document-generation
         - revenue-cloud-data-model
         - rlm-business-apis
+        - troubleshooting
 
     - id: collections
       path: skills/collections/SKILL.md
@@ -422,7 +423,7 @@ foundations:
       full_doors: "workstation"
       purpose: "Billing collections: plans, promises to pay, dunning, late fees, disputes, write-offs, specialist permissions and personas, repo collections tier, safe reads"
       consumed_by_pmos: []
-      provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); dunning, late-fee flow and write-off completion not measured
+      provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); write-off completion measured 2026-11-28 and 2026-12-11; dunning and late-fee flow not measured
       sub_skills:
         - skills/collections/object-model.md
         - skills/collections/permissions-and-personas.md

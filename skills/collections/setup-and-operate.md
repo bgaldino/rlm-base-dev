@@ -13,12 +13,14 @@ Each claim carries its own tag.
    ([repo-collections-tier.md](repo-collections-tier.md)).
 3. **Picklists.** Add values to Collection Plan Status (and `CollectionPlanSegment` if used); they
    ship empty ([object-model.md](object-model.md)).
-4. **Reason Code values for memos.** The memo Reason Code picklists ship empty
-   ([object-model.md](object-model.md)). Write-off needs a credit memo reason and the late-fee action a
+4. **Reason Code values for memos.** The platform ships the memo Reason Code picklists empty
+   ([object-model.md](object-model.md)). A build with `collections` on now adds "Bad Debt" to the Credit Memo one
+   [Repo: unpackaged/post_collections/standardValueSets/CreditMemoReasonCode.standardValueSet-meta.xml]; an org built earlier, or without
+   collections, still needs it. Write-off needs a credit memo reason and the late-fee action a
    debit memo reason. Setup > Object Manager > Credit Memo > Fields and Relationships > Reason Code,
-   add a value such as "Bad Debt" (same for Debit Memo). No headless route to add the value was
-   found (no CustomField row, no matching StandardValueSet) [Measured: 2026-11-27, 264, fresh scratch build, API 68.0] [Open: do the Credit Memo and Debit Memo
-   metadata carry ReasonCode valueSet entries? Retrieve both with the Metadata API and read them]
+   add a value such as "Bad Debt" (same for Debit Memo). Headless, for Credit Memo: deploy the standard value set `CreditMemoReasonCode`; the
+   write-off below ran on a value added that way [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. Retrieve it first and append your value [inferred].
+   [Open: is there a standard value set for the Debit Memo reason code? Retrieve `DebitMemoReasonCode` and read it]
 5. **Console.** Specialist console setup: grant field access to `CollectionPlanItem.InitialDueAmount`
    for the Collection Progress chart [Help: ind.billing_collections_specialist_console_setup]. No
    repo set grants it ([object-model.md](object-model.md)), so add it yourself.
@@ -78,10 +80,14 @@ unpackaged/post_collections/flows/RLM_WriteOffInvoices.flow-meta.xml]. The API i
 API 68.0]. The dev-guide example sends `description` [Dev guide: connect-resources-write-off-invoices];
 the call rejects it (JSON_PARSER_ERROR, "Unrecognized field") and the field is `reason`
 [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]. With reason code "Bad Debt" the call returned INVALID_API_INPUT
-because the picklists are empty. The successful write-off and its effect on invoice balance and
-write-off fields: [Open: add the reason value (Setup step 4), re-run, read the invoice]. After a
+because the picklists were empty on that build. With a value added, the call succeeded: for each invoice, one Posted credit memo for the whole remaining balance, `Balance` 0 and
+`WriteOffStatus` Completed, up to about three minutes later. The remaining tax counted as charge in the write-off fields
+[Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. That run called the API and the `writeOffInvoices` action from its own flow, not the
+quick action's flow. Amounts, ledger entries and what to do after a part payment:
+[billing-operations](../billing-operations/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest). After a
 write-off no further credits or payments can be applied or unapplied
-[Help: ind.billing_write_off_invoices_impact].
+[Help: ind.billing_write_off_invoices_impact], but the harness could unapply a payment, which reopened the invoice
+[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Invoice write-off].
 
 **Disputes.** Dispute Management installs service process templates through Unified Catalog and
 needs Billing Settings > Manage Billing Disputes and Service Requests, Omnistudio Metadata, Context

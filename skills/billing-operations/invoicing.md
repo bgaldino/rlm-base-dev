@@ -215,6 +215,11 @@ Documented or traced; no recovery was run here.
   Measured on a monthly group suspended from 2027-01-01 to 2027-03-01: a run with target 2027-02-01 selected nothing, and one
   with target 2027-03-01 billed January, February and March as three separate lines; once it was posted, the next billing date was 2027-04-01
   [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build].
+- **A suspension has no reason or fee.** The Suspend Billing action takes the account and the two dates [Dev guide: actions-obj-blng-svc-suspend-billing]; the Connect
+  request takes the account or schedule group and the same dates [Dev guide: connect-requests-suspend-billing-entity-input]. Keep the reason on your own record, such
+  as the dispute case [inferred]. Charge a suspension fee as a debit memo [Help: ind.billing_debit_memo_explain]. A run bills a memo only with a schedule's invoice, so while the
+  whole account is suspended, turn the memo into an invoice by ingestion instead ([payments-and-credits.md](payments-and-credits.md#from-debit-memo-to-invoice)) [inferred].
+  [Open: suspend an account, post a fee memo, run a batch, and read the memo's status]
 - **Catch-up bill run** advances next billing date, billed and pending amounts for
   transactions a legacy system already billed. It runs with the Once frequency and needs a
   target date; it creates no invoices, tax, memos, payments or documents

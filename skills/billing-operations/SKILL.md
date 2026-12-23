@@ -30,11 +30,8 @@ Use this skill after billing is set up (see [billing-setup](../billing-setup/SKI
 you must decide, run or check what happens next: schedules, invoices, tax, cash, credits,
 the ledger. Every product claim comes from the 264 Help snapshot or the dev guide and is
 tagged `[Help: <article_id>]` (id without `.htm.md`), `[Dev guide: <page>]`,
-`[Repo: <path>]` or `[inferred]`. **This skill is a read of Help, plus a few facts measured
-live**, each tagged `[Measured: <date>, <release>, <org shape>]` (Line Level application, unapply, rule-based application and
-automatic payment schedules in [payments-and-credits.md](payments-and-credits.md), the invoice PDF recipe and the
-Billing Forecast run in [invoicing.md](invoicing.md), and grouping, merging, holds and run identity in
-[scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md)); an unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
+`[Repo: <path>]` or `[inferred]`. **A passage was measured live where it
+carries** `[Measured: <date>, <release>, <org shape>]` or its `T13` to `T16` shorthand, or says the harness measured it; the rest is a read of those sources. An unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
 the release patch in hand before relying on it or repeating it. Where billing-setup holds a
 measurement, link it instead of restating it.
 Object and field names are in `revenue-cloud-data-model` → `domains/billing.md`.
@@ -153,18 +150,21 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
   override, exclude holidays and weekends, custom group keys, why invoice lines merged, invoicing on order activation, post-run hooks,
   promotion values on an invoice, debit-memo ingestion, or scheduler permissions.
 - [tax.md](tax.md): read when choosing a tax engine, building tax policies and treatments,
-  explaining estimated vs actual tax, or importing external tax.
+  explaining estimated vs actual tax, writing a tax adapter or checking what the request sends it (exemptions, ship-from, custom fields), or importing external tax.
 - [payments-and-credits.md](payments-and-credits.md): read when configuring payment
   collection, retries and application rules, issuing refunds, creating credit or debit
-  memos, writing off, applying a payment or credit through the API at Line Level, unapplying
-  one, running rule-based application, or checking the automatic payment schedule after posting.
+  memos, writing off (also the rest of a short payment), applying a payment or credit through the API at Line Level, unapplying
+  one, running rule-based application, checking the automatic payment schedule after posting, routing or explaining a payment run, setting a default
+  saved payment method, turning a debit memo into an invoice, reconciling lockbox files, finding unapplied payments, or auditing a payment's account.
 - [open-questions.md](open-questions.md): read before promising a behavior raised in field work
-  that has no measurement here (two orders in one Preview API call, suspending with a draft open, tax-only credits, GL rules).
+  that has no measurement here (two orders in one Preview API call, suspending with a draft open, tax-only credits, payment links by method set, GL rules on orders).
 - [accounting.md](accounting.md): read when setting up legal entities, accounting periods,
-  ledger accounts and journal rules, or closing a period.
+  ledger accounts and journal rules, closing a period or blocking a close, adding a segment to journals, finding missing journals, rolling legal
+  entities up to a parent, or showing amounts in the entity's currency.
 - [verification.md](verification.md): read when checking, read-only, that invoice, line
   and payment balances agree with their applications and the application level
-  (`cli verify` in the Transaction Data Harness).
+  (`cli verify` in the Transaction Data Harness), working out an invoice's balance on a past date, or listing orders that failed to
+  become assets or schedules.
 
 ## What the repo ships for these stages
 
@@ -185,15 +185,9 @@ A snapshot; the files are the source [Repo]:
 - Quote to cash, end to end: `cli quote-to-cash` in the Transaction Data Harness and the
   opt-in `verify_quote_to_cash` CCI task; procedure in `docs/guides/quote-to-cash-runbook.md`.
 
-Whether any of these has been run end to end for a given stage here: not measured, except the
-quote-to-cash chain (quote through an applied credit and payment, Line Level, 2026-11-26), the
-Line Level application, line-level unapply, rule-based application (how an unmatched payment is
-placed is still open), the automatic payment schedule on posting, the Billing Forecast run and the
-invoice PDF fetch
-(the quote-to-cash run in `docs/guides/quote-to-cash-runbook.md`; *Measured: Line Level
-application*, *Measured: unapply*, *Measured: rule-based application* and *Billing Settings that
-change behavior* in [payments-and-credits.md](payments-and-credits.md); *Fetching an invoice PDF through the API* and
-*Billing Forecast: generate and read back* in [invoicing.md](invoicing.md)).
+The quote-to-cash chain was run end to end (quote through an applied credit and payment, Line Level, 2026-11-26; see
+`docs/guides/quote-to-cash-runbook.md`). For any other procedure, look in the sub-file that holds it for a dated `[Measured: …]` tag (`T13` to
+`T16` in [scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md)), or for a passage that says the harness measured it. Without either, treat it as not run here.
 
 ## Discovery
 
@@ -269,7 +263,7 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FR
 ```
 
 - Each billing promise has an activated test order whose first invoice has the expected
-  period, amount, tax and due date (billing-setup's check; tax and cash have no tested read-back, see *Org read-back*).
+  period, amount, tax and due date (billing-setup's check; tax and refunds have no tested read-back, see *Org read-back*).
 - Posted and draft invoices carry the tax status the customer expects (estimated vs actual).
 - A payment or credit applied to an invoice changes its balance as measured;
   `cli verify` checks this by id at either level (both measured on 264), and at Header Level
@@ -364,6 +358,40 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `PaymentLineInvoice`, `CreditMemoInvApplication`) with the count before: prior plus the rows the call should
   add, and the other level's junction empty. After an unapply, the original row stays Applied with its unapplied flag Yes
   (`UnappliedStatus` on line rows, `HasBeenUnapplied` on header rows) and a new Unapplied row exists.
-- **Tax, write-offs, refunds, debit memos, accounting-period and ledger writes.** The skill gives no
+- **Write-off.** Before it, record each invoice's `Balance`. Wait for: `Invoice.WriteOffStatus` to read `Completed` with `Balance` 0 (asynchronous; up to about three
+  minutes measured). Check both: an invoice reopened after an earlier write-off still reads `Completed`. `Failed`, or anything else after about five minutes, is a failure to investigate. Then
+  `SELECT Id, Balance, WriteOffStatus, WriteOffTotalChargeAmount, WriteOffTotalTaxAmount FROM Invoice WHERE Id IN ('<ids>')` has `Balance` 0, and
+  `SELECT Id, Status, ReasonCode, TotalAmountWithTax, ReferenceEntityId FROM CreditMemo WHERE ReferenceEntityId IN ('<ids>') AND CreatedDate > <T0>` has one `Posted`
+  memo per invoice, with your reason code and a total equal to the balance you recorded. Compare the two write-off totals only by their sum, which is that balance too.
+- **Payment run** ([payments-and-credits.md](payments-and-credits.md#payment-runs)). Before it, list the items the run should take, each one's `RequestedAmount` and its invoice's
+  `Balance`. Wait for: your scheduler's new run to read `Completed`. A daily or monthly scheduler keeps its earlier runs, so ask only for
+  runs from the start time you expect, converted to UTC from the scheduler's `TimeZone`:
+  `SELECT Id, Status, CreatedDate, TotalFilteredScheduleItems, TotalFailedScheduleItems FROM PaymentBatchRun WHERE BillingBatchSchedulerId = '<scheduler>' AND CreatedDate >= <that start time in UTC> ORDER BY CreatedDate DESC`.
+  The run is created at the scheduler's start time, not when you save it. `Failed` or `Stopped`, no run about two minutes after that start time, or one still going after about 10
+  minutes, is a failure to investigate. A completed run can hold failed items, so read them:
+  `SELECT Id, Status, RequestedAmount, ProcessedAmount, PaymentId, Payment.Amount, PaymentRunMatchingValue FROM PaymentScheduleItem WHERE Id IN ('<ids>')`.
+  Compare it, and `SELECT Id, Balance FROM Invoice WHERE Id IN ('<invoice ids>')`, with your list.
+  Each item with an open invoice is `Applied` with one payment for the smaller of the requested amount and the invoice's balance, and the balance fell by what was applied to it; an item whose invoice was already
+  settled is `Canceled`, not charged; `Failed` or `Apply Failed` is a failure to investigate. (An item over several invoices is not measured.) An item on a schedule that references a collection plan has no such check: compare its payment with the requested amount. Items you filtered out keep their status.
+- **Debit memo to invoice** ([payments-and-credits.md](payments-and-credits.md#from-debit-memo-to-invoice)). Before it, read the memo's lines
+  (`SELECT Id, ChargeAmount FROM DebitMemoLine WHERE DebitMemoId = '<memo>'`) and, for a run, check that its `NextBillingDate` is on or before the run's target date: a later memo rightly stays Ready. Wait for: the run, as for *Invoice generation, scheduled batch*, or for ingestion,
+  `SELECT Id, Status, InvoiceGenerationStatus FROM DebitMemo WHERE Id = '<memo>'` to read `Draft Invoice Generated` or `Posted Invoice Generated` (still `Ready for Invoice Generation` or `Processing` after about
+  two minutes is a failure to investigate). The memo reads `Draft Invoice Generated` if the new invoice is a draft and `Posted Invoice Generated` once it is posted, and
+  `SELECT Id, InvoiceId, ChargeAmount FROM InvoiceLine WHERE ReferenceEntityItemId IN ('<memo line ids>')` has exactly one line per memo line with its charge. A memo still Ready after a completed
+  run was not converted: read `RevenueTransactionErrorLog`, and then check the tax engine, since the message doesn't name it.
+- **Accounting period close** ([accounting.md](accounting.md#what-a-close-checks)). Wait for:
+  `SELECT Id, Status, ClosureStage FROM LegalEntyAccountingPeriod WHERE Id = '<period>'` to read Closed with `ClosureStage` `Completed` (about eleven minutes measured, Pending Closure
+  meanwhile). `Error`, a period still `Open` after about two minutes, or one still pending after about 30 minutes, is a failure to investigate. `Open` with a `ClosureStage` that is no longer blank after those
+  two minutes is a close that failed to start. With a cloned closing definition compare `Status` only.
+- **Ledger rules.** After you add or change one, post one test transaction, then
+  `SELECT Id, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, GeneralLedgerAcctAsgntRuleId, GenlLdgrJournalEntryRuleId, ReferenceTransactionRecordId FROM TransactionJournal WHERE ReferenceTransactionRecordId IN ('<source record ids>')`.
+  The source record is the one the rule's transaction type names: an invoice line, a memo line, a payment, or an application row. Wait for: the rows; none after about two
+  minutes is a failure to investigate, unless no rule should match. Compare: one debit and one credit row for each rule that applies to that record (for each of its journal entry rules, when it has them), no other rule's rows, the accounts you intended, and total `Debit` equal to total `Credit`. For application rules, unapply once
+  as well and pass both rows' ids, the apply's and the unapply's: each account's debits and credits then net to zero. Equal totals alone don't show an unapply posted in the wrong direction.
+- **Default saved payment method.** Wait for: none known (the call is not measured). `SELECT Id, IsDefault FROM SavedPaymentMethod WHERE Id IN ('<old>','<new>')` has true on the new one only.
+- **Standard value sets** (`CreditMemoReasonCode`, `PaymentRunBatch`). Before it, save the field's values with
+  `sf sobject describe --sobject CreditMemo --target-org <sf_alias_or_username> --json` (`ReasonCode`; for the other set, `PaymentScheduleItem` and `PaymentRunMatchingValue`). Wait for: the deploy to succeed. Run it again: every
+  earlier value is still there, plus yours.
+- **Tax and refunds.** The skill gives no
   tested read-back for these: label the result "unverified: human must read back" unless you query the stored
-  records (`InvoiceLineTax`, `TransactionJournal` and the like) and compare them with what you intended.
+  records (`InvoiceLineTax`, `Refund` and the like) and compare them with what you intended.
