@@ -69,7 +69,8 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 3. **Amend, renew and cancel act on top-level assets.** Help says to select a bundle's parent asset
    [Help: `ind.qocal_amend_assets`, `ind.qocal_renew_assets`, `ind.qocal_cancel_assets`]; cancelling or renewing a
    component alone, and swapping a component asset, are refused [Measured: 2026-11-05 and 2026-11-26, 264]. To remove a
-   Term Defined component, amend the root with `quantityChange` 0 and set the component line to -n (Place, rules on).
+   Term Defined component, amend the root with `quantityChange` 0 and set the component line to -n (Place, rules on);
+   to end an optional Term Defined component's asset, cancel its line inside that root amendment.
    `quantityChange` adds to the asset's own quantity, so "add 5 locations" on a root-attribute-sized bundle is a
    Place answer change that re-derives the children. A component price change prices only with configuration `Force`.
    Detail: [amendments-and-attributes.md](amendments-and-attributes.md#rule-3-amend-renew-and-cancel-act-on-top-level-assets).
@@ -170,11 +171,12 @@ Modeling patterns that depend on these behaviours (tier as attribute or products
 with a booked revert, an early-termination fee): [commercial-patterns.md](../product-catalog-modeling/commercial-patterns.md).
 
 **"Cancel the support add-on but keep the device."** If the add-on is a bundle component,
-cancelling it alone is refused, but an amendment of the bundle that sets the add-on's line
-to −n removes it. That was measured on a Term Defined add-on, with a 0 state period and a
-credit (Quick Rule 3); an evergreen add-on's removal to 0 is **Open**, and a one-lot partial
-reduction is measured (Quick Rule 6). Decide in the plan
-whether that is enough or the add-on must be its own line.
+cancelling it from its own asset is refused, but an amendment of the bundle can do it two ways.
+Cancelling an optional add-on there (uncheck it in the configurator) ends its asset. Setting its line
+to −n leaves the asset at 0, still listed on later amendments. Both were measured on Term Defined
+add-ons only, and both gave a credit (Quick Rule 3). An evergreen add-on's cancellation or removal to 0
+is **Open** (a one-lot partial reduction is measured, Quick Rule 6), and cancelling a required add-on
+wasn't tried. Decide in the plan whether such an add-on must be its own line.
 
 **"Move some units of a component to another plan."** If support is a bundle component, an
 amendment has to act on the top-level asset (Quick Rule 3). A plan held as a root answer
@@ -196,7 +198,7 @@ the flows call.
 
 **"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
 revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
-amendment inherit them. Renew the root with an end date, so each lot renews at its own price
+amendment inherit them. Renew the root with a start and an end date, so each lot renews at its own price
 plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
 activates, amend the root dated on the renewal start and set the support lines' new
 `UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from
@@ -218,13 +220,13 @@ holds both.
   the change's `AssetAction` row appears and the change shows on the asset: an amendment adds an `AssetStatePeriod` from its
   date, a cancellation ends the periods at the cancel date (a ramped asset keeps only its first period;
   [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)), and a renewal moves
-  `Asset.LifecycleEndDate`, so wait on that rather than on a period change (what a renewal does to the periods was not recorded; read them and report it); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
+  `Asset.LifecycleEndDate`, so wait on that (a Term Defined asset also gets a new state period for the renewal term, [Quick Rule 5](prices-renewals-credits.md#rule-5-one-time-lines-have-no-term-to-renew-term-defined-bundles-renew-in-place)); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
   decision table to finish refreshing (up to about 10 minutes; [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing))
   before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
   `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
   and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
   for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
-  date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime), or without one the
+  date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime, together with `renewStartDate`), or without one the
   renewal order line's `OrderItem.EndDate`. Expect exactly the rows and end dates that operation changes (no missing, no duplicate), a new
   period's `Quantity` equal to the line's `EndQuantity` (on an amendment the line's `Quantity` is the delta, so +1 on
   quantity 1 gives a period of 2), its `Mrr` for the whole asset rather than the line delta, by the measured rule for

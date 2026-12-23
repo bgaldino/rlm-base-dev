@@ -186,8 +186,9 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
 - **Measured 2026-11-26, now in [cancel-swap-and-linking.md](cancel-swap-and-linking.md):** the Term Defined top-level cancellation credit, swap values with constraints in force, the evergreen swap and invoice credits, and whether the configurator restores a reset attribute.
 - **Invoice values** for a change: the quote and order values above aren't the
   invoice. The run covered one swap (Term Defined, billed monthly, dated 2026-12-01); amendments and
-  cancellations were not invoiced with a future target date in it (a later run invoiced cancelled monthly assets:
-  [What a cancelled group still bills](cancel-swap-and-linking.md#what-a-cancelled-group-still-bills)). The future-dated swap had no period due: invoicing its schedules with a target date
+  cancellations were not invoiced with a future target date in it (later runs invoiced cancelled monthly assets,
+  [What a cancelled group still bills](cancel-swap-and-linking.md#what-a-cancelled-group-still-bills), and a price
+  amendment on a monthly evergreen asset, [lifecycle-recipes.md](lifecycle-recipes.md)). The future-dated swap had no period due: invoicing its schedules with a target date
   of today, before the change date, was refused ("Can't create invoices for these billing schedules
   because they don't meet the filter criteria for invoice creation. Check the billing schedule's RTEL
   log.") and wrote a "Core Invoice Generation Failure" error-log row on each schedule. With the

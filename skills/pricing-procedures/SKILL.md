@@ -9,7 +9,7 @@ metadata:
   area: configuration
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
-  version: "1.0.2"
+  version: "1.0.3"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"

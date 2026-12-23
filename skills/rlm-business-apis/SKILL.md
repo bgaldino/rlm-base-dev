@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
-  version: "1.0.0"
+  version: "1.0.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"

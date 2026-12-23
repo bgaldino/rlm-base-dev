@@ -111,11 +111,13 @@ the source marks internal-only (for example a round that must never be presented
 cover every order the plan creates (the new sale, each amendment, cancellation and renewal), not
 only the first. The measured invoice routes invoiced through today, sending only schedules due by
 then (`rlm-business-apis` → `backdated-asset-lifecycle.md`, Billing). A future target date is
-measured too, for one swap only (`asset-lifecycle-changes` → `verification.md`, Invoice values;
-Term Defined, billed monthly, dated 2026-12-01): a target before a future-dated swap's date was
+measured too, for one swap, one price amendment and cancelled monthly assets
+(`asset-lifecycle-changes` → `cancel-swap-and-linking.md`, What a cancelled group still bills). The swap (`asset-lifecycle-changes` → `verification.md`, Invoice values;
+Term Defined, billed monthly, dated 2026-12-01) showed that a target before a future-dated swap's date was
 refused, and one on the swap date gave a draft, with the swap's credit as one line for the whole
-remaining term. Amendments and cancellations were not invoiced with a future target date. How the original schedule's later periods net
-against that credit isn't measured. So on a future-dated replay, check billing at schedule level,
+remaining term. The price amendment, on a monthly evergreen asset, was invoiced across its date: the old
+price before it, the new one after (`asset-lifecycle-changes` → `lifecycle-recipes.md`). How the original schedule's later periods net
+against the swap's credit isn't measured. So on a future-dated replay, check billing at schedule level,
 and say which invoice values wait for the replay-dates decision ([SKILL.md](SKILL.md), dated
 replay). The smallest spike that would settle the netting is the same generate call with the
 original schedule in the request; that run needs the existing draft permanently deleted first

@@ -25,14 +25,17 @@ dates. Tags: `[Measured: <date>, <release>, <org shape>]`.
   order activated, extending the term for free [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
 - **A price amendment through Place** needs the Quote record in the graph. A quantity-0 amendment with `UnitPrice`
   changed and pricing/configuration `Force` priced a credit at the old price and a charge at the new for the remainder
-  of the term, and the asset got a new state period at the new MRR. A discount-only amendment saved as Amend but did
+  of the term, and the asset got a new state period at the new MRR. With a volume schedule the band discount is applied
+  to the entered price ([the measured case](prices-renewals-credits.md#price-book-and-entry-price-on-an-amendment)). A discount-only amendment saved as Amend but did
   not reprice (both detail rows at the old price; state period and billing net to 0) although a new-sale control
   applied the discount; cause not traced [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
 - **Billing schedules after a price-only amendment** change from the effective date, once its order is activated. On a
   yearly-priced term asset two schedules were added: quantity -1 at the old price and +1 at the new
   [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. On monthly evergreen and term assets the old schedule got a cancellation
   date and a new one started at the new price [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. Other billing
-  frequencies weren't run, and neither run was invoiced.
+  frequencies weren't run, and neither run was invoiced. A later run was: a price raised from 1000 to 1030 from
+  January, on a monthly evergreen asset, gave one posted invoice with December at 1000 and January at 1030
+  [Measured: 2026-12-14, 264.15.3, ent-r1 harness build].
 - **Don't stack price amendments out of date order.** On one monthly evergreen asset with a price change already booked for
   March, a second one dated January was accepted, ordered and activated. It replaced the March price on the asset, and the schedules then
   carried the price in force and the new one together from January to March. A quantity amendment dated before the booked change kept it. No

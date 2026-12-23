@@ -116,8 +116,16 @@
       stays, with a 0 state period from the amendment date, a "Change / Downsells" action, and
       the credit in detail rows [Measured: 2026-11-11, 264, fresh `ent-sb0` scratch org]. Only
       a Term Defined component was removed; an evergreen component's credit on removal to 0 is
-      **Open**; a partial reduction (one lot) is measured (Quick Rule 6). A component that must be cancelled on its own, into a terminal state, still has to be
-      sold as its own line.
+      **Open**; a partial reduction (one lot) is measured (Quick Rule 6).
+    - **An optional component can be cancelled alone, inside an amendment of the top-level asset.** Uncheck it in
+      the configurator, or through Place (measured with configuration `Skip` and a quantity of 1) set the component
+      line's quote action to Cancel with quantity −n and the root's to Amend. After activation the component's asset had a "Cancel / Cancellations"
+      action and ended the day before the change, its sibling was untouched, and the next amendment
+      no longer listed it; the line carried a prorated credit. Without the Cancel action, −n on the line (or
+      typing quantity 0 in the configurator) gives the downsell above: the asset stays at 0 and comes back on later amendments [Measured: 2026-12-13 to 2026-12-14, 264.15.3, ent-r1
+      harness build; two-level bundle, optional Term Annual components]. A required component wasn't
+      tried, nor was an evergreen one or one with children of its own. Sell such a component as its own
+      line if it may need cancelling alone [inferred].
     - `quantityChange` is the quantity to add to or reduce from the asset's existing
       quantity, and the amend inputs take no attribute values [Dev guide:
       `actions-obj-amend-assets`, `connect-requests-amend-input`]. On a bundle sized by a
@@ -150,7 +158,9 @@
       still with no detail rows and total 0, under System and then Force pricing. `Force`
       wrote the credit and charge rows; it also turned a sibling component at quantity 0 to
       Amend, with one 0.00 detail row (Quick Rule 7) [Measured: 2026-11-17, 264, fresh
-      `ent-sb0` scratch org; two Evergreen component lines]. A line that would have been No Change
+      `ent-sb0` scratch org; two Evergreen component lines]. On a standalone monthly Evergreen line `Skip`
+      also saved the price and left the line No Change, and `Force` priced it; no other configuration
+      value was tried [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. A line that would have been No Change
       is promoted to Amend / FieldAmendment when a price or other mapped field differs from
       the latest state period's, checked only for assets with no attribute change; the
       priced result is a cancel-and-reprice pair with delta quantity 0 [Platform behaviour,
@@ -316,8 +326,10 @@ detail-sourced; then the same for the after-insert direct link.]
   cancel the viewer's check is the Cancel Assets permission [Platform behaviour, traced]; that the API and the
   invocable action are gated the same way, and that the other actions follow the same pattern, is [inferred]
   [Open: as a user without Cancel Assets, call the cancel Connect API and the invocable and read the error;
-  repeat for Amend and Renew with their permissions withheld]. Swap is in the viewer's actions menu; Upgrade
-  and Downgrade are API-only [Help: `ind.qocal_swap_upgrade_downgrade_amendments`].
+  repeat for Amend and Renew with their permissions withheld]. Swap is in the viewer's actions menu; Help calls
+  Upgrade and Downgrade API-only [Help: `ind.qocal_swap_upgrade_downgrade_amendments`], but in this repo's build the
+  viewer's flow, `RLM_ARC_Assets`, offers both and calls their actions
+  ([backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md#ui-path-rlm_arc_assets)).
 - **Editing.** Users edit data in the viewer or in its side panel
   [Help: `ind.qocal_set_up_asset_lifecycle_viewer`]. The component properties in
   [Help: `ind.qocal_set_up_asset_lifecycle_viewer`] include none that makes chosen fields read-only for viewer
@@ -338,5 +350,5 @@ detail-sourced; then the same for the after-insert direct link.]
   `ind.qocal_asset_swap_example`]. In the 264 schema `ReplacementGroupId` is on QuoteLineItem and OrderItem, a
   lookup to `QuoteLineGroup` or `OrderItemGroup` that is neither createable nor updateable [Repo:
   `scripts/erd/schema_diff/264-schema.json`], so the platform sets it: a one-for-one swap put the same value on both lines
-  ([cancel-swap-and-linking.md](cancel-swap-and-linking.md#swaps)). Whether the API accepts many out or many in is
-  [Open: send a 2-out, 1-in and a 1-out, 2-in swap; read the result and the asset relationship rows].
+  ([cancel-swap-and-linking.md](cancel-swap-and-linking.md#swaps)). The API also accepts
+  several assets out and several lines in per group (same section).
