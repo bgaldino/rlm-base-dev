@@ -103,7 +103,7 @@ from scripts.expression_sets._schema import OVERLAY_OPS, validate_overlay  # noq
 # says (a read-back error can quote "timed out" or "503").
 READBACK_FAILURE_SIGNATURE = "Expression set read-back failed: validation error."
 
-# The read-back's two read-only queries are retried on a transient error (HTTP 5xx,
+# The read-back's read-only queries are retried on a transient error (HTTP 5xx,
 # a connection reset, a timeout), waiting 2 then 4 seconds; an auth or SOQL error
 # fails at once.
 READBACK_QUERY_ATTEMPTS = 3
@@ -453,8 +453,10 @@ class DeployExpressionSets(Deploy):
         path = self.options.get("overlay_file")
         wanted = option_flag(self.options.get("apply_overlay"), "apply_overlay",
                              TaskOptionsError, True)
-        # Read before the deploy, so a bad file fails with nothing sent.
-        self.overlay = load_overlay(path) if path and wanted else None
+        # Read before the deploy, so a bad file fails with nothing sent. CumulusCI changes to
+        # the repo root only when it runs a task, after this, so a relative path is resolved here.
+        self.overlay = (load_overlay(Path(self.project_config.repo_root) / path)
+                        if path and wanted else None)
 
     def _get_package_zip(self, path):
         # Keep the exact package sent (converted with .forceignore applied, then

@@ -18,9 +18,11 @@ import importlib.util
 import io
 import json
 import logging
+import os
 import re
 import sys
 import tempfile
+import types
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -700,18 +702,24 @@ check("adding the overlay later gives the same step order as the build",
       == {s["name"]: (s.get("parentStep"), s["sequenceNumber"]) for s in good["steps"]})
 
 task, restore = stubbed_task()
+start_dir = os.getcwd()
 try:
+    # CumulusCI reads options before it changes to the repo root, so start from elsewhere.
+    os.chdir(tempfile.gettempdir())
     _BaseStub.package = package
     task.logger = logging.getLogger("test_deploy_es_overlay")
     results = {}
     for flag in ("True", "False"):
-        task._init_options({"overlay_file": str(OVERLAY_FILE), "apply_overlay": flag})
+        task.project_config = types.SimpleNamespace(repo_root=str(OVERLAY_FILE.parents[2]))
+        task._init_options({"overlay_file": "datasets/expression_set_overlays/approval_flags.json",
+                            "apply_overlay": flag})
         results[flag] = task._get_package_zip("path")
     check("approvals on: the merged package is sent and kept for the read-back",
           mod.package_member(results["True"], PRICING) == merged_xml)
     check("approvals off: the package is byte for byte what it was",
           results["False"] == package and task._deployed_package == package)
 finally:
+    os.chdir(start_dir)
     restore()
 
 sys.exit(harness.finish())
