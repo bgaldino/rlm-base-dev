@@ -19,6 +19,18 @@ Depth behind the parent [SKILL.md](SKILL.md). `[M]` = `[Measured: 2026-12-15 to 
   (unset in the repo flow, so names stay editable), `layoutMode` (Compact resets on every open and
   does not persist), variant tabs or accordions, and `portion1/2SelectedFields`. A toggle bound to a
   property the flow does not pass through is dead; check the binding first. [M]
+- **Read-only product names.** Per Help, a flow cloned from the default after Winter '27 shows product names read-only.
+  To edit them, set the Read-Only Product Name flow attribute to false and give users edit access to Custom Product
+  Name on the quote line and order product; only child product names are editable.
+  [Help: `ind.product_configurator_make_product_names_editable`]
+- **Descriptions on option rows.** Standard mode opens the rows expanded with the description shown; Compact Mode
+  collapses them, and expanding a row shows it. The root's description shows in both. [M]
+- **Behave differently on an order.** `configuratorContext` carries `origin`, the object the configurator was opened from
+  ("Quote", "Order"). [Help: `ind.product_configurator_flow_data_manager`] A cloned flow that branched on `origin` = Order
+  and then on the order's `QuoteId` showed a no-save screen for orders made from a quote and the standard configurator
+  for the source quote line and for an order created directly. On `origin` alone, directly created orders are locked too.
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build] The row menu's Configure action has no setting that removes it
+  [Platform behaviour, traced], so it stays visible and opens the locked screen.
 - A pre-260 flow copy needs `areMessagesFixed` wired on Messages (Data Manager alone does nothing)
   plus the Header and Summary inputs per the shipped template. [M]
 - Flow per product is by assignment record; a nested bundle uses the root's flow. The header price

@@ -104,6 +104,14 @@ Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.p
 - JSON output: the output variable key holds the value.
 - Persisted field: SOQL on the mapped field (e.g. `ItemMargin__std` target) after a reprice; compare twice to catch stale-operand lag.
 
+- **The line editor's price hover leaves formula steps out.** The Net Unit Price hover showed no row for the
+  line's formula-based steps, nor for a Price Revision step that raised the net price, while the waterfall API returned
+  the formula steps with their formulas and outputs [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+  The hover adds a formula row only for a component named "Uplift" with a non-zero output [Platform behaviour, traced]. When a price moves with no row to explain it, read the API
+  ([runtime-and-observability](../runtime-and-observability.md)).
+- So don't rename the ramp Uplift component: Help says the uplift then applies without showing in the price waterfall
+  [Help: `ind.qocal_set_up_ramp_deals_for_groups`].
+
 ## Troubleshooting
 | Symptom / error | Cause | Fix |
 |---|---|---|

@@ -228,7 +228,8 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    Sync carries term-defined lines and bundle children to the opportunity as flat OpportunityLineItems
    [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; the Product List Page accepts only Quote,
    Order or None as its target object, so products are chosen on the quote, then synced. A `SyncedQuoteId`
-   write alone copies no lines.
+   write alone copies no lines. Which fields sync, what is locked and how to carry custom fields:
+   [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md).
 2. Create Order [Help: `ind.qocal_create_orders_from_a_quote`], or
    `createOrdersFromQuote` with `quoteId` [Dev guide: `actions-obj-create-orders-from-quote`].
    `createOrderFromQuote` is deprecated from API 65.0 [Dev guide: `actions-obj-create-order-from-quote`].
@@ -372,3 +373,6 @@ Not settled yet; check them on a live org before relying on them:
 - [internal-round.md](internal-round.md): read when a round must never be presented,
   synced or ordered. Options, which are documented, which are design and what was measured,
   and a recommended combination.
+- [opportunity-sync-and-order-split.md](opportunity-sync-and-order-split.md): read when synced
+  opportunity products need custom fields, when a change does not cross the sync, or when one
+  quote becomes several orders (by group, by field, by site).

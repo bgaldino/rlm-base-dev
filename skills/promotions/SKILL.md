@@ -119,6 +119,14 @@ the engine evaluates the active promotions, applies the most favorable discount 
 The action's access check is org-level: Revenue Insights enabled and its rollout gate enabled, plus Core
 CPQ access for the calling user. [Platform behaviour, traced]
 
+A promotion can also discount an entire product category, automatically or when a rep applies it.
+[Help: `release-notes.rn_revenue_increase_sales_with_promotions`] The runs behind this skill used product
+promotions. [Open: create a category promotion and refresh a quote with one product inside the category and one outside]
+The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, put the category's lines
+in a quote line group and discount the group: the edit reaches every line in it
+([runtime-behavior](../transaction-line-editor/runtime-behavior.md)). A line belongs to one group, so this
+competes with any other use of groups on that quote. [inferred]
+
 ## Examples
 
 Example 1 — apply a promotion to one quote line and prove it.

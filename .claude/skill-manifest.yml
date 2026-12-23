@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "1.0.1"
+      version: "1.0.2"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -142,6 +142,7 @@ foundations:
         - billing-operations
         - dro-plans
         - pricing-procedures
+        - quote-negotiation-rounds
         - salesforce-contracts
         - sfdmu-data-plans
       provenance: hand-curated + erd-data.json
@@ -295,8 +296,10 @@ foundations:
       sub_skills:
         - skills/quote-negotiation-rounds/deep-clone.md
         - skills/quote-negotiation-rounds/internal-round.md
+        - skills/quote-negotiation-rounds/opportunity-sync-and-order-split.md
       related_skills:
         - advanced-approvals
+        - revenue-cloud-data-model
 
     - id: asset-lifecycle-changes
       path: skills/asset-lifecycle-changes/SKILL.md
@@ -569,7 +572,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "1.0.1"
+      version: "1.0.2"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
@@ -644,6 +647,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - rlm-business-apis
+        - transaction-line-editor
       caveats:
         - "Pinned to 264; the mechanism was first measured on a long-lived demo org, not a fresh build; claims carry [Measured: date, release, org kind] tags and open checks are [Open:] items"
         - "Setup is manual and post-spin: promotion rows and populated rule libraries do not survive a spin, so nothing here belongs in a flow, flag or dataset"
@@ -762,6 +766,7 @@ foundations:
         - ramped-quotes
         - sfdmu-data-plans
         - skill-authoring
+        - transaction-line-editor
       provenance: grounded in the 264 Help and dev-guide snapshots plus repo skills; load facts measured on live 264 builds 2026-11; sale, order, asset and renewal behavior measured on scratch orgs 2026-11-26; product search 2026-11-27; uncategorized-product findability 2026-11-26, confirmed through the list and search APIs 2026-11-28
       caveats:
         - "Some runtime behaviours are still open and need live verification (a static kit's child with several selling-model options, invoices of a static kit, the mismatch message blocking save or Place, sort rules with the gate on); SKILL.md → Open questions lists them"

@@ -1,7 +1,7 @@
-# Quote Documents: Line Attributes and Rep Access
+# Quote Documents: Line Attributes, Line Order and Rep Access
 
-Read this when a quote document must print the attributes a rep chose in the configurator, or
-when a sales rep's generation fails or prints blanks while an admin's works. Parent:
+Read this when a quote document must print the attributes a rep chose in the configurator, when its
+lines must print in the line editor's order, or when a sales rep's generation fails or prints blanks while an admin's works. Parent:
 [document-generation](SKILL.md). Mapper mechanics: [data-mapper-authoring.md](data-mapper-authoring.md) and
 `../odt-authoring/SKILL.md`.
 
@@ -34,6 +34,19 @@ Copying attributes onto a line field with Apex is possible but any `QuoteLineIte
 an API update of a line's `Description` set the quote's `ValidationResult` to `TransactionIncomplete` [Measured: same].
 [Open: whether generation consumes a DocGen entitlement, and the UI Generate Document action; generation was driven through
 `DocumentGenerationProcess` records.]
+
+## Print lines in Sort Order
+
+This build's quote templates, the extract-based one and the Context Service one, did not print lines in their Sort Order. A custom
+extract template did, and the same template without the sort printed them in record Id order [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]:
+
+1. In the Extract, give the `QuoteLineGroup` and the `QuoteLineItem` object queries an `ORDER BY` row on `SortOrder`
+   ([filter operators](extract-engine-reference.md#filteroperator-values)).
+2. Pass both through the Transform unchanged.
+
+Fill Sort Order on every line first. A line created without one stayed blank, a line added later got the quote's highest
+value plus one, and a reprice changed none of them (same run). A blank value is expected to print first. [inferred]
+`OrderItem` has no `SortOrder` field; Create Order wrote the quote line's value to `OrderItem.LineNumber` (same run).
 
 ## A rep can't generate, or prints blanks
 
