@@ -48,7 +48,8 @@ and `ResponseText` for both]
 
 - CLM Document Generation supports quotes with up to 15,000 lines, 1,000 bundles and 5 levels of nested grouping,
   with a Revenue Cloud Growth or Revenue Cloud Advanced license [Help:
-  `release-notes.rn_large_txn_generate_documents_for_quotes_with_15_000`].
+  `release-notes.rn_large_txn_generate_documents_for_quotes_with_15_000`]. Another 264 release note names Revenue Cloud
+  Advanced only [Help: `release-notes.rn_transaction_management_docgen_clm`], so confirm Growth on the target org.
 - Add the Document Generation quick action to the Quote layout. The PDF lands in the quote's Quote PDFs related
   list [Help: same page, `ind.qocal_generate_a_quote_document_with_clm_document_generation`].
 - Document Builder, another quote option, supports only groups that aren't nested [Help:

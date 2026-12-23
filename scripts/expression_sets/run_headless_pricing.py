@@ -5,7 +5,8 @@ Wraps ``runSalesforceHeadlessPricing``: builds the ``pricingData`` the action
 needs from a small request file, adds the inputs the procedure fails or prices
 to zero without, runs it in one request and prints each line's result. Nothing
 is saved (``persistContext`` false) and no quote changes. Use it to check a
-clone's golden numbers before you activate it, or to compare two procedures.
+clone's golden numbers before you make it the default, or to compare two
+procedures. Each procedure needs an active version.
 
 Inputs the helper fills in when the request does not carry them:
 
