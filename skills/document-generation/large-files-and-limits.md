@@ -17,7 +17,8 @@ package. The facts are from the 264 Help and developer guide; none of them was m
 
 - License for large file size generation: Help says Revenue Cloud Advanced *and* Revenue Events Starter on the limits
   page, and one *or* the other on the comparison page [Help: `ind.sf_docgen_hourly_and_daily_org_limits_eight`,
-  `ind.sf_docgen_comparison_managed_packages_five`]. Confirm it on the target org.
+  `ind.sf_docgen_comparison_managed_packages_five`]. For the routing field below, the developer guide also names Revenue
+  Cloud Billing [Dev guide: `sforce-api-objects-documentgenerationprocess`]. Confirm it on the target org.
 - Requests over an hourly or daily limit are blocked, not lost: they stay on the Document Generation
   Processes page and can be retried [Help: `ind.sf_docgen_metering_and_throttling`].
 

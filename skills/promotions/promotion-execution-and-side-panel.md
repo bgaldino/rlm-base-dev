@@ -20,10 +20,11 @@ the step path and the side panel changes org-wide settings; do it in a disposabl
 
 Order of setup, and what fails without it [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]:
 
-- Turn the promotions settings on before creating the rule library. With evaluation, Revenue Cloud and catalog
-  off, a procedure with a Promotion Execution step failed the whole pricing call with `SF-Pricing-00024` ("We
-  couldn't retrieve the promotion details needed for pricing"). A library created while they were off kept
-  failing after they went on; a new library, with promotions created afterwards, worked.
+- Turn the promotions settings on before creating the rule library. With the evaluation, Revenue Cloud and
+  catalog switches off (Unified Promotions itself on), a procedure with a Promotion Execution step failed
+  the whole pricing call with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for
+  pricing"). A library created while they were off kept failing after they went on; a new library, with
+  promotions created afterwards, worked.
 - `ShouldEvaluatePromotions` false on the header is not an off switch here: the call still failed with the
   settings off, and promotions still applied with them on (headless calls).
 - While an org default promotions library is set, Revenue Settings accepts only a default pricing procedure
@@ -86,7 +87,8 @@ Measured with one automatic 12.5 percent promotion on an annual product, list pr
 
 [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] The procedure was a copy of the default with a
 Promotion Execution step that had no condition, so check the net price of the first amendment and the first
-renewal before relying on a setup like it. [Open: repeat the last transaction rows with the step kept off those
-lines; expect 315 and no second adjustment]
+renewal before relying on a setup like it. The renewal row got its discount with no other edit recorded,
+which doesn't match Help's rule above that another change is needed. [Open: repeat the last transaction rows
+with the step kept off those lines; expect 315 and no second adjustment]
 
 [arc-help]: https://help.salesforce.com/s/articleView?id=ind.rev_promotions_amend_renew_or_cancel_assets.htm&type=5

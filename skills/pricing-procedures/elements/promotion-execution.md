@@ -1,7 +1,7 @@
 # Promotion Execution (`PromotionExecution`)
 
 > Release 264 / API v68.0. Sources: `ind.pricing_promotion_execution_element.htm`
-> (stub); shipped XML: none; traced platform behaviour only.
+> (stub); shipped XML: none; traced platform behaviour, plus the lines tagged Measured.
 
 Connects Global Promotions Management (GPM) with Revenue Cloud: executes
 the applicable promotions for the transaction line items.

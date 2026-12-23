@@ -78,7 +78,7 @@ Facts about the body:
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
 - `discountType` values seen: `AmountOff` (measured) and `PercentageOff` (in the documented sample, with
   an optional `termBasedRewards` block). [Measured: 2026-09-08, 264, demo org, not a fresh build]
-  [Dev guide: Create Promotions]
+  [Dev guide: Create Promotions] Percentage promotions were measured later: see the category section below.
 - Leave `termBasedRewards` out on Revenue Cloud Advanced. The documented sample shows it, but the API refuses
   it unless the org has the Communications term-based promotions feature. [Platform behaviour, traced]
   [Open: post the same body with and without the block; expect only the second to create]
