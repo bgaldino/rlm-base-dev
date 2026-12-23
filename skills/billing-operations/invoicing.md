@@ -337,12 +337,12 @@ Gapless numbering for invoices and credit memos is a sequence policy
 
 ## What Billing doesn't include
 
-On 264 none of these is built in, and the 264 Help documents none [Platform behaviour, traced]. Plan them as integrations or in
-another system:
+On 264 none of these is built in, and the 264 Help documents none [Platform behaviour, traced]:
 
-- **E-invoicing, tax-authority clearance or registration.** Billing creates and posts invoices and gets tax from a tax engine. To
-  report invoices, credit memos and debit memos to a government portal or clearance network, connect an e-invoicing provider or build an
-  integration that sends each posted document and stores what comes back, such as a registration number or QR code [inferred].
+- **E-invoicing, or clearing or registering invoices with a tax authority.** Billing creates and posts invoices and gets tax from a tax
+  engine. The Billing Account can store tax identifiers for that engine ([tax.md](tax.md)), but nothing sends the invoice
+  to an authority. To report invoices, credit memos and debit memos to a government portal or clearance network, connect an e-invoicing
+  provider or build an integration that sends each posted document and stores what comes back, such as a registration number or QR code [inferred].
 - **Fiscal certification, SAF-T or another statutory audit file.** Produce them from the accounting system of record, fed from Billing's
   invoices, payments and transaction journals [inferred]. A gapless sequence policy covers only the numbering
   ([Sequential numbers](#sequential-numbers)).
