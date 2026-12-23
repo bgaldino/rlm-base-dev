@@ -198,7 +198,7 @@ The log misses orders that were skipped without an error, such as one that never
 ([billing-setup](../billing-setup/order-to-billing-flow-entry-conditions.md)). So also look for activated orders with no schedule or asset, by comparing
 lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't rely
 on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup is known to match nothing without an
-error ([usage and billing errors](../troubleshooting/usage-and-billing-errors.md)), and this form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
+error ([usage and billing errors](../troubleshooting/usage-and-billing-errors.md)), and the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
 
 ## Validation Checks
 

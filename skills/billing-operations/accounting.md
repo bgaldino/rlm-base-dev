@@ -90,8 +90,9 @@ not run again:
 | Draft orders | `Status = 'Draft'` | `EffectiveDate` in the period |
 | Unbilled schedules | `Status = 'ReadyForInvoicing'` | `NextBillingDate` on or before the period's end |
 
-`BillingSchedule` has no legal entity of its own: filter on `BillingScheduleGroup.LegalEntityId`. Also count payments whose `EffectiveDate` is blank: a payment created
-without one got no accounting period [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build], so no period's count includes it.
+`BillingSchedule` has no legal entity of its own: filter on `BillingScheduleGroup.LegalEntityId`. The two payment counts filter on `EffectiveDate`,
+so they miss payments where it is blank. Count those separately for the entity (`EffectiveDate = null` and `Status IN ('Draft','Pending','Processed')`): a payment applied
+without one got no accounting period [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
 
 **Block the close while a draft exists.** A before-save flow on `LegalEntyAccountingPeriod`, run when `ClosureStage` changes from blank, looked for a
 draft invoice in the period and raised a custom error. The close was refused, the period stayed Open with `ClosureStage` blank, and after the draft was posted the

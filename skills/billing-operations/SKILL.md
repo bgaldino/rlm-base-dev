@@ -365,8 +365,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   memo per invoice, with your reason code and a total equal to the balance you recorded. Compare the two write-off totals only by their sum, which is that balance too.
 - **Payment run** ([payments-and-credits.md](payments-and-credits.md#payment-runs)). Before it, list the items the run should take, each one's `RequestedAmount` and its invoice's
   `Balance`. Wait for: your scheduler's new run to read `Completed`. A daily or monthly scheduler keeps its earlier runs, so ask only for
-  runs from the start time you expect:
-  `SELECT Id, Status, CreatedDate, TotalFilteredScheduleItems, TotalFailedScheduleItems FROM PaymentBatchRun WHERE BillingBatchSchedulerId = '<scheduler>' AND CreatedDate >= <that start time> ORDER BY CreatedDate DESC`.
+  runs from the start time you expect, converted to UTC from the scheduler's `TimeZone`:
+  `SELECT Id, Status, CreatedDate, TotalFilteredScheduleItems, TotalFailedScheduleItems FROM PaymentBatchRun WHERE BillingBatchSchedulerId = '<scheduler>' AND CreatedDate >= <that start time in UTC> ORDER BY CreatedDate DESC`.
   The run is created at the scheduler's start time, not when you save it. `Failed` or `Stopped`, no run about two minutes after that start time, or one still going after about 10
   minutes, is a failure to investigate. A completed run can hold failed items, so read them:
   `SELECT Id, Status, RequestedAmount, ProcessedAmount, PaymentId, Payment.Amount, PaymentRunMatchingValue FROM PaymentScheduleItem WHERE Id IN ('<ids>')`.
