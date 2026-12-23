@@ -38,9 +38,11 @@ Map the argument to a subcommand:
   `index.py close <id> --pr <n>`, naming the pull request that delivered the pack
   (repeat `--pr` for several), or `--no-pr` when none did; one of the two is
   required. If the request gives neither, take the PR from the pack's log and check
-  it on GitHub; never pass `--no-pr` just to get past the refusal. It also
-  refuses a pack with no `## Outcome` section — that refusal means the rewrite has
-  not been done, so do it rather than passing `--force`. Close on **agreed
+  it on GitHub; never pass `--no-pr` just to get past the refusal. `close`
+  also refuses a pack with no `## Outcome` section, or with an unticked `- [ ]`
+  acceptance item (outside the log) that does not end in `→ NNN`, naming the other
+  pack that now owns it. Either refusal means the closeout is not finished, so
+  finish it rather than passing `--force`. Close on **agreed
   acceptance**: honor any user-required review, merge-approval, or landing gate;
   green checks alone do not satisfy those gates. When acceptance does not require
   landing, close on verified delivery and state that it is unmerged. `close`
