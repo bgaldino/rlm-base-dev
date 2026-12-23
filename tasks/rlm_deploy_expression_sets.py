@@ -440,7 +440,8 @@ class DeployExpressionSets(Deploy):
                 "that is missing, under a different VersionNumber than deployed, "
                 "inactive when the deploy activates it, or not the version that "
                 "executes (highest Rank among active versions in their date window; "
-                "earliest created among null Ranks). Set warn for future builds on an "
+                "earliest created among null Ranks), or, with an overlay, a stored step or "
+                "variable that differs from the deployed package. Set warn for future builds on an "
                 "org whose version chain is known and accepted."
             ),
             "required": False,
@@ -503,7 +504,6 @@ class DeployExpressionSets(Deploy):
             findings = version_findings(
                 expected, org_versions,
                 target_org=getattr(getattr(self, "org_config", None), "username", None))
-            findings += self._overlay_findings()
             notes = {d: rank_order_warning(org_versions.get(d) or []) for d in definitions}
         except Exception as exc:  # noqa: BLE001 — a query or an unreadable version date
             # The read-back could not run (a persisting transient error after the
@@ -513,6 +513,11 @@ class DeployExpressionSets(Deploy):
                            "The deploy succeeded, but the version read-back could not "
                            "run, so the deployed change is unverified.")
             return
+        try:
+            findings += self._overlay_findings()
+        except Exception as exc:  # noqa: BLE001 — must not hide the version findings above
+            findings.append(f"The stored-step read-back could not run, so the overlay's steps "
+                            f"are unverified: {exc}")
         for definition, note in notes.items():
             if note:
                 self.logger.warning(f"{definition}: {note}")

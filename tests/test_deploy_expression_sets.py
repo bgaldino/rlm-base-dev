@@ -653,12 +653,17 @@ class _ToolingSf(_FakeSf):
     metadata = good
 
     def toolingexecute(self, action, params=None):
+        if isinstance(self.metadata, Exception):
+            raise self.metadata
         self.queries.append(params["q"])
         return {"records": [{"Metadata": self.metadata}] if self.metadata else []}
 
 
-def read_back(metadata, mode="fail"):
-    task = make_task(mode, deployed_rows(), merged_package)
+def read_back(metadata, mode="fail", **row):
+    rows = deployed_rows()
+    for item in rows[PRICING]:
+        item.update(row)
+    task = make_task(mode, rows, merged_package)
     task.overlay = overlay
     task.options = {"overlay_file": "overlay.json"}
     task._sf_client.__class__ = _ToolingSf
@@ -683,6 +688,12 @@ check("the finding says how to add the missing steps",
           for _, m in read_back(stored_metadata(base_xml))[0].logs))
 check("version_check warn reports the same difference and continues",
       not read_back(stored_metadata(base_xml), "warn")[1])
+broken = read_back(ValueError("bad query"), "warn", IsActive=False)[0]
+check("a stored-step query that fails is a finding and hides no version finding",
+      any("bad query" in m for _, m in broken.logs)
+      and any("inactive" in m for _, m in broken.logs), broken.logs)
+check("a stored-step query that fails is enough to fail the task",
+      read_back(ValueError("bad query"))[1])
 check("with no overlay the read-back makes no extra query",
       len(ok._sf_client.queries) == 2)
 
