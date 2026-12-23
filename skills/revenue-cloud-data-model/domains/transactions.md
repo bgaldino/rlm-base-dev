@@ -89,6 +89,16 @@ neither object has a line-item or Location lookup on 264. Both are createable, u
 deletable.
 [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]
 
+The link runs the other way: `QuoteLineItem.QuoteLineItemRecipientId`, `QuoteLineItem.QuoteRecipientGroupId` and
+`OrderItem.OrderItemRecipientId` are standard, createable and updateable lookups, so a line can name its recipient. On an org with no
+industry add-on, recipients and line lookups written through Place Sales Transaction carried to the order, but the
+shipped line editor showed no recipient column [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+
+Help names recipients among the fields a quote can be split into orders by [Help: ind.qocal_split_quote_into_multiple_orders],
+but Create Orders From Quote refused both quote lookups as the split field. Splitting by group, with one group per recipient, worked,
+and so did splitting by a custom lookup [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Bundle components and
+ramp groups can't be split [Help: ind.qocal_split_quote_to_orders_important_considerations].
+
 The 264 developer-guide snapshot (`docs/salesforce/264/dev-guide/`) has no article for either
 object, so these fields come from a describe, not the guide. [Open: confirm the org gate that
 exposes them; the describe worked on a full ent build, and which feature or edition setting
