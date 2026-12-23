@@ -451,8 +451,7 @@ steps and scenarios on the org are the QuantumBit ones.
 
 The Q3 data loads on top of the QuantumBit data. In every `prepare_*` flow the q3 steps run after
 the qb steps they build on, only with both `qb` and `q3` on. A full build with `q3` on and `qb` off
-stops at the flag check, and naming `q3-needs-qb` in `flag_rules_allow` gets past the check but
-loads no Q3 data.
+stops at the flag check. Building past that check does not help: no Q3 data loads without `qb`.
 
 `create_tax_engine` (`prepare_tax` step 1) needs the `RLM_MockTax` named credential. It ships in
 `unpackaged/post_integrations`, which `prepare_integrations` deploys before `prepare_tax` whenever

@@ -165,8 +165,9 @@ them.
 
 **What this means for layering.** q3 on qb is the one supported pair: a build with `qb` and `q3` on
 loads the qb plans, then the q3 plans on top (todo 621). q3 writes qb's own values into the records
-they share (todo 325), currency rates included (todo 328), so qb's data doesn't change. There is no
-q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
+they share (todo 325), currency rates included (todo 328), so qb's data shouldn't change. That is
+checked offline by `check_sfdmu_layering.py`, and live only for five q3 plans loaded by hand onto a
+finished qb org (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
 rather than reload it.
 
 qb and q3 are reload-safe; mfg and qb/ja are not yet (see *Destructive operations

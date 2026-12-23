@@ -3129,6 +3129,8 @@ tasks:
 
   # Q3 extract tasks: post-process auto-aligns output to the qb/en-US sibling schema and
   # backfills cross-object code keys from the source org. Pass --sourceusername to pick the org.
+  # An extract reads every record in the org. A build with q3 on holds the qb records too, so keep
+  # only the q3 rows before copying an extraction into a q3 plan (and only the qb rows for a qb plan).
   extract_q3_pcm_data:
     group: Data Management - Extract
     description: "Extract q3-pcm (product catalog) from org to CSV, aligned to the qb-pcm schema. Output in datasets/sfdmu/extractions/q3-pcm/<timestamp>/processed/. Use run_post_process false to skip."
