@@ -17,7 +17,8 @@ Other changes since the tag are in the commit log until the next release section
   each route carries and what has been verified. The plugin has been tried in Claude Code
   and the Codex CLI; the zip in Claude Code, Codex and GitHub Copilot; the
   installer in a clean container, where the GitHub Copilot CLI listed every skill, and per
-  project, where Claude Code and Codex did. Those runs predate the move to `skills/` below.
+  project, where Claude Code and Codex did. Those runs predate the move to `skills/` below; the
+  guide lists [what has been checked since](agent-skill-discovery.md#since-the-move-to-skills).
 - **Every skill says what it needs.** A "Needs" line under each skill's title, and a Needs
   column in the [skill catalog](../../skills/README.md), name the setup a skill
   asks for: the skill files only (`knowledge`), a Salesforce MCP Server connector on a
@@ -41,7 +42,7 @@ Other changes since the tag are in the commit log until the next release section
 
 | Change | What to do |
 |---|---|
-| The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. In a clone, `.cursor/skills` is a link to `skills/`; on GitHub, a web link to a file under the old path does not follow it |
+| The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. Nothing is left at the old path: a script or a web link to a file on `main` there no longer resolves |
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
 | A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
 | The new `utils` flag (on by default) controls the optional demo and admin tools in `unpackaged/post_utils` and their permission sets, whatever `quantumbit` or `tso` says | Nothing for a default build. A build with `quantumbit` and `tso` off now gets the tools, the Account page's Add Usage and View Usage tabs among them; set `utils: false` to leave them out |

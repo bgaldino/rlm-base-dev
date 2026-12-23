@@ -48,7 +48,8 @@ has the same plugin, and the guide gives its commands). In any client,
 as does the skills zip from a `skills-v<version>` release on the
 [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed. The zip
 has been tried in Claude Code, Codex and GitHub Copilot; the installer in a clean container, where
-the GitHub Copilot CLI listed every skill, and per project, where Claude Code and Codex did. Every route and its details are in the
+the GitHub Copilot CLI listed every skill, and per project, where Claude Code and Codex did. Those runs predate the skills' move to `skills/`. Every route, its details and
+what has been checked since are in the
 [install guide](docs/guides/agent-skill-discovery.md).
 
 What you can run depends on your setup. The skills name four setups:

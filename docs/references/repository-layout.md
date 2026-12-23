@@ -17,7 +17,7 @@ rlm-base-dev/
 │   └── ...                     # One folder per skill, each with a SKILL.md
 ├── .agents/skills/             # Links into skills/ for Codex and compatible clients
 ├── .claude/skills/             # Links into skills/ for Claude Code
-├── .cursor/                    # Cursor rules/ and commands/; skills is a link to skills/, the former path
+├── .cursor/                    # Cursor rules/ and commands/
 ├── .claude-plugin/             # Claude Code plugin: plugin.json and marketplace.json
 ├── .codex-plugin/              # Codex plugin manifest (plugin.json)
 ├── skills.sh.json              # Points the `npx skills add` installer at skills/

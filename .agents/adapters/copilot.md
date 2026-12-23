@@ -6,11 +6,12 @@ Copilot instruction file.
 ## Instruction mapping
 
 - **Native discovery:** compatible Copilot clients can scan `.agents/skills/`
-  and `.claude/skills/`, whose entries link to the canonical content. This
-  layout has not been client-verified in Copilot; use the catalog fallback
-  in the [discovery guide](../../docs/guides/agent-skill-discovery.md).
+  and `.claude/skills/`, whose entries link to the canonical content. In a clone, the
+  Copilot CLI and the Copilot desktop app (a session that runs on the computer) list every
+  skill once; loading one in a session, and sessions that run in the cloud, are unchecked. See the
+  [discovery guide](../../docs/guides/agent-skill-discovery.md) for versions and the catalog fallback.
 - **Outside a clone:** no Copilot plugin ships (per GitHub's documentation, not tried here, its format fixes skills at `skills/`, where they now are; no manifest has been written);
-  the zip and the installer carry the skill files alone; the GitHub Copilot CLI's `copilot skill list` listed every skill from each (the guide's verified table has the detail). See the
+  the zip and the installer carry the skill files alone; the GitHub Copilot CLI's `copilot skill list` listed every skill from each before the skills moved to `skills/` (the guide's verified table has the detail). See the
   [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Copilot entry point:** `.github/copilot-instructions.md` points Copilot to
   `AGENTS.md` and summarizes the common entry points.

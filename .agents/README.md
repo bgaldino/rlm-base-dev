@@ -52,8 +52,7 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
    - Pick a skill by task in the router, `skills/README.md`; the
      `AGENTS.md` Skill Index lists every skill by area.
    - `.agents/skills/<name>` and `.claude/skills/<name>` are relative directory
-     links to that same content for native client discovery; `.cursor/skills` is one
-     directory link to `skills/`, kept so the skills' former path still resolves. See the
+     links to that same content for native client discovery. See the
      [discovery guide](../docs/guides/agent-skill-discovery.md) for tested
      clients, symlink limitations, and a plain-file fallback.
 
