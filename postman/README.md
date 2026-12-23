@@ -69,10 +69,10 @@ markdown captured per release.
 
 ## Authentication
 
-Most requests (186 of 216) send their own `Authorization: Bearer {{accessToken}}` header, so `accessToken` must hold a valid token. There are two ways to get one:
+Every request sends its own `Authorization: Bearer {{accessToken}}` header, so `accessToken` must hold a valid token. There are two ways to get one:
 
 1. **Client credentials (automatic).** When `clientId` and `clientSecret` are set, the collection pre-request script runs before every request. If `accessToken` is empty or `tokenExpiry` has passed, it posts a `client_credentials` grant to `{{url}}{{site}}/services/oauth2/token` and stores `accessToken`, `_endpoint` (the token response's `instance_url`) and `tokenExpiry`. The script assumes a two-hour session; a session that ends sooner shows up as a 401. A failed refresh logs `Token refresh failed (HTTP <status>)` in the Postman console and the request goes out with the old or empty token. The app must have the client credentials flow enabled with a run-as user, and `url` must be the org's My Domain login URL.
-2. **Interactive (authorization code with PKCE).** The collection's OAuth 2.0 settings authorize against `{{url}}{{site}}/services/oauth2/authorize` with `clientId`. Get a new access token from the collection's Authorization tab, then copy it into `accessToken` (and the instance URL into `_endpoint`): the 186 requests with their own header send `{{accessToken}}`. Leave `clientSecret` empty so the pre-request script doesn't replace it.
+2. **Interactive (authorization code with PKCE).** The collection's OAuth 2.0 settings authorize against `{{url}}{{site}}/services/oauth2/authorize` with `clientId`. Get a new access token from the collection's Authorization tab, then copy it into `accessToken` (and the instance URL into `_endpoint`): every request sends `{{accessToken}}`. Leave `clientSecret` empty so the pre-request script doesn't replace it.
 
 To force a new client credentials token, clear `accessToken` or `tokenExpiry`.
 
@@ -95,7 +95,7 @@ To force a new client credentials token, clear `accessToken` or `tokenExpiry`.
 
 ### Set on every request
 
-The collection pre-request script sets these local variables, in UTC, before each request. They override nothing stored and do not persist. The requests most likely to be refused for a past date read them: the invoice and payment schedulers, Ingest Invoice, Generate Account Statement, Apply Payment, Composite Collection Plan, Place Sales Transaction, Instant Pricing, the asset amendment, cancellation, upgrade, downgrade and swap requests, and Usage Product Validation. Other bodies still carry the article's example dates, among them Asset Renewal, Billing Checkout, Suspend/Resume Billing Schedule, Create Standalone Billing Schedules, Create Promotions, the eCommerce runner's pricing and quote steps, the Quote-to-Cash pricing step and others; check a body's dates before sending it, and set them by hand when one has passed. Because the dates are UTC, a request whose org-local date matters (a scheduler start that must be in the future, for example) may need a hand-set date within a few hours of midnight UTC.
+The collection pre-request script sets these local variables, in UTC, before each request. They override nothing stored and do not persist. The requests most likely to be refused for a past date read them: the invoice and payment schedulers, Ingest Invoice, Generate Account Statement, Apply Payment, Composite Collection Plan, Place Sales Transaction, Place Quote, Instant Pricing, the asset amendment, cancellation, renewal, upgrade, downgrade and swap requests, and Usage Product Validation. Other bodies still carry fixed dates, among them Billing Checkout, Suspend/Resume Billing Schedule, Create Standalone Billing Schedules, Create Promotions, the eCommerce runner's pricing and quote steps, the Quote-to-Cash pricing step and others; check a body's dates before sending it, and set them by hand when one has passed. Because the dates are UTC, a request whose local date matters may need a hand-set date for part of the day. For example, the invoice scheduler sets `startDate` to `{{dateTomorrow}}` in the Asia/Kolkata timezone (UTC+5:30). After 18:30 UTC that is already today in Kolkata, and from 19:15 UTC its 00:45 start time has passed.
 
 | Variable | Value |
 |----------|-------|
@@ -223,7 +223,7 @@ The lookups retry an empty result; any lookup that finds nothing, or a payment c
 - Confirm `url` (and `site`, if set) point at the org's login endpoint; the client credentials flow needs the My Domain login URL
 - Check that the app has the OAuth scope `api`
 - Clear `accessToken` or `tokenExpiry` and send again to fetch a fresh token
-- If you got the token interactively, check that it is also in `accessToken`: most requests send that variable in their own header
+- If you got the token interactively, check that it is also in `accessToken`: every request sends that variable in its own header
 
 **Missing Variables (blank `{{variable}}` in request)**
 - Run the Setup Runner first — all product, catalog, and context variables are populated by it

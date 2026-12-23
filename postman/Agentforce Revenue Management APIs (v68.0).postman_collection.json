@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "d2ea45bd-0448-44ad-97bf-d2270a579c52",
     "name": "Agentforce Revenue Management APIs (v68.0)",
-    "description": "Postman collection for the Revenue Cloud Business APIs (Winter '27, Release 264, API v68.0).\n\nRoutes, query parameters and request bodies follow the Release 264 developer guide. Every request has been run against a live 264 org except five write calls the test session could not complete, listed in the README; a request that could not succeed there (a feature this repository does not build, or records or runtime state the org lacked) says why in its description. A few runner steps use the standard REST API where the 264 guide has no Revenue Cloud route, and say so in their descriptions.\n\nFolders:\n- ⚙️ Setup Runner - 35 requests\n- Product Catalog Management - 21 requests\n- Product Discovery - 11 requests\n- Salesforce Pricing - 26 requests\n- Product Configurator - 14 requests\n- Rate Management - 2 requests\n- Transaction Management - 24 requests\n- Usage Management - 7 requests\n- Billing - 51 requests\n- Context Service - 5 requests\n- ▶️ Quote-to-Cash Runner - 6 requests\n- ▶️ eCommerce Runner - 7 requests\n- ▶️ Billing Runner - 7 requests\n\nEnvironment Variables:\n- {{_endpoint}} - Salesforce org endpoint\n- {{version}} - API version (68.0)\n- {{url}} - Login URL\n- {{site}} - Path prefix for an Experience Cloud site login (leave empty for the standard login)\n- {{clientId}}, {{clientSecret}} - OAuth2 credentials\n- {{accessToken}} - Auto-refreshed bearer token\n- Record-ID variables added for the 264 requests start empty; set them from your org.\n\nAuthorization: most requests send Authorization: Bearer {{accessToken}}. The collection pre-request script refreshes {{accessToken}} with the client credentials flow when clientId and clientSecret are set; the collection's OAuth 2.0 settings (authorization code with PKCE against {{url}}{{site}}) get a token interactively instead; copy it into {{accessToken}}, which those requests send. See the README's Authentication section.\nRequest dates: the pre-request script also sets {{dateToday}}, {{dateTomorrow}}, {{dateIn30Days}}, {{dateOneYearOut}}, {{date30DaysAgo}} and {{dateTimeNow}} (UTC) on every send, and defaults an empty {{effectiveDate}} to today, so request bodies carry no fixed dates that go stale.",
+    "description": "Postman collection for the Revenue Cloud Business APIs (Winter '27, Release 264, API v68.0).\n\nRoutes, query parameters and request bodies follow the Release 264 developer guide. Every request has been run against a live 264 org except five write calls the test session could not complete, listed in the README; a request that could not succeed there (a feature this repository does not build, or records or runtime state the org lacked) says why in its description. A few runner steps use the standard REST API where the 264 guide has no Revenue Cloud route, and say so in their descriptions.\n\nFolders:\n- ⚙️ Setup Runner - 35 requests\n- Product Catalog Management - 21 requests\n- Product Discovery - 11 requests\n- Salesforce Pricing - 26 requests\n- Product Configurator - 14 requests\n- Rate Management - 2 requests\n- Transaction Management - 24 requests\n- Usage Management - 7 requests\n- Billing - 51 requests\n- Context Service - 5 requests\n- ▶️ Quote-to-Cash Runner - 6 requests\n- ▶️ eCommerce Runner - 7 requests\n- ▶️ Billing Runner - 7 requests\n\nEnvironment Variables:\n- {{_endpoint}} - Salesforce org endpoint\n- {{version}} - API version (68.0)\n- {{url}} - Login URL\n- {{site}} - Path prefix for an Experience Cloud site login (leave empty for the standard login)\n- {{clientId}}, {{clientSecret}} - OAuth2 credentials\n- {{accessToken}} - Auto-refreshed bearer token\n- Record-ID variables added for the 264 requests start empty; set them from your org.\n\nAuthorization: every request sends Authorization: Bearer {{accessToken}}. The collection pre-request script refreshes {{accessToken}} with the client credentials flow when clientId and clientSecret are set; the collection's OAuth 2.0 settings (authorization code with PKCE against {{url}}{{site}}) get a token interactively instead; copy it into {{accessToken}}. See the README's Authentication section.\nRequest dates: the pre-request script also sets {{dateToday}}, {{dateTomorrow}}, {{dateIn30Days}}, {{dateOneYearOut}}, {{date30DaysAgo}} and {{dateTimeNow}} (UTC) on every send, and defaults an empty {{effectiveDate}} to today, so request bodies carry no fixed dates that go stale.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -40,7 +40,13 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
               "raw": "{{url}}{{site}}/services/oauth2/userinfo",
               "host": [
@@ -85,7 +91,13 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
               "raw": "{{_endpoint}}/services/data/",
               "host": [
@@ -136,7 +148,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -203,7 +221,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -265,7 +289,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -327,7 +357,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -399,7 +435,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -466,7 +508,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -533,7 +581,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -600,7 +654,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -667,7 +727,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -729,7 +795,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -791,7 +863,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -853,7 +931,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -915,7 +999,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -977,7 +1067,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1039,7 +1135,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1106,7 +1208,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1174,7 +1282,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1242,7 +1356,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1304,7 +1424,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1368,7 +1494,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1432,7 +1564,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1494,7 +1632,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1557,7 +1701,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1621,7 +1771,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1683,7 +1839,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1747,7 +1909,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1811,7 +1979,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -1875,7 +2049,13 @@
           },
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "",
@@ -6255,7 +6435,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"assetIds\": [\n    \"{{assetId}}\"\n  ],\n  \"renewalStartDate\": \"2026-12-08T00:00:00\",\n  \"renewalEndDate\": \"2027-12-07T23:59:59\",\n  \"outputRecordType\": \"Quote\"\n}",
+                  "raw": "{\n  \"assetIds\": [\n    \"{{assetId}}\"\n  ],\n  \"renewalStartDate\": \"{{dateToday}}T00:00:00\",\n  \"renewalEndDate\": \"{{dateOneYearOut}}T23:59:59\",\n  \"outputRecordType\": \"Quote\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -6278,7 +6458,7 @@
                     "renew"
                   ]
                 },
-                "description": "Initiate and execute the renewal of an asset. Requires the InitiateRenewal API permission set.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section txn-asset-lifecycle.\n\nLive 264: omit empty contractId/opportunityId/outputRecordId; renewal dates must follow the asset lifecycle."
+                "description": "Initiate and execute the renewal of an asset. Requires the InitiateRenewal API permission set.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section txn-asset-lifecycle.\n\nLive 264: omit empty contractId/opportunityId/outputRecordId; renewal dates must follow the asset lifecycle. The body defaults them to today and a one-year term; set them to follow the asset's current term when that differs."
               },
               "response": []
             },
@@ -6750,7 +6930,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"pricingPref\": \"System\",\n  \"configurationInput\": \"RunAndAllowErrors\",\n  \"configurationOptions\": {\n    \"validateProductCatalog\": true,\n    \"validateAmendRenewCancel\": true,\n    \"executeConfigurationRules\": true,\n    \"addDefaultConfiguration\": true\n  },\n  \"graph\": {\n    \"graphId\": \"createQuote\",\n    \"records\": [\n      {\n        \"referenceId\": \"refQuote\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"Quote\",\n            \"method\": \"POST\"\n          },\n          \"Name\": \"Quote_Acme\",\n          \"Pricebook2Id\": \"{{Pricebook2Id}}\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLineItem1\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{Product2Id}}\",\n          \"PricebookEntryId\": \"{{PricebookEntryId}}\",\n          \"Quantity\": 1,\n          \"UnitPrice\": 35,\n          \"StartDate\": \"2026-12-08\",\n          \"PeriodBoundary\": \"Anniversary\",\n          \"BillingFrequency\": \"Monthly\"\n        }\n      }\n    ]\n  }\n}",
+                  "raw": "{\n  \"pricingPref\": \"System\",\n  \"configurationInput\": \"RunAndAllowErrors\",\n  \"configurationOptions\": {\n    \"validateProductCatalog\": true,\n    \"validateAmendRenewCancel\": true,\n    \"executeConfigurationRules\": true,\n    \"addDefaultConfiguration\": true\n  },\n  \"graph\": {\n    \"graphId\": \"createQuote\",\n    \"records\": [\n      {\n        \"referenceId\": \"refQuote\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"Quote\",\n            \"method\": \"POST\"\n          },\n          \"Name\": \"Quote_Acme\",\n          \"Pricebook2Id\": \"{{Pricebook2Id}}\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLineItem1\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{Product2Id}}\",\n          \"PricebookEntryId\": \"{{PricebookEntryId}}\",\n          \"Quantity\": 1,\n          \"UnitPrice\": 35,\n          \"StartDate\": \"{{dateToday}}\",\n          \"PeriodBoundary\": \"Anniversary\",\n          \"BillingFrequency\": \"Monthly\"\n        }\n      }\n    ]\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8813,7 +8993,7 @@
                     "apply"
                   ]
                 },
-                "description": "Allocate the balance of a payment to reduce the balance of an invoice. The response includes an ID of the payment line invoice or payment line invoice line that represents the payment balance allocated against the invoice.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nThe v66 collection called this operation at /commerce/billing/payments/actions/apply; that route is not in the 264 guide.\n\nSet paymentId (a Processed payment with balance, e.g. such as the one Billing Runner Step 3c creates) and appliedToId (invoice or invoice line with balance).\n\nNot run on its own against the live org; Billing Runner Step 4 sends the same route there."
+                "description": "Allocate the balance of a payment to reduce the balance of an invoice. The response includes an ID of the payment line invoice or payment line invoice line that represents the payment balance allocated against the invoice.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nThe v66 collection called this operation at /commerce/billing/payments/actions/apply; that route is not in the 264 guide.\n\nSet paymentId (a Processed payment with balance, such as the one Billing Runner Step 3c creates) and appliedToId (invoice or invoice line with balance).\n\nNot run on its own against the live org; Billing Runner Step 4 sends the same route there."
               },
               "response": []
             },
@@ -11714,10 +11894,10 @@
           "            ]",
           "        }",
           "    }, function (err, res) {",
-          "        if (!err && res.code === 200) {",
-          "            const json = res.json();",
+          "        const json = (!err && res.code === 200) ? res.json() : {};",
+          "        if (json.access_token) {",
           "            pm.environment.set('accessToken', json.access_token);",
-          "            pm.environment.set('_endpoint', json.instance_url);",
+          "            if (json.instance_url) { pm.environment.set('_endpoint', json.instance_url); }",
           "            pm.environment.set('tokenExpiry', Date.now() + 7200000);  // assumed 2-hour session; a 401 means it ended sooner",
           "        } else {",
           "            // The status only: the response body can echo request details.",

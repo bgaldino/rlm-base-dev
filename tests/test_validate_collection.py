@@ -97,7 +97,8 @@ class Requests(Fixture):
         item = request("A: No Method", "/x")
         del item["request"]["method"]
         _, _, issues = self.run_validator(collection([item]))
-        self.assertEqual(self.messages(issues, vc.IssueLevel.ERROR), [])
+        # A GET with no body raises nothing; a POST default would warn about the missing body.
+        self.assertEqual(self.messages(issues), [])
 
     def test_any_hardcoded_version_is_an_error(self):
         _, _, issues = self.run_validator(collection([
