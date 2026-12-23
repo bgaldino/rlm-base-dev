@@ -66,6 +66,33 @@ and the invoice credit separately** in any plan; billing detail: `rlm-business-a
   and activated through the API, with one replacement group per swap group. The group is the only link: no `AssetRelationship` rows were written, so use
   one group per business pairing [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]. The same swap from the
   Managed Assets viewer was not run.
+- **Pairing the old and new asset in a report.** Go from `AssetAction` (`CategoryEnum` `Swaps`, `Subtype` `SwapIn` or `SwapOut`) to
+  `AssetActionSource` to the order line, and match on `OrderItem.ReplacementGroupId`. The SwapOut source is an `OrderItemDetail`, so take
+  its `OrderItem`. The field is readable on `OrderItem` from API 66.0 and has no relationship name there, so select the id, not the group's name
+  [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]. [Open: pair the two assets of a transfer.]
+- **Nothing limits which product can be swapped in.** A swap to an unrelated product was accepted, ordered and activated through the
+  API. To restrict it, copy the flow for managing assets, check the old and new products against your own table (a custom metadata type, for example)
+  between the product picker and the swap step, and name the copy in Revenue Settings. In the UI a disallowed Swap and a
+  disallowed Upgrade then stopped with no quote, and an allowed Swap went through; Downgrade wasn't tried. A swap sent straight to the API skips the flow, so check
+  the saved quote as well, by `ReplacementGroupId` and `QuoteAction.Subtype` [Measured: 2026-12-14, 264.15.3, ent-r1 harness build].
+  [Open: does the product picker honor a constraint rule or a qualification procedure?]
+- **Replacing a ramped asset.** A swap of one is refused ("You can't swap assets that are part of a group ramp deal."). Instead cancel the ramped asset
+  from the change date and add the replacement in a new group ramp schedule on the same quote (*Multiple Ramp Schedules* on), then Force reprice. That
+  ordered and activated, but there is no swap link and the segment terms are entered again. Amending to 0 is weaker: it changed only the current
+  segment, and zeroing every segment left a live asset at 0 to its original end [Measured: 2026-12-14, 264.15.3, ent-r1 harness build;
+  schedule built by API]. Cancel can fail on an API-built ramped bundle with a one-time child
+  ([limitation](../ramped-quotes/bundle-children-lifecycle.md#amend-and-cancel-limitation)). A ramp deal anywhere on the request also blocks the swap of a plain asset [Platform behaviour, traced].
+- **On a whole-bundle swap, the Quantity Scale Method decides which children go.** Constant and Proportional children went to 0. Children with a blank
+  method stayed No Change and their assets stayed active, and amending the root to 0 left them the same way. Cancelling the root ended every child. For new sales, set the
+  method to Constant or Proportional; it is stored on the sold bundle, so existing assets keep what they were sold with, and a headless Place with
+  configuration `Skip` doesn't copy it from the catalog (send `QuoteLineRelationship.AssociatedQuantScaleMethod`). The cost: a Constant child's quantity is fixed, and a
+  Proportional child's can't be edited on amend, renew or cancel, so leave the method blank on a child that must change on its own
+  [Help: ind.product_catalog_product_relationships], and on every component a CML rule sizes
+  ([why](../constraint-models/quantities-from-attributes.md#cardinality-vs-reading-quantity)). Only Proportional allows a partial transfer. A component row
+  inserted by API stores the method only when its quantity isn't editable
+  ([bundles](../product-catalog-modeling/bundles-and-cardinality.md)). For assets already sold, set each blank child to its full negative quantity on the swap quote before ordering
+  [Measured: 2026-12-14, 264.15.3, ent-r1 harness build; by API]. [Open: type a negative root quantity in the line editor on a bundle with a blank,
+  a Constant and a Proportional child.] [Open: read the `QuoteAction` Type and Subtype on the incoming bundle's children.]
 - **Same-product selling-model swap works** (no same-product refusal): swap the asset to the same product's entry on
   another selling model, setting the swap-in line `EndDate` and `BillingTreatmentId` (and `BillingFrequency`) on the
   request. Values matched day-prorated expectations; the new asset carries the new selling model and the old asset
@@ -129,6 +156,40 @@ Read quote values before activation for cancellations as well as renewals.
 - **Partial transfer of a bundle** needs every component on Proportional quantity scale; Constant or null components are
   refused with "Transfer the entire quantity of the bundle".
 
+## A renewal keeps its selling model
+
+A renewal stays on the asset's price book entry and selling model, and the request has no input to change them [Platform behaviour, traced]. To move a termed asset to
+evergreen [Measured: 2026-12-13, 264.15.3, ent-r1 harness build]:
+
+- **Before it ends:** swap it to the same product's evergreen entry, with no end date on the new line.
+- **After it ends:** sell the evergreen entry new from the day after the end date, on its own quote or on the renewal quote after
+  deleting the termed line.
+
+Each way makes a new asset. After expiry nothing links it to the old one, and a start date in the past also backdates its billing schedule
+[Measured: 2026-12-13, 264.15.3, ent-r1 harness build] [Open: run the catch-up invoices]. A ramped asset can't be swapped, so cancel or let it end and sell the evergreen entry new.
+
+## Finding assets that are already renewed
+
+The stacking limits are under [Linking a renewal or amendment](#linking-a-renewal-or-amendment): a second renewal can be accepted, even for a
+period already renewed, so build the list yourself. Query `AssetAction` rows with `CategoryEnum` `Renewals`, leave out any that another action
+names in `RolledBackAssetActionId`, and leave out renewals that have already started (`AssetActionSource.StartDate` not after today), or an asset renewed last
+year is never renewed again. Pass `initiateRenewal` only the assets with none left. The selector was run on accounts with renewed and
+rolled-back assets, all future-dated, without the date condition [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. Help allows stacking for termed assets and regular bundles of them, not for ramped,
+usage-based or derived-price assets [Help: release-notes.rn_transaction_management_renewal_stacking_of_termed_assets].
+
+## Asset transfer
+
+`initiateTransfer` doesn't move the asset. It reduces the source (action Amend, subtype TransferFrom) and creates a new asset on the target
+account (Add, TransferTo), for the full quantity or part of it (a partial bundle transfer has its own limit, [above](#linking-a-renewal-or-amendment)). Create Order on the source quote alone made both orders. Activate the
+source order first: the target first is refused ("Activate the source order before the target order"). The source's state period kept its
+old MRR at the lower quantity, so check MRR reports after a transfer [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
+
+Before the first transfer, turn on *Advanced Order Creation From Quote* and name an active Create Orders From Quote flow in Revenue Settings. Until both orders are
+assetized, other amend, renew and cancel actions on the assets are blocked [Help: ind.qocal_transfer_assets_to_new_account].
+
+Limits: 50 lines per transaction; no ramped, usage-based or expired assets; no change of price book, bundle configuration or attributes; and a quantity changed on one
+quote or order must be changed by hand on the other [Help: ind.qocal_asset_transfer_important_considerations].
+
 ## Managed Asset Viewer filters
 
 In the Managed Asset Viewer (not the line editor), the column filter row and sorting appear only
@@ -155,6 +216,11 @@ lifecycle invocable once with every asset id rather than ticking rows [Help: `in
   matches by price book and close date, adds the new lines to the oldest match, and creates an Opportunity
   only when none matches. Three orders on one account and end date gave one Opportunity with three lines; an order
   with a later end date got its own.
+- **Starting from the stock template instead:** the repo flow is a customized copy of Help's *Create and Update Renewal Opportunities* template.
+  Change the template before you activate it. The stock version sets both `UnitPrice` and `TotalPrice` on the opportunity product [Platform behaviour, traced], and an
+  insert with both was refused [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. On a multicurrency org, add the currency
+  assignment; for a contract-linked order, fill in the contract's Renewal Term and Renewal Term Unit before activation
+  [Help: ind.qocal_flow_templates_automate_renewal_opportunity_creation_and_asset_renewal].
 - **Matching rule** [Inferred from the flow, not measured with a closed or renamed Opportunity]: price book and close
   date, among the account's open Opportunities with the order's contract and currency and the renewal name prefix.
   The same rule decides whether to create and which Opportunity a line joins, so one renamed but still starting with

@@ -126,6 +126,12 @@
       harness build; two-level bundle, optional Term Annual components]. A required component wasn't
       tried, nor was an evergreen one or one with children of its own. Sell such a component as its own
       line if it may need cancelling alone [inferred].
+      Deleting the component's line from the amendment quote through Place writes no Cancel either [Measured: 2026-12-13, 264.15.3, ent-r1 harness build].
+    - **Replacing one component with another** is a removal plus an add on the same amendment. The old component's asset goes to 0 at the
+      amendment date and the new one is a new asset. A component minimum quantity of 1 raised a bundle validation warning on the -n line, and the
+      order was refused; with the minimum blank (0 is refused) it went through [Measured: 2026-12-14, 264.15.3, ent-r1 harness build; by API,
+      moving one product from the root to a nested bundle, so two different products weren't tried]. Expect no swap link between the two assets
+      [inferred], so add your own lookup if reports need the pair.
     - `quantityChange` is the quantity to add to or reduce from the asset's existing
       quantity, and the amend inputs take no attribute values [Dev guide:
       `actions-obj-amend-assets`, `connect-requests-amend-input`]. On a bundle sized by a
@@ -164,7 +170,10 @@
       is promoted to Amend / FieldAmendment when a price or other mapped field differs from
       the latest state period's, checked only for assets with no attribute change; the
       priced result is a cancel-and-reprice pair with delta quantity 0 [Platform behaviour,
-      traced in part]. How the change's date relative to existing or future state periods
+      traced in part]. Only line
+      values are compared, so a change made only on the header (a payer, for example) leaves the lines No Change
+      [Platform behaviour, traced in part]. To record one on the asset, hold it in a line field mapped to the state period and copy the header value to every
+      amendment line [Open: build it and read the state period]. Legal Entity is already a supported line field [Help: `ind.qocal_field_and_price_amend_important_considerations`]. How the change's date relative to existing or future state periods
       (a renewal's start, say) affects which period it is compared with wasn't isolated. A plan held as a root answer moved all
       of the component's units when the answer changed; moving part of them was refused in
       a model whose component group allows one plan
