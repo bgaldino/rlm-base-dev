@@ -5522,6 +5522,21 @@ flows:
         options:
           api_names: *ps_agent_access_persona
           user_alias: salesrep
+      17:
+        # Read access to the seller, account name and sales rep name fields on Quote that the
+        # quote documents print. The data mappers read as the generating user, and a field
+        # that user cannot read comes out empty, with no error. The build-user assignment in
+        # prepare_docgen does not reach this non-admin persona.
+        #
+        # Gated on docgen: the permission set ships in post_docgen, so assigning it with
+        # docgen off would fail. The persona's own set must not name these fields: they ship
+        # in post_docgen (the account name in post_approvals too), and with docgen off its
+        # deploy at step 2 would fail.
+        task: assign_permission_sets
+        when: project_config.project__custom__personas and project_config.project__custom__docgen
+        options:
+          api_names: *ps_docgen
+          user_alias: salesrep
 
   run_qb_extracts:
     group: Data Management - Extract

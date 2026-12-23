@@ -149,7 +149,7 @@ success line is not the check.
   `unpackaged/post_docgen/omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
 - **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
-  `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user. Run the template and ODT checks above for each template and ODT the flow ships; the
+  `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user (and the sales rep persona user once `prepare_personas` has run). Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
   uploads a repo binary only where the latest checksum differs, reads the checksum back after each upload, and fails when a `.dt` matches no template or an upload does not read back, a guard for a batch deploy that left templates with the wrong binary
   (seen in or before March 2026, cause not isolated [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
