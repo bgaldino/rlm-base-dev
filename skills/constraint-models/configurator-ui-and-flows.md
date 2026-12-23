@@ -28,8 +28,8 @@ Depth behind the parent [SKILL.md](SKILL.md). `[M]` = `[Measured: 2026-12-15 to 
 - **Behave differently on an order.** `configuratorContext` carries `origin`, the object the configurator was opened from
   ("Quote", "Order"). [Help: `ind.product_configurator_flow_data_manager`] A cloned flow that branched on `origin` = Order
   and then on the order's `QuoteId` showed a no-save screen for orders made from a quote and the standard configurator
-  for the source quote line and for an order created directly. On `origin` alone, directly created orders are locked too.
-  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build] The row menu's Configure action has no setting that removes it
+  for the source quote line and for an order created directly. Configure from Browse Catalogs on the locked order opened the no-save screen too.
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build] Branching on `origin` alone would also lock orders created directly. [inferred] The row menu's Configure action has no setting that removes it
   [Platform behaviour, traced], so it stays visible and opens the locked screen.
 - A pre-260 flow copy needs `areMessagesFixed` wired on Messages (Data Manager alone does nothing)
   plus the Header and Summary inputs per the shipped template. [M]

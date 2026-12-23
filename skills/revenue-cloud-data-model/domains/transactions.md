@@ -94,7 +94,7 @@ The link runs the other way: `QuoteLineItem.QuoteLineItemRecipientId`, `QuoteLin
 industry add-on, recipients and line lookups written through Place Sales Transaction carried to the order, but the
 shipped line editor showed no recipient column [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]; the
 editor's recipient UI needs the multi-recipient permission [Platform behaviour, traced]. A single order got an `OrderItemRecipient`
-for each line, with its type, account and address (same run).
+for each line that named a recipient, with its account and address; a line without one got none (same date and build).
 
 Help names recipients among the fields a quote can be split into orders by [Help: ind.qocal_split_quote_into_multiple_orders],
 but Create Orders From Quote refused both quote lookups as the split field. Splitting by group, with one group per recipient, worked,

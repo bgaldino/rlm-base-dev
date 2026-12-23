@@ -122,10 +122,12 @@ CPQ access for the calling user. [Platform behaviour, traced]
 A promotion can also discount an entire product category, automatically or when a rep applies it.
 [Help: `release-notes.rn_revenue_increase_sales_with_promotions`] The runs behind this skill used product
 promotions. [Open: create a category promotion and refresh a quote with one product inside the category and one outside]
-The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, put the category's lines
-in a quote line group and discount the group: the edit reaches every line in it
-([runtime-behavior](../transaction-line-editor/runtime-behavior.md)). A line belongs to one group, so this
-competes with any other use of groups on that quote. [inferred]
+The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, a workaround is to put the
+category's lines in a quote line group and enter the discount on the group row in the line editor, which wrote it to every
+line in the group, bundle children included. The group Discount field must first be added to the page's Display Columns and
+adjustment types (this repo's quote page has neither), and a Place Sales Transaction update of the group reaches no existing line:
+[ui-checks](../transaction-line-editor/ui-checks.md), item 6. Bundle children stay in their root's group whatever their own
+category, and a line belongs to one group, so this competes with any other use of groups. [inferred]
 
 ## Examples
 

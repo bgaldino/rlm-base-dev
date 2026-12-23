@@ -14,7 +14,7 @@ Tags follow [`SKILL.md`](SKILL.md) and the canonical set in [skill-authoring](..
 |---|---|---|
 | Browse Catalogs (quick action on a quote or order) | Product list for a catalog and category | The flow named in Product Discovery Settings (custom flow) [Help: `ind.qocal_set_up_product_discovery`] |
 | Product Discovery component on a record page or in a flow | Same list APIs | Component properties (below) [Help: `ind.product_catalog_product_discovery_component_properties`] |
-| Line editor Quick Add search | Product search | Not documented in Help for 264 [Open: see "Uncategorized priced products"] |
+| Line editor Quick Add search | Product search | On or off with **Show product quick add** [Help: `ind.qocal_customize_transaction_line_editor`]; what it searches is not documented in Help for 264 [Open: see "Uncategorized priced products"] |
 | Guide Me (guided selection) | Indexed search plus an assessment form | Index configuration and an assessment OmniScript [Help: `ind.product_catalog_guided_product_selection`] |
 | Product list, search and guided-selection APIs | Same engine | `catalogId` is optional on the input [Dev guide: `connect-requests-product-list-input`, `connect-requests-search-products-input`] |
 
@@ -45,9 +45,10 @@ configurator when a product is added. The closest setup is **Hide Add for Config
 Configure button, so the rep has to go through Configure. It covers the product list only, not Quick Add or API lines. [inferred]
 
 **Objects other than quote and order.** Browse Catalogs works on quotes and orders. [Help: `ind.qocal_discover_and_configure_products`]
-Elsewhere, put the Product List Page in a custom component with **Add Products To** set to None and a **Custom Action
-Label**, subscribe to the `productDiscovery_notification` message channel and write the records yourself. [Help:
-`ind.product_catalog_product_discovery_component_properties`] [Open: run it on an opportunity page: do products list,
+Elsewhere, put the Product List Page in a custom component, subscribe to the `productDiscovery_notification` message
+channel and write the records yourself. [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`]
+Set its target object to None, since it accepts only Quote, Order or None [Platform behaviour, traced], and give it a
+**Custom Action Label**. [Help: `ind.product_catalog_product_discovery_component_properties`] [Open: run it on an opportunity page: do products list,
 does the message carry product and price book entry ids; control: the same component on a quote]
 For an opportunity, adding the products on a quote and syncing is the supported route
 ([quote-negotiation-rounds](../quote-negotiation-rounds/SKILL.md#final-round-to-order)).
@@ -169,9 +170,10 @@ repeat the API search to confirm the category link makes it findable.]
   fields and attributes are capped at 87. **Rebuild the index** after any change. [Help: `ind.product_catalog_configure_search_options`]
 - **Matching rules.** Prefix matching is on by default: a term of 3 or more characters matches the start of the
   Product Name, Code or SKU. [Help: `ind.product_catalog_search_considerations`] **Partial Search** (Index Settings
-  tab, then a Full rebuild) also matches any part of the Code or SKU, not the name, and ignores hyphens, spaces,
+  tab, then a Full rebuild) also matches any part of the Code or SKU, not the name, and ignores hyphens, underscores, spaces,
   periods and slashes; use 3 or more characters. [Help: `ind.product_catalog_partial_search`,
-  `ind.product_catalog_configure_partial_search`] Both work only on fields marked Searchable. Quick Add results:
+  `ind.product_catalog_configure_partial_search`] Both work only on fields marked Searchable. In Quick Add, a code or SKU
+  search also needed **Use Indexed Data for Product Listing and Search** on:
   [`stle-measured-behaviour.md`](../transaction-line-editor/stle-measured-behaviour.md).
 - `PUT /connect/pcm/index/configurations` replaces the whole list. A PUT of 3 of the 4 configured entries
   left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].

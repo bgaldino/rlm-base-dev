@@ -11,7 +11,8 @@ is in its [Final round to order](SKILL.md#final-round-to-order).
 ## What the sync copies to the opportunity product
 
 - **The line field list is fixed:** Quantity, UnitPrice, Description, ServiceDate, SortOrder,
-  PricebookEntry, Product2 and TotalPrice, plus currency and Discount where they are available
+  PricebookEntry, Product2 and TotalPrice, plus currency and Discount where they are available. That is the
+  list with async on; with it off the list is as fixed, and also covers the quantity and revenue schedule flags
   [Platform behaviour, traced]. Help and the settings describe no field mapping
   [Help: `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`].
 - **Custom fields are not copied.** A custom quote line field stayed empty on the opportunity product with
@@ -19,7 +20,8 @@ is in its [Final round to order](SKILL.md#final-round-to-order).
 - **What is locked on a synced opportunity product:** a UnitPrice edit was refused ("You can't update the
   Sales Price field on the Opportunity Product because the Opportunity is already synchronized with the
   Quote."), and a custom field edit was accepted, both with async off [M13]. TotalPrice, Discount and
-  Quantity are locked too [Platform behaviour, traced]. Help says custom automation can't update synced
+  Quantity are locked too, on products synced with a Revenue Cloud quote and outside the sync itself
+  [Platform behaviour, traced]. Help says custom automation can't update synced
   fields because they lock (same article); the measured lock did not cover custom fields.
 - **Changes in the other direction:** with async off, saving an opportunity product still runs an
   opportunity-to-quote sync, so a change made by automation can write back to the quote line. With async on
@@ -40,8 +42,9 @@ The way to pair a quote line with its opportunity product depends on the async s
   sync write the opportunity product [M13]. The copy saves the opportunity product, so check that prices on
   the quote do not move [inferred from the write-back above].
 - **Async on:** a platform-event flow on `QuoteToOpportunitySyncEvent`
-  [Dev guide: `sforce-api-objects-quotetoopportunitysyncevent`], gated on `HasErrors` = false, calls an Apex action that
-  matches on the formula and copies the fields. On an eight-line quote, three lines of one product and a
+  [Dev guide: `sforce-api-objects-quotetoopportunitysyncevent`], calls an Apex action that matches on the formula and copies the
+  fields. The flow's start takes no filter, so test `HasErrors` = false in a Decision. The flow and the Apex need API version 68.0;
+  at 66.0 the event was an invalid type [M13]. On an eight-line quote, three lines of one product and a
   bundle included, every line paired correctly [M13]. Later quote edits, custom fields included, reach the
   opportunity only at the next sync [M13].
 - Do not pair on product and sort order: SortOrder was null on every line and opportunity product of the
@@ -50,9 +53,10 @@ The way to pair a quote line with its opportunity product depends on the async s
 ## Split one quote into several orders
 
 **Set up** [Help: `ind.qocal_split_quote_into_multiple_orders`]: in Revenue Settings turn on **Advanced
-Order Creation From Quote** (Help allows about 10 minutes, then log out and in); save the **Create Orders From
+Order Creation From Quote** (it takes effect after about 10 minutes, or at once if you log out and in); save the **Create Orders From
 Quote** flow template as a new flow, customize and activate it; enter its API name in **Set Up Flow for
-Creating Orders from Quotes**. Users need the Create Orders from Quotes permission.
+Creating Orders from Quotes**. Users need the Create Orders from Quotes permission and the
+Product Catalog Management Viewer permission set.
 
 | Method | Result |
 |---|---|
@@ -81,11 +85,12 @@ The Add Locations experience and site picker need the multi-recipient permission
 1. Add a custom Site lookup (Account), and a delivery date if needed, to `QuoteLineItem`, with fields of the
    same API names on `OrderItem`.
 2. Map both in the sales transaction context, for the quote and for the order. Without the mapping, Place
-   Sales Transaction dropped the values without an error, and a split by a field filled through DML worked but
-   left the order product fields empty.
+   Sales Transaction dropped the values without an error, and a split by a field filled through DML worked only after a
+   Force reprice (the DML marks the quote's prices stale, and Create Order refuses it) and left the order product fields empty.
 3. Add one line per product and site, then create the orders by the Site field. A two-site quote gave one
    order per site with that site's lines and dates.
-4. Before activation, stamp each order's `ShippingAddress` from the site and `EffectiveDate` from its earliest
+4. Before activation, stamp each order's shipping fields (`ShippingStreet`, `ShippingCity`, `ShippingState`,
+   `ShippingPostalCode`, `ShippingCountry`) from the site and `EffectiveDate` from its earliest
    line start. The split orders had the customer's address and the run date. In a separate run, the billing
    schedule group followed the order header's address: an order activated unstamped shipped to the quote's
    address, a stamped one to the site [M13].
@@ -99,10 +104,23 @@ The recipient lookup itself is refused as a split field.
 
 ## Read back
 
-- **Sync:** wait until the opportunity's last sync time is not earlier than the quote's last modified time (async
-  on), then for the copy automation. Run `sf data query -q "SELECT Id, Product2.Name, Quantity, UnitPrice, <Custom_Field__c> FROM OpportunityLineItem WHERE OpportunityId = '<Id>'" --target-org <sf_alias_or_username>`
-  and compare each row with its quote line, custom field included.
-- **Split:** wait until the order products exist (several orders fill asynchronously). Run
-  `sf data query -q "SELECT Order.OrderNumber, Order.EffectiveDate, Order.ShippingStreet, Product2.Name, Quantity, TotalPrice, <Site__c> FROM OrderItem WHERE Order.QuoteId = '<Id>'" --target-org <sf_alias_or_username>`.
-  The order products must number the same as the quote's lines, each order must hold one value of the split field, and after
-  stamping each header must show its site's address.
+**Sync.** Wait for: with async on, `Opportunity.LastSyncTime` not earlier than the quote's `LastModifiedDate`, then
+your copy automation; with async off, the copy automation only (`LastSyncTime` stayed null [M13]). Read both sides:
+
+```bash
+sf data query -q "SELECT Id, OpportunityLineItemId, Quantity, <Custom_Field__c> FROM QuoteLineItem WHERE QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
+sf data query -q "SELECT Id, <Pairing_Formula__c>, Quantity, UnitPrice, <Custom_Field__c> FROM OpportunityLineItem WHERE OpportunityId = '<OpportunityId>'" --target-org <sf_alias_or_username>
+```
+
+Pair the rows on `OpportunityLineItemId` (async off) or on the formula field (async on). Every quote line must have
+one opportunity product with the same quantity and the same custom value.
+
+**Split.** Wait for: with several orders, the `AsyncOperationTracker` record named by the action's `requestId` and
+`statusUrl` to reach an end state [Dev guide: `actions-obj-create-orders-from-quote`]. A single order is synchronous. Then:
+
+```bash
+sf data query -q "SELECT Order.OrderNumber, Order.EffectiveDate, Order.ShippingStreet, Product2.Name, Quantity, TotalPrice, <Site__c> FROM OrderItem WHERE Order.QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
+```
+
+There must be as many order products as quote lines, one value of the split field in each order, and, after
+stamping, each site's address on its order.
