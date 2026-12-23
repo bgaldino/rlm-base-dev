@@ -95,7 +95,7 @@ To force a new client credentials token, clear `accessToken` or `tokenExpiry`.
 
 ### Set on every request
 
-The collection pre-request script sets these local variables, in UTC, before each request, so request bodies carry no fixed dates that go stale. They override nothing stored and do not persist.
+The collection pre-request script sets these local variables, in UTC, before each request. They override nothing stored and do not persist. The requests most likely to be refused for a past date read them: the invoice and payment schedulers, Ingest Invoice, Generate Account Statement, Apply Payment, Composite Collection Plan, Place Sales Transaction, Instant Pricing, the asset amendment, cancellation, upgrade, downgrade and swap requests, and Usage Product Validation. Other bodies still carry the article's example dates, among them Asset Renewal, Billing Checkout, Suspend/Resume Billing Schedule, Create Standalone Billing Schedules, Create Promotions, the eCommerce runner's pricing and quote steps, the Quote-to-Cash pricing step and others; check a body's dates before sending it, and set them by hand when one has passed. Because the dates are UTC, a request whose org-local date matters (a scheduler start that must be in the future, for example) may need a hand-set date within a few hours of midnight UTC.
 
 | Variable | Value |
 |----------|-------|

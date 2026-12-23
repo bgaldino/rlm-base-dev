@@ -122,6 +122,22 @@ class Requests(Fixture):
         _, _, issues = self.run_validator(collection([request("B: Recover", path, body="{}")]))
         self.assertTrue(any(m.startswith("Sends a request body, but should send none") for m in self.messages(issues)))
 
+    def test_bodyless_request_any_body_mode(self):
+        path = "/commerce/invoicing/invoice-batch-runs/{{invoiceBatchRunId}}/actions/recover"
+        item = request("B: Recover", path)
+        item["request"]["body"] = {"mode": "urlencoded", "urlencoded": [{"key": "a", "value": "b"}]}
+        _, _, issues = self.run_validator(collection([item]))
+        self.assertTrue(any(m.startswith("Sends a request body, but should send none") for m in self.messages(issues)))
+
+    def test_raw_value_under_other_mode_warns(self):
+        item = request("A: Mixed", "/x", body="{}")
+        item["request"]["body"]["mode"] = "formdata"
+        item["request"]["body"]["formdata"] = [{"key": "a", "value": "b"}]
+        _, _, issues = self.run_validator(collection([item]))
+        msgs = self.messages(issues, vc.IssueLevel.WARNING)
+        self.assertTrue(any("raw value but mode 'formdata'" in m for m in msgs), msgs)
+        self.assertNotIn("POST endpoint without request body", msgs)
+
 
 class Completeness(Fixture):
     def test_omission_now_covered_warns(self):

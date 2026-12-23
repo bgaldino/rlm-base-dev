@@ -345,9 +345,24 @@ class PostmanCollectionValidator:
 
         # Validate request body for POST/PATCH/PUT
         bodyless = self.BODYLESS.get((method, ViewerInventory.normalize(raw_url)))
+        body = request.get("body") or {}
+        if not isinstance(body, dict):
+            body = {}
+        mode = body.get("mode") or "raw"
+        if body.get("raw") and mode != "raw":
+            self.issues.append(
+                ValidationIssue(
+                    IssueLevel.WARNING,
+                    self.path.stem,
+                    folder_name,
+                    endpoint_name,
+                    f"Body has a raw value but mode '{mode}'; Postman sends the {mode} content, not the raw value",
+                )
+            )
+        # Any mode counts: a urlencoded or formdata body is still a body
+        sends_body = bool(body.get(mode)) if mode != "raw" else bool(body.get("raw"))
         if method in ["POST", "PATCH", "PUT"]:
-            body = request.get("body") or {}
-            if body and body.get("raw") and bodyless:
+            if sends_body and bodyless:
                 self.issues.append(
                     ValidationIssue(
                         IssueLevel.WARNING,
@@ -357,8 +372,9 @@ class PostmanCollectionValidator:
                         f"Sends a request body, but should send none: {bodyless}",
                     )
                 )
-            if body and body.get("raw"):
+            if sends_body:
                 stats["endpoints_with_body"] += 1
+            if mode == "raw" and body.get("raw"):
                 # Validate JSON if present; an unquoted {{variable}} (a number or boolean) is valid once resolved
                 try:
                     json.loads(re.sub(r"\{\{[^{}]*\}\}", "0", body["raw"]))
@@ -372,7 +388,7 @@ class PostmanCollectionValidator:
                             "Invalid JSON in request body",
                         )
                     )
-            elif not bodyless:
+            elif not sends_body and not bodyless:
                 self.issues.append(
                     ValidationIssue(
                         IssueLevel.WARNING,
