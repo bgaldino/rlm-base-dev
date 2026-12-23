@@ -13,7 +13,7 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | 1    | `deploy_post_billing`                   | billing            | Deploys billing settings/metadata from `unpackaged/post_billing` — **must run first** to enable `SequenceService` and `BillingSettings` so SequencePolicy SObjects are accessible |
 | 2    | `insert_billing_data`                   | billing+(qb or q3+tax)+!refresh | Runs this SFDMU plan (3 passes)                                                         |
 | 3    | `insert_q3_billing_data`                | billing+tax+q3+!qb+!refresh | Maps the q3 products onto this plan's policies                                          |
-| 4    | `create_sequence_policies`              | billing+(qb or q3+tax)+!refresh| Creates `SequencePolicy` and `SeqPolicySelectionCondition` records via the Connect API (standard DML cannot create these objects) |
+| 4    | `create_sequence_policies`              | billing+(qb or q3+tax)+!refresh| Creates `SequencePolicy` and `SeqPolicySelectionCondition` records via the Connect API |
 | 5    | `activate_flow`                         | billing            | Activates `RLM_Order_to_Billing_Schedule_Flow`                                          |
 | 6    | `activate_default_payment_term`         | billing            | Runs `activateDefaultPaymentTerm.apex`                                                  |
 | 7    | `activate_billing_records`              | billing            | Runs `activateBillingRecords.apex` (BTI → BT → BP)                                     |
@@ -70,7 +70,7 @@ to Product2
 | 12 | PaymentRetryRuleSet          | Upsert    | `Name`                                     | 1       |
 | 13 | PaymentRetryRule             | Upsert    | `PaymentGatewayErrorCategory;PaymentRetryRuleSet.Name;RetryIntervalType` | 6 |
 
-**Note:** `SequencePolicy` and `SeqPolicySelectionCondition` are **not** SFDMU objects in this plan. They are created by the `create_sequence_policies` Connect-API task (`prepare_billing` step 4), because standard DML cannot create these SObjects. See [Sequence Policies](#sequence-policies-connect-api) below.
+**Note:** `SequencePolicy` and `SeqPolicySelectionCondition` are **not** SFDMU objects in this plan. They are created by the `create_sequence_policies` Connect-API task (`prepare_billing` step 4). See [Sequence Policies](#sequence-policies-connect-api) below.
 
 **Note:** PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem all use `skipExistingRecords: true` to avoid overwriting existing records. Product2 is Update-only (sets `BillingPolicyId`). LegalEntity uses `Readonly` — records are created by qb-tax (which runs first at step 12); qb-billing only resolves their IDs for FK relationships. See [Optimization Opportunities](#optimization-opportunities) for known issues with `skipExistingRecords`.
 
@@ -99,7 +99,9 @@ Activates BillingTreatment records and sets `DefaultBillingTreatmentId` on Billi
 
 ### `create_sequence_policies`
 
-`SequencePolicy` and `SeqPolicySelectionCondition` records are **not** loaded by this SFDMU plan — standard DML cannot create them. Instead, the `create_sequence_policies` task (`tasks.rlm_billing.CreateSequencePolicies`) creates them via the Connect API as **step 4** of `prepare_billing`, reading the policy definitions from `SequencePolicies.json`.
+`SequencePolicy` and `SeqPolicySelectionCondition` records are **not** loaded by this SFDMU plan. The `create_sequence_policies` task (`tasks.rlm_billing.CreateSequencePolicies`) creates them via the Connect API as **step 4** of `prepare_billing`, reading the policy definitions from `SequencePolicies.json`.
+
+From API 67.0 the dev guide also documents creating both objects through the sObject API [Dev guide: sforce-api-objects-sequencepolicy] [Dev guide: sforce-api-objects-seqpolicyselectioncondition]. This repo has not tried that on API 67.0 or later, so the task stays on the Connect API.
 
 The legacy `resolveSeqPolicyConditionRefs.apex` (which resolved portable LegalEntity names in `SeqPolicySelectionCondition.FilterValue` to target-org IDs) is **retired** — selection conditions are now created directly by the Connect-API task, so no name→ID FilterValue resolution step is wired into `prepare_billing`. The `.apex` file remains on disk but is unused.
 

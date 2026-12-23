@@ -48,11 +48,10 @@ def _api_datetime(value: str) -> str:
 class CreateSequencePolicies(BaseSalesforceApiTask):
     """Create SequencePolicy records (with selection conditions) via the Connect API.
 
-    SequencePolicy cannot be created via the standard REST/Bulk API because required
-    fields DateStampFormat and IncrementByNumber are not createable through standard DML.
-    The Connect API endpoint /connect/sequences/policy handles these internally.
+    One POST to /connect/sequences/policy creates a policy together with its selection
+    conditions, which are inline in the body. The dev guide documents the sObject API as
+    an alternative from API 67.0; this repo has not tried it on that version or later.
 
-    Selection conditions are included inline in each policy's POST body.
     Data is sourced from SequencePolicies.json in the plan directory.
 
     Idempotent: existing policies (matched by Name) are skipped.
