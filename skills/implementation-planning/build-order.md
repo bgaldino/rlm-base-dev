@@ -101,7 +101,7 @@ citations, has nothing here to track.
 
 | Graph stage | Realized by | Notes |
 |---|---|---|
-| 0, 1, 3 (settings, fields; context definitions) | `prepare_core` | Settings, licenses, context definitions and their domain extensions, and pre-deploy metadata come first; a few context overlays (docgen, billing order, constraints, approvals, PRM) run later, in their domain's sub-flow |
+| 0, 1, 3 (settings, fields; context definitions) | `prepare_core` | Settings, licenses, context definitions and their domain extensions, and pre-deploy metadata come first; a few context overlays run later: docgen, billing order, constraints and PRM in their domain's sub-flow, approvals just before expression-set activation |
 | 4 (tables) | `prepare_core` (`deploy_pre` deploys the definitions), `prepare_decision_tables` (activates them), then `refresh_all_decision_tables` late | The full refresh runs after all data is loaded |
 | 4 (recipe mappings) | `configure_core_pricing_recipe_table_mappings`, inside `prepare_expression_sets` | |
 | 5 (procedures) | `prepare_expression_sets`, then `activate_and_deploy_expression_sets` | Deploy early; activation after data and rating |
