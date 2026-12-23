@@ -92,12 +92,17 @@ deletable.
 The link runs the other way: `QuoteLineItem.QuoteLineItemRecipientId`, `QuoteLineItem.QuoteRecipientGroupId` and
 `OrderItem.OrderItemRecipientId` are standard, createable and updateable lookups, so a line can name its recipient. On an org with no
 industry add-on, recipients and line lookups written through Place Sales Transaction carried to the order, but the
-shipped line editor showed no recipient column [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+shipped line editor showed no recipient column [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]; the
+editor's recipient UI needs the multi-recipient permission [Platform behaviour, traced]. A single order got an `OrderItemRecipient`
+for each line that named a recipient, with its account and address; a line without one got none (same date and build).
 
 Help names recipients among the fields a quote can be split into orders by [Help: ind.qocal_split_quote_into_multiple_orders],
 but Create Orders From Quote refused both quote lookups as the split field. Splitting by group, with one group per recipient, worked,
 and so did splitting by a custom lookup [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Bundle components and
-ramp groups can't be split [Help: ind.qocal_split_quote_to_orders_important_considerations].
+ramp groups can't be split [Help: ind.qocal_split_quote_to_orders_important_considerations]. Split orders keep the quote's
+shipping address on the header, and the billing schedule group follows it
+[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], so stamp the site address before activation:
+[one quote for several sites](../../quote-negotiation-rounds/opportunity-sync-and-order-split.md#one-quote-for-several-sites).
 
 The 264 developer-guide snapshot (`docs/salesforce/264/dev-guide/`) has no article for either
 object, so these fields come from a describe, not the guide. [Open: confirm the org gate that

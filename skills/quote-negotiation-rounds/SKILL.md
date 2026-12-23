@@ -7,13 +7,15 @@ description: >-
   deepCloneSalesTransaction), or when asking what a clone carries over, how to name and
   relate rounds, how discounts and approvals work per round (what a clone does to
   approval status, resubmission vs Smart Approvals), how to keep an internal round from
-  being presented or ordered, or which version syncs to the opportunity. Line editing:
+  being presented or ordered, or which version syncs to the opportunity. Also use to split one quote into several
+  orders (by group, by field, by site) or to carry custom fields across the quote to
+  opportunity sync. Line editing:
   transaction-line-editor. Approval design: advanced-approvals. Ramp segments:
   ramped-quotes.
 metadata:
   area: transactions
   title: "Quote Negotiation Rounds"
-  router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order"
+  router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order; split a quote into several orders; custom fields across the opportunity sync"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -67,7 +69,8 @@ path or consequence was not established (the text says what is missing).
 6. **One round syncs at a time, and only the final round becomes the order.** Keep the current
    customer-facing round synced. One quote syncs per opportunity: setting
    `Opportunity.SyncedQuoteId` to a new round unsynced the previous one
-   [Measured: 2026-11-10, 264]. Sync with `syncQuoteOpportunity`, not that field write. With
+   [Measured: 2026-11-10, 264]. With Asynchronous Opportunity Sync on (this repo's default), sync with
+   `syncQuoteOpportunity`, not that field write. With
    Asynchronous Opportunity Sync on (the measured case; it applies only to quotes with the
    Revenue Cloud pricing type) the write only marks the quote as
    syncing, and no completion step was found in the logic read, so waiting does not help for the field write; and `createOrdersFromQuote` refused the quote
@@ -184,8 +187,9 @@ the order without a second sync on one quote (sync, then Accepted, then Create O
 rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
 
 1. Sync the final round (after any status write): Start Sync on the quote [Help:
-   `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`]. Sync runs
-   quote to opportunity only, flattens bundles and drops attributes (same article). With
+   `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`]. Per Help, sync runs
+   quote to opportunity only, flattens bundles and drops attributes (same article); with async off, an automated change to an
+   opportunity product can still write back ([`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md)). With
    Asynchronous Opportunity Sync on, flows call `syncQuoteOpportunity`
    [Dev guide: `actions-obj-sync-quote-opportunity`]. The repo's quote page has the
    `SyncQuote` action [Repo: `templates/flexipages/base/RLM_Quote_Record_Page.flexipage-meta.xml`],
@@ -218,17 +222,18 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    (a retry about 15 s later without a re-sync worked once; the rule doesn't explain it). Which saves
    change the quote's last modified time was not established
    [Platform behaviour, traced in part]. The check applies only with Asynchronous Opportunity
-   Sync on; without it the field write is expected to run an older inline sync and order
-   creation not to check sync state [inferred: only the early return and the order-side guard
-   were read]. The setting is declared with no default-on attribute [Platform behaviour, traced], so it
+   Sync on; without it the field write runs an older inline sync, which created the opportunity
+   products [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], and order
+   creation is expected not to check sync state [inferred: only the order-side guard was read]. The setting is declared with no default-on attribute [Platform behaviour, traced], so it
    is expected to be off until set; whether a fresh 264 org ships it on was not established. The
    `syncQuoteOpportunity` action's access check is that same setting. This repo's `post_utils`
    settings bundle turns it on (`enableAsynchronousQuoteOpportunitySync`); on an org built
    another way, read that setting.
    Sync carries term-defined lines and bundle children to the opportunity as flat OpportunityLineItems
    [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; the Product List Page accepts only Quote,
-   Order or None as its target object, so products are chosen on the quote, then synced. A `SyncedQuoteId`
-   write alone copies no lines.
+   Order or None as its target object, so products are chosen on the quote, then synced. With async on, a
+   `SyncedQuoteId` write alone copies no lines. Which fields sync, what is locked and how to carry custom fields:
+   [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md).
 2. Create Order [Help: `ind.qocal_create_orders_from_a_quote`], or
    `createOrdersFromQuote` with `quoteId` [Dev guide: `actions-obj-create-orders-from-quote`].
    `createOrderFromQuote` is deprecated from API 65.0 [Dev guide: `actions-obj-create-order-from-quote`].
@@ -239,7 +244,8 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    and a past start gives that earlier date; lines with no start date are ignored, and with none
    it is the run date [Platform behaviour, traced in part]. The request schema and the
    split-order processors were not read, so with split orders each order may take its own
-   earliest date; industry-specific order creation and time-zone conversion were not checked.
+   earliest date (measured with future line starts only: each split order got the run date
+   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]); industry-specific order creation and time-zone conversion were not checked.
    Help says the start date defaults to the current date and that a future-dated contract
    errors, while the measured future start gave today with no error. To backdate an order, set
    past line start dates before creating it; read the date back before activating.
@@ -332,9 +338,10 @@ The queries above are the read-back for a clone; run them on the source too and 
   about 5 minutes is a stop; `Submitted` and `InProgress` are still running; with no `aotId` the sync ran
   inline), then read `Opportunity.SyncedQuoteId` and the OpportunityLineItem rows, comparing `Product2Id`, `Quantity` and `TotalPrice` per line with the quote's (bundles may flatten), and read `SELECT Id, IsSyncing, OpportunityId FROM Quote WHERE OpportunityId = '<OppId>'` and
   `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
-  land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
-  `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft
-  order (more means a duplicate), with `EffectiveDate` equal to the date the final section predicts.
+  land; it does not prove the lines match the quote). After `createOrdersFromQuote`
+  for a single order: `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly
+  one Draft order (more means a duplicate; for a split, use the read-back in
+  [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md#read-back)), with `EffectiveDate` equal to the date the final section predicts.
 - **Round name, status and internal flag:** read the same Quote row back; Name, Status and the flag must
   equal what you set, and a clone of a flagged round must be re-flagged (it comes back `false`).
 
@@ -372,3 +379,6 @@ Not settled yet; check them on a live org before relying on them:
 - [internal-round.md](internal-round.md): read when a round must never be presented,
   synced or ordered. Options, which are documented, which are design and what was measured,
   and a recommended combination.
+- [opportunity-sync-and-order-split.md](opportunity-sync-and-order-split.md): read when synced
+  opportunity products need custom fields, when a change does not cross the sync, or when one
+  quote becomes several orders (by group, by field, by site).

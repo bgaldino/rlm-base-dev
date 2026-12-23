@@ -86,6 +86,10 @@ Tier names are from the platform's element registration, no Tier step ships in t
   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. To show the bands, read
   `PriceAdjustmentTier` for the line's product, selling model, schedule and currency within the effective dates
   (query in [`price-adjustment-schedules.md`](../../pricing-setup/price-adjustment-schedules.md#verify)).
+  To put them on the line, a before-save flow on `QuoteLineItem` with those filters wrote a text field such as
+  "5-10: 10%; 11-15: 15%; 16+: 25%", correct on USD and EUR lines (same run; showing the field in the editor was
+  not run). Filter on the schedule the procedure uses: in the default procedure it is a constant, not taken from the product.
+  After a tier value changed, the text stayed old until the line was next saved (same run).
 - Output Resolution is supported only on List Price, Price Tracking and Price Adjustment
   Matrix, and its Stack/Sequence strategies only on the matrix [Help
   ind.pricing_procedure_output_resolution.htm]. It is **not** available on Volume or

@@ -104,6 +104,13 @@ Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.p
 - JSON output: the output variable key holds the value.
 - Persisted field: SOQL on the mapped field (e.g. `ItemMargin__std` target) after a reprice; compare twice to catch stale-operand lag.
 
+## Showing formula steps to a rep
+- **The line editor's price hover leaves formula steps out**, except one named "Uplift", so a price can move with no row to explain it. The
+  waterfall API returns them. What the hover shows: [runtime-and-observability](../runtime-and-observability.md#waterfall-labels-and-the-line-hover).
+- Where `Uplift` is a formula step (PRM and Recalc in the table above), don't rename it: Help says a renamed Uplift
+  formula component applies without showing in the price waterfall [Help: `ind.qocal_set_up_ramp_deals_for_groups`].
+  In the default procedure `Uplift` is a Price Revision step.
+
 ## Troubleshooting
 | Symptom / error | Cause | Fix |
 |---|---|---|

@@ -25,6 +25,21 @@ field after the configurator saves.
    writes relationships after the lines, so a value derived from the bundle hierarchy also
    needs the line's after-commit step.
 
+### React to an attribute change without a line trigger
+
+`QuoteLineItemAttribute` has no change event: a trigger on one does not compile
+[Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Subscribe to
+`QuoteSaveEvent` instead, from a platform-event flow or an Apex trigger
+[Dev guide: `sforce-api-objects-quotesaveevent`]. Measured in the same run:
+
+- It fired once per save for an attribute-only change, from the configurator and from Place Sales
+  Transaction, with pricing `Skip` as well. The line itself was not touched under `Skip`, so a
+  quote line flow misses that save.
+- It carries `QuoteId` and `HasErrors`, not the line or attribute. Query the quote's attribute rows
+  and compare the values with a stored copy. Don't compare `LastModifiedDate`: a quantity change moved it on an
+  unchanged attribute row.
+- Some failed requests also raised it, with a null `QuoteId` and `HasErrors` true. Filter those out.
+
 ### Rule: a tag is a solver input, never a copy target
 
 An `extern` tag that maps a context field is an **input** to the solver. Writing the copy
