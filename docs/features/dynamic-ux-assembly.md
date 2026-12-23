@@ -96,7 +96,7 @@ templates/
 │       ├── quantumbit/                 # RLM_Home_Page_Default
 │       ├── tso/                        # RLM_Billing_Home_Page, RLM_Collections_Account_Record_Page
 │       ├── utils/                      # 5 pages: Account, Asset, Opportunity and Quote record pages, Home page
-│       ├── utils_standard/             # RLM_Account_Record_Page, base page (quantumbit=false, payments=false)
+│       ├── utils_standard/             # RLM_Account_Record_Page, base and payments pages (quantumbit=false)
 │       ├── utils_payments/             # RLM_Account_Record_Page, payments page (payments=true, quantumbit=false)
 │       └── utils_quantumbit/           # RLM_Account_Record_Page, quantumbit page (quantumbit=true)
 ├── layouts/
@@ -174,9 +174,11 @@ before the first related list of the base and payments pages.
 Only the `utils` patches place a component `unpackaged/post_utils` ships: no template outside them
 names one, so a build with `utils` off assembles pages that need none of them
 (`tests/test_ux_tool.py` checks both). The Account page has three more patch directories because its
-base, payments and quantumbit sources are laid out differently: `utils_standard` adds the base
-page's usage tabs, `utils_payments` the payments page's Reset Account action, and
-`utils_quantumbit` both on the quantumbit page.
+base, payments and quantumbit sources are laid out differently: `utils_standard` adds the Add Usage
+and View Usage sub-tabs of the base and payments pages, `utils_payments` the payments page's Reset
+Account action, and `utils_quantumbit` both on the quantumbit page. The facets those sub-tabs show
+are the same on every layout, so the `utils` patch adds them once. The Usage tab's other sub-tabs
+(wallets, rates and grants, policies) are platform components, in every layout whatever the flags.
 
 For the same reason the statement action (`billing_standard`, `billing_quantumbit`) and the Partner
 Info section (`prm_pricing_standard`, `prm_pricing_quantumbit`) each have one Account patch per layout.
@@ -282,7 +284,7 @@ No patching — layouts are copied as-is.
 - fallback → `templates/applications/base/`
 
 All three name the content asset `RLM_Brand_Logo_Square` as the app logo. Every build has it: a
-placeholder from `unpackaged/post_build_support`, replaced by the brand bundle's own file
+placeholder from `unpackaged/post_build_support`, which the brand bundle's own file is meant to replace
 ([Lightning themes](../guides/lightning-themes.md#brand-images-with-neutral-names)).
 
 Non-TSO builds then apply the `actionOverrides` patches in

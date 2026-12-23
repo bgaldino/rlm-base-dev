@@ -50,9 +50,9 @@ relation is cart-level.
 
 Use the generated [`prepare_constraints` flow reference](../../skills/cci-orchestration/flows-reference.md#prepare_constraints)
 for current ordering, task options, and guards. The `constraints` flag controls
-metadata, permissions, and context setup; its transaction-processing seed also
-requires `quantumbit`. The independent `constraints_data` flag controls Robot
-settings, validation, import, and activation; model operations also require `qb`.
+metadata, permissions, and context setup. The independent `constraints_data` flag
+controls Robot settings, validation, import, and activation; model operations also
+require `qb`. The transaction-processing seed runs when either flag is on.
 Load the catalog and its product relationships before importing the model maps.
 
 Uploading into an active version stores the blob without rebuilding its runtime.

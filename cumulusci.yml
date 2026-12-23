@@ -1060,9 +1060,9 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
-      brand images, and the QuantumBit flow, permission sets and pricing action parameters. Its
-      RLM_Brand_Logo and RLM_Brand_Logo_Square replace the placeholders deploy_post_build_support
-      ships, so run it after that task. The credentials and DRO integration providers
+      brand images, and the QuantumBit flow and permission sets. Its RLM_Brand_Logo and
+      RLM_Brand_Logo_Square have the names of the placeholders deploy_post_build_support ships,
+      and are meant to replace them, so run it after that task. The credentials and DRO integration providers
       (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:

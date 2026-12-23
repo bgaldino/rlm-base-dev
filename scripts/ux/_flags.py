@@ -58,10 +58,10 @@ BILLING_CORE_QUANTUMBIT_GATE: Gate = BILLING_CORE_GATE + ("quantumbit",)
 
 #: The optional tools (post_utils): mirrors deploy_post_utils (prepare_utils).
 UTILS_GATE: Gate = ("utils",)
-#: The same tools on the Account page: its base, payments and quantumbit
-#: sources are laid out differently, so each has its own patch for the usage components and
-#: the Reset Account action. What is the same on every layout stays in ``utils``.
-UTILS_STANDARD_GATE: Gate = UTILS_GATE + ("!payments", "!quantumbit")
+#: The same tools on the Account page, where the layouts differ: the usage sub-tabs of the base and
+#: payments pages, the Reset Account action of the payments page, and both on the quantumbit page.
+#: What is the same on every layout stays in ``utils``.
+UTILS_STANDARD_GATE: Gate = UTILS_GATE + ("!quantumbit",)
 UTILS_PAYMENTS_GATE: Gate = UTILS_GATE + ("payments", "!quantumbit")
 UTILS_QUANTUMBIT_GATE: Gate = UTILS_GATE + ("quantumbit",)
 #: The Account page's Set Up Quote action follows QuickQuote, which the utils patch inserts, so

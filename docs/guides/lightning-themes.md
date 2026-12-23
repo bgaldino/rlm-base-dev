@@ -35,7 +35,7 @@ neutral names, so the page or app does not depend on which brand is deployed:
 `deploy_post_build_support` deploys a plain grey placeholder under each name on every build.
 `deploy_quantumbit` runs after it and deploys the QuantumBit files under the same names. To show
 your own logos, ship two content assets with these names in your bundle and deploy it after the
-build. Running `deploy_post_build_support` again puts the placeholders back, so deploy the brand
+build. Running `deploy_post_build_support` again deploys the placeholders again, so deploy the brand
 bundle after it. That a redeployed asset replaces the image a page or app already shows is not
 yet measured: check both places after you deploy.
 
