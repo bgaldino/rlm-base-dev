@@ -89,9 +89,10 @@ Facts about the body:
 
 ### Target a category instead of a product
 
-- Set the reward `scope` to `Category` and name the category in `promotionEligibility.eligibleProductCategories`;
-  the reward still names a selling model. The create wrote one `PromotionProductCategory` row. The scopes `ProductCategory`, `ProductCategories` and
-  `CategoryProduct` were refused with "Specify a product selling model associated with the scope".
+- Set the reward `scope` to `Category` and name the category in
+  `promotionEligibility.eligibleProductCategories`; the reward still names a selling model. The create wrote
+  one `PromotionProductCategory` row. The scopes `ProductCategory`, `ProductCategories` and `CategoryProduct`
+  were refused with "Specify a product selling model associated with the scope".
 - Result with an automatic 20 percent category promotion, through a Promotion Execution step: the line in the
   category went from 1499 to 1199.2, on a headless pricing call and on a saved quote. A line outside it kept
   its price. A 10 percent product promotion on a third line, the control, took 599 to 539.1.

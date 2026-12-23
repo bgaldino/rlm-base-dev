@@ -15,7 +15,9 @@ package. The facts are from the 264 Help and developer guide; none of them was m
 | Large file size (PDF, DOCX or PPTX) | 50 documents per hour | 10 MB to 200 MB |
 | Any, in a sandbox | 300 documents per hour and 7,200 per day | as above |
 
-- Large file size generation needs a Revenue Cloud Advanced and a Revenue Events Starter license [Help: same page].
+- License for large file size generation: Help says Revenue Cloud Advanced *and* Revenue Events Starter on the limits
+  page, and one *or* the other on the comparison page [Help: `ind.sf_docgen_hourly_and_daily_org_limits_eight`,
+  `ind.sf_docgen_comparison_managed_packages_five`]. Confirm it on the target org.
 - Requests over an hourly or daily limit are blocked, not lost: they stay on the Document Generation
   Processes page and can be retried [Help: `ind.sf_docgen_metering_and_throttling`].
 
@@ -23,7 +25,8 @@ package. The facts are from the 264 Help and developer guide; none of them was m
 
 `DocumentGenerationProcess.ShouldUseLargeFileSizeProc` sends a request to the large file service when `true`.
 The default `false` keeps the standard, size-based routing. API 67.0 and later [Dev guide:
-`sforce-api-objects-documentgenerationprocess`]. Set it when the output is expected to pass 10 MB, and plan for
+`sforce-api-objects-documentgenerationprocess`]. The document generation Lightning component has the same switch,
+*Use Large File Size Processing* [Help: `ind.sf_docgen_reference_gendoc_lwc`]. Set it when the output is expected to pass 10 MB, and plan for
 50 per hour. [Open: generate one output over 10 MB with the field `false` and again with it `true`; read `Status`
 and `ResponseText` for both]
 
@@ -47,7 +50,7 @@ and `ResponseText` for both]
   `release-notes.rn_large_txn_generate_documents_for_quotes_with_15_000`].
 - Add the Document Generation quick action to the Quote layout. The PDF lands in the quote's Quote PDFs related
   list [Help: same page, `ind.qocal_generate_a_quote_document_with_clm_document_generation`].
-- Document Builder, the other quote option, supports only groups that aren't nested [Help:
+- Document Builder, another quote option, supports only groups that aren't nested [Help:
   `ind.qocal_choose_a_document_generation_option`].
 - The Lightning component's *Context Token Processing Type* has a `Large` value for high volumes of token data across
   many records; the default is `Regular` [Help: `ind.sf_docgen_reference_gendoc_lwc`].
@@ -65,12 +68,12 @@ Core's designer is *Design Document Templates*. Which package combinations can m
 | Omnistudio Standard and the INS or CME package | Supported | Package templates and core templates |
 | Omnistudio Standard and the Omnistudio package | Supported | Package templates and core templates; client-side generation also works |
 | Omnistudio for Vlocity and the INS or CME package | Not supported | Package templates only |
-| Omnistudio Standard with both packages side by side | Not supported; Help advises against it | Not stated |
+| Omnistudio Standard with the INS or CME package and the Omnistudio package side by side | Not supported; Help advises against it | Not stated |
 
 - Where the move is supported, existing package templates keep generating, so templates can move one at a time [inferred].
 - The Help snapshot describes no tool that converts a package template to a core template; plan to rebuild each one
   in the core designer [inferred]. Export and import moves templates between orgs through a managed package and needs
   the DocGen Designer permission set; it is not a converter [Help:
   `ind.sf_contracts_import_and_export_document_templates_between_salesforce_orgs`].
-- For Microsoft 365 templates, first move the clauses, clause versions and profiles the template refers to; a missing
-  clause stops the migration [Help: `ind.sf_contracts_migrate_ms_templates`].
+- When moving Microsoft 365 templates between orgs, first move the clauses, clause versions and profiles they refer to;
+  a clause missing in the target org stops the move [Help: `ind.sf_contracts_migrate_ms_templates`].

@@ -768,6 +768,7 @@ foundations:
         - decision-tables
         - pricing-procedures
         - pricing-setup
+        - promotions
         - quote-negotiation-rounds
         - ramped-quotes
         - sfdmu-data-plans

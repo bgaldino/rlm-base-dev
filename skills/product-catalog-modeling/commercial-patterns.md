@@ -29,8 +29,8 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 
 ## Temporary price
 
-There is no generic time-bound price or auto-revert in 264. Promotions carry through amend and renew. [Help: `release-notes.rn_revenue_increase_sales_with_promotions`] No promotion expiry is stated, so none is assumed. [inferred]
-Whether term promotions with a benefit duration and commitment end date exist, and for which use cases, is not stated in the 264 Help snapshot. [Open: search the target org's promotion setup for benefit duration and commitment end date fields and record any permission that gates them]
+There is no generic time-bound price or auto-revert in 264. Promotions can be applied on amend and renew too [Help: `release-notes.rn_revenue_increase_sales_with_promotions`]; whether one is carried or evaluated again follows the asset's pricing source ([promotions](../promotions/promotion-execution-and-side-panel.md#amend-renew-and-cancel)). No promotion expiry is stated, so none is assumed. [inferred]
+Whether term promotions with a benefit duration and commitment end date exist, and for which use cases, is not stated in the 264 Help snapshot. The create API's `termBasedRewards` block has a reward duration, but it is refused without the Communications term-based promotions feature ([promotions](../promotions/create-apply-verify.md#step-1--create-request)). [Open: search the target org's promotion setup for a commitment end date field]
 
 Recommended pattern, two price amendments. On monthly evergreen and term assets it gave three state periods (original, reduced, restored) and
 billing schedules to match [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]:

@@ -30,7 +30,8 @@ promotion that matches no line of that quote].
 - Scope: product (`scope SimpleProduct` with the product) or category (`scope Category`, see
   [create-apply-verify.md](create-apply-verify.md#target-a-category-instead-of-a-product)), plus the selling
   model in the reward. The measured product promotions had no `PromotionQualifier` or `PromotionTarget` rows;
-  scoping lived in the compiled rule and one `PromotionProduct` junction row. [Measured: 2026-09-08, 264, demo org, not a fresh build]
+  scoping lived in the compiled rule and one `PromotionProduct` junction row.
+  [Measured: 2026-09-08, 264, demo org, not a fresh build]
 - Active promotion inside its date window. [Measured: 2026-09-08, 264, demo org, not a fresh build]
   The measured promotions ran from the build date to a far-future end date.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
