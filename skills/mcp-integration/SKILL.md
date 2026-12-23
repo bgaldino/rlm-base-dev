@@ -57,7 +57,7 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
 1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface,
    not the Salesforce MCP Server** (Quick Rule 10), which no flow or task here activates.
-   `prepare_mcp` is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
+   `prepare_mcp` is step 36 of `prepare_rlm_org` (36 steps, numbered 1-38; `stamp_git_commit` and
    `wait_for_org_readiness` follow), gated on the `mcp` feature flag, which defaults to
    **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
    (or Slack for Revenue), which not every org shape has, and the flow cannot finish the

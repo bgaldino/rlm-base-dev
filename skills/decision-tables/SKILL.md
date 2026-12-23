@@ -41,8 +41,8 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
 ## Quick Rules
 
 1. **Refresh after any catalog, pricing, rate or contract change.** `prepare_rlm_org`
-   ends with `refresh_all_decision_tables` then `rebuild_search_index` for this reason.
-   A build that loads data after those steps leaves stale tables behind.
+   refreshes its tables near the end (step 33, `refresh_all_decision_tables`) for this reason.
+   A build that loads data after that step leaves stale tables behind.
    **The refresh flow returns before the tables are fresh, so wait before pricing.** For every
    table your pricing reads that the refresh covered, wait until the later sync stamp is after the
    refresh started and `RefreshStatus` is `Completed`; query and stop conditions are in

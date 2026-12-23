@@ -519,22 +519,13 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
    - `api_names`: `['RLM_LargeSalesTransaction']`
    - `user_alias`: `salesrep`
 9. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
-   - `api_names`: `['RLM_DecisionTableManager']`
+   - `api_names`: `['RLM_DecisionTableManager', 'RLM_RenewalQuotes', 'RLM_UsageDatatables', 'RLM_UsageUploader']`
    - `user_alias`: `salesrep`
 10. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__quantumbit`
    - `api_names`: `['RLM_QuantumBitDemoSetup']`
    - `user_alias`: `salesrep`
 11. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__approvals`
    - `api_names`: `['RLM_Approvals']`
-   - `user_alias`: `salesrep`
-12. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
-   - `api_names`: `['RLM_RenewalQuotes']`
-   - `user_alias`: `salesrep`
-13. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
-   - `api_names`: `['RLM_UsageDatatables']`
-   - `user_alias`: `salesrep`
-14. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`
-   - `api_names`: `['RLM_UsageUploader']`
    - `user_alias`: `salesrep`
 15. **task** `verify_personas_org_wide_defaults`  `when: project_config.project__custom__personas`
 16. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__agents`
@@ -573,6 +564,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
    - `index_and_search`: `$project_config.project__custom__index_and_search`
 3. **task** `configure_search_index`  `when: project_config.project__custom__qb and project_config.project__custom__index_and_search`
    - `path`: `datasets/search_index/productsearch.json`
+4. **task** `rebuild_search_index`
 
 ---
 
@@ -661,24 +653,10 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 4. **task** `assign_permission_sets`
    - `api_names`: `['RLM_QuantumBit']`
 5. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_ExpressionSetManager']`
-6. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_UtilitiesPermset']`
-7. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_DecisionTableManager']`
-8. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_RebuildSearchIndex']`
-9. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_UsageUploader']`
-10. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_UsageOrchestration']`
-11. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_UsageDatatables']`
+   - `api_names`: `['RLM_ExpressionSetManager', 'RLM_UtilitiesPermset', 'RLM_DecisionTableManager', 'RLM_RebuildSear...`
 12. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__calmdelete`
    - `api_names`: `['RLM_CALM_SObject_Access']`
 13. **task** `deploy_post_setup_guide`  `when: project_config.project__custom__quantumbit`
-14. **task** `assign_permission_sets`  `when: project_config.project__custom__utils`
-   - `api_names`: `['RLM_RenewalQuotes']`
 15. **flow** `prepare_integrations`
 16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
@@ -752,7 +730,6 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 30. **flow** `prepare_ux`
 32. **flow** `prepare_scratch`
 33. **flow** `refresh_all_decision_tables`
-34. **task** `rebuild_search_index`
 35. **task** `empty_recycle_bin`  `when: org_config.scratch`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`

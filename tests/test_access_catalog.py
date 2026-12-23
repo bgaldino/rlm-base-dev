@@ -954,6 +954,31 @@ class ShippedSetsTest(unittest.TestCase):
                    if isinstance(s, dict) and s.get("flow") == "prepare_utils"]
         self.assertEqual(callers, ["prepare_quantumbit"])
 
+    def test_each_user_gets_the_post_utils_sets_in_one_step(self):
+        """One step for the running user, with every set the bundle ships, and one for the sales rep
+        persona, with the four it may have. Each runs after the bundle deploys, and only when it does."""
+        ships = {p.name.split(".")[0] for p in (REPO / "unpackaged" / "post_utils" / "permissionsets").iterdir()}
+        steps = list(self._build_steps())
+        at = {name: next(i for i, (task, _, _) in enumerate(steps) if task == name)
+              for name in ("deploy_post_utils", "create_personas_sales_rep_user")}
+        found = {}
+        for i, (task, options, when) in enumerate(steps):
+            if task != "assign_permission_sets":
+                continue
+            names = ac._step_assigns(task, options, self.cci["tasks"], self.sets, task)[1]
+            if ships & set(names):
+                self.assertEqual(len(names), len(set(names)))
+                found.setdefault(options.get("user_alias") or ac.RUNNING_USER, []).append((i, set(names), when))
+        self.assertEqual({who: len(v) for who, v in found.items()}, {ac.RUNNING_USER: 1, "salesrep": 1})
+        i, names, when = found[ac.RUNNING_USER][0]
+        self.assertEqual((names, when), (ships, "project_config.project__custom__utils"))
+        self.assertLess(at["deploy_post_utils"], i)
+        i, names, when = found["salesrep"][0]
+        self.assertEqual(names, {"RLM_DecisionTableManager", "RLM_RenewalQuotes", "RLM_UsageDatatables",
+                                 "RLM_UsageUploader"})
+        self.assertEqual(when, "project_config.project__custom__personas and project_config.project__custom__utils")
+        self.assertLess(max(at.values()), i)
+
     def test_a_recalculated_group_set_is_also_assigned(self):
         recalculated = {s["options"]["access_set"] for _, s in self._steps()
                         if s["task"] == "recalculate_permission_set_groups"}
