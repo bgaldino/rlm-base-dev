@@ -114,7 +114,7 @@ rather than inventing what might be in it.
 | `index.py show <id>` | The full pack — read this before working, not just the title |
 | `index.py claim <id>` | Pull, stamp, commit, **push**. Refuses an already-claimed pack |
 | `index.py release <id>` | Clear the claim and reopen |
-| `index.py close <id>` | Stamp, clear claim, `git mv` to `done/`, reindex, validate, push |
+| `index.py close <id> --pr <n>` | Record the PRs that delivered the pack, stamp, clear claim, `git mv` to `done/`, reindex, validate, push. Repeat `--pr` for several, or pass `--no-pr` when no PR delivered it; it refuses to run with neither |
 | `index.py --check` | Validate every pack; exit 1 on a closeout violation or stale index |
 
 `claim` and `close` take `--no-push` for offline work. It prints a warning, because an
@@ -171,8 +171,9 @@ part of the same work item when that approval is an agreed acceptance gate.
 and any uncommitted changes live, then `release 071` so another owner can take it.
 
 **Finishing.** After all agreed acceptance gates are met, rewrite the body into an
-Outcome, then `close 071` (which clears the claim). If it refuses, address the
-reported closeout requirement before retrying.
+Outcome, then `close 071 --pr <n>` (which clears the claim), or `close 071 --no-pr` when no
+pull request delivered it. If it refuses, address the reported closeout requirement before
+retrying.
 
 ## Validation Checks
 
