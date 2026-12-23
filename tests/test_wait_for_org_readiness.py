@@ -507,8 +507,9 @@ class Polling(unittest.TestCase):
     """_run_task against canned responses, with sleep and the clock stubbed."""
 
     def run_task(self, dt_results, index_results, project=None, org_config=None, **options):
+        """The canned lists are written for a check every 30 seconds; poll_seconds=None is the task's default."""
         task = object.__new__(mod.WaitForOrgReadiness)
-        task.options = options
+        task.options = {"poll_seconds": "30", **options}
         task.org_config = org_config or types.SimpleNamespace(instance_url="https://x.example", access_token="t")
         task.project_config = project or project_refreshing("Price Book Entries", "Asset Rate")
         task.logger = unittest.mock.Mock()
@@ -533,11 +534,17 @@ class Polling(unittest.TestCase):
                 return _reply(next(dt))
             return _reply(next_index())
 
-        clock = iter(range(0, 100000, 30))
+        now = [0]    # a check takes no time; only the sleeps between checks move the clock
+        self.slept = []
+
+        def sleep(seconds):
+            self.slept.append(seconds)
+            now[0] += seconds
+
         requests = types.SimpleNamespace(get=fake_get, RequestException=_RequestException)
         with unittest.mock.patch.dict(sys.modules, {"requests": requests}), \
-             unittest.mock.patch.object(mod.time, "sleep"), \
-             unittest.mock.patch.object(mod.time, "monotonic", side_effect=lambda: next(clock)):
+             unittest.mock.patch.object(mod.time, "sleep", side_effect=sleep), \
+             unittest.mock.patch.object(mod.time, "monotonic", side_effect=lambda: now[0]):
             result = task._run_task()
         return result, calls
 
@@ -668,12 +675,31 @@ class Polling(unittest.TestCase):
         result, _ = self.run_task([stale] * 9 + [_RequestException("reset")] * 4 + [running, DONE_TABLES], [BUILT])
         self.assertIn("elapsed_seconds", result)
 
-    def test_a_probe_that_throws_is_retried_a_couple_of_polls_then_fails(self):
+    def test_a_probe_that_throws_is_retried_for_a_minute_then_fails(self):
         limit = anon(message="System.LimitException: Too many SOQL queries: 101")
-        result, _ = self.run_task([limit, limit, DONE_TABLES, DONE_TABLES], [BUILT])
-        self.assertIn("elapsed_seconds", result)
+        result, _ = self.run_task([limit] * 6 + [DONE_TABLES], [BUILT], poll_seconds=None)
+        self.assertEqual(result, {"elapsed_seconds": 60})
         with self.assertRaisesRegex(Exception, "Too many SOQL"):
-            self.run_task([limit] * 10, [BUILT])
+            self.run_task([limit] * 20, [BUILT], poll_seconds=None)
+        self.assertEqual(sum(self.slept), 60)
+
+    def test_by_default_it_checks_every_10_seconds_for_up_to_20_minutes(self):
+        building = snapshots(log("IN_PROGRESS", None))
+        with self.assertRaisesRegex(Exception, "Still pending after 1200s"):
+            self.run_task([DONE_TABLES] * 200, [building], poll_seconds=None)
+        self.assertEqual(self.slept, [10] * 120)
+        for option, default in (("poll_seconds", "10"), ("timeout_seconds", "1200")):
+            self.assertIn(f"Default: {default}.", mod.WaitForOrgReadiness.task_options[option]["description"])
+
+    def test_no_build_step_or_task_sets_its_own_interval_or_limit(self):
+        import yaml
+        cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+        names = ("wait_for_org_readiness", "wait_for_snapshot_org_readiness")
+        options = [cci["tasks"][n].get("options") or {} for n in names]
+        options += [s.get("options") or {} for f in cci["flows"].values() for s in (f.get("steps") or {}).values()
+                    if s.get("task") in names]
+        self.assertEqual(len(options), 4)    # two tasks, each run by one step
+        self.assertFalse({"poll_seconds", "timeout_seconds"} & {k for o in options for k in o})
 
     def test_a_verdict_read_from_the_probe_output_fails_at_once(self):
         # Every expected table inactive, or none readable: the next poll would say the same.
@@ -749,14 +775,14 @@ class Polling(unittest.TestCase):
         pending = probe(table("Price Book Entries"), table("Asset Rate", "Stale", "In Progress"))
         with self.assertRaises(Exception) as caught:
             self.run_task([pending, DONE_TABLES], [BUILT, _Response("unavailable", status=503)],
-                          timeout_seconds="60", poll_seconds="30")
+                          timeout_seconds="30")
         self.assertIn("The last check failed", str(caught.exception))
         self.assertIn("503", str(caught.exception))
 
     def test_times_out_naming_only_what_is_pending(self):
         building = snapshots(log("IN_PROGRESS", None))
         with self.assertRaises(Exception) as caught:
-            self.run_task([DONE_TABLES] * 10, [building] * 10, timeout_seconds="90", poll_seconds="30")
+            self.run_task([DONE_TABLES] * 10, [building] * 10, timeout_seconds="90")
         self.assertIn("Search index", str(caught.exception))
         self.assertNotIn("Decision tables", str(caught.exception))
 

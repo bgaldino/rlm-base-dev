@@ -73,8 +73,10 @@ NO_INDEX_BUILD_GRACE_SECONDS = 120
 # Decision tables still pending with no refresh running and no change in what is pending
 # after this long: their queued refreshes have finished (or never started), so waiting will not help.
 STALE_IDLE_GRACE_SECONDS = 300
-# A probe that compiled but threw (a limit or row-lock error) is retried this many polls in a row before it fails the task.
-PROBE_FAILURES_TOLERATED = 2
+POLL_SECONDS = 10
+# A probe that compiled but threw (a limit or row-lock error) is retried this many polls in a row before it fails the task:
+# a minute at the default POLL_SECONDS.
+PROBE_FAILURES_TOLERATED = 6
 
 # The flow prepare_rlm_org step 33 runs, and the task class whose developerNames it refreshes.
 REFRESH_FLOW = "refresh_all_decision_tables"
@@ -304,7 +306,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             "required": False,
         },
         "poll_seconds": {
-            "description": "Seconds between checks. Default: 30.",
+            "description": f"Seconds between checks. Default: {POLL_SECONDS}.",
             "required": False,
         },
         "refresh_flow": {
@@ -317,7 +319,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         import requests
 
         timeout = _option_seconds(self.options.get("timeout_seconds"), "timeout_seconds", 1200)
-        poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", 30)
+        poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", POLL_SECONDS)
         flow = option_text(self.options.get("refresh_flow"), "refresh_flow", TaskOptionsError) or REFRESH_FLOW
         api_version = project_api_version(self.project_config, CumulusCIException)
         base = f"{self.org_config.instance_url}/services/data/v{api_version}"

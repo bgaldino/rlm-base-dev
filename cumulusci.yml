@@ -3508,7 +3508,7 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Wait until the decision table refreshes and the Product Catalog search index build
-      that prepare_rlm_org queued have finished, polling every poll_seconds (default 30).
+      that prepare_rlm_org queued have finished, polling every poll_seconds (default 10).
       Until both finish the catalog cannot be browsed and Place Sales Transaction refuses
       products with "Could not find product with ID". Waits on the tables named in the
       refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the
