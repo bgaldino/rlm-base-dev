@@ -63,7 +63,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         "index_and_search": {
             "description": "Turn on Index and Search in Product Discovery Settings, and Partial "
             "Search with it. prepare_rlm_org passes the index_and_search flag, which also makes "
-            "Product Code and SKU searchable before the step 34 index rebuild. Default false.",
+            "Product Code and SKU searchable before the build's index rebuild. Default false.",
             "required": False,
         },
         "partial_search": {

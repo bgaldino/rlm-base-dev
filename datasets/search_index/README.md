@@ -83,18 +83,19 @@ don't exist yet will cause an error.
 
 After configuring index fields, run `rebuild_search_index` to build the index
 with the new fields included (this happens automatically in `prepare_rlm_org`
-step 34).
+step 27, as the last step of `prepare_pricing_discovery`).
 
 ## Index and Search (`index_and_search` flag, off by default)
 
 With `index_and_search: true` (and `qb`), `prepare_pricing_discovery` turns on
 Index and Search and Partial Search in Setup (Robot, step 2) and applies
-`productsearch.json` (step 3), all before the step 34 rebuild. A partial
+`productsearch.json` (step 3), all before the rebuild
+in step 4. A partial
 Product Code or SKU (for example `SUPP` or `CMT-TKN`) then finds products in
 Product Discovery. What changes once Index and Search is on:
 
 - Product Discovery lists and searches the index, so a product loaded or edited
-  after step 34 doesn't appear until `rebuild_search_index` runs again and the
+  after that rebuild doesn't appear until `rebuild_search_index` runs again and the
   build finishes (a few minutes; `check_search_index_readiness` reports it).
 - The List Products API (`connect/cpq/products`) sorts only by Name and accepts
   only `eq` and `in` filters; other sort fields and `contains` return no rows,

@@ -139,16 +139,16 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 24 | prepare_constraints | Constraints + CML |
 | 25 | prepare_guidedselling | Guided selling PSets + metadata + Product2 field values (qb-guidedselling-products) |
 | 26 | prepare_revenue_settings | Revenue Settings (Robot) |
-| 27 | prepare_pricing_discovery | Pricing discovery refresh |
+| 27 | prepare_pricing_discovery | Pricing discovery refresh, product discovery settings (when `qb`), then the PCM catalog search index build (async): load products and configure the index before it |
 | 28 | prepare_large_stx | Large Transaction setting first (`post_large_stx_settings`), then large-deal sales-transaction metadata (when `large_stx`) |
 | 29 | prepare_personas | Persona profiles + PSGs + Sales Rep scratch user (when `personas`) |
 | 30 | prepare_ux | UX assembly + deploy (when `ux`) |
 | 32 | prepare_scratch | Scratch-only data (Account, Contact, BillingAccount) |
 | 33 | refresh_all_decision_tables | DT cache refresh |
-| 34 | rebuild_search_index | PCM catalog search index build (async) |
 | 35 | empty_recycle_bin | Recycle Bin purge (scratch orgs only) |
 | 36 | prepare_mcp | MCP surface: ECA + server config (when `mcp`); clone invocable + custom server (when `mcp_custom_server`) |
-| 37 | stamp_git_commit | Always last |
+| 37 | stamp_git_commit | After every step that changes the org |
+| 38 | wait_for_org_readiness | Always last: waits for the async work of steps 27 and 33 |
 
 ### Partial object deploys and retrieved pages
 

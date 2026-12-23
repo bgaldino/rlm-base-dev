@@ -279,7 +279,7 @@ either a built-in CCI class or a custom class in `tasks/`.
 ### 6. Flows (`flows`)
 
 Flows are organized as a hierarchy. The main entry point is `prepare_rlm_org`
-(37 steps, numbered 1-38; there is no step 31), which calls sub-flows:
+(36 steps, numbered 1-38; there is no step 31 or 34), which calls sub-flows:
 
 ```
 prepare_rlm_org
@@ -309,17 +309,16 @@ prepare_rlm_org
 ├── 24. prepare_constraints
 ├── 25. prepare_guidedselling
 ├── 26. prepare_revenue_settings
-├── 27. prepare_pricing_discovery
+├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
 ├── 28. prepare_large_stx [child steps gated on large_stx]
 ├── 29. prepare_personas [child steps gated on personas]
 ├── 30. prepare_ux [child steps gated on ux]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables
-├── 34. rebuild_search_index (PCM catalog search index, async)
 ├── 35. empty_recycle_bin (scratch orgs only)
 ├── 36. prepare_mcp [child steps gated on mcp; custom server on mcp_custom_server]
 ├── 37. stamp_git_commit
-└── 38. wait_for_org_readiness (waits for steps 33-34's async work)
+└── 38. wait_for_org_readiness (waits for the async work of steps 27 and 33)
 ```
 
 `[child steps gated on <flag>]` means the flag turns that sub-flow's work off, but

@@ -6,7 +6,7 @@ started have both finished. What matters:
   current flags: when: conditions are evaluated, nested flows followed, step options win
   over task options, and names dedupe case-insensitively as the refresh task does;
 - a rebuild in flight is not done, even when an earlier build completed (the build starts
-  one at step 34 on an org that may already have one);
+  one at step 27.4 on an org that may already have one);
 - a build inherited from a template is not done, and a failed build fails at once rather
   than waiting out the timeout;
 - a running refresh, a table not built in this org, a Stale table or a Failed one is not
@@ -28,6 +28,7 @@ Stdlib plus jinja2 (a CumulusCI dependency). Run with: python tests/test_wait_fo
 """
 import importlib.util
 import json
+import re
 import sys
 import types
 import unittest
@@ -574,7 +575,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(sum(u.endswith("snapshots") for u in calls), 3)
 
     def test_a_rebuild_that_shows_up_after_an_earlier_build_read_done_is_waited_on(self):
-        # Rerun: the first poll sees only the earlier build; step 34's rebuild shows up later.
+        # Rerun: the first poll sees only the earlier build; step 27.4's rebuild shows up later.
         earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
         rebuilding = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         rebuilt = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("COMPLETED", "2026-10-28T10:00:00.000Z"))
@@ -700,6 +701,49 @@ class Polling(unittest.TestCase):
                     if s.get("task") in names]
         self.assertEqual(len(options), 4)    # two tasks, each run by one step
         self.assertFalse({"poll_seconds", "timeout_seconds"} & {k for o in options for k in o})
+
+    def test_the_index_build_starts_once_after_every_step_that_changes_what_it_indexes(self):
+        import json
+        import yaml
+        cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+
+        def walk(flow):
+            for number, step in sorted(cci["flows"][flow]["steps"].items(), key=lambda kv: float(kv[0])):
+                if step.get("flow"):
+                    yield from walk(step["flow"])
+                else:
+                    yield step["task"], step.get("when")
+
+        steps = list(walk("prepare_rlm_org"))
+        names = [task for task, _ in steps]
+        # Once and with no condition: the wait at the end expects a build whatever the flags.
+        self.assertEqual([when for task, when in steps if task == "rebuild_search_index"], [None])
+        self.assertEqual(names[-1], "wait_for_org_readiness")
+        # prepare_pricing_discovery ends with it, so the build harness times it inside step 27.
+        self.assertEqual(list(walk("prepare_pricing_discovery"))[-1][0], "rebuild_search_index")
+        started = names.index("rebuild_search_index")
+        for task in ("insert_quantumbit_pcm_data", "insert_quantumbit_pricing_data",
+                     "insert_qb_guidedselling_products_data", "configure_search_index",
+                     "configure_product_discovery_settings"):
+            self.assertNotIn(task, names[started:])
+            self.assertIn(task, names[:started])
+        # Every later step but the permission set assignments and table refreshes, by name. A step
+        # added there has to be judged: if it changes products or the index configuration, it
+        # belongs before the index build; if not, add it here.
+        later = [t for t in names[started + 1:]
+                 if t != "assign_permission_sets" and not t.startswith("refresh_dt_")]
+        self.assertEqual(later, [
+            "deploy_post_large_stx_settings", "deploy_post_large_stx", "seed_large_deal_billing_treatment",
+            "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
+            "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
+            "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
+            "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
+            "stamp_git_commit", "wait_for_org_readiness"])
+        plan = json.loads((REPO / cci["tasks"]["insert_scratch_data"]["options"]["pathtoexportjson"]
+                           / "export.json").read_text())
+        loaded = {re.search(r"\bFROM\s+(\w+)", o["query"], re.I).group(1)
+                  for group in [plan, *plan.get("objectSets", [])] for o in group.get("objects", [])}
+        self.assertEqual(loaded, {"Account", "Contact", "BillingAccount"})
 
     def test_a_verdict_read_from_the_probe_output_fails_at_once(self):
         # Every expected table inactive, or none readable: the next poll would say the same.

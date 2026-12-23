@@ -564,6 +564,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
    - `index_and_search`: `$project_config.project__custom__index_and_search`
 3. **task** `configure_search_index`  `when: project_config.project__custom__qb and project_config.project__custom__index_and_search`
    - `path`: `datasets/search_index/productsearch.json`
+4. **task** `rebuild_search_index`
 
 ---
 
@@ -729,7 +730,6 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 30. **flow** `prepare_ux`
 32. **flow** `prepare_scratch`
 33. **flow** `refresh_all_decision_tables`
-34. **task** `rebuild_search_index`
 35. **task** `empty_recycle_bin`  `when: org_config.scratch`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`

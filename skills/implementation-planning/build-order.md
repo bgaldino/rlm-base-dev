@@ -117,7 +117,7 @@ citations, has nothing here to track.
 | 6 (constraints) | `prepare_constraints` | After the catalog |
 | 7 (documents) | `prepare_docgen` | Runs early, right after pricing data and before fulfillment |
 | 7 (UX) | `prepare_ux` | Runs late, after objects and pages exist |
-| Refresh triggers (before stage 8) | `refresh_all_decision_tables`, then `rebuild_search_index` | End of build, after all data loads; `prepare_pricing_discovery` runs earlier, after revenue settings |
+| Refresh triggers (before stage 8) | `rebuild_search_index` (last step of `prepare_pricing_discovery`), then `refresh_all_decision_tables` | The index build starts after revenue settings, once every product load is done; the refresh runs near the end of the build, after all data loads |
 
 The flow is ordered for one scripted build, so it also contains repo-specific items (demo
 catalog, personas, agents, community) that no customer graph needs unless

@@ -247,8 +247,8 @@ runs with the Salesforce CLI, Python and the repository's files.
    ([data plans](data-plans.md)). A harness build is resumed with
    `harness.py resume --run-id <run_id> --scenario <scenario> --keep-orgs` instead.
 2. **Decision tables and the search index are ready.**
-   `cci flow run check_org_readiness --org <cci-alias>`. Steps 33 and 34 of the build queue the
-   decision-table refreshes and the index build, and step 38 (`wait_for_org_readiness`) waits
+   `cci flow run check_org_readiness --org <cci-alias>`. Steps 27 and 33 of the build queue the
+   index build and the decision-table refreshes, and step 38 (`wait_for_org_readiness`) waits
    for both, so after a full build no table it waited on reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
    later load, a table can read Stale until its refresh finishes: after
    `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. It waits on the tables named in the flow's `refresh_dt_*` steps, the cost book table included; a table you mapped to a pricing recipe yourself is refreshed by the flow's `sync_pricing_data` step but not waited on until you add it, in `cumulusci.yml`, to the list of a `refresh_dt_*` step that runs for your flags. It passes a table whose refresh ended in `CompletedWithWarnings`, so check its log for "Refresh finished with warnings". A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.

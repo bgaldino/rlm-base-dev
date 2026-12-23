@@ -1,7 +1,8 @@
 """Custom CumulusCI task that holds the build until the catalog can be transacted against.
 
-``prepare_rlm_org`` queues decision table refreshes (step 33, ``refresh_all_decision_tables``)
-and starts a Product Catalog search index build (step 34). Both run asynchronously and take
+``prepare_rlm_org`` starts a Product Catalog search index build (step 27.4, the last step of
+``prepare_pricing_discovery``) and queues decision table refreshes (step 33,
+``refresh_all_decision_tables``). Both run asynchronously and take
 a few minutes, and until both finish the catalog cannot be browsed: a Place Sales
 Transaction made right after a build is refused with INVALID_API_INPUT "Could not find
 product with ID" (todo 312). This task polls until both have finished, so a build that
@@ -33,12 +34,12 @@ decision table check reads ``RLM_DecisionTableManagerController``, which
 - The search index is done when no build is in flight and the newest build finished since
   the org was created, on any snapshot that is not expired, completed and is on the active
   snapshot. A rebuild runs on a snapshot that is not active yet: one that ended any other way
-  fails the task, and one that completed is waited on until its snapshot is active. Step 34
+  fails the task, and one that completed is waited on until its snapshot is active. Step 27
   fails the build if it cannot start the index build (``rebuild_search_index`` defaults ``raise_on_failure`` to true).
   When it starts one, ``rebuild_search_index`` saves the server time of its request in the
   CCI org config, and only builds finished after it count: on a rerun against the same org an
   earlier build neither passes nor fails the wait. The org config reaches this task in the
-  same flow run and in a separate ``cci task run``, as the build harness runs each step.
+  same flow run and in a separate ``cci`` command, as the build harness runs each step.
   With no request time saved (the index rebuilt another way), any build finished since the
   org was created counts. If no build is in flight or finished, the task fails after a short
   grace rather than waiting out the timeout.
@@ -334,8 +335,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
                          f"flags: {', '.join(expected)}")
         probe = decision_table_probe(expected)
-        # Saved by rebuild_search_index (step 34) in the org config, so it reaches this task in the
-        # same flow run and in a separate `cci task run`, as the build harness runs each step.
+        # Saved by rebuild_search_index (step 27.4) in the org config, so it reaches this task in the
+        # same flow run and in a separate `cci` command, as the build harness runs each step.
         requested_at = (getattr(self.org_config, "config", None) or {}).get(REQUESTED_AT_KEY)
         if requested_at:
             self.logger.info(f"Counting only index builds finished after rebuild_search_index's request at {requested_at}.")

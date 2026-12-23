@@ -164,9 +164,9 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
     POSTs to ``connect/pcm/index/deploy`` to start a catalog index build. The
     build runs asynchronously on the platform (allow several minutes); this task
     only initiates it and reports the snapshot id, mirroring the
-    ``rlmRebuildSearchIndex`` LWC. Run it after the catalog/decision-table data
-    is in place (e.g. after ``refresh_all_decision_tables`` in
-    ``prepare_rlm_org``).
+    ``rlmRebuildSearchIndex`` LWC. Run it after the catalog data and the index
+    configuration are in place (in ``prepare_rlm_org`` it is the last step of
+    ``prepare_pricing_discovery``, step 27.4).
 
     A request that fails (no response or a non-2xx one) fails the task by default:
     ``prepare_rlm_org``'s last step, ``wait_for_org_readiness``, waits for the build this task
@@ -266,7 +266,7 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
 
         ``wait_for_org_readiness`` counts only index builds that finished after it, so on a
         rerun an earlier build cannot pass (or fail) the wait. It is kept in the org config
-        because the build harness runs each step as its own ``cci task run``, so a flow
+        because the build harness runs each step as its own ``cci`` command, so a flow
         return value would not reach the wait there. Taken from the response's ``Date``
         header: the server's clock, the one the build logs use.
         """
