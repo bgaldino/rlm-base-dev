@@ -83,17 +83,6 @@ project's `.agents/skills`, with links in `.claude/skills` and a `skills-lock.js
 per-user install, refreshes the skills you already have. It does not add skills the library has
 gained since; in a project, `npx skills update -p -y --discover` does (not tried per user).
 
-A **per-user** install made before the skills moved to `skills/` on 2026-12-22 does not update
-this way: the command reports "All global skills are up to date" and changes nothing. Install
-again over it, which replaces every skill and leaves no duplicate:
-
-```sh
-npx skills add bgaldino/rlm-base-dev --all -y -g
-```
-
-`--all` installs every skill for every client the installer supports. To choose, leave out
-`--all` and `-y`; a skill you do not choose stays at its old version.
-
 [Measured: 2026-12-23, installer `1.12.2`, clean containers]; the runs are in
 [Since the move](#since-the-move-to-skills).
 
@@ -125,8 +114,7 @@ by default for third-party marketplaces: run `claude plugin marketplace update r
 14 days, so files a script wrote into the install folder are not carried over: see
 [Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
 Claude Code. In Codex, `codex plugin marketplace upgrade rlm-base` moved the installed copy to the
-newest commit, in the same `local` folder. In both clients, an install made before the skills
-moved to `skills/` updates to the new layout with its commands above ([Since the move](#since-the-move-to-skills)). No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
+newest commit, in the same `local` folder. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
 2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`.
 Ours are there now, but no manifest has been written or tried. Copilot users take the zip, the
 installer or a clone.
@@ -181,15 +169,18 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 ### Since the move to `skills/`
 
 Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills. These checks
-cover installing, updating and listing; no skill was loaded in a session.
+cover installing, updating and listing; no skill was loaded in a session. For a short time after
+the move the repository kept a link to `skills/` at the old path, `.cursor/skills`. The two
+`npx skills update` results that compare all 53 skills come from the repository without that link; the plugin,
+`npx skills add` and `--discover` results come from when it was there.
 
 | Route | Result |
 |-------|--------|
 | Plugin, Claude Code `2.1.353` | A fresh install succeeds and its copy holds the 53 skills under `skills/` [Measured: 2026-12-22]. An install of the last commit before the move, updated with `claude plugin marketplace update rlm-base` and then `claude plugin update revenue-cloud-foundations@rlm-base`, moves to the new commit; a new session lists the 53 skills once each, from the new copy [Measured: 2026-12-23, fresh profile, a local copy of the repository as the source] |
 | Plugin, Codex CLI `0.179.0` | The same two results; the update command is `codex plugin marketplace upgrade rlm-base`, and the list was read from the CLI's app server, not a session [Measured: 2026-12-22 and 2026-12-23, fresh Codex home, a local copy of the repository as the source of the update] |
 | `npx skills add bgaldino/rlm-base-dev --all -y` | 53 skill folders in the project's `.agents/skills`, and the same 53 in `.claude/skills` [Measured: 2026-12-22, clean container with Node 22]. No second copy in `agent/skills` with installer `1.12.2` [Measured: 2026-12-23] |
-| `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra. From an older commit that held 52 skills, the update left 52, and adding `--discover` brought in the missing one [Measured: 2026-12-23, clean containers with Node 22] |
-| `npx skills update`, installer `1.12.2`, per user, from the same commit | Reports "All global skills are up to date" and leaves the old files. Running `npx skills add` again brings all 53 up to date, each listed once. A per-user install made after the move updates normally [Measured: 2026-12-23, clean containers with Node 22] |
+| `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra. From an older commit that held 52 skills, the update left 52, and adding `--discover` brought in the missing one [Measured: 2026-12-23, clean containers with Node 22, a local copy of the repository as the source of the first result] |
+| `npx skills update`, installer `1.12.2`, per user, from the same commit | All 53 end up the same as the repository's; `npx skills list -g` shows each once [Measured: 2026-12-23, clean container with Node 22, a local copy of the repository as the source] |
 | Zip | Built with `scripts/ai/build_skills_zip.py`: 53 skill folders, identical to `skills/`, and `LICENSE.txt`, with no symbolic links [Measured: 2026-12-23]. The release workflow has not been run since the move, and this zip was not loaded in a client |
 | Clone | See the [verification coverage](#verification-coverage) table below |
 
@@ -257,9 +248,8 @@ In a clone, each client finds the skills through its own project folder:
 | `skills/<name>/` | Canonical skill content; edit here |
 | `.agents/skills/<name>` | Relative directory link to the canonical skill for Codex and compatible clients |
 | `.claude/skills/<name>` | Relative directory link to the same skill for Claude Code and compatible clients |
-| `.cursor/skills` | One directory link to `skills/`, where the skills were before they moved. Kept for this release only and removed in the next: use `skills/` in anything new |
 
-Each per-skill link targets `../../skills/<name>`, so the entry point and its
+Cursor reads the per-skill links too; it has no folder of its own here. Each per-skill link targets `../../skills/<name>`, so the entry point and its
 supporting files stay together. There is one content copy. Read
 [`AGENTS.md`](../../AGENTS.md) for repository-wide rules before using a skill.
 The cross-repository manifest in `.claude/skill-manifest.yml` is separate from
@@ -284,13 +274,14 @@ ODT paths and routes template work to `document-generation`.
 ### Verification coverage
 
 Checked on macOS after the skills moved to `skills/`, when the library held 53. "Listed once" means
-every one of the 53 by name, none missing and none twice:
+every one of the 53 by name, none missing and none twice. All but the Copilot desktop app were
+checked without the former `.cursor/skills` link:
 
 | Client | Result |
 |--------|--------|
 | Claude Code `2.1.353` | Listed once in a new session's skill list, in a fresh clone and a fresh, signed-out profile [Measured: 2026-12-23]. No skill was loaded |
 | Codex CLI `0.179.0` | Listed once by the CLI's app server, in a fresh clone and a fresh, signed-out Codex home [Measured: 2026-12-23]. No skill was loaded |
-| Cursor desktop app `3.35.4` (installed under the name Grok Build) | Listed once under Settings, in a window opened after the move. An entry opens its `SKILL.md` through the `.cursor/skills` link [Measured: 2026-12-22] |
+| Cursor desktop app `3.35.4` (installed under the name Grok Build) | Listed once under Settings > Customize > Skills, in a new window on a fresh clone. The `toolchain` entry opens `.claude/skills/toolchain/SKILL.md` with its content [Measured: 2026-12-23]. The agent was not asked to list or load a skill |
 | GitHub Copilot CLI `1.0.129` | Listed once by `copilot skill list`, from `.agents/skills`, in a fresh clone [Measured: 2026-12-23]. Loading a skill in a session is unchecked |
 | GitHub Copilot desktop app (version not recorded) | In a session set to run on the computer, listed once in the `/` command list, in a fresh clone [Measured: 2026-12-23]. In a session set to run in the cloud, that list shows only built-in skills; whether such a session finds the project's skills when it runs is unchecked, and so is loading a skill in either |
 
@@ -321,7 +312,7 @@ clone's copy, which matches the checkout.
 
 ## Windows, downloads, and missing skills
 
-Git must check out the adapters (`.agents/skills/`, `.claude/skills/` and `.cursor/skills`) as symbolic links. Some Windows environments
+Git must check out the adapters (`.agents/skills/` and `.claude/skills/`) as symbolic links. Some Windows environments
 and archive extraction tools instead produce small text files containing the
 link target. Those files do not provide native discovery. Windows symlink
 checkout requires OS support/permission as well as Git's `core.symlinks`
