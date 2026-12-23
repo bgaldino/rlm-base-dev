@@ -273,8 +273,8 @@ stop when a full round makes no progress. See `scripts/apex/clearUsageData.apex`
 
 UnitOfMeasureClass, UsageResource, PUR and PUG load as Draft and are activated afterwards, in
 dependency order. The
-`prepare_rating` flow runs, in this order (the qb path; with `q3` on and `qb` off it runs
-the matching q3 plans instead):
+`prepare_rating` flow runs, in this order (the qb plans; with `q3` on too, it runs
+`q3-rating` and `q3-rating-entitlements` after step 3, and `q3-rates` after step 4):
 
 1. **`qb-rating`** (`insert_qb_rating_data`), pass 1 — `Upsert` the units, usage
    resources, policy records and ProductUsageResource (PUR). The objects that activation later sets

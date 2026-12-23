@@ -18,7 +18,7 @@ This plan is executed as **step 5** of the `prepare_rating` flow (when `rating=t
 | 7    | `activate_rating_records`| Runs `activateRatingRecords.apex`                  |
 | 8    | `activate_rates`         | Activates Draft RateCardEntry records (REST)       |
 
-`delete_qb_rates_data` (`deleteQbRatesData.apex`: deactivates Active entries, then deletes RCE, RABT, PBRC and RateCard) is a manual full teardown; no flow runs it.
+`delete_qb_rates_data` (`deleteQbRatesData.apex`: deactivates Active entries, then deletes RCE, RABT, PBRC and RateCard) is a manual full teardown; no flow runs it. It is org-wide: with `q3` on it deletes q3's rates too, so reload both plans afterwards.
 
 ### Task Definition
 

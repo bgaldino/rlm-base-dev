@@ -145,10 +145,11 @@ revision; the qb and q3 rating plans match existing PURs).
 
 **Fix:**
 1. Delete rating data: `cci task run delete_qb_rating_data --org beta` (manual teardown;
-   `prepare_rating` no longer runs it)
-2. Re-load: `cci flow run prepare_rating --org beta` (or run `insert_qb_rating_data`,
-   `insert_qb_rating_entitlements_data`, `insert_qb_rates_data`, then
-   `activate_rating_records` and `activate_rates`)
+   `prepare_rating` no longer runs it). It is org-wide, so it deletes q3's rating data too
+2. Re-load: `cci flow run prepare_rating --org beta`, with `q3` on if the org holds the q3
+   data (or run `insert_qb_rating_data`, `insert_qb_rating_entitlements_data`, for a q3 org
+   also `insert_q3_rating_data` and `insert_q3_rating_entitlements_data`, then
+   `insert_qb_rates_data`, `activate_rating_records` and `activate_rates`)
 
 `delete_qb_rating_data` does not need rates deleted first and leaves rate records in place (measured on 264, 2026-11-24).
 

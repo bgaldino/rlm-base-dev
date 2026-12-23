@@ -22,10 +22,9 @@ rules:
       Billing Settings names the legal entity and the tax treatment that the tax data creates.
       Turn tax on, or turn billing off.
 
-  # Not with q3 on: a q3 build loads the qb billing records too, so q3-needs-qb is the rule there.
   - id: billing-needs-qb
     severity: error
-    when: {billing: true, refresh: false, q3: false}
+    when: {billing: true, refresh: false}
     needs: {qb: true}
     fails_at: prepare_billing/deploy_billing_id_settings
     basis: derived
@@ -90,18 +89,10 @@ rules:
     fails_at: prepare_product_data/insert_q3_pcm_data
     basis: decided
     message: >-
-      q3 is meant to add to the qb data, not to replace it. Turn qb on, or turn q3 off.
+      The q3 data loads on top of the qb data, and no q3 step runs without it.
+      Turn qb on, or turn q3 off.
 
   # ── Warnings: printed, and the build goes on ───────────────────────────────
-  - id: q3-adds-nothing-yet
-    severity: warning
-    when: {q3: true, qb: true}
-    needs: {q3: false}
-    fails_at: prepare_product_data/insert_q3_pcm_data
-    basis: derived
-    message: >-
-      No q3 data will load: the q3 steps still run only with qb off.
-
   - id: portal-needs-billing
     severity: warning
     when: {billing_portal: true}

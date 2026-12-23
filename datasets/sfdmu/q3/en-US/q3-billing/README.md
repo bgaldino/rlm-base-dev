@@ -33,7 +33,7 @@ Product2.csv                             # 78 records
 
 ## Notes
 
-- **Mapping source:** the `sdb39-q3` source org's products (2026-11-02): 17 'Billing Policy - Arrears', 9
+- **Mapping source:** the q3 source org's products (2026-11-02): 17 'Billing Policy - Arrears', 9
   'Billing Policy - Advance', and 52 with no billing policy. Both policy names exist in qb-billing.
   The 52 rows with a blank `BillingPolicy.Name` are written as a null `BillingPolicyId`. On a fresh build
   that matches the product's existing value, so nothing changes.
