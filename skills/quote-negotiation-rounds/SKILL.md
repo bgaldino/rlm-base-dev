@@ -187,8 +187,9 @@ the order without a second sync on one quote (sync, then Accepted, then Create O
 rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
 
 1. Sync the final round (after any status write): Start Sync on the quote [Help:
-   `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`]. Sync runs
-   quote to opportunity only, flattens bundles and drops attributes (same article). With
+   `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`]. Per Help, sync runs
+   quote to opportunity only, flattens bundles and drops attributes (same article); with async off, an automated change to an
+   opportunity product can still write back ([`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md)). With
    Asynchronous Opportunity Sync on, flows call `syncQuoteOpportunity`
    [Dev guide: `actions-obj-sync-quote-opportunity`]. The repo's quote page has the
    `SyncQuote` action [Repo: `templates/flexipages/base/RLM_Quote_Record_Page.flexipage-meta.xml`],

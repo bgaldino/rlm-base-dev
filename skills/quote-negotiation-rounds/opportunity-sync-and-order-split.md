@@ -39,7 +39,7 @@ The way to pair a quote line with its opportunity product depends on the async s
 
 - **Async off:** start the sync by writing the quote's Id to `Opportunity.SyncedQuoteId` [M13]; Start Sync on the quote is the
   documented button [Help: `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`] but was not measured,
-  and `syncQuoteOpportunity` is gated on the async setting. To carry custom fields, use two triggers. One on the opportunity product (after insert) copies the values on the first
+  and `syncQuoteOpportunity` is gated on the async setting. To carry custom fields, use two triggers. One on the opportunity product (after insert, handing the update to a Queueable as measured) copies the values on the first
   sync; one on the quote line copies later edits, because an edit to a custom field alone does not make the
   sync write the opportunity product [M13]. The copy saves the opportunity product, so check that prices on
   the quote do not move [inferred from the write-back above].
@@ -114,13 +114,13 @@ queries), then your copy automation; with async off, the copy automation only (`
 event with `HasErrors` true, or no match in about 5 minutes, is a stop. Then read both sides (last two queries):
 
 ```bash
-sf data query -q "SELECT LastSyncTime, SyncedQuoteId FROM Opportunity WHERE Id = '<OpportunityId>'" --target-org <sf_alias_or_username>
-sf data query -q "SELECT LastModifiedDate, IsSyncing FROM Quote WHERE Id = '<QuoteId>'" --target-org <sf_alias_or_username>
+sf data query -q "SELECT SyncedQuoteId, LastSyncTime FROM Opportunity WHERE Id = '<OpportunityId>'" --target-org <sf_alias_or_username>
+sf data query -q "SELECT LastModifiedDate FROM Quote WHERE Id = '<QuoteId>'" --target-org <sf_alias_or_username>
 sf data query -q "SELECT Id, OpportunityLineItemId, Quantity, <Custom_Field__c> FROM QuoteLineItem WHERE QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
 sf data query -q "SELECT Id, <Pairing_Formula__c>, Quantity, UnitPrice, <Custom_Field__c> FROM OpportunityLineItem WHERE OpportunityId = '<OpportunityId>'" --target-org <sf_alias_or_username>
 ```
 
-Pair the rows on `OpportunityLineItemId` (async off) or on the formula field (async on). Every quote line must have
+`SyncedQuoteId` must be this quote. Pair the rows on `OpportunityLineItemId` (async off) or on the formula field (async on). Every quote line must have
 one opportunity product with the same quantity and the same custom value.
 
 **Split.** Wait for: with several orders, the `AsyncOperationTracker` record named by the action's `requestId` and
@@ -129,9 +129,10 @@ one opportunity product with the same quantity and the same custom value.
 
 ```bash
 sf data query -q "SELECT Id, Status FROM AsyncOperationTracker WHERE Id = '<requestId>'" --target-org <sf_alias_or_username>
-sf data query -q "SELECT Order.OrderNumber, Order.EffectiveDate, Order.ShippingStreet, Product2.Name, Quantity, TotalPrice, <Site__c> FROM OrderItem WHERE Order.QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
+sf data query -q "SELECT Order.OrderNumber, Order.EffectiveDate, Order.ShippingStreet, Order.ShippingCity, Order.ShippingState, Order.ShippingPostalCode, Order.ShippingCountry, Product2.Name, ServiceDate, Quantity, TotalPrice, <Site__c> FROM OrderItem WHERE Order.QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
 ```
 
-There must be as many order products as quote lines, one value of the split field in each order, and, after
-stamping, each site's address on its order. For a split by group, compare each order's products and quantities with the
+There must be as many order products as quote lines, with the same quantities and total prices, and one value of the split
+field in each order. After stamping, every shipping field must equal the site's and `EffectiveDate` the earliest `ServiceDate`
+in that order. For a split by group, compare each order's products and quantities with the
 lines of its quote line group (`SELECT QuoteLineGroup.Name, Product2.Name, Quantity FROM QuoteLineItem WHERE QuoteId = '<QuoteId>'`).

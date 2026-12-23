@@ -44,8 +44,8 @@ component, and the Product List Page flow component. Properties a partner usuall
 configurator when a product is added. The closest setup is **Hide Add for Configurable Products** with a labelled
 Configure button, so the rep has to go through Configure. It covers the product list only, not Quick Add or API lines. [inferred]
 
-**Objects other than quote and order.** Browse Catalogs works on quotes and orders. [Help: `ind.qocal_discover_and_configure_products`]
-Elsewhere, put the Product List Page in a custom component, subscribe to the `productDiscovery_notification` message
+**Objects other than quote and order.** Browse Catalogs works on quotes and orders, and an account page has **View
+Catalogs**. [Help: `ind.qocal_discover_and_configure_products`] On other objects, such as an opportunity, put the Product List Page in a custom component, subscribe to the `productDiscovery_notification` message
 channel and write the records yourself. [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`]
 Set its target object (**Add Products To**) to None, since it accepts only Quote, Order or None [Platform behaviour, traced], and give it a
 **Custom Action Label**. [Help: `ind.product_catalog_product_discovery_component_properties`] [Open: run it on an opportunity page: do products list,
