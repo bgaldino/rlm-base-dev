@@ -232,7 +232,10 @@ the agent to stop at that step and tell you.
 
 State the org and what the agent may change. Use a scratch or sandbox org first.
 
-**Connect your org** (you do not need the setup above for this one: it signs in, and may install the Salesforce CLI, Python or this library's plugin after asking)
+**Start from the repository's link**, with nothing installed and no clone: use the prompt in the README's
+[Set up with your agent](../../README.md#set-up-with-your-agent).
+
+**Connect your org** (you do not need the setup above for this one: it signs in, and may install the Salesforce CLI, Python or this library after asking)
 
 ```text
 Use the setup skill to connect my org at <your org's URL>. Tell me what you find first,

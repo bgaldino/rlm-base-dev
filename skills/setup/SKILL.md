@@ -2,7 +2,7 @@
 name: setup
 description: >-
   Get me connected: sign in to a Salesforce org with the sf CLI, install only what is
-  missing (the sf CLI, Python, this library's plugin), and run one read-only check. Use for /setup, "set me up",
+  missing (the sf CLI, Python, this library), and run one read-only check. Use for /setup, "set me up",
   "connect my org", "install the Salesforce CLI", or when a person who only wants to use
   these skills on an org has no working connection. It asks before every install and never
   asks for a password. To only look at what a setup can run, use setup-tiers; to build
@@ -44,7 +44,8 @@ library's files, and a closing check. When Salesforce's plugin is installed, thi
 3. **Before an install, say four things:** what is installed, from where, where it lands and
    how to remove it. They are in [`installs.md`](installs.md). Then run it through your client's
    own approval prompt.
-4. **Only the `sf` CLI, Python and this library's own plugin**, and on Linux the one small system
+4. **Only the `sf` CLI, Python and this library** (its plugin, or where a client has none, its skill
+   files or a clone), and on Linux the one small system
    library the CLI may need (`libatomic`). Anything else is another skill's job.
 5. **The person types every credential**, in the browser or in the installer's own window. If
    they paste a password, token or auth URL into the chat, do not use it: tell them to change or
@@ -73,11 +74,33 @@ library's files, and a closing check. When Salesforce's plugin is installed, thi
 | Situation | Use this skill? | Notes |
 |---|---|---|
 | "/setup", "set me up", "connect my org" | Yes | Start at step 1 |
+| The person gave only the repository's link, and nothing is installed | Yes | [Starting from only a link](#starting-from-only-a-link), then step 1 |
 | "What can I do here?" with no wish to change anything | No | `setup-tiers`: it only looks |
 | Another skill needs the `workstation` door and it is not open | Yes, if the person agrees | Come back to that skill after |
 | Build an org, load data, contribute | No | `toolchain`, or the container in `docker/README.md` of the repository |
 | Connect through the Salesforce MCP Server | No | A second route, for an org prepared for it: `mcp-integration/salesforce-mcp-server.md` |
 | Windows | No | Not covered here. The vendor's install page is `https://developer.salesforce.com/tools/salesforcecli` |
+
+## Starting from only a link
+
+For a session that began with the repository's link: no copy of this library, and perhaps no folder.
+You may be reading this on the web, or in a copy that was installed a moment ago.
+
+If you have no shell, or run in the cloud and not on the person's computer, install nothing: it would not
+reach their computer, and the sign-in needs their browser. Read and plan from the skills on the web, and say so.
+
+1. **A folder to work in.** If the session has no folder, or is in a temporary one, the home folder or an
+   install folder, ask the person which folder to use. Offer to make a new one, and make it after a yes.
+   If their app chooses the folder, have them open it there. Run every command from it: the scripts write
+   their files to the current folder.
+2. **A copy of this library.** Without one, do step 2 below first, then add it, after a yes, the way
+   `installs.md` says: [the plugin](installs.md#this-librarys-plugin) in Claude Code or Codex,
+   [the skill files or a clone](installs.md#this-library-in-another-client) in another client. On a managed computer install nothing, and read the skills on the web.
+3. **Go on from the new copy, in this session.** Open its `skills/setup/SKILL.md` by its full path and
+   start at step 1. You cannot start the skill by name yet: a skill installed during a session is not in
+   that session's list. `installs.md` says when it will be. If no copy was added (the person said no, a
+   managed computer, no Git), go on from the web at step 1, with the hand checks in place of the detector, and do not
+   propose it again.
 
 ## The steps
 
@@ -95,8 +118,8 @@ On macOS, `/usr/bin/python3` can be a stub that opens an install window when it 
 is the path you got, run `xcode-select -p` first: if it fails, treat Python as missing and do not
 run `python3`.
 
-With Python, run `setup-tiers`' detector by its full path from the person's own folder; without
-it, do the [hand checks](../setup-tiers/SKILL.md#hand-checks-when-python-is-not-available):
+With Python and these skills on disk, run `setup-tiers`' detector by its full path from the person's own
+folder; without either, do the [hand checks](../setup-tiers/SKILL.md#hand-checks-when-python-is-not-available):
 
 ```sh
 python3 <skills folder>/setup-tiers/scripts/detect_doors.py
@@ -111,7 +134,7 @@ Then act on what is missing, in this order:
 |---|---|
 | Nothing missing | Install nothing, and say so. Step 4 |
 | `sf` or Python missing | Step 2, then step 3 |
-| The repository's files missing ("only the skill files are installed") | Step 2, then step 3, which proposes the plugin where the client has one |
+| The repository's files missing ("only the skill files are installed") | Step 2, then step 3, which proposes the plugin, or a clone in a client without one |
 | No unexpired org returned | Step 4 |
 | `sf org list` failed or timed out | Step 4, "The list failed". A failed list says nothing about sign-ins |
 
@@ -138,12 +161,12 @@ Read [`installs.md`](installs.md) and take the **first route that fits**, one in
 | Python, macOS | The python.org installer, with "Shell profile updater" unticked |
 | Python, Linux | The distribution's package. The person runs it, because it needs `sudo` |
 | Repository files, in Claude Code or Codex | This library's plugin, if it is not installed yet, there is no clone, and Git works |
-| Repository files, in another client | Nothing to install: `npx skills add` brings skill files only. Go on, and name the gap in step 6 |
+| Repository files, in another client | A clone, only if the person wants the skills that run scripts, has none yet, and Git works. Otherwise go on, and name the gap in step 6 |
 
 The repository's files are the scripts, docs and data that many skills run or read. The detector
 looks for them from its own real folder upward, so it finds them in a plugin copy and in a clone, and
-you never propose the plugin there. A clone is for people who want to build orgs: propose it only
-then, through [`toolchain`](../toolchain/SKILL.md).
+you never propose the plugin there. In Claude Code and Codex a clone is only for people who want to build
+orgs: propose it only then, through [`toolchain`](../toolchain/SKILL.md).
 
 No admin rights and no Python: do not look for another way in. Go on without it, and say in step 6
 that skills which run Python scripts will not work yet.
@@ -268,8 +291,8 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 3. The check you ran and what it returned.
 4. What they can do now: skills whose Needs line stops at the CLI, Python and the repository's files
    (see [`setup-tiers`](../setup-tiers/SKILL.md) → Reporting). Offer one read-only first task.
-5. Anything still missing, and what that rules out. After a plugin install, that a new session uses
-   the plugin's copy.
+5. Anything still missing, and what that rules out. After an install of this library, when its
+   skills will be in the list (`installs.md`).
 6. What the `build` door would add: creating and building orgs, loading data and running `cci`
    tasks. If they want that, go on with [`toolchain`](../toolchain/SKILL.md). It installs much
    more, so ask first.
@@ -277,73 +300,33 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 ## When Salesforce's own plugin is installed
 
 The `salesforce-development` plugin from Salesforce's sf-skills collection checks and updates the `sf` CLI
-too. It is installed when `salesforce-development:platform-environment-validate` is in your own list of
-skills, in Claude Code and in Codex. Use it for the `sf` part, and do the rest here:
+too. When it is installed, read [`salesforce-plugin.md`](salesforce-plugin.md) before you use it. In short:
 
-| Part | Who does it |
-|---|---|
-| Is `sf` there? | Step 1's `sf --version`. Nothing else is needed for setup |
-| Is `sf` current and working? | That skill's scan: load it yourself and read its **Salesforce CLI** row. If you cannot load it, ask the person to run the plugin's `setup` command (`/salesforce-development:setup` in Claude Code). Read the note below first |
-| Install or update `sf` | Step 2 first: the plugin has no stop for a managed computer. If npm fits by the test in [`installs.md`](installs.md#salesforce-cli-with-npm), let the plugin install it; its command is the same one. If not, take another route of step 3. For an update, use the command it proposes. It asks before each one, and you still give the "Say" line |
-| Sign in | The command of step 4. The plugin's own `login` command is the person's to choose: say first that it puts the org's URL, username and org id into the session and may suggest setting a default org. Same alias and URL, then step 5 |
-| Python, the repository's files, managed computers, which kind of org, the read-only check | This skill. The plugin covers none of these |
-
-**Its scan contacts the default org**, if one is set, and can print that org's name, which may be a
-username. Find out first, without showing it:
-
-```sh
-sf config get target-org --json 2>/dev/null | grep -q '"value"' && echo "a default org is set"
-```
-
-If one is set, tell the person what the scan does and ask. If they say no, skip the scan. Do not repeat the
-name in your reply.
-
-- **Its verdict covers more than you need.** It marks Node.js, npm and Git `critical` when they are
-  missing, so it can say the toolchain is not ready when `sf` is fine. Offer only the `sf` item.
-- An `sf` that is not the latest release shows as a warning. Offer the update; setup does not need it.
-- Its scan writes a few small files to `.sf/` in the current folder. In a Salesforce project folder, one of
-  them can hold the default org's name.
-- In Claude Code its `login` falls back to `sf org login device-code` where there is no browser. The CLI
-  has no such command (2.162.7).
-
-**Tell the person once** that in Claude Code the plugin, by default, blocks some raw `sf` commands until its own
-skill for that command has run: `sf data` commands that write, `sf apex run`, `sf project retrieve` and
-`sf project generate manifest`. Some skills in this library use them. The setting is its **Skills-first enforcement** option, or the `SF_PLUGIN_SKILLS_FIRST` environment variable.
-It is a guard, so changing it is their decision: do not change it or suggest turning it off.
-
-**When it is not installed**, do not install it unasked. In step 6 you may name it as one option for
-someone who also develops on Salesforce: it brings many skills, and also hooks, MCP servers and that guard. The
-person installs it: `/plugin install salesforce-development@claude-plugins-official` in Claude Code
-[Read: 2026-12-23, the plugin's README].
-
-[Measured: 2026-12-23, plugin 2.11.0, containers with no org signed in: the skill is listed in both
-clients, the scan's rows with and without `sf`, the two files it wrote there, and the guard's own script on `sf data` and
-`sf apex run`. Read, in its source: what the scan does with a default org, the rest of the guard, its
-install commands, `setup` and `login`.]
+- **It can check, install and update `sf`.** Its scan contacts the default org, if one is set, and can print
+  that org's name: find out first, and ask.
+- **A managed computer still stops every install** (step 2). The plugin has no such stop.
+- **Sign in with step 4's command.** The plugin's own `login` is the person's to choose, after you say what it
+  puts into the session.
+- **Tell the person once** that in Claude Code it blocks some raw `sf` commands. Do not change that setting.
+- **When it is not installed**, do not install it unasked. In step 6 you may name it; that page says how.
 
 ## Sub-files
 
 - [`installs.md`](installs.md): read before proposing any install. The commands for each route, what
   each one puts on the computer, how to remove it, PATH after a TAR install, and why a container
   is not offered.
+- [`salesforce-plugin.md`](salesforce-plugin.md): read when Salesforce's own `salesforce-development`
+  plugin is installed. Which part it does, what its scan contacts and writes, and the commands it blocks.
 
 ## Examples
+
+Two more, for proposing an install, are at the end of [`installs.md`](installs.md#examples).
 
 **Everything is there.** The detector says `workstation` is `yes`. "You have the CLI, Python and the
 files, so there is nothing to install. Which of these orgs do you want to use?" Then steps 5 and 6.
 
-**A Mac with nothing, not managed, no Node.js.** "The Salesforce CLI is missing. I would download Salesforce's
-own installer from developer.salesforce.com. It puts the CLI in `/usr/local/lib/sf` with links `sf`
-and `sfdx` in `/usr/local/bin`, and asks for your Mac password in its own window. To remove it later you delete
-those. The CLI sends usage data to Salesforce unless you turn that off. Shall I download and open it?" After a yes and a working `sf --version`, propose Python the same way.
-
 **A company laptop.** `sf` is missing and `MDM enrollment: Yes`. "This computer is managed, so I will
 not install anything. Your IT desk or software catalog is the way to get the Salesforce CLI." Stop.
-
-**A skills-only copy in Claude Code.** `sf`, Python and an org are there; "only the skill files are
-installed". `claude plugin list` does not show the plugin, the person has no clone, and Git works. "Many
-skills here run scripts that your copy does not have. This library's plugin brings them, and later
-updates." Give the "Say" line, and install after a yes.
 
 **A production org.** The query returns `false,Enterprise Edition,` with no date. Say it is
 production, run the read-only check, and wait for the person to ask before anything that writes.

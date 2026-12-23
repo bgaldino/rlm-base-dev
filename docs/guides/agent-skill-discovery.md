@@ -6,6 +6,9 @@ use the [`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill to see what
 your setup can run. A clone stays the route for anyone who builds orgs or edits this
 repository.
 
+If you have only the repository's link, start with the README's
+[Set up with your agent](../../README.md#set-up-with-your-agent): your agent can do the install, asking first.
+
 ## Which route
 
 There are four ways to get the skills: the zip, the installer, the plugin and a clone.
@@ -27,7 +30,7 @@ hold more than one copy (one of the installer's per-project runs left two: see b
 | Route | Needs | What it carries | What that lets you do |
 |-------|-------|-----------------|-----------------------|
 | **Zip** | Nothing installed. Download, unzip | A folder per skill and `LICENSE.txt`. No `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read and plan with the skills that need only their own files, which is most of them (`knowledge`); each skill's Needs line says |
-| **`npx skills add`** | Node 22.20 or later | The same skill folders, installed per project or per user | The same as the zip |
+| **`npx skills add`** | Node 22.20 or later, and Git | The same skill folders, installed per project or per user | The same as the zip |
 | **Plugin** (Claude Code, Codex) | The client's plugin command | A copy of the whole repository in the plugin cache: the skills plus its scripts, docs and data (large; [size](#3-plugin)) | Also run the repository's read and verify scripts against an org, once you have the Salesforce CLI, Python and a signed-in org (`workstation`) |
 | **Clone** | Git, symlink support | Everything, under git | All of the above; with the build toolchain installed, build orgs and load data (`build`); contribute changes |
 
@@ -64,7 +67,7 @@ Those are files, not skill folders: copy only the skill folders into the skills 
 Windows has not been tried yet. It holds the skills only: files a skill points at elsewhere in the
 repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
 
-### 2. `npx skills add` (Node 22.20 or later)
+### 2. `npx skills add` (Node 22.20 or later, and Git)
 
 ```sh
 npx skills add bgaldino/rlm-base-dev
@@ -78,6 +81,10 @@ links to them in `~/.claude/skills`. Run per project (`--all -y`), it put them i
 project's `.agents/skills`, with links in `.claude/skills` and a `skills-lock.json` file; on
 2026-12-20 it also left a second copy in `agent/skills`, which installer `1.12.2` did not on
 2026-12-23 ([What was verified](#what-was-verified)).
+
+With `-y` it replaces a skill of the same name without asking, so look first at what the folder holds.
+`npx skills remove bgaldino/rlm-base-dev -y`, run in the project, removes this library's skills and leaves
+others [Measured: 2026-12-23, installer `1.12.2`, per project, clean container].
 
 **Updating.** `npx skills update -p -y` in the project, or `npx skills update -g -y` for a
 per-user install, refreshes the skills you already have. It does not add skills the library has
@@ -149,8 +156,8 @@ by the release workflow run by hand, which keeps it as a workflow artifact).
 
 The first table was run on 2026-12-20, when the skills were still under `.cursor/skills/`. What
 has been checked since they moved to `skills/` is in [Since the move](#since-the-move-to-skills);
-the setup question, the script runs, and a zip or installer copy inside a client have not been rerun. The library
-held 53 skills both times. The plugin and zip rows were run on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
+the setup question, the script runs, and a zip or installer copy inside a client have not been rerun, except for the two "during a session" rows there. The library
+held 53 skills both times, except where a row there says otherwise. The plugin and zip rows were run on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
 org can do, the session used `setup-tiers` without being told to and gave its answer.
@@ -171,12 +178,13 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 
 ### Since the move to `skills/`
 
-Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills. These checks
-cover installing, updating and listing; no skill was loaded in a session on these routes. From a
-clone, one was, in Cursor only ([verification coverage](#verification-coverage)). For a short time after
+Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills, and 54 (with
+`setup`) for the two rows that say "during a session". Those two rows are also the only ones that loaded a
+skill in a session, in Claude Code; the others cover installing, updating and listing. From a clone, a skill was loaded in
+Cursor only ([verification coverage](#verification-coverage)). For a short time after
 the move the repository kept a link to `skills/` at the old path, `.cursor/skills`. The two
 `npx skills update` results that compare all 53 skills come from the repository without that link; the plugin,
-`npx skills add` and `--discover` results come from when it was there.
+`npx skills add` and `--discover` results come from when it was there, except the two "during a session" rows.
 
 | Route | Result |
 |-------|--------|
@@ -185,6 +193,8 @@ the move the repository kept a link to `skills/` at the old path, `.cursor/skill
 | `npx skills add bgaldino/rlm-base-dev --all -y` | 53 skill folders in the project's `.agents/skills`, and the same 53 in `.claude/skills` [Measured: 2026-12-22, clean container with Node 22]. No second copy in `agent/skills` with installer `1.12.2` [Measured: 2026-12-23] |
 | `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra. From an older commit that held 52 skills, the update left 52, and adding `--discover` brought in the missing one [Measured: 2026-12-23, clean containers with Node 22, a local copy of the repository as the source of the first result] |
 | `npx skills update`, installer `1.12.2`, per user, from the same commit | All 53 end up the same as the repository's; `npx skills list -g` shows each once [Measured: 2026-12-23, clean container with Node 22, a local copy of the repository as the source] |
+| Plugin, installed during a session (from an empty folder) | In both clients the `setup` skill can be read from the installed copy at once, but not started by name. `setup-tiers`' script, run from the empty folder, finds the repository files and writes nothing into the install folder; a script with helper modules leaves only Python's `__pycache__` folders there. In Claude Code `2.1.353`, `/reload-plugins` lists the skills in the same session and `setup` then loads. In Codex CLI `0.179.0`, the same session still does not list them and a new one does [Measured: 2026-12-23, containers, a local copy of the repository as the source, scripted replies in place of a model] |
+| `npx skills add`, run during a session (Claude Code `2.1.353`, from an empty folder) | `setup` is unknown in the open session, and loads in a resumed or new one [Measured: 2026-12-23, the same way] |
 | Zip | Built with `scripts/ai/build_skills_zip.py`: 53 skill folders, identical to `skills/`, and `LICENSE.txt`, with no symbolic links [Measured: 2026-12-23]. The release workflow has not been run since the move, and this zip was not loaded in a client |
 | Clone | See the [verification coverage](#verification-coverage) table below |
 
@@ -242,6 +252,19 @@ To build orgs from it, install the build toolchain:
 [local installation](local-installation.md). Start builds from the clone itself, not from
 a git worktree: the [`build-harness`](../../skills/build-harness/SKILL.md) skill
 says why under "Where to run a build".
+
+### A clone for the scripts only
+
+For a client with no plugin, when you want the skills that run scripts and do not plan to build. A shallow
+clone holds the latest commit of `main` only, about 220 MB [Measured: 2026-12-23]. Write the folder's full
+path, because `~` is not expanded inside the quotes:
+
+```sh
+git clone --depth 1 https://github.com/bgaldino/rlm-base-dev "<folder>/rlm-base-dev"
+```
+
+`git -C "<folder>/rlm-base-dev" pull` updates it. To build orgs from it later, bring in the history of `main`
+with `git -C "<folder>/rlm-base-dev" fetch --unshallow`; for another branch, make a full clone.
 
 ## Shared content and discovery paths
 

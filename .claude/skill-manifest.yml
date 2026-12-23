@@ -1198,10 +1198,11 @@ foundations:
       path: skills/setup/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
-      purpose: 'Get me connected: sign in to a Salesforce org with the sf CLI, install only what is missing (the sf CLI, Python, this library''s plugin), and run one read-only check. Use for /setup, "set me up", "connect my org", "install the Salesforce CLI", or when a person who only wants to use these skills on an org has no working connection. It asks before every install and never asks for a password. To only look at what a setup can run, use setup-tiers; to build orgs or install the full toolchain, use toolchain.'
+      purpose: 'Get me connected: sign in to a Salesforce org with the sf CLI, install only what is missing (the sf CLI, Python, this library), and run one read-only check. Use for /setup, "set me up", "connect my org", "install the Salesforce CLI", or when a person who only wants to use these skills on an org has no working connection. It asks before every install and never asks for a password. To only look at what a setup can run, use setup-tiers; to build orgs or install the full toolchain, use toolchain.'
       consumed_by_pmos: []
       sub_skills:
         - skills/setup/installs.md
+        - skills/setup/salesforce-plugin.md
       related_skills:
         - decision-tables
         - setup-tiers

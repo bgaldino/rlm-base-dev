@@ -7,6 +7,7 @@ to build, configure, and maintain Salesforce environments. The library brings
 together skills grounded in documentation, metadata, and code, supported by
 deployment automation and example datasets.
 
+**[Set up with your agent](#set-up-with-your-agent)** ·
 **[Start here](#start-here)** ·
 **[Browse the skills](skills/README.md)** ·
 **[Explore the documentation](docs/index.md)** ·
@@ -14,6 +15,33 @@ deployment automation and example datasets.
 
 **Which release this branch carries:** see [branch information](#branch-information) before
 choosing an org or release.
+
+## Set up with your agent
+
+You can start from the link alone, with no clone. Open your coding agent and paste:
+
+```text
+Help me set up https://github.com/bgaldino/rlm-base-dev. Read its README first, ask me
+before you install anything, and stay read-only in my org.
+```
+
+**For an agent that was given only the link:**
+
+1. **When to install nothing.** You have no shell, or you run in the cloud and not on the person's
+   computer: read and plan from the skills here. The computer is managed by the person's company
+   (ask): follow step 2 of the [`setup` skill](skills/setup/SKILL.md) from here.
+2. **Working folder.** If the session has none, ask the person which folder to use. The
+   scripts write their files there, so not a temporary folder.
+3. **Get the library, after a yes.** In Claude Code or Codex, install the plugin. In another
+   client, `npx skills add` brings the skill files, without the scripts many skills run. Clone only
+   to build orgs, or when such a client needs the scripts. What to tell the
+   person first, and the commands or where they are:
+   [the plugin](skills/setup/installs.md#this-librarys-plugin),
+   [another client](skills/setup/installs.md#this-library-in-another-client).
+4. **Read `skills/setup/SKILL.md` in the new copy and follow it.** Open it as a file: a skill
+   installed during a session is not in that session's list yet. With no new copy (a no, or no Git),
+   follow it from here. Its section
+   [Starting from only a link](skills/setup/SKILL.md#starting-from-only-a-link) has the details.
 
 ## Start here
 
@@ -45,7 +73,7 @@ You do not need to clone this repository to use the skills. In Claude Code, add 
 `claude plugin marketplace add bgaldino/rlm-base-dev`, then
 `claude plugin install revenue-cloud-foundations@rlm-base` (the installed copy is large; Codex
 has the same plugin, and the guide gives its commands). In any client,
-`npx skills add bgaldino/rlm-base-dev` (needs Node.js; the guide gives the version) installs the skill files alone,
+`npx skills add bgaldino/rlm-base-dev` (needs Git and Node.js; the guide gives the version) installs the skill files alone,
 as does the skills zip from a `skills-v<version>` release on the
 [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) once one is listed. The zip
 has been tried in Claude Code, Codex and GitHub Copilot; the installer in a clean container, where
