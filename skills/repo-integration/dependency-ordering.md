@@ -42,7 +42,7 @@ paths are forceignored.
 | Flexipages/compact layouts | `templates/` → `unpackaged/post_ux/` | Referenced by actionOverrides |
 | Content assets | A bundle deployed before the page or app that names them | Named by developer name |
 
-**Never ship one content asset name in two bundles that both deploy.** The first file stays: a second
+**Never ship different images under one content asset name in two bundles that both deploy.** The first file stays: a second
 deploy under the same developer name succeeds, but adds no version and changes no bytes
 [Measured: 2026-12-22, 264]. A later bundle cannot overwrite a placeholder, so gate the two bundles
 so that only one runs, as `deploy_quantumbit` and `deploy_post_brand_placeholders` do.

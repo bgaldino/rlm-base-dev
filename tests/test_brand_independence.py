@@ -68,8 +68,8 @@ class BrandIndependence(unittest.TestCase):
 
     # -- images -------------------------------------------------------------------------------
 
-    def test_pages_and_apps_name_no_image_only_the_brand_ships(self):
-        """An app logo or a page image must be a neutral name, which every build has."""
+    def test_pages_and_apps_name_only_images_shipped_without_the_brand(self):
+        """A typo, an old name or an image only the brand ships fails here."""
         named = {}
         for root in ("force-app", "unpackaged", "templates"):
             for path in (REPO / root).rglob("*.xml"):
@@ -79,7 +79,9 @@ class BrandIndependence(unittest.TestCase):
                     for name in {n for groups in names for n in groups if n}:
                         named.setdefault(name, []).append(str(path.relative_to(REPO)))
         self.assertLessEqual(NEUTRAL, set(named), "the scan no longer sees the pages that name the brand images")
-        self.assertEqual({n: p for n, p in named.items() if n in assets(BRAND) - assets(PLACEHOLDERS)}, {})
+        available = {p.name.split(".")[0] for root in ("force-app", "unpackaged")
+                     for p in (REPO / root).rglob("*.asset-meta.xml") if BRAND not in p.parents}
+        self.assertEqual({n: p for n, p in named.items() if n not in available}, {})
 
     def test_every_neutral_image_has_a_placeholder_and_a_brand_file(self):
         self.assertEqual(assets(PLACEHOLDERS), NEUTRAL)
