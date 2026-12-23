@@ -510,6 +510,21 @@ Tested by `tests/test_build_skills_zip.py`, which also pins the workflow's name,
 rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expression sits inside a
 `run:` block.
 
+### `check_skill_size.py`
+
+Prints the size of every skill's `SKILL.md` body, largest first: the characters after the front
+matter's closing `---` (not bytes or lines). Sub-files are not measured. It marks bodies over
+`DEFAULT_LIMIT` and exits 0: it only reports, and is not a `pr_gate.py` check. To bring a body
+down, move reference material into a sub-file that the skill's `SKILL.md` lists (`skill-authoring`).
+
+```bash
+python scripts/ai/check_skill_size.py                      # table only; exit 0
+python scripts/ai/check_skill_size.py --fail-over 20000    # exit 1 when a body is over the limit given
+```
+
+Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
+`tests/test_check_skill_size.py`.
+
 ### `check_skill_staleness.py`
 
 Scans `skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
