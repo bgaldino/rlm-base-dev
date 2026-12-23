@@ -5528,9 +5528,10 @@ flows:
         # that user cannot read comes out empty, with no error. The build-user assignment in
         # prepare_docgen does not reach this non-admin persona.
         #
-        # Gated on docgen: the fields and the permission set both ship in post_docgen, so
-        # the persona's own set must not name them (its deploy at step 2 fails with docgen
-        # off), and assigning this set with docgen off would fail too.
+        # Gated on docgen: the permission set ships in post_docgen, so assigning it with
+        # docgen off would fail. The persona's own set must not name these fields: they ship
+        # in post_docgen (the account name in post_approvals too), and with docgen off its
+        # deploy at step 2 would fail.
         task: assign_permission_sets
         when: project_config.project__custom__personas and project_config.project__custom__docgen
         options:

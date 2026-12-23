@@ -892,7 +892,8 @@ class ShippedSetsTest(unittest.TestCase):
         self.assertEqual(found, {})
 
     def test_docgen_set_reads_every_docgen_field_and_edits_none(self):
-        """The persona's only source of these fields, so a field added to the bundle has to be added here."""
+        """The persona reads the seller and sales rep name fields only through this set, so a field added to
+        the bundle has to be added to the set."""
         root = ET.parse(self.DOCGEN / "permissionsets" / "RLM_DocGen.permissionset-meta.xml").getroot()
         ns = {"m": "http://soap.sforce.com/2006/04/metadata"}
         grants = {g.findtext("m:field", None, ns): (g.findtext("m:readable", None, ns), g.findtext("m:editable", None, ns))
@@ -900,14 +901,14 @@ class ShippedSetsTest(unittest.TestCase):
         fields = {f"{f.parent.parent.name}.{f.name.split('.')[0]}" for f in self.DOCGEN.rglob("*.field-meta.xml")}
         self.assertEqual(grants, {f: ("true", "false") for f in fields})
 
-    def _build_steps(self, flow="prepare_rlm_org", when=()):
-        """(task, step options, every condition on the way) of each task step of a build, in run order."""
+    def _build_steps(self, flow="prepare_rlm_org"):
+        """(task, step options, `when:`) of each task step of a build, in run order. A `when:` on a step
+        that calls a flow is left out, because CumulusCI drops it."""
         for _, step in sorted(self.cci["flows"][flow]["steps"].items(), key=lambda kv: float(kv[0])):
-            gates = when + ((step["when"],) if step.get("when") else ())
             if step.get("flow") and step["flow"] != "None":
-                yield from self._build_steps(step["flow"], gates)
+                yield from self._build_steps(step["flow"])
             elif step.get("task") and step["task"] != "None":
-                yield step["task"], step.get("options") or {}, gates
+                yield step["task"], step.get("options") or {}, step.get("when")
 
     def test_the_sales_rep_persona_gets_the_docgen_set_exactly_when_both_flags_are_on(self):
         steps = list(self._build_steps())
@@ -920,9 +921,8 @@ class ShippedSetsTest(unittest.TestCase):
         self.assertLess(max(at["deploy_post_docgen"] + at["create_personas_sales_rep_user"]), assigned[0])
 
         def runs(index, flags):
-            return all(ac.evaluate_when(w, {**self.cci["project"]["custom"], **flags}, ORG) is True
-                       for w in steps[index][2])
-        names = sorted(set(re.findall(r"project__custom__(\w+)", " ".join(steps[assigned[0]][2])))
+            return ac.evaluate_when(steps[index][2], {**self.cci["project"]["custom"], **flags}, ORG) is True
+        names = sorted(set(re.findall(r"project__custom__(\w+)", steps[assigned[0]][2] or ""))
                        | {"personas", "docgen"})
         for values in itertools.product((False, True), repeat=len(names)):
             flags = dict(zip(names, values))
