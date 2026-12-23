@@ -2226,6 +2226,7 @@ PAGE_FLAG_CHANGES = [
     ("approvals=false",), ("utils=false",), ("docgen=false",), ("collections=false",), ("constraints=false",),
     ("rates=false",), ("guidedselling=true",), ("large_stx=true",), ("large_stx=true", "utils=false"),
     ("payments=false", "prm=false"), ("payments=false", "billing_ui=false"),
+    ("personas=false",), ("asset_lifecycle_actions=true",),
 ]
 
 

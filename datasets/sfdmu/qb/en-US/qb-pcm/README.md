@@ -16,7 +16,7 @@ This plan is executed as **step 2** of the `prepare_product_data` flow (when `qb
 
 | Step | Task                                | Description                                |
 |------|-------------------------------------|--------------------------------------------|
-| 1    | `insert_quantumbit_pcm_data`        | Runs this SFDMU plan (single pass)         |
+| 2    | `insert_quantumbit_pcm_data`        | Runs this SFDMU plan (single pass)         |
 
 One pass is enough. An insert copies `AttributeNameOverride` and `IsRequired` (measured on another plan) and, by trace, `DefaultValue`, `Description` and `HelpText` from the attribute
 definition onto a classification attribute, and every row here carries the definition's own value (or the definition sets none), so

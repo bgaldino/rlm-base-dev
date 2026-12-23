@@ -185,7 +185,7 @@ Info section (`prm_pricing_standard`, `prm_pricing_quantumbit`) each have one Ac
 
 A build with `quantumbit` off gets every page the app opens: the Home, Transaction Journal and
 Usage Summary pages are base pages, and only the demo setup guide on the Home page comes from the
-`quantumbit` patch. `tests/test_ux_tool.py` assembles the flags that change a page, with
+`quantumbit` patch. `tests/test_ux_tool.py` assembles the flags that change a page (`PAGE_FLAG_CHANGES` names the two cases left out), with
 `quantumbit` on and off, and checks that every page an app or object names is in the output, that
 every facet a page uses is defined in it, and that no patch misses its anchor.
 

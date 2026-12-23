@@ -150,7 +150,7 @@ project:
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
     q3: false                 # Q3 data
-    quantumbit: true          # QuantumBit app deployment
+    quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
     sample_data: true         # Sample data
@@ -177,7 +177,7 @@ project:
       - RLM_ApprovalStatusEdit
 
     ps_quantumbit: &ps_quantumbit
-      # QuantumBit-specific permission sets
+      # The quote and order fields force-app adds. Assigned on every build, whatever quantumbit says
       - RLM_QuantumBit
 
     ps_dro_integrations: &ps_dro_integrations
