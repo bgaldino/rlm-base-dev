@@ -79,15 +79,20 @@ project's `.agents/skills`, with links in `.claude/skills` and a `skills-lock.js
 2026-12-20 it also left a second copy in `agent/skills`, which installer `1.12.2` did not on
 2026-12-23 ([What was verified](#what-was-verified)).
 
-**Updating.** Run `npx skills update -p -y` in the project, or `npx skills update -g -y` for a
-per-user install. One case needs a different command: a **per-user** install made before the
-skills moved to `skills/` on 2026-12-22. There the update reports "All global skills are up to
-date" and changes nothing. Install again over it, which replaces every skill and leaves no
-duplicate (`--all` installs every skill for every client the installer supports; leave it out to choose):
+**Updating.** `npx skills update -p -y` in the project, or `npx skills update -g -y` for a
+per-user install, refreshes the skills you already have. It does not add skills the library has
+gained since; in a project, `npx skills update -p -y --discover` does (not tried per user).
+
+A **per-user** install made before the skills moved to `skills/` on 2026-12-22 does not update
+this way: the command reports "All global skills are up to date" and changes nothing. Install
+again over it, which replaces every skill and leaves no duplicate:
 
 ```sh
 npx skills add bgaldino/rlm-base-dev --all -y -g
 ```
+
+`--all` installs every skill for every client the installer supports. To choose, leave out
+`--all` and `-y`; a skill you do not choose stays at its old version.
 
 [Measured: 2026-12-23, installer `1.12.2`, clean containers]; the runs are in
 [Since the move](#since-the-move-to-skills).
@@ -115,13 +120,13 @@ run this repository's scripts and read its data. Measured from the GitHub source
 
 **Updating.** The plugin manifests set no `version`, so in Claude Code the commit is the
 version and each new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
-by default for third-party marketplaces: run `claude plugin update revenue-cloud-foundations@rlm-base`
-to get the latest skills. Each version gets a new cache folder and old ones are removed after
+by default for third-party marketplaces: run `claude plugin marketplace update rlm-base` and then
+`claude plugin update revenue-cloud-foundations@rlm-base` to get the latest skills. Each version gets a new cache folder and old ones are removed after
 14 days, so files a script wrote into the install folder are not carried over: see
 [Running scripts from a plugin install](#running-scripts-from-a-plugin-install). Everything under **Updating** so far describes
 Claude Code. In Codex, `codex plugin marketplace upgrade rlm-base` moved the installed copy to the
 newest commit, in the same `local` folder. In both clients, an install made before the skills
-moved to `skills/` updates to the new layout with these commands ([Since the move](#since-the-move-to-skills)). No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
+moved to `skills/` updates to the new layout with its commands above ([Since the move](#since-the-move-to-skills)). No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
 2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`.
 Ours are there now, but no manifest has been written or tried. Copilot users take the zip, the
 installer or a clone.
@@ -153,7 +158,7 @@ by the release workflow run by hand, which keeps it as a workflow artifact).
 
 The first table was run on 2026-12-20, when the skills were still under `.cursor/skills/`. What
 has been checked since they moved to `skills/` is in [Since the move](#since-the-move-to-skills);
-the setup question, the script runs and the zip inside a client have not been rerun. The library
+the setup question, the script runs, and a zip or installer copy inside a client have not been rerun. The library
 held 53 skills both times. The plugin and zip rows were run on macOS, except where a row says a container; the installer rows in a Linux container, with the per-project row's client sessions on macOS.
 "All found" means the client listed every one of them by name, none missing. "Setup
 question" means that, asked what a person with only the skills and a browser sign-in to an
@@ -180,10 +185,10 @@ cover installing, updating and listing; no skill was loaded in a session.
 
 | Route | Result |
 |-------|--------|
-| Plugin, Claude Code `2.1.353` | A fresh install succeeds and its copy holds the 53 skills under `skills/` [Measured: 2026-12-22]. An install of the last commit before the move, updated with the two commands under [Plugin](#3-plugin), moves to the new commit; a new session lists the 53 skills once each, from the new copy [Measured: 2026-12-23, fresh profile, a local copy of the repository as the source] |
+| Plugin, Claude Code `2.1.353` | A fresh install succeeds and its copy holds the 53 skills under `skills/` [Measured: 2026-12-22]. An install of the last commit before the move, updated with `claude plugin marketplace update rlm-base` and then `claude plugin update revenue-cloud-foundations@rlm-base`, moves to the new commit; a new session lists the 53 skills once each, from the new copy [Measured: 2026-12-23, fresh profile, a local copy of the repository as the source] |
 | Plugin, Codex CLI `0.179.0` | The same two results; the update command is `codex plugin marketplace upgrade rlm-base`, and the list was read from the CLI's app server, not a session [Measured: 2026-12-22 and 2026-12-23, fresh Codex home, a local copy of the repository as the source of the update] |
 | `npx skills add bgaldino/rlm-base-dev --all -y` | 53 skill folders in the project's `.agents/skills`, and the same 53 in `.claude/skills` [Measured: 2026-12-22, clean container with Node 22] |
-| `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra [Measured: 2026-12-23, clean container with Node 22] |
+| `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra. From an older commit that held 52 skills, the update left 52, and adding `--discover` brought in the missing one [Measured: 2026-12-23, clean containers with Node 22] |
 | `npx skills update`, installer `1.12.2`, per user, from the same commit | Reports "All global skills are up to date" and leaves the old files. Running `npx skills add` again brings all 53 up to date, each listed once. A per-user install made after the move updates normally [Measured: 2026-12-23, clean containers with Node 22] |
 | Zip | Built with `scripts/ai/build_skills_zip.py`: 53 skill folders, identical to `skills/`, and `LICENSE.txt`, with no symbolic links [Measured: 2026-12-23]. The release workflow has not been run since the move, and this zip was not loaded in a client |
 | Clone | See the [verification coverage](#verification-coverage) table below |

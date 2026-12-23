@@ -9,7 +9,7 @@ file-pattern rule files directly.
   link to it (kept for this release, removed in the next), and `.agents/skills/` and
   `.claude/skills/` hold a link per skill, so Cursor may scan more than one root. The Cursor
   desktop app (3.35.4, checked 2026-12-22, after the skills moved) lists each repository skill
-  once and opens them through `.cursor/skills`. The Cursor Agent CLI's discovery is unchecked. Use the canonical catalog paths if needed. See the
+  once, and an entry opened through `.cursor/skills`. The Cursor Agent CLI's discovery is unchecked. Use the canonical catalog paths if needed. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md).
 - **Outside a clone:** the zip and the installer carry the skill files alone, not yet verified
   in Cursor. See the [install guide](../../docs/guides/agent-skill-discovery.md).
