@@ -50,7 +50,7 @@ as an admin, from an autolaunched flow with no Apex:
   bulk record-triggered flow.
 - **Sub-action names depend on the key.** A request keyed on `BillingScheduleGroupId__std` took `QuantityAmendment` and
   `ChangeEndDate`; it refused `QuantityAmend` and `EndDateChange`, which the dev guide lists for amendments
-  [Dev guide: connect-requests-billing-schedule-input-for-amendment].
+  [Dev guide: connect-requests-billing-schedule-input-for-amendment]. A price change is `PriceAmend`.
 - **Frequency.** `BillingFrequencyChange` to Quarter was refused until the request gave a billing start month. A billing
   term change was refused as unsupported.
 - **What it writes.** A quantity increase added one schedule. A frequency or end-date change cancelled the original from

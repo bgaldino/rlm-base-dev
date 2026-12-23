@@ -20,18 +20,18 @@ This settles the "Term Defined cancellation" item in [verification.md](verificat
 
 After a cancellation, billing doesn't stop at the cancellation date, and it doesn't write a line every cycle either.
 **One run whose target date reaches the original schedule's `BilledThroughPeriod` bills the whole remaining term** of the original and the
-cancellation schedule, and both then read `CompletelyBilled`
+cancellation schedule. Once the invoice is posted, both read `CompletelyBilled`
 [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], on 100-a-month Term Defined assets billed monthly in advance:
 
 | Cancellation date | Lines in that run |
 |---|---|
 | Inside a period already billed (15 December) | The credit for the rest of that period (-54.84), and one zero line for the remaining term |
 | On the next billing date | One zero line for the remaining term |
-| Inside a period not yet billed (15 January) | Two lines that offset: +900 for the remaining term and -854.84 from the cancellation date |
+| Inside a period not yet billed (15 January) | Two lines, +900 for the remaining term and -854.84 from the cancellation date; the net of 45.16 is the charge for 1 to 14 January |
 
 - The zero line has quantity 0, `HasMultipleItems` true and no `BillingScheduleId`; its two `BillingPeriodItem` rows (+900 and -900)
   name the schedules.
-- **To put these lines on their own invoice**, call the Invoice Creation API for both schedule ids with the target date equal to the
+- **To put these lines on their own invoice**, call the Invoice Creation API for both schedule ids with `action` `Posted` and the target date equal to the
   original schedule's `BilledThroughPeriod`. For a cancellation inside a billed period the lines were the same, and a
   later run left both schedules out. The unbilled-period case was billed only by a scheduled run.
 - A run with an earlier target date can credit only the periods it reaches: see the Cancel row in

@@ -297,10 +297,11 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   several periods writes one line per period, each compared on its own. A merged line (`HasMultipleItems` true) has no
   `BillingScheduleId`: compare its `BillingPeriodItem` rows instead, each `Amount` with its own schedule's `BillingPeriodAmount`,
   and the line with their sum ([when lines merge](scheduler-and-invoice-measured.md#grouping)). For a partial period, record the
-  lines without comparing them (not measured). After a cancellation, or an amendment that cancels the original schedule (price,
-  frequency or end date), one zero line can net the original's remaining amount against the negative schedule: expect `ChargeAmount` 0 and
-  item amounts that offset, not period amounts
-  ([asset-lifecycle-changes](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills)). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
+  lines without comparing them (not measured). After a cancellation, don't compare
+  with the period amount: match the lines to the case in the table of
+  [asset-lifecycle-changes](../asset-lifecycle-changes/cancel-swap-and-linking.md#what-a-cancelled-group-still-bills) (a credit, a zero line, or two
+  lines whose net is the charge up to the cancellation date). A rebill after a void and a price amendment also carries one zero line, the original's
+  remaining amount netted against the negative schedule; frequency and end-date amendments are not measured for this. A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
   posting, not on a draft.
 - **Catch-up bill run.** It creates no invoices; it advances the schedules a legacy system already billed
   ([invoicing.md](invoicing.md) → *Suspend, resume and catch-up*). Whether it writes an `InvoiceBatchRun` is not
@@ -335,8 +336,10 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `SELECT Id, Category, Quantity, UnitPrice, TotalAmount, BillingTermUnit, BillingScheduleStartDate, BillingScheduleEndDate, CancellationDate FROM BillingSchedule WHERE BillingScheduleGroupId = '<group>'`.
   Wait for: the returned `statusUrl` to report the request completed; an error, or no result after about two minutes, is a failure to investigate. Then
   run the query again and compare the net, not each added row: one request can write several rows. For a quantity change, `Quantity` summed over
-  the rows covering each period from the change date equals the quantity you asked for. For a price, frequency or end-date change, the original has
-  `CancellationDate` equal to the change date, one added row is negative for its remainder, and one has the requested price, unit or end date.
+  the rows covering each period from the change date equals the sum you recorded for that period plus the signed change you sent (it is a delta, not a
+  target). For `PriceAmend`, a frequency or an end-date change on a group with one original row, that row has `CancellationDate` equal to the change
+  date, one added row is negative for its remainder, and one has the requested price, unit or end date. `DeltaPriceAmend`, and these changes on a group with
+  several rows, are not measured: record the rows and report them as unverified.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its

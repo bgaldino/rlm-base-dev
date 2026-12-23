@@ -36,7 +36,7 @@ existing future asset state period [Help: `ind.qocal_future_dated_order_amendmen
 its examples add licenses on May 1 "even though you scheduled 5 more licenses for June 1"
 [Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`]. On one 264 org, a price and a quantity
 amendment dated before a booked price change were both accepted, ordered and activated [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]; the price one
-left two prices billing together ([lifecycle-recipes.md](lifecycle-recipes.md)). Whether that holds on every org, and for a cancellation, is **Open**
+left two prices together on the billing schedules, with no invoice run ([lifecycle-recipes.md](lifecycle-recipes.md)). Whether that holds on every org, and for a cancellation, is **Open**
 ([verification.md](verification.md) → Open).
 
 Run the examples in effective-date order, each through activation and a decision-table

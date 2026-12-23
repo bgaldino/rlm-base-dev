@@ -80,8 +80,8 @@ A batch run against an override was not measured.
   date. T14 Help adds: schedules Ready for Invoicing, not all completely billed, not a milestone plan, and used once
   [Help: ind.billing_schedule_group_update_next_billing_date_override].
 - **One-time groups.** A date after the group's end date was accepted, so a one-time charge can be delayed. T14 Help still
-  gives the old window (up to the end date), which left a one-time group no room. The change is reported from 264.5
-  on, so an earlier patch may refuse it.
+  gives the old window (up to the end date), which left a one-time group no room. Earlier
+  patches weren't tested, so one may refuse it.
 - **To bill a one-time charge early**, don't use the override: generate for that charge's schedule id alone, with the target on its
   start date. Measured with the order id (`billingTransactionId`) instead, which billed the charge a month before it started; the order's other
   lines stayed out only because each had an override. An order id bills every line due by the target. T14
@@ -92,7 +92,8 @@ Call the Invoice Creation API (`POST /commerce/invoicing/invoices/collection/act
 `Posted`), `invoiceDate`, `billingScheduleIds` (up to 200) and the bill-through date as `targetDate`
 [Dev guide: connect-resources-create-invoices-from-billing-schedules].
 
-- **Send the schedule ids alone.** An account or order id in the same request takes precedence and bills its other schedules too. T15
+- **Send the schedule ids alone.** An account id in the same request takes precedence and bills its other schedules too. T15 Expect the
+  same of an order id [inferred].
 - **On or before.** A period that starts on the target date is billed. T15
 - **The rest of a term:** the term's end date as target billed all twelve months of a monthly schedule on one invoice, one line per
   period; posting it left the schedule `CompletelyBilled` and its sibling on the same order untouched. T15
