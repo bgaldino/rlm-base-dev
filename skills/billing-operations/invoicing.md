@@ -109,7 +109,7 @@ Read back: [SKILL.md](SKILL.md) → *Org read-back*.
 | Invoice Draft to Posted Status API (single) | 200 invoice lines |
 | Batch Invoices Draft to Posted Status API | 2,000 invoice lines |
 
-[Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]: on-demand generation refused an order and an account with
+What a run did at those sizes [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]: on-demand generation refused an order and an account with
 250 schedules, and a list of 201 schedule ids (`INVALID_BATCH_SIZE`); an order with 200 gave one 200-line
 invoice. A one-time scheduler filtered on the account put the 250 schedules on one draft, and the **single** posting API
 posted that 250-line draft, so 200 was not a hard stop for posting there. Don't plan on it: use the batch version
