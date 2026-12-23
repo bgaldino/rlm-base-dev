@@ -55,7 +55,7 @@ class ViewerInventory:
             "legacy v59.0 route the viewer keeps for continuity; not in the 264 developer guide",
         # The guide lists GET and PUT on the base route but documents only the POST body. Live 264 answers
         # a bare GET with "Specify a valid promotion ID." and a bare PUT with a 500; both reach the service
-        # at /promotions/{promotionId}, which the collection's GET and PUT requests use (todo 573).
+        # at /promotions/{promotionId}, which the collection's GET and PUT requests use.
         ("GET", "/global-promotions-management/promotions"):
             "live 264 takes the promotion ID as a path segment; the collection's GET uses /promotions/{promotionId}",
         ("PUT", "/global-promotions-management/promotions"):
@@ -110,8 +110,19 @@ class ViewerInventory:
 class PostmanCollectionValidator:
     """Validates a single Postman collection (structure, versioning, API viewer coverage)."""
 
-    # Hardcoded version patterns that should be replaced with {{version}}
-    HARDCODED_VERSIONS = ["v60.0", "v61.0", "v62.0", "v63.0", "v64.0", "v65.0", "v66.0", "v67.0", "v68.0"]
+    # A REST API version written into a /services/data/ URL, which should be v{{version}}.
+    HARDCODED_VERSION = re.compile(r"/services/data/(v\d+\.\d+)(?=[/?#]|$)")
+    DYNAMIC_VERSION = re.compile(r"/services/data/v\{\{version\}\}(?=[/?#]|$)")
+    # Requests that must send no body, because the 264 guide documents none: (method, normalized path) -> reason.
+    # The no-body warning is skipped for them, and a body they send is reported instead.
+    BODYLESS = {
+        ("POST", "/commerce/invoicing/invoice-batch-runs/{}/actions/recover"):
+            "the guide documents no request body, only the invoiceBatchRunId path parameter",
+        ("POST", "/commerce/invoicing/invoice-batch-runs/{}/actions/draft-to-posted"):
+            "the guide documents no request body, only the invoiceBatchRunId path parameter",
+    }
+    # Postman export keys that identify the exporting account and workspace; they don't belong in a tracked file.
+    EXPORT_METADATA = ("_exporter_id", "_collection_link")
 
     def __init__(self, collection_path: Path, verbose: bool = False):
         self.path = collection_path
@@ -123,7 +134,7 @@ class PostmanCollectionValidator:
     def validate(self) -> Tuple[bool, Dict]:
         """Run all validation checks. Returns (is_valid, stats)."""
         try:
-            with open(self.path, "r") as f:
+            with open(self.path, "r", encoding="utf-8") as f:
                 self.collection = json.load(f)
         except json.JSONDecodeError as e:
             self.issues.append(
@@ -135,7 +146,7 @@ class PostmanCollectionValidator:
                     f"Invalid JSON: {e}",
                 )
             )
-            return False, {}
+            return False, self._new_stats()
         except Exception as e:
             self.issues.append(
                 ValidationIssue(
@@ -146,7 +157,7 @@ class PostmanCollectionValidator:
                     f"Cannot read file: {e}",
                 )
             )
-            return False, {}
+            return False, self._new_stats()
 
         stats = self._validate_structure()
         self._validate_endpoints()
@@ -155,10 +166,10 @@ class PostmanCollectionValidator:
         has_errors = any(issue.level == IssueLevel.ERROR for issue in self.issues)
         return not has_errors, stats
 
-    def _validate_structure(self) -> Dict:
-        """Validate collection metadata and structure."""
-        stats = {
-            "collection_name": "Unknown",
+    def _new_stats(self) -> Dict:
+        """Empty statistics; the report reads these keys even when the file could not be read."""
+        return {
+            "collection_name": self.path.stem,
             "collection_description": "",
             "folders": 0,
             "endpoints": 0,
@@ -169,6 +180,10 @@ class PostmanCollectionValidator:
             "duplicate_endpoint_names": 0,
             "auth_overrides": 0,
         }
+
+    def _validate_structure(self) -> Dict:
+        """Validate collection metadata and structure."""
+        stats = self._new_stats()
 
         # Check collection info
         info = self.collection.get("info", {})
@@ -198,8 +213,24 @@ class PostmanCollectionValidator:
                 )
             )
 
-        # Validate folders and endpoints
+        for key in self.EXPORT_METADATA:
+            if key in info:
+                self.issues.append(
+                    ValidationIssue(
+                        IssueLevel.WARNING,
+                        self.path.stem,
+                        "",
+                        "",
+                        f"info.{key} is Postman export metadata that identifies the exporting account; remove it",
+                    )
+                )
+
+        # Validate folders and endpoints; a request at the top level is validated as well
         for folder in self.collection.get("item", []):
+            if not ("item" in folder and "request" not in folder):
+                stats["endpoints"] += 1
+                self._validate_endpoint(folder, "(top level)", stats)
+                continue
             folder_name = folder.get("name", "Unnamed Folder")
             if not folder_name:
                 self.issues.append(
@@ -251,18 +282,8 @@ class PostmanCollectionValidator:
 
         request = endpoint.get("request", {})
 
-        # Check method exists
-        method = request.get("method", "GET")
-        if not method:
-            self.issues.append(
-                ValidationIssue(
-                    IssueLevel.ERROR,
-                    self.path.stem,
-                    folder_name,
-                    endpoint_name,
-                    "Missing HTTP method",
-                )
-            )
+        # Postman sends GET when a request has no method.
+        method = str(request.get("method") or "GET").upper()
 
         # Check URL exists
         url_data = request.get("url")
@@ -292,45 +313,55 @@ class PostmanCollectionValidator:
             return
 
         # Track endpoint for completeness
-        self.endpoints_found.add((str(method).upper(), raw_url))
+        self.endpoints_found.add((method, raw_url))
 
         # Check for hardcoded versions
-        for version in self.HARDCODED_VERSIONS:
-            if f"/{version}/" in raw_url:
-                self.issues.append(
-                    ValidationIssue(
-                        IssueLevel.ERROR,
-                        self.path.stem,
-                        folder_name,
-                        endpoint_name,
-                        f"Hardcoded {version} found; use {{{{version}}}} instead",
-                    )
+        hardcoded = self.HARDCODED_VERSION.search(raw_url)
+        if hardcoded:
+            self.issues.append(
+                ValidationIssue(
+                    IssueLevel.ERROR,
+                    self.path.stem,
+                    folder_name,
+                    endpoint_name,
+                    f"Hardcoded {hardcoded.group(1)} found; use v{{{{version}}}} instead",
                 )
-                stats["hardcoded_versions_found"] += 1
-                break
+            )
+            stats["hardcoded_versions_found"] += 1
 
-        # Check for dynamic version in /services/data/ endpoints
-        if "/services/data/" in raw_url and "Get Latest Release Version" not in endpoint_name:
-            if "{{version}}" not in raw_url and "v{{version}}" not in raw_url:
+        # Check for dynamic version in /services/data/ endpoints: the version segment itself, not {{version}} anywhere
+        elif "/services/data/" in raw_url and "Get Latest Release Version" not in endpoint_name:
+            if not self.DYNAMIC_VERSION.search(raw_url):
                 self.issues.append(
                     ValidationIssue(
                         IssueLevel.ERROR,
                         self.path.stem,
                         folder_name,
                         endpoint_name,
-                        "Missing {{version}} variable in /services/data/ URL",
+                        "Missing /services/data/v{{version}} segment in /services/data/ URL",
                     )
                 )
                 stats["missing_dynamic_version"] += 1
 
         # Validate request body for POST/PATCH/PUT
+        bodyless = self.BODYLESS.get((method, ViewerInventory.normalize(raw_url)))
         if method in ["POST", "PATCH", "PUT"]:
-            body = request.get("body", {})
+            body = request.get("body") or {}
+            if body and body.get("raw") and bodyless:
+                self.issues.append(
+                    ValidationIssue(
+                        IssueLevel.WARNING,
+                        self.path.stem,
+                        folder_name,
+                        endpoint_name,
+                        f"Sends a request body, but should send none: {bodyless}",
+                    )
+                )
             if body and body.get("raw"):
                 stats["endpoints_with_body"] += 1
-                # Validate JSON if present
+                # Validate JSON if present; an unquoted {{variable}} (a number or boolean) is valid once resolved
                 try:
-                    json.loads(body["raw"])
+                    json.loads(re.sub(r"\{\{[^{}]*\}\}", "0", body["raw"]))
                 except json.JSONDecodeError:
                     self.issues.append(
                         ValidationIssue(
@@ -341,7 +372,7 @@ class PostmanCollectionValidator:
                             "Invalid JSON in request body",
                         )
                     )
-            else:
+            elif not bodyless:
                 self.issues.append(
                     ValidationIssue(
                         IssueLevel.WARNING,
@@ -430,6 +461,10 @@ class PostmanCollectionValidator:
         for method, path in sorted(set(ViewerInventory.OMISSIONS) - viewer):
             self.issues.append(ValidationIssue(IssueLevel.WARNING, self.path.stem, "", f"{method} {path}",
                                                "Listed in ViewerInventory.OMISSIONS but no longer in the API viewer"))
+        for method, path in sorted(e for e in set(ViewerInventory.OMISSIONS) & viewer if e in found or covered(*e)):
+            self.issues.append(ValidationIssue(IssueLevel.WARNING, self.path.stem, "", f"{method} {path}",
+                                               "Listed in ViewerInventory.OMISSIONS but the collection now has a "
+                                               "request for it; remove the omission"))
         for (method, path), (r_method, r_path) in sorted(ViewerInventory.REPLACED_BY.items()):
             if (r_method, r_path) not in found:
                 self.issues.append(ValidationIssue(IssueLevel.ERROR, self.path.stem, "", f"{method} {path}",
@@ -569,15 +604,15 @@ def auto_fix_hardcoded_versions(collection_path: Path) -> int:
     """Auto-fix hardcoded API versions by replacing them with v{{version}}."""
     print(f"\n🔧 Auto-fixing {collection_path.name}...")
 
-    with open(collection_path, "r") as f:
-        collection = json.load(f)
+    with open(collection_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    collection = json.loads(text)
 
     fixed_count = 0
-    # A hardcoded version segment, whether followed by a path, a query string or nothing.
-    versions = "|".join(re.escape(v) for v in PostmanCollectionValidator.HARDCODED_VERSIONS)
-    version_re = re.compile(rf"/(?:{versions})(?=[/?#]|$)")
-    # A string path may start with the version segment, with no leading slash.
-    path_version_re = re.compile(rf"(^|/)(?:{versions})(?=[/?#]|$)")
+    # A hardcoded /services/data/ version segment, whether followed by a path, a query string or nothing.
+    version_re = re.compile(r"(/services/data/)v\d+\.\d+(?=[/?#]|$)")
+    # A string path may start with services/data, with no leading slash.
+    path_version_re = re.compile(r"((?:^|/)services/data/)v\d+\.\d+(?=[/?#]|$)")
 
     def fix_items(items):
         nonlocal fixed_count
@@ -592,15 +627,16 @@ def auto_fix_hardcoded_versions(collection_path: Path) -> int:
                 continue
             if not version_re.search(raw_url):
                 continue
-            raw_url = version_re.sub("/v{{version}}", raw_url)
+            raw_url = version_re.sub(r"\1v{{version}}", raw_url)
             if isinstance(url_data, dict):
                 url_data["raw"] = raw_url
                 # Keep the path segments in step with the raw URL.
                 path = url_data.get("path")
                 if isinstance(path, list):
                     url_data["path"] = [
-                        "v{{version}}" if seg in PostmanCollectionValidator.HARDCODED_VERSIONS else seg
-                        for seg in path
+                        "v{{version}}" if i >= 2 and path[i - 2:i] == ["services", "data"]
+                        and isinstance(seg, str) and re.fullmatch(r"v\d+\.\d+", seg) else seg
+                        for i, seg in enumerate(path)
                     ]
                 elif isinstance(path, str):
                     url_data["path"] = path_version_re.sub(r"\1v{{version}}", path)
@@ -611,8 +647,11 @@ def auto_fix_hardcoded_versions(collection_path: Path) -> int:
     fix_items(collection.get("item", []))
 
     if fixed_count > 0:
-        with open(collection_path, "w") as f:
-            json.dump(collection, f, indent=2)
+        # Write in the export's own format: two-space indent, characters unescaped, and the file's original
+        # trailing newline (a Postman export has none), so the diff shows only the fixed URLs.
+        trailing = text[len(text.rstrip("\n")):]
+        with open(collection_path, "w", encoding="utf-8") as f:
+            f.write(json.dumps(collection, indent=2, ensure_ascii=False) + trailing)
         print(ValidationReport._colorize(f"✅ Fixed {fixed_count} URLs with hardcoded versions", "GREEN"))
     else:
         print("ℹ️  No hardcoded versions found to fix")

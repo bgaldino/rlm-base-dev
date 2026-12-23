@@ -1,6 +1,6 @@
 # Revenue Cloud Postman Collections
 
-API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. Every request was run against a live 264 org built by this repository (todo 573), except five write calls the test session could not complete, and the bodies carry the fixes those runs needed; the per-request results are in the private tracker. Not every request could succeed there: one whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, promotion templates, Canonical Catalog access, product variants), or that needs records or runtime state the org lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why. Each of the five write calls carries a "Not confirmed live" note: Billing: Unapply Payment, Apply Refund and Refund Credit Memo, and PCM: Update Index Configuration and Update Index Setting. Treat a live org as ground truth.
+API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. Every request was run against a live 264 org built by this repository, except five write calls the test session could not complete, and the bodies carry the fixes those runs needed; the per-request results are in the private tracker. Not every request could succeed there: one whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, promotion templates, Canonical Catalog access, product variants), or that needs records or runtime state the org lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why. Each of the five write calls carries a "Not confirmed live" note: Billing: Unapply Payment, Apply Refund and Refund Credit Memo, and PCM: Update Index Configuration and Update Index Setting. Treat a live org as ground truth.
 
 ---
 
@@ -12,15 +12,15 @@ API collections for Salesforce Revenue Cloud. The downloadable Postman collectio
 
 ## Environment
 
-**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 292 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, check the Setup Runner's name variables (see [Names the Setup Runner looks up](#names-the-setup-runner-looks-up)), then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
+**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 300 variables covering all API domains. Configure `url` (and `site` for an Experience Cloud site login) and a way to get a token (see [Authentication](#authentication)), check the Setup Runner's name variables (see [Names the Setup Runner looks up](#names-the-setup-runner-looks-up)), then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
 
 ---
 
 ## Setup
 
 1. Import `Agentforce Revenue Management APIs (v68.0).postman_collection.json` and `Agentforce Revenue Management v68.0.postman_environment.json` into Postman
-2. Set `clientId` and `clientSecret` for your Connected App (client_credentials flow)
-3. Set `url` (defaults to `https://login.salesforce.com`)
+2. Set `url` (defaults to `https://login.salesforce.com`; use your My Domain login URL for a client credentials flow) and, for an Experience Cloud site login, `site`
+3. Get a token: set `clientId` and `clientSecret` for an External Client App or Connected App with the client credentials flow enabled, or get one interactively with the collection's OAuth 2.0 settings and copy it into `accessToken` (see [Authentication](#authentication))
 4. Run the **⚙️ Setup Runner** folder using Postman's Collection Runner — this auto-discovers your org's products, catalogs, pricing procedures, and context definitions, populating the variables listed under [Auto-populated by Setup Runner](#auto-populated-by-setup-runner)
 5. Start making API calls
 
@@ -69,14 +69,12 @@ markdown captured per release.
 
 ## Authentication
 
-All requests use OAuth 2.0 client credentials flow. The collection-level pre-request script handles token acquisition and automatic refresh:
+Most requests (186 of 216) send their own `Authorization: Bearer {{accessToken}}` header, so `accessToken` must hold a valid token. There are two ways to get one:
 
-1. The pre-request script checks whether the cached token is expired
-2. If expired, it calls `{{url}}/services/oauth2/token` with your `clientId` and `clientSecret`
-3. The token is stored in the environment and injected as a Bearer header
-4. All endpoints inherit authentication from the collection level — no per-request configuration needed
+1. **Client credentials (automatic).** When `clientId` and `clientSecret` are set, the collection pre-request script runs before every request. If `accessToken` is empty or `tokenExpiry` has passed, it posts a `client_credentials` grant to `{{url}}{{site}}/services/oauth2/token` and stores `accessToken`, `_endpoint` (the token response's `instance_url`) and `tokenExpiry`. The script assumes a two-hour session; a session that ends sooner shows up as a 401. A failed refresh logs `Token refresh failed (HTTP <status>)` in the Postman console and the request goes out with the old or empty token. The app must have the client credentials flow enabled with a run-as user, and `url` must be the org's My Domain login URL.
+2. **Interactive (authorization code with PKCE).** The collection's OAuth 2.0 settings authorize against `{{url}}{{site}}/services/oauth2/authorize` with `clientId`. Get a new access token from the collection's Authorization tab, then copy it into `accessToken` (and the instance URL into `_endpoint`): the 186 requests with their own header send `{{accessToken}}`. Leave `clientSecret` empty so the pre-request script doesn't replace it.
 
-On first run, provide `clientId`, `clientSecret`, and `url`. Subsequent requests refresh automatically. A `401 Unauthorized` response means the credentials are invalid or the token endpoint URL is incorrect.
+To force a new client credentials token, clear `accessToken` or `tokenExpiry`.
 
 ---
 
@@ -87,10 +85,27 @@ On first run, provide `clientId`, `clientSecret`, and `url`. Subsequent requests
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `url` | Salesforce login URL | `https://login.salesforce.com` |
-| `clientId` | Connected App consumer key | *(from your org)* |
-| `clientSecret` | Connected App consumer secret | *(from your org)* |
-| `_endpoint` | Salesforce org instance URL | `https://your-org.my.salesforce.com` |
+| `site` | Path prefix of an Experience Cloud site login, added after `url`; empty for the standard login | *(empty)* |
+| `clientId` | Consumer key of the app that issues tokens | *(from your org)* |
+| `clientSecret` | Consumer secret, for the client credentials refresh only | *(from your org)* |
+| `accessToken` | Bearer token; set by the client credentials refresh, or by hand | *(empty)* |
+| `tokenExpiry` | When the refresh treats the token as expired (epoch milliseconds); set by the refresh | *(empty)* |
+| `_endpoint` | Salesforce org instance URL; set by the client credentials refresh and the Setup Runner | `https://your-org.my.salesforce.com` |
 | `version` | API version | `68.0` |
+
+### Set on every request
+
+The collection pre-request script sets these local variables, in UTC, before each request, so request bodies carry no fixed dates that go stale. They override nothing stored and do not persist.
+
+| Variable | Value |
+|----------|-------|
+| `dateToday`, `dateTomorrow` | Today and tomorrow (`YYYY-MM-DD`) |
+| `dateIn30Days`, `date30DaysAgo` | 30 days ahead and 30 days back |
+| `dateOneYearOut` | The last day of a one-year term that starts today (today plus one year, less a day) |
+| `dateTimeNow` | The current time (ISO 8601) |
+| `effectiveDate` | Today, unless a value is set (Usage: Asset Usage Details and Usage: Binding Object Usage Details send it) |
+
+The environment's `pricingSyncOrigin`, `entityName` and `executionType` ship with values for the pricing requests (`syncData`, `product2`, `Pricing_Line`).
 
 ### Names the Setup Runner looks up
 
@@ -129,7 +144,7 @@ The Setup Runner queries your org and sets these variables:
 | Qualification | `qualificationProcedureId`, `qualificationProcedureName` |
 | Existing records (newest) | `quoteId`, `orderId`, `assetId` |
 
-The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `billingOrderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the eCommerce Runner records the discovered product's selling model (`ecomSellingModelType`, `ecomPricingTermUnit`) and the Quote-to-Cash Runner its quote start date (`quoteStartDate`). A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
+The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `billingOrderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the eCommerce Runner records the discovered product's selling model (`ecomSellingModelType`, `ecomPricingTermUnit`) and the Quote-to-Cash Runner its quote start date (`quoteStartDate`). Some standalone requests save an ID for the next: Context: Create Context Definition saves `newContextDefinitionId`, which Create Context Nodes and Create Context Mappings use (`contextDefinitionId` stays the Setup Runner's default definition); Config: Load Instance and Config: Set Instance save `configContextId`, which the other Config: actions send; Transaction: Instant Pricing and the ramp deal requests save `contextId`. Pricing: Price Context takes `pricingContextId`, a SESSION-scoped context you create and set by hand. A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
 
 ---
 
@@ -190,8 +205,8 @@ Request names below are as they appear in the collection.
 
 ### Billing End-to-End
 The ▶️ Billing Runner chains these, reading each asynchronous result back with a SOQL lookup step. Run it after the Quote-to-Cash Runner. It bills the order in `billingOrderId`, which the Quote-to-Cash Runner clears when it starts and sets when it activates its order (the Setup Runner doesn't touch it); set it by hand to bill another activated order on `defaultAccountId`. Step 1 stops the run if `billingOrderId` or `defaultAccountId` is empty:
-1. Step 1 finds a billing schedule of the order that is ready for invoicing. Activating the order creates its schedules, one per order product; the Create Standalone Billing Schedules API refuses an order that already has them, so the runner doesn't call it.
-2. Billing → Billing: Generate Invoice, as a Draft; Step 2b finds the Draft invoice that carries the schedule.
+1. Step 1 finds a billing schedule of the order that is ready for invoicing, and records the org's time in `billingRunStart`. Activating the order creates its schedules, one per order product; the Create Standalone Billing Schedules API refuses an order that already has them, so the runner doesn't call it. It takes the newest ready schedule only, so an order with several order products is billed one schedule per run.
+2. Billing → Billing: Generate Invoice, as a Draft; Step 2b finds the Draft invoice that carries the schedule and was created since `billingRunStart`, so a Draft left by an earlier run is not picked up. It stops the run if `billingRunStart` is empty.
 3. Billing → Billing: Post Draft Invoice; Step 3b waits for the invoice to post and finds a line with at least 10 left.
 4. Step 3c creates a processed payment of 10 for the account, recorded as taken outside Salesforce, in the invoice's currency in a multi-currency org. It is created after posting because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments during the invoice run.
 5. Billing → Billing: Apply Payment, to that invoice line.
@@ -203,10 +218,12 @@ The lookups retry an empty result; any lookup that finds nothing, or a payment c
 ## Troubleshooting
 
 **401 Unauthorized**
-- Verify `clientId` and `clientSecret` are correct for your Connected App
-- Confirm `url` is set to the correct login endpoint
-- Check that the Connected App has the OAuth scopes `api` and `refresh_token`
-- Try running the first request again to trigger a fresh token fetch
+- Check the Postman console for `Token refresh failed (HTTP <status>)` from the pre-request script
+- Verify `clientId` and `clientSecret` are correct, and that the app has the client credentials flow enabled with a run-as user
+- Confirm `url` (and `site`, if set) point at the org's login endpoint; the client credentials flow needs the My Domain login URL
+- Check that the app has the OAuth scope `api`
+- Clear `accessToken` or `tokenExpiry` and send again to fetch a fresh token
+- If you got the token interactively, check that it is also in `accessToken`: most requests send that variable in their own header
 
 **Missing Variables (blank `{{variable}}` in request)**
 - Run the Setup Runner first — all product, catalog, and context variables are populated by it
