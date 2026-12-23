@@ -142,7 +142,8 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
 
 ## Sub-files
 
-- [invoicing.md](invoicing.md): read when choosing how invoices are produced (batch,
+- [invoicing.md](invoicing.md): read for [what Billing doesn't include](invoicing.md#what-billing-doesnt-include) (e-invoicing, fiscal
+  certification, payables, a minimum invoice amount), or when choosing how invoices are produced (batch,
   on-demand, preview, standalone ingestion), checking size limits, invoicing one contract, amending a
   billing-only schedule group, setting a run's dates, reviewing drafts, recovering a failed run, grouping or splitting
   invoices, suspending billing, voiding and rebilling, numbering invoices, generating invoice documents (including fetching an
