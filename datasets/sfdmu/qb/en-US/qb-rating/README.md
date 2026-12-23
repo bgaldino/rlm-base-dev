@@ -616,6 +616,8 @@ This plan is a prerequisite for:
 
 - **qb-rates** — RateCardEntry and RateAdjustmentByTier look up the UsageResource records created here. No rate object has a ProductUsageResource lookup in the 264 schema
 
+**Org-wide:** both delete tasks remove every record of their types. With `q3` on that includes q3's, so reload the q3 plans too (`prepare_rating` loads both).
+
 **Teardown order:** rates first is the usual order, but `delete_qb_rating_data` does not need it. Measured live on a 264 org (2026-11-24): `delete_qb_rating_data` succeeds with qb-rates data present and leaves every rate record in place. No rates record references anything `deleteQbRatingData.apex` deletes, since UsageResource stays in place.
 
 ## Schema Notes

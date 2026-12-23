@@ -2947,28 +2947,28 @@ tasks:
 
   delete_qb_rates_data:
     group: Data Maintenance
-    description: Delete all qb-rates data (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Manual full teardown only; prepare_rating reloads qb-rates in place and no longer runs it.
+    description: Delete every rates record in the org, q3's included (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Manual full teardown only; prepare_rating reloads qb-rates in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatesData.apex
 
   delete_qb_rating_data:
     group: Data Maintenance
-    description: Delete all qb-rating data (PUG, PURP, PUR, RatingFrequencyPolicy, UsageGrantRolloverPolicy, etc.) in dependency order. Manual full teardown only; prepare_rating reloads in place and no longer runs it.
+    description: Delete every rating record in the org, q3's included (PUG, PURP, PUR, RatingFrequencyPolicy, UsageGrantRolloverPolicy, etc.) in dependency order. Manual full teardown only; prepare_rating reloads in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatingData.apex
 
   delete_q3_rates_data:
     group: Data Maintenance
-    description: Delete all rates data (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Shape-agnostic — reuses deleteQbRatesData.apex. Manual full teardown only; prepare_rating reloads q3-rates in place and no longer runs it.
+    description: Delete every rates record in the org, qb's included (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Shape-agnostic — reuses deleteQbRatesData.apex. Manual full teardown only; prepare_rating reloads q3-rates in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatesData.apex
 
   delete_q3_rating_data:
     group: Data Maintenance
-    description: Delete all rating data (PUG, PURP, PUR, RatingFrequencyPolicy, etc.) in dependency order, deactivating Active PUGs first. Shape-agnostic — reuses deleteQbRatingData.apex. Manual full teardown only; prepare_rating reloads q3-rating in place and no longer runs it.
+    description: Delete every rating record in the org, qb's included (PUG, PURP, PUR, RatingFrequencyPolicy, etc.) in dependency order, deactivating Active PUGs first. Shape-agnostic — reuses deleteQbRatingData.apex. Manual full teardown only; prepare_rating reloads q3-rating in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatingData.apex
@@ -3129,7 +3129,7 @@ tasks:
 
   # Q3 extract tasks: post-process auto-aligns output to the qb/en-US sibling schema and
   # backfills cross-object code keys from the source org. Pass --sourceusername to pick the org.
-  # An extract reads every record in the org. A build with q3 on holds the qb records too, so keep
+  # An extract does not filter by data set. A build with q3 on holds the qb records too, so keep
   # only the q3 rows before copying an extraction into a q3 plan (and only the qb rows for a qb plan).
   extract_q3_pcm_data:
     group: Data Management - Extract

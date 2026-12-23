@@ -250,8 +250,8 @@ alignment doesn't drop the extra key part.
 
 | Operation | Status | Guardrail |
 |---|---|---|
-| `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide |
-| `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order |
+| `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` on, reload both shapes afterwards |
+| `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
 | mfg plans | 11 `Insert` or `deleteOldData` declarations across mfg-aaf, mfg-configflow, mfg-dro and mfg-pricing. mfg-dro's `FulfillmentWorkspaceItem` delete is unscoped, so each load deletes every item in the org, qb's included (`check_sfdmu_layering.py` lists it) | converted with the mfg series (todo 111). qb-dro dropped its own copy of that delete (todo 326); todo 331 found that none of them needs to stay (see below) |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
 
