@@ -34,8 +34,8 @@ UX_KNOWN_FLAGS: List[str] = [
 #: be false instead: the tier is the alternative to that feature's own.
 Gate = Tuple[str, ...]
 
-#: ``prepare_approvals`` deploys post_approvals only when both are true.
-APPROVALS_GATE: Gate = ("quantumbit", "approvals")
+#: Mirrors ``deploy_post_approvals`` (prepare_approvals).
+APPROVALS_GATE: Gate = ("approvals",)
 #: ``deploy_post_prm_pricing`` deploys post_prm_pricing only when both are true.
 PRM_PRICING_GATE: Gate = ("prm", "prm_pricing")
 #: ``prepare_quantumbit`` deploys post_asset_lifecycle_actions only when both are true.

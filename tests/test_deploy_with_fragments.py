@@ -15,6 +15,7 @@ redeploys the setting off behind the flag's back.
 """
 import importlib.util
 import io
+import json
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -94,6 +95,15 @@ missing = [("permissionsets/Q.permissionset", "<!-- M -->", "<b/>")]
 check("fails when the named file isn't in the package",
       "not in the deploy package" in (raises(lambda: mod.SpliceFragmentsTransform(missing).process(package(files), CTX)) or ""))
 
+js = {"views/v.json": '{"f": "[A]"}'}
+out = mod.SpliceFragmentsTransform([("views/v.json", "A]", "A,B]")]).process(package(js), CTX)
+buffer = out.fp
+out.close()  # as CumulusCI does between transforms: a zip still open for writing can't be read reliably
+check("splices a JSON file", zipfile.ZipFile(buffer).read("views/v.json").decode() == '{"f": "[A,B]"}')
+check("a fragment that breaks the JSON fails before deploy",
+      "not well-formed JSON" in (raises(lambda: mod.SpliceFragmentsTransform([("views/v.json", "A]", '"')]).process(
+          package(js), CTX)) or ""))
+
 print("task options")
 flags = SimpleNamespace(lookup=lambda key: {"project__custom__on": True, "project__custom__off": False,
                                             "project__custom__s": "false"}.get(key))
@@ -119,6 +129,13 @@ check("with_splice returns a new list and leaves the shared one empty", shared =
 check("parse_fragments rejects an empty list", raises(lambda: mod.parse_fragments([])) is not None)
 check("parse_fragments rejects a fragment without text",
       raises(lambda: mod.parse_fragments([{"path": "p", "marker": "m"}])) is not None)
+spec = {"path": "p", "marker": "m", "text": "t"}
+check("split_fragments keeps a fragment's own flag apart from the task's",
+      mod.split_fragments(flags, [spec, {**spec, "flag": "on"}, {**spec, "flag": "on,off"}])
+      == ([("p", "m", "t")], [(True, [("p", "m", "t")]), (False, [("p", "m", "t")])]))
+check("a fragment flag that is blank or undefined is refused, not read as off",
+      raises(lambda: mod.split_fragments(flags, [{**spec, "flag": ""}])) is not None
+      and raises(lambda: mod.split_fragments(flags, [{**spec, "flag": "nope"}])) is not None)
 
 print("_run_task")
 
@@ -152,11 +169,12 @@ class Log:
         self.lines.append(("warning", m))
 
 
-def run(states, deploy_when, require_on=None, count=1, query_error=None):
+def run(states, deploy_when, require_on=None, count=1, query_error=None, own=()):
     t = object.__new__(_Probe)
     t.flag_states, t.splice_on, t.deploy_when = states, all(states.values()), deploy_when
     t.options, t.logger = {"flag": ",".join(states), "require_on": require_on}, Log()
     t.fragments, t.base_transforms, t.transforms = frag, [], []
+    t.own_flag_fragments = list(own)
     queried = []
 
     def query(soql):
@@ -194,6 +212,9 @@ try:
     out, log, q, ap = run({"quote_est_tax": True, "tax": False}, "off")
     check("quote_est_tax on with tax off deploys off and warns about tax",
           out == "deployed" and ap == [False] and any(l[0] == "warning" and "tax is off" in l[1] for l in log), (out, log))
+    out, log, q, ap = run({"quote_est_tax": False, "tax": True}, "always", own=[(True, frag), (False, frag)])
+    check("a fragment with its own flag is spliced on that flag, not the task's",
+          out == "deployed" and ap == [False, True, False], (out, ap))
     # todo 488: require_on is read through option_text before the query.
     for blank in ("", "   ", None):
         out, log, q, ap = run(both, "on", blank)
@@ -253,7 +274,7 @@ def task_fragments(name):
     # deploy_post_prm uses the subclass that also sends the Network's sender address (tasks/rlm_community.py).
     ok = t["class_path"] in FRAGMENT_CLASSES and t["options"]["flag"] == "quote_est_tax,tax"
     check(f"{name} uses DeployWithFragments, on only with quote_est_tax and tax", ok, t)
-    return mod.parse_fragments(t["options"]["fragments"])
+    return mod.parse_fragments([f for f in t["options"]["fragments"] if "flag" not in f])
 
 
 ((ppath, pmarker, ptext),) = task_fragments("deploy_post_prm")
@@ -270,6 +291,32 @@ check("with the flag on it grants each tax field once",
 added = [fp for fp in ET.fromstring(spliced).findall(NS + "fieldPermissions") if fp.find(NS + "field").text in TAX_FIELDS]
 check("tax grants are read-only", all(fp.find(NS + "editable").text == "false" and fp.find(NS + "readable").text == "true"
                                       for fp in added))
+
+print("approvals wiring in the partner bundle")
+PRM = REPO / "unpackaged/post_prm/force-app/main/default"
+approval_specs = [f for f in tasks["deploy_post_prm"]["options"]["fragments"] if "flag" in f]
+check("the partner bundle's other fragments need approvals alone",
+      len(approval_specs) == 2 and all(f["flag"] == "approvals" for f in approval_specs), approval_specs)
+((apath, amarker, atext), (vpath, vmarker, vtext)) = mod.parse_fragments(approval_specs)
+check("the first is the partner permission set", apath == ppath, apath)
+APPROVAL_FIELDS = {f"{o}.{f}" for o, f in [
+    ("OrderItem", "RLM_Approval_Level_Calc__c"), ("OrderItem", "RLM_Approval__c"),
+    ("Quote", "RLM_Approval_Level__c"), ("Quote", "RLM_Approval_Status__c"),
+    ("QuoteLineItem", "RLM_Approval_Level_Calc__c"), ("QuoteLineItem", "RLM_Approval__c")]}
+check("with approvals off the permission set grants no approval field", not APPROVAL_FIELDS & set(plain))
+with_approvals = mod.splice(source, amarker, atext, PERMSET.name)
+check("with approvals on it grants each once",
+      sorted(set(granted(with_approvals)) - set(plain)) == sorted(APPROVAL_FIELDS)
+      and len(granted(with_approvals)) == len(plain) + len(APPROVAL_FIELDS))
+added = [fp for fp in ET.fromstring(with_approvals).findall(NS + "fieldPermissions")
+         if fp.find(NS + "field").text in APPROVAL_FIELDS]
+check("approval grants are read-only (todo 560)",
+      all(fp.find(NS + "editable").text == "false" and fp.find(NS + "readable").text == "true" for fp in added))
+view = (PRM / vpath).read_text()
+check("the partner quote page names no approval field with approvals off", "RLM_Approval" not in view)
+shown = mod.splice(view, vmarker, vtext, vpath)
+json.loads(shown)  # raises if the splice breaks the page
+check("with approvals on it shows the line approval column", shown.count("QuoteLineItem.RLM_Approval__c") == 1)
 
 ((spath, smarker, stext),) = task_fragments("deploy_quote_est_tax_settings")
 setting_file = REPO / tasks["deploy_quote_est_tax_settings"]["options"]["path"] / (spath + "-meta.xml")

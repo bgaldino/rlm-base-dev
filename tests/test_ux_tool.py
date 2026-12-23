@@ -1385,7 +1385,7 @@ def test_interrupted_retrieve_leaves_output_unusable(monkeypatch, tmp_path):
 
 APPROVALS_REFS = (
     "Quote.RLM_Submit_for_Approval", "RLM_Approval__c", "RLM_Approval_Status__c",
-    "RLM_Payment_Terms__c", "RLM_Approval_Level__c",
+    "RLM_Payment_Terms__c", "RLM_Approval_Level__c", "RLM_Quote_Smart_Approval",
 )
 PRM_PRICING_PAGES = (
     "RLM_Channel_Program_Record_Page.flexipage-meta.xml",
@@ -1480,10 +1480,10 @@ def test_every_gate_term_names_a_known_flag():
                 assert _flags.gate_flag(term) in UX_KNOWN_FLAGS, (name, term)
 
 
-def _post_utils_names():
-    """Every component unpackaged/post_utils ships, by the name a page would use."""
+def _bundle_names(bundle):
+    """Every component unpackaged/<bundle> ships, by the name a page would use."""
     names = set()
-    for folder in (REPO_ROOT / "unpackaged" / "post_utils").iterdir():
+    for folder in (REPO_ROOT / "unpackaged" / bundle).iterdir():
         if folder.name == "settings" or not folder.is_dir():
             continue
         for item in folder.iterdir():
@@ -1496,8 +1496,49 @@ def _post_utils_names():
     return names
 
 
+def _post_utils_names():
+    return _bundle_names("post_utils")
+
+
 def _post_utils_mentions(text):
     return sorted(set(re.findall(r"[\w.]+", text)) & _post_utils_names())
+
+
+def _approvals_only_names():
+    """What post_approvals ships and no other bundle does (post_docgen ships RLM_Account_Name__c too)."""
+    return _bundle_names("post_approvals") - _bundle_names("post_docgen")
+
+
+def _approvals_mentions(text):
+    # A page names a field as Record.<field> or <Object>.<field>, so the parts count as well as the whole.
+    return sorted((set(re.findall(r"[\w.]+", text)) | set(re.findall(r"\w+", text))) & _approvals_only_names())
+
+
+def _template_mentions(mentions_in, gated):
+    """``({file: names} outside the gated patch directories, the gated directories that name any)``."""
+    from scripts.ux import _flags
+
+    found, inside = {}, set()
+    for path in sorted(p for p in (REPO_ROOT / "templates").rglob("*") if p.is_file()):
+        if path.suffix in (".yml", ".yaml"):
+            text = _placed_by_patch(_flags.load_yaml(path))
+        elif path.suffix == ".xml":
+            text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S)
+        else:
+            continue
+        mentions = mentions_in(text)
+        if mentions and path.parent in gated:
+            inside.add(path.parent.name)
+        elif mentions:
+            found[str(path.relative_to(REPO_ROOT))] = mentions
+    return found, inside
+
+
+def _patch_dirs_gated_on(flag):
+    from scripts.ux import _flags
+
+    return {REPO_ROOT / "templates" / "flexipages" / "patches" / d
+            for g, d in _flags.FLEXIPAGE_PATCH_ORDER if flag in g}
 
 
 def _placed_by_patch(node):
@@ -1521,25 +1562,9 @@ def test_post_utils_names_are_found():
 def test_only_utils_patches_name_a_post_utils_component():
     """post_utils deploys only with utils on, so a template that names one of its components
     outside a patch gated on utils makes prepare_ux fail on a build with utils off."""
-    from scripts.ux import _flags
-
-    templates = REPO_ROOT / "templates"
-    gated = {templates / "flexipages" / "patches" / d for g, d in _flags.FLEXIPAGE_PATCH_ORDER if "utils" in g}
-    found, inside = {}, set()
-    for path in sorted(p for p in templates.rglob("*") if p.is_file()):
-        if path.suffix in (".yml", ".yaml"):
-            text = _placed_by_patch(_flags.load_yaml(path))
-        elif path.suffix == ".xml":
-            text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S)
-        else:
-            continue
-        mentions = _post_utils_mentions(text)
-        if mentions and path.parent in gated:
-            inside.add(path.parent)
-        elif mentions:
-            found[str(path.relative_to(REPO_ROOT))] = mentions
+    found, inside = _template_mentions(_post_utils_mentions, _patch_dirs_gated_on("utils"))
     assert found == {}
-    assert {d.name for d in inside} == {"utils", "utils_standard", "utils_payments", "utils_quantumbit"}   # and the scan does see the components the utils patches place
+    assert inside == {"utils", "utils_standard", "utils_payments", "utils_quantumbit"}   # and the scan does see the components the utils patches place
 
 
 UTILS_VARIANTS = [(), ("payments=false",), ("quantumbit=false",), ("quantumbit=false", "payments=false"),
@@ -1577,6 +1602,34 @@ def test_large_stx_places_set_up_quote_with_and_without_utils(tmp_path, utils, e
     out = _assemble_with(tmp_path, "large_stx=true", f"utils={utils}", *extra)
     text = (out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml").read_text(encoding="utf-8")
     assert text.count("Account.RLM_Set_Up_Quote") == 1
+
+
+def test_approvals_only_names_are_found():
+    names = _approvals_only_names()
+    assert {"RLM_Quote_Smart_Approval", "Quote.RLM_Submit_for_Approval", "RLM_Approval_Status__c",
+            "RLM_AA_Submit_Approval", "RLM_Approvals"} <= names
+    assert "RLM_Account_Name__c" not in names
+    assert _approvals_mentions("<fieldItem>Record.RLM_Approval_Level__c</fieldItem>") == ["RLM_Approval_Level__c"]
+
+
+def test_only_the_approvals_patch_names_an_approvals_component():
+    """post_approvals deploys only with approvals on, so a template that names one of its components
+    outside a patch gated on approvals makes prepare_ux fail on a build with approvals off."""
+    found, inside = _template_mentions(_approvals_mentions, _patch_dirs_gated_on("approvals"))
+    assert found == {}
+    assert inside == {"approvals"}   # and the scan does see the components the patch places
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("tso=true",), ("docgen=false",), ("utils=false",),
+                                   ("personas=false",), ("large_stx=true",)])
+def test_approvals_off_assembles_no_approvals_component(tmp_path, extra):
+    out = _assemble_with(tmp_path, "approvals=false", *extra)
+    found = {}
+    for path in out.rglob("*.xml"):
+        mentions = _approvals_mentions(re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S))
+        if mentions:
+            found[path.name] = mentions
+    assert found == {}
 
 
 CORE_BILLING_COMPONENTS = {
@@ -1640,9 +1693,15 @@ def test_default_assembly_keeps_approvals_and_prm_pricing(assembled):
     ).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("flag", ["approvals=false", "quantumbit=false"])
-def test_docgen_without_approvals_emits_no_approval_references(tmp_path, flag):
-    out = _assemble_with(tmp_path, flag, "docgen=true")
+def test_approvals_does_not_need_quantumbit(tmp_path):
+    out = _assemble_with(tmp_path, "quantumbit=false", "approvals=true")
+    quote = (out / "flexipages" / QUOTE_PAGE).read_text(encoding="utf-8")
+    for ref in APPROVALS_REFS:
+        assert ref in quote
+
+
+def test_docgen_without_approvals_emits_no_approval_references(tmp_path):
+    out = _assemble_with(tmp_path, "approvals=false", "docgen=true")
     quote = (out / "flexipages" / QUOTE_PAGE).read_text(encoding="utf-8")
     assert "Quote.RLM_Create_Proposal" in quote
     for ref in APPROVALS_REFS:

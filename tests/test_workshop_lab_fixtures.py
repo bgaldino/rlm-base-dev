@@ -739,15 +739,15 @@ def test_task_command():
 
 
 def test_approver_step_needs_the_approval_build():
-    # The Lab 3 approval workflow deploys only with quantumbit and approvals (prepare_approvals);
-    # qb alone loads data. Read as text: this suite stays PyYAML-free.
+    # The Lab 3 approval workflow deploys only with approvals (prepare_approvals), and its quotes
+    # use the qb products. Read as text: this suite stays PyYAML-free.
     with open(os.path.join(_ROOT, "cumulusci.yml")) as fh:
         text = fh.read()
     flow = text[text.index("\n  prepare_partner_workshop:\n"):]
     flow = flow[:flow.index("\n\n  ", 1)]
     step = flow[flow.index("task: assign_approver_group_members"):]
     when = step[step.index("when:"):].splitlines()[0]
-    for flag in ("qb", "quantumbit", "approvals"):
+    for flag in ("qb", "approvals"):
         check(f"the approver step needs {flag}", f"project_config.project__custom__{flag} " in when + " ", when)
 
 

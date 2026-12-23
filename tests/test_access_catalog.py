@@ -759,11 +759,17 @@ class ShippedSetsTest(unittest.TestCase):
         self.assertEqual([k for k in custom if k.startswith("rlm_") and k.endswith("_api_names")], [])
         self.assertNotIn("psg_tso", custom)
 
+    def _runs_without(self, flag, when):
+        """Whether a step with this `when:` can run with `flag` off, whatever its other flags are."""
+        custom = self.cci["project"]["custom"]
+        others = sorted(set(re.findall(r"project__custom__(\w+)", when or "")) - {flag})
+        return any(ac.evaluate_when(when, {**custom, **dict(zip(others, values)), flag: False}, ORG) is not False
+                   for values in itertools.product((False, True), repeat=len(others)))
+
     def test_every_step_assigning_a_post_utils_permission_set_requires_utils(self):
         """post_utils deploys only with utils on: assigning one of its sets without it fails the build."""
         shipped = {f.name.split(".")[0] for f in
                    (REPO / "unpackaged" / "post_utils" / "permissionsets").glob("*.permissionset-meta.xml")}
-        custom = self.cci["project"]["custom"]
         assigned, loose = set(), []
         for flow_name, flow in self.cci["flows"].items():
             for number, step in (flow.get("steps") or {}).items():
@@ -776,15 +782,65 @@ class ShippedSetsTest(unittest.TestCase):
                 if not hits:
                     continue
                 assigned |= hits
-                when = step.get("when")
-                flags = sorted(set(re.findall(r"project__custom__(\w+)", when or "")) - {"utils"})
-                for values in itertools.product((False, True), repeat=len(flags)):
-                    settings = {**custom, **dict(zip(flags, values)), "utils": False}
-                    if ac.evaluate_when(when, settings, ORG) is not False:
-                        loose.append((where, sorted(hits), when))
-                        break
+                if self._runs_without("utils", step.get("when")):
+                    loose.append((where, sorted(hits), step.get("when")))
         self.assertEqual(loose, [])
         self.assertEqual(assigned, shipped, "a post_utils permission set no step assigns")
+
+    APPROVALS = REPO / "unpackaged" / "post_approvals"
+
+    def _approvals_only_fields(self):
+        """Object.Field of each field post_approvals ships and no other deployed folder does."""
+        def fields(root):
+            return {f"{f.parent.parent.name}.{f.name.split('.')[0]}" for f in root.rglob("*.field-meta.xml")}
+        others = set().union(fields(REPO / "force-app"), *(
+            fields(d) for d in (REPO / "unpackaged").iterdir() if d.is_dir() and d != self.APPROVALS))
+        return fields(self.APPROVALS) - others
+
+    def test_every_step_with_approvals_content_requires_approvals(self):
+        """The approvals metadata deploys only with approvals on: a step that deploys, loads or assigns
+        anything that needs it must require the flag, and none may ask for quantumbit as well."""
+        shipped = {f.name.split(".")[0] for f in (self.APPROVALS / "permissionsets").glob("*.xml")}
+        content = ("unpackaged/post_approvals", "/qb-approvals", "context_plans/Approvals/",
+                   "approval_flags.json", "assignApproverGroupMembers")
+        seen, loose = set(), []
+        for flow_name, flow in self.cci["flows"].items():
+            for number, step in (flow.get("steps") or {}).items():
+                if not isinstance(step, dict) or not step.get("task"):
+                    continue
+                where, when = f"{flow_name}/{number}", step.get("when")
+                task = self.cci["tasks"].get(step["task"]) or {}
+                options = {**(task.get("options") or {}), **(step.get("options") or {})}
+                kind, names = ac._step_assigns(step["task"], step.get("options") or {}, self.cci["tasks"],
+                                                self.sets, where)
+                hits = shipped & set(names) if kind == "permission_set" else set()
+                if not hits and (any(c in str(v) for v in options.values() for c in content)
+                                 or str(task.get("class_path")).endswith(".CreateApprovalEmailTemplates")):
+                    hits = {step["task"]}
+                if hits:
+                    seen |= hits
+                    if self._runs_without("approvals", when) or "quantumbit" in when:
+                        loose.append((where, sorted(hits), when))
+        self.assertEqual(loose, [])
+        self.assertLessEqual(shipped | {
+            "deploy_post_approvals", "create_approval_email_templates", "insert_qb_approvals_data",
+            "apply_context_approvals", "apply_approval_flags_overlay", "assign_approver_group_members",
+        }, seen, "an approvals set no step assigns, or a step the scan no longer sees")
+
+    def test_no_permission_set_outside_post_approvals_grants_an_approvals_only_field(self):
+        """Such a set deploys with approvals off too, and names a field that build doesn't have."""
+        fields = self._approvals_only_fields()
+        self.assertIn("Quote.RLM_Approval_Status__c", fields)
+        self.assertNotIn("Quote.RLM_Account_Name__c", fields)  # post_docgen ships it too
+        found = {}
+        for root in ("force-app", "unpackaged", "templates"):
+            for path in (REPO / root).rglob("*.xml"):
+                if path.name.endswith((".permissionset-meta.xml", ".profile-meta.xml")) \
+                        and self.APPROVALS not in path.parents:
+                    named = set(re.findall(r"<field>([^<]+)</field>", path.read_text(encoding="utf-8"))) & fields
+                    if named:
+                        found[str(path.relative_to(REPO))] = sorted(named)
+        self.assertEqual(found, {})
 
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
         where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()

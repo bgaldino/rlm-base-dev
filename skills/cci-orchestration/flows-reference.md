@@ -218,11 +218,13 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 **Steps:**
 
-1. **task** `deploy_post_approvals`  `when: project_config.project__custom__quantumbit and project_config.project__custom__approvals`
-2. **task** `create_approval_email_templates`  `when: project_config.project__custom__quantumbit and project_config.project__custom__approvals`
-3. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__approvals`
+1. **task** `deploy_post_approvals`  `when: project_config.project__custom__approvals`
+2. **task** `create_approval_email_templates`  `when: project_config.project__custom__approvals`
+3. **task** `assign_permission_sets`  `when: project_config.project__custom__approvals`
    - `api_names`: `['RLM_Approvals']`
 4. **task** `insert_qb_approvals_data`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
+5. **task** `assign_permission_sets`  `when: project_config.project__custom__approvals and project_config.project__custom__tso`
+   - `api_names`: `['RLM_ApprovalStatusEdit']`
 
 ---
 
@@ -230,8 +232,8 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 **Steps:**
 
-1. **task** `apply_context_approvals`  `when: project_config.project__custom__quantumbit and project_config.project__custom__approvals`
-2. **task** `apply_approval_flags_overlay`  `when: project_config.project__custom__quantumbit and project_config.project__custom__approvals`
+1. **task** `apply_context_approvals`  `when: project_config.project__custom__approvals`
+2. **task** `apply_approval_flags_overlay`  `when: project_config.project__custom__approvals`
 
 ---
 
@@ -476,7 +478,7 @@ Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforc
 
 **Steps:**
 
-1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__quantumbit and project_config.project__custom__approvals`
+1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
 2. **task** `seed_workshop_practice_entry`  `when: project_config.project__custom__qb`
 3. **task** `refresh_dt_default_pricing`
 4. **task** `rebuild_search_index`  `when: project_config.project__custom__qb`
@@ -521,7 +523,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 10. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__quantumbit`
    - `api_names`: `['RLM_QuantumBitDemoSetup']`
    - `user_alias`: `salesrep`
-11. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__quantumbit and project_config.project__custom__approvals`
+11. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__approvals`
    - `api_names`: `['RLM_Approvals']`
    - `user_alias`: `salesrep`
 12. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__utils`

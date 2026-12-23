@@ -156,8 +156,8 @@ python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
 
 Neither page sets the line editor's header action buttons, so both use the default layout. One
 patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` adds
-`QuoteLineItem.RLM_Approval__c` with `add_display_field`, gated on `quantumbit` and `approvals`
-(both on by default), so a default build deploys 15 quote columns. The record-page highlights panel (`force_highlightsPanel`
+`QuoteLineItem.RLM_Approval__c` with `add_display_field`, gated on `approvals`
+(on by default), so a default build deploys 15 quote columns. The record-page highlights panel (`force_highlightsPanel`
 `actionNames`), a separate component, carries `BrowseCatalog` on both pages and
 `CreateRampSchedule` and `QuoteAdjustment` on the quote page.
 

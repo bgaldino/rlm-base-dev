@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 feature flags**, **84 configuration values**, **33 YAML anchors** under `project.custom`.
+**47 feature flags**, **84 configuration values**, **34 YAML anchors** under `project.custom`.
 
 ---
 
@@ -15,7 +15,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 |------|---------|------------------------|
 | `agents` | `True` | 13 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
-| `approvals` | `True` | 10 flow step(s) |
+| `approvals` | `True` | 11 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
 | `billing` | `True` | 27 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 47 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 16 flow step(s) |
+| `quantumbit` | `True` | 9 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -57,7 +57,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 8 flow step(s) |
+| `tso` | `False` | 9 flow step(s) |
 | `utils` | `True` | 15 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
@@ -92,6 +92,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 2 → `create_approval_email_templates`
 - `prepare_approvals` step 3 → `assign_permission_sets`
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
+- `prepare_approvals` step 5 → `assign_permission_sets`
 - `prepare_approvals_pricing` step 1 → `apply_context_approvals`
 - `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
 - `prepare_partner_workshop` step 1 → `assign_approver_group_members`
@@ -445,14 +446,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
 - `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
-- `prepare_approvals` step 1 → `deploy_post_approvals`
-- `prepare_approvals` step 2 → `create_approval_email_templates`
-- `prepare_approvals` step 3 → `assign_permission_sets`
-- `prepare_approvals_pricing` step 1 → `apply_context_approvals`
-- `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
-- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
 - `prepare_personas` step 10 → `assign_permission_sets`
-- `prepare_personas` step 11 → `assign_permission_sets`
 
 ### `rates` (default: `True`)
 
@@ -534,6 +528,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_prm` step 3 → `deploy_post_prm`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
+- `prepare_approvals` step 5 → `assign_permission_sets`
 
 ### `utils` (default: `True`)
 
@@ -800,6 +795,12 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_AgentAccess`
+
+### `ps_approval_status_edit`
+
+*1 items:*
+
+- `RLM_ApprovalStatusEdit`
 
 ### `ps_approvals`
 

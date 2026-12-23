@@ -17,6 +17,7 @@ deployed and the Lightning email templates are created.
 | 2    | `create_approval_email_templates` | Creates Lightning `EmailTemplate` records from `EmailTemplate.csv` |
 | 3    | `assign_permission_sets`          | Assigns `RLM_Approvals`                                            |
 | 4    | `insert_qb_approvals_data`        | Upserts alert content definitions                                  |
+| 5    | `assign_permission_sets`          | Assigns `RLM_ApprovalStatusEdit` (`tso` builds only)               |
 
 `EmailTemplate` rows are marked `Readonly` in `export.json` because Lightning
 email templates are created through the REST API task instead of Metadata API or
