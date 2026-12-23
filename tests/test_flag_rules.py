@@ -172,7 +172,13 @@ class Wiring(unittest.TestCase):
                 self.assertEqual(sorted(task for task in both if task in q3), sorted(q3), "each once")
                 for task in q3:
                     self.assertLess(both.index(after[task]), both.index(task), task)
-                self.assertFalse(set(after) & set(build(q3=True, qb=False)))
+                loads = set(after) | set(after.values()) | {"create_sequence_policies"}
+                self.assertFalse(loads & set(build(q3=True, qb=False)))
+                for flag in set(FLAGS) - {"q3"}:
+                    ran = set(build(**{"q3": True, flag: not CUSTOM[flag]}))
+                    for task in q3:
+                        due = after[task] in ran and (task != "insert_q3_billing_data" or "insert_q3_tax_data" in ran)
+                        self.assertEqual(task in ran, due, f"{task} with {flag} flipped")
 
     def test_the_analytics_setting_deploys_only_with_analytics(self):
         """The platform refused it with analytics off, which failed the bundle it shipped in."""
