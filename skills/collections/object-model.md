@@ -28,8 +28,9 @@ Read this to map a collections concept to an object, field or picklist. Parent:
   250 invoices it rolled up to 500 immediately; `DaysPastDue` and `InitialDueAmount` stayed null.
   [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]
 - **Picklists empty on a fresh build:** `Status` and `CollectionPlanSegment`, and the Credit Memo and
-  Debit Memo `ReasonCode`. A null Status is what the platform leaves, and no repo file adds values
-  [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]. The Collections and Recovery Help adds Active and Pending to Status
+  Debit Memo `ReasonCode`. A null Status is what the platform leaves
+  [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]. Since then the repo ships one value, "Bad Debt" for the Credit Memo reason
+  [Repo: unpackaged/post_collections/standardValueSets]; it adds none for the others. The Collections and Recovery Help adds Active and Pending to Status
   [Help: ind.collections_add_cpstatus_picklist_values] (a different product)
   [Open: does Billing collections use Active and Pending for Status? Add both on a fresh 264 build and run the promise and close flows].
 - **Due date is `Duedate`** (lower-case d). A payment batch run keys on the item's
@@ -66,9 +67,8 @@ Read this to map a collections concept to an object, field or picklist. Parent:
   measurement is of object permissions, not of a user's visible rows, so whether the specialist set
   alone shows a collector another user's promises, or Payment Operations or Payment Admin is also
   needed, is [Open: as a user with the specialist set alone, query PaymentSchedule for a promise another user created].
-- Promise lifecycle after creation (item states on a settled invoice, batch cancel, reconciling a
-  manual payment against a promised one): [Open: create a promise, post a payment on
-  an invoice in its plan, run the payment batch and read the items].
+- A payment run sends the gateway a promise item's full amount even when every invoice on the plan is already settled:
+  [payment runs](../billing-operations/payments-and-credits.md#payment-runs) has the measurement and what to do.
 
 ## Invoice facts a collections figure rests on
 
