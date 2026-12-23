@@ -252,7 +252,8 @@ items:
   [Help: `ind.approvals_smart_approval_limitations`].
 - The approval-flags overlay and the approvals context plan are not applied by
   `prepare_approvals`. A fresh build applies them in `prepare_rlm_org` steps 18 and 19; on an org
-  built without them, run `prepare_approvals_pricing`.
+  built without them, turn the `approvals` flag on, then run `prepare_approvals` (the fields) and
+  `prepare_approvals_pricing`.
   Changing thresholds on an org that already has the overlay takes a separate one-off
   overlay, not a rerun; follow the design doc's Verification Checklist for where each change
   goes [Repo: `docs/features/composable-quote-approvals.md`].

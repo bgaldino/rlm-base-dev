@@ -230,7 +230,7 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 
 ### `prepare_approvals_pricing`
 
-Add the approval context tags and pricing steps to an org that is already built (one built with approvals off, for example). Not part of prepare_rlm_org, whose steps 18 and 19 do the same before the default pricing procedure is first activated. Safe to rerun.
+Add the approval context tags and pricing steps to an org that is already built. Needs the approvals flag on (otherwise both steps are skipped) and the approval fields in the org (prepare_approvals). Not part of prepare_rlm_org, whose steps 18 and 19 do the same before the default pricing procedure is first activated. Safe to rerun.
 
 **Steps:**
 

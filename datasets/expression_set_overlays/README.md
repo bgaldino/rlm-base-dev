@@ -36,7 +36,8 @@ build (`prepare_rlm_org` steps 18, 19 and 21):
    with the package. Its `apply_overlay` option follows the `approvals` flag.
 3. `prepare_procedureplans` runs afterwards.
 
-On an org already built without the steps, `cci flow run prepare_approvals_pricing`
+On an org already built without the steps, turn the `approvals` flag on, run
+`prepare_approvals` (the fields), then `cci flow run prepare_approvals_pricing`, which
 adds them: the context plan, then `apply_approval_flags_overlay`, which deactivates
 the procedure, applies this overlay through Connect and reactivates it. A rerun
 ends with the same steps and variables.
