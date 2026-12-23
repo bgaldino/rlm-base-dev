@@ -331,13 +331,15 @@ carry `RLM_DefaultPricingProcedure` as such a chain: v1 to v4, three active, v4 
   versions active, so expect a refusal there.
 
 In the build, `activate_and_deploy_expression_sets` reads back which version each
-deployed repo procedure executes and fails when it is not the deployed one. The
+deployed repo procedure executes and fails when it is not the deployed one. With the
+`approvals` flag on it also merges `approval_flags.json` into the default pricing
+procedure it deploys, and compares the stored steps and variables with the package. The
 deploy handler matches versions by VersionNumber, and its code path suggests a
 version found under another number can be skipped silently [Platform behaviour,
 traced]; the one construction measured (lower version deleted, `_V1` redeployed at
 the freed number) failed the deploy loudly instead [Measured: 2026-11-24, 264, QB
 scratch build, disposable sets]. The read-back reports any VersionNumber mismatch
-either way. Its two read-only queries are retried on a transient error (HTTP 5xx, a
+either way. Its read-only queries are retried on a transient error (HTTP 5xx, a
 connection reset, a timeout; up to 3 attempts), while an auth or SOQL error fails at
 once; a failure then says the deploy succeeded and the read-back could not run. It
 runs only after a successful deploy, and that step cannot be re-run
@@ -346,7 +348,8 @@ set version … because it's active") [Measured: 2026-11-24, 264, QB scratch bui
 When it fails, run the build's remaining steps after it, in order (`cci flow info
 prepare_rlm_org` lists them; a build-harness `resume` restarts at the failed step,
 so it would re-run it) and, if the wrong version executes, edit or re-rank the
-executing version. For future builds on an org whose chain is known, set the check
+executing version. If overlay steps are missing, first add them with
+`apply_expression_set_overlay`: no later step does. For future builds on an org whose chain is known, set the check
 to warn: `-o version_check warn` on `cci task run activate_and_deploy_expression_sets`,
 or `-o activate_and_deploy_expression_sets__version_check warn` on `cci flow run
 prepare_rlm_org`.

@@ -135,7 +135,7 @@ This table is a snapshot as of 264 and will age. To see what ships now, run
 | Piece | What it does |
 |---|---|
 | `unpackaged/post_approvals` (`deploy_post_approvals`) | Fields (`Quote.RLM_Approval_Level__c`, a MAX roll-up of `QuoteLineItem.RLM_Approval_Level_Calc__c`; `RLM_Approval__c` flag; `RLM_Approval_Status__c`; `RLM_Payment_Terms__c`), the flows, the `RLM_Submit_for_Approval` quick action, the Apex bridge, the `RLM_Approvals` permission set, and `RLM_ApprovalStatusEdit` (edit on the status field; assigned only on `tso` builds, to the running user) |
-| `datasets/expression_set_overlays/approval_flags.json` (`apply_approval_flags_overlay`) | Sets each line's level from its discount on every reprice: 15% to under 25% → 1 Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP |
+| `datasets/expression_set_overlays/approval_flags.json` (`activate_and_deploy_expression_sets` in the build; `apply_approval_flags_overlay` on a built org) | Sets each line's level from its discount on every reprice: 15% to under 25% → 1 Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP |
 | `datasets/context_plans/Approvals` (`apply_context_approvals`) | Maps the two line fields into `RLM_SalesTransactionContext` so pricing can write them |
 | `RLM_Quote_Smart_Approval` (orchestration) | Background data step → approval stage with a Discount chain (Manager → Director → VP, cumulative) and a Finance chain (payment terms other than Net 30) → Approved or Rejected stage. Level 0 with Net 30 skips approval |
 | `force-app/main/default/groups/` | The `Manager`, `Director` and `VP` public groups the steps assign to, shipped with no members. The main build adds none; the opt-in `assign_approver_group_members` (run by `prepare_partner_workshop`, `scripts/apex/assignApproverGroupMembers.apex`) adds the running user [Measured: 2026-12-19, 264, scratch, one org: added the running user, a rerun added nothing, an unknown username failed with no member added] and any named usernames [Inferred: adding a second valid user not run live]. Nothing ships the reviewer persona (Run Flows, Read on the approval objects) or shares the quotes with the groups, which a member needs to review ([matrix-modeling.md](matrix-modeling.md) §4) |
@@ -250,8 +250,10 @@ items:
   (Tooling API) before and after a rerun. A new version of the approval orchestration flow
   also ends Smart Approvals eligibility for resubmissions
   [Help: `ind.approvals_smart_approval_limitations`].
-- The approval-flags overlay and the approvals context plan are applied by
-  `prepare_approvals_pricing`, not `prepare_approvals`. On a fresh build it applies both.
+- The approval-flags overlay and the approvals context plan are not applied by
+  `prepare_approvals`. A fresh build applies them in `prepare_rlm_org` steps 18 and 19; on an org
+  built without them, turn the `approvals` flag on, then run `prepare_approvals` (the fields) and
+  `prepare_approvals_pricing`.
   Changing thresholds on an org that already has the overlay takes a separate one-off
   overlay, not a rerun; follow the design doc's Verification Checklist for where each change
   goes [Repo: `docs/features/composable-quote-approvals.md`].
@@ -276,7 +278,7 @@ items:
   `sf data query --use-tooling-api -q "SELECT VersionNumber, Status FROM Flow WHERE Definition.DeveloperName = '<flow>' ORDER BY VersionNumber" --target-org <sf_alias_or_username>`.
   Repeat per flow. Expect one Active version, and no new version for an unchanged
   file (a rerun that adds a version is not idempotent). The overlay and context plan are written by
-  `prepare_approvals_pricing`; read those back under `expression-sets` and `context-service`.
+  `prepare_rlm_org` steps 18 and 19, or by `prepare_approvals_pricing`; read those back under `expression-sets` and `context-service`.
   `prepare_approvals` also writes email templates, a permission set and the `qb-approvals` plan; read them back:
   `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name IN ('RLM Quote Discount Approval Template','RLM Quote Payment Terms Approval Template')` (two rows; compare
   `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef WHERE Name IN ('RLM Quote Discount Approval Alert','RLM Quote Payment Term Approval Alert')`

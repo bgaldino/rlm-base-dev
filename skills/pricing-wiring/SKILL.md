@@ -377,7 +377,8 @@ When the deploy error is generic and points at a single expression set:
 
 Expression sets containing `__LOOKUPID_*__` placeholder tokens cannot deploy via
 `sf project deploy start`: the placeholders are not valid record IDs and the metadata API rejects
-them. Use `cci task run deploy_expression_sets` (or `activate_and_deploy_expression_sets`), which
+them. Use `cci task run deploy_expression_sets` (or `activate_and_deploy_expression_sets`, which with
+the `approvals` flag on also adds the approval steps, so run `apply_context_approvals` before it), which
 applies `find_replace` transforms from `cumulusci.yml` to resolve placeholders to real DecisionTable
 IDs via SOQL before deploying.
 

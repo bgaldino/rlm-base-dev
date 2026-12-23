@@ -194,10 +194,12 @@ Run these checks before treating an approval-flow change as ready:
 
 - `cci flow run prepare_approvals --org <cci_alias>` succeeds on a scratch org.
 - Re-running `prepare_approvals` is idempotent.
-- If the approval-flags overlay or the approvals context plan changed: on a fresh build,
-  `cci flow run prepare_approvals_pricing --org <cci_alias>` applies both. The thresholds
+- If the approval-flags overlay or the approvals context plan changed: a fresh
+  build applies both (`prepare_rlm_org` steps 18 and 19), and on an org built without them
+  `cci flow run prepare_approvals_pricing --org <cci_alias>` does, with the `approvals` flag
+  on and after `prepare_approvals`, which deploys the fields. The thresholds
   are step criteria in `approval_flags.json` `addSteps`; edit them there so fresh builds
-  get them. On an org that already has the overlay, a rerun fails on a changed step and
+  get them. On an org that already has the overlay, a rerun of that flow fails on a changed step and
   silently skips a changed existing variable. Change that org with a separate, uncommitted
   overlay that keeps `expressionSetApiName` and `versionApiName` from `approval_flags.json`
   and holds only the change: `updateSteps` for a changed step; for a changed variable, its

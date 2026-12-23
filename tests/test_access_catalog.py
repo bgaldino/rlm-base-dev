@@ -820,13 +820,34 @@ class ShippedSetsTest(unittest.TestCase):
                     hits = {step["task"]}
                 if hits:
                     seen |= hits
+                    # activate_and_deploy_expression_sets runs on every build; its overlay follows the flag.
+                    if options.get("apply_overlay") == "$project_config.project__custom__approvals":
+                        continue
                     if self._runs_without("approvals", when) or "quantumbit" in when:
                         loose.append((where, sorted(hits), when))
         self.assertEqual(loose, [])
         self.assertLessEqual(shipped | {
             "deploy_post_approvals", "create_approval_email_templates", "insert_qb_approvals_data",
             "apply_context_approvals", "apply_approval_flags_overlay", "assign_approver_group_members",
+            "activate_and_deploy_expression_sets",
         }, seen, "an approvals set no step assigns, or a step the scan no longer sees")
+
+    def test_the_build_writes_the_approval_steps_before_the_procedure_is_activated(self):
+        """The activation deploy carries the approval steps, so their fields and context tags come first and
+        no later step rewrites the procedure through Connect (a second activation, minutes per build)."""
+        steps = [task for task, _, _ in self._build_steps()]
+        order = ["deploy_expression_sets", "deploy_post_approvals", "apply_context_approvals",
+                 "activate_and_deploy_expression_sets", "create_procedure_plan_definition"]
+        self.assertEqual([steps.count(task) for task in order], [1] * len(order))
+        self.assertEqual(sorted(order, key=steps.index), order)
+        self.assertEqual([t for t in steps if str((self.cci["tasks"].get(t) or {}).get("class_path")).endswith(
+            (".ApplyExpressionSetOverlay", ".ImportExpressionSet"))], [])
+        # An org that is already built still gets both writes from one flow.
+        self.assertEqual([task for task, _, _ in self._build_steps("prepare_approvals_pricing")],
+                         ["apply_context_approvals", "apply_approval_flags_overlay"])
+        overlays = {self.cci["tasks"][t]["options"]["overlay_file"]
+                    for t in ("activate_and_deploy_expression_sets", "apply_approval_flags_overlay")}
+        self.assertEqual(len(overlays), 1, "a build and a rerun must apply the same overlay")
 
     def test_no_permission_set_outside_post_approvals_grants_an_approvals_only_field(self):
         """Such a set deploys with approvals off too, and names a field that build doesn't have."""

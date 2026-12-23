@@ -854,7 +854,7 @@
 
 ### `activate_and_deploy_expression_sets`
 
-**Description:** Activate and Deploy Expression Sets, then read back each deployed version: fail (version_check: fail, the default) or warn (version_check: warn) when it is missing, under a different VersionNumber than deployed, inactive, or not the version that executes (highest Rank among active versions in their date window; earliest created among null Ranks)
+**Description:** Activate and Deploy Expression Sets, then read back each deployed version: fail (version_check: fail, the default) or warn (version_check: warn) when it is missing, under a different VersionNumber than deployed, inactive, or not the version that executes (highest Rank among active versions in their date window; earliest created among null Ranks). With the approvals flag on, it adds the approval steps (overlay_file) to RLM_DefaultPricingProcedure before sending it, and also reads back that version's stored steps; apply_context_approvals must have run first
 
 **Class:** `tasks.rlm_deploy_expression_sets.DeployExpressionSets`
 
@@ -862,6 +862,8 @@
 
 - `path`: `force-app/main/default/expressionSetDefinition`
 - `version_check`: `fail`
+- `overlay_file`: `datasets/expression_set_overlays/approval_flags.json`
+- `apply_overlay`: `$project_config.project__custom__approvals`
 - `transforms`: `[{'transform': 'find_replace', 'options': {'patterns': [{'xpath': '//ExpressionSetDefinition/versions/status[text()="...`
 
 ---
@@ -1012,7 +1014,7 @@
 
 ### `apply_approval_flags_overlay`
 
-**Description:** Apply the approval-flags overlay to RLM_DefaultPricingProcedure: every reprice resets each quote or order line to level 0 / blank, then bands the line Discount into Manager (15-<25), Director (25-<35) or VP (35-<100) and writes RLM_Approval_Level_Calc__c and RLM_Approval__c.
+**Description:** Apply the approval-flags overlay to RLM_DefaultPricingProcedure: every reprice resets each quote or order line to level 0 / blank, then bands the line Discount into Manager (15-<25), Director (25-<35) or VP (35-<100) and writes RLM_Approval_Level_Calc__c and RLM_Approval__c. For an org that is already built: in prepare_rlm_org, activate_and_deploy_expression_sets adds the same overlay.
 
 **Class:** `tasks.rlm_expression_set_connect.ApplyExpressionSetOverlay`
 

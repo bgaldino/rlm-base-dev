@@ -101,7 +101,7 @@ citations, has nothing here to track.
 
 | Graph stage | Realized by | Notes |
 |---|---|---|
-| 0, 1, 3 (settings, fields; context definitions) | `prepare_core` | Settings, licenses, context definitions and their domain extensions, and pre-deploy metadata come first; a few context overlays (docgen, billing order, constraints, approvals, PRM) run later, in their domain's sub-flow |
+| 0, 1, 3 (settings, fields; context definitions) | `prepare_core` | Settings, licenses, context definitions and their domain extensions, and pre-deploy metadata come first; a few context overlays run later: docgen, billing order, constraints and PRM in their domain's sub-flow, approvals just before expression-set activation |
 | 4 (tables) | `prepare_core` (`deploy_pre` deploys the definitions), `prepare_decision_tables` (activates them), then `refresh_all_decision_tables` late | The full refresh runs after all data is loaded |
 | 4 (recipe mappings) | `configure_core_pricing_recipe_table_mappings`, inside `prepare_expression_sets` | |
 | 5 (procedures) | `prepare_expression_sets`, then `activate_and_deploy_expression_sets` | Deploy early; activation after data and rating |
@@ -111,9 +111,9 @@ citations, has nothing here to track.
 | 6 (fulfillment) | `prepare_dro` | After pricing data |
 | 6 (tax) | `prepare_tax` | Before billing; billing reads its legal entity. It also turns estimated tax on, when the `quote_est_tax` and `tax` flags are on and an active tax policy exists |
 | 6 (billing, usage) | `prepare_billing`, `prepare_rating` | The flow runs rating after billing; the rating data plan loads its own usage resource billing policies (`datasets/sfdmu/qb/en-US/qb-rating/README.md`) |
-| 5 (procedure plans) | `prepare_procedureplans` | After expression-set activation and the approvals pricing overlay |
+| 5 (procedure plans) | `prepare_procedureplans` | After expression-set activation, which includes the approval steps |
 | 6 (contracts) | `prepare_clm` | |
-| 6 (approvals) | `prepare_approvals` (within `prepare_quantumbit`), then `prepare_approvals_pricing` | Fields, flows, orchestration and alert data deploy before the catalog; the level bands (the approval-flags overlay) come after expression-set activation |
+| 6 (approvals) | `prepare_approvals` (within `prepare_quantumbit`), then `apply_context_approvals` and `activate_and_deploy_expression_sets` | Fields, flows, orchestration and alert data deploy before the catalog; the level bands (the approval-flags overlay) are deployed with the default pricing procedure when it is activated |
 | 6 (constraints) | `prepare_constraints` | After the catalog |
 | 7 (documents) | `prepare_docgen` | Runs early, right after pricing data and before fulfillment |
 | 7 (UX) | `prepare_ux` | Runs late, after objects and pages exist |
