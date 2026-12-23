@@ -20,14 +20,22 @@ Where the legal entity comes from [Help: ind.billing_legal_entity_default]:
 
 - Billing schedule groups: the order item's legal entity, else the order's, else the org
   default legal entity.
-- Billing transactions: filled automatically from their source; editing has
-  considerations listed in the article.
+- Billing transactions: filled automatically from their source, once, when the record is created. The field stays
+  editable in any status, but a change doesn't carry over: update the accounting period, the related records and any
+  journals by hand, and reopen and close the period to correct unrealized foreign exchange journals. Help's list of fields you can update on a
+  billing schedule group doesn't include it [Help: ind.billing_schedule_group_update]. [Open: renew under another legal entity,
+  and read the entity on the group and on its next invoice]
 
 Decision: one entity is enough when billing and tax treatments do not vary; add entities
 when tax locations, currencies or ledgers differ, since treatment selection of Legal Entity
 is per entity ([billing-setup](../billing-setup/SKILL.md) → treatments, [tax.md](tax.md))
 [inferred]. Email preferences resolve billing account first, then legal entity
 [Help: ind.billing_invoice_pdf_document_delivery_through_email].
+
+**Parent and child entities.** `LegalEntity` has no parent field [Dev guide: sforce-api-objects-legalentity]. A custom lookup from the
+object to itself deployed, and custom report types then grouped invoices and transaction journals by parent, where the parent's total equaled
+its children's sum. Billing ignores the lookup: each child invoice took the child's own accounting period and ledger rules, and the parent
+needed neither [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Give report users access to the custom field [inferred].
 
 ## Accounting periods
 
@@ -55,14 +63,43 @@ license applies [Help: ind.billing_legal_entity_accounting_period_reopen]. Gener
 ledger accounts created before Winter '26 have no Type; set it by hand or opening and
 closing balances cannot be computed [Help: ind.billing_general_ledger_accounts_create].
 
+### What a close checks
+
+A close checks the order of periods, not whether the work in the period is finished. Closed in the UI, on test legal entities with their own periods [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]:
+
+- **Refused** when the entity's previous period is still open, and when it has no next period.
+- **Not refused** with a draft invoice dated in the period. The period went to Pending Closure and then Closed, and the invoice stayed Draft.
+  Posting it afterwards put it in the next open period, as Help says
+  [Help: ind.billing_legal_entity_accounting_periods_create_result].
+- **Time.** One close took about eleven minutes. `ClosureStage` moved through the closing and ledger-summary stages to `Completed`.
+- **A failed start leaves a trace.** Without the two permission sets above, the close was refused, `Status` stayed Open and `ClosureStage` was already set.
+
+A draft invoice is the only exception that was run. Help says the job evaluates posted invoices and processed payments among others
+[Help: ind.billing_legal_entity_accounting_periods_close_result], so expect open payments, draft orders and unbilled schedules not to stop it either [inferred].
+
+**Look before closing.** Count, for the entity and the period's dates: draft invoices (`LegalEntityId`, `InvoiceDate`), payments with `Balance`
+greater than 0, draft orders, and billing schedules Ready For Invoicing. A flow with these four counts matched the same queries
+[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. A draft has no accounting period yet, so filter on dates
+[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build].
+
+**Block the close while a draft exists.** A before-save flow on `LegalEntyAccountingPeriod`, run when `ClosureStage` changes from blank, looked for a
+draft invoice in the period and raised a custom error. The close was refused, the period stayed Open with `ClosureStage` blank, and after the draft was posted the
+same period closed [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Limits:
+
+- The user sees only "An error occurred while trying to update the record. Please try again.", not your message
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Tell the accounting team what it means.
+- A retry after a failed start skips the check, because `ClosureStage` is no longer blank [inferred].
+
+**A cloned closing definition** ends with the period Closed, or Error if its job fails, but the foreign exchange and ledger-summary jobs that follow the shipped one
+don't run [Platform behaviour, traced].
+
 ### Closed periods and quotes or orders
 
 Help's period-closure pages scope closure to billing documents, by license, and say nothing about
 quotes or orders [Help: ind.billing_legal_entity_accounting_period_closure_importance]
 [Help: ind.billing_legal_entity_accounting_periods_close]. A trace of quote and order
-creation found no accounting-period check [Platform behaviour, traced]. A real period close was not
-run: the org lacked the closing Data Processing Engine definition
-[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build].
+creation found no accounting-period check [Platform behaviour, traced]. A close has since been measured
+([above](#what-a-close-checks)), but no quote or order was created against the closed period.
 
 To block quote and order creation yourself
 [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
@@ -91,9 +128,8 @@ Not measured:
   and blocks anything other than Open or Reopened would follow the real close [inferred]. A
   record-triggered flow runs in system context, so it may read the period even for a user without
   access; if its query returns no rows it must block, not allow [inferred]. [Open: build the flow,
-  close a legal entity accounting period through the UI and record Status at each step, create a
-  quote and an order dated inside it, then run the flow as a user without Accounts Receivables
-  Admin access]
+  create a quote and an order dated inside a closed period, then repeat as a user without Accounts
+  Receivables Admin access]
 
 Status writes [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]: an API update of
 a `LegalEntyAccountingPeriod` `Status` from Open to Closed is refused ("Can't change status from
@@ -118,6 +154,43 @@ periods are closed.
      line payments are created;
    - debit memo lines are created.
 
+What the runs showed about rules and rows:
+
+- **Equal priorities add up.** Three invoice line rules of priority 1 each wrote a debit and a credit, so every line got six journals
+  [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. Give segment rules different priorities, or criteria that exclude each other.
+- **Split application rules by `Type`.** With one unfiltered rule on `PaymentLineInvoiceLine` and on `CreditMemoLineInvoiceLine`, an unapply posted in the
+  same direction as the apply, so receivables were off by twice the amount unapplied. Separate rules with the criterion `Type` Equals Applied and Unapplied, with the
+  accounts swapped, posted it correctly [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+- **`ActivityDate` is when the journal's transaction was processed**, not its business date: invoices posted for 1 and 2 December and
+  applications effective on 5 and 10 December all carried the day they were entered [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+- **Criteria** take up to 10 conditions on standard or custom fields of the transaction [Help: ind.billing_general_ledger_account_assignment_rules_criteria].
+
+### Add a segment to journals
+
+The posting job fills a fixed set of fields: amount, account, legal entity, period, activity date, source record, rules, currency and types
+[Platform behaviour, traced]. A custom field on `TransactionJournal` stayed empty on a line's six journals until something filled it [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]:
+
+- **A before-insert Apex trigger works.** It runs on the job's journals, synchronously, as the Automated Process user. It copied a segment from the
+  invoice line to all 12 journals of two lines. A payment's journals run it too, but point to the payment, not to a line.
+- **Catch its errors.** When the trigger threw for one line, the invoice still posted and only that line's journals were missing, each with an error log.
+- **A before-save flow** on the object passed validation only; it was not run. [Open: activate one and read the field on a posted invoice's journals]
+- `TransactionJournal` accepts an insert through the API, as an admin, so an outside entry or a correction can be loaded.
+
+### Journals that are missing
+
+Two cases look the same on the invoice:
+
+- **The write failed.** Each failed journal leaves a `RevenueTransactionErrorLog` row with category Transaction Journal Generation and the whole
+  journal as JSON in `Request` [Help: ind.billing_general_ledger_reconcile], as in the trigger failure above. Help gives two Apex classes, `TransactionJournalReconciler` and
+  `TransactionJournalBatchReconciler`. Save them in that order and run the batch in anonymous Apex with the log ids of both the debit and the credit. A second
+  run creates no duplicates, and the logs stay as they are. It needs Accounts Receivables Admin and Author Apex
+  [Help: ind.billing_general_ledger_reconcile]. The classes were not run here; inserting the saved payloads again with our own Apex, after fixing the cause,
+  created the six missing journals [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build].
+- **No rule matched.** Then expect no journal and no log [inferred]; an ordinary credit memo that met no rule got no journal
+  [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. To find these, list the posted
+  transactions and compare them with the `ReferenceTransactionRecordId` values on the journals, in Apex or an export. That field can't be added to a custom report type
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+
 Journals are meant to be integrated with the customer's accounting system for financial
 statements [Help: ind.billing_general_ledger_results]. Ask whether Salesforce is the
 ledger of record or only a sub-ledger feed [inferred].
@@ -126,9 +199,16 @@ Period summaries per ledger account and period are created during closure by dat
 processing definitions, or by hand while the period is Open
 [Help: ind.billing_general_ledger_accounting_period_summary_create]. Foreign exchange
 realized and unrealized gain or loss journals have their own use cases
-[Help: ind.billing_fgn_exch_realized_gains_losses_use_case] [Help: ind.billing_fgn_exch_unrealized_gains_losses_use_case], and amounts can be stored in
-transactional, functional and corporate currency
-[Help: ind.billing_transaction_amounts_corporate_currency].
+[Help: ind.billing_fgn_exch_realized_gains_losses_use_case] [Help: ind.billing_fgn_exch_unrealized_gains_losses_use_case].
+
+### Amounts in the legal entity's currency
+
+With Store Transaction Amounts in Corporate and Functional Currencies on, each transaction also stores its amounts in the corporate currency and in the
+functional currency, which is the legal entity's. They are converted at the dated rate (advanced currency management) of the day the transaction is posted or processed, and
+a user with Accounts Receivables Admin can correct the rate on the record [Help: ind.billing_transaction_amounts_corporate_currency]. On `Invoice` the
+fields are `FunctionalCurrencyIsoCode`, `FunctionalCurrencyCvsnRate`, `FunctionalCurrencyCvsnDate` and `FuncCrcyCnvTotAmtWithTax`, from API 66.0
+[Dev guide: sforce-api-objects-invoice]. The customer still owes the transaction currency. For a contract priced in one currency and stated in the local one, print
+these fields on the document next to the invoice total [inferred]. Not measured.
 
 ## Revenue recognition
 
@@ -151,16 +231,18 @@ That journals appear correctly on a posted invoice for the repo's rules: not mea
 
 ```sql
 SELECT Id, Name, Status FROM LegalEntity
-SELECT Id, LegalEntityId, AccountingPeriodId, Status FROM LegalEntyAccountingPeriod
+SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod
 SELECT Id, Name, AccountingCode FROM GeneralLedgerAccount
 SELECT Id, Name, LegalEntityId FROM GeneralLedgerAcctAsgntRule
-SELECT Id, ActivityDate FROM TransactionJournal
+SELECT Id, ActivityDate, Debit, Credit, ReferenceTransactionRecordId, GeneralLedgerAcctAsgntRuleId FROM TransactionJournal
+SELECT Id, PrimaryRecordId, PrimaryRecord2Id, ErrorMessage, Request FROM RevenueTransactionErrorLog WHERE Category = 'Transaction Journal Generation'
 SELECT Id, LegalEntityAccountingPeriodId FROM GeneralLdgrAcctPrdSummary
 ```
 
 Check: every legal entity used by a treatment has an Open period covering the invoice date;
 each transaction type per entity has an assignment rule; a posted invoice produces a
-balanced pair of journals; a closed period's closing balances become the next period's
+balanced pair of journals for each rule that applies; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
-(behavior of postings into a closed period: not measured; quote and order creation: see
-[Closed periods and quotes or orders](#closed-periods-and-quotes-or-orders)).
+(the balances were not compared in the measured close). A draft posted after its period closed lands in the next open one
+([What a close checks](#what-a-close-checks)); for quote and order creation see
+[Closed periods and quotes or orders](#closed-periods-and-quotes-or-orders).

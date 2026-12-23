@@ -39,7 +39,10 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
   Calculate. [Open: void a zero-amount memo, and create a memo with a tax strategy other than Calculate, then
   read the results; the credit-invoice line's `addresses` note is in
   [payments-and-credits.md](payments-and-credits.md#credit-memos).]
-- **Card fee as a debit memo** created by a flow on Payment. [Open: build and run the flow]
+- **Card fee as a debit memo.** `Payment` can't start a flow; an autolaunched flow called for each payment is measured
+  ([payments-and-credits.md](payments-and-credits.md#a-card-fee-as-a-debit-memo)). [Open: run it on a payment a gateway processed, and on a card used once]
+- **A converted memo whose invoice is voided, deleted or recovered.** Help says it returns to Ready for Invoice Generation; the open check is in
+  [payments-and-credits.md](payments-and-credits.md#from-debit-memo-to-invoice).
 - **A platform late-fee action** (not the repo's `RLM_Charge_Late_Fee`, covered in
   [collections](../collections/setup-and-operate.md)). [Open: is a platform late-fee action hidden in 264? Read the CollectionPlan quick actions and layout on a fresh 264 build]
 - **Chargebacks and disputes.** [Open: record a card chargeback against a payment and read the payment and invoice]
@@ -48,17 +51,17 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 
 - **Payment retries on collection-plan items** and the dunning-email sending domain
   (see [collections](../collections/setup-and-operate.md)). [Open: run a retry on a plan item and send a dunning reminder on a disposable org, then read the results]
-- **Payment method sets, the payment link flow and `PaymentRunMatchingValue` routing.** [Open:
-  configure a set and run a payment scheduler] [Dev guide: connect-resources-create-payment-scheduler]
-- **Reconciling a manual payment against a promise to pay**, and what a batch run does to a promise
-  item on an already settled invoice (see [collections](../collections/object-model.md)).
-  [Open: create a promise, post a manual payment on an invoice in its plan, run the payment batch and read the items]
+- **Payment method sets on a payment link.** Routing payment runs by `PaymentRunMatchingValue` is measured
+  ([payments-and-credits.md](payments-and-credits.md#payment-runs)). [Open: on an org with a Salesforce Payments merchant and a Pay Now store, create links with two
+  method sets and read what the pay page offers]
+- **One payment item over two invoices**, a treatment detail's matching value against a flow's, and changing the default saved method: the open checks are in
+  [payments-and-credits.md](payments-and-credits.md#payment-runs). What a run does to a promise item after a manual payment is measured there.
 
 ## Accounting
 
-- **General ledger rules** cannot be targeted at orders (reported), and `TransactionJournal` is
-  reported createable. [Open: describe TransactionJournal and try an order-targeted rule]
-- **A GL rule criterion on a custom field.** [Open: add the field and try]
-- **A real period close** and quote or order creation: the open check is in
+- **General ledger rules** cannot be targeted at orders (reported). [Open: try an order-targeted rule] Inserting a `TransactionJournal` is measured
+  ([accounting.md](accounting.md#add-a-segment-to-journals)).
+- **A GL rule criterion on a custom field.** Help allows it [Help: ind.billing_general_ledger_account_assignment_rules_criteria]. [Open: add the field, post, and read the journals]
+- **Quote or order creation in a closed period.** The close itself is measured ([accounting.md](accounting.md#what-a-close-checks)); the open check is in
   [accounting.md](accounting.md#closed-periods-and-quotes-or-orders), which also has a
   validation-rule block.

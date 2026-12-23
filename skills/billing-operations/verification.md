@@ -169,6 +169,34 @@ Processed or Canceled, refunds in any status other than Processed, and payment s
 after a payment run. A failure in one of those cases may be the formula, not the data;
 measure the fields with SOQL before changing either.
 
+## An invoice's balance on a past date
+
+`Invoice.Balance` is today's. For an earlier date D at Line Level, start from the invoice's `TotalAmountWithTax` if `PostedDate` is on or before D (else 0), and
+add `ImpactAmount` from every row, Applied and Unapplied, whose `EffectiveDateTime` is on or before D:
+
+```sql
+SELECT Type, ImpactAmount, EffectiveDateTime FROM PaymentLineInvoiceLine WHERE InvoiceLine.InvoiceId = '<invoice>'
+SELECT Type, ImpactAmount, EffectiveDateTime FROM CreditMemoLineInvoiceLine WHERE InvoiceLine.InvoiceId = '<invoice>'
+```
+
+An apply is negative and an unapply positive; the original row keeps its amount, so leave neither out. An invoice of 1,000 with a payment of 300, a credit of 200 and
+the payment later unapplied gave 0, 1,000, 700, 500 and 800 at five dates, as expected, and today's figure equaled `Balance` on three invoices
+[Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+
+- **Don't date by `AppliedDateTime`.** An unapply row copies the original's, which gave 1,000 instead of 500 at one date.
+- An application made without an effective date gets the time it was applied.
+- Not measured: Header Level, converted negative lines and separate tax lines. As a check, run the sum for today first and compare it with `Balance`.
+- An account statement can't do this: its totals are as of the moment it is generated [Help: ind.billing_account_statement_pdf_details].
+
+## Orders that failed to become assets or schedules
+
+Report on `RevenueTransactionErrorLog` by `Category`: `OrderToAsset`, `OrderItemToAsset` and `OrderToBillingSchedule`. A row stays until a new error with the same
+category and primary record replaces it, so an old row doesn't prove the order is still broken. Reading the object needs the Billing Operations User permission set
+[Dev guide: sforce-api-objects-revenuetransactionerrorlog].
+
+The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
+([billing-setup](../billing-setup/order-to-billing-flow-entry-conditions.md)). So also list activated orders that have no billing schedule or asset, with SOQL.
+
 ## Validation Checks
 
 - `python -m pytest tests/txn_data_harness/test_verify_billing.py` runs every check
