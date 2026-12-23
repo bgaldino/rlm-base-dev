@@ -443,21 +443,23 @@ plan for scratch and non-scratch orgs. `insert_qb_dro_data` replaces
 `UserAndGroup.csv` with the target org's default user Name before loading. No
 separate scratch-specific **QuantumBit** DRO plan is required.
 
-For **Q3** (`dro=true`, `q3=true`, `qb=false`; a full build refuses `q3` without `qb` unless
-`flag_rules_allow` names `q3-needs-qb`), the flow selects
-`insert_q3_dro_data_scratch` for scratch orgs and `insert_q3_dro_data_prod` for
-non-scratch orgs. The QB path takes precedence when `qb=true`. Both load the same
-q3-dro plan, which only sets the Q3 products' decomposition scope: the Q3 source org
-has no fulfillment design, so a Q3 org gets no step groups, steps or scenarios.
+With **Q3** on as well (`dro=true`, `qb=true`, `q3=true`), the flow then runs
+`insert_q3_dro_data_scratch` on scratch orgs and `insert_q3_dro_data_prod` on
+non-scratch orgs. Both load the same q3-dro plan, which only sets the Q3 products'
+decomposition scope: the Q3 source org has no fulfillment design, so the step groups,
+steps and scenarios on the org are the QuantumBit ones.
+
+The Q3 data loads on top of the QuantumBit data. In every `prepare_*` flow the q3 steps run after
+the qb steps they build on, only with both `qb` and `q3` on. A full build with `q3` on and `qb` off
+stops at the flag check. Building past that check does not help: no Q3 data loads without `qb`.
 
 `create_tax_engine` (`prepare_tax` step 1) needs the `RLM_MockTax` named credential. It ships in
 `unpackaged/post_integrations`, which `prepare_integrations` deploys before `prepare_tax` whenever
 `tax` is on, with or without `quantumbit`.
 
-A Q3 build loads the qb tax and billing designs: `insert_tax_data` runs when `qb` or `q3` is on,
-and `insert_billing_data` when `qb` is on, or `q3` with `tax`. The q3-tax and q3-billing plans
-then only map the 78 Q3 products onto those policies, so `deploy_billing_id_settings` finds the
-qb record names it resolves. Billing on any build needs `tax=true`: qb-billing reads the legal
+The Q3 products use the qb tax and billing designs, which `insert_tax_data` and
+`insert_billing_data` load when `qb` is on. The q3-tax and q3-billing plans then only map the 78
+Q3 products onto those policies. Billing on any build needs `tax=true`: qb-billing reads the legal
 entities that qb-tax creates, and `deploy_billing_id_settings` resolves two qb-tax records, the
 'Default Legal Entity - US' entity and the 'Default Tax Policy' treatment. An org built before
 Q3 moved onto the qb tax and billing data carries q3's own tax and billing records

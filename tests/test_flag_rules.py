@@ -75,8 +75,11 @@ class Check(unittest.TestCase):
         self.assertEqual(ids(fr.check({"billing": True, "qb": True}).errors), ["billing-needs-tax"])
         self.assertEqual(ids(fr.check({"billing": 1, "qb": 1, "tax": 1}).errors), [])
 
-    def test_a_q3_build_without_qb_gets_the_q3_rule_alone(self):
-        self.assertEqual(ids(fr.check({**CUSTOM, "q3": True, "qb": False}).errors), ["q3-needs-qb"])
+    def test_q3_needs_qb_and_adds_to_it_without_a_warning(self):
+        without = {**CUSTOM, "q3": True, "qb": False}
+        self.assertEqual(ids(fr.check(without).errors), ["billing-needs-qb", "q3-needs-qb"])
+        self.assertEqual(ids(fr.check({**without, "billing": False, "ux": False}).errors), ["q3-needs-qb"])
+        self.assertEqual(fr.report(fr.check({**CUSTOM, "q3": True, "qb": True})), "")
 
 
 class Allow(unittest.TestCase):
@@ -144,6 +147,41 @@ class RulesFile(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_the_check_is_the_first_task_of_a_build(self):
         self.assertEqual(next(iter(steps()))[:2], ("check_flag_rules", None))
+
+    def test_q3_data_loads_after_the_qb_data_and_never_without_it(self):
+        after = {  # each q3 load and the qb load it builds on
+            "insert_q3_pcm_data": "insert_quantumbit_pcm_data",
+            "insert_q3_pricing_data": "insert_quantumbit_pricing_data",
+            "insert_q3_dro_data_scratch": "insert_qb_dro_data",
+            "insert_q3_dro_data_prod": "insert_qb_dro_data",
+            "insert_q3_billing_data": "insert_billing_data",
+            "insert_q3_tax_data": "insert_tax_data",
+            "insert_q3_rating_data": "insert_qb_rating_entitlements_data",
+            "insert_q3_rating_entitlements_data": "insert_q3_rating_data",
+            "insert_q3_rates_data": "insert_qb_rates_data",
+        }
+        self.assertEqual(set(after), {name for name in CCI["tasks"] if name.startswith("insert_q3_")})
+        for scratch, absent in ((True, "insert_q3_dro_data_prod"), (False, "insert_q3_dro_data_scratch")):
+            def build(**flags):
+                return [task for task, when, _ in steps()
+                        if ac.evaluate_when(when, {**CUSTOM, **flags}, {**ORG, "scratch": scratch}) is True]
+            with self.subTest(scratch=scratch):
+                qb, both = build(), build(q3=True)
+                q3 = set(after) - {absent}
+                self.assertEqual([task for task in both if task not in q3], qb, "q3 only adds steps")
+                self.assertEqual(sorted(task for task in both if task in q3), sorted(q3), "each once")
+                for task in q3:
+                    self.assertLess(both.index(after[task]), both.index(task), task)
+                loads = set(after) | set(after.values()) | {"create_sequence_policies"}
+                self.assertFalse(loads & set(build(q3=True, qb=False)))
+                held = {"insert_tax_data", "insert_billing_data", "create_sequence_policies"}
+                self.assertLessEqual(held, set(qb))
+                self.assertFalse(held & set(build(q3=True, refresh=True)), "not on a refresh")
+                for flag in set(FLAGS) - {"q3"}:
+                    ran = set(build(**{"q3": True, flag: not CUSTOM[flag]}))
+                    for task in q3:
+                        due = after[task] in ran and (task != "insert_q3_billing_data" or "insert_q3_tax_data" in ran)
+                        self.assertEqual(task in ran, due, f"{task} with {flag} flipped")
 
     def test_the_analytics_setting_deploys_only_with_analytics(self):
         """The platform refused it with analytics off, which failed the bundle it shipped in."""

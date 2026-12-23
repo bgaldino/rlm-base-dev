@@ -36,7 +36,7 @@ insert_quantumbit_pricing_data:
     pathtoexportjson: "datasets/sfdmu/qb/en-US/qb-pricing"
 ```
 
-**Manual full teardown:** `delete_quantumbit_pricing_data` (`DeleteSFDMUData` with `sobjects:` naming the seven objects above, since the plan has no `Insert` objects any more) deletes **every record** of those types org-wide, in **reverse plan order** (children first). No flow runs it. On a built org the platform blocks some of these deletes: `AttributeAdjustmentCondition` can't be deleted through the API, and a `PricebookEntry` on a quote line can't be deleted. See `tasks/rlm_sfdmu.py`.
+**Manual full teardown:** `delete_quantumbit_pricing_data` (`DeleteSFDMUData` with `sobjects:` naming the seven objects above, since the plan has no `Insert` objects any more) deletes **every record** of those types org-wide, in **reverse plan order** (children first). On an org that also holds the q3 data that includes q3's, so reload this plan and then q3-pricing. No flow runs it. On a built org the platform blocks some of these deletes: `AttributeAdjustmentCondition` can't be deleted through the API, and a `PricebookEntry` on a quote line can't be deleted. See `tasks/rlm_sfdmu.py`.
 
 ## Data Plan Overview
 
