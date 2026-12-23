@@ -149,7 +149,7 @@ project:
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
-    q3: false                 # Q3 data. Its steps still run only with qb off, which check_flag_rules refuses unless flag_rules_allow names q3-needs-qb
+    q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
@@ -1179,7 +1179,7 @@ tasks:
     options:
       path: unpackaged/post_quote_est_tax_settings
       flag: quote_est_tax,tax
-      # Help: a tax policy must exist before estimated tax goes on. qb or q3 tax data loads
+      # Help: a tax policy must exist before estimated tax goes on. The qb tax data loads
       # one in prepare_tax; without one the setting deploys off, with a warning.
       require_on: SELECT COUNT() FROM TaxPolicy WHERE Status = 'Active'
       fragments:
@@ -4213,7 +4213,7 @@ flows:
         when: project_config.project__custom__qb
       3:
         task: insert_q3_pcm_data
-        when: project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__qb and project_config.project__custom__q3
       4:
         # Every build: make the RLM configurator flow (deployed by deploy_full) the
         # org default, so unassigned products open with non-blocking + instant pricing.
@@ -4227,7 +4227,7 @@ flows:
         when: project_config.project__custom__qb
       2:
         task: insert_q3_pricing_data
-        when: project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__qb and project_config.project__custom__q3
       3:
         # CPI data for the Price Revision steps; refresh_all_decision_tables rebuilds
         # Index_Rate_Decision_Table later in prepare_rlm_org (todo 314).
@@ -4464,10 +4464,10 @@ flows:
         when: project_config.project__custom__dro and project_config.project__custom__qb
       3:
         task: insert_q3_dro_data_scratch
-        when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         task: insert_q3_dro_data_prod
-        when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__qb and project_config.project__custom__q3
       5:
         task: update_product_fulfillment_decomp_rules
         when: project_config.project__custom__dro
@@ -4547,19 +4547,19 @@ flows:
         task: deploy_post_billing
         when: project_config.project__custom__billing
       2:
-        # q3 builds load the qb billing design too, so Billing Settings (step 9) resolves its
-        # qb record names; step 3 then maps the q3 products onto its policies (todo 210).
+        # Billing Settings (step 9) resolves this plan's record names. With q3 on, step 3 then maps
+        # the q3 products onto its policies (todo 210).
         # Billing needs tax on: qb-tax (prepare_tax) creates the legal entities qb-billing reads,
         # and Billing Settings (step 9) resolves qb-tax's US legal entity and 'Default Tax Policy'
-        # treatment. q3 skips the load without tax; step 9 fails either way.
+        # treatment.
         task: insert_billing_data
-        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or (project_config.project__custom__q3 and project_config.project__custom__tax))
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
       3:
         task: insert_q3_billing_data
-        when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         task: create_sequence_policies
-        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or (project_config.project__custom__q3 and project_config.project__custom__tax))
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
       5:
         task: activate_flow
         when: project_config.project__custom__billing
@@ -4800,13 +4800,13 @@ flows:
         task: create_tax_engine
         when: project_config.project__custom__tax
       2:
-        # q3 builds load the qb tax design too (legal entities, engine, treatments, policies);
-        # step 3 then maps the q3 products onto its policies (todo 210).
+        # The tax design: legal entities, engine, treatments, policies. With q3 on, step 3 then maps
+        # the q3 products onto its policies (todo 210).
         task: insert_tax_data
-        when: project_config.project__custom__tax and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__q3)
+        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb
       3:
         task: insert_q3_tax_data
-        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         task: activate_tax_records
         when: project_config.project__custom__tax
@@ -4829,17 +4829,17 @@ flows:
         when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb
       3:
         task: insert_q3_rating_data
-        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         # Policies and grants on the PURs step 3 loaded; resolves PUR Ids on the target org (todo 319).
         task: insert_q3_rating_entitlements_data
-        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       5:
         task: insert_qb_rates_data
         when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb
       6:
         task: insert_q3_rates_data
-        when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       7:
         task: activate_rating_records
         when: project_config.project__custom__rating and project_config.project__custom__rates

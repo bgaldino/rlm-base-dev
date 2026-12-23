@@ -244,9 +244,9 @@ Add the approval context tags and pricing steps to an org that is already built.
 **Steps:**
 
 1. **task** `deploy_post_billing`  `when: project_config.project__custom__billing`
-2. **task** `insert_billing_data`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or (project_config.project__custom__q3 and project_config.project__custom__tax))`
-3. **task** `insert_q3_billing_data`  `when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
-4. **task** `create_sequence_policies`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or (project_config.project__custom__q3 and project_config.project__custom__tax))`
+2. **task** `insert_billing_data`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb`
+3. **task** `insert_q3_billing_data`  `when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
+4. **task** `create_sequence_policies`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb`
 5. **task** `activate_flow`  `when: project_config.project__custom__billing`
    - `developer_names`: `RLM_Order_to_Billing_Schedule_Flow`
 6. **task** `activate_default_payment_term`  `when: project_config.project__custom__billing`
@@ -403,8 +403,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `input_file`: `datasets/tooling/CustomFulfillmentScopeCnfg.json`
    - `on_invalid_context_tag`: `skip`
 2. **task** `insert_qb_dro_data`  `when: project_config.project__custom__dro and project_config.project__custom__qb`
-3. **task** `insert_q3_dro_data_scratch`  `when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
-4. **task** `insert_q3_dro_data_prod`  `when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
+3. **task** `insert_q3_dro_data_scratch`  `when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__qb and project_config.project__custom__q3`
+4. **task** `insert_q3_dro_data_prod`  `when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__qb and project_config.project__custom__q3`
 5. **task** `update_product_fulfillment_decomp_rules`  `when: project_config.project__custom__dro`
 6. **task** `enable_dro_fallout_jeopardy`  `when: project_config.project__custom__dro`
 7. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
@@ -552,7 +552,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 **Steps:**
 
 1. **task** `insert_quantumbit_pricing_data`  `when: project_config.project__custom__qb`
-2. **task** `insert_q3_pricing_data`  `when: project_config.project__custom__q3 and not project_config.project__custom__qb`
+2. **task** `insert_q3_pricing_data`  `when: project_config.project__custom__qb and project_config.project__custom__q3`
 3. **task** `insert_qb_price_revision_data`  `when: project_config.project__custom__qb`
 
 ---
@@ -624,7 +624,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 
 1. **task** `deploy_post_qb_images`  `when: project_config.project__custom__qb`
 2. **task** `insert_quantumbit_pcm_data`  `when: project_config.project__custom__qb`
-3. **task** `insert_q3_pcm_data`  `when: project_config.project__custom__q3 and not project_config.project__custom__qb`
+3. **task** `insert_q3_pcm_data`  `when: project_config.project__custom__qb and project_config.project__custom__q3`
 4. **task** `insert_default_configurator_flow`
 
 ---
@@ -674,10 +674,10 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 
 1. **task** `insert_qb_rating_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb`
 2. **task** `insert_qb_rating_entitlements_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb`
-3. **task** `insert_q3_rating_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
-4. **task** `insert_q3_rating_entitlements_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
+3. **task** `insert_q3_rating_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
+4. **task** `insert_q3_rating_entitlements_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
 5. **task** `insert_qb_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb`
-6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
+6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
 7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
 8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
 9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
@@ -770,8 +770,8 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 **Steps:**
 
 1. **task** `create_tax_engine`  `when: project_config.project__custom__tax`
-2. **task** `insert_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__q3)`
-3. **task** `insert_q3_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
+2. **task** `insert_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb`
+3. **task** `insert_q3_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
 4. **task** `activate_tax_records`  `when: project_config.project__custom__tax`
 5. **task** `deploy_quote_est_tax_settings`
    - `deploy_when`: `on`

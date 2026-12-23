@@ -2,7 +2,7 @@
 
 > **Shared records follow qb (todo 325).** Where q3 and qb load the same reference record, q3 uses qb's key and values, so the two shapes layer into one org: qb's unit, class and selling-model names in its lookups. Records qb doesn't have stay q3's own. An org loaded with q3 before todo 325 has the old selling models, units and classes; a reload adds the renamed ones beside them (and their entries, options and rate card entries), so rebuild it rather than reload it.
 
-SFDMU data plan for the Q3 rate cards, rate card entries, tiered rate adjustments and price book rate cards. It runs in `prepare_rating` on q3 builds (`q3: true`, `qb: false`, `rating` and `rates` on, `refresh` off), through `insert_q3_rates_data`; `activate_rates` activates the entries afterwards.
+SFDMU data plan for the Q3 rate cards, rate card entries, tiered rate adjustments and price book rate cards. It runs in `prepare_rating` after qb-rates (with `qb`, `q3`, `rating` and `rates` on and `refresh` off), through `insert_q3_rates_data`; `activate_rates` activates the entries afterwards.
 
 > **Reload-safe (todo 319).** Nothing is deleted: every object matches on its externalId, and a reload into a built org changes nothing. RateCardEntry and RateAdjustmentByTier moved from `Insert` + `deleteOldData` to `Upsert`, and PriceBookRateCard dropped `deleteOldData` (owner-approved, 2026-11-02). The plan has the same shape as qb-rates (todo 298); see `datasets/sfdmu/qb/en-US/qb-rates/README.md`.
 

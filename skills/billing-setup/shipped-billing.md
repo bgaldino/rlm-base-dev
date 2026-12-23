@@ -9,14 +9,14 @@ below.
 ## The flow
 
 `prepare_billing` is step 13 of `prepare_rlm_org`. Most steps run when the `billing` flag is
-on; the data load also needs `qb`, or `q3` with `tax`, and skips on `refresh` builds
+on; the data load also needs `qb`, and skips on `refresh` builds
 [Repo: `cumulusci.yml` → `prepare_billing`]. The steps that shape billing behaviour:
 
 | Step | Task | What it does |
 |---|---|---|
 | 1 | `deploy_post_billing` | Billing settings and the billing flows from `unpackaged/post_billing` |
 | 2 | `insert_billing_data` | The `qb-billing` data plan (policies, treatments, payment terms, accounting) |
-| 3 | `insert_q3_billing_data` | q3 builds: maps the q3 products onto the qb-billing policies |
+| 3 | `insert_q3_billing_data` | With `q3` and `tax` on too: maps the q3 products onto the qb-billing policies |
 | 5 | `activate_flow` | Activates `RLM_Order_to_Billing_Schedule_Flow` |
 | 6, 7 | `activate_default_payment_term`, `activate_billing_records` | Activate the payment terms, then treatment items, treatments and policies |
 | 9 | `deploy_billing_id_settings` | Sets the org's default billing treatment (*Billing Treatment - USA - Advance*), default legal entity, tax treatment and GL accounts |

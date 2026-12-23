@@ -6,13 +6,13 @@ SFDMU data plan for QuantumBit (QB) tax configuration. Creates legal entities, t
 
 ### Flow: `prepare_tax`
 
-This plan is executed as **step 2** of the `prepare_tax` flow (when `tax=true`, `refresh=false`, and `qb` or `q3`). A q3 build loads it too, then maps the q3 products onto its policies with q3-tax (step 3, todo 210).
+This plan is executed as **step 2** of the `prepare_tax` flow (when `tax=true`, `refresh=false` and `qb=true`). With `q3` on too, q3-tax (step 3) then maps the q3 products onto its policies (todo 210).
 
 | Step | Task                     | When (`when:`)                | Description                                                |
 |------|--------------------------|-------------------------------|------------------------------------------------------------|
 | 1    | `create_tax_engine`      | `tax`                         | Runs `createTaxEngine.apex` (creates TaxEngineProvider + TaxEngine via REST API) |
-| 2    | `insert_tax_data`        | `tax` and not `refresh` and (`qb` or `q3`) | Runs this SFDMU plan (2 passes)               |
-| 3    | `insert_q3_tax_data`     | `tax` and not `refresh` and `q3` and not `qb` | Maps the q3 products onto this plan's policies |
+| 2    | `insert_tax_data`        | `tax` and not `refresh` and `qb` | Runs this SFDMU plan (2 passes)               |
+| 3    | `insert_q3_tax_data`     | `tax` and not `refresh` and `qb` and `q3` | Maps the q3 products onto this plan's policies |
 | 4    | `activate_tax_records`   | `tax`                         | Runs `activateTaxRecords.apex`                             |
 
 ### Task Definition

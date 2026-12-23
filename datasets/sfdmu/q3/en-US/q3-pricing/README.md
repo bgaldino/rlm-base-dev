@@ -2,7 +2,7 @@
 
 > **Shared records follow qb (todo 325).** Where q3 and qb load the same reference record, q3 uses qb's key and values, so the two shapes layer into one org: qb's selling-model names, its schedule dates for the three shared schedules, and the 'Standard Cost Book' on the standard price book. Records qb doesn't have stay q3's own. Currency rates follow qb's too, for the six currencies both load, with q3's prices in them regenerated to match (todo 328). An org loaded with q3 before todo 325 has the old selling models, units and classes; a reload adds the renamed ones beside them (and their entries, options and rate card entries), so rebuild it rather than reload it.
 
-SFDMU data plan for Q3 pricing: currency types, price books and entries, price adjustment schedules and tiers, attribute- and bundle-based adjustments, derived prices and cost books. It loads in `prepare_pricing_data` when `q3` is on and `qb` is off, through `insert_q3_pricing_data`.
+SFDMU data plan for Q3 pricing: currency types, price books and entries, price adjustment schedules and tiers, attribute- and bundle-based adjustments, derived prices and cost books. It loads in `prepare_pricing_data` when `qb` and `q3` are both on, after qb-pricing, through `insert_q3_pricing_data`.
 
 > **Reload-safe (todo 319, the qb-pricing pattern from todo 298).** Every object matches on its externalId and nothing is deleted before a load. The seven objects that used to load as `Insert` after `delete_q3_pricing_data` (PriceAdjustmentTier, AttributeAdjustmentCondition, AttributeBasedAdjustment, BundleBasedAdjustment, PricebookEntry, PricebookEntryDerivedPrice, CostBookEntry) are `Upsert` on the same keys, with their traversal key fields in each SELECT (owner-approved, 2026-11-02).
 

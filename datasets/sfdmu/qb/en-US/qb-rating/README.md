@@ -18,7 +18,7 @@ This plan is executed as **step 1** of the `prepare_rating` flow (when `rating=t
 | 7    | `activate_rating_records`             | Runs `activateRatingRecords.apex`                  |
 | 8    | `activate_rates`                      | Activates Draft RateCardEntry records via the REST Composite API |
 
-Steps 3, 4 and 6 are the q3 equivalents (they run only when `q3` is on and `qb` is off). Steps 7 and 8 run for either shape.
+Steps 3, 4 and 6 load the matching q3 plans on top (they run only when `qb` and `q3` are both on). Steps 7 and 8 activate the records of both.
 
 ### Task Definition
 
