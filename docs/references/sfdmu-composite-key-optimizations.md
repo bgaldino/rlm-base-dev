@@ -54,7 +54,7 @@ before reloading existing data.
 - CSV references updated; `BillingPolicy.DefaultBillingTreatment` reference simplified
 - **Pass 3 objectset_source fix**: BillingPolicy and BillingTreatment CSVs updated to use simplified externalId formats
 - **LegalEntity**: changed to `Readonly` — qb-tax (`prepare_tax`, step 12 of `prepare_rlm_org`, runs before `prepare_billing`, step 13) is now the authoritative source for LegalEntity data; qb-billing only resolves IDs
-- **SequencePolicy + SeqPolicySelectionCondition**: created via Connect API (`/connect/sequences/policy`) by `create_sequence_policies` task — standard REST/Bulk API silently fails for these objects (required fields `DateStampFormat` and `IncrementByNumber` are not createable via DML). Data sourced from `SequencePolicies.json` (policies with selection conditions inline); LegalEntity names are resolved to org IDs at task runtime. Not in SFDMU export.json.
+- **SequencePolicy + SeqPolicySelectionCondition**: created via Connect API (`/connect/sequences/policy`) by `create_sequence_policies` task. The dev guide documents creating both objects through the sObject API from API 67.0; this repo has not tried that on 67.0 or later. Data sourced from `SequencePolicies.json` (policies with selection conditions inline); LegalEntity names are resolved to org IDs at task runtime. Not in SFDMU export.json.
 - **BillingTreatments expanded**: Advance/Arrears pairs per legal entity region, plus a Milestone treatment (15 treatments in the current CSV)
 - **LegalEntities expanded**: 7 entities in the current qb-tax CSV (US, Canada, EU, UK, Australia, Switzerland, Japan) with corresponding LegalEntyAccountingPeriod coverage (588 rows)
 

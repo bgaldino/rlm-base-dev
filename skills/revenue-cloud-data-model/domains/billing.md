@@ -155,9 +155,9 @@ Setting `CustomInvoiceGroupKey` is refused when the schedule's group type isn't 
 custom invoice group key as the group type isn't custom"); the error also says values may contain
 only letters, numbers, underscores and periods
 [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]. The key can be changed only on
-a schedule that is Ready for Invoicing or Error [Platform behaviour, traced]. A custom-type schedule
-accepting a value was not measured; the check is the custom invoice group key item in
-[billing-operations open questions](../../billing-operations/open-questions.md#invoicing).
+a schedule that is Ready for Invoicing, Error or Waiting For Milestone Event Accomplishment [Platform behaviour, traced].
+Two custom-type schedules with one key made one invoice:
+[Grouping](../../billing-operations/scheduler-and-invoice-measured.md#grouping).
 
 ## SFDMU Data Plans
 

@@ -32,13 +32,19 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 There is no generic time-bound price or auto-revert in 264. Promotions carry through amend and renew. [Help: `release-notes.rn_revenue_increase_sales_with_promotions`] No promotion expiry is stated, so none is assumed. [inferred]
 Whether term promotions with a benefit duration and commitment end date exist, and for which use cases, is not stated in the 264 Help snapshot. [Open: search the target org's promotion setup for benefit duration and commitment end date fields and record any permission that gates them]
 
-Recommended pattern, two price amendments booked together [inferred]:
+Recommended pattern, two price amendments. On monthly evergreen and term assets it gave three state periods (original, reduced, restored) and
+billing schedules to match [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]:
 
 1. Amend now to the reduced price (a Price Amendment: delta 0, credit the old price and charge the new from the effective date). [Help: `ind.qocal_field_and_pricing_amendments`]
-   Needs the Sales Price Amendments setting. [Help: same article]
+   Needs the Sales Price Amendments setting. [Help: same article] Estimated tax on quotes and orders was off in the measured run; with it on, a
+   price-lowering amendment failed with `AmountNegative` on 264.7 ([ramped-quotes](../ramped-quotes/verify-and-discover.md#status)).
 2. Once activated, book a future-dated price amendment at the period end that restores the original price. [Help: `ind.qocal_future_dated_order_amendments`]
    Both sit on the asset's state periods, so billing follows each effective date.
 3. Approvals by offer type or size: [advanced-approvals](../advanced-approvals/SKILL.md). Guardrails (contract-end window, past-due) are validation rules or approval entry conditions on quote fields.
+
+A later price amendment (one evergreen asset) or an early renewal (one term asset) dated before the restore replaced it, so book the restore again
+[Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. The stacked price amendment also left two prices together on the billing schedules
+(no invoice was run): [lifecycle-recipes.md](../asset-lifecycle-changes/lifecycle-recipes.md) has the check.
 
 Limits: you cannot amend, renew or cancel before a future asset state period on ramp deals, cannot amend a usage product with both future-dated and back-dated changes, and cannot use a rollback amendment to roll back a future-dated amendment change. [Help: `ind.qocal_future_dated_order_amendments_important_considerations`]
 The rollback page says future-dated transactions that have not started can be rolled back; the two Help pages conflict. [Help: `ind.qocal_rollback_important_considerations`]
@@ -47,8 +53,7 @@ Externally billed accounts need the outside bill to honour both dated changes. [
 
 Alternative: a scheduled Flow that creates the revert amendment at each offer's end date; it avoids the future-dated limits but fails silently if unmonitored. [inferred]
 
-[Open: on a fresh 264 org with Sales Price Amendments on, amend an evergreen asset's price now, activate, then book a future-dated price amendment restoring the price; confirm asset
-state periods, billing schedules and the next invoice revert, and whether a change dated before the scheduled revert is blocked.]
+[Open: run invoices across the restore date and confirm they return to the original price]
 
 ## Early-termination fee
 

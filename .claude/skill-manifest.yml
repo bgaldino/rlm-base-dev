@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "1.0.2"
+      version: "1.0.3"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -233,7 +233,7 @@ foundations:
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
-        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide and was run against a live 264 org (todo 573; postman/README.md says what could not be confirmed); cite docs/api/ Markdown, not collection payloads"
+        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide and was run against a live 264 org except five write calls (postman/README.md says what could not be confirmed); cite docs/api/ Markdown, not collection payloads"
         - "The docs/api/index.html viewer (155 endpoints) is hand-maintained; the docs/api/ Markdown wins on any disagreement"
 
     - id: advanced-approvals
@@ -409,10 +409,13 @@ foundations:
         - skills/billing-operations/open-questions.md
         - skills/billing-operations/scheduler-and-invoice-measured.md
       related_skills:
+        - asset-lifecycle-changes
         - billing-setup
         - collections
+        - document-generation
         - revenue-cloud-data-model
         - rlm-business-apis
+        - troubleshooting
 
     - id: collections
       path: skills/collections/SKILL.md
@@ -420,7 +423,7 @@ foundations:
       full_doors: "workstation"
       purpose: "Billing collections: plans, promises to pay, dunning, late fees, disputes, write-offs, specialist permissions and personas, repo collections tier, safe reads"
       consumed_by_pmos: []
-      provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); dunning, late-fee flow and write-off completion not measured
+      provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); write-off completion measured 2026-11-28 and 2026-12-11; dunning and late-fee flow not measured
       sub_skills:
         - skills/collections/object-model.md
         - skills/collections/permissions-and-personas.md
@@ -434,7 +437,7 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
@@ -452,6 +455,7 @@ foundations:
         - skills/ramped-quotes/segment-editing-and-recipes.md
       related_skills:
         - asset-lifecycle-changes
+        - billing-operations
         - billing-setup
         - constraint-models
         - decision-tables
@@ -1323,7 +1327,7 @@ foundations:
     postman_collections:
       - postman/Agentforce Revenue Management APIs (v68.0).postman_collection.json
     postman_environment: postman/Agentforce Revenue Management v68.0.postman_environment.json
-    postman_status: run_live_264_except_five_writes  # todo 573; postman/README.md names the five
+    postman_status: run_live_264_except_five_writes  # postman/README.md names the five
 
 # ─── PMOS (sibling repo; owner = the `maintainer` field in the section below) ─
 #

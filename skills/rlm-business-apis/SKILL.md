@@ -32,7 +32,7 @@ Paths are relative to `/services/data/v68.0/` but span several resource families
 Check `.claude/skill-manifest.yml` (`salesforce_release_active`) for the active release; while
 that release is pre-GA, treat a live org as ground truth over the docs.
 The downloadable Postman collection JSON under `postman/` follows the 264 (v68.0) guide and has
-been run against a live 264 org (todo 573; `postman/README.md` says what could not be confirmed there). The viewer at `docs/api/index.html` is hand-maintained, so the
+been run against a live 264 org except five write calls (`postman/README.md` says what could not be confirmed there). The viewer at `docs/api/index.html` is hand-maintained, so the
 Markdown references win on any disagreement.
 
 ## Quick Rules

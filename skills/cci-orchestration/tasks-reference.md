@@ -1505,7 +1505,7 @@
 
 ### `create_sequence_policies`
 
-**Description:** Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API (standard DML cannot create these objects)
+**Description:** Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from qb-billing SequencePolicies.json; skips policy names that exist
 
 **Class:** `tasks.rlm_billing.CreateSequencePolicies`
 

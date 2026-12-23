@@ -2671,7 +2671,7 @@ tasks:
 
   create_sequence_policies:
     group: Revenue Lifecycle Management
-    description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API (standard DML cannot create these objects)
+    description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from qb-billing SequencePolicies.json; skips policy names that exist
     class_path: tasks.rlm_billing.CreateSequencePolicies
 
   create_invoice_schedulers:
