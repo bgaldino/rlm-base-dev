@@ -22,6 +22,26 @@ theme the same way.
 Deploying the theme alone only adds it to the list. The settings file is what activates it, and
 deploying it has the same effect as the **Activate** button.
 
+## Brand images with neutral names
+
+Two images are named outside the theme, by a page or an app that every build can have. Those use
+neutral names, so the page or app does not depend on which brand is deployed:
+
+| Content asset | Shown on | Size of the QuantumBit file |
+|---|---|---|
+| `RLM_Brand_Logo` | The header of the quote document page (`RLM_QuantumBit_Quote`, `docgen` flag) | 453 x 291 |
+| `RLM_Brand_Logo_Square` | The Revenue Cloud app | 114 x 101 |
+
+`deploy_post_build_support` deploys a plain grey placeholder under each name on every build.
+`deploy_quantumbit` runs after it and deploys the QuantumBit files under the same names. To show
+your own logos, ship two content assets with these names in your bundle and deploy it after the
+build. Running `deploy_post_build_support` again puts the placeholders back, so deploy the brand
+bundle after it. That a redeployed asset replaces the image a page or app already shows is not
+yet measured: check both places after you deploy.
+
+The images only the theme uses keep their QuantumBit names, because the branding sets that name
+them ship in the same bundle.
+
 ## Ship your own theme
 
 1. Add the images as `ContentAsset` files (`<Name>.asset` holds the image bytes, and the meta file

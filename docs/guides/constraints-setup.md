@@ -10,11 +10,11 @@ provides the current ordering, task options, and guards.
 
 ### Phase 1: Metadata Setup (steps 1-4)
 
-These steps run when the `constraints` flag is `true`:
+These steps run when the `constraints` flag is `true`; step 1 also runs when only `constraints_data` is, because step 5 picks one of its records:
 
 | Step | Task | Condition | Purpose |
 |------|------|-----------|---------|
-| 1 | `insert_qb_transactionprocessingtypes_data` | `constraints` + `quantumbit` | Load TransactionProcessingType SFDMU records |
+| 1 | `insert_qb_transactionprocessingtypes_data` | `constraints` or `constraints_data` | Load TransactionProcessingType SFDMU records |
 | 2 | `deploy_post_constraints` | `constraints` | Deploy constraint-related metadata |
 | 3 | `assign_permission_sets` | `constraints` | Assign constraint permission sets |
 | 4 | `apply_context_constraint_engine_node_status` | `constraints` | Apply context attribute mappings |
@@ -44,8 +44,7 @@ There are no operations for retired models.
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `constraints` | `true` | Enable constraint metadata deployment (steps 1-4) |
-| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-10) |
-| `quantumbit` | `true` | QuantumBit-specific prerequisites (step 1) |
+| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-10, and step 1) |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 
 Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:

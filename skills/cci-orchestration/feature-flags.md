@@ -28,7 +28,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `collections` | `True` | 5 flow step(s) |
 | `commerce` | `False` | 2 flow step(s) |
 | `constraints` | `True` | 4 flow step(s) |
-| `constraints_data` | `True` | 6 flow step(s) |
+| `constraints_data` | `True` | 7 flow step(s) |
 | `docgen` | `True` | 10 flow step(s) |
 | `dro` | `True` | 12 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
@@ -47,9 +47,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 47 flow step(s) |
+| `qb` | `True` | 48 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 9 flow step(s) |
+| `quantumbit` | `True` | 7 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -204,6 +204,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `constraints_data` (default: `True`)
 
+- `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
 - `prepare_constraints` step 5 → `enable_constraints_settings`
 - `prepare_constraints` step 6 → `validate_cml`
 - `prepare_constraints` step 7 → `import_cml`
@@ -371,7 +372,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `q3` (default: `False`)
 
-- `prepare_product_data` step 2 → `insert_q3_pcm_data`
+- `prepare_product_data` step 3 → `insert_q3_pcm_data`
 - `prepare_pricing_data` step 2 → `insert_q3_pricing_data`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
 - `prepare_dro` step 4 → `insert_q3_dro_data_prod`
@@ -388,8 +389,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `qb` (default: `True`)
 
-- `prepare_product_data` step 1 → `insert_quantumbit_pcm_data`
-- `prepare_product_data` step 2 → `insert_q3_pcm_data`
+- `prepare_product_data` step 1 → `deploy_post_qb_images`
+- `prepare_product_data` step 2 → `insert_quantumbit_pcm_data`
+- `prepare_product_data` step 3 → `insert_q3_pcm_data`
 - `prepare_pricing_data` step 1 → `insert_quantumbit_pricing_data`
 - `prepare_pricing_data` step 2 → `insert_q3_pricing_data`
 - `prepare_pricing_data` step 3 → `insert_qb_price_revision_data`
@@ -440,12 +442,10 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
-- `prepare_quantumbit` step 4 → `assign_permission_sets`
 - `prepare_quantumbit` step 12 → `assign_permission_sets`
 - `prepare_quantumbit` step 13 → `deploy_post_setup_guide`
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
-- `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
 - `prepare_personas` step 10 → `assign_permission_sets`
 
 ### `rates` (default: `True`)

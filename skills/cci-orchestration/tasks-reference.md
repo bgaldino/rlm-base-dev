@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**289 tasks** across **8 groups**.
+**290 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -842,7 +842,7 @@
 
 ## Revenue Lifecycle Management
 
-*202 task(s)*
+*203 task(s)*
 
 ### `activate_agents`
 
@@ -1825,7 +1825,7 @@
 
 ### `deploy_post_build_support`
 
-**Description:** Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and check_decision_table_freshness read, and the RLM_Refresh_Decision_Tables_Bulk flow it starts.
+**Description:** Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and check_decision_table_freshness read, the RLM_Refresh_Decision_Tables_Bulk flow it starts, and placeholders for the brand images pages and apps name. On an org with a brand, run the brand's deploy (deploy_quantumbit) again after it.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2004,6 +2004,18 @@
 
 ---
 
+### `deploy_post_qb_images`
+
+**Description:** Deploy the product images the qb product data names (unpackaged/post_qb_images): static resources that Product2.DisplayUrl points at. Run before insert_quantumbit_pcm_data.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_qb_images`
+
+---
+
 ### `deploy_post_setup_guide`
 
 **Description:** Deploy the QuantumBit Demo Setup guide (Visualforce page).
@@ -2054,7 +2066,7 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and images, and the QuantumBit flow, permission sets and pricing action parameters. The credentials and DRO integration providers deploy separately (deploy_post_integrations).
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow, permission sets and pricing action parameters. Its RLM_Brand_Logo and RLM_Brand_Logo_Square replace the placeholders deploy_post_build_support ships, so run it after that task. The credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 

@@ -238,7 +238,7 @@ header — read it there rather than re-deriving it.
 | Path | Use when |
 |---|---|
 | `cci flow run refresh_all_decision_tables --org <cci_alias>` | After a build, a data load, or any catalog/pricing change. Flag-scoped. |
-| The **Decision Table Manager** component (Home page, utilities accordion; builds with `quantumbit` and `utils` on, both the default) | Interactive: per-table refresh (admin only, see rule 1), status polling, why a table is stale. |
+| The **Decision Table Manager** component (Home page, utilities accordion; builds with `utils` on, the default) | Interactive: per-table refresh (admin only, see rule 1), status polling, why a table is stale. |
 | Setup → Decision Tables | One Active table, manually. Refresh worked for Customize Application plus one of Modify All Data, Rule Engine Designer or Salesforce Pricing Design Time User (with a designer set, the user also needed read access to the table's source object); neither admin permission alone worked, with or without read access (rule 1). |
 | `RLM_Refresh_Decision_Tables_Bulk` flow | From Apex or another flow — the only way Apex can reach the refresh action. Measured from a `with sharing` Apex class that starts it as the Manager does: queued for an admin, not for a user with neither admin permission; from `without sharing` Apex it queued for that user (rule 1). |
 

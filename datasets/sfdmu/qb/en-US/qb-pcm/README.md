@@ -12,7 +12,7 @@ SFDMU data plan for QuantumBit (QB) Product Catalog Management (PCM). Creates th
 
 ### Flow: `prepare_product_data`
 
-This plan is executed as **step 1** of the `prepare_product_data` flow (when `qb=true`).
+This plan is executed as **step 2** of the `prepare_product_data` flow (when `qb=true`).
 
 | Step | Task                                | Description                                |
 |------|-------------------------------------|--------------------------------------------|

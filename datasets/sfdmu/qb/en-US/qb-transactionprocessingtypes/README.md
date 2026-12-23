@@ -8,7 +8,7 @@ Salesforce documentation: [TransactionProcessingType (Tooling API)](https://deve
 
 ### Flow: `prepare_constraints`
 
-This plan is executed as **step 1** of the `prepare_constraints` flow (when `constraints=true`, `qb=true`).
+This plan is executed as **step 1** of the `prepare_constraints` flow (when `constraints` or `constraints_data` is on; it needs neither `quantumbit` nor `qb`).
 
 | Step | Task                                        | Description                                          |
 |------|---------------------------------------------|------------------------------------------------------|

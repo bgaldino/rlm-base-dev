@@ -38,8 +38,16 @@ Gate = Tuple[str, ...]
 APPROVALS_GATE: Gate = ("approvals",)
 #: ``deploy_post_prm_pricing`` deploys post_prm_pricing only when both are true.
 PRM_PRICING_GATE: Gate = ("prm", "prm_pricing")
+#: The Account page's fields sit in a different tab, under different names, on the quantumbit
+#: page, so the Partner Info section has one patch for it and one for the base and payments pages.
+PRM_PRICING_STANDARD_GATE: Gate = PRM_PRICING_GATE + ("!quantumbit",)
+PRM_PRICING_QUANTUMBIT_GATE: Gate = PRM_PRICING_GATE + ("quantumbit",)
 #: ``prepare_quantumbit`` deploys post_asset_lifecycle_actions only when both are true.
 ASSET_LIFECYCLE_ACTIONS_GATE: Gate = ("quantumbit", "asset_lifecycle_actions")
+#: The Account page's statement action follows an action only the quantumbit page has, so the
+#: base and payments pages need another anchor.
+BILLING_STANDARD_GATE: Gate = ("billing", "!quantumbit")
+BILLING_QUANTUMBIT_GATE: Gate = ("billing", "quantumbit")
 #: Billing without the custom billing components (post_billing_ui): the pages get
 #: the components the platform ships in their place.
 BILLING_CORE_GATE: Gate = ("billing", "!billing_ui")
@@ -115,6 +123,8 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (ASSET_LIFECYCLE_ACTIONS_GATE, "asset_lifecycle_actions"),
     (("guidedselling",), "guidedselling"),
     (("billing",),       "billing"),
+    (BILLING_STANDARD_GATE,   "billing_standard"),
+    (BILLING_QUANTUMBIT_GATE, "billing_quantumbit"),
     (("billing_ui",),    "billing_ui"),
     (BILLING_CORE_GATE,  "billing_core"),
     (BILLING_CORE_STANDARD_GATE,   "billing_core_standard"),
@@ -130,6 +140,8 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("collections",),   "collections"),
     (("personas",),      "personas"),
     (PRM_PRICING_GATE,   "prm_pricing"),
+    (PRM_PRICING_STANDARD_GATE,   "prm_pricing_standard"),
+    (PRM_PRICING_QUANTUMBIT_GATE, "prm_pricing_quantumbit"),
 ]
 
 #: RLM_Revenue_Cloud actionOverride patches in apply order, as (gate, patch_dir).

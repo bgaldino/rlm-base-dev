@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-22T23:04:40.687160Z",
+  "assembled_at": "2026-12-23T03:26:25.474853Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -63,17 +63,17 @@
           "description": "add component: flexipage:tab"
         },
         {
-          "feature": "billing",
+          "feature": "billing_quantumbit",
           "patch_type": "insert_action",
           "description": "insert actions: GenerateStatementOfAccount"
         },
         {
-          "feature": "prm_pricing",
+          "feature": "prm_pricing_quantumbit",
           "patch_type": "insert_after_xml",
           "description": "insert XML after <name>Facet-233dc5b6-35f9-467e-b1da-f02d79f91713</name>"
         },
         {
-          "feature": "prm_pricing",
+          "feature": "prm_pricing_quantumbit",
           "patch_type": "add_component",
           "description": "add component: flexipage:fieldSection"
         }
@@ -317,7 +317,7 @@
       "type": "flexipage",
       "name": "RLM_Home_Page_Default.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Home_Page_Default.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Home_Page_Default.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Home_Page_Default.flexipage-meta.xml",
       "patches": [
         {
           "feature": "quantumbit",
@@ -569,7 +569,7 @@
       "type": "flexipage",
       "name": "RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
       "patches": []
     },
     {
@@ -639,7 +639,7 @@
       "type": "flexipage",
       "name": "RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
       "patches": []
     },
     {

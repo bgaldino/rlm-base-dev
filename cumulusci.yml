@@ -1060,11 +1060,22 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
-      images, and the QuantumBit flow, permission sets and pricing action parameters. The
-      credentials and DRO integration providers deploy separately (deploy_post_integrations).
+      brand images, and the QuantumBit flow, permission sets and pricing action parameters. Its
+      RLM_Brand_Logo and RLM_Brand_Logo_Square replace the placeholders deploy_post_build_support
+      ships, so run it after that task. The credentials and DRO integration providers
+      (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit
+
+  deploy_post_qb_images:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the product images the qb product data names (unpackaged/post_qb_images): static
+      resources that Product2.DisplayUrl points at. Run before insert_quantumbit_pcm_data.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_qb_images
 
   deploy_post_integrations:
     group: Revenue Lifecycle Management
@@ -1560,7 +1571,9 @@ tasks:
     description: >
       Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that
       stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and
-      check_decision_table_freshness read, and the RLM_Refresh_Decision_Tables_Bulk flow it starts.
+      check_decision_table_freshness read, the RLM_Refresh_Decision_Tables_Bulk flow it starts, and
+      placeholders for the brand images pages and apps name. On an org with a brand, run the brand's
+      deploy (deploy_quantumbit) again after it.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_build_support
@@ -4177,12 +4190,17 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: insert_quantumbit_pcm_data
+        # The images the qb product plan names (Product2.DisplayUrl). They belong to the
+        # data, so they follow qb, not quantumbit.
+        task: deploy_post_qb_images
         when: project_config.project__custom__qb
       2:
+        task: insert_quantumbit_pcm_data
+        when: project_config.project__custom__qb
+      3:
         task: insert_q3_pcm_data
         when: project_config.project__custom__q3 and not project_config.project__custom__qb
-      3:
+      4:
         # Every build: make the RLM configurator flow (deployed by deploy_full) the
         # org default, so unassigned products open with non-blocking + instant pricing.
         task: insert_default_configurator_flow
@@ -4262,8 +4280,9 @@ flows:
         task: deploy_quantumbit
         when: project_config.project__custom__quantumbit
       4:
+        # Every build: the set ships in force-app and is what gives the running user access
+        # to fields force-app adds to Quote, Order and their lines. Only its name is QuantumBit.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
         options:
           api_names: *ps_quantumbit
       5:
@@ -5021,8 +5040,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
+        # The settings step below (5) picks one of these types, so this runs whenever that
+        # does. Plain records with no brand metadata, so no quantumbit gate.
         task: insert_qb_transactionprocessingtypes_data
-        when: project_config.project__custom__constraints and project_config.project__custom__quantumbit
+        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
       2:
         task: deploy_post_constraints
         when: project_config.project__custom__constraints
