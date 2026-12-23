@@ -7,13 +7,15 @@ description: >-
   deepCloneSalesTransaction), or when asking what a clone carries over, how to name and
   relate rounds, how discounts and approvals work per round (what a clone does to
   approval status, resubmission vs Smart Approvals), how to keep an internal round from
-  being presented or ordered, or which version syncs to the opportunity. Line editing:
+  being presented or ordered, or which version syncs to the opportunity. Also use to split one quote into several
+  orders (by group, by field, by site) or to carry custom fields across the quote to
+  opportunity sync. Line editing:
   transaction-line-editor. Approval design: advanced-approvals. Ramp segments:
   ramped-quotes.
 metadata:
   area: transactions
   title: "Quote Negotiation Rounds"
-  router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order"
+  router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order; split a quote into several orders; custom fields across the opportunity sync"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -240,7 +242,8 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    and a past start gives that earlier date; lines with no start date are ignored, and with none
    it is the run date [Platform behaviour, traced in part]. The request schema and the
    split-order processors were not read, so with split orders each order may take its own
-   earliest date; industry-specific order creation and time-zone conversion were not checked.
+   earliest date (measured with future line starts only: each split order got the run date
+   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]); industry-specific order creation and time-zone conversion were not checked.
    Help says the start date defaults to the current date and that a future-dated contract
    errors, while the measured future start gave today with no error. To backdate an order, set
    past line start dates before creating it; read the date back before activating.
@@ -333,9 +336,10 @@ The queries above are the read-back for a clone; run them on the source too and 
   about 5 minutes is a stop; `Submitted` and `InProgress` are still running; with no `aotId` the sync ran
   inline), then read `Opportunity.SyncedQuoteId` and the OpportunityLineItem rows, comparing `Product2Id`, `Quantity` and `TotalPrice` per line with the quote's (bundles may flatten), and read `SELECT Id, IsSyncing, OpportunityId FROM Quote WHERE OpportunityId = '<OppId>'` and
   `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
-  land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
-  `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft
-  order (more means a duplicate), with `EffectiveDate` equal to the date the final section predicts.
+  land; it does not prove the lines match the quote). After `createOrdersFromQuote`
+  for a single order: `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly
+  one Draft order (more means a duplicate; for a split, use the read-back in
+  [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md#read-back)), with `EffectiveDate` equal to the date the final section predicts.
 - **Round name, status and internal flag:** read the same Quote row back; Name, Status and the flag must
   equal what you set, and a clone of a flagged round must be re-flagged (it comes back `false`).
 

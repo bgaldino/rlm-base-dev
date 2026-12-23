@@ -300,6 +300,7 @@ foundations:
       related_skills:
         - advanced-approvals
         - revenue-cloud-data-model
+        - transaction-line-editor
 
     - id: asset-lifecycle-changes
       path: skills/asset-lifecycle-changes/SKILL.md

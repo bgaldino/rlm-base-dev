@@ -47,7 +47,7 @@ Configure button, so the rep has to go through Configure. It covers the product 
 **Objects other than quote and order.** Browse Catalogs works on quotes and orders. [Help: `ind.qocal_discover_and_configure_products`]
 Elsewhere, put the Product List Page in a custom component, subscribe to the `productDiscovery_notification` message
 channel and write the records yourself. [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`]
-Set its target object to None, since it accepts only Quote, Order or None [Platform behaviour, traced], and give it a
+Set its target object (**Add Products To**) to None, since it accepts only Quote, Order or None [Platform behaviour, traced], and give it a
 **Custom Action Label**. [Help: `ind.product_catalog_product_discovery_component_properties`] [Open: run it on an opportunity page: do products list,
 does the message carry product and price book entry ids; control: the same component on a quote]
 For an opportunity, adding the products on a quote and syncing is the supported route

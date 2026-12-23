@@ -44,7 +44,8 @@ extract template did, and the same template without the sort printed them in rec
    ([filter operators](extract-engine-reference.md#filteroperator-values)).
 2. Pass both through the Transform unchanged.
 
-Fill Sort Order on every line first. A line created without one stayed blank, a line added later got the quote's highest
+Fill Sort Order on every line first, in the line editor or with a before-save flow on line create; after an API update of the
+lines, reprice before ordering, since that edit can leave the quote `TransactionIncomplete` (see the limits above). A line created without one stayed blank, a line added later got the quote's highest
 value plus one, and a reprice changed none of them (same run). A blank value is expected to print first. [inferred]
 `OrderItem` has no `SortOrder` field; Create Order wrote the quote line's value to `OrderItem.LineNumber` (same run).
 

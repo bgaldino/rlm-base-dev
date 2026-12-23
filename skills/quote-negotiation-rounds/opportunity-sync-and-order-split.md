@@ -42,7 +42,7 @@ The way to pair a quote line with its opportunity product depends on the async s
   sync write the opportunity product [M13]. The copy saves the opportunity product, so check that prices on
   the quote do not move [inferred from the write-back above].
 - **Async on:** a platform-event flow on `QuoteToOpportunitySyncEvent`
-  [Dev guide: `sforce-api-objects-quotetoopportunitysyncevent`], calls an Apex action that matches on the formula and copies the
+  [Dev guide: `sforce-api-objects-quotetoopportunitysyncevent`] calls an Apex action that matches on the formula and copies the
   fields. The flow's start takes no filter, so test `HasErrors` = false in a Decision. The flow and the Apex need API version 68.0;
   at 66.0 the event was an invalid type [M13]. On an eight-line quote, three lines of one product and a
   bundle included, every line paired correctly [M13]. Later quote edits, custom fields included, reach the
@@ -84,14 +84,15 @@ The Add Locations experience and site picker need the multi-recipient permission
 
 1. Add a custom Site lookup (Account), and a delivery date if needed, to `QuoteLineItem`, with fields of the
    same API names on `OrderItem`.
-2. Map both in the sales transaction context, for the quote and for the order. Without the mapping, Place
+2. Map both in the sales transaction context, for the quote and for the order
+   ([custom fields on lines](../transaction-line-editor/stle-measured-behaviour.md#4-custom-fields-on-lines-survive-save-place-and-copy-to-order)). Without the mapping, Place
    Sales Transaction dropped the values without an error, and a split by a field filled through DML worked only after a
    Force reprice (the DML marks the quote's prices stale, and Create Order refuses it) and left the order product fields empty.
 3. Add one line per product and site, then create the orders by the Site field. A two-site quote gave one
    order per site with that site's lines and dates.
 4. Before activation, stamp each order's shipping fields (`ShippingStreet`, `ShippingCity`, `ShippingState`,
    `ShippingPostalCode`, `ShippingCountry`) from the site and `EffectiveDate` from its earliest
-   line start. The split orders had the customer's address and the run date. In a separate run, the billing
+   line start. The split orders had the quote's address and the run date (every line start was in the future). In a separate run, the billing
    schedule group followed the order header's address: an order activated unstamped shipped to the quote's
    address, a stamped one to the site [M13].
 
@@ -116,7 +117,8 @@ Pair the rows on `OpportunityLineItemId` (async off) or on the formula field (as
 one opportunity product with the same quantity and the same custom value.
 
 **Split.** Wait for: with several orders, the `AsyncOperationTracker` record named by the action's `requestId` and
-`statusUrl` to reach an end state [Dev guide: `actions-obj-create-orders-from-quote`]. A single order is synchronous. Then:
+`statusUrl` to reach `Completed` [Dev guide: `actions-obj-create-orders-from-quote`]. `Failure`,
+`CompletedWithFailures` or no end state in about 5 minutes is a stop: read the error, don't create the orders again. A single order is synchronous. Then:
 
 ```bash
 sf data query -q "SELECT Order.OrderNumber, Order.EffectiveDate, Order.ShippingStreet, Product2.Name, Quantity, TotalPrice, <Site__c> FROM OrderItem WHERE Order.QuoteId = '<QuoteId>'" --target-org <sf_alias_or_username>
