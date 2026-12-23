@@ -81,6 +81,8 @@
       negotiated), the per-lot path follows the pricing source [Platform behaviour, traced
       in part].
     - Read detail rows, or coalesce them, in anything that reports line prices.
+    - **Promotions.** Whether a promotion is carried or evaluated again follows the pricing source, and one test
+      setup discounted twice: [promotions](../promotions/promotion-execution-and-side-panel.md#amend-renew-and-cancel).
 
 ## Price book and entry price on an amendment
 

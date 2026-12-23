@@ -89,6 +89,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 |------|-----|
 | Create and apply a promotion on an org after the spin | This skill |
 | A promotion did not apply to a line, or two promotions compete | [matching-and-tie-rules.md](matching-and-tie-rules.md) |
+| What happens to a promotion when an asset is amended, renewed or cancelled | [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md#amend-renew-and-cancel) |
 | Configure the promotion element in a pricing procedure | [../pricing-procedures/elements/promotion-execution.md](../pricing-procedures/elements/promotion-execution.md) |
 | Pricing setup (books, recipes, selling models) | [../pricing-setup/SKILL.md](../pricing-setup/SKILL.md) |
 | Business API reference for promotion endpoints | [../rlm-business-apis/SKILL.md](../rlm-business-apis/SKILL.md) |
@@ -100,7 +101,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 |------|---------|
 | [create-apply-verify.md](create-apply-verify.md) | The four calls, request shapes, update path, verify query |
 | [matching-and-tie-rules.md](matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
-| [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set |
+| [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel |
 | [post-spin-runbook.md](post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
 Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 6
@@ -120,8 +121,8 @@ The action's access check is org-level: Revenue Insights enabled and its rollout
 CPQ access for the calling user. [Platform behaviour, traced]
 
 A promotion can also discount an entire product category, automatically or when a rep applies it.
-[Help: `release-notes.rn_revenue_increase_sales_with_promotions`] The runs behind this skill used product
-promotions. [Open: create a category promotion and refresh a quote with one product inside the category and one outside]
+[Help: `release-notes.rn_revenue_increase_sales_with_promotions`] Request shape and measured result:
+[create-apply-verify.md](create-apply-verify.md#target-a-category-instead-of-a-product).
 The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, a workaround is to put the
 category's lines in a quote line group and enter the discount on the group row in the line editor, which wrote it to every
 line in the group, bundle children included (measured with Instant Pricing on and no discount already on a line). The group Discount field must first be added to the page's Display Columns and

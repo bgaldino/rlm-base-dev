@@ -150,6 +150,13 @@ each array element:
   insert writes none. Save the token list through the designer or a Connect `document-templates`
   PATCH with `tokenList`; this also sets the template's internal has-clause-token flag. Until then an
   Advanced run leaves the clause tokens blank while ordinary tokens fill.
+- Format: `{{CL_<ClauseSetName>_<ClauseName>_<language>}}` for the latest active version, with `_v<N>` added to
+  pin one. Copy it from the clause's read-only Latest Clause Template Identifier or Clause Template
+  Version Identifier field; an altered token renders blank [Help:
+  `ind.sf_contracts_document_clause_and_document_templates_tokens`].
+- Limits: templates up to 25 MB, and no large file storage (LFS) templates [Help:
+  `ind.sf_contracts_considerations_tokens_contract_authoring_and_document_generation`]. A clause can't
+  contain another clause token [Help: `ind.sf_contracts_limitations_for_clause_and_content_tokens`].
 - A latest token follows the newly activated clause version; a version-pinned token (`_v1`) keeps the
   old text. A misspelled token renders blank (empty line at Basic) with no design-time error.
 - A clause whose text holds `{{Token}}` placeholders needs one content-token record per token to

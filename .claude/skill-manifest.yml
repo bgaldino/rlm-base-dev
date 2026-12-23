@@ -326,6 +326,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - promotions
         - ramped-quotes
         - renewal-asset-creation
         - revenue-cloud-data-model
@@ -577,7 +578,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "1.0.3"
+      version: "1.1.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
@@ -1126,6 +1127,7 @@ foundations:
         - skills/document-generation/extract-engine-reference.md
         - skills/document-generation/dynamic-images.md
         - skills/document-generation/quote-line-attributes-and-rep-access.md
+        - skills/document-generation/large-files-and-limits.md
       related_skills:
         - salesforce-contracts
       tooling:

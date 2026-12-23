@@ -1,8 +1,8 @@
 # Promotions — Promotion Execution Step Path and the Line Side Panel
 
 The recommendation-engine chain is in [create-apply-verify.md](create-apply-verify.md). This file covers
-the second path, promotions applied by a Promotion Execution step in the pricing procedure, and what a
-rep sees and can change in the quote line side panel. Both are org-wide settings changes; make them in a
+the second path, promotions applied by a Promotion Execution step in the pricing procedure, what a
+rep sees and can change in the quote line side panel, and promotions on amend, renew and cancel. The first two are org-wide settings changes; make them in a
 disposable org, not a shared one.
 
 ## Promotion Execution step path
@@ -17,6 +17,20 @@ disposable org, not a shared one.
   `QuoteLinePriceAdjustment`: source Promotion, 5 percent, `AppliedPromotionDate` set, `CouponCode` empty. A
   manual promotion's row carries `CouponCode`. A control line on another product got no row.
 - Audit: those adjustment rows are the record of which promotion applied and when; read them, not the waterfall.
+
+Order of setup, and what fails without it [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]:
+
+- Turn the promotions settings on before creating the rule library. With evaluation, Revenue Cloud and catalog
+  off, any procedure with a Promotion Execution step failed the whole pricing call with `SF-Pricing-00024` ("We
+  couldn't retrieve the promotion details needed for pricing"), promotions or not. A library created while they
+  were off kept failing after they went on; a new library, with promotions created afterwards, worked.
+- `ShouldEvaluatePromotions` false on the header is not an off switch here: the call still failed with the
+  settings off, and promotions still applied with them on (headless calls).
+- While an org default promotions library is set, Revenue Settings accepts only a default pricing procedure whose
+  Promotion Execution step uses that library ("Add a Promotion Execution element to the default transaction
+  pricing procedure for this org...").
+- The guided selection and product list APIs returned each product's eligible promotions only with the account in
+  `userContext.accountId`; without it the promotion lists came back empty.
 
 ## Line side panel (Promotions tab)
 
@@ -39,3 +53,32 @@ disposable org, not a shared one.
   reprice) and save; the automatic row is dropped and the line returns to list. Until the save the panel still
   shows it as Applied. No non-removable flag exists, so deactivation is not blocked. [Open: whether deleting the adjustment row
   directly is permitted and removes the promotion.]
+
+## Amend, renew and cancel
+
+The asset's pricing source decides what happens [Help: [Amend, Renew, or Cancel
+Assets](https://help.salesforce.com/s/articleView?id=ind.rev_promotions_amend_renew_or_cancel_assets.htm&type=5),
+live page read 2026-12-23, not in the snapshot]:
+
+- **List price, or empty:** an amendment line is treated as a new sale line, so promotions are evaluated again.
+- **Last transaction price:** the promotion carries over on an amendment of an asset that isn't ramped. The side
+  panel shows no available promotions for it; the product configurator does.
+- An amendment with no change shows no eligible promotions and gives no promotion discount. Change the quantity,
+  an attribute or the end date; to apply a promotion alone, change the quantity and change it back.
+- Negative-quantity amendments and cancellations show no eligible promotions.
+- Each application on a sale, amendment or renewal adds an Asset Action Source Price Adjustment record.
+
+Measured with one automatic 12.5 percent promotion on an annual product, list price 360, sold at 315:
+
+| Step | Net unit price | Reading |
+|---|---|---|
+| New sale | 315 | The asset got an `AssetActionSrcPriceAdjustment` row: source Promotion, value 12.5 |
+| Amend +2, list price source | 315 | Evaluated again from list |
+| Amend +2, last transaction source | 275.625 | The promotion applied again on the carried 315 |
+| Renew, last transaction source | 275.625 | The same second discount |
+| Cancel | credited at 315 | No promotion adjustment row on the line |
+
+[Measured: 2026-12-14, 264.15.3, ent-r1 harness build] The procedure was a copy of the default with a Promotion
+Execution step that had no condition, so check the net price of the first amendment and the first renewal before
+relying on a setup like it. [Open: repeat the last transaction rows with the step kept off those lines; expect 315
+and no second adjustment]

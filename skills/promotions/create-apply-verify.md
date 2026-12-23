@@ -79,10 +79,25 @@ Facts about the body:
 - `discountType` values seen: `AmountOff` (measured) and `PercentageOff` (in the documented sample, with
   an optional `termBasedRewards` block). [Measured: 2026-09-08, 264, demo org, not a fresh build]
   [Dev guide: Create Promotions]
+- Leave `termBasedRewards` out on Revenue Cloud Advanced. The documented sample shows it, but the API refuses
+  it unless the org has the Communications term-based promotions feature. [Platform behaviour, traced]
+  [Open: post the same body with and without the block; expect only the second to create]
 - The shared rule library is referenced by id and name; every promotion's rule is compiled into it.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
 - The response carries the new id at `promotionDetails.id`.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
+
+### Target a category instead of a product
+
+- Set the reward `scope` to `Category` and name the category in `promotionEligibility.eligibleProductCategories`;
+  the reward still names a selling model. The create wrote one `PromotionProductCategory` row. The scopes `ProductCategory`, `ProductCategories` and
+  `CategoryProduct` were refused with "Specify a product selling model associated with the scope".
+- Result with an automatic 20 percent category promotion, through a Promotion Execution step: the line in the
+  category went from 1499 to 1199.2, on a headless pricing call and on a saved quote. A line outside it kept
+  its price. A 10 percent product promotion on a third line, the control, took 599 to 539.1.
+
+[Measured: 2026-12-14, 264.15.3, ent-r1 harness build] [Open: the same promotion through the quote
+recommendation refresh, which needs Revenue Insights]
 
 ## Step 2 — activate
 
@@ -133,6 +148,11 @@ promotion; the name lives in the per-line row. [Measured: 2026-09-08, 264, demo 
 
 - The eligible-promotions API (`.../sales-transactions/actions/get-eligible-promotions`) is a different
   path from the recommendation engine. Refresh uses the pricing procedure's promotion evaluation, not
-  that API. [Measured: 2026-09-08, 264, demo org, not a fresh build]
+  that API. [Measured: 2026-09-08, 264, demo org, not a fresh build] It also needs a saved quote or order:
+  `salesTransactionId` and `lineItemIds` are both required. [Dev guide: Get Eligible Promotions (POST)]
+  To see promotions on lines that are not saved, price them with `runSalesforceHeadlessPricing` and a procedure
+  that has a Promotion Execution step: product and category promotions applied with `persistContext` false.
+  [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] [Open: a promotion with a quantity threshold on
+  unsaved lines]
 - The promotion clone endpoint does not recompile the rule, so it is not a safe way to make a matching
   copy. [Measured: 2026-09-08, 264, demo org, not a fresh build]
