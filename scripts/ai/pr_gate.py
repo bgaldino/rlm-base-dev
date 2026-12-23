@@ -617,6 +617,14 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="postman_collection",
+        cmd=["python", "tests/test_validate_collection.py"],
+        # Offline: validator rules on small fixture collections, and the checked-in collection
+        # with no errors or warnings. Coverage is read from the API viewer, so it is an input.
+        triggers=["postman/", "docs/api/index.html", "tests/test_validate_collection.py"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="erd_validator_describe",
         cmd=["python", "tests/test_erd_validator_describe.py"],
         # Offline (subprocess mocked): not found vs errored describes, retries, --patch refused
