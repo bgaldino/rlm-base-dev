@@ -16,6 +16,25 @@ calendar-year count gave -10,518.95, which is wrong for a non-1-January start). 
 -10,510.03; the asset state period ended 2026-11-15. A +1 amendment on the same asset used the same anchor (5,255.01).
 This settles the "Term Defined cancellation" item in [verification.md](verification.md) → Open.
 
+## What a cancelled group still bills
+
+After a cancellation, billing doesn't stop at the cancellation date, and it doesn't write a line every cycle either.
+**One run bills the whole remaining term** of the original and the cancellation schedule, and both then read `CompletelyBilled`
+[Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], on 100-a-month Term Defined assets billed monthly in advance:
+
+| Cancellation date | Lines in the next run |
+|---|---|
+| Inside a period already billed (15 December) | The credit for the rest of that period (-54.84), and one zero line for the remaining term |
+| On the next billing date | One zero line for the remaining term |
+| Inside a period not yet billed (15 January) | Two lines that offset: +900 for the remaining term and -854.84 from the cancellation date |
+
+- The zero line has quantity 0, `HasMultipleItems` true and no `BillingScheduleId`; its two `BillingPeriodItem` rows (+900 and -900)
+  name the schedules.
+- **To put these lines on their own invoice**, call the Invoice Creation API for both schedule ids with the target date equal to the
+  original schedule's `BilledThroughPeriod`. The lines are the same, and a later run leaves both schedules out.
+- Other billing frequencies weren't run. Milestone plans differ: date-based items on or after the cancellation date are canceled
+  [Help: ind.billing_milestone_amended_renewed_canceled_assets].
+
 ## Evergreen: the quote credit is not the invoice credit
 
 | Change (Evergreen, 2,000 per month) | Quote | Invoice |

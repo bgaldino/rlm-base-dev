@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Ramped Quotes"
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
-  version: "1.0.0"
+  version: "1.0.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -241,7 +241,7 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
 `--target-org <sf_alias_or_username>` after every build call, not only the last.
 
 - **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
-  terminal value for the org (`CompletedWithPricing` where estimated tax is off, `taxPref` is `Skip` or a line has a negative quantity;
+  terminal value for the org (`CompletedWithPricing` where estimated tax is off, `taxPref` is `Skip` or every line has a negative quantity;
   `CompletedWithTax` where tax runs, which the describe may list as `TaxCalculationSuccess`; any value containing `Failed`, `QuoteRequestPartiallySaved`, `PartialSaveSuccess` or an unlisted value is a stop, `Status` section of that file); still unsettled after about
   5 minutes is a failure. Then read the
   `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record

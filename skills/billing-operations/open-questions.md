@@ -7,21 +7,19 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 
 ## Invoicing
 
-- **On-demand generation size.** A limit of about 200 billing schedules and 200 lines per on-demand
-  invoice was reported, with a workaround of splitting by schedule. [Open: generate on demand for an
-  account with more than 200 schedules and read the error] [Help: ind.billing_invoice_generation]
 - **Invoice Creation API inputs, and the Preview API.** The Preview API was reported to cover a
   single order. [Open: call both with two orders and read what each returns]
-- **Custom invoice group key.** Automating the key on schedules from a flow or an API. [Open: set
-  the key on two custom-type schedules that are Ready for Invoicing and read the grouping] [Help:
-  ind.billing_schedule_invoice_grouping]
+- **Custom invoice group key from a flow.** Two schedules with the same key landed on one invoice
+  ([Grouping](scheduler-and-invoice-measured.md#grouping)); setting the key as schedules are created is not measured. [Open: set the
+  key from a flow on new schedules, then run and read the grouping] [Help: ind.billing_schedule_invoice_grouping]
   (The key's refusal on a schedule whose group type isn't custom is in
   [billing.md](../revenue-cloud-data-model/domains/billing.md#custominvoicegroupkey-on-billingschedule).)
-- **Suspend and resume.** What happens to schedules, the next invoice date and already-drafted
-  invoices. [Open: suspend mid-term, run an invoice run, resume and read the schedules] [Help:
-  ind.billing_suspend_and_resume]
-- **Unit price on an invoice line.** Reported to equal line total divided by quantity, and lines in
-  the same period reported to merge. [Open: invoice two same-period lines and compare]
+- **Suspending with an invoice already in draft.** Runs during and after a suspension are measured
+  ([invoicing.md](invoicing.md#suspend-resume-and-catch-up)). [Open: draft an invoice, suspend the group, then read and post the draft]
+  [Help: ind.billing_suspend_and_resume]
+- **Unit price on a merged invoice line.** Reported to equal line total divided by quantity. The merge itself is measured, at equal
+  prices ([Grouping](scheduler-and-invoice-measured.md#grouping)). [Open: merge two same-period schedules with different
+  prices and read `UnitPrice`]
 - **Billing schedule start.** Reported to follow the order item's start date, with deferral options.
   [Open: activate an order whose start is in the future and read the schedule]
 - **Order-to-schedule flow entry conditions.** What stops a schedule from being created for an

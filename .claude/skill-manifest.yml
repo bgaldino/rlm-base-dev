@@ -409,6 +409,7 @@ foundations:
         - skills/billing-operations/open-questions.md
         - skills/billing-operations/scheduler-and-invoice-measured.md
       related_skills:
+        - asset-lifecycle-changes
         - billing-setup
         - collections
         - revenue-cloud-data-model
@@ -434,7 +435,7 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
@@ -452,6 +453,7 @@ foundations:
         - skills/ramped-quotes/segment-editing-and-recipes.md
       related_skills:
         - asset-lifecycle-changes
+        - billing-operations
         - billing-setup
         - constraint-models
         - decision-tables
