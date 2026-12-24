@@ -39,9 +39,10 @@ Exit codes (orchestrate):
        on that signal reads a healthy run as a failure.
     2  orchestration stalled with journals still pending -- usually stranded
        behind a period that closed before the usage was recorded
-    3  the org does not hold what orchestration calls (the Apex class
+    3  a read of the org did not find what orchestration calls (the Apex class
        RLM_UsageOrchestrationController, or the RLM_OrchestrateUsageManagement
-       flow); nothing was started. Checked by two reads before any Apex is sent
+       flow: not there, or not visible to the running user); nothing was
+       started. Checked by two reads before any Apex is sent
        (scripts/usage_tools_check.py). A read that fails, or a flow with no active
        version, is reported and does not stop the command
 A failed Apex run raises ApexRunError rather than being reported as success.

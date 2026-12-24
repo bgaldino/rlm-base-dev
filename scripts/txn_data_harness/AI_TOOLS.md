@@ -90,7 +90,7 @@ python -m scripts.txn_data_harness.cli rate --org <sf-alias> --flow-name <flow>
 Invokes `RLM_UsageOrchestrationController.startOrchestration(...)` via
 anonymous Apex to start `RLM_OrchestrateUsageManagement` (or another flow
 via `--flow-name`). Before it sends the Apex it reads the org for that class
-and for the flow; if either is missing it says which, starts nothing and
+and for the flow; if it does not find one it says which, starts nothing and
 exits 1. A read that fails ("could not check"), a flow with no active
 version, or a namespaced flow name (`ns__Flow`) the read does not find
 (both warnings) is reported and the command carries on. The job runs asynchronously, processes **every** usage

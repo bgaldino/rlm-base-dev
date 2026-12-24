@@ -162,8 +162,9 @@ def _cmd_rate(args: argparse.Namespace) -> int:
     of generated usage data, not per scenario.
 
     Before any Apex is sent, two reads check that the org holds the class and the
-    flow (``scripts/usage_tools_check.py``). If either is missing the command says
-    which and returns 1 without starting anything. A read that fails, a flow
+    flow (``scripts/usage_tools_check.py``). If a read does not find one (it is not
+    there, or the running user cannot see it) the command says which and returns 1
+    without starting anything. A read that fails, a flow
     with no active version, or a namespaced flow name (``ns__Flow``) the read does
     not find is reported and does not stop the command.
     """
