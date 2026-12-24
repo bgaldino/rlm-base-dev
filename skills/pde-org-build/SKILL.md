@@ -24,6 +24,15 @@ Revenue Cloud Foundations, by hand or on a schedule, or when continuing a PDE bu
 that stopped. For another org type that needs build-only flags, use a profile or a
 scenarios file with `build-harness` directly.
 
+> **Read first: on 264 the default shape does not build to the end.** A build from the
+> `tfid-pde` snapshot stopped at step 3 of `prepare_rlm_org` (`prepare_expression_sets`), and
+> again on `resume`: the snapshot's pricing recipe has no usage subtype, while the pricing
+> procedures the step deploys declare one
+> [Measured: 2026-12-24, 264 (USA1016), one harness build from `tfid-pde`].
+> The documented alternative is `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh`. It has a different
+> license baseline, a standard Developer Edition instead of a Partner Developer Edition
+> (**Shape choice**), so decide whether that serves your purpose before you build.
+
 **Source of truth (do not duplicate their logic here):**
 
 - Script: `scripts/build_pde_dev_r1.sh`
@@ -52,7 +61,8 @@ scenarios file with `build-harness` directly.
    before it starts** and reverts all churn there on exit.
    `CLEAN_BUILD_ARTIFACTS=false` skips both.
 6. Your dev hub must be able to create orgs from the shape's template (see
-   `orgs/tfid/README.md`). Without that access, build with `SHAPE=dev-r1`.
+   `orgs/tfid/README.md`). `SHAPE=dev-r1` needs no
+   template, but the shape pins an instance your dev hub must be able to create orgs on.
 7. Run one PDE build per checkout at a time. Each gets its own org, but they share
    the two paths above, and the first to finish reverts them under the other.
 

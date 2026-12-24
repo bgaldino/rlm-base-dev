@@ -169,8 +169,8 @@ python scripts/build_harness/harness.py run --scenario ent-no-brand --keep-orgs
 | `ent-no-brand` | `ent` | Every default capability and the qb sample products, with grey placeholder logos and unbranded pages |
 | `ent-baseline` | `ent` | Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components |
 | `cdo-template` | `tfid-cdo` | The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from that shape's template |
-| `pde` | `tfid-pde` | A Partner Development Environment, without the custom billing components, kept for 30 days. Needs a dev hub that can create orgs from that shape's template. Build and resume it with `scripts/build_pde_dev_r1.sh`, which also reverts the files the build regenerates ([PDE org build](../../skills/pde-org-build/SKILL.md)) |
-| `pde-dev-r1` | `dev-r1` | The `pde` profile on a standard Developer Edition scratch org instead of the snapshot. Build it with `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh` |
+| `pde` | `tfid-pde` | A Partner Development Environment, without the custom billing components, kept for 30 days. Needs a dev hub that can create orgs from that shape's template. On 264 a build stops at step 3. Build and resume it with `scripts/build_pde_dev_r1.sh`, which also reverts the files the build regenerates ([PDE org build](../../skills/pde-org-build/SKILL.md)) |
+| `pde-dev-r1` | `dev-r1` | The `pde` profile on a standard Developer Edition scratch org instead of the snapshot. Needs a dev hub that can create orgs on the shape's instance. Build it with `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh` |
 
 `profiles` prints each one's flags and when it was last tested. For a build without the harness,
 `profiles --show <id>` prints the flags as lines to put under `project.custom` in `cumulusci.yml`.

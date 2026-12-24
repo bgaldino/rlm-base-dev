@@ -123,7 +123,7 @@
         "billing_ui": false
       },
       "tested": null,
-      "notes": "The pde profile on a standard Developer Edition scratch org instead of the Partner Developer Edition snapshot. Build it with SHAPE=dev-r1 scripts/build_pde_dev_r1.sh."
+      "notes": "The pde profile on a standard Developer Edition scratch org instead of the Partner Developer Edition snapshot. Needs a dev hub that can create orgs on the shape's instance. Build it with SHAPE=dev-r1 scripts/build_pde_dev_r1.sh."
     }
   ]
 }
