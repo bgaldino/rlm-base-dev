@@ -363,7 +363,7 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `contextMappings` | Mapping shells (name/description) + `generateInputMappings` / `generateSObjectMappings` |
 | `mappingRules` | The three mapping types above (`mappingName`, `contextNode`, `contextAttribute`, `mappingType`, `sObject`/`sObjectField` \| `sourceContext*` \| `childSObject*`) |
 | `contextTagsByName` | Context tags (the expression-set contract) |
-| `contextMappingUpdates` | In-place updates to existing mappings |
+| `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row with its binding but without the row id is sent with only a warning, and the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch] |
 | `defaultMapping` | Name of the mapping to flag `isDefault:true` before activation (required to activate a freshly-created definition — else `DATA_MAPPING_NOT_FOUND`) |
 | `activate` | Activate the version after applying |
 

@@ -245,9 +245,9 @@ class ContextApplier:
         ``detail`` snapshot and merge the bound siblings we did not re-emit back into
         the payload, complete. A sibling whose stored binding the GET does not show
         is left out, with a warning, which keeps it where omitted rows are kept (264,
-        measured). An id that ``detail`` does not have is refused before anything is
-        written (:func:`_refuse_unsafe_rows`), so callers must thread the current
-        ``detail`` snapshot in.
+        measured). An id that ``detail`` does not have is refused before any of
+        these updates is written (:func:`_refuse_unsafe_rows`), so callers must thread
+        the current ``detail`` snapshot in.
 
         The POST branch (new node mappings) is unaffected; the platform has no
         siblings to lose.
@@ -1337,6 +1337,9 @@ def _merge_existing_attribute_mappings(
     binding that the GET hides (:data:`_stored.NOT_SHOWN`) stays out, named to ``warn``,
     and one that is bound to nothing stays out too: a row sent without hydration loses
     whatever it is bound to.
+    A row of the plan that leaves out the id of a row the attribute already has is sent, and
+    named to ``warn``: 264 refuses it or adds a second row, depending on what it carries and
+    on whether the GET shows the stored binding.
     To keep the PATCH non-destructive we merge sibling rows from
     the current ``detail`` snapshot back onto the payload — matching on
     ``contextAttributeMappingId`` first, then on
@@ -1354,13 +1357,25 @@ def _merge_existing_attribute_mappings(
         return node_map
     existing = existing_by_nm_id[nm_id]
     inner = _attribute_rows(node_map)
-    stored = {s.get(key): s for s in existing for key in ("contextAttributeId", "contextAttributeMappingId")}
+    stored = {s.get("contextAttributeMappingId"): s for s in existing}
     for row in inner:
-        current = stored.get(row.get("contextAttributeMappingId") or row.get("contextAttributeId"))
+        current = stored.get(row.get("contextAttributeMappingId"))
         if current and current.get(NOT_SHOWN) and _binding_of(row) != _binding_of(current):
             (warn or logger or (lambda message: None))(
                 f"Replacing the binding of {current.get('contextAttributeName')} on ContextNodeMapping {nm_id}, "
                 f"as the plan says: it was bound to {not_shown_text(current[NOT_SHOWN])}.")
+    without_row_id = dict.fromkeys(
+        a.get("contextAttributeId") for a in inner if not a.get("contextAttributeMappingId"))
+    for attribute_id in without_row_id:
+        rows = [s for s in existing if s.get("contextAttributeId") == attribute_id]
+        named = "; ".join(
+            f"{s.get('contextAttributeMappingId')}"
+            + (f", bound to {not_shown_text(s[NOT_SHOWN])}" if s.get(NOT_SHOWN) else "") for s in rows)
+        if rows:
+            (warn or logger or (lambda message: None))(
+                f"The plan sends {rows[0].get('contextAttributeName')} on ContextNodeMapping {nm_id} without a "
+                f"contextAttributeMappingId, but it already has row {named}. Give that id in the plan, "
+                f"or the platform may add a second row for the attribute.")
     outgoing_ids = {a.get("contextAttributeMappingId")
                     for a in inner if a.get("contextAttributeMappingId")}
     outgoing_keys = {
@@ -1395,9 +1410,10 @@ def _merge_existing_attribute_mappings(
             skipped_inherited += 1
             continue
         if sibling.get(NOT_SHOWN):
-            (warn or logger or (lambda message: None))(
-                f"Leaving {sibling.get('contextAttributeName')} on ContextNodeMapping {nm_id} as it is: "
-                f"it is bound to {not_shown_text(sibling[NOT_SHOWN])}.")
+            if sibling.get("contextAttributeId") not in without_row_id:  # those are named above
+                (warn or logger or (lambda message: None))(
+                    f"Leaving {sibling.get('contextAttributeName')} on ContextNodeMapping {nm_id} as it is: "
+                    f"it is bound to {not_shown_text(sibling[NOT_SHOWN])}.")
             continue
         # Project to fields the PATCH endpoint accepts. The GET shape carries
         # response-only fields (``baseReference``, ``dataType``, ``sourceObject``,

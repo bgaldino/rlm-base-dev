@@ -40,11 +40,19 @@ import scripts.context_service.definition.diff_context as diff_context  # noqa: 
 import scripts.context_service.definition.patch_context as patch_context  # noqa: E402
 
 
+READS_STORED_BINDINGS = _apply.with_stored_bindings
 
-# Here the GET shows every binding that is stored; test_context_stored_state.py covers the ones
-# it hides.
-_apply.with_stored_bindings = _mutate.with_stored_bindings = (
-    lambda detail, soql, node_mapping_ids=None: detail)
+
+def setup_module():
+    # Here the GET shows every binding that is stored; test_context_stored_state.py covers the
+    # ones it hides.
+    _apply.with_stored_bindings = _mutate.with_stored_bindings = (
+        lambda detail, soql, node_mapping_ids=None: detail)
+
+
+def teardown_module():
+    _apply.with_stored_bindings = _mutate.with_stored_bindings = READS_STORED_BINDINGS
+
 
 harness = Harness("apply/diff")
 check = harness.check
@@ -2544,6 +2552,7 @@ def test_verification_node_sobject_binding_mismatch_is_not_ok():
 # --------------------------------------------------------------------------- #
 
 def main():
+    setup_module()
     return harness.run_groups(globals())
 
 

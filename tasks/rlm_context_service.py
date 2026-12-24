@@ -792,7 +792,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         siblings not re-emitted are merged back into the PATCH, which is right
         under both. A sibling whose stored binding the definition read does not
         show is left out, with a warning; that is safe where omitted rows are kept.
-        An id that ``detail`` does not have is refused before anything is written.
+        An id that ``detail`` does not have is refused before any of these updates is written.
         """
         if not isinstance(payload, dict):
             return

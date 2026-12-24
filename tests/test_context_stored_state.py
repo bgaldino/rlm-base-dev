@@ -437,6 +437,32 @@ class HiddenSiblingTest:
                     self.own_row(platform, before=[first], **more)
                 self.assertEqual(platform.writes, [])
 
+    def test_an_id_in_another_form_is_not_matched(self):
+        # 15 characters, or another letter case: two ids can differ in the case of one letter only.
+        binding = {"hydrationDetails": {"contextAttrHydrationDetails": [
+            {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]}}
+        for change in (str.swapcase, lambda i: i[:15]):
+            for what in ("row", "attribute", "node_mapping"):
+                platform = FakePlatform(hidden={"Covered_Asset__c"})
+                long_id = {"row": "11R00000000000aAAA", "attribute": "11n00000000000aAAA",
+                           "node_mapping": "11b00000000000aAAA"}
+                rows = platform.node_mappings["11bItem"]["rows"]
+                rows[long_id["row"]] = rows.pop(next(i for i, r in rows.items() if r["attribute"] == "Covered"))
+                platform.node_mappings[long_id["node_mapping"]] = platform.node_mappings["11bItem"]
+                del platform.node_mappings["11bItem"]
+                sent = {**long_id, what: change(long_id[what])}
+                attributes = {**NODES["11oItem"][1], "Covered": long_id["attribute"]}
+                with self.subTest(what=what, sent=sent[what]), \
+                        mock.patch.dict(NODES, {"11oItem": ("Item", attributes)}), \
+                        self.assertRaisesRegex(FAILURES, f"{sent[what]}.*do not show"):
+                    self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+                        {"name": "QuoteMap", "contextNodeMappings": [
+                            {"contextNodeMappingId": sent["node_mapping"], "contextNodeId": "11oItem",
+                             "sObjectName": "QuoteLineItem", "attributeMappings": [
+                                 {"contextAttributeMappingId": sent["row"], "contextAttributeId": sent["attribute"],
+                                  "contextInputAttributeName": "Covered", **binding}]}]}]}})
+                self.assertEqual(platform.writes, [])
+
     def test_a_list_with_and_without_node_mapping_ids_is_refused(self):
         # It would go out as one PATCH, with the entry that has no id unchecked.
         platform = FakePlatform(hidden={"Covered_Asset__c"})
@@ -470,12 +496,37 @@ class HiddenSiblingTest:
                 self.assertEqual(said, len(platform.binding("11bItem", "Product")) == 1)
 
     def test_a_row_that_gives_only_one_of_its_ids_names_the_hidden_binding_too(self):
-        for left_out in ("contextAttributeMappingId", "contextAttributeId"):
+        # Without the row id it is not a replacement: 264 refuses it, or adds a second row.
+        for left_out, said in (("contextAttributeMappingId", "already has row .*bound to"),
+                               ("contextAttributeId", "Replacing the binding of Covered")):
             with self.subTest(left_out=left_out):
                 log = self.own_row(FakePlatform(hidden={"Covered_Asset__c"}), **{left_out: None},
                                    hydrationDetails={"contextAttrHydrationDetails": [
                                        {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]})
-                self.assertRegex(log, "Replacing the binding of Covered.*QuoteLineItem.Covered_Asset__c")
+                self.assertRegex(log, f"{said}.*QuoteLineItem.Covered_Asset__c")
+                self.assertEqual("Replacing" in log, left_out == "contextAttributeId")
+
+    def test_a_row_without_its_row_id_is_sent_with_a_warning_about_a_second_row(self):
+        same = {"contextAttributeMappingId": None, "hydrationDetails": {"contextAttrHydrationDetails": [
+            {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Covered_Asset__c"}]}}
+        for attribute, more in (("Covered", same), ("Covered", {**same, "contextInputAttributeName": None}),
+                                ("Note", {"contextAttributeMappingId": None})):  # Note's row is bound to nothing
+            platform = FakePlatform(hidden={"Covered_Asset__c"})
+            row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items() if r["attribute"] == attribute)
+            with self.subTest(attribute=attribute, more=more):
+                log = self.own_row(platform, attribute, **more)
+                self.assertRegex(log, f"{attribute} on ContextNodeMapping 11bItem.*{row_id}.*second row")
+                self.assertNotIn(f"Leaving {attribute} ", log)  # it is sent, not left out
+                self.assertEqual(len(platform.writes), 1)
+
+    def test_a_row_that_cannot_become_a_second_one_is_not_warned_about(self):
+        binding = {"hydrationDetails": {"contextAttrHydrationDetails": [
+            {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]}}
+        first = {"contextAttributeMappingId": None, "contextAttributeId": "11nStatus",
+                 "contextInputAttributeName": "Status"}
+        for more in ({}, first):  # both ids of the stored row; an attribute that has no row yet
+            with self.subTest(more=more):
+                self.assertNotIn("second row", self.own_row(FakePlatform(), **binding, **more))
 
     def test_an_attribute_of_a_child_node_can_be_mapped_for_the_first_time(self):
         platform = FakePlatform()
