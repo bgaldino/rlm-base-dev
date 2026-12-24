@@ -10,7 +10,8 @@ writer's reading of a query, is the check:
     0  verified: every check matched
     1  mismatch: the org holds something else (the differences are printed and in the receipt)
     2  unverified: the result can't be trusted (bad expected file, sf missing or failing,
-       unexpected output). Report it as "unverified: human must read back".
+       unexpected output, a clock that fails, no receipt written). Report it as "unverified:
+       human must read back".
 
 Expected-state file (JSON):
 
@@ -43,12 +44,18 @@ Expected-state file (JSON):
   effect lands asynchronously. The last read is at the timeout. With no `wait` the org is read once.
 - `org_id` (optional): the org the checks must run against. A different org (a clone with the
   same records, a wrong alias) is untrusted.
+- `label` (optional): text for the receipt's file name.
+
+Any other key, or a key given twice in one object, is untrusted: a mistyped `org_id` or an operator
+the script does not have would otherwise be skipped without a word.
 
 The receipt goes to `.readback/<UTC time>-<label>.json` under the output root (scripts/_output_root.py:
 the repo root when run from the repo, else the current folder; RLM_OUTPUT_ROOT overrides), or
 `--receipt-dir`. It records the expected file's sha256, the queries, the org Id the queries ran
 against, what each record held, each difference and the verdict. An untrusted run keeps the checks
 that finished before it stopped and `failed_check`, the number (from 1) of the one that did not.
+A receipt is complete or absent: when it can't be written, stderr says why and the exit code is 2.
+Output that can't be printed (a closed pipe) changes neither the receipt nor the exit code.
 
 Limits. The expected values come from the writer's own intent; the receipt makes that intent and
 the comparison auditable, it does not prove the intent was right; an expected value equal to the
@@ -66,12 +73,14 @@ Stdlib plus the sf CLI. Read-only: it runs `sf data query` and nothing else agai
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
 import math
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -151,18 +160,39 @@ def _scalar(value, where: str):
     return _number(value, where, read_back=True)
 
 
+def _unique_keys(pairs: list) -> dict:
+    """`object_pairs_hook` for the expected file: JSON keeps the last of two equal keys, which
+    would drop an expectation unseen."""
+    found = {}
+    for key, value in pairs:
+        if key in found:
+            raise Untrusted(f"the expected file gives {key!r} twice in one object")
+        found[key] = value
+    return found
+
+
+def _known_keys(obj: dict, known: tuple, where: str) -> None:
+    unknown = [key for key in obj if key not in known]
+    if unknown:
+        raise Untrusted(f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(known)}")
+
+
 def parse_spec(raw: bytes) -> dict:
     """The expected-state file's bytes, parsed and validated. Raises Untrusted on any problem."""
     try:
-        spec = json.loads(raw.decode("utf-8"), parse_float=_float_literal)
+        spec = json.loads(raw.decode("utf-8"), parse_float=_float_literal, object_pairs_hook=_unique_keys)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise Untrusted(f"the expected file is not UTF-8 JSON: {exc}") from exc
     if not isinstance(spec, dict) or not isinstance(spec.get("checks"), list) or not spec["checks"]:
         raise Untrusted("the expected file needs a non-empty `checks` list")
+    _known_keys(spec, ("label", "checks", "wait", "org_id"), "the expected file")
+    if not isinstance(spec.get("label", ""), str):
+        raise Untrusted("`label` must be text")
     for n, check in enumerate(spec["checks"], 1):
         where = f"check {n}"
         if not isinstance(check, dict):
             raise Untrusted(f"{where} is not an object")
+        _known_keys(check, ("sobject", "match", "count", "fields"), where)
         if not isinstance(check.get("sobject"), str) or not _NAME.fullmatch(check["sobject"]):
             raise Untrusted(f"{where}: `sobject` must be an API name")
         match = check.get("match")
@@ -189,6 +219,7 @@ def parse_spec(raw: bytes) -> dict:
     wait = spec.setdefault("wait", {})
     if not isinstance(wait, dict):
         raise Untrusted("`wait` must be an object")
+    _known_keys(wait, ("timeout_seconds", "poll_seconds"), "`wait`")
     for key, default in (("timeout_seconds", 0), ("poll_seconds", 10)):
         value = wait.setdefault(key, default)
         if (isinstance(value, bool) or not isinstance(value, (int, float))
@@ -216,7 +247,9 @@ def read_org(target: str, query: str) -> list:
             capture_output=True, text=True, encoding="utf-8", timeout=_SF_TIMEOUT)
     except subprocess.TimeoutExpired as exc:
         raise Untrusted(f"sf did not answer in {_SF_TIMEOUT}s") from exc
-    except (OSError, UnicodeDecodeError) as exc:
+    except UnicodeDecodeError as exc:  # its repr would put the whole output in the receipt
+        raise Untrusted(f"sf's output is not UTF-8: {exc}") from exc
+    except OSError as exc:
         raise Untrusted(f"can't run sf: {exc!r}") from exc
     payload = parse_sf_json(proc.stdout)
     if payload is None:
@@ -312,16 +345,37 @@ def verify(target: str, spec: dict, *, sleep=time.sleep, clock=time.monotonic,
         sleep(min(spec["wait"]["poll_seconds"], left))
 
 
-def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
 
 
-def write_receipt(receipt_dir: Path, label: str, receipt: dict) -> Path:
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+def _say(text: str, stream: str = "stdout") -> None:
+    """Print a line. A stream that can't take it (its reader is gone, its disk is full) must not
+    change the exit code, so it is pointed at the null device: Python's flush at exit then passes."""
+    out = getattr(sys, stream)
+    try:
+        print(text, file=out, flush=True)
+    except (OSError, ValueError):
+        with contextlib.suppress(Exception):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), out.fileno())
+
+
+def write_receipt(receipt_dir: Path, label: str, receipt: dict, now: dt.datetime | None) -> Path:
+    """Write the receipt under a temporary name, then rename it, so a write that fails part way
+    never leaves a receipt that reads as one. `now` is None when the clock failed."""
+    stamp = now.strftime("%Y%m%dT%H%M%S%fZ") if now else f"no-clock-{secrets.token_hex(4)}"
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", label).strip("-.")[:60] or "readback"
+    text = json.dumps(receipt, indent=2) + "\n"
     receipt_dir.mkdir(parents=True, exist_ok=True)
     path = receipt_dir / f"{stamp}-{safe}.json"
-    path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    partial = path.with_name(path.name + ".partial")
+    try:
+        partial.write_text(text, encoding="utf-8")
+        os.replace(partial, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            partial.unlink()
+        raise
     return path
 
 
@@ -336,12 +390,15 @@ def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # a value the console can't encode must not change the verdict
         sys.stdout.reconfigure(errors="backslashreplace")
 
+    # Python exits 1 on an uncaught exception, which here means "mismatch": every step from here on
+    # that can fail is caught and ends in exit 2.
     receipt = {"tool": "scripts/verify_org_state.py", "target_org": args.target_org,
                "expected_file": str(args.expect), "expected_sha256": None, "org_id": None,
-               "started_at": _now()}
+               "started_at": None}
     label = args.expect.stem
     code = 2
     try:
+        receipt["started_at"] = _now().isoformat(timespec="seconds")
         try:
             raw = args.expect.read_bytes()
         except OSError as exc:
@@ -359,37 +416,44 @@ def main(argv=None) -> int:
         code = 0 if all(r["passed"] for r in results) else 1
         receipt["verdict"] = "verified" if code == 0 else "mismatch"
         for r in results:
-            print(f"{'PASS' if r['passed'] else 'FAIL'}  {r['sobject']}: {r['query']}")
+            _say(f"{'PASS' if r['passed'] else 'FAIL'}  {r['sobject']}: {r['query']}")
             for p in r["problems"]:
-                print(f"      {p}")
+                _say(f"      {p}")
             for m in r["mismatches"]:
-                print(f"      {m['Id']} {m['field']}: expected {m['expected']!r}, "
-                      f"observed {m['observed']!r}")
+                _say(f"      {m['Id']} {m['field']}: expected {m['expected']!r}, "
+                     f"observed {m['observed']!r}")
     except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  anything unexpected, or an interrupt, is "unverified", never "mismatch"
         code = 2
         reason = str(exc) if isinstance(exc, Untrusted) else f"unexpected error: {exc!r}"
         receipt.update(verdict=UNVERIFIED, reason=reason)
-        print(f"UNTRUSTED  {reason}", file=sys.stderr)
-    receipt.update(finished_at=_now(), exit_code=code)
+        _say(f"UNTRUSTED  {reason}", "stderr")
+    finished = None
+    try:
+        finished = _now()
+    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001
+        code = 2
+        receipt["verdict"] = UNVERIFIED
+        receipt.setdefault("reason", f"no time for the end of the run: {exc!r}")
+        _say(f"UNTRUSTED  no time for the end of the run: {exc!r}", "stderr")
+    receipt.update(finished_at=finished.isoformat(timespec="seconds") if finished else None, exit_code=code)
     receipt_dir = args.receipt_dir
     try:
         if receipt_dir is None:
-            try:
-                receipt_dir = output_root(REPO) / ".readback"
-            except PluginCacheOutputError as exc:
-                # No folder was chosen at all: say that, not that a folder was unreadable.
-                print(f"no output folder chosen: {exc}", file=sys.stderr)
-                print(f"verdict: {UNVERIFIED} (no receipt)")
-                return 2
-        path = write_receipt(receipt_dir, label, receipt)
-    except OSError as exc:
+            receipt_dir = output_root(REPO) / ".readback"
+        path = write_receipt(receipt_dir, label, receipt, finished)
+    except PluginCacheOutputError as exc:
+        # No folder was chosen at all: say that, not that a folder was unreadable.
+        _say(f"no output folder chosen: {exc}", "stderr")
+    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  no receipt, whatever the cause, is "unverified"
         where = receipt_dir if receipt_dir is not None else (
             os.environ.get("RLM_OUTPUT_ROOT") or "the current folder (not accessible)")
-        print(f"could not write the receipt to {where}: {exc.strerror or exc}", file=sys.stderr)
-        print(f"verdict: {UNVERIFIED} (no receipt)")
-        return 2
-    print(f"verdict: {receipt['verdict']}  receipt: {path}")
-    return code
+        detail = getattr(exc, "strerror", None) or repr(exc)
+        _say(f"could not write the receipt to {where}: {detail}", "stderr")
+    else:
+        _say(f"verdict: {receipt['verdict']}  receipt: {path}")
+        return code
+    _say(f"verdict: {UNVERIFIED} (no receipt)")
+    return 2
 
 
 if __name__ == "__main__":
