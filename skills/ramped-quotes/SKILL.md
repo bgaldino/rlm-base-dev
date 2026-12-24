@@ -152,11 +152,11 @@ Poll between calls (Quick Rule 4) and read the groups back before the prices ([v
 ## Examples
 
 **Worked example — a 3-year ramp on a standalone SKU.** Resolve ids for one term-defined product and its standard, active
-`PricebookEntry` in the account currency, run the sequence above with two clones, then report TCV, per-year subtotal,
+`PricebookEntry` in the account currency, run the sequence above with two clones, read back, report TCV, per-year subtotal,
 % of TCV and the ramp-by-product matrix ([each step](references/build-sequence.md#worked-example-step-by-step)).
 
-Expected compound shape (base 360, uplifts 5/3%): 360 → 378 → 389.34 (applied % 0 → 5 → 8.15). The uplift isn't
-rounded.
+Expected compound shape (base 360, uplifts 5/3%): 360 → 378 → 389.34 (applied % 0 → 5 → 8.15). It needs the
+`PriceRevision` engine.
 
 ## Validation Checks
 
@@ -223,4 +223,4 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
 - `references/segment-editing-and-recipes.md` — the six `groupRampAction` values, in-org clone, deleting or converting a segment, Browse Catalogs scope, delete limits, configure-then-clone, per-segment attributes, names and dates, trial segment, Flexible Start Dates, a segment-gated rule, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `references/group-action-read-back.md` — expected-state files and queries. Read it before a `DeleteSegment` or `ConvertToNonRampedGroup` call.
 - `references/ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, expected
-  prices and assets, how to verify. Read it for a UI demo or a UI-built quote.
+  prices and assets, how to verify. Read it for a UI build.

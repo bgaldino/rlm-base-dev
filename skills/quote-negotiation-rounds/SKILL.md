@@ -113,13 +113,13 @@ path or consequence was not established (the text says what is missing).
 | Round | How it starts | Customer sees it | Approval | Syncs / orders |
 |---|---|---|---|---|
 | First offer | New quote on the opportunity | Yes | Its own submission | Synced while it is current |
-| Each later customer-facing round (as many as the deal needs) | Deep clone of the previous customer-facing round, renamed | Yes | New submission | Sync moves to it |
+| Each later customer-facing round | Deep clone of the previous customer-facing round, renamed | Yes | New submission | Sync moves to it |
 | Internal what-if round (optional) | Deep clone of any round, renamed and marked internal | **No** | Its own submission if policy needs sign-off on that price | **Never** |
-| Final | Deep clone of the round the customer accepted (or an internal round whose numbers match it), renamed | Yes | New submission | Set to Accepted; synced last; Create Order (retry on "currently syncing") |
+| Final | Deep clone of the round the customer accepted (or an internal round whose numbers match it), renamed | Yes | New submission | Set to Accepted; synced last; Create Order |
 
 - **Naming:** "<Opportunity> — R<n> <label>", for example "Example Corp renewal — R2 What-if
-  (internal)". Names sort in list views.
-- **Relating:** all rounds share the opportunity. If reports need a
+  (internal)".
+- **Relating:** if reports need a
   round number or the source round, add custom fields; the repo ships none.
 - **Final from the internal round?** If the final matches the internal round's numbers, clone the internal round and
   check the clone's internal marker is clear after it settles ([internal-round.md](references/internal-round.md)).
@@ -142,8 +142,8 @@ on every reprice, so reprice each round before submitting it.
   `>` and `<` only]. The first submission of a new quote, and the next one after a full
   approval, is a new request [the first is inferred].
   - Use **clone per round** when each round's numbers must be kept.
-  - Use **revise and resubmit the same quote** within a round to get Smart Approvals, before the round is fully approved. The
-    submission must be Rejected or Recalled after 2+ steps, at least one approved.
+  - Use **revise and resubmit the same quote** within a round to get Smart Approvals, before the round is fully approved. Its
+    earlier submission must be Rejected or Recalled after 2+ steps, 1+ approved, same flow version.
 
 Which steps are skipped, and what qualifies: [discounts-and-approvals.md](references/discounts-and-approvals.md#approvals).
 
@@ -155,7 +155,8 @@ was not itself run]. A quote write after the sync can make Create Order refuse i
 syncing"; then retry about 15 s later (worked once, unexplained by the traced rule
 [Measured: 2026-11-12, 264, scratch; one quote]) or sync again.
 
-1. **Sync the final round**, after any status write. With Asynchronous Opportunity Sync on (the `utils` flag, on by
+1. **Sync the final round**, after any status write. Products reach the opportunity by being added on the
+   quote and synced (bundles flatten, attributes drop). With Asynchronous Opportunity Sync on (the `utils` flag, on by
    default, turns it on; on an org built another way, read
    `enableAsynchronousQuoteOpportunitySync`), call `syncQuoteOpportunity` with `quoteId`
    headlessly or in a flow, or use the repo's Sync to Opportunity action in the UI (with it off, Start Sync, or headlessly write `Opportunity.SyncedQuoteId`); a large
@@ -172,7 +173,7 @@ syncing"; then retry about 15 s later (worked once, unexplained by the traced ru
 3. Close out the other rounds: recall open submissions; set customer-facing rounds that
    lost to Denied if your process tracks that.
 
-Evidence, split-order dates, other preconditions and measured guards: [final-round-to-order.md](references/final-round-to-order.md).
+Evidence, split-order dates, preconditions and measured guards: [final-round-to-order.md](references/final-round-to-order.md).
 
 ## Examples
 

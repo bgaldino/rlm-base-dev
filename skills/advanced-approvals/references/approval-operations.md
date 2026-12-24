@@ -82,7 +82,7 @@ from fresh ent-sb0 harness builds on 264; the tag on each fact says which.
   through the sObject APIs, and a trigger's create, update or delete on them fails, while custom fields can
   be updated through the APIs and triggers [Help: `ind.approvals_design_build_activation`] (the dev guide
   lists `update()` for the object [Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`];
-  see [SKILL.md](../SKILL.md) Quick Rule 5). Whether a record-triggered flow fires on `ApprovalWorkItem`, and
+  see [limitations.md](limitations.md) → Open questions). Whether a record-triggered flow fires on `ApprovalWorkItem`, and
   whether a before-save flow can stamp a custom field on it, are [Open: add a custom text field and an
   active before-save flow on create and update that copies `Status` into it, submit a quote, and check the
   field holds the value; approve one item through `reviewApprovalWorkItem` and one through the Review button

@@ -132,7 +132,7 @@ approval, with or without `quantumbit` (the alert definitions also need `qb`; bo
 - **Chains.** `RLM_Quote_Smart_Approval` runs a cumulative Discount chain (Manager → Director → VP) and a Finance chain
   (payment terms other than Net 30). Level 0 with Net 30 skips approval.
 - **Approvers.** The steps assign to the `Manager`, `Director` and `VP` public groups, shipped with no members; the
-  opt-in `assign_approver_group_members` adds the running user (named usernames: [Inferred]). Nothing ships the reviewer persona (Run Flows, Read on
+  opt-in `assign_approver_group_members` adds the running user and, inferred, named ones. Nothing ships the reviewer persona (Run Flows, Read on
   the approval objects) or shares the quotes with the groups, which a member needs to review (`matrix-modeling.md` §4).
 - **Status.** `RLM_AA_Reset_Quote_Status` sets `RLM_Approval_Status__c` to `Recalled` on recall and clears it to blank on
   cancel, by design.
