@@ -93,7 +93,8 @@ Full workflow in `skills/schema-validation/SKILL.md`.
 
 The gap counts fell from the 262 baseline because `--patch` added every field the
 org had and orphan-cleanup batches plus the fields 264 retired were removed deliberately;
-`--patch` only ever adds and cannot reduce the field gap.
+`--patch` adds fields and corrects existing ones but never deletes a field, so it cannot
+reduce the ERD-side count.
 
 ## Internal-only sources
 

@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
-  version: "2.1.0"
+  version: "2.1.1"
   min_door: "knowledge"
   full_doors: "workstation"
 ---
@@ -227,7 +227,7 @@ This skill is read-only reference; it writes nothing to an org.
   objects with field gaps, ERD-side fields absent from a stock org — the feature-gated /
   cross-cloud set carried forward from the 262 pass). Use this file as the diff target for new
   validation runs — a clean refresh produces zero NEW gaps vs this baseline, not zero gaps
-  absolute. `--patch` only ever adds and cannot reduce the field gap. Trust the generated report over
+  absolute. `--patch` never deletes a field, so the ERD-side ones stay. Trust the generated report over
   any count quoted in prose.
 - `scripts/erd/schema_diff/{260,262,264}-schema.json` — fresh-org schema snapshots, **one committed per release**; 264 is the current one. Field metadata in these files is a **dict keyed by field name**, not a list — an accessor written for a list returns `None` for every field and any check built on it silently passes
 - ⚠ **The second-org cross-validation is not a committed artifact**, and the committed 2026-11-29 capture is one

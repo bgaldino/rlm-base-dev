@@ -39,12 +39,18 @@ python scripts/erd/schema_diff/extract_schema.py --org <fresh-org-alias> \
 # 264 result (2026-08-15): 254 objects / 3,913 fields each, 0 differences; the committed
 # snapshot is a later single-build capture (2026-11-29): 256 objects / 3,958 fields
 
-# 3. Diff against the PREVIOUS release's committed snapshot (not a live old org)
+# 3. Diff against the PREVIOUS release's committed snapshot (not a live old org).
+#    --report overwrites its file. The committed 262-vs-264-diff.md carries hand-written
+#    caveats the script cannot derive (the tax one below is among them), so this writes to
+#    /tmp: compare it with the committed report, and move only generated changes across.
+#    The .json holds no hand edits, so copy it over the committed one.
+#    For a pair with no committed report, write
+#    scripts/erd/schema_diff/<old>-vs-<new>-diff.md and .json, then add your caveats by hand.
 python scripts/erd/schema_diff/diff_schemas.py \
   --baseline scripts/erd/schema_diff/262-schema.json \
   --target scripts/erd/schema_diff/264-schema.json \
-  --report scripts/erd/schema_diff/262-vs-264-diff.md \
-  --json scripts/erd/schema_diff/262-vs-264-diff.json \
+  --report /tmp/262-vs-264-diff.md \
+  --json /tmp/262-vs-264-diff.json \
   --impact
 
 # 4a. Additions: patch what the org has and the ERD lacks
@@ -69,19 +75,26 @@ python scripts/erd/validate_erd_against_org.py --org <sf username> \
 #       --uncovered-file scripts/erd/schema_diff/264-uncovered-objects.txt
 #     python tests/test_erd_field_gate.py
 
-# 4b. Removals: --patch will NOT do these. Take the diff's `removed` list, delete
-#     those fields AND their `relationships` rows, and recompute `stats`.
+# 4b. Removals: --patch will NOT do these. The diff's `removed` list holds CANDIDATES:
+#     a field whose feature the target build has off is in it beside the retired ones.
+#     Test each one first ("Tell a retired field from one the capture lacks", below)
+#     and keep any you cannot settle. Then delete only the confirmed retirements AND
+#     their `relationships` rows, and recompute `stats`.
 #     Back up first — `docs/erds/erd-data.json.bak*` is gitignored.
+#     262 -> 264: of 14 candidates, 8 are retired (deleted already) and 6 tax fields stay.
 
 # 5. Orphans across both orgs — expect the previous release's documented
-#    feature-gated/cross-cloud set to still be listed. Only entries that appear in
-#    the diff's `removed` list are this release's doing.
+#    feature-gated/cross-cloud set to still be listed. The fields deleted in 4b
+#    are no longer in the ERD, so they do not appear; the ones 4b kept do.
+#    Delete a confirmed entry by hand, as in 4b. `--aggressive --apply` has no field
+#    selector: it removes EVERY orphan listed, the kept ones included, so use it only
+#    when every listed field is confirmed.
 #
 #    Unlike step 2, this wants COMPLEMENTARY shapes. Orphans are unioned across orgs
 #    (`present_in_any`), so the step-1 same-shape pair cannot disagree about a field
 #    gated out of that shape — it produces a list, not a corroborated one. Either add
 #    a differently shaped org of the same release, or treat the output strictly as
-#    candidates and confirm each against the release diff / the platform's schema definitions. The 264 pass
+#    candidates and confirm each by step 4b's test or the platform's schema definitions. The 264 pass
 #    did the latter: both orgs were Enterprise, so it removed only the 8 fields the
 #    release diff independently showed gone and kept all 58 remaining candidates.
 python scripts/erd/cleanup_orphan_erd_fields.py \
@@ -93,8 +106,42 @@ python scripts/erd/cleanup_orphan_erd_fields.py \
 python scripts/erd/build_erds.py
 
 # 7. Re-run step 4a WITHOUT --patch. Done means: gaps 0, missing fields 0,
-#    missing relationships 0, and orphans reduced by exactly the release's removals.
+#    missing relationships 0, and orphans reduced by exactly the fields you deleted
+#    (those step 4b kept stay listed).
 ```
+
+## Tell a retired field from one the capture lacks
+
+A `removed` entry says only that the old capture described the field and the new one did not. That is absence from
+one org, which `SKILL.md` DO NOT 1 says is never proof. A field the release retired and a field whose feature was off
+in the target build look the same: the JSON (`scripts/erd/schema_diff/262-vs-264-diff.json`) marks neither, and the
+report's field rows print **ACTION REQUIRED** on both. Before you delete anything, settle each entry:
+
+1. **Ask what gates it.** Read the field's `description` in `erd-data.json`, the caveats in the committed report and
+   `metadata.note`. Read the list as a whole too: fields of one feature missing from several objects usually have one
+   cause, either a setting that was off or one design change, so find out which. A description may not name the gate
+   (`QuoteLineItem.TotalTaxAmount` says only "Total Tax Amount"), so judge it with its siblings.
+2. **Keep it** when that feature or setting was off in the target build, when any org of the target release describes
+   it, or when you cannot tell. Keeping is the default: a field kept wrongly is one more listed orphan, while a field
+   deleted wrongly loses its description, and `--patch` adds it back only from an org that has the feature on.
+3. **Delete it** only on positive evidence: the platform's schema definitions for the release do not declare it, or an
+   org of that release with the feature on describes the object without it and you can say what the release did
+   with the data it held (moved it to another object, or dropped it).
+4. **Record what you kept** as a caveat in the report and in `metadata.note`, so that the next reader of the list does
+   not delete it.
+
+The developer guide does not settle it alone: the 264 guide's `RatingFrequencyPolicy` page still lists the retired
+`ProductId`, and its `QuoteLineItem` pages list none of the three tax fields that stay.
+
+The 262 → 264 list by this test:
+
+| `removed` in the diff | Verdict | Why |
+|---|---|---|
+| `ProductUsageGrant.OverageChargeable`; `RatingFrequencyPolicy.ProductId`, `.UsageResourceId`; `TransactionUsageEntitlement.ChargeForOverage`, `.DrawdownOrder`, `.RatingFrequencyPolicyId`, `.UsageAggregationPolicyId`; `UsageResource.UsageResourceBillingPolicyId` | **Retired (8), already deleted** | The capture describes the usage objects, `ProductUsageResourcePolicy` included, so the feature is on; where each binding went is in the data model's [`release-history.md`](../../revenue-cloud-data-model/references/release-history.md#262--264-delta) |
+| `Quote.TotalTaxAmount`, `.TotalPriceWithTax`; `QuoteLineItem.TotalTaxAmount`, `.TotalPriceWithTax`, `.TaxTreatmentId`; `TaxEngine.ShouldCaptureTaxesAtHeader` | **Keep (6)** | The target is a tax-off build. The `Quote` descriptions name the setting (*Add Estimated Tax to Quotes and Orders*), and the committed report's tax caveat covers all six |
+
+So nothing on that list is left to delete. The same caveat keeps `QuoteItemTaxItem`, which the diff lists under
+`objects_discovered_removed`, as a `refersTo` target.
 
 ## Sweep the counts the docs restate
 
@@ -121,15 +168,16 @@ counts under it were wrong — and not merely stale, since those counts are byte
 have caught that. Full account:
 [`doc-consistency/references/erd-count-drift.md`](../../doc-consistency/references/erd-count-drift.md).
 
-All four docs above are covered (of `schema-validation`, `SKILL.md` only), `scripts/ai/README.md` included — its citation wraps
-mid-phrase (`263` / `objects, 4,292 platform fields, 1,050 verified relationship edges`),
-so the check matches over a sliding window rather than per line, and **each site must
-still state a triple**: asking only whether *any* site matched let that file carry wrong
+All four docs above are covered (of `schema-validation`, `SKILL.md` only), `scripts/ai/README.md` included — its
+citation is the combined viewer total (the base plus the Contracts CLM extension), so it is checked against both
+datasets. A citation may wrap mid-phrase, so the check matches over a sliding window rather than per line, and
+**each site must still state a triple**: asking only whether *any* site matched let that file carry wrong
 numbers behind a reworded phrase and still pass. The Statistics bullet block in
 `docs/erds/README.md` is covered too, in a separate layer, because bullets do not match
-the triple pattern. What it does **not** cover is the other figures those files carry:
-the org-describe pair (256 objects / 3,958 fields in the committed snapshot), the 1,148
-reference-field total, and the orphan and gap baselines. Those still need the grep.
+the triple pattern, and so is the combined reference-field total in `scripts/ai/README.md`.
+What it does **not** cover is the other figures those files carry: the org-describe pair
+(256 objects / 3,958 fields in the committed snapshot) and the orphan and gap baselines.
+Those still need the grep.
 
 ⚠ **A domain's object count and a diagram's entity count are different numbers.** The
 mermaid inventories in `docs/erds/README.md` and `docs/erds/erd-quickstart.md` quote
