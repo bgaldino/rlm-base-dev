@@ -1,5 +1,8 @@
 """Shared utilities for CCI tasks that invoke Robot Framework setup tests."""
 
+from datetime import datetime
+from pathlib import Path
+
 try:
     from cumulusci.core.exceptions import TaskOptionsError
 except ImportError:
@@ -51,3 +54,22 @@ def check_urllib3_for_robot(task_name: str = "") -> None:
         msg = _URLLIB3_ROOT_CAUSE.format(ver=ver_str, min_ver=min_ver_str)
         prefix = f"{task_name}: " if task_name else ""
         raise TaskOptionsError(f"{prefix}{msg} {_URLLIB3_FIX}")
+
+
+def robot_results_dir(base: Path, suite_path: Path) -> Path:
+    """Create and return a new results folder for one run of a suite, under ``base``.
+
+    Robot always writes the same file names, so suites sharing a folder replace each other's
+    output and a failed step's log is lost to the next step or to a retry. The folder is
+    ``<suite>_<YYYYMMDD_HHMMSS>`` in local time, with ``_2``, ``_3``... when that name is taken.
+    """
+    base.mkdir(parents=True, exist_ok=True)  # apart from the loop, so an unusable base fails at once
+    stem = f"{Path(suite_path).stem}_{datetime.now():%Y%m%d_%H%M%S}"
+    name, count = stem, 1
+    while True:
+        try:
+            (base / name).mkdir()
+            return base / name
+        except FileExistsError:
+            count += 1
+            name = f"{stem}_{count}"

@@ -251,7 +251,7 @@ _SCENARIO_CCI_BANNER = (
 )
 
 
-# Every Robot-backed CCI task writes to ``<project root>/robot/rlm-base/results``
+# Every Robot-backed CCI task writes under ``<project root>/robot/rlm-base/results``
 # (the ``outputdir`` option in cumulusci.yml and each wrapper's
 # DEFAULT_OUTPUT_DIR). When ``robot/`` was a symlink to the shared repo, two
 # concurrent harness runs wrote the same output.xml, which corrupted it and

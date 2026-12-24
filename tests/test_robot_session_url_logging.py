@@ -15,12 +15,15 @@ lines and SeleniumLibrary's "Opening url" INFO line). Mutation tests copy the ro
 protection off in the copy and require the scanner to find the leak, so a green run cannot mean
 "nothing was ever emitted".
 
-Run:  python tests/test_robot_session_url_logging.py     (needs robotframework)
+Run:  python tests/test_robot_session_url_logging.py     (needs robotframework and requests)
 """
 import ast
 import base64
+import contextlib
 import importlib.util
+import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -28,10 +31,13 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 import zlib
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -438,6 +444,145 @@ class MutationTest(RobotRunMixin, unittest.TestCase):
         self.assert_leaks("mut-current", mutate, include=["currenturl"], rc=0)
 
 
+class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
+    """Each run of a setup-suite task keeps its own results folder, and the scan reaches all of them."""
+
+    # Every task module whose wrapper runs one setup suite, with its task class.
+    WRAPPERS = {
+        "rlm_analytics": "EnableAnalyticsReplication",
+        "rlm_configure_core_pricing_setup": "ConfigureCorePricingSetup",
+        "rlm_configure_product_discovery_settings": "ConfigureProductDiscoverySettings",
+        "rlm_configure_revenue_settings": "ConfigureRevenueSettings",
+        "rlm_enable_clm_context_service": "EnableClmContextService",
+        "rlm_enable_constraints_settings": "EnableConstraintsSettings",
+        "rlm_enable_document_builder_toggle": "EnableDocumentBuilderToggle",
+        "rlm_enable_timeline": "EnableTimeline",
+        "rlm_reorder_app_launcher": "ReorderAppLauncher",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.build_workspace()
+        # The wrappers import these two by name; load them before cumulusci shadows ``tasks``.
+        sys.path.insert(0, str(REPO))
+        import tasks.robot_utils  # noqa: F401
+        import tasks.soql_utils  # noqa: F401
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.path.remove(str(REPO))
+        cls.tmp.cleanup()
+
+    def make_task(self, module_name, repo_root, options=None):
+        # By path: once cumulusci is imported, the name ``tasks`` no longer reaches this repo's folder.
+        module = _load(f"{module_name}_under_test", REPO / "tasks" / f"{module_name}.py")
+        cls = getattr(module, self.WRAPPERS[module_name])
+        task = cls.__new__(cls)
+        task.options = options or {}
+        task.org_config = types.SimpleNamespace(username="my-alias")
+        task.project_config = types.SimpleNamespace(repo_root=str(repo_root), project__package__api_version="68.0")
+        task.logger = logging.getLogger("per-run-results")
+        return module, task
+
+    def test_every_wrapper_keeps_both_runs(self):
+        wired = {p.stem for p in (REPO / "tasks").glob("rlm_*.py")
+                 if "robot/rlm-base/tests/setup/" in p.read_text(encoding="utf-8")}
+        self.assertEqual(wired, set(self.WRAPPERS))
+        for module_name in self.WRAPPERS:
+            with self.subTest(module_name):
+                root = self.root / module_name
+                module, task = self.make_task(module_name, root)
+                suite = root / module.DEFAULT_SUITE
+                suite.parent.mkdir(parents=True)
+                suite.write_text("")
+                runs = []
+
+                def fake_robot(cmd, **_kwargs):
+                    out = Path(cmd[cmd.index("--outputdir") + 1])
+                    runs.append(out)
+                    (out / "output.xml").write_text(f"run {len(runs)}")
+                    (out / "log.html").write_text("")
+                    return subprocess.CompletedProcess(cmd, 1 if len(runs) == 1 else 0, "", "")
+
+                stubs = [mock.patch.object(module.subprocess, "run", fake_robot)]
+                if module_name == "rlm_configure_revenue_settings":
+                    stubs.append(mock.patch.object(module, "check_pricing_procedure_context"))
+                if module_name == "rlm_reorder_app_launcher":
+                    stubs.append(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
+                logging.disable(logging.CRITICAL)
+                try:
+                    for stub in stubs:
+                        stub.start()
+                    # A failed attempt, then the retry: the failure's output must survive it.
+                    with self.assertRaisesRegex(RuntimeError, suite.stem):
+                        task._run_task()
+                    task._run_task()
+                finally:
+                    mock.patch.stopall()
+                    logging.disable(logging.NOTSET)
+                results = root / "robot" / "rlm-base" / "results"
+                self.assertEqual(sorted(results.iterdir()), sorted(runs))
+                self.assertEqual([(r / "output.xml").read_text() for r in runs], ["run 1", "run 2"])
+                for run in runs:
+                    self.assertTrue(run.name.startswith(f"{suite.stem}_2"), run.name)
+
+    def test_refused_toggle_leaves_no_results_folder(self):
+        root = self.root / "refused"
+        module, task = self.make_task("rlm_configure_product_discovery_settings", root, {"pcm_cache": "maybe"})
+        suite = root / module.DEFAULT_SUITE
+        suite.parent.mkdir(parents=True)
+        suite.write_text("")
+        with self.assertRaisesRegex(module.TaskOptionsError, "pcm_cache"):
+            task._run_task()
+        self.assertFalse((root / "robot" / "rlm-base" / "results").exists())
+
+    def test_unusable_results_folder_fails_instead_of_looping(self):
+        base = self.root / "dangling"
+        base.symlink_to(self.root / "deleted")
+        code = "import sys; from pathlib import Path; from tasks.robot_utils import robot_results_dir as f; " \
+               "f(Path(sys.argv[1]), Path('a.robot'))"
+        proc = subprocess.run([sys.executable, "-c", code, str(base)], cwd=REPO, capture_output=True, text=True,
+                              timeout=20)
+        self.assertIn("FileExistsError", proc.stderr)
+
+    def run_wrapper_twice(self, name, mutate=None):
+        """Run the real wrapper, which starts a real Robot process, and return the results tree."""
+        tree, suite = self.make_tree(name, mutate)
+        emit = self.root / f"{name}.emit"
+        env = {
+            "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
+            "STUB_NAV_LOG": str(self.root / f"{name}.nav"),
+            "STUB_EMIT_LOG": str(emit),
+            "STUB_CURRENT_URL": CURRENT_URL,
+            "ROBOT_OPTIONS": " ".join(
+                ["--pythonpath", str(self.stubs), "--loglevel", "DEBUG", "--variable", "LIGHTNING_RENDER_WAIT:0s",
+                 "--variable", "SETUP_PAGE_SETTLE_TIMEOUT:2s", "--variable", "IN_APP_PROMPT_WAIT:0s", "--test", "SetupPageThroughOrgAlias"]),
+        }
+        _, task = self.make_task("rlm_enable_document_builder_toggle", tree, {"suite": suite.name})
+        with mock.patch.dict(os.environ, env):
+            task._run_task()
+            task._run_task()
+        self.assertTrue(emit.read_text(), "stub emitted nothing: this test would pass vacuously")
+        self.assertEqual([p.name for p in scanner.default_paths(tree)], ["results"])
+        runs = sorted((tree / "robot" / "rlm-base" / "results").iterdir())
+        self.assertEqual(len(runs), 2)
+        for run in runs:
+            self.assertTrue((run / "output.xml").is_file())
+            self.assertTrue((run / "log.html").is_file())
+        return runs, scanner.scan_paths(scanner.default_paths(tree))
+
+    def test_two_real_runs_are_kept_without_a_session_url(self):
+        _, hits = self.run_wrapper_twice("wrapper-clean")
+        self.assertEqual(hits, [])
+
+    def test_guard_off_is_found_in_every_run_folder(self):
+        def mutate(src):
+            head, sep, tail = src.partition("    def _current_url")
+            return head.replace('set_log_level("NONE")', 'set_log_level("DEBUG")') + sep + tail
+        runs, hits = self.run_wrapper_twice("wrapper-leak", mutate)
+        self.assertEqual({hit.parent for hit in hits}, set(runs))
+
+
 class RedactionTest(unittest.TestCase):
     def test_pattern_matches_plain_and_encoded_forms(self):
         for text in [
@@ -610,6 +755,64 @@ class ScannerTest(unittest.TestCase):
         self.assertEqual(self.scan(**{"log-1__js": leak, "log-2__js": clean, "log-3__js": broken}),
                          ["log-1.js", "log-3.js"])
 
+    def test_browser_traces_are_searched(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+
+            def trace(name, **members):
+                with zipfile.ZipFile(root / name, "w", zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr("trace.trace", '{"type":"context-options"}')
+                    for member, body in members.items():
+                        archive.writestr(member.replace("__", "."), body)
+
+            trace("clean.zip", trace__network='{"url":"https://x.my.salesforce.com/lightning/setup/Home/home"}')
+            trace("request.zip", trace__network=json.dumps({"request": {"url": FRONTDOOR}}))
+            trace("cookie.zip", trace__network=json.dumps({"name": "sid", "value": "00D000000000001!" + "A" * 40}))
+            trace("image.zip", page__jpeg=b"\xff\xd8\xff" + FRONTDOOR.encode())
+            trace("zipped-log.zip", log__html=self.log_html(json.dumps([_pack(FRONTDOOR)])))
+            with zipfile.ZipFile(root / "nested.zip", "w") as archive:
+                archive.write(root / "request.zip", "inner.zip")
+            with zipfile.ZipFile(root / "lzma.zip", "w", zipfile.ZIP_LZMA) as archive:
+                archive.writestr("a.txt", "fine " * 200)
+            broken = bytearray((root / "lzma.zip").read_bytes())
+            broken[45:60] = b"\xff" * 15
+            (root / "lzma.zip").write_bytes(broken)
+            (root / "damaged.zip").write_bytes(b"PK\x03\x04 not an archive")
+            for loose in ("loose.network", "loose.trace", "loose.har"):
+                (root / loose).write_text(json.dumps({"url": FRONTDOOR}))
+            for shot in ("shot.png", "shot.jpg", "shot.jpeg"):
+                (root / shot).write_bytes(b"\x89PNG" + FRONTDOOR.encode())
+            (root / "clean.png").write_bytes(b"\x89PNG" + bytes(range(256)))
+            self.assertFalse(scanner.SESSION_URL_PATTERN.search(
+                (root / "request.zip").read_bytes().decode("utf-8", "replace")), "the leak is not compressed")
+            self.assertEqual([p.name for p in scanner.scan_paths([root])],
+                             ["cookie.zip", "damaged.zip", "image.zip", "loose.har", "loose.network",
+                              "loose.trace", "lzma.zip", "nested.zip", "request.zip", "shot.jpeg", "shot.jpg",
+                              "shot.png", "zipped-log.zip"])
+
+    def test_suffix_case_does_not_hide_a_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            inner = io.BytesIO()
+            with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("trace.network", json.dumps({"url": FRONTDOOR}))
+            self.assertFalse(scanner.SESSION_URL_PATTERN.search(inner.getvalue().decode("utf-8", "replace")))
+            (root / "TRACE.ZIP").write_bytes(inner.getvalue())
+            with zipfile.ZipFile(root / "outer.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("inner.ZIP", inner.getvalue())
+            (root / "OUT.XML").write_text(FRONTDOOR)
+            (root / "LOG.HTML").write_text(self.log_html(json.dumps([_pack(FRONTDOOR)])))
+            (root / "CLEAN.XML").write_text("fine")
+            self.assertEqual(sorted(p.name for p in scanner.scan_paths([root])),
+                             ["LOG.HTML", "OUT.XML", "TRACE.ZIP", "outer.zip"])
+
+    def test_archive_member_over_the_size_cap_is_a_finding(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(scanner, "MAX_MEMBER_BYTES", 100):
+            for name, size in (("at-cap.zip", 100), ("over-cap.zip", 101)):
+                with zipfile.ZipFile(Path(d) / name, "w", zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr("a.txt", "x" * size)
+            self.assertEqual([p.name for p in scanner.scan_paths([d])], ["over-cap.zip"])
+
     def test_default_paths_cover_every_harness_layout(self):
         # CLI harness: .harness/runs/<run>/scenarios/<id>/robot_results; TUI:
         # .harness/tui-runs/<workspace>/robot_results. A no-argument scan must reach both.
@@ -625,12 +828,42 @@ class ScannerTest(unittest.TestCase):
             self.assertEqual([p.name for p in scanner.scan_paths(scanner.default_paths(root))],
                              ["output.xml"])
 
+    def run_main(self, *paths):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = scanner.main([str(p) for p in paths])
+        return code, out.getvalue(), err.getvalue()
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(scanner.main([d]), 0)
-            (Path(d) / "output.xml").write_text(FRONTDOOR)
-            self.assertEqual(scanner.main([d]), 1)
-            self.assertEqual(scanner.main([os.path.join(d, "missing")]), 2)
+            result = Path(d) / "output.xml"
+            result.write_text("<msg>fine</msg>")
+            code, out, _ = self.run_main(d)
+            self.assertEqual(code, 0)
+            self.assertIn("read 1 file(s)", out)
+            result.write_text(FRONTDOOR)
+            self.assertEqual(self.run_main(d)[0], 1)
+            self.assertEqual(self.run_main(os.path.join(d, "missing"))[0], 2)
+
+    def test_named_path_with_nothing_to_read_is_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            empty, full, other = root / "empty", root / "full", root / "notes.md"
+            empty.mkdir()
+            full.mkdir()
+            (full / "output.xml").write_text("<msg>fine</msg>")
+            other.write_text("not a result file")
+            for paths in ([empty], [full, empty], [other]):
+                code, _, err = self.run_main(*paths)
+                self.assertEqual(code, 2, paths)
+                self.assertIn(str(paths[-1]), err)
+            (full / "output.xml").write_text(FRONTDOOR)
+            self.assertEqual(self.run_main(full, empty)[0], 1, "a finding outranks an empty path")
+            # With no argument an empty results folder is a clean checkout, and the count says so.
+            with mock.patch.object(scanner, "default_paths", return_value=[empty]):
+                code, out, _ = self.run_main()
+            self.assertEqual(code, 0)
+            self.assertIn("read 0 file(s)", out)
 
 
 # Parameter names of every public SeleniumLibrary 6.x function that takes a ``loglevel`` (a failed

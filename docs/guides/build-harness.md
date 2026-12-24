@@ -97,8 +97,9 @@ the key has to be set in `cumulusci.yml`.
 The workspace (`scenarios/<scenario_id>/cci_project/`) links most repo entries
 to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
-so concurrent runs (each with its own `--run-id`) do not share Robot's
-`output.xml`. Other steps that write into linked repo folders (SFDMU
+so each run (with its own `--run-id`) keeps its own Robot output, one
+`<suite>_<timestamp>/` folder per suite run. That timestamp is the machine's local time; the
+harness's own run and workspace stamps are UTC. Other steps that write into linked repo folders (SFDMU
 `export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
 
@@ -378,7 +379,7 @@ Each run writes:
 - `scenarios/<scenario_id>/checkpoint.json`
 - `scenarios/<scenario_id>/build_provenance.json`
 - `scenarios/<scenario_id>/scenario.log`
-- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario's last Robot-backed step (kept when the workspace is removed)
+- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario, one `<suite>_<timestamp>/` folder per setup-suite run, retries included (kept when the workspace is removed)
 
 `build_provenance.json` includes:
 
