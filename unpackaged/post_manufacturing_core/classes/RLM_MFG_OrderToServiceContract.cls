@@ -4,7 +4,7 @@ public with sharing class RLM_MFG_OrderToServiceContract {
     private static final String MAINTENANCE_VISIT_TOKEN = 'Maintenance Visit';
     private static final Integer ENTITLEMENT_NAME_MAX = 80;
 
-    @InvocableMethod(label='Create Service Contracts from Order' description='Creates one service contract with entitlements and a contract line item per covered-asset parent quote line on the related quote. Takes one order per call.' category='Service Contract')
+    @InvocableMethod(label='Create Service Contracts from Order' description='Creates one service contract with entitlements and a contract line item per covered-asset parent quote line on the related quote. Takes one order per call. Every service contract quote line needs a net unit price.' category='Service Contract')
     public static List<Result> createServiceContracts(List<Request> requests) {
         // One request per call, on purpose: the callers are screen flows, which send one.
         // A flow that runs for many records sends one request per record in a single call,
@@ -53,6 +53,26 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         if (parentQLs.isEmpty()) {
             throw new RLM_MFG_OrderToServiceContractException(
                 'No service contract quote lines found on quote ' + ord.QuoteId + '.');
+        }
+
+        // The contract line item takes its required UnitPrice from NetUnitPrice. That is empty on
+        // a line that has not been priced, and can be empty on a line that changes an existing
+        // asset (a renewal, for example), where the platform can keep the price on
+        // QuoteLineDetail instead. Check every line before anything is inserted, and do not fall
+        // back to UnitPrice: that would put a price on the contract that pricing never confirmed.
+        // Zero is a valid net price; only a missing one is refused.
+        List<String> linesWithoutPrice = new List<String>();
+        for (QuoteLineItem p : parentQLs) {
+            if (p.NetUnitPrice == null) {
+                linesWithoutPrice.add(p.RLM_MFG_Product_Name_formula__c + ' (' + p.Id + ')');
+            }
+        }
+        if (!linesWithoutPrice.isEmpty()) {
+            throw new RLM_MFG_OrderToServiceContractException(
+                'Service contract quote lines without a net unit price: ' + String.join(linesWithoutPrice, ', ')
+                + '. Nothing was created. If this is a new sale, price the quote and try again. If a line renews'
+                + ' or changes an existing asset, its price may be on the quote line details, which this action'
+                + ' does not read; do not reprice that quote after its order is activated.');
         }
 
         Set<Id> parentIds = new Set<Id>();
