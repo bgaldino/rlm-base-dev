@@ -115,7 +115,7 @@ comes back in every lifecycle quote.
 **Stretch:** ask the skill what happens to this ramp at renewal, and why amending an
 API-built ramped bundle with a one-time or evergreen child is a known limitation
 (`bundle-children-lifecycle.md`). To build a ramp yourself after the workshop, follow
-`ramped-quotes/ui-group-ramp.md`.
+`ramped-quotes/references/ui-group-ramp.md`.
 
 ## 3.2 Advanced Approvals: discount plus payment terms (18 min)
 

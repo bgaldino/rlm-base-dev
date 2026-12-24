@@ -36,8 +36,8 @@ before you install anything, and stay read-only in my org.
    client, `npx skills add` brings the skill files, without the scripts many skills run. Clone only
    to build orgs, or when such a client needs the scripts. What to tell the
    person first, and the commands or where they are:
-   [the plugin](skills/setup/installs.md#this-librarys-plugin),
-   [another client](skills/setup/installs.md#this-library-in-another-client).
+   [the plugin](skills/setup/references/installs.md#this-librarys-plugin),
+   [another client](skills/setup/references/installs.md#this-library-in-another-client).
 4. **Read `skills/setup/SKILL.md` in the new copy and follow it.** Open it as a file: a skill
    installed during a session is not in that session's list yet. With no new copy (a no, or no Git),
    follow it from here. Its section
@@ -134,7 +134,7 @@ the installer do not carry those, the plugin and a clone do.
 | Extend context definitions and mappings | [Context Service](skills/context-service/SKILL.md) |
 | Configure quotes, ramps, approvals and negotiation rounds | [Line editor](skills/transaction-line-editor/SKILL.md) · [Ramped quotes](skills/ramped-quotes/SKILL.md) · [Advanced approvals](skills/advanced-approvals/SKILL.md) · [Negotiation rounds](skills/quote-negotiation-rounds/SKILL.md) |
 | Decide how lines are billed, then run and verify billing | [Billing setup](skills/billing-setup/SKILL.md) · [Billing operations](skills/billing-operations/SKILL.md) |
-| Set up usage and rates, then build and verify a consumption scenario | [Usage setup](skills/usage-consumption/usage-setup.md) · [Rate management](skills/rate-management/SKILL.md) · [Usage and consumption](skills/usage-consumption/SKILL.md) |
+| Set up usage and rates, then build and verify a consumption scenario | [Usage setup](skills/usage-consumption/references/usage-setup.md) · [Rate management](skills/rate-management/SKILL.md) · [Usage and consumption](skills/usage-consumption/SKILL.md) |
 | Set up collections and read back plans, promises and disputes | [Collections](skills/collections/SKILL.md) |
 | Apply a Unified Promotion to a quote line on an existing org (manual runbook, not in a default build) | [Promotions](skills/promotions/SKILL.md) |
 | Design and load order fulfillment (DRO) | [DRO plans](skills/dro-plans/SKILL.md) |
@@ -225,9 +225,9 @@ for the step-by-step macOS setup.
 | Starter prompts for your coding agent | [Example prompts](docs/guides/example-prompts.md) |
 | Preparing for a partner workshop, with no install | [Partner workshop prep](docs/guides/partner-workshop-prep.md) |
 | What changed since the previous release tag | [What's new](docs/guides/whats-new.md) |
-| Task names and options | [Generated task reference](skills/cci-orchestration/tasks-reference.md) |
-| Flow steps and conditions | [Generated flow reference](skills/cci-orchestration/flows-reference.md) |
-| Feature flags and defaults | [Generated flag reference](skills/cci-orchestration/feature-flags.md) |
+| Task names and options | [Generated task reference](skills/cci-orchestration/references/tasks-reference.md) |
+| Flow steps and conditions | [Generated flow reference](skills/cci-orchestration/references/flows-reference.md) |
+| Feature flags and defaults | [Generated flag reference](skills/cci-orchestration/references/feature-flags.md) |
 | MCP servers on a built org (opt-in `mcp` flag, `prepare_mcp` flow) | [MCP integration skill](skills/mcp-integration/SKILL.md) |
 | Data plans, validation, and dataset READMEs | [Data-plan guide](docs/guides/data-plans.md) |
 | Deployment examples and troubleshooting | [Org operations](docs/guides/org-operations.md) |

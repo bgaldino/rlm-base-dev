@@ -550,7 +550,7 @@ The script handles:
    also names [pipx's shared venv](#pipxs-shared-venv-is-on-another-python) when
    that is on another Python, which no pipx command moves. Before
    `pyenv uninstall` of an old patch, run the toolchain audit's two checks for it
-   (`skills/toolchain/workstation-audit.md` §2):
+   (`skills/toolchain/references/workstation-audit.md` §2):
    `python3 scripts/ai/toolchain_audit.py --check older-patch-users --check pipx-shared-venv`
 6. `pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt`,
    with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject

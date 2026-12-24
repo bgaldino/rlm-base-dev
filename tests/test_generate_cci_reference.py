@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.ai.generate_cci_reference import _scan_when_clauses  # noqa: E402
+from scripts.ai.generate_cci_reference import _scan_when_clauses, with_contents  # noqa: E402
 
 
 def test_scan_when_clauses_matches_complete_feature_flag_names():
@@ -116,6 +116,14 @@ def test_scan_when_clauses_reads_a_flow_step_tasks_own_gates():
     usage = _scan_when_clauses(data)
 
     assert usage == {"billing": ["`synthetic` step 1 → `coordinator` → `bill`"]}
+
+
+def test_long_page_gets_a_contents_list_and_a_short_one_does_not():
+    page = "# T\n\n## Data Management - Extract\n\nx\n\n## YAML Anchors (lists/maps)\n\ny"
+    assert with_contents(page) == page
+    assert with_contents(page, over=5) == page.replace(
+        "## Data", "## Contents\n\n- [Data Management - Extract](#data-management---extract)\n"
+        "- [YAML Anchors (lists/maps)](#yaml-anchors-listsmaps)\n\n## Data", 1)
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

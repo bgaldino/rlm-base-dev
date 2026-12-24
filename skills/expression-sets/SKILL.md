@@ -9,7 +9,7 @@ metadata:
   area: configuration
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
-  version: "1.0.0"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -59,7 +59,7 @@ parameter) — to inspect, author, or manage those tables see
    execution order — GET returns top-level steps **alphabetically by name**, and
    `sequenceNumber` is **scoped per parent** (children restart at 1).
 5. **Build `addSteps` overlays by capturing from a live GET**, not hand-authoring.
-   Slice top-level steps and child steps differently (see `authoring-and-overlays.md`).
+   Slice top-level steps and child steps differently (see `references/authoring-and-overlays.md`).
 6. **Capture a step's dependencies, not just the step** — classify every
    referenced name into one of three scopes (version variable → `addVariables`;
    custom external dep → `externalDependencies`; standard context → nothing).
@@ -82,21 +82,21 @@ parameter) — to inspect, author, or manage those tables see
    and the **Tooling `Metadata`** path. Read/write them with
    `describe_expression_set.py --labels` / `relabel_expression_set.py`, and run
    any relabel **last** (after all Connect work). See
-   `metadata-vs-connect.md` → *Step names vs. labels*.
+   `references/metadata-vs-connect.md` → *Step names vs. labels*.
 
 > **Pinned to Release 264 / API v68.0.** Re-verify enums and behavior on the
 > target release at merge time. This `SKILL.md` is the task-level entry point;
 > deep detail lives in companion files (read on demand):
-> - **`authoring-and-overlays.md`**: building/applying overlays, capturing a
+> - **`references/authoring-and-overlays.md`**: building/applying overlays, capturing a
 >   step's three dependency scopes, safe step removal.
-> - **`metadata-vs-connect.md`**: the two authoring paths, the Connect mutation
+> - **`references/metadata-vs-connect.md`**: the two authoring paths, the Connect mutation
 >   lifecycle, verb-specific field rules, GET serializer gotchas, Metadata API
 >   authoring, create-with-content.
-> - **`multi-version-orgs.md`**: which version executes, and editing, re-ranking,
+> - **`references/multi-version-orgs.md`**: which version executes, and editing, re-ranking,
 >   overlaying, importing and deploying on a set with several versions.
-> - **`expression-set-types.md`**: the six Revenue Cloud types, the full enum, and why
+> - **`references/expression-set-types.md`**: the six Revenue Cloud types, the full enum, and why
 >   Constraint sets (CML) fall outside this skill's tooling.
-> - **`toolkit-quick-start-and-examples.md`**: the worked command sequence, the CCI task
+> - **`references/toolkit-quick-start-and-examples.md`**: the worked command sequence, the CCI task
 >   table, run times, running the tools from an agent sandbox, and example overlays.
 > - **`docs/references/expression-set-connect-api-reference.md`**: the
 >   exhaustive object/ID model, OAS-confirmed schema enums, every known error +
@@ -107,7 +107,7 @@ parameter) — to inspect, author, or manage those tables see
 
 ## <a name="expression-set-types"></a>Expression Set types (Revenue Cloud)
 
-Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, DiscoveryProcedure, RatingProcedure, RatingDiscoveryProcedure, QualificationProcedure (step graphs, this skill) and Constraint (**CML**, not a step graph: use [`constraint-models`](../constraint-models/SKILL.md); the overlay tooling and the activation rules here do not apply to it). The table, the shipped examples, the full 11-member enum and the two rules that mislead for Constraint sets are in [`expression-set-types.md`](expression-set-types.md).
+Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, DiscoveryProcedure, RatingProcedure, RatingDiscoveryProcedure, QualificationProcedure (step graphs, this skill) and Constraint (**CML**, not a step graph: use [`constraint-models`](../constraint-models/SKILL.md); the overlay tooling and the activation rules here do not apply to it). The table, the shipped examples, the full 11-member enum and the two rules that mislead for Constraint sets are in [`expression-set-types.md`](references/expression-set-types.md).
 
 <a name="the-full-enum"></a>
 
@@ -134,7 +134,7 @@ Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, Disco
 - **DO NOT** treat a `removeSteps` (or any PATCH) that reactivates as proof it
   is correct — engine validation is **structural, not functional**. Removing a
   producer element can leave its consumers/filters orphaned and **silently
-  misbehave** with no error. See `authoring-and-overlays.md` → *Removing steps*.
+  misbehave** with no error. See `references/authoring-and-overlays.md` → *Removing steps*.
 - **DO NOT** attempt to clone an Expression Set by changing only the version
   `apiName` — the script detects create-vs-replace by querying for the
   **top-level `apiName`**, not the version name. For a POST-create, change
@@ -142,7 +142,7 @@ Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, Disco
   Otherwise the script will attempt REPLACE mode and fail with "You can't modify
   the apiName of an expression set version."
 - **DO NOT** ship an `addSteps` overlay without accounting for **all three**
-  dependency scopes (see `authoring-and-overlays.md`). The
+  dependency scopes (see `references/authoring-and-overlays.md`). The
   validator warns on an undeclared **custom** (`__c`/`__r`) reference — declare
   it rather than suppressing the signal. Don't put `__std`/standard fields in
   `externalDependencies`; they aren't custom.
@@ -161,7 +161,7 @@ Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, Disco
 - **DO NOT** run an overlay apply, import or step-formula edit in a foreground call
   with a short timeout: they block for minutes on a large procedure and stop half way
   when the caller gives up. See *Running the tools* in
-  [`toolkit-quick-start-and-examples.md`](toolkit-quick-start-and-examples.md).
+  [`toolkit-quick-start-and-examples.md`](references/toolkit-quick-start-and-examples.md).
 
 ## Entry Conditions
 
@@ -169,20 +169,20 @@ Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, Disco
 |---|---|
 | Export, create, replace, overlay, or delete an Expression Set at runtime | This skill → [script routing](#script-routing) / Connect API tasks |
 | Inspect / trace / diff a live procedure without mutating it | The read-only toolkit CLIs → [script routing](#script-routing) |
-| Author/modify a procedure in git (source-controlled) | `metadata-vs-connect.md` → Metadata API authoring |
-| The Connect mutation lifecycle, verb-specific field rules, GET gotchas | `metadata-vs-connect.md` |
-| Capture a known-good element from one org and add it to another | `authoring-and-overlays.md` |
+| Author/modify a procedure in git (source-controlled) | `references/metadata-vs-connect.md` → Metadata API authoring |
+| The Connect mutation lifecycle, verb-specific field rules, GET gotchas | `references/metadata-vs-connect.md` |
+| Capture a known-good element from one org and add it to another | `references/authoring-and-overlays.md` |
 | Configure a **pricing element** (Aggregate Price, Price Revision / compound ramp uplift, discounts, DDS, …), element ordering, pricing operations | `skills/pricing-procedures/SKILL.md` |
-| Classify a step's dependency scopes; remove a step safely | `authoring-and-overlays.md` |
+| Classify a step's dependency scopes; remove a step safely | `references/authoring-and-overlays.md` |
 | Where ES CRUD fits in the **pricing** setup order (recipes, plans, context) | `skills/pricing-wiring/SKILL.md` |
 | The **decision table** a `GetOutputsFromDecisionTable` step consumes (inspect / author / lifecycle) | `skills/decision-tables/SKILL.md` |
 | Object/ID model, full schema enums, **every error + resolution**, verification checklist | Detail file: `docs/references/expression-set-connect-api-reference.md` |
 | An opaque Connect failure (a code/message you don't recognize) | Reference doc → **Known errors & conditions** section |
-| Writing the Python task class itself | `skills/cci-orchestration/custom-task-authoring.md` |
+| Writing the Python task class itself | `skills/cci-orchestration/references/custom-task-authoring.md` |
 
 ## <a name="quick-start"></a>Quick Start
 
-Export, trace, slice a validated overlay, preview, apply to a **disposable clone**, verify labels, with the standalone toolkit (`--target-org` is the *SF CLI* alias, never the CCI alias). The command sequence is in [`toolkit-quick-start-and-examples.md`](toolkit-quick-start-and-examples.md); the CCI task table, run times (overlay apply takes minutes on a large procedure: run it in the background) and the shipped example overlays are there too.
+Export, trace, slice a validated overlay, preview, apply to a **disposable clone**, verify labels, with the standalone toolkit (`--target-org` is the *SF CLI* alias, never the CCI alias). The command sequence is in [`toolkit-quick-start-and-examples.md`](references/toolkit-quick-start-and-examples.md); the CCI task table, run times (overlay apply takes minutes on a large procedure: run it in the background) and the shipped example overlays are there too.
 
 
 ## <a name="script-routing"></a>Task + script routing
@@ -209,7 +209,7 @@ Full toolkit detail:
 | Change one step's formula on one version (the executing one by default), with read-back | `python scripts/expression_sets/set_step_formula.py --target-org <sf_alias_or_username> --expression-set <name> --step <s> \| --parent-step <p> --formula '<text>'` (preview; `--confirm`; `--show` reads only) — see [Multi-version orgs](#multi-version-orgs) |
 | Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`). `--wait [--timeout <s>]` confirms a `--no-wait` submit from the import, formula and overlay tools |
 | Delete a whole ES or one version | `delete_expression_set` (CCI) **or** `python scripts/expression_sets/delete_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> [--version <v>] --confirm` (destructive) |
-| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias_or_username> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)) |
+| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias_or_username> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/references/runtime-and-observability.md`](../pricing-procedures/references/runtime-and-observability.md)) |
 | Pre-flight a JSON file offline (no org) | `python scripts/ai/validate_expression_set.py <path> [--definition\|--overlay]` |
 
 ---
@@ -234,12 +234,12 @@ keep-on-replace, `contextDefinitions[].id`, immutable `resourceInitializationTyp
 `usageType`), the GET serializer gotchas (alphabetical top-level order,
 per-parent `sequenceNumber`, HTML-escaped string leaves), and the **Metadata API**
 source-controlled path (nested graphs, no deactivate/reactivate cycle but no edit of an Active version, create-with-content) all live
-in **`metadata-vs-connect.md`** — read it before any Connect mutation or
+in **`references/metadata-vs-connect.md`** — read it before any Connect mutation or
 source-controlled edit.
 
 ## <a name="multi-version-orgs"></a>Multi-version orgs
 
-A set can hold several active versions; the runtime runs the **highest Rank** among enabled versions whose date window covers the call. Edit the executing version (`set_step_formula.py`), give a version a Rank before cycling it, and expect overlays, whole-set imports and deploy read-backs to refuse the shapes that fail on the platform. The measured rules, the version-list query and the open questions are in [`multi-version-orgs.md`](multi-version-orgs.md); toolkit detail in `scripts/expression_sets/README.md` → *Multi-version expression sets*.
+A set can hold several active versions; the runtime runs the **highest Rank** among enabled versions whose date window covers the call. Edit the executing version (`set_step_formula.py`), give a version a Rank before cycling it, and expect overlays, whole-set imports and deploy read-backs to refuse the shapes that fail on the platform. The measured rules, the version-list query and the open questions are in [`multi-version-orgs.md`](references/multi-version-orgs.md); toolkit detail in `scripts/expression_sets/README.md` → *Multi-version expression sets*.
 
 
 ## Overlays & dependency capture (summary)
@@ -257,16 +257,16 @@ on 264, cause not isolated). And **validation is structural,
 not functional** — a `removeSteps` that reactivates can still leave a consumer
 orphaned and silently misbehave. The full slicing table, the three-scope
 classifier, the `externalDependencies` block shape, the local-merge recipe and
-safe-removal guidance live in **`authoring-and-overlays.md`**.
+safe-removal guidance live in **`references/authoring-and-overlays.md`**.
 
 
 ## <a name="compound-ramp-uplift"></a>Compound ramp uplift
 
 Moved to the pricing-procedures skill, which owns pricing element configuration:
-[`../pricing-procedures/elements/price-revision-compound-uplift.md`](../pricing-procedures/elements/price-revision-compound-uplift.md)
+[`../pricing-procedures/references/elements/price-revision-compound-uplift.md`](../pricing-procedures/references/elements/price-revision-compound-uplift.md)
 (the five prerequisites, the ramp `PriceRevision` bindings, the tracked-default vs
 264-template comparison and the compounding math); the read-only inspect commands are in
-[`../pricing-procedures/elements/price-revision.md`](../pricing-procedures/elements/price-revision.md). Building the group-ramp quote itself is
+[`../pricing-procedures/references/elements/price-revision.md`](../pricing-procedures/references/elements/price-revision.md). Building the group-ramp quote itself is
 [`../ramped-quotes/SKILL.md`](../ramped-quotes/SKILL.md).
 
 ---
@@ -354,7 +354,7 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   for the deploy, also query `ProcedurePlanDefinitionVersion.IsActive` and expect it back at the state you
   recorded before; after a refused deploy the existing
   version is unchanged. For a record update, read the one field you wrote. Procedure and message table:
-  [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by deploy*.
+  [`metadata-vs-connect.md`](references/metadata-vs-connect.md) → *Activating a new version by deploy*.
 - **Delete** (`delete_expression_set`). Wait for: none (synchronous). `list_expression_sets.py` must
   no longer show the set, or that version, and no other set vanished
   (`list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <name> --versions`, plus an unfiltered
@@ -364,8 +364,8 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
 
 ## Related References
 
-- **Sub-files (progressive disclosure):** `authoring-and-overlays.md` (overlays,
-  three-scope dependency capture, safe step removal) and `metadata-vs-connect.md`
+- **Sub-files (progressive disclosure):** `references/authoring-and-overlays.md` (overlays,
+  three-scope dependency capture, safe step removal) and `references/metadata-vs-connect.md`
   (authoring paths, mutation lifecycle, verb-specific field rules, GET gotchas,
   Metadata API authoring).
 - **Standalone toolkit (inspect / trace / diff / export + guarded mutators, no
@@ -389,4 +389,4 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   `docs/salesforce/262/dev-guide/expression-set-business-apis-links.md` (262 capture;
   not in the 264 snapshot).
 - **Writing the Python task class:**
-  `skills/cci-orchestration/custom-task-authoring.md`.
+  `skills/cci-orchestration/references/custom-task-authoring.md`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Evidence-gated audit and cleanup of local CCI and sf org state.
 
-Procedure and rationale: skills/cci-orchestration/org-cleanup.md
+Procedure and rationale: skills/cci-orchestration/references/org-cleanup.md
 
   python scripts/ai/org_cleanup.py audit --out <plan.json>   # local reads and hub queries
   python scripts/ai/org_cleanup.py apply --plan <plan.json>  # acts on that reviewed plan

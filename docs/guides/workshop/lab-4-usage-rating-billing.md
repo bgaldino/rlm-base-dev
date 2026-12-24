@@ -224,7 +224,7 @@ Proof: cite files, tag claims, mark inferred.
   SELECT Name, Type, EffectiveFrom, EffectiveTo FROM RateCard
   ```
 
-  (Field names for rate card entries: check `domains/usage.md` in the data-model skill
+  (Field names for rate card entries: check `references/domains/usage.md` in the data-model skill
   or ask your assistant to describe `RateCardEntry`.)
 
   ![Usage resources](img/lab4-usage-resources-list.png)

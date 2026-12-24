@@ -50,16 +50,16 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 ## Quick Rules
 
 1. **Run the chain in order: create, activate, refresh, verify.** A created promotion is inactive, and
-   an inactive one cannot match. Call forms: [create-apply-verify.md](create-apply-verify.md).
+   an inactive one cannot match. Call forms: [create-apply-verify.md](references/create-apply-verify.md).
 2. **Create through the Global Promotions Management create API, never a bare `Promotion` insert.** A
    bare insert does not compile the rule; the API does. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 3. **Only promotion-capable lines can match.** A line whose pricing procedure has no promotion element is
    skipped with "No Promotion element found". Find capable lines first:
-   [matching-and-tie-rules.md](matching-and-tie-rules.md).
+   [matching-and-tie-rules.md](references/matching-and-tie-rules.md).
 4. **To win a line against an incumbent, offer more, or deactivate the incumbent when equal.** An equal
    discount is a non-deterministic tie. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 5. **Pass the org prerequisites before creating anything.** The feature objects can be absent; the task
-   reports which. Facts and open checks: [post-spin-runbook.md](post-spin-runbook.md#org-prerequisites).
+   reports which. Facts and open checks: [post-spin-runbook.md](references/post-spin-runbook.md#org-prerequisites).
 6. **Run `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`.** Its last step is `manage_promotions`, so the flow applies the
    promotion once; use the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>`
@@ -68,7 +68,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
    library, never deletes one, and never touches a promotion; the cases that stop it (several complete
    libraries, none named `GlobalPromotionsManagement`; an incomplete Active `GlobalPromotionsManagement`,
    or one with no version) are in runbook step 5. Rerun is safe; revert leaves the library in place.
-   Runbook: [post-spin-runbook.md](post-spin-runbook.md).
+   Runbook: [post-spin-runbook.md](references/post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
    rows show the result.
@@ -99,9 +99,9 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 | Task | Use |
 |------|-----|
 | Create and apply a promotion on an org after the spin | This skill |
-| A promotion did not apply to a line, or two promotions compete | [matching-and-tie-rules.md](matching-and-tie-rules.md) |
-| What happens to a promotion when an asset is amended, renewed or cancelled | [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md#amend-renew-and-cancel) |
-| Configure the promotion element in a pricing procedure | [../pricing-procedures/elements/promotion-execution.md](../pricing-procedures/elements/promotion-execution.md) |
+| A promotion did not apply to a line, or two promotions compete | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) |
+| What happens to a promotion when an asset is amended, renewed or cancelled | [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md#amend-renew-and-cancel) |
+| Configure the promotion element in a pricing procedure | [../pricing-procedures/references/elements/promotion-execution.md](../pricing-procedures/references/elements/promotion-execution.md) |
 | Pricing setup (books, recipes, selling models) | [../pricing-setup/SKILL.md](../pricing-setup/SKILL.md) |
 | Business API reference for promotion endpoints | [../rlm-business-apis/SKILL.md](../rlm-business-apis/SKILL.md) |
 | Add a step to a standard build | Not this skill: promotion setup stays out of builds (DO NOT) |
@@ -110,10 +110,10 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 
 | File | Content |
 |------|---------|
-| [create-apply-verify.md](create-apply-verify.md) | The four calls, request shapes, update path, verify query |
-| [matching-and-tie-rules.md](matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
-| [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel |
-| [post-spin-runbook.md](post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
+| [create-apply-verify.md](references/create-apply-verify.md) | The four calls, request shapes, update path, verify query |
+| [matching-and-tie-rules.md](references/matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
+| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel |
+| [post-spin-runbook.md](references/post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
 Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 6
 of the on-demand `prepare_promotions` flow), the example definition
@@ -133,12 +133,12 @@ CPQ access for the calling user. [Platform behaviour, traced]
 
 A promotion can also discount an entire product category, automatically or when a rep applies it.
 [Help: `release-notes.rn_revenue_increase_sales_with_promotions`] Request shape and measured result:
-[create-apply-verify.md](create-apply-verify.md#target-a-category-instead-of-a-product).
+[create-apply-verify.md](references/create-apply-verify.md#target-a-category-instead-of-a-product).
 The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, a workaround is to put the
 category's lines in a quote line group and enter the discount on the group row in the line editor, which wrote it to every
 line in the group, bundle children included (measured with Instant Pricing on and no discount already on a line). The group Discount field must first be added to the page's Display Columns and
 adjustment types (this repo's quote page has neither), and a Place Sales Transaction update of the group reaches no existing line:
-[ui-checks](../transaction-line-editor/ui-checks.md), item 6. Bundle children stay in their root's group whatever their own
+[ui-checks](../transaction-line-editor/references/ui-checks.md), item 6. Bundle children stay in their root's group whatever their own
 category, and a line belongs to one group, so this competes with any other use of groups. [inferred]
 
 ## Examples
@@ -180,7 +180,7 @@ Example 3 — a line stays skipped.
 
 1. Query the line's recommendation. "No Promotion element found in default Pricing procedure" means the
    line cannot match; choose another line or add the element, see
-   [promotion-execution.md](../pricing-procedures/elements/promotion-execution.md).
+   [promotion-execution.md](../pricing-procedures/references/elements/promotion-execution.md).
 
 ## Validation Checks
 

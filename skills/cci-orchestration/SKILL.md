@@ -8,9 +8,9 @@ description: >-
 metadata:
   area: builds
   title: "CCI Orchestration"
-  router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`)"
-  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
-  version: "1.0.0"
+  router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
+  index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -35,7 +35,7 @@ project's specific configuration.
    steps only. CCI discards a `when:` on a `flow:` step; gate the child steps.
 5. In Python tasks: `self.org_config.username` for CLI, `.access_token` for REST only.
 6. `prepare_rlm_org` has strict ordering — don't add steps out of dependency order.
-7. For local org/auth cleanup, read `org-cleanup.md` first; preserve live orgs,
+7. For local org/auth cleanup, read `references/org-cleanup.md` first; preserve live orgs,
    Dev Hubs, reusable shapes, and any entry whose lifecycle is uncertain.
    `cci org remove` deletes a scratch org remotely; it is not a local cleanup.
 
@@ -243,7 +243,7 @@ another, fix the build first; if nobody needs the two apart, add a rule. `tests/
 fails when a flag set that breaks no rule names a component it does not deploy.
 
 > For the complete list of flags, defaults, and every `when:` clause referencing
-> them, read `skills/cci-orchestration/feature-flags.md`.
+> them, read `skills/cci-orchestration/references/feature-flags.md`.
 
 ### 4. YAML Anchors (`project.custom`)
 
@@ -274,7 +274,7 @@ Every task must have a `group` and `description`. The `class_path` points to
 either a built-in CCI class or a custom class in `tasks/`.
 
 > For the complete task listing by group with descriptions and options, read
-> `skills/cci-orchestration/tasks-reference.md`.
+> `skills/cci-orchestration/references/tasks-reference.md`.
 
 ### 6. Flows (`flows`)
 
@@ -326,7 +326,7 @@ the gate lives on the sub-flow's own `task:` steps. The `prepare_rlm_org` step t
 calls it carries no `when:` — CCI would discard one there.
 
 > For the complete flow listing with all steps and `when:` conditions, read
-> `skills/cci-orchestration/flows-reference.md`.
+> `skills/cci-orchestration/references/flows-reference.md`.
 
 ---
 
@@ -376,7 +376,7 @@ classes. They fall into these categories:
 | CML (Constraints) | `ExportCML`, `ImportCML`, `ValidateCML` | `SFDXBaseTask` |
 
 > For detailed task authoring guidance (base class selection, option patterns,
-> `_run_task` conventions), read `skills/cci-orchestration/custom-task-authoring.md`.
+> `_run_task` conventions), read `skills/cci-orchestration/references/custom-task-authoring.md`.
 
 ---
 
@@ -384,9 +384,9 @@ classes. They fall into these categories:
 
 Three files in `skills/cci-orchestration/` are **auto-generated** from `cumulusci.yml`:
 
-- `tasks-reference.md` — all tasks by group
-- `flows-reference.md` — all flows with step trees
-- `feature-flags.md` — feature flags with usage index
+- `references/tasks-reference.md` — all tasks by group
+- `references/flows-reference.md` — all flows with step trees
+- `references/feature-flags.md` — feature flags with usage index
 
 **To regenerate after editing `cumulusci.yml`:**
 
@@ -408,7 +408,7 @@ python scripts/ai/generate_cci_reference.py --dry-run
 
 <a name="common-workflows"></a>
 
-Moved to [`common-workflows.md`](common-workflows.md#common-workflows): command recipes for the usual CCI tasks and flows.
+Moved to [`common-workflows.md`](references/common-workflows.md#common-workflows): command recipes for the usual CCI tasks and flows.
 
 ---
 
@@ -417,7 +417,7 @@ Moved to [`common-workflows.md`](common-workflows.md#common-workflows): command 
 Offline, no org:
 
 - `python scripts/ai/generate_cci_reference.py` after any `cumulusci.yml` edit, then `git diff` the three
-  generated references (`tasks-reference.md`, `flows-reference.md`, `feature-flags.md`).
+  generated references (`references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md`).
 - `python tests/test_doc_build_steps.py` after inserting or removing flow steps.
 - `cci task run validate_setup` (no org) for the local toolchain.
 - Tests for the rules above: `tests/test_cumulusci_when_guards.py` (no `when:` on a `flow:` step),
@@ -427,7 +427,7 @@ Offline, no org:
   gate on all tasks); check the diff, for example `git diff origin/main -- cumulusci.yml`, for each task
   block. A renamed task has no stale name left in `README.md` or `docs/`
   (`rg -n --hidden '<old_name>'`).
-- Org cleanup has its own checks in [org-cleanup.md](org-cleanup.md#validation-checks).
+- Org cleanup has its own checks in [org-cleanup.md](references/org-cleanup.md#validation-checks).
 
 ### Org read-back
 
@@ -447,11 +447,11 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
 
 ## Sub-Files
 
-- `org-cleanup.md` — read before cleaning CCI/SF org registries, invalid auth,
+- `references/org-cleanup.md` — read before cleaning CCI/SF org registries, invalid auth,
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
-- `custom-task-authoring.md` — read before writing Python CCI tasks.
-- `common-workflows.md` — command recipes for the usual tasks and flows.
-- `tasks-reference.md`, `flows-reference.md`, `feature-flags.md` — generated
+- `references/custom-task-authoring.md` — read before writing Python CCI tasks.
+- `references/common-workflows.md` — command recipes for the usual tasks and flows.
+- `references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.
 
 ## Related Skills
@@ -460,4 +460,4 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
 - **Build Harness** — `skills/build-harness/SKILL.md`
 - **Revenue Cloud Data Model** — `skills/revenue-cloud-data-model/SKILL.md`
 - **Repository Integration** — `skills/repo-integration/SKILL.md`
-- **Troubleshooting** — `skills/troubleshooting/SKILL.md`; `sf` from a sandboxed agent (`cci` cannot run there): `skills/toolchain/sandboxed-agents.md`
+- **Troubleshooting** — `skills/troubleshooting/SKILL.md`; `sf` from a sandboxed agent (`cci` cannot run there): `skills/toolchain/references/sandboxed-agents.md`

@@ -34,7 +34,7 @@ shows what happens on your release. When they disagree, the org is right and the
 disagreement is worth reporting.
 
 **Follow the sub-files.** A `SKILL.md` is an entry point. The detail sits in sub-files it
-links to: for example `ramped-quotes/compound-uplift.md` or `dro-plans/updates-and-runtime.md`.
+links to: for example `ramped-quotes/references/compound-uplift.md` or `dro-plans/references/updates-and-runtime.md`.
 When an answer cites a file you did not read, read it.
 
 **Stay read only until you know the answer.** Ask for read-only first. Change an org only

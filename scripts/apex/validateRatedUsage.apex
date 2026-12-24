@@ -427,7 +427,7 @@ if (!unapplied.isEmpty()) {
         + String.valueOf(USAGE_PERIOD_END) + ' -- usage rated at overage, undiscounted: '
         + String.join(unapplied, '; ') + '. Check for a commitment MONTHLY bucket overlapping '
         + 'the window; if the asset is backdated and this is not its first period, none may '
-        + 'exist (see usage-consumption/building-usage-assets.md). A term-length or prepaid '
+        + 'exist (see usage-consumption/references/building-usage-assets.md). A term-length or prepaid '
         + 'commitment exhausted in an earlier period also reads this way.');
 }
 if (!inert.isEmpty()) {

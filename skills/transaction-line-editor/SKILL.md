@@ -14,7 +14,7 @@ metadata:
   area: transactions
   title: "Transaction Line Editor"
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
-  version: "1.1.0"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -50,10 +50,10 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 1. **Change the page in `templates/flexipages/`, then assemble.** The quote and order pages are
    `templates/flexipages/base/RLM_Quote_Record_Page.flexipage-meta.xml` and
    `RLM_Order_Record_Page.flexipage-meta.xml`; `unpackaged/post_ux/` is generated output
-   (AGENTS.md DO NOT 1) [Repo: skills/repo-integration/ux-assembly-retrieve.md].
+   (AGENTS.md DO NOT 1) [Repo: skills/repo-integration/references/ux-assembly-retrieve.md].
    For a feature-gated column use a patch in `templates/flexipages/patches/<feature>/`:
    `add_sales_txn_line_editor_field`, or the older `add_display_field`, which appends to the page's
-   first `displayFields` list (see [`page-configuration.md`](page-configuration.md)).
+   first `displayFields` list (see [`page-configuration.md`](references/page-configuration.md)).
 2. **Use the STLE.** Group ramps and *Instant Pricing Active by Default* work only in the STLE
    [Help: ind.qocal_set_up_ramp_deals_for_groups, ind.qocal_turn_on_quote_and_order_capture].
    Both repo pages use the `runtime_rca:salesTxnLineTable` component [Repo: both page templates].
@@ -66,7 +66,7 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 5. **Reprice after anything that changed lines outside the editor.** API, Process Builder, trigger
    and manual field updates invalidate the pricing status and need Reprice All [Help:
    ind.qocal_limitations_for_using_quote_and_order_capture]. A header-only Place PATCH under System pricing, even of a
-   field pricing reads, left the line prices unchanged until Reprice All [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]; a header-only PATCH with `pricingPref` `Force` did reprice (`runtime-behavior.md` section 4) [Measured: 2026-11-29, 264, fresh scratch]. Under System pricing, a graph-style Place request is priced
+   field pricing reads, left the line prices unchanged until Reprice All [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]; a header-only PATCH with `pricingPref` `Force` did reprice (`references/runtime-behavior.md` section 4) [Measured: 2026-11-29, 264, fresh scratch]. Under System pricing, a graph-style Place request is priced
    only if it includes a line (or line attribute) record; a request carrying a context id is priced
    whenever lines exist (not measured). Reprice All uses Force pricing [Platform behaviour, traced].
    Reprice All re-runs pricing only; Refresh Prices also re-runs configuration and taxes [Help:
@@ -83,7 +83,7 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 6. **Check the build before demoing an inline quantity edit on an amendment of a configured product.** With
    configuration rules on it reset the line's attributes to product defaults, and activation kept them on the asset
    [Measured: 2026-11-05, 264, demo org]; on a current build with the configurator node status present the attribute was
-   kept [Measured: 2026-11-26, 264, ent-sb0 harness build] (see [cancel-swap-and-linking.md](../asset-lifecycle-changes/cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced)). Where it resets, change the quantity in the
+   kept [Measured: 2026-11-26, 264, ent-sb0 harness build] (see [cancel-swap-and-linking.md](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced)). Where it resets, change the quantity in the
    configurator.
 7. **Header adjustments depend on the Discount Distribution Service (DDS) element; make sure only
    one DDS runs per pricing pass.** Help's setup puts a DDS element in the pricing procedure;
@@ -101,7 +101,7 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
   order page by hand; edit the template and run the assembler (AGENTS.md DO NOT 1).
 - **DO NOT** reference a feature-gated custom field in the base page template's line editor
   columns. Base output deploys on every build and breaks deploy where the field doesn't exist;
-  use that feature's patch file [Repo: skills/repo-integration/ux-assembly-retrieve.md].
+  use that feature's patch file [Repo: skills/repo-integration/references/ux-assembly-retrieve.md].
 - **DO NOT** add read-only, formula or calculated fields (for example Total Adjustment) to the
   Adjustment Type column [Help: ind.qocal_adjustment_type_column].
 - **DO NOT** edit Net Unit Price, Net Total Price, Total Adjustment Amount or Pricing Term Count
@@ -115,22 +115,22 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
   update only as a last resort, with the Edit Calculation Status on Quote and Order permission
   [Help: ind.qocal_differences_between_calculation_status_field_and_validation_result_field].
 - **DO NOT** read a blank Sales Price or Net Unit Price on an amended parent line as a pricing
-  failure until you check its detail rows and the line total (see [`runtime-behavior.md`](runtime-behavior.md)).
+  failure until you check its detail rows and the line total (see [`runtime-behavior.md`](references/runtime-behavior.md)).
 
 ## Entry Conditions
 
 | Task | Use this skill? | Instead / also |
 |------|-----------------|----------------|
-| Add, remove or reorder line editor columns, side panel or ramp-detail fields | Yes | [`page-configuration.md`](page-configuration.md); assembler mechanics in [`repo-integration`](../repo-integration/SKILL.md) |
-| Arrange header action buttons or button groups | Yes | [`page-configuration.md`](page-configuration.md) |
-| Turn on STLE and Transaction Summary auto-refresh | Yes | [`page-configuration.md`](page-configuration.md) |
-| Rehearse or debug a demo in the editor or configurator | Yes | [`runtime-behavior.md`](runtime-behavior.md); click paths in [`qb-demo-script`](../qb-demo-script/SKILL.md) |
-| Explain amendment, renewal or cancellation line display | Yes | [`runtime-behavior.md`](runtime-behavior.md); asset data in [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) |
-| Build a group ramp (API or UI) and check uplift | No | [`ramped-quotes`](../ramped-quotes/SKILL.md), `ramped-quotes/ui-group-ramp.md` |
+| Add, remove or reorder line editor columns, side panel or ramp-detail fields | Yes | [`page-configuration.md`](references/page-configuration.md); assembler mechanics in [`repo-integration`](../repo-integration/SKILL.md) |
+| Arrange header action buttons or button groups | Yes | [`page-configuration.md`](references/page-configuration.md) |
+| Turn on STLE and Transaction Summary auto-refresh | Yes | [`page-configuration.md`](references/page-configuration.md) |
+| Rehearse or debug a demo in the editor or configurator | Yes | [`runtime-behavior.md`](references/runtime-behavior.md); click paths in [`qb-demo-script`](../qb-demo-script/SKILL.md) |
+| Explain amendment, renewal or cancellation line display | Yes | [`runtime-behavior.md`](references/runtime-behavior.md); asset data in [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) |
+| Build a group ramp (API or UI) and check uplift | No | [`ramped-quotes`](../ramped-quotes/SKILL.md), `ramped-quotes/references/ui-group-ramp.md` |
 | Fix a wrong price, DDS or header-distribution procedure | No | [`pricing-procedures`](../pricing-procedures/SKILL.md), [`pricing-setup`](../pricing-setup/SKILL.md) |
 | Change bundle rules or why the configurator rejects a choice | No | [`constraint-models`](../constraint-models/SKILL.md) |
 | Write or fix a Robot keyword that drives the editor | Partly | [`robot-testing`](../robot-testing/SKILL.md); live verification is required (AGENTS.md DO NOT 9) |
-| Capture page edits made in an org back into templates | No | `repo-integration/ux-assembly-retrieve.md` (`ux_tool.py capture-drift`, `apply-drift`) |
+| Capture page edits made in an org back into templates | No | `repo-integration/references/ux-assembly-retrieve.md` (`ux_tool.py capture-drift`, `apply-drift`) |
 
 ## Discovery
 
@@ -165,12 +165,12 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 
 | File | Read when |
 |------|-----------|
-| [`page-configuration.md`](page-configuration.md) | Changing columns, custom group-field columns, the Adjustment Type column, side panel or ramp fields, action buttons, the Transaction Summary, the settings the editor depends on, or auto-refresh, in Lightning App Builder or in this repo's templates |
-| [`import-lines-and-refresh.md`](import-lines-and-refresh.md) | Lines arrive outside the editor's save: Import Lines (what it skips), the refresh banner and Hide Price Refresh Notification, defaulting header dates or term to lines, read-only side-panel attributes, summary totals |
-| [`runtime-behavior.md`](runtime-behavior.md) | Using the editor: Browse Catalogs, groups, Instant Pricing, Reprice All, header adjustments, configuring a bundle from a line, amendment, renewal and cancellation lines, filters, bulk edit, a product-line discount inside a bundle, and the measured demo traps |
-| [`ui-checks.md`](ui-checks.md) | A measured answer, or the check still open, on: the action cap, whether Reprice All validates configuration, renewal and cancellation line display, moving bundle children between groups, filters and Group By with bundles, and group discounts reaching bundle children |
-| [`stle-measured-behaviour.md`](stle-measured-behaviour.md) | Scripting or debugging the STLE at run time: when Save appears, save errors, Quick Add and Browse Catalogs facts, groups and ordering, custom line fields that must survive Place, row actions, filters, badges, export and import limits, commit-user auto-refresh, per-product configurator flows |
-| [`quoting-agent.md`](quoting-agent.md) | The Agentforce Revenue Quote Management agent: its actions (lifecycle quotes sit in a separate `QuoteLifecycleManagement` subagent), the 10-line request cap, one currency per quote, and a custom action over `PlaceSalesTransactionExecutor` |
+| [`page-configuration.md`](references/page-configuration.md) | Changing columns, custom group-field columns, the Adjustment Type column, side panel or ramp fields, action buttons, the Transaction Summary, the settings the editor depends on, or auto-refresh, in Lightning App Builder or in this repo's templates |
+| [`import-lines-and-refresh.md`](references/import-lines-and-refresh.md) | Lines arrive outside the editor's save: Import Lines (what it skips), the refresh banner and Hide Price Refresh Notification, defaulting header dates or term to lines, read-only side-panel attributes, summary totals |
+| [`runtime-behavior.md`](references/runtime-behavior.md) | Using the editor: Browse Catalogs, groups, Instant Pricing, Reprice All, header adjustments, configuring a bundle from a line, amendment, renewal and cancellation lines, filters, bulk edit, a product-line discount inside a bundle, and the measured demo traps |
+| [`ui-checks.md`](references/ui-checks.md) | A measured answer, or the check still open, on: the action cap, whether Reprice All validates configuration, renewal and cancellation line display, moving bundle children between groups, filters and Group By with bundles, and group discounts reaching bundle children |
+| [`stle-measured-behaviour.md`](references/stle-measured-behaviour.md) | Scripting or debugging the STLE at run time: when Save appears, save errors, Quick Add and Browse Catalogs facts, groups and ordering, custom line fields that must survive Place, row actions, filters, badges, export and import limits, commit-user auto-refresh, per-product configurator flows |
+| [`quoting-agent.md`](references/quoting-agent.md) | The Agentforce Revenue Quote Management agent: its actions (lifecycle quotes sit in a separate `QuoteLifecycleManagement` subagent), the 10-line request cap, one currency per quote, and a custom action over `PlaceSalesTransactionExecutor` |
 
 ## Validation Checks
 
@@ -199,7 +199,7 @@ For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
 
 - **Page deploy** (`assemble_and_deploy_ux` with deploy on, `ux_tool.py deploy`). Wait for: none
   (the deploy is synchronous; Lightning may still serve the old layout from its cache, see
-  `page-configuration.md` Cache trap). Retrieve into a scratch directory so the assembled output
+  `references/page-configuration.md` Cache trap). Retrieve into a scratch directory so the assembled output
   is not overwritten:
   `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --output-path <scratch_dir> --fail-on-drift`.
   Copy the deploy's `assembly_manifest.json` (from its output path, default `unpackaged/post_ux/`) into
@@ -211,10 +211,10 @@ For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
   moved. Expect none on the pages you changed. A builder save adds properties such as
   `isAutoAdvanceToNextWorkItem`, which show as a changed region. A column or button that is in the XML but does not render is not covered: open a quote and
   an order.
-- **Context mapping for a group column** (insert-only, `page-configuration.md` section 8). Wait for:
+- **Context mapping for a group column** (insert-only, `references/page-configuration.md` section 8). Wait for:
   none. Run `python scripts/context_service/definition/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
   and expect the new mapping present and every existing mapping unchanged.
-- **Place PATCH or record edits** made while debugging (`runtime-behavior.md`). Wait for: pricing and
+- **Place PATCH or record edits** made while debugging (`references/runtime-behavior.md`). Wait for: pricing and
   save settle after the response, so poll `Quote.CalculationStatus` as `rlm-business-apis` -> **Org
   read-back** (Place) prescribes, with its stop values. Under System pricing a header-only graph PATCH
   does not reprice the lines until Reprice All, so a stale price after one is not a failed write. A
@@ -264,5 +264,5 @@ default). Apply the discount from Manage Header Adjustment, then click Reprice A
 which Help requires where Delta Pricing is on (Help:
 `ind.qocal_use_delta_pricing_for_quotes_and_orders`; every repo build enables it, and it applies
 only when all its conditions hold, see [runtime and
-observability](../pricing-procedures/runtime-and-observability.md#delta-pricing))
+observability](../pricing-procedures/references/runtime-and-observability.md#delta-pricing))
 [Help: ind.qocal_header_adjustments_use] [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml].

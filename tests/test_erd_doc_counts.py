@@ -139,7 +139,7 @@ SKILL = os.path.join(
 )
 AI_README = os.path.join(REPO_ROOT, "scripts", "ai", "README.md")
 DOMAINS_DIR = os.path.join(
-    REPO_ROOT, "skills", "revenue-cloud-data-model", "domains"
+    REPO_ROOT, "skills", "revenue-cloud-data-model", "references", "domains"
 )
 
 # Files that cite a headline triple. Each is checked wherever the phrasing appears;
@@ -751,7 +751,7 @@ def main():
     unknown = sorted(d for d in per_domain if d not in documented)
     check("every_data_domain_is_documented", not unknown,
           f"erd-data.json carries domain(s) no doc covers: {unknown} — a new domain "
-          "needs a table row, a domains/*.md, and a DOMAIN_MAP entry")
+          "needs a table row, a references/domains/*.md, and a DOMAIN_MAP entry")
     missing = sorted(documented - seen)
     check("every_documented_domain_has_a_row", not missing,
           f"documented domain(s) absent from the Domain Overview table: {missing}")

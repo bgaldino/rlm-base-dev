@@ -390,7 +390,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### P6. Price revision: CPI against flat uplift
 
 - **Level / time:** Advanced, 45 min
-- **Skills:** `pricing-wiring` (`price-revision-cpi.md`), `pricing-procedures` (`elements/price-revision.md`)
+- **Skills:** `pricing-wiring` (`price-revision-cpi.md`), `pricing-procedures` (`references/elements/price-revision.md`)
 - **Outcome:** predicted renewal prices under two policies, then measured.
 
 ```text
@@ -460,7 +460,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** Lab 3.1 is prediction-only, so first build a group ramp on
-  `TEST-SUB` following `ramped-quotes/ui-group-ramp.md`. Compare the group records you
+  `TEST-SUB` following `ramped-quotes/references/ui-group-ramp.md`. Compare the group records you
   see in the quote.
 - **A strong answer includes:** structure depends on `enableGroupRampMultiSchedulePref`
   (the repository default is on, giving a `RampScheduleGroup` parent plus segment
@@ -486,7 +486,7 @@ Proof:   cite the files, tag each claim, mark my arithmetic as inferred.
 ```
 
 - **Verify in an org:** Lab 3.1 is prediction-only, so first build a group ramp on
-  `TEST-SUB` following `ramped-quotes/ui-group-ramp.md`. The skill's worked case is 5
+  `TEST-SUB` following `ramped-quotes/references/ui-group-ramp.md`. The skill's worked case is 5
   then 3 percent giving `ApplUnitPriceUpliftPct` of 8.15 (NetUnitPrice base times 1.0815) `[Repo: compound-uplift.md]`.
   By the same rule your 4 then 6 gives 1.04 times 1.06 = 1.1024 `[inferred]`. Check
   `QuoteLineItem.UnitPriceUplift`, `RampUpliftType` on the group, and `RampIdentifier`.

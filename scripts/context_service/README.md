@@ -456,7 +456,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 > shapes are confirmed against the public REST references; the two PATCH bodies
 > (`attributes`, `write-through-tags`) are best-effort — re-verify
 > on a live org. Full narrative in
-> `skills/context-service/runtime-and-persistence.md`.
+> `skills/context-service/references/runtime-and-persistence.md`.
 >
 > `examples/contextServiceLifecycle.apex` is a standalone, fill-in-the-placeholders
 > Apex script exercising the same lifecycle via `Context.IndustriesContext` — the
@@ -465,7 +465,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 
 The mechanism (request-scope, the gates, the Apex/Flow path, the dirty-persist
 `errorNodes` limit) is documented once in
-`skills/context-service/runtime-and-persistence.md` — read it before using
+`skills/context-service/references/runtime-and-persistence.md` — read it before using
 these scripts. What's script-specific:
 
 - **Request-scope → `context_session.py` is the entry point.** A `contextId` is

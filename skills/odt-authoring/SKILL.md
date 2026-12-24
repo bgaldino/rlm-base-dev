@@ -58,10 +58,10 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
   ODT is loaded as the generating user, and a user without Omnistudio runtime access gets a
   Success with an empty PDF. An admin run warms the cache and hides this; editing the ODT record
   drops it. Test the persona first, on a cold cache
-  (`document-generation/quote-line-attributes-and-rep-access.md`).
+  (`document-generation/references/quote-line-attributes-and-rep-access.md`).
 - **DO NOT** create depth-uneven hierarchies (sibling branches at different depths) —
   the engine flattens them unpredictably. See the depth-uniformity rule in
-  `document-generation/extract-engine-reference.md`.
+  `document-generation/references/extract-engine-reference.md`.
 
 ## Validation Checks
 
@@ -78,7 +78,7 @@ After creating or editing an ODT:
 
 `docgen_odt_create.py` and any REST edit write an `OmniDataTransform` and its items one call at a
 time; "Done: N created" and exit 0 are not the check. Wait for: none (synchronous); after an item
-edit, re-toggle `IsActive` first (`document-generation/data-mapper-authoring.md`). Query with
+edit, re-toggle `IsActive` first (`document-generation/references/data-mapper-authoring.md`). Query with
 `sf data query --target-org <sf_alias_or_username>`:
 
 - **ODT and items.** `SELECT Id, Name, Type, IsActive FROM OmniDataTransform WHERE Name = '<name>'`
@@ -107,12 +107,12 @@ python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --
 
 ## Deep References
 
-- `document-generation/extract-engine-reference.md` — formula catalog, filter
+- `document-generation/references/extract-engine-reference.md` — formula catalog, filter
   mechanics, hierarchy semantics, depth-uniformity rule, redundant join pattern
-- `document-generation/data-mapper-authoring.md` — programmatic ODT creation via
+- `document-generation/references/data-mapper-authoring.md` — programmatic ODT creation via
   REST API, cloning patterns, shell escaping pitfalls
-- `document-generation/dynamic-images.md` — dynamic image rendering contract
-- `document-generation/quote-line-attributes-and-rep-access.md` — extracting the virtual
+- `document-generation/references/dynamic-images.md` — dynamic image rendering contract
+- `document-generation/references/quote-line-attributes-and-rep-access.md` — extracting the virtual
   `QuoteLineItemAttribute` object, picklist labels, and why a rep's output is blank
 
 ## Examples

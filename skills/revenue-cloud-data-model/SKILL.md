@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
-  version: "1.0.3"
+  version: "2.0.0"
   min_door: "knowledge"
   full_doors: "workstation"
 ---
@@ -97,8 +97,8 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 ## Quick Rules
 
 1. Use `scripts/ai/query_erd.py` to query object details on demand.
-2. Load per-domain files (e.g., `domains/pricing.md`) for detailed field/relationship info.
-3. Cross-domain FKs are documented in `cross-domain-relationships.md`.
+2. Load per-domain files (e.g., `references/domains/pricing.md`) for detailed field/relationship info.
+3. Cross-domain FKs are documented in `references/cross-domain-relationships.md`.
 4. Product2 is the central object — most domains reference it.
 5. Standard fields often have API names without `__c` suffix.
 6. To validate ERD against an org or refresh from a new release, see `skills/schema-validation/SKILL.md`.
@@ -123,7 +123,7 @@ Counts are every object in `erd-data.json` carrying that domain, **including** t
 (excluding those variants gives 239). `Advanced Approvals` folds into Approvals, as
 it does in `DOMAIN_MAP` (`scripts/erd/build_erds.py`), which is what makes 9 domains
 out of 14 raw labels. `python tests/test_erd_doc_counts.py` enforces both, here and
-in every `domains/*.md`; these numbers had drifted to describe nothing measurable
+in every `references/domains/*.md`; these numbers had drifted to describe nothing measurable
 before it existed, so refresh the data and rerun rather than editing a cell.
 
 ## Central Object: Product2
@@ -199,17 +199,17 @@ Product2 + PricebookEntry
 
 For detailed object lists, fields, and relationships within each domain, read the appropriate reference file:
 
-- **PCM**: [domains/pcm.md](domains/pcm.md)
-- **Pricing**: [domains/pricing.md](domains/pricing.md)
-- **Rate Management**: [domains/rates.md](domains/rates.md)
-- **Configurator**: [domains/configurator.md](domains/configurator.md)
-- **Transaction Management**: [domains/transactions.md](domains/transactions.md)
-- **DRO**: [domains/dro.md](domains/dro.md)
-- **Usage Management**: [domains/usage.md](domains/usage.md)
-- **Billing**: [domains/billing.md](domains/billing.md)
-- **Approvals**: [domains/approvals.md](domains/approvals.md)
+- **PCM**: [domains/pcm.md](references/domains/pcm.md)
+- **Pricing**: [domains/pricing.md](references/domains/pricing.md)
+- **Rate Management**: [domains/rates.md](references/domains/rates.md)
+- **Configurator**: [domains/configurator.md](references/domains/configurator.md)
+- **Transaction Management**: [domains/transactions.md](references/domains/transactions.md)
+- **DRO**: [domains/dro.md](references/domains/dro.md)
+- **Usage Management**: [domains/usage.md](references/domains/usage.md)
+- **Billing**: [domains/billing.md](references/domains/billing.md)
+- **Approvals**: [domains/approvals.md](references/domains/approvals.md)
 
-For cross-domain FK mappings: [cross-domain-relationships.md](cross-domain-relationships.md)
+For cross-domain FK mappings: [cross-domain-relationships.md](references/cross-domain-relationships.md)
 
 ## Querying the Data Model
 
@@ -244,12 +244,12 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
 This skill is read-only reference; it writes nothing to an org.
 
 - `python tests/test_erd_doc_counts.py` passes: the headline counts and every per-domain count in this
-  skill and `domains/*.md` equal `docs/erds/erd-data.json`.
+  skill and `references/domains/*.md` equal `docs/erds/erd-data.json`.
 - A named object or field resolves: `python scripts/ai/query_erd.py describe <Object>` lists it. A custom
   `__c` field is never in the ERD; check it with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
 - Before writing SOQL or a data plan from this skill, describe the object in the target org: the
   ERD is the platform schema of one release and a feature-gated object may be absent.
-- A claim about a relationship cites the domain file or `cross-domain-relationships.md`, and a
+- A claim about a relationship cites the domain file or `references/cross-domain-relationships.md`, and a
   count quoted in prose matches `python scripts/ai/query_erd.py stats` for the same scope.
 
 ## Source Data

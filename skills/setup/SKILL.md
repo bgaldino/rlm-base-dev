@@ -43,7 +43,7 @@ library's files, and a closing check. When Salesforce's plugin is installed, thi
 2. **One step at a time.** Say what you found, propose one step, wait for a yes, run it, check
    again. A yes covers that step only.
 3. **Before an install, say four things:** what is installed, from where, where it lands and
-   how to remove it. They are in [`installs.md`](installs.md). Then run it through your client's
+   how to remove it. They are in [`installs.md`](references/installs.md). Then run it through your client's
    own approval prompt.
 4. **Only the `sf` CLI, Python and this library** (its plugin, or where a client has none, its skill
    files or a clone), and on Linux the one small system
@@ -79,7 +79,7 @@ library's files, and a closing check. When Salesforce's plugin is installed, thi
 | "What can I do here?" with no wish to change anything | No | `setup-tiers`: it only looks |
 | Another skill needs the `workstation` door and it is not open | Yes, if the person agrees | Come back to that skill after |
 | Build an org, load data, contribute | No | `toolchain`, or the container in `docker/README.md` of the repository |
-| Connect through the Salesforce MCP Server | No | A second route, for an org prepared for it: `mcp-integration/salesforce-mcp-server.md` |
+| Connect through the Salesforce MCP Server | No | A second route, for an org prepared for it: `mcp-integration/references/salesforce-mcp-server.md` |
 | Windows | No | Not covered here. The vendor's install page is `https://developer.salesforce.com/tools/salesforcecli` |
 
 ## Starting from only a link
@@ -95,11 +95,11 @@ reach their computer, and the sign-in needs their browser. Read and plan from th
    If their app chooses the folder, have them open it there. Run every command from it: the scripts write
    their files to the current folder.
 2. **A copy of this library.** Without one, do step 2 below first, then add it, after a yes, the way
-   `installs.md` says: [the plugin](installs.md#this-librarys-plugin) in Claude Code or Codex,
-   [the skill files or a clone](installs.md#this-library-in-another-client) in another client. On a managed computer install nothing, and read the skills on the web.
+   `references/installs.md` says: [the plugin](references/installs.md#this-librarys-plugin) in Claude Code or Codex,
+   [the skill files or a clone](references/installs.md#this-library-in-another-client) in another client. On a managed computer install nothing, and read the skills on the web.
 3. **Go on from the new copy, in this session.** Open its `skills/setup/SKILL.md` by its full path and
    start at step 1. You cannot start the skill by name yet: a skill installed during a session is not in
-   that session's list. `installs.md` says when it will be. If no copy was added (the person said no, a
+   that session's list. `references/installs.md` says when it will be. If no copy was added (the person said no, a
    managed computer, no Git), go on from the web at step 1, with the hand checks in place of the detector, and do not
    propose it again.
 
@@ -146,13 +146,13 @@ Ask only when something must be installed. On macOS, `profiles status -type enro
 your company's IT?"
 
 If it is, stop installing. Say what is missing, and hand off to
-[`managed-workstations.md`](../toolchain/managed-workstations.md) and the company's own software
+[`managed-workstations.md`](../toolchain/references/managed-workstations.md) and the company's own software
 catalog or IT desk. Come back to step 1 when it is installed. Signing in (step 4) needs no install, so
 it can go on if `sf` is already there. The plugin counts as an install too: it downloads code.
 
 ### 3. Install what is missing
 
-Read [`installs.md`](installs.md) and take the **first route that fits**, one install at a time:
+Read [`installs.md`](references/installs.md) and take the **first route that fits**, one install at a time:
 
 | Missing | Route |
 |---|---|
@@ -173,7 +173,7 @@ No admin rights and no Python: do not look for another way in. Go on without it,
 that skills which run Python scripts will not work yet.
 
 Docker being installed does not change the route. A container is not the simpler choice here;
-`installs.md` says why.
+`references/installs.md` says why.
 
 If your client's sandbox or its approval prompt blocks the install, stop and give the person the
 exact command to run in their own terminal. After each install, run step 1 again. An install is done
@@ -266,7 +266,7 @@ If the query fails, read the error before you act on it:
   sign-in of step 4 again, with the same alias and the org's URL.
 - **The network, a proxy or a certificate:** signing in again will not help. If your sandbox has no
   network, give the person the command to run in their own terminal. For a certificate error, see
-  [`managed-workstations.md`](../toolchain/managed-workstations.md).
+  [`managed-workstations.md`](../toolchain/references/managed-workstations.md).
 - **Anything else** (maintenance, a user with no API access): report it, without any username, org id or URL, and stop.
 
 **Then the scripts.** With Python and the repository's files, show that they work together too. This
@@ -297,7 +297,7 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
    matter says `org_needs: "none"`): run those queries before you use such a skill, or when the
    person asks what this org supports.
 5. Anything still missing, and what that rules out. After an install of this library, when its
-   skills will be in the list (`installs.md`).
+   skills will be in the list (`references/installs.md`).
 6. What the `build` door would add: creating and building orgs, loading data and running `cci`
    tasks. If they want that, go on with [`toolchain`](../toolchain/SKILL.md). It installs much
    more, so ask first.
@@ -305,7 +305,7 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 ## When Salesforce's own plugin is installed
 
 The `salesforce-development` plugin from Salesforce's sf-skills collection checks and updates the `sf` CLI
-too. When it is installed, read [`salesforce-plugin.md`](salesforce-plugin.md) before you use it. In short:
+too. When it is installed, read [`salesforce-plugin.md`](references/salesforce-plugin.md) before you use it. In short:
 
 - **It can check, install and update `sf`.** Its scan contacts the default org, if one is set, and can print
   that org's name: find out first, and ask.
@@ -317,15 +317,15 @@ too. When it is installed, read [`salesforce-plugin.md`](salesforce-plugin.md) b
 
 ## Sub-files
 
-- [`installs.md`](installs.md): read before proposing any install. The commands for each route, what
+- [`installs.md`](references/installs.md): read before proposing any install. The commands for each route, what
   each one puts on the computer, how to remove it, PATH after a TAR install, and why a container
   is not offered.
-- [`salesforce-plugin.md`](salesforce-plugin.md): read when Salesforce's own `salesforce-development`
+- [`salesforce-plugin.md`](references/salesforce-plugin.md): read when Salesforce's own `salesforce-development`
   plugin is installed. Which part it does, what its scan contacts and writes, and the commands it blocks.
 
 ## Examples
 
-Two more, for proposing an install, are at the end of [`installs.md`](installs.md#examples).
+Two more, for proposing an install, are at the end of [`installs.md`](references/installs.md#examples).
 
 **Everything is there.** The detector says `workstation` is `yes`. "You have the CLI, Python and the
 files, so there is nothing to install. Which of these orgs do you want to use?" Then steps 5 and 6.

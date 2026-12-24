@@ -9,7 +9,7 @@ metadata:
   area: configuration
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
-  version: "1.1.0"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -63,7 +63,7 @@ The neighbouring skills own the mechanics this one builds on:
    Price (filtered to the contributing lines) in one with Derived Price; the two never
    share a procedure. Save rejects some combinations (Derived Price with DDS or Promotion
    Execution; Price Propagation with Derived Price, Promotion Execution or Map Line Item). See
-   [`procedure-anatomy-and-ordering.md`](procedure-anatomy-and-ordering.md).
+   [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md).
 4. **Use a List Group to act on a subset of lines.** A top-level element runs for every
    line; a filter (`AdvancedListFilter`) narrows it to the lines it selects. Keep lanes
    mutually exclusive.
@@ -105,10 +105,10 @@ The neighbouring skills own the mechanics this one builds on:
 | Situation | Read |
 |---|---|
 | Configure or fix one element (fields, parameters, limits, errors) | Its file in [Element catalog](#element-catalog) |
-| Add, move or remove elements; any ordering error; stale or lagging values | [`procedure-anatomy-and-ordering.md`](procedure-anatomy-and-ordering.md) |
-| Which procedure is configured, Simulate/activate, procedure plans, output resolution, symptoms without an error. Which procedure actually executed: the Operations Console log in [`runtime-and-observability.md`](runtime-and-observability.md) | [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) |
-| Headless pricing without a quote (inputs, helper script), waterfall, price logs, Operations Console, execution messages, PST order, parallel execution, Apex hooks, limits | [`runtime-and-observability.md`](runtime-and-observability.md) |
-| Prices shown while browsing products (Product Discovery) | [`discovery-procedures.md`](discovery-procedures.md) |
+| Add, move or remove elements; any ordering error; stale or lagging values | [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md) |
+| Which procedure is configured, Simulate/activate, procedure plans, output resolution, symptoms without an error. Which procedure actually executed: the Operations Console log in [`runtime-and-observability.md`](references/runtime-and-observability.md) | [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md) |
+| Headless pricing without a quote (inputs, helper script), waterfall, price logs, Operations Console, execution messages, PST order, parallel execution, Apex hooks, limits | [`runtime-and-observability.md`](references/runtime-and-observability.md) |
+| Prices shown while browsing products (Product Discovery) | [`discovery-procedures.md`](references/discovery-procedures.md) |
 | Export/import/overlay/activate mechanics, Connect errors | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md) |
 | Recipe-table mappings, procedure-plan overlays, build flow order | [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md) |
 | Building ramp quotes end to end | [`../ramped-quotes/SKILL.md`](../ramped-quotes/SKILL.md) |
@@ -133,7 +133,7 @@ python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> \
 ```
 
 Then confirm which procedure Revenue Settings actually uses and whether a procedure plan
-calls it (see [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md)).
+calls it (see [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md)).
 To copy a known-good element between orgs, slice it into an overlay with
 `export_expression_set_overlay.py` (expression-sets → script routing).
 
@@ -144,33 +144,33 @@ snapshot of the procedures this repo deploys; check it again with the discovery 
 
 | Builder element | `actionType` | Sub-file | Shipped here |
 |---|---|---|---|
-| Pricing Setting | `PricingSettings` | [`elements/pricing-setting.md`](elements/pricing-setting.md) | yes |
-| Map Line Item | `BreakdownLineMapping` | [`elements/map-line-item.md`](elements/map-line-item.md) | yes |
-| List Price (incl. contract pricing) | `ListPrice` | [`elements/list-price.md`](elements/list-price.md) | yes |
-| Derived Price | `DerivedPricing` | [`elements/derived-price.md`](elements/derived-price.md) | PRM, Recalc |
-| Decision table / matrix lookup | `GetOutputsFromDecisionTable`, `GetOutputsFromDecisionMatrix` | [`elements/decision-table-lookups.md`](elements/decision-table-lookups.md) | no |
-| Volume Discount, Tier Discount | `VolumeDiscount`, `VolumeTierDiscount` | [`elements/volume-and-tier-discount.md`](elements/volume-and-tier-discount.md) | volume |
-| Manual Discount | `ManualDiscount` | [`elements/manual-discount.md`](elements/manual-discount.md) | yes |
-| Attribute-Based Price | `AttributeDiscount` | [`elements/attribute-based-price.md`](elements/attribute-based-price.md) | yes |
-| Bundle-Based Price | `BundleDiscount` | [`elements/bundle-based-price.md`](elements/bundle-based-price.md) | yes |
-| Price Adjustment Matrix | `PriceAdjustmentMatrix` | [`elements/price-adjustment-matrix.md`](elements/price-adjustment-matrix.md) | PRM |
-| Attribute Adjustment Price (undocumented in Help) | `AttributeAdjustmentMatrix` | [`elements/attribute-adjustment-matrix.md`](elements/attribute-adjustment-matrix.md) | no |
-| Formula-Based Pricing (commitment-term discount pattern: [`commitment-term-discount.md`](elements/commitment-term-discount.md)) | `FormulaBasedPricing` | [`elements/formula-based-pricing.md`](elements/formula-based-pricing.md) | yes |
-| List Group / List Operation | `ListGroup` / `AdvancedListFilter` (step types) | [`elements/list-group-and-list-operation.md`](elements/list-group-and-list-operation.md) | yes |
-| Assignment | `AssignmentElement` | [`elements/assignment.md`](elements/assignment.md) | yes |
-| Aggregate Price | `GroupingAndAggregatePricing` | [`elements/aggregate-price.md`](elements/aggregate-price.md) | yes (SUM) |
-| Price Propagation | `PricingPropagation` | [`elements/price-propagation.md`](elements/price-propagation.md) | no |
-| Discount Distribution Service | `DiscountDistributionService` | [`elements/discount-distribution-service.md`](elements/discount-distribution-service.md) | yes |
-| Price Revision (compound ramp uplift: [`price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md)) | `PriceRevision` | [`elements/price-revision.md`](elements/price-revision.md) | yes |
-| Proration, Subscription Price | `Proration`, `SubscriptionPricing` | [`elements/proration-and-subscription.md`](elements/proration-and-subscription.md) | yes |
-| Rounding Values | `RoundingValues` | [`elements/rounding-values.md`](elements/rounding-values.md) | no |
-| Stop Pricing | `StopPricing` | [`elements/stop-pricing.md`](elements/stop-pricing.md) | no |
-| Price Tracking | `MinimumPrice` | [`elements/price-tracking.md`](elements/price-tracking.md) | no |
-| Promotion Execution | `PromotionExecution` for Revenue Cloud procedures (other variants: see the file) | [`elements/promotion-execution.md`](elements/promotion-execution.md) | no |
+| Pricing Setting | `PricingSettings` | [`elements/pricing-setting.md`](references/elements/pricing-setting.md) | yes |
+| Map Line Item | `BreakdownLineMapping` | [`elements/map-line-item.md`](references/elements/map-line-item.md) | yes |
+| List Price (incl. contract pricing) | `ListPrice` | [`elements/list-price.md`](references/elements/list-price.md) | yes |
+| Derived Price | `DerivedPricing` | [`elements/derived-price.md`](references/elements/derived-price.md) | PRM, Recalc |
+| Decision table / matrix lookup | `GetOutputsFromDecisionTable`, `GetOutputsFromDecisionMatrix` | [`elements/decision-table-lookups.md`](references/elements/decision-table-lookups.md) | no |
+| Volume Discount, Tier Discount | `VolumeDiscount`, `VolumeTierDiscount` | [`elements/volume-and-tier-discount.md`](references/elements/volume-and-tier-discount.md) | volume |
+| Manual Discount | `ManualDiscount` | [`elements/manual-discount.md`](references/elements/manual-discount.md) | yes |
+| Attribute-Based Price | `AttributeDiscount` | [`elements/attribute-based-price.md`](references/elements/attribute-based-price.md) | yes |
+| Bundle-Based Price | `BundleDiscount` | [`elements/bundle-based-price.md`](references/elements/bundle-based-price.md) | yes |
+| Price Adjustment Matrix | `PriceAdjustmentMatrix` | [`elements/price-adjustment-matrix.md`](references/elements/price-adjustment-matrix.md) | PRM |
+| Attribute Adjustment Price (undocumented in Help) | `AttributeAdjustmentMatrix` | [`elements/attribute-adjustment-matrix.md`](references/elements/attribute-adjustment-matrix.md) | no |
+| Formula-Based Pricing (commitment-term discount pattern: [`commitment-term-discount.md`](references/elements/commitment-term-discount.md)) | `FormulaBasedPricing` | [`elements/formula-based-pricing.md`](references/elements/formula-based-pricing.md) | yes |
+| List Group / List Operation | `ListGroup` / `AdvancedListFilter` (step types) | [`elements/list-group-and-list-operation.md`](references/elements/list-group-and-list-operation.md) | yes |
+| Assignment | `AssignmentElement` | [`elements/assignment.md`](references/elements/assignment.md) | yes |
+| Aggregate Price | `GroupingAndAggregatePricing` | [`elements/aggregate-price.md`](references/elements/aggregate-price.md) | yes (SUM) |
+| Price Propagation | `PricingPropagation` | [`elements/price-propagation.md`](references/elements/price-propagation.md) | no |
+| Discount Distribution Service | `DiscountDistributionService` | [`elements/discount-distribution-service.md`](references/elements/discount-distribution-service.md) | yes |
+| Price Revision (compound ramp uplift: [`price-revision-compound-uplift.md`](references/elements/price-revision-compound-uplift.md)) | `PriceRevision` | [`elements/price-revision.md`](references/elements/price-revision.md) | yes |
+| Proration, Subscription Price | `Proration`, `SubscriptionPricing` | [`elements/proration-and-subscription.md`](references/elements/proration-and-subscription.md) | yes |
+| Rounding Values | `RoundingValues` | [`elements/rounding-values.md`](references/elements/rounding-values.md) | no |
+| Stop Pricing | `StopPricing` | [`elements/stop-pricing.md`](references/elements/stop-pricing.md) | no |
+| Price Tracking | `MinimumPrice` | [`elements/price-tracking.md`](references/elements/price-tracking.md) | no |
+| Promotion Execution | `PromotionExecution` for Revenue Cloud procedures (other variants: see the file) | [`elements/promotion-execution.md`](references/elements/promotion-execution.md) | no |
 
 Discovery-only elements (`MapProduct`, `RuleFetch`, `AssetDiscovery`) are covered in
-[`discovery-procedures.md`](discovery-procedures.md). No element file yet: `PriceGuidance`
-(pilot-gated; see [`price-tracking.md`](elements/price-tracking.md)) and `CommercePricing`
+[`discovery-procedures.md`](references/discovery-procedures.md). No element file yet: `PriceGuidance`
+(pilot-gated; see [`price-tracking.md`](references/elements/price-tracking.md)) and `CommercePricing`
 (must stand alone; see the anatomy save-time table). Qualification elements such as
 `EvaluateQualification` belong to qualification procedures, not pricing.
 
@@ -216,14 +216,14 @@ how to round-trip it are expression-sets territory.
    back). Don't activate the procedure plan as part of this: this repo leaves it inactive
    because an active plan re-runs pricing (doubled price revision or header discount) and
    truncates the waterfall [Repo]; see
-   [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) section 3.
+   [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md) section 3.
 7. **Re-price a real quote** and query the persisted fields. Keep the clone and the test
    quote for the record.
 
 ## Examples
 
 **Partner can't get Aggregate Price to work.** Read
-[`elements/aggregate-price.md`](elements/aggregate-price.md) → *Troubleshooting*. Check
+[`elements/aggregate-price.md`](references/elements/aggregate-price.md) → *Troubleshooting*. Check
 that the Output and GroupBy tags are at the same context level, that the step sits
 after DDS in a procedure with one, or after Derived Price otherwise (a procedure with DDS rejects any other step after it except Aggregate or Rounding), that derived-price
 lines are excluded with the Where conditions on `DerivedPricingAttribute` (keep them even when
@@ -233,22 +233,22 @@ JSON (it is not in the waterfall).
 
 **Add a header margin percent.** Don't add a trailing formula step: in a procedure with DDS it is
 rejected after DDS and stale before the aggregates. Use a record formula field over the aggregated
-cost and margin. See [`procedure-anatomy-and-ordering.md`](procedure-anatomy-and-ordering.md)
+cost and margin. See [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md)
 → *Rule 1* and the margin caveat.
 
 **Quantity discount by bands.** Choose Volume Discount (the whole quantity priced at the
 band it reaches) or Tier Discount (each band priced separately) with
-[`elements/volume-and-tier-discount.md`](elements/volume-and-tier-discount.md). Then
+[`elements/volume-and-tier-discount.md`](references/elements/volume-and-tier-discount.md). Then
 refresh the adjustment-tier decision table before you Simulate. Units added on an amendment
 don't re-band as shipped; that file has the measured overlay that makes them.
 
 **Extra discount for a long commitment term.** No pricing element is built for term-based discounts.
 Use a List Group whose filter selects the long-term lines and whose Formula-Based Pricing step
 rewrites `NetUnitPrice`, placed before the term pricing groups. The filter, formula and placement
-are in [`elements/commitment-term-discount.md`](elements/commitment-term-discount.md), measured
+are in [`elements/commitment-term-discount.md`](references/elements/commitment-term-discount.md), measured
 live on 264.
 
-**Compound ramp uplift is flat.** Read [`elements/price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md)
+**Compound ramp uplift is flat.** Read [`elements/price-revision-compound-uplift.md`](references/elements/price-revision-compound-uplift.md)
 → prerequisites. A blank Uplift Method silently gives a standard (non-compound) uplift.
 
 ## Validation Checks
@@ -312,7 +312,7 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   and `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
   with `sf data query --target-org <sf_alias_or_username>`: the intended version is enabled at the intended
   Rank and the rows equal what you wrote, value by value
-  ([`elements/decision-table-lookups.md`](elements/decision-table-lookups.md#writing-decision-matrix-rows)).
+  ([`elements/decision-table-lookups.md`](references/elements/decision-table-lookups.md#writing-decision-matrix-rows)).
 - **Revenue Settings default procedure** (the Setup pill, `configure_revenue_settings`).
   Wait for: none. No headless query reads this value (*Operations* section 1), so read the
   Setup pill, or price one line and confirm the new step in its waterfall; otherwise label it
@@ -326,43 +326,43 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   (pricing itself is synchronous). Query the persisted fields, for example
   `SELECT Product2.StockKeepingUnit, UnitPrice, NetUnitPrice, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'`
   (for an order reprice, the same fields from `OrderItem WHERE OrderId = '<order>'`),
-  plus the element's own fields from its file in `elements/`, and compare each with the
+  plus the element's own fields from its file in `references/elements/`, and compare each with the
   Simulate output and a hand-computed value. Check every line you meant to change and one
   you did not.
 
 ## Sub-files
 
-- [`procedure-anatomy-and-ordering.md`](procedure-anatomy-and-ordering.md) — procedure
+- [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md) — procedure
   shape, phase order of the shipped default, and the cross-element ordering rules (the
   closing block, DDS → aggregates, reload from the record, pricing loops). Read it before
   adding, moving or removing any element.
-- [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) — default
+- [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md) — default
   procedure and Revenue Settings, Simulate/activate/versions, procedure plans (summary),
   output resolution, context tag mapping, decision-table sync, and a symptom table for
   cases with no error.
-- [`runtime-and-observability.md`](runtime-and-observability.md) — headless API check,
+- [`runtime-and-observability.md`](references/runtime-and-observability.md) — headless API check,
   waterfall/logs/decision explainer, Operations Console, batch jobs, execution messages,
   Place Sales Transaction order, parallel execution, Apex hooks, runtime guardrails, limits.
-- [`pricing-preference-and-plan-cache.md`](pricing-preference-and-plan-cache.md) — cycling the plan version after a
+- [`pricing-preference-and-plan-cache.md`](references/pricing-preference-and-plan-cache.md) — cycling the plan version after a
   deploy, PricingPreference Force/System/Skip, and reading a saved line's waterfall.
-- [`discovery-procedures.md`](discovery-procedures.md) — Product Discovery pricing
+- [`discovery-procedures.md`](references/discovery-procedures.md) — Product Discovery pricing
   procedures and the discovery-only elements.
-- `elements/*.md` — one file per pricing element (see the [Element catalog](#element-catalog)):
+- `references/elements/*.md` — one file per pricing element (see the [Element catalog](#element-catalog)):
   what it computes, Builder field → parameter mapping, placement, rules and limits,
   metadata shape (where one is known), shipped snapshot, how to verify, troubleshooting,
   open questions.
-- [`elements/commitment-term-discount.md`](elements/commitment-term-discount.md) — a
+- [`elements/commitment-term-discount.md`](references/elements/commitment-term-discount.md) — a
   commitment-term discount (annual Term Defined lines committed 48+ months get a further
   percentage off) built from a List Group filter and Formula-Based Pricing: tags, filter logic,
   rounding, placement before term pricing, the overlay, a measured headless-pricing result, what
   real quote lines must carry (term in the selling model's unit, ramp lines, a header switch), and
   the Price Adjustment Matrix alternative, plus rounding before a negotiated discount. Read it when
   a discount depends on the subscription term.
-- [`elements/root-answer-child-price.md`](elements/root-answer-child-price.md) — a child line's
+- [`elements/root-answer-child-price.md`](references/elements/root-answer-child-price.md) — a child line's
   price driven by an answer on the bundle root (for example a regional uplift on some children):
   the documented routes (CML `parent()` into a price-impacting child attribute, Formula-Based
-  Pricing over a header tag, a Price Adjustment Matrix), each cited; routes 1 to 3 measured (route 3 worked over an SObject-sourced decision table; rows loaded into a CSV table with the repo toolkit returned no rows [Measured: 2026-11-29, 264, fresh scratch, two orgs], while rows in a table built and filled in Setup matched and priced [Measured: 2026-11-29, 264, fresh scratch, one org]; the toolkit rows had been posted without a file-import version, which the uploader now sends — see `../decision-tables/authoring-and-data-model.md` → *CSV Based tables*).
-- [`elements/price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md)
+  Pricing over a header tag, a Price Adjustment Matrix), each cited; routes 1 to 3 measured (route 3 worked over an SObject-sourced decision table; rows loaded into a CSV table with the repo toolkit returned no rows [Measured: 2026-11-29, 264, fresh scratch, two orgs], while rows in a table built and filled in Setup matched and priced [Measured: 2026-11-29, 264, fresh scratch, one org]; the toolkit rows had been posted without a file-import version, which the uploader now sends — see `../decision-tables/references/authoring-and-data-model.md` → *CSV Based tables*).
+- [`elements/price-revision-compound-uplift.md`](references/elements/price-revision-compound-uplift.md)
   — compound ramp uplift on Price Revision: prerequisites, ramp-path bindings, tracked
   default vs the 264 template, the compounding arithmetic, rounding after the uplift, and what
   can't compound.

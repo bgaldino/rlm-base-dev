@@ -105,7 +105,7 @@ skill), adapted to this repo's conventions
    matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
    behaviour, traced]. The date-format and amendment-window refusals for the same
    calls, and the full error table, are in
-   [`asset-lifecycle-changes/amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md).
+   [`asset-lifecycle-changes/references/amend-contract-assets.md`](../asset-lifecycle-changes/references/amend-contract-assets.md).
    A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
    RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced]. [Open: reproduce the message
    and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
@@ -134,7 +134,7 @@ skill), adapted to this repo's conventions
   derives lifecycle records. (The augment Apex only *adds* history to an asset the
   platform already made, and reuses that asset's own selling model.) This is the
   rule for demo renewal data. Loading a customer's installed base without its order history is a
-  different job ([asset-migration.md](../asset-lifecycle-changes/asset-migration.md)), and Help documents inserting the records directly for it
+  different job ([asset-migration.md](../asset-lifecycle-changes/references/asset-migration.md)), and Help documents inserting the records directly for it
   [Help: [direct asset creation](https://help.salesforce.com/s/articleView?id=ind.rev_asset_migration_flow_direct_assets_creation.htm&type=5), live page read 2026-12-23, not in the snapshot].
 - **DO NOT** expect a second `augment_asset_lifecycle.apex` run to change an
   already-augmented asset — the pristine guard skips it (a no-op, not a duplicate
@@ -202,7 +202,7 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
-was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/cancel-swap-and-linking.md#linking-a-renewal-or-amendment));
+was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment));
 renewal timing, Opportunity linking and credits are in `asset-lifecycle-changes`.
 
 **What the auto-renew template passes.** It sends `initiateRenewal` only the asset ids and the output type

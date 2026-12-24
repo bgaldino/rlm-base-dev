@@ -649,7 +649,7 @@ def check_docs_state_the_real_count(_d, registered=0):
     # into the skill; the sentence went with it, leaving this leg permanently
     # unsatisfiable, so the guard could no longer catch the drift it exists for.
     for rel, pattern in (
-            ("skills/usage-consumption/verification.md", r"(\d+) checks, no org needed"),
+            ("skills/usage-consumption/references/verification.md", r"(\d+) checks, no org needed"),
             ("skills/usage-consumption/SKILL.md", r"the (\d+) offline invariants")):
         name = os.path.basename(rel)
         try:

@@ -4665,7 +4665,7 @@ check("the drift scope no longer includes hand-authored docs/references/",
 # lives inside a cmd=None runtime branch, which is exactly where an ungated input hides.
 drift_check = check_named("cci_reference_drift")
 check("the cci_reference_drift check still exists under that name", drift_check is not None)
-drift_scope = [f"skills/cci-orchestration/{n}"
+drift_scope = [f"skills/cci-orchestration/references/{n}"
                for n in re.findall(r'"([^"]+\.md)"', drift_code)]
 check("the drift scope was parsed out of the function", len(drift_scope) == 3, drift_scope)
 unselecting = ([g for g in drift_scope if not pr_gate.selects(drift_check, [g])]
@@ -4681,7 +4681,7 @@ check("every generated file the drift check judges can select it", not unselecti
 real_run, real_git = pr_gate.run, pr_gate.git
 try:
     pr_gate.run = lambda cmd: (0, "regenerated", 0.0)
-    pr_gate.git = lambda argv, what: " M skills/cci-orchestration/tasks-reference.md\n"
+    pr_gate.git = lambda argv, what: " M skills/cci-orchestration/references/tasks-reference.md\n"
     dirty_code, dirty_out, _ = pr_gate.run_cci_reference_drift()
     pr_gate.git = lambda argv, what: ""
     clean_code, _, _ = pr_gate.run_cci_reference_drift()
@@ -6448,7 +6448,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 974
+EXPECTED = 977
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

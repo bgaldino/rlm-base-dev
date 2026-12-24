@@ -222,7 +222,7 @@ metadata:
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   min_door: "knowledge"
   full_doors: "workstation"
-  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
   org_needs: "usage-tools,qb-catalog"
@@ -477,8 +477,9 @@ ran, first state what it showed with a `[Measured: …]` tag. List every open it
 
 Split a sub-file when any of these are true:
 
-- The top-level skill is becoming difficult to scan or is approaching a few
-  hundred lines.
+- The top-level skill is becoming difficult to scan or its `SKILL.md` body is over 18,000
+  characters. That is the target, which leaves headroom under the length some clients flag;
+  `python scripts/ai/check_skill_size.py` measures it, and the gate only prints a notice.
 - Only some tasks need the content, such as one product domain, one framework,
   one release, or one advanced troubleshooting path.
 - The content is reference-heavy: generated indexes, object maps, feature
@@ -489,21 +490,25 @@ Split a sub-file when any of these are true:
 
 Sub-file rules:
 
-1. Place the file under the parent skill directory unless it is a shared docs
-   artifact that already belongs elsewhere.
+1. Place the file in the parent skill's `references/` folder: a worked example in `examples/`, a
+   template to copy or a data file in `assets/`, a script in `scripts/`. Only `SKILL.md`, an
+   optional `README.md` and these folders (plus `tests/`) may sit at a skill's root;
+   `check_skill_packaging.py` fails anything else. A shared docs artifact stays where it is.
 2. Link the sub-file from the parent `SKILL.md` with a clear "read this when..."
    condition.
 3. Describe it in the parent `SKILL.md`'s own sub-file list. That list is the
    only registry — `AGENTS.md` carries no second-level index, so a sub-file that
    is not described by its parent is effectively undiscoverable. **Write the
-   filename as a code span (`` `sub-file.md` ``) or a Markdown link** — those are
+   filename as a code span (`` `references/sub-file.md` ``) or a Markdown link** — those are
    the two forms `analyze_agent_tooling.py check` recognizes as registration, so
    a name mentioned only in running prose fails the gate. A path relative to the
    skill directory, to `skills/`, or to the repo root all work, as does a
-   glob (`` `domains/*.md` ``) for a whole sub-directory.
-4. Keep sub-files one level deep when possible. Avoid nested reference chains.
+   glob (`` `references/domains/*.md` ``) for a whole sub-directory.
+4. Keep sub-files directly in `references/` when possible; a group folder inside it, such as
+   `references/elements/`, is fine. Avoid nested reference chains.
 5. If a sub-file is generated, mark it as generated and document the command
    that refreshes it.
+6. Start a sub-file of more than 500 lines with a `## Contents` list of its sections.
 
 ---
 
@@ -529,10 +534,10 @@ rule.
   declares it (see [Org needs](#org-needs)): do not restate it in prose as a flag name.
 - List `mcp` only with a dated `mcp_measured`: the live check that showed the skill works
   through a Salesforce MCP Server connector. What has been measured is in
-  [`mcp-door.md`](../mcp-integration/mcp-door.md).
+  [`mcp-door.md`](../mcp-integration/references/mcp-door.md).
 - A skill is also installed without the repository (zip, installer) and inside a plugin.
   Keep every file a reader needs in order to plan inside the skill's folder, and run `python scripts/ai/check_skill_packaging.py`.
-  [Testing a no-clone install](cursor-rules-and-consumption.md#testing-a-no-clone-install)
+  [Testing a no-clone install](references/cursor-rules-and-consumption.md#testing-a-no-clone-install)
   has the check.
 
 ### `AGENTS.md`
@@ -600,7 +605,7 @@ canonical index.
 
 <a name="cursor-rules-for-file-pattern-injection"></a>
 
-Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#cursor-rules-for-file-pattern-injection): authoring a Cursor rule that injects a skill by file pattern.
+Moved to [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md#cursor-rules-for-file-pattern-injection): authoring a Cursor rule that injects a skill by file pattern.
 
 ---
 
@@ -608,13 +613,13 @@ Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#cur
 
 <a name="testing-non-cursor-consumption"></a>
 
-Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#testing-non-cursor-consumption): testing that a non-Cursor tool consumes the skill.
+Moved to [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md#testing-non-cursor-consumption): testing that a non-Cursor tool consumes the skill.
 
 ---
 
 ## Sub-files
 
-- [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md): read when adding a Cursor rule that
+- [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md): read when adding a Cursor rule that
   injects a skill by file pattern, when testing that a non-Cursor tool consumes a skill, or
   when checking that a skill still works from a zip, installer or plugin install.
 
@@ -641,7 +646,7 @@ User request: "Add more detailed Robot shadow DOM patterns."
 
 Do:
 
-1. Add or update `skills/robot-testing/setup-ui-shadow-dom.md`.
+1. Add or update `skills/robot-testing/references/setup-ui-shadow-dom.md`.
 2. Link it from `skills/robot-testing/SKILL.md` with a read condition,
    and describe it in that skill's own sub-file list. Nothing goes in `AGENTS.md`.
 3. Do not create a separate top-level skill unless the workflow needs separate

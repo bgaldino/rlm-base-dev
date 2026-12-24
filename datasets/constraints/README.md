@@ -48,7 +48,7 @@ relation is cart-level.
 
 ## CCI integration
 
-Use the generated [`prepare_constraints` flow reference](../../skills/cci-orchestration/flows-reference.md#prepare_constraints)
+Use the generated [`prepare_constraints` flow reference](../../skills/cci-orchestration/references/flows-reference.md#prepare_constraints)
 for current ordering, task options, and guards. The `constraints` flag controls
 metadata, permissions, and context setup. The independent `constraints_data` flag
 controls Robot settings, validation, import, and activation; model operations also

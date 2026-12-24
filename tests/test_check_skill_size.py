@@ -46,12 +46,21 @@ class SkillSize(unittest.TestCase):
                          {"accents": 5, "crlf": 5})
 
     def test_reports_largest_first_and_exits_zero_by_default(self):
+        self.assertEqual(size.DEFAULT_LIMIT, 18000)
         self.skill("small", FRONT + "a" * 10)
         self.skill("large", FRONT + "a" * (size.DEFAULT_LIMIT + 1))
         code, out, _ = self.run_main()
         self.assertEqual(code, 0)
         self.assertIn(f"2 skills, 1 with a body over {size.DEFAULT_LIMIT} characters", out)
         self.assertLess(out.index("| `large` |"), out.index("| `small` |"))
+        warned = [line for line in out.splitlines() if line.startswith("WARN ")]
+        self.assertEqual(len(warned), 1, out)
+        self.assertIn(f"large ({size.DEFAULT_LIMIT + 1})", warned[0])
+        self.assertNotIn("small", warned[0])
+
+    def test_no_warning_when_every_body_fits(self):
+        self.skill("small", FRONT + "a" * 10)
+        self.assertNotIn("WARN", self.run_main()[1])
 
     def test_fail_over_exits_one_only_above_the_limit(self):
         self.skill("edge", FRONT + "a" * 100)

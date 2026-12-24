@@ -113,7 +113,7 @@ dunning, late fees and disputes.
 
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
-| Set up usage resources, units, policies, grants, commitments and wallets | Walk the usage setup and what each piece is for | [Usage setup](../../skills/usage-consumption/usage-setup.md) |
+| Set up usage resources, units, policies, grants, commitments and wallets | Walk the usage setup and what each piece is for | [Usage setup](../../skills/usage-consumption/references/usage-setup.md) |
 | Define rates and how rating finds one | Set up rate cards, entries, tiers and adjustments; trace which table a lookup reads | [Rate management](../../skills/rate-management/SKILL.md) |
 | Build, rate and verify a consumption demo | Create a usage asset, record usage, rate it and check the result | [Usage and consumption](../../skills/usage-consumption/SKILL.md) |
 | Bill usage | Route to schedules and invoicing | [Billing operations](../../skills/billing-operations/SKILL.md) |
@@ -155,7 +155,7 @@ toolchain (`build`). If you work in an org somebody else built, start from
 | Build a partner development org | Apply the runtime-only feature overrides and verify they revert | [PDE org build](../../skills/pde-org-build/SKILL.md) |
 | Connect an agent to an org through MCP | Stand up and inspect the MCP servers and client login | [MCP integration](../../skills/mcp-integration/SKILL.md) |
 | Add a feature or metadata | Place it in the right directory and order | [Repository integration](../../skills/repo-integration/SKILL.md) |
-| Pull UX changes made in an org back into source | Capture, review and apply drift | [UX assembly and retrieve](../../skills/repo-integration/ux-assembly-retrieve.md) |
+| Pull UX changes made in an org back into source | Capture, review and apply drift | [UX assembly and retrieve](../../skills/repo-integration/references/ux-assembly-retrieve.md) |
 
 ## Diagnose and keep it correct
 
@@ -231,7 +231,7 @@ Chain skills in this order. Each step names the decision or proof it produces.
 4. [Troubleshooting](../../skills/troubleshooting/SKILL.md): when a step fails.
 
 **Prepare a usage-based demo**
-1. [Usage setup](../../skills/usage-consumption/usage-setup.md):
+1. [Usage setup](../../skills/usage-consumption/references/usage-setup.md):
    resources, grants, commitments.
 2. [Rate management](../../skills/rate-management/SKILL.md): rate cards and rating.
 3. [Usage and consumption](../../skills/usage-consumption/SKILL.md):

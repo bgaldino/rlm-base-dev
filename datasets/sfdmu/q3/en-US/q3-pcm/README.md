@@ -121,7 +121,7 @@ ProductCategoryProduct.csv               # 72 records
   step needed: on 2026-11-24 such updates showed at once on Browse Catalogs cards and in the
   configurator header, with no search-index rebuild), or reload this
   plan (`insert_q3_pcm_data`, then the `refresh_all_decision_tables` flow and the
-  `rebuild_search_index` task, as `skills/product-catalog-modeling/catalogs-and-loading.md`
+  `rebuild_search_index` task, as `skills/product-catalog-modeling/references/catalogs-and-loading.md`
   step 6 orders them). A reload resets every q3-pcm record to the plan's values, overwriting
   edits made on the org, so it is the simpler choice only on an org with no catalog edits; an
   org loaded before todo 325 should be rebuilt rather than reloaded (see the note at the top of

@@ -58,7 +58,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 8. **Route ODT deep work to ODT skill** — hierarchy design, mapper structure,
    filter semantics, and array-depth debugging live in `../odt-authoring/SKILL.md`.
 9. **Dynamic image contract is strict** — `IMG_*:src` must resolve to
-   ContentDocument (`069`) plus width/height; see `dynamic-images.md`.
+   ContentDocument (`069`) plus width/height; see `references/dynamic-images.md`.
 
 
 ## DO NOT
@@ -89,9 +89,9 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 | Wire up Extract + Transform ODTs for a template | Use `../odt-authoring/SKILL.md` |
 | Add fields/tokens to an existing template | Yes |
 | Troubleshoot blank output or generation errors | Yes |
-| Add dynamic images to a template | Yes — see `dynamic-images.md` |
-| Size a large document or a large quote, or plan a move off package templates | Yes — see `large-files-and-limits.md` |
-| Print configurator attributes on a quote line, or fix a rep's generation | Yes — see `quote-line-attributes-and-rep-access.md` |
+| Add dynamic images to a template | Yes — see `references/dynamic-images.md` |
+| Size a large document or a large quote, or plan a move off package templates | Yes — see `references/large-files-and-limits.md` |
+| Print configurator attributes on a quote line, or fix a rep's generation | Yes — see `references/quote-line-attributes-and-rep-access.md` |
 | Create ODT items programmatically via API | Use `../odt-authoring/SKILL.md` |
 
 ---
@@ -100,15 +100,15 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 
 | Task | Read |
 |---|---|
-| List, replace, create or download a template; execute an Extract or Transform; lint or diff ODTs; generate end to end; helper scripts; Context Service DGP fields | [template-lifecycle-and-testing.md](template-lifecycle-and-testing.md) |
-| Stage-by-stage data flow; token syntax (scalar, section, IF_, IMG_, HYP_, RTB_); page-break rules | [architecture-and-tokens.md](architecture-and-tokens.md) |
-| Extract and Transform item fields; the DocumentTemplate record | [item-types-and-template-record.md](item-types-and-template-record.md) |
-| Blank or wrong output, engine errors, Extract architecture pitfalls | [troubleshooting.md](troubleshooting.md) |
-| Create Extract and Transform ODTs through the API, cloning patterns, shell escaping | [data-mapper-authoring.md](data-mapper-authoring.md) |
-| Formula catalog, filter mechanics, hierarchy and array semantics, Preview API | [extract-engine-reference.md](extract-engine-reference.md) |
-| Dynamic images (`IMG_` tokens) | [dynamic-images.md](dynamic-images.md) |
-| Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md) |
-| Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](large-files-and-limits.md) |
+| List, replace, create or download a template; execute an Extract or Transform; lint or diff ODTs; generate end to end; helper scripts; Context Service DGP fields | [template-lifecycle-and-testing.md](references/template-lifecycle-and-testing.md) |
+| Stage-by-stage data flow; token syntax (scalar, section, IF_, IMG_, HYP_, RTB_); page-break rules | [architecture-and-tokens.md](references/architecture-and-tokens.md) |
+| Extract and Transform item fields; the DocumentTemplate record | [item-types-and-template-record.md](references/item-types-and-template-record.md) |
+| Blank or wrong output, engine errors, Extract architecture pitfalls | [troubleshooting.md](references/troubleshooting.md) |
+| Create Extract and Transform ODTs through the API, cloning patterns, shell escaping | [data-mapper-authoring.md](references/data-mapper-authoring.md) |
+| Formula catalog, filter mechanics, hierarchy and array semantics, Preview API | [extract-engine-reference.md](references/extract-engine-reference.md) |
+| Dynamic images (`IMG_` tokens) | [dynamic-images.md](references/dynamic-images.md) |
+| Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md) |
+| Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](references/large-files-and-limits.md) |
 | What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
 
 ---
@@ -117,7 +117,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 
 ### Before generation
 
-1. Both ODTs are Active (`IsActive: true`); keep them Active, although a 264.15.6 generation with them inactive succeeded (see `template-lifecycle-and-testing.md`)
+1. Both ODTs are Active (`IsActive: true`); keep them Active, although a 264.15.6 generation with them inactive succeeded (see `references/template-lifecycle-and-testing.md`)
 2. DocumentTemplate references correct ODT names (exact match, case-sensitive)
 3. No items with null `OutputObjectName`:
    ```sql
@@ -153,7 +153,7 @@ success line is not the check.
   `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex` sets only
   `IsActive`) is [Open: activate the new version with the Apex and read back `Status` and the previous version]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
-  must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `template-lifecycle-and-testing.md`.
+  must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `references/template-lifecycle-and-testing.md`.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
   Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
   must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`
@@ -177,7 +177,7 @@ success line is not the check.
 
 ## Platform Behavior Reference
 
-> Full detail: **[`extract-engine-reference.md`](extract-engine-reference.md)**
+> Full detail: **[`extract-engine-reference.md`](references/extract-engine-reference.md)**
 > (formula catalog, filter mechanics, hierarchy semantics, array patterns, Preview API)
 
 Verified on Release 262, API v67.0; not re-verified on the active release.
@@ -208,7 +208,7 @@ the rep set to "fix" this.
 A generating user also needs Omnistudio runtime access (Omnistudio User, `OmniStudioExecution`, with its
 licence) to read the data mapper when its definition is not cached. Without it the run reports Success with an
 empty PDF [Measured: 2026-11-30, 264, fresh default scratch build]. A warm cache hides this, so test cold:
-[quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md).
+[quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md).
 
 ### Formula Quick Reference
 
@@ -228,7 +228,7 @@ Alphanumeric only (no underscores/spaces). Use camelCase: `RLMQuoteExtractBasic`
 
 ### Creating a complete template pipeline
 
-See `data-mapper-authoring.md` for the programmatic API approach to creating
+See `references/data-mapper-authoring.md` for the programmatic API approach to creating
 Extract + Transform ODTs with all items.
 
 ### Adding a new field to an existing template
@@ -259,7 +259,7 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 - **Binary fix**: `fix_document_template_binaries` uploads correct `.docx` binary
   after metadata deploy, as a guard: a batch deploy seen in or before March 2026 left templates with the wrong
   binary (cause not isolated) [Repo: commit 4566619a7]. A 264.15.6 four-template deploy keeps each binary
-  (see `template-lifecycle-and-testing.md`).
+  (see `references/template-lifecycle-and-testing.md`).
 - **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service
   instead of ODTs — see the setup guide for that path.

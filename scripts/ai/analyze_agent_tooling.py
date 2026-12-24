@@ -734,9 +734,9 @@ def _names_subfile(parent_text: str, sub: Path, skill_dir: Path, root: Path) -> 
 
     So resolve each referenced token to a real path and compare it to this
     sub-file. Three bases are tried because all three are in live use: relative
-    to the skill directory (``domains/usage.md``), relative to the skills root
-    (``troubleshooting/large-deal-preprocess-reference.md``), and repo-relative
-    (``skills/...``). Globs (``domains/*.md``) are matched against the
+    to the skill directory (``references/domains/usage.md``), relative to the skills root
+    (``troubleshooting/references/large-deal-preprocess-reference.md``), and repo-relative
+    (``skills/...``). Globs (``references/domains/*.md``) are matched against the
     relative path, since that is how whole sub-directories get registered.
     """
     skills_root = root / SKILLS_ROOT
@@ -1092,7 +1092,7 @@ def agents_index_tokens(agents_text: str) -> list[str] | None:
     """Code spans in the AGENTS.md index list, or None when the section is missing.
 
     The index is a compact list of code spans: a bare skill name (`pricing-setup`), a
-    path under a skill (`cci-orchestration/custom-task-authoring.md`) or another repo
+    path under a skill (`cci-orchestration/references/custom-task-authoring.md`) or another repo
     path (`docker/README.md`). Only list items, with the indented lines they wrap onto,
     before the next heading of any level are read, so a name that appears only in prose
     or in a following subsection (the Script Reference owner column, say) is not listed.
@@ -2112,7 +2112,7 @@ RECOMMENDED_SKILL_RULES: tuple[RecommendedSkillRule, ...] = (
     RecommendedSkillRule("revenue-cloud-docs/SKILL.md", "revenue-cloud-docs.mdc",
         ("docs/salesforce/**", "docs/enablement/**"), "Revenue Cloud Docs",
         "Grounding product claims against Salesforce Help is high-risk but not file-triggered."),
-    RecommendedSkillRule("repo-integration/ux-assembly-retrieve.md", "post-ux-generated-output.mdc",
+    RecommendedSkillRule("repo-integration/references/ux-assembly-retrieve.md", "post-ux-generated-output.mdc",
         ("unpackaged/post_ux/**",), "UX Assembly",
         "`unpackaged/post_ux/` is generated output and should warn on any direct edit."),
 )

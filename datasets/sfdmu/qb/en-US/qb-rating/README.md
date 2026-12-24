@@ -456,7 +456,7 @@ changed in 264 is *why*: through 262 `TransactionUsageEntitlement` carried
 no entitlement-level copy to repoint or to disagree with the PURP row, which is the
 same "one reference" conclusion reached from the other direction. Do not write SOQL or
 data plans against that field on 264 — see
-`skills/revenue-cloud-data-model/domains/usage.md` for the verified TUE field
+`skills/revenue-cloud-data-model/references/domains/usage.md` for the verified TUE field
 list.
 
 ## File Structure

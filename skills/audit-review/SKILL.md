@@ -65,7 +65,7 @@ metadata:
 
 ## Entry Conditions
 
-Detailed reference: [merge-and-review-procedures.md](merge-and-review-procedures.md)
+Detailed reference: [merge-and-review-procedures.md](references/merge-and-review-procedures.md)
 covers mechanical gates and their enforcement history, plan README generation,
 branch checks, and manual review-thread REST/GraphQL commands. The compact
 mandatory checklist remains in `AGENTS.md`.
@@ -154,8 +154,8 @@ gh api graphql -f query='mutation($tid:ID!){ resolveReviewThread(input:{threadId
 |-------|---------------|-------------------|
 | Missing `WITH USER_MODE` / `as user` | **All** entry-reachable SOQL/DML in the class's controllers | `apex-security-hardening` |
 | Permission-set under/over-grant | Every user-mode object/field vs the perm set | `apex-security-hardening` |
-| Feature-gated metadata in always-on output | base layouts/flexipages/profiles + assembled `post_ux` referencing flag-only fields/components | `repo-integration/ux-assembly-retrieve.md` |
-| Apex bulk-safety | SOQL/DML in loops across the feature | `cci-orchestration/custom-task-authoring.md`, apex rules |
+| Feature-gated metadata in always-on output | base layouts/flexipages/profiles + assembled `post_ux` referencing flag-only fields/components | `repo-integration/references/ux-assembly-retrieve.md` |
+| Apex bulk-safety | SOQL/DML in loops across the feature | `cci-orchestration/references/custom-task-authoring.md`, apex rules |
 | Case-sensitivity mismatch | Formula vs Apex (`=` is case-sensitive in formulas; `equalsIgnoreCase` in Apex); field-presence checks | — |
 | Flow decision logic | Lookups (`getFirstRecordOnly`, auto-store vs assigned var) + inverted `IsNull` conditions | — |
 | Stale generated docs | Regenerate after `cumulusci.yml` changes | `doc-consistency`, `cci-orchestration` |
@@ -166,7 +166,7 @@ gh api graphql -f query='mutation($tid:ID!){ resolveReviewThread(input:{threadId
 > **Commissioning the review from another agent** — what to put in the prompt so the
 > round is worth its cost (local refs, the do-not-re-report list, severity framing,
 > artifact naming that keeps two reviewers' reports distinct):
-> [`external-review-briefing.md`](external-review-briefing.md).
+> [`external-review-briefing.md`](references/external-review-briefing.md).
 
 For a branch-wide audit, fan out rather than read serially — parallelize the work
 across multiple agents (use whatever multi-agent / parallel-task capability your

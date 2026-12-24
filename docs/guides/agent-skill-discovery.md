@@ -115,7 +115,7 @@ run this repository's scripts and read its data. Measured from the GitHub source
 235 MB), and about 425 MB in Codex, whose copy keeps the git history; Codex keeps a clone of the
 marketplace too, about the same size again [Measured: 2026-12-23]. Both clients need Git. The
 [`setup`](../../skills/setup/SKILL.md) skill can run these commands for you, asking first, and
-says [how to remove the plugin](../../skills/setup/installs.md#this-librarys-plugin).
+says [how to remove the plugin](../../skills/setup/references/installs.md#this-librarys-plugin).
 
 **Updating.** The plugin manifests set no `version`, so in Claude Code the commit is the
 version and each new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
@@ -145,7 +145,7 @@ Ask your agent: "Use the setup-tiers skill. What can I do here?"
 The install route is part of three of them (the table above). The fourth, a Salesforce
 MCP Server connector on a prepared org (`mcp`), lets an agent read and act on that org
 through the connector. It does not depend on the route, and no other setup implies it: see
-[how](../../skills/mcp-integration/salesforce-mcp-server.md).
+[how](../../skills/mcp-integration/references/salesforce-mcp-server.md).
 
 ## What was verified
 
@@ -255,7 +255,7 @@ What to expect:
 
 - **What to do:** have the agent load the skill the refusal names, then run the same command again. If it stops at
   the refusal, tell it: "Load the skill the refusal named, then run the command again." The rule agents follow is in
-  [`troubleshooting`](../../skills/troubleshooting/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command).
+  [`troubleshooting`](../../skills/troubleshooting/references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command).
 - **Loading a skill of this library does not count**, and one of the plugin's skills covers only its own commands,
   so a second refusal can follow for another command.
 - **Not refused:** `sf data query` (it runs, with a line of advice), and `sf` calls that this repository's scripts
@@ -278,7 +278,7 @@ variable, which wins over it:
 It is a guard of that plugin, so the value is your choice. This library recommends none, and its skills never change it.
 
 What the [`setup`](../../skills/setup/SKILL.md) skill leaves to the plugin when both are installed is in
-[its own page](../../skills/setup/salesforce-plugin.md).
+[its own page](../../skills/setup/references/salesforce-plugin.md).
 
 [Measured: 2026-12-23, plugin 2.11.0, Claude Code `2.1.353` and Codex CLI `0.179.0`, Linux containers with no org signed
 in and scripted replies in place of a model. Loading the named skill when asked, then running the same command again, was

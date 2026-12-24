@@ -18,7 +18,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
 - **Lint before applying** (offline, no org):
   `python scripts/context_service/definition/validate_context_plan.py <manifest.json>` — must be 0 errors.
 - If you add/rename a recognized key, update the schema table in
-  `skills/context-service/data-model-and-api.md` in the same change
+  `skills/context-service/references/data-model-and-api.md` in the same change
   (per `skills/doc-consistency/SKILL.md`).
 
 ## Format is additive-only
@@ -30,14 +30,14 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
   step — `scripts/context_service/definition/delete_context.py`, not the plan
   format. Deactivate before definition teardown; granular leaf-delete behavior is
   endpoint-specific, so check the active-version matrix in
-  `skills/context-service/authoring-and-lifecycle.md` first.
+  `skills/context-service/references/authoring-and-lifecycle.md` first.
 - The plan format is **design-time only** — it defines a Context *Definition*.
   Runtime *hydration* (loading records into a context instance) and *persistence*
   (writing values back) are **not** expressed in a plan; they are handled at
   runtime by the consuming engines, and can be exercised for
   debugging/validation by the runtime helper scripts
   (`context_session.py`, `build_hydration_data.py`, …) — see
-  `skills/context-service/runtime-and-persistence.md`.
+  `skills/context-service/references/runtime-and-persistence.md`.
 - `deactivate_before` defaults to `false`; **adding new** attributes/tags/nodes
   applies in place on an active version. But many **modify existing** operations
   (flipping `isTransient`, re-pointing the default mapping) are blocked while

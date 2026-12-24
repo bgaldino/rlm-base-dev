@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
-  version: "1.0.1"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -139,7 +139,7 @@ procedures were customised [Measured: 2026-11-12, 264, scratch], with Place PATC
 **Backdated asset changes** (amend, cancel, renew, transfer, swap, upgrade, downgrade with an
 effective date in the past; rollback's refusal): the invocable inputs, activation prerequisites,
 UI-flow (`RLM_ARC_Assets`) behaviour, and invoice/credit-memo verification are in
-[backdated-asset-lifecycle.md](backdated-asset-lifecycle.md), with the end-to-end verifier
+[backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md), with the end-to-end verifier
 `scripts/backdated_arc/verify_backdated_billing.py`.
 
 **Place failures and line dates** [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
@@ -154,7 +154,7 @@ Not every refusal leaves a header [Measured: 2026-12-18, 264.15.6 (USA1016), ent
 `PlaceSalesTransactionExecutor`, a place refused with `INVALID_API_INPUT` (a line field the user cannot write) or a wrong id
 type on the quote record left none, while `FIELD_INTEGRITY_EXCEPTION` and `INVALID_FIELD_FOR_INSERT_UPDATE` on a line left one
 with an empty `salesTransactionId` in the response. A two-line graph with one failing line (`FIELD_INTEGRITY_EXCEPTION`)
-committed neither line and still left the header (`measured-api-recipes.md`). [Open: the same header and two-line outcomes
+committed neither line and still left the header (`references/measured-api-recipes.md`). [Open: the same header and two-line outcomes
 over REST]
 
 **Amend, renew and cancel inputs beyond the dev guide** [Measured: 2026-11-26, 264, ent-sb0 harness build]:
@@ -262,7 +262,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   no duplicate on a rerun,
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
-  only here. When the response `salesTransactionId` is empty (`FIELD_INTEGRITY_EXCEPTION`, `INVALID_FIELD_FOR_INSERT_UPDATE`) a header may still be stored, so there is no quote id to query: read it back with the orphan query in `measured-api-recipes.md` (`SELECT Id, Name, (SELECT Id FROM QuoteLineItems) FROM Quote WHERE Name LIKE '<prefix>%'`, using the name prefix you sent). On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
+  only here. When the response `salesTransactionId` is empty (`FIELD_INTEGRITY_EXCEPTION`, `INVALID_FIELD_FOR_INSERT_UPDATE`) a header may still be stored, so there is no quote id to query: read it back with the orphan query in `references/measured-api-recipes.md` (`SELECT Id, Name, (SELECT Id FROM QuoteLineItems) FROM Quote WHERE Name LIKE '<prefix>%'`, using the name prefix you sent). On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
   `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
@@ -271,7 +271,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   `OrderRequestPartiallySaved` or `PartialSaveSuccess`, is a stop. Then poll `AssetStatePeriod`
   and `Asset` for the change; still absent after about 5 minutes is a failure to investigate. Compare the returned quote
   or order lines with the request, then after activation the asset: the queries under *Verify the
-  asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
+  asset* in [backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md) (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
   equal the amount and effective date you sent, and no period overlaps another. Take the
   `AssetStatePeriod` covering the effective date as the authority for quantity; a stale
@@ -281,7 +281,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
   post; a positive invoice gets no memo). Stop and report if `Posted` (and, for a negative invoice, the memo) has not appeared in about 5 minutes. Stop at once on an
   `InvoiceBatchRun` created after `T0` (UTC, recorded before the call) that reads `Failed`, `Stopped` or `Canceled`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
-  [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
+  [backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
   `TotalAmount` equals the sum of the invoiced schedules' `BillingPeriodAmount`, allowing half a
   currency unit per line because each line rounds to the currency's precision (JPY: a 44,033.42 period
   bills 44,033). This does not prove the price is right.
@@ -300,7 +300,7 @@ from the Release 264 developer guide, are listed in
 `.claude/skill-manifest.yml`) is pre-GA, treat a live org as ground truth over the guide.
 
 Measured call shapes, limits and traps for Discovery listing, Place Sales Transaction, standard
-actions and order creation: [measured-api-recipes.md](measured-api-recipes.md).
+actions and order creation: [measured-api-recipes.md](references/measured-api-recipes.md).
 
 ## Interactive Viewer
 

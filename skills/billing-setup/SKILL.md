@@ -29,10 +29,10 @@ metadata:
 Use this skill when a commercial source says how customers are billed ("annually in
 advance", "services in milestones", "Net 45") and you have to turn that into Revenue Cloud
 records and line values. It covers the decisions and the line rules the platform enforces.
-The objects themselves are in `revenue-cloud-data-model` → `domains/billing.md`. Claims are
+The objects themselves are in `revenue-cloud-data-model` → `references/domains/billing.md`. Claims are
 tagged `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: Mn]` and
 `[Measured: <date>, <release>, <scope>]`. Each `Mn` is a row in
-[measured-264.md](measured-264.md), measured on 264 between 2026-11-10 and 2026-11-18; a
+[measured-264.md](references/measured-264.md), measured on 264 between 2026-11-10 and 2026-11-18; a
 dated tag is a later measurement, scoped as it says. Read the scope before generalising
 either. What happens after setup (invoice runs, tax, payments, credits, ledger) is in
 [billing-operations](../billing-operations/SKILL.md).
@@ -49,7 +49,7 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
    Place Sales Transaction with configuration Skip refused a Term Defined line without one rather than default it
    from the selling model [Measured: M1]; with Force or System configuration it derived Annual from an Annual
    selling model [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   (`../rlm-business-apis/measured-api-recipes.md`). The configurator's pricing step fills
+   (`../rlm-business-apis/references/measured-api-recipes.md`). The configurator's pricing step fills
    the frequency only for a Months (Monthly) or Annual (Annual) term unit; other units get
    no automatic value, so set it explicitly [Platform behaviour, traced]. Whether Skip skips that
    step is not traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
@@ -132,10 +132,10 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 | Situation | Use |
 |---|---|
 | Map a source's billing rules (cadence, advance or arrears, milestones, payment terms) onto Revenue Cloud | This skill |
-| Place quote lines headlessly and they are refused for `BillingFrequency` or billing treatment | This skill → [measured-264.md](measured-264.md) |
-| What billing records, settings and flows this repo deploys | This skill → [shipped-billing.md](shipped-billing.md) |
-| An activated order has no billing schedules, or billing must be gated per order: the flow's entry conditions | [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md) |
-| Billing object fields and relationships | `revenue-cloud-data-model` → `domains/billing.md` |
+| Place quote lines headlessly and they are refused for `BillingFrequency` or billing treatment | This skill → [measured-264.md](references/measured-264.md) |
+| What billing records, settings and flows this repo deploys | This skill → [shipped-billing.md](references/shipped-billing.md) |
+| An activated order has no billing schedules, or billing must be gated per order: the flow's entry conditions | [order-to-billing-flow-entry-conditions.md](references/order-to-billing-flow-entry-conditions.md) |
+| Billing object fields and relationships | `revenue-cloud-data-model` → `references/domains/billing.md` |
 | Selling models and proration (how a line is priced) | `pricing-setup`; catalog design: `product-catalog-modeling` |
 | Payment terms as an approval dimension, the Finance chain | `advanced-approvals` |
 | Invoice and credit values after an amendment or cancellation | `asset-lifecycle-changes`; `rlm-business-apis` → `backdated-asset-lifecycle.md` |
@@ -145,16 +145,16 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 
 ## Sub-files
 
-- [shipped-billing.md](shipped-billing.md): read before reusing or changing what the repo
+- [shipped-billing.md](references/shipped-billing.md): read before reusing or changing what the repo
   builds. It has the `prepare_billing` steps, the policies, treatments and payment terms the
   data plan loads, the billing settings, and the queries that show what an org actually has.
-- [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md): read when an activated order has
+- [order-to-billing-flow-entry-conditions.md](references/order-to-billing-flow-entry-conditions.md): read when an activated order has
   no billing schedules or before cloning the Order to Billing Schedule flow.
-- [payment-terms.md](payment-terms.md): read before choosing payment terms, explaining an invoice due date, or
+- [payment-terms.md](references/payment-terms.md): read before choosing payment terms, explaining an invoice due date, or
   wiring the quote approval's payment-term picklist to billing.
-- [milestone-billing.md](milestone-billing.md): read when a source needs milestone billing for services,
+- [milestone-billing.md](references/milestone-billing.md): read when a source needs milestone billing for services,
   including what to decide when it names no milestones.
-- [measured-264.md](measured-264.md): read before placing lines headlessly or before
+- [measured-264.md](references/measured-264.md): read before placing lines headlessly or before
   quoting a measured claim. It has every measured result with its scope, the test that
   produced it, and the open questions, plus the December 2026 measurements (billing term limits, direct-order AppUsageAssignment, Evergreen boundary, arrangements, zero-amount behavior, licence visibility).
 
@@ -266,19 +266,19 @@ the item a billable treatment, and reprocess the order when they are ready
 
 <a name="milestone-billing-for-services"></a>
 
-Moved to [`milestone-billing.md`](milestone-billing.md#milestone-billing-for-services): milestone billing for services, including what to decide when a source names no milestones.
+Moved to [`milestone-billing.md`](references/milestone-billing.md#milestone-billing-for-services): milestone billing for services, including what to decide when a source names no milestones.
 
 ## Payment terms
 
 A payment term sets each invoice's due date, and the shipped quote approval's payment-term picklist does not reach the
-order's term on its own. Rules, fallbacks and the two gaps: [payment-terms.md](payment-terms.md).
+order's term on its own. Rules, fallbacks and the two gaps: [payment-terms.md](references/payment-terms.md).
 
 ## Amendments, cancellations and invoices
 
 Quote and order values on a change are not the invoice. For where change values land, read
 `asset-lifecycle-changes`. For invoices and credit memos after a backdated change, and
 frequency changes on active assets, read `rlm-business-apis` → `backdated-asset-lifecycle.md`.
-For milestone-billed assets, and services an amendment adds, see [Milestone billing for services](milestone-billing.md#milestone-billing-for-services).
+For milestone-billed assets, and services an amendment adds, see [Milestone billing for services](references/milestone-billing.md#milestone-billing-for-services).
 
 **Notice periods on until-cancelled lines.** The 264 Help snapshot names no notice-period
 setting for billing or cancellation: its only notice terms are collections reminders and
@@ -318,7 +318,7 @@ order's `PaymentTermId` when the order is created from the quote.
 - The Discovery queries show active policies, treatments with active items, the payment
   terms the source names, and one active order-to-billing-schedule flow.
 - A test quote places with the frequencies the plan promises, through the route the demo
-  uses ([measured-264.md](measured-264.md) → Test).
+  uses ([measured-264.md](references/measured-264.md) → Test).
 - For each billing promise, an activated test order has billing schedules with the expected
   frequency, treatment and payment term, and the first invoice has the expected period,
   amount and due date.
@@ -327,7 +327,7 @@ order's `PaymentTermId` when the order is created from the quote.
 ### Org read-back
 
 - **Billing build or a policy, treatment or payment-term change** (`prepare_billing`, `insert_billing_data`,
-  `activate_*`, `deploy_billing_id_settings`; [shipped-billing.md](shipped-billing.md)). Wait for: none
+  `activate_*`, `deploy_billing_id_settings`; [shipped-billing.md](references/shipped-billing.md)). Wait for: none
   (synchronous), but the plan loads records Draft and later tasks activate them, so read after the
   activation steps. Run the Discovery queries above with `--target-org <sf_alias_or_username>`. Compare
   with `datasets/sfdmu/qb/en-US/qb-billing/` (`BillingPolicy.csv`, `BillingTreatment.csv`, `BillingTreatmentItem.csv`,
@@ -339,13 +339,13 @@ order's `PaymentTermId` when the order is created from the quote.
   entity and settings from `deploy_billing_id_settings` and `Billing.settings-meta.xml` are not queryable
   here (`BillingSettings` is not queryable through the Tooling API): label them "unverified: human must read back",
   or retrieve `Settings:Billing` into a scratch directory and compare each element with the file.
-- **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). The Place response is synchronous but pricing and save settle afterwards: poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
+- **A test quote, order and activation** ([measured-264.md](references/measured-264.md) → Test). The Place response is synchronous but pricing and save settle afterwards: poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
   until the expected value (`CompletedWithPricing` on the default build, where tax is off; `CompletedWithTax` when estimated tax runs; list in `ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or
   `PartialSaveSuccess` is a stop, and give up after about 5 minutes. Then read
   `sf data query -q "SELECT Id, Product2Id, BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
   and compare each line with the request body, matched by `Product2Id` (one line per line sent; a refused placement can leave an empty
-  quote). When the response `salesTransactionId` is empty, a header may still exist: find it with the orphan query in `../rlm-business-apis/measured-api-recipes.md` (`Quote` name prefix, empty `QuoteLineItems` subquery); no equivalent was measured for an Order graph, so read an order back by name prefix and label it "unverified: human must read back" if none is found. After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
-  ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
+  quote). When the response `salesTransactionId` is empty, a header may still exist: find it with the orphan query in `../rlm-business-apis/references/measured-api-recipes.md` (`Quote` name prefix, empty `QuoteLineItems` subquery); no equivalent was measured for an Order graph, so read an order back by name prefix and label it "unverified: human must read back" if none is found. After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
+  ([order-to-billing-flow-entry-conditions.md](references/order-to-billing-flow-entry-conditions.md)): poll
   `SELECT BillingScheduleNumber, ReferenceEntityItemId, BillingTerm, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
   until the order's `Status` is `Activated` and the row count equals the expected count (one schedule per billable order line is the
   measured case; where the plan differs, record the observed count as the baseline). If the count is short after about three minutes, or none appear after the order's other work finishes, treat it as a billing gate failure, not

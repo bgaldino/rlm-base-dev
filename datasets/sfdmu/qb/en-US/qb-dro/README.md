@@ -74,7 +74,7 @@ Measured on a fresh 264 `dro` build [Measured: 2026-11-25, 264, scratch, one org
   no `FlowOrchestrationInstance` records concluded "not wired". That was a test-design error: fulfillment orders
   stayed `Draft` even for a plan with no failed step, so a Draft order is not evidence about a step (see the previous bullet), DRO plans here are `FulfillmentPlan` and `FulfillmentStep`
   records rather than Flow Orchestration instances [inferred from the zero count], and the orders it used contained only `QB-API`/`QB-API-FLEX`.
-  See [Verify a DRO Step on a Fresh Build](../../../../../skills/dro-plans/updates-and-runtime.md#verify-a-dro-step-on-a-fresh-build).
+  See [Verify a DRO Step on a Fresh Build](../../../../../skills/dro-plans/references/updates-and-runtime.md#verify-a-dro-step-on-a-fresh-build).
 
 The step is now **conditional** (todo 419, item 3). `conditional_steps.json` names it with
 `"requires": {"namedCredential": "RLM"}`. When the target org has no unnamespaced `RLM` named credential

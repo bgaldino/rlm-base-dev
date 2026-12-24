@@ -70,9 +70,9 @@ python scripts/ai/generate_cci_reference.py --dry-run       # preview without wr
 
 **Data source:** `cumulusci.yml`
 **Outputs:**
-- `skills/cci-orchestration/tasks-reference.md` — all tasks by group
-- `skills/cci-orchestration/flows-reference.md` — all flows with step trees
-- `skills/cci-orchestration/feature-flags.md` — feature flags with usage index
+- `skills/cci-orchestration/references/tasks-reference.md` — all tasks by group
+- `skills/cci-orchestration/references/flows-reference.md` — all flows with step trees
+- `skills/cci-orchestration/references/feature-flags.md` — feature flags with usage index
 
 **Used by:** `skills/cci-orchestration/SKILL.md`
 
@@ -495,8 +495,9 @@ and `outputStyles`, any path at the repository root, other than `skills/` itself
 `workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
 builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
 file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing
-from disk or replaced by a folder in the skill tree. Exit 1 names each
-problem.
+from disk or replaced by a folder in the skill tree. At a skill's root it allows only `SKILL.md`, `README.md` and the
+folders `references/`, `scripts/`, `assets/`, `examples/` and `tests/`; directly under `skills/`, only its `README.md` and
+folders with a `SKILL.md`. Exit 1 names each problem.
 
 ```bash
 python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -535,13 +536,15 @@ rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expressio
 
 Prints the size of every skill's `SKILL.md` body, largest first: the characters after the front
 matter's closing `---` (not bytes or lines). Sub-files are not measured. It marks bodies over
-`DEFAULT_LIMIT` and exits 0: it only reports, and is not a `pr_gate.py` check. To bring a body
+the 18,000-character target (`DEFAULT_LIMIT`), which leaves headroom under the length some clients
+flag, and exits 0. The `skill_size` pr_gate check runs it and shows its WARN
+line, which names the over-long bodies; that never fails the gate. To bring a body
 down, move reference material into a sub-file under the skill's `references/` folder and list it in
 `SKILL.md` (`skill-authoring`).
 
 ```bash
 python scripts/ai/check_skill_size.py                      # table only; exit 0
-python scripts/ai/check_skill_size.py --fail-over 20000    # exit 1 when a body is over the limit given
+python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body is over the limit given
 ```
 
 Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
@@ -965,7 +968,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
 `docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (974 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (977 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

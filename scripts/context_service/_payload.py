@@ -810,7 +810,7 @@ def _binding_mismatch(rule: Dict[str, Any], org_sobject: Optional[str],
     """True when a matched rule's org binding contradicts what the plan requested.
 
     Grounded in the canonical model (``docs/references/context-service-patch-shapes.md``,
-    ``skills/context-service/data-model-and-api.md``): a hydration
+    ``skills/context-service/references/data-model-and-api.md``): a hydration
     detail's ``queryAttribute`` **is** the source SObject field API name, and
     there is ≤1 detail per attribute mapping — so a simple mapping's terminal
     field must equal the plan's ``sObjectField``. Deliberately lenient to avoid

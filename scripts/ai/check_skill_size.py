@@ -6,11 +6,12 @@ every use. The body is the text after the front matter's closing `---`; its size
 characters, not bytes or lines (dense lines make a short file long). Sub-files beside SKILL.md
 are not measured: an agent opens those only when a step sends it there.
 
-Report only: without `--fail-over` it exits 0 whatever it finds. It is not a `pr_gate.py` check.
+Report only: without `--fail-over` it exits 0 whatever it finds. `pr_gate.py` runs it that way and
+shows its last line, a WARN naming the over-long bodies, as a notice.
 
 Usage:
     python scripts/ai/check_skill_size.py                      # table; marks bodies over the default limit
-    python scripts/ai/check_skill_size.py --fail-over 20000    # exit 1 when a body is over the limit given
+    python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body is over the limit given
 
 Stdlib only.
 Exit codes: 0 = reported (or nothing over --fail-over), 1 = a body over --fail-over, 2 = tool error.
@@ -23,7 +24,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DEFAULT_LIMIT = 20000
+DEFAULT_LIMIT = 18000  # the target; leaves headroom under the length some clients flag
 FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 
 
@@ -66,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     print("|---|---|---|---|")
     for chars, lines, name in rows:
         print(f"| `{name}` | {chars} | {lines} | {'yes' if chars > limit else 'no'} |")
+    long = [f"{name} ({chars})" for chars, _, name in rows if chars > limit]
+    if long:
+        print(f"\nWARN {len(long)} SKILL.md bodies over {limit} characters; move reference text to "
+              f"references/: {', '.join(long)}")
     return 1 if over and args.fail_over is not None else 0
 
 

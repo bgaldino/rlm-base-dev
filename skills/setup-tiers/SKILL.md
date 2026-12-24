@@ -45,7 +45,7 @@ anything.
    Server connector. Clients add a prefix (for example `mcp__<server>__discover`) and may
    list tools as deferred; a deferred tool counts. Neither or one means the door is not
    open. The tool names can change in a later release; the current ones are in
-   `mcp-integration/salesforce-mcp-server.md`.
+   `mcp-integration/references/salesforce-mcp-server.md`.
 3. **The script runs only `sf org list --json --skip-connection-status` and `cci version`**,
    takes no arguments and always exits 0.
 4. **Report doors, then skills.** Name the open doors, then say which skills are fully
@@ -99,7 +99,7 @@ anything.
 | A skill's Needs line names a door you cannot confirm | Yes | Check that door, then say what is missing. |
 | A person wants an org connected, or the `sf` CLI, Python or the repository files installed | No | Use [`setup`](../setup/SKILL.md). It asks before each install. |
 | A person wants the toolchain set up or repaired | No | Use `toolchain`. |
-| A person wants to connect through the MCP Server | No | Read `mcp-integration/salesforce-mcp-server.md`. |
+| A person wants to connect through the MCP Server | No | Read `mcp-integration/references/salesforce-mcp-server.md`. |
 
 ## Hand checks (when Python is not available)
 
@@ -207,7 +207,7 @@ Python.
 |---|---|
 | `workstation` | This library's [`setup`](../setup/SKILL.md) skill: it installs what is missing (the `sf` CLI, Python, this library's plugin or a clone for the repository files), asking first, and walks the person through signing in. For a missing org, first have them run `sf org list` themselves (see `troubleshooting`): an empty list is not proof that no sign-in is stored, so send them to sign in only if it shows none. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. Salesforce's sf-skills collection also has setup and login commands, in its `salesforce-development` plugin [Read: 2026-12-23, version 2.11.0]; its hooks need a POSIX host and Python. When it is installed, `setup` uses it for the `sf` check. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
 | `build` | Follow this library's `toolchain` skill. |
-| `mcp` | Read `mcp-integration/salesforce-mcp-server.md`. |
+| `mcp` | Read `mcp-integration/references/salesforce-mcp-server.md`. |
 
 ## Examples
 
