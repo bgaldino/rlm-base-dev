@@ -39,10 +39,10 @@ Three small screen flows, one per action, each run from the asset's own record p
 
 Each also offers an optional **Opportunity**: the open opportunities of the asset's account. Leave it blank to follow the org's Create Quotes Without Opportunity setting.
 
-- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen. The flexipage patch places the three actions first in the Asset page's highlights panel, after Edit, each with a visibility rule that the parent asset's name is blank (`Record.Parent.Name` equal to nothing), which holds only on root assets.
+- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen. The flexipage patch places the three actions first in the Asset page's highlights panel, after Edit, each with a visibility rule that the parent asset's name is blank (`Record.Parent.Name` equal to nothing), which is intended to hold only on root assets. It was measured to show on a root asset; hiding on a component, or for a user who cannot read the parent, was not measured.
 - The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
 - Do not reprice a renewal or cancellation quote after its order is activated.
-- The renewal screen requires a start date when an end date is entered (the platform refuses an end date alone with "Enter a renewal term start date"). The validation rule was deployed and its active version read back; the screen itself was not re-run.
+- The renewal screen requires a start date when an end date is entered (the platform refuses an end date alone with "Enter a renewal term start date"). The rule sits on the end-date field and was deployed (active version read back); the screen itself was not re-run with it.
 
 **Measured** [Measured: 2026-12-24, 264, entr1_1208 org], on a root bundle with four components, each run through its screen from the Asset page:
 

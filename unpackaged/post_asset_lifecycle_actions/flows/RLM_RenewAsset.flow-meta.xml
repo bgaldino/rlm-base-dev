@@ -169,19 +169,19 @@
             <helpText>&lt;p&gt;Optional. Leave blank to start the renewal when the asset&apos;s term ends. Set it only for an early or late renewal. Required when an end date is entered.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>false</isRequired>
-            <validationRule>
-                <errorMessage>&lt;p&gt;Enter a renewal start date when you set an end date.&lt;/p&gt;</errorMessage>
-                <formulaExpression>OR(ISBLANK({!Renew_End_Date}), NOT(ISBLANK({!Renew_Start_Date})))</formulaExpression>
-            </validationRule>
         </fields>
         <fields>
             <name>Renew_End_Date</name>
             <dataType>Date</dataType>
             <fieldText>Renewal End Date</fieldText>
             <fieldType>InputField</fieldType>
-            <helpText>&lt;p&gt;Optional. Leave blank to renew for the asset&apos;s usual term.&lt;/p&gt;</helpText>
+            <helpText>&lt;p&gt;Optional. Leave blank to renew for the asset&apos;s usual term. Needs a start date.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>false</isRequired>
+            <validationRule>
+                <errorMessage>&lt;p&gt;Enter a renewal start date when you set an end date.&lt;/p&gt;</errorMessage>
+                <formulaExpression>NOT(ISBLANK({!Renew_Start_Date}))</formulaExpression>
+            </validationRule>
         </fields>
         <fields>
             <name>Opportunity_Choice</name>

@@ -88,8 +88,8 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
 - **The amend action takes a dateTime start and no price book.** The Connect amend request
   (`/connect/revenue-management/assets/actions/amend`) was sent with the asset, a quantity change and
   `amendmentStartDate` as a full dateTime (for example `2026-08-01T00:00:00.000Z`). It created the quote and its line
-  in one step (the `initiateAmendment` invocable takes `amendStartDate` as `yyyy-MM-dd'T'HH:mm:ss`; a plain date returns
-  `INVALID_DATE_FORMAT` [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]), the line carrying the asset's Standard price book entry. A price book field in the request was
+  in one step (the `initiateAmendment` invocable takes `amendStartDate` as `yyyy-MM-dd'T'HH:mm:ss`; a plain date string sent to the API returns
+  `INVALID_DATE_FORMAT` [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]; a Flow Date variable passed to the action was accepted [Measured: 2026-12-24, 264, entr1_1208 org]), the line carrying the asset's Standard price book entry. A price book field in the request was
   refused with `JSON_PARSER_ERROR` (unrecognized field) [Measured: 2026-11-26, 264 scratch org].
 - **The quote's price book can't change once it has lines.** A PATCH of `Quote.Pricebook2Id` to another active
   book was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`, "You cannot modify the quote price book on quotes
