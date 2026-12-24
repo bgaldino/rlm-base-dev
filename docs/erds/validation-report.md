@@ -12,7 +12,9 @@ Generated: 2026-11-29 18:34:16
 > custom object that the build's polymorphic `RelatedRecordId` list named was left out of `refersTo`;
 > and 11 of the 61 "not found in org" fields (empty relationship-name stubs such as
 > `Dispute.Invoice`) were removed. The other 50 are feature-gated, cross-cloud or tax-gated fields
-> kept on purpose. Rerun the validator against a fresh build to regenerate this file.
+> kept on purpose. To refresh this file, rerun the validator
+> against a fresh build with `--report` set to a path under `/tmp`, copy the result here, and write
+> this block again: a direct write erases it.
 
 ## Summary
 

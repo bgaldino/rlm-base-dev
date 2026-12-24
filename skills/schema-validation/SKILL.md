@@ -25,9 +25,9 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 ## Quick Rules
 
 1. **The ERD reflects PLATFORM schema only.** Custom fields (any `__c` suffix, including project `RLM_*__c` and managed-package fields) are excluded by every validator and extraction script. Don't override this.
-2. **Always cross-validate against TWO orgs** when classifying orphan fields — a field present in one org but absent in another is feature-gated, not removed. Hold the **release** constant and let the **shapes differ**: `find_orphans` keeps a field present in *any* queried org, so a second org can only rescue fields from deletion, never accuse one. That makes complementary shapes (`ent` + `pde`, feature on + off) the only pairing that can actually disprove an orphan, and a same-shape pair worthless — it cannot disagree, so "two orgs agreed" is not corroboration. Absence is never positive evidence of removal either way; see DO NOT #1.
+2. **Always cross-validate against TWO orgs** when classifying orphan fields — a field present in one org but absent in another is feature-gated, not removed. Hold the **release** constant and let the **shapes differ** (`ent` + `pde`, feature on + off): `find_orphans` keeps a field present in *any* queried org, so a second org can only rescue fields from deletion, never accuse one, and a same-shape pair corroborates nothing. Absence is never positive evidence of removal; see DO NOT #1.
 3. **Verify against the platform's schema definitions** (internal access) before bulk-removing fields. The validators surface candidates; the definitions confirm ground truth. When a release has no definitions yet (pre-GA), a live org is the only ground truth, and the previous release's verification carries forward unchanged rather than being re-run. For 264: no definitions existed at the 2026-08 refresh; 264 schema definitions became available on 2026-11-24, but no 264 verification pass has been run against them.
-4. **Use `prepare_rlm_org`-built scratch orgs.** The 2026-08-15 264 refresh used two of them — `<merged-org-alias>` and `<fresh-org-alias>`; the committed `264-schema.json` is a later capture of one fresh 264 default build (2026-11-29) — and each diffed against the *committed* `scripts/erd/schema_diff/262-schema.json` rather than a live 262 org, so the baseline is byte-identical to what the previous refresh was built from.
+4. **Use `prepare_rlm_org`-built scratch orgs.** The 2026-08-15 264 refresh used two of them; the committed `264-schema.json` is a later capture of one fresh 264 default build (2026-11-29). Diff against the previous release's *committed* snapshot (for 264, `scripts/erd/schema_diff/262-schema.json`), not a live old org, so the baseline is the previous refresh's own capture.
 5. **All schema diff scripts default to skipping custom fields**. Pass `--include-custom` only for project-internal tooling that needs to see deployed `RLM_*__c` fields.
 
 ## DO NOT
@@ -35,22 +35,22 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 1. **DO NOT** treat org absence as proof of removal, and **DO NOT** classify orphans from a single org. Two rules that pull in opposite directions, because `find_orphans` unions fields across orgs (`present_in_any`) so adding an org can only ever *shrink* the orphan set:
    - **Release: hold it constant.** A field added in 264 is absent from a 262 org for reasons unrelated to removal, and 262's extra fields aren't the ERD's subject. A cross-release second org is worse than one org.
    - **Shape: do NOT hold it constant.** Two `ent` orgs cannot disagree about a field gated out of `ent`, so the pair corroborates nothing while reading as if it did. Prefer complementary shapes.
-   - **Ceiling on the whole method:** a feature that *neither* org enables looks removed in both, however many orgs you add. Positive evidence of removal is the release diff (present in the N−1 snapshot, absent in N) or the platform's schema definitions. Require one of those before `--aggressive --apply`; org absence is a candidate filter, not a verdict.
+   - **Ceiling on the whole method:** a feature that *neither* org enables looks removed in both, however many orgs you add. The release diff has the same ceiling: it compares two captures, so a field whose feature the target build has off reads as removed. Positive evidence is the platform's schema definitions, or a diff removal that passes Workflow A step 4b's test. Require one for every listed field before `--aggressive --apply`; absence is a candidate filter, not a verdict.
 
-   The 2026-08-15 264 refresh used two orgs, both **Enterprise** — a same-shape pair, so its orphan verdicts rest on orgs that could not disagree. Nothing was deleted on that basis (the 8 retirements came from the release diff; the remaining 58 at that pass were kept and classified), but don't cite that pass as the model for aggressive removal.
+   The 2026-08-15 264 refresh used two **Enterprise** orgs, a pair that could not disagree. It deleted nothing on that basis, but don't cite it as the model for aggressive removal.
 2. **DO NOT** use `techido-260` or other ad-hoc orgs for baseline — only fresh `prepare_rlm_org` builds.
-2a. **DO NOT** trust `validate_erd_against_org.py --patch` to remove anything. It only **adds** — `patch_erd` never increments its `fields_removed` counter, so the `0` that `main` prints for it is unconditional, not a finding. Fields the release retired have to be removed deliberately (see Workflow A step 4b).
+2a. **DO NOT** trust `validate_erd_against_org.py --patch` to remove a retired field. It adds fields and corrects existing ones, but never deletes a field: `patch_erd` always returns 0 for `fields_removed`, and `main` does not print it. Remove retired fields in Workflow A step 4b.
 3. **DO NOT** assume a field is a PDF artifact just because it's missing from one org. Verify against the platform's schema definitions.
-4. **DO NOT** remove orphan fields without producing a backup (`erd-data.json.bak.*`) and a removal report.
+4. **DO NOT** remove orphan fields without producing a backup (`erd-data.json*.bak`) and a removal report.
 5. **DO NOT** run `--patch` followed immediately by `--apply --safe-only` without inspecting candidates — review the orphan-candidates report first.
 
 ## Tooling Map
 
 | Script | Purpose | Output |
 |---|---|---|
-| `scripts/erd/validate_erd_against_org.py` | Diff ERD against a single org (find missing fields/relationships, find orphans) | `docs/erds/validation-report.md` |
+| `scripts/erd/validate_erd_against_org.py` | Diff ERD against a single org (find missing fields/relationships, find orphans) | `--report <path>` (use `/tmp`) |
 | `scripts/erd/schema_diff/extract_schema.py` | Extract full schema from one org as JSON | `scripts/erd/schema_diff/<release>-schema.json` |
-| `scripts/erd/schema_diff/diff_schemas.py` | Diff two schema JSONs (one release against the next) with optional SFDMU plan impact analysis; reports carry an auto-generated banner, so regenerate rather than hand-edit them. Exception: `262-vs-264-diff.md` carries manual corrections that regeneration destroys; re-apply them from git history (see its caveat) | `scripts/erd/schema_diff/<old>-vs-<new>-diff.md` |
+| `scripts/erd/schema_diff/diff_schemas.py` | Diff two schema JSONs (one release against the next) with optional SFDMU plan impact analysis; reports are generated, but a committed one may hold manual caveats that regeneration destroys, as `262-vs-264-diff.md` does (`release-refresh.md` step 3) | `scripts/erd/schema_diff/<old>-vs-<new>-diff.md` |
 | `scripts/erd/cleanup_orphan_erd_fields.py` | Classify orphans (pdf_artifact / documented / documented_rel) and optionally remove | `docs/erds/orphan-candidates*.md` |
 | `scripts/erd/cleanup_erd_data.py` | Fix data-quality issues in ERD (typos, wrong types, missing domainShort) | In-place patch |
 | `scripts/erd/erd_reconcile.py` | The one place that decides what an org (live or snapshot) says about a field the ERD already has; `normalize` fixes spelling only (no org). Used by `validate_erd_against_org.py` for both the report and `--patch` | `docs/erds/data/*.json` |
@@ -86,19 +86,22 @@ count sweep. In order:
    noise, not schema, so resolve it first. Pass no object flag, and do NOT pass `--all-objects` (it fails with
    `EXCEEDED_ID_LIMIT`). Capture from an org with no custom objects, or polymorphic `refersTo` lists name them. Commit
    only ONE snapshot per release.
-3. Run `diff_schemas.py` against the PREVIOUS release's committed snapshot, not a live old org.
+3. Run `diff_schemas.py` against the PREVIOUS release's committed snapshot, not a live old org. If the pair's report is
+   committed, write to `/tmp`: `--report` overwrites its manual caveats.
 4. Change the ERD:
    - **4a. Additions:** `validate_erd_against_org.py --org <alias> --patch`. The ERD gains a new object only through
      `--add-objects` with `--add-domain`, never by hand, after you confirm the object in the live org. Scope is the
      owner's call: an object that belongs to an adjacent cloud is recorded in the diff report, not added.
-   - **4b. Removals:** `--patch` will NOT do these. Back up first, take the diff's `removed` list, delete those fields
-     AND their `relationships` rows, and recompute `stats`.
+   - **4b. Removals:** `--patch` will NOT do these. The diff's `removed` list holds candidates, not retirements: test
+     each with [the retired-or-gated test](references/release-refresh.md#tell-a-retired-field-from-one-the-capture-lacks)
+     and keep any you cannot settle. Back up first, delete only the confirmed ones AND their `relationships` rows, and
+     recompute `stats`. The 262 → 264 diff lists 14: 8 retired (already deleted), 6 tax fields that stay.
 5. List orphans with `cleanup_orphan_erd_fields.py --dry-run`. Unlike step 2 this wants COMPLEMENTARY shapes: add a
-   differently shaped org of the same release, or treat the output strictly as candidates and confirm each against the
-   release diff or the platform's schema definitions.
-6. Rewrite the whole `metadata` block, then run `build_erds.py`.
+   differently shaped org of the same release, or treat the output strictly as candidates and confirm each by step
+   4b's test or the platform's schema definitions.
+6. Rewrite the whole `metadata` block (4b's kept fields go in `note`), run `erd_shards.py split`, then `build_erds.py`.
 7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
-   by exactly the release's removals.
+   by exactly the fields you deleted (those 4b kept stay listed).
 
 Then sweep old figures from the **four** docs that restate them (`docs/erds/README.md`,
 `skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file; both skills' `references/` too,
@@ -184,8 +187,8 @@ The count fell from 4,291 because `AssetTag` was reworked: two fields read wrong
 `Type` was added, and `ItemId`, `Name` and `TagDefinitionId` were retyped from the dev guide and the
 traced platform behaviour; those rows are not describe-verified.
 
-What the 2026-08-15 and 262 refreshes verified, repaired and carried forward, and where the 262 findings are kept:
-[`verification-history.md`](references/verification-history.md). Read it before you rely on an older refresh's result.
+Read [`verification-history.md`](references/verification-history.md) before you rely on the 2026-08-15 or 262 refresh:
+what each verified, repaired and carried forward.
 
 ## Validation Checks
 
@@ -199,11 +202,10 @@ files in the repo, never the org.
 - `python tests/test_erd_field_gate.py` and `python tests/test_erd_doc_counts.py` pass.
 - After any `--patch` or `--apply`, `git diff --stat docs/erds/` shows only the files you meant to
   change, and the candidates report was read before `--apply --safe-only`.
-- A field removal is backed by the platform's schema definitions (Workflow B) or a live describe, not by one org's list alone.
+- A field removal is backed by the platform's schema definitions (Workflow B) or step 4b's test, not by absence alone.
 
 ## Related
 
 - [`release-data-plan-audit.md`](references/release-data-plan-audit.md) — read at the start of a release, or before calling a data plan audited for it: snapshot, audit, triage
 - `revenue-cloud-data-model` skill — the data model itself
-- `sfdmu-data-plans` skill — uses ERD to validate plan CSVs against schema
-- `scripts/erd/schema_diff/` — schema diff tooling
+- `sfdmu-data-plans` skill — uses the ERD to validate plan CSVs

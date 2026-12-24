@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "2.1.0"
+      version: "2.1.1"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -1150,6 +1150,7 @@ foundations:
         - skills/schema-validation/references/verification-history.md
       related_skills:
         - doc-consistency
+        - revenue-cloud-data-model
       grounding_inputs:
         - foundations.grounding.erd_data
       tooling:
