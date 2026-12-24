@@ -372,7 +372,7 @@ Read it rather than guessing flags:
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
-| `scripts/ai/build_skills_zip.py`, `check_skill_packaging.py` | `skill-authoring` |
+| `scripts/ai/build_skills_zip.py`, `check_skill_coverage.py`, `check_skill_packaging.py` | `skill-authoring` |
 | `skills/setup-tiers/scripts/*` | `setup-tiers` |
 | `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `skills/implementation-planning/scripts/*` | `implementation-planning` |

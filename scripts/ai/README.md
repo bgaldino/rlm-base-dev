@@ -550,6 +550,38 @@ python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body 
 Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
 `tests/test_check_skill_size.py`.
 
+### `check_skill_coverage.py`
+
+Reports what an edit to a skill dropped. For each skill whose files differ from the merge base with
+`--base`, in three parts:
+
+- **Names**: identifiers in the skill's markdown at the base that are in none of its files now. They are
+  the tokens in code spans and code blocks (tasks, commands, flags, objects, fields, paths), link targets,
+  source tags with their dates, and numbers with a unit. A name another skill gained in the same change
+  counts as moved, not lost. One that another skill already had is lost here, with a note of where it is.
+- **Text**: sentences, list items, table rows and code lines not found word for word. Rewording is
+  legitimate, so this is a list to read: a count, or every piece with `--verbose`.
+- **Routes**: files under `references/`, `examples/` and `assets/` that `SKILL.md` no longer leads to;
+  and the words `SKILL.md` used where it named a sub-file, when neither `SKILL.md` nor a `README.md` of the
+  skill uses them anywhere now. A cut word that is still used for something else is not listed.
+
+A sub-file keeps its name when it moves between folders, and a renamed one is not a lost name. The check
+compares wording, not meaning: a name that stays somewhere in the skill can still have left the rule that
+needed it, so read the text list.
+
+```bash
+python scripts/ai/check_skill_coverage.py --base origin/main                    # every changed skill; exit 0
+python scripts/ai/check_skill_coverage.py --base origin/main --verbose <skill>  # with the text not found
+python scripts/ai/check_skill_coverage.py --base <ref> --head <ref>             # two commits
+python scripts/ai/check_skill_coverage.py --base origin/main --strict           # exit 1 when a name is lost
+```
+
+The `skill_coverage` pr_gate check runs it with the gate's own `--base` and shows its WARN lines, one for
+each skill that lost a name. That never fails the gate, which does not use `--strict`; with `--all` or
+`--changed-files-from` there is no base, and the notice says that nothing was compared. Exit 2 is a tool
+error (a ref git does not know, a skill that is not at the base). Tests:
+`tests/test_check_skill_coverage.py`.
+
 ### `check_skill_staleness.py`
 
 Scans `skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
@@ -968,7 +1000,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
 `docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (977 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (980 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
