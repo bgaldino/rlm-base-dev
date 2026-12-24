@@ -150,7 +150,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
@@ -160,6 +160,7 @@ foundations:
         - skills/usage-consumption/references/verification.md
         - skills/usage-consumption/references/usage-setup.md
         - skills/usage-consumption/references/usage-operations.md
+        - skills/usage-consumption/references/orchestration-and-reset.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -179,13 +180,16 @@ foundations:
 
     - id: rate-management
       path: skills/rate-management/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
       consumed_by_pmos: [sales-enablement]
       sub_skills:
         - skills/rate-management/references/rating-procedures.md
+        - skills/rate-management/references/setup-and-limits.md
+        - skills/rate-management/references/shipped-rating.md
+        - skills/rate-management/references/verification.md
       related_skills:
         - decision-tables
         - expression-sets
@@ -350,6 +354,9 @@ foundations:
         - skills/billing-setup/references/order-to-billing-flow-entry-conditions.md
         - skills/billing-setup/references/payment-terms.md
         - skills/billing-setup/references/milestone-billing.md
+        - skills/billing-setup/references/billing-frequency.md
+        - skills/billing-setup/references/treatment-selection.md
+        - skills/billing-setup/references/verification.md
       related_skills:
         - billing-operations
         - dro-plans
@@ -810,6 +817,8 @@ foundations:
         - skills/constraint-models/references/configurator-ui-and-flows.md
         - skills/constraint-models/references/measured-cml-behavior.md
         - skills/constraint-models/references/tables-and-domains.md
+        - skills/constraint-models/references/bundle-records-and-layout.md
+        - skills/constraint-models/references/known-gaps.md
       related_skills:
         - advanced-approvals
         - decision-tables
@@ -832,6 +841,9 @@ foundations:
         - skills/pricing-wiring/references/procedure-plans-and-overlays.md
         - skills/pricing-wiring/references/multicurrency-build.md
         - skills/pricing-wiring/references/price-revision-cpi.md
+        - skills/pricing-wiring/references/mappings-and-context-plans.md
+        - skills/pricing-wiring/references/troubleshooting.md
+        - skills/pricing-wiring/references/verification.md
       related_skills:
         - context-service
         - decision-tables

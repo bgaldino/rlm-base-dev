@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **313** Markdown files under `skills/`
+- Skills inventoried: **325** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -59,11 +59,14 @@
 - `skills/billing-operations/references/tax.md`
 - `skills/billing-operations/references/verification.md`
 - `skills/billing-setup/SKILL.md`
+- `skills/billing-setup/references/billing-frequency.md`
 - `skills/billing-setup/references/measured-264.md`
 - `skills/billing-setup/references/milestone-billing.md`
 - `skills/billing-setup/references/order-to-billing-flow-entry-conditions.md`
 - `skills/billing-setup/references/payment-terms.md`
 - `skills/billing-setup/references/shipped-billing.md`
+- `skills/billing-setup/references/treatment-selection.md`
+- `skills/billing-setup/references/verification.md`
 - `skills/build-harness/SKILL.md`
 - `skills/build-harness/references/build-location-and-preflight.md`
 - `skills/build-harness/references/implementation-notes.md`
@@ -88,11 +91,13 @@
 - `skills/collections/references/troubleshooting.md`
 - `skills/collections/references/verification.md`
 - `skills/constraint-models/SKILL.md`
+- `skills/constraint-models/references/bundle-records-and-layout.md`
 - `skills/constraint-models/references/cml-examples.md`
 - `skills/constraint-models/references/computed-attribute-and-setup.md`
 - `skills/constraint-models/references/configurator-behavior.md`
 - `skills/constraint-models/references/configurator-ui-and-flows.md`
 - `skills/constraint-models/references/import-and-deploy.md`
+- `skills/constraint-models/references/known-gaps.md`
 - `skills/constraint-models/references/measured-cml-behavior.md`
 - `skills/constraint-models/references/quantities-from-attributes.md`
 - `skills/constraint-models/references/ramp-groups.md`
@@ -226,9 +231,12 @@
 - `skills/pricing-setup/references/proration-and-selling-models.md`
 - `skills/pricing-setup/references/worked-examples.md`
 - `skills/pricing-wiring/SKILL.md`
+- `skills/pricing-wiring/references/mappings-and-context-plans.md`
 - `skills/pricing-wiring/references/multicurrency-build.md`
 - `skills/pricing-wiring/references/price-revision-cpi.md`
 - `skills/pricing-wiring/references/procedure-plans-and-overlays.md`
+- `skills/pricing-wiring/references/troubleshooting.md`
+- `skills/pricing-wiring/references/verification.md`
 - `skills/product-catalog-modeling/SKILL.md`
 - `skills/product-catalog-modeling/references/attribute-measured-behavior.md`
 - `skills/product-catalog-modeling/references/attributes-and-classifications.md`
@@ -261,6 +269,9 @@
 - `skills/ramped-quotes/references/verify-and-discover.md`
 - `skills/rate-management/SKILL.md`
 - `skills/rate-management/references/rating-procedures.md`
+- `skills/rate-management/references/setup-and-limits.md`
+- `skills/rate-management/references/shipped-rating.md`
+- `skills/rate-management/references/verification.md`
 - `skills/release-enablement/SKILL.md`
 - `skills/release-enablement/references/authoring-patterns.md`
 - `skills/release-enablement/references/resume-enablement-work.md`
@@ -336,6 +347,7 @@
 - `skills/txn-data-harness/SKILL.md`
 - `skills/usage-consumption/SKILL.md`
 - `skills/usage-consumption/references/building-usage-assets.md`
+- `skills/usage-consumption/references/orchestration-and-reset.md`
 - `skills/usage-consumption/references/usage-operations.md`
 - `skills/usage-consumption/references/usage-setup.md`
 - `skills/usage-consumption/references/verification.md`
