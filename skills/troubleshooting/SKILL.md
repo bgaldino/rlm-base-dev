@@ -223,7 +223,7 @@ not match (a child's parent reference hydrates to the parent record **Id**, so j
 the name); the DPE is not linked to the context definition (explicit error "not associated"; fix with
 `scripts/context_service/definition/link_transformation.py`); the section name is not one the transformed JSON
 carries (`relatedRecords` renders, `children` does not). Detail:
-`skills/data-processing-engine/context-service-transforms.md`.
+`skills/data-processing-engine/references/context-service-transforms.md`.
 
 ## Validation Checks
 

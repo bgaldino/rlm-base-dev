@@ -9,7 +9,7 @@ description: >-
 metadata:
   area: configuration
   title: "Data Processing Engine"
-  router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `node-reference.md`, `context-service-transforms.md`, `execution-platforms.md`"
+  router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `references/node-reference.md`, `references/context-service-transforms.md`, `references/execution-platforms.md`"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -47,7 +47,7 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
    variables; two concurrent runs of one definition both complete. A filter that matches no rows
    gives a Completed job with null record counts. [Measured: 2026-12-17, 264, dev org]
 2. **Source control is the XML.** Author or edit the XML, deploy with `sf project deploy`, never rebuild
-   a graph by hand in the UI and call it done. Node element names and wiring: `node-reference.md`.
+   a graph by hand in the UI and call it done. Node element names and wiring: `references/node-reference.md`.
 3. **An active definition cannot be edited in place.** Deactivate (deploy with `<status>Inactive</status>`),
    change, redeploy active, then read back. The repo pattern is `tasks/rlm_patch_liable_summary_dpe.py`:
    it restores the original, active, if the patched deploy fails, because a left-inactive definition stops
@@ -58,7 +58,7 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
 4. **Pick the run path first.** Batch (`DefinitionRunMode: Batch`), on demand (`OnDemand`, needs the "Run
    Data Processing Engine Definitions On Demand" permission and fits 25 nodes, 10 s sync / 60 s async,
    50,000 input records, 14 MB JSON, 10,000 writeback records), or Context Service (see
-   `context-service-transforms.md`). [Help: ind.dpe_on_demand_limits]
+   `references/context-service-transforms.md`). [Help: ind.dpe_on_demand_limits]
 5. **Run with the invocable action** `POST /services/data/vXX.X/actions/custom/dataProcessingEngineAction/<Name>`;
    it returns a `batchJobId`. Two simultaneous runs with the same input variables are refused.
    [Dev guide: dpe-actions-run-data-processing-engine] Use `scripts/dpe/run_dpe.py`.
@@ -84,7 +84,7 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
    Builder's Generate Data Preview button. Per the Help it skips Context data source nodes, data source subtype
    nodes and composite writebacks (every context transform uses all three), and group/aggregate and formula
    nodes with some functions; its results are not the real output. To see what a context transform produced,
-   generate a document and read it, or use the debug plug-in in `context-service-transforms.md`.
+   generate a document and read it, or use the debug plug-in in `references/context-service-transforms.md`.
    [Help: ind.dpe_data_preview, ind.dpe_on_demand_data_preview; no API found, 2026-12-18]
 8. **A write is not done until read back.** See Validation Checks → Org read-back.
 
@@ -107,9 +107,9 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
 | Understand a definition's graph | `python scripts/dpe/describe_dpe.py --target-org <sf_alias_or_username> --name <Name>`; offline with `--file <x>.batchCalcJobDefinition` |
 | Change a definition that may be active | `python scripts/dpe/deploy_dpe.py --target-org <sf_alias_or_username> --file <Name>.batchCalcJobDefinition` (`--dry-run` shows the plan; `--keep-inactive` stops short of activating) |
 | Run one and wait for it | `python scripts/dpe/run_dpe.py --target-org <sf_alias_or_username> --name <Name> [--input k=v] --confirm` (previews without `--confirm`) |
-| Write or change a definition | `node-reference.md`, then deploy the XML and read it back |
-| Choose or migrate the platform (Core, CRM Analytics, Data Cloud); platform-only features and limits | `execution-platforms.md` |
-| Compute totals, counts or groups for a DocGen template (working XML, context, seed and templates: `examples/README.md`, `examples/Sample_Context_Transform.batchCalcJobDefinition`; with a filter, aggregate and join: `examples/Sample_Context_Aggregate.batchCalcJobDefinition`; with a group writeback: `examples/Sample_Context_Group.batchCalcJobDefinition`) | `context-service-transforms.md`; template side: `skills/document-generation/SKILL.md` |
+| Write or change a definition | `references/node-reference.md`, then deploy the XML and read it back |
+| Choose or migrate the platform (Core, CRM Analytics, Data Cloud); platform-only features and limits | `references/execution-platforms.md` |
+| Compute totals, counts or groups for a DocGen template (working XML, context, seed and templates: `examples/README.md`, `examples/Sample_Context_Transform.batchCalcJobDefinition`; with a filter, aggregate and join: `examples/Sample_Context_Aggregate.batchCalcJobDefinition`; with a group writeback: `examples/Sample_Context_Group.batchCalcJobDefinition`) | `references/context-service-transforms.md`; template side: `skills/document-generation/SKILL.md` |
 | Define the context a transform reads | `skills/context-service/SKILL.md` |
 | Look up a node, limit or setup step | `docs/salesforce/264/help/articles/ind.dpe_*` (index: `docs/salesforce/264/help/index.md`) |
 | A run failed | BatchJob `ErrorDescription`, then BatchJobPart and BatchJobPartFailedRecord; `run_dpe.py` prints the failed parts |
@@ -134,7 +134,7 @@ summary definitions, patched by `tasks/rlm_patch_liable_summary_dpe.py`.
 - "Why does my aggregate not group on Amount?" → group-by fields must be Text, Date or Date/Time; add a
   formula node that casts to text and group on its alias.
 - "Totals for a DocGen report" → Context Service transform, not an Apex stamp:
-  `context-service-transforms.md`.
+  `references/context-service-transforms.md`.
 
 ## Validation Checks
 

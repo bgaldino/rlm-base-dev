@@ -1,6 +1,6 @@
 # DPE as a Context Service transform (DocGen totals, groups and hierarchies)
 
-Parent: [SKILL.md](SKILL.md). Template side: `skills/document-generation/SKILL.md`. Context side:
+Parent: [SKILL.md](../SKILL.md). Template side: `skills/document-generation/SKILL.md`. Context side:
 `skills/context-service/SKILL.md`. Help: `docs/salesforce/264/help/articles/ind.sf_docgen_ctxtransform_*`
 and `ind.dpe_integrate_context_service`, `ind.dpe_configure_ctx_datasources`, `ind.dpe_configure_ctx_json_writeback`.
 
@@ -127,8 +127,8 @@ Measured on a dev org (2026-12-17):
   null` in `CalcBuilderController.loadCalcJob`), and a row naming the same node as parent and child is rejected
   as circular. Always open a hand-authored definition in the builder once to confirm it loads.
 - A definition with this shape deployed Active, read back Active (`scripts/dpe/list_dpe.py`) and opened in the builder. A working copy is
-  `examples/Sample_Context_Transform.batchCalcJobDefinition`. All three examples were redeployed Active and generated
-  end to end on 2026-12-24 (context, seed, templates and expected output in `examples/README.md`); every total
+  `../examples/Sample_Context_Transform.batchCalcJobDefinition`. All three examples were redeployed Active and generated
+  end to end on 2026-12-24 (context, seed, templates and expected output in `../examples/README.md`); every total
   matched the seeded records. When renaming a metadata example in bulk, never rename inside element names:
   a find-and-replace once turned `shouldCreateTargetObject` into a different element and the deploy failed with
   "Element ... invalid at this location". Redeploy and generate after any such edit.

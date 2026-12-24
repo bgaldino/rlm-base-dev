@@ -5,7 +5,7 @@ A saved filter (``ContextDefinitionFilter``) trims what a context returns by nod
 conditions, one sort and a limit. DocGen applies one per template (``ContextFilterName``)
 *before* any DPE transformation. The Connect resource is
 ``/connect/context-definitions/{id}/context-filters`` (GET, POST) and ``.../{filterId}``
-(GET, PATCH, DELETE); see ``skills/data-processing-engine/context-service-transforms.md``
+(GET, PATCH, DELETE); see ``skills/data-processing-engine/references/context-service-transforms.md``
 -> *Context filters* for the measured behavior.
 
 ``--spec`` is JSON keyed by context node name (read from a file, or ``-`` for stdin)::

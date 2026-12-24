@@ -1,6 +1,6 @@
 # DPE execution platforms: Core, CRM Analytics, Data Cloud
 
-Read when choosing `executionPlatformType` for a new definition, migrating one, or explaining a limit. Parent: [data-processing-engine](SKILL.md)
+Read when choosing `executionPlatformType` for a new definition, migrating one, or explaining a limit. Parent: [data-processing-engine](../SKILL.md)
 
 > Provenance: internal Slack threads and engineering docs, relayed by the repo owner 2026-12-17. [Open: not re-verified on an org except where marked **Measured**.] Check before sharing with customers. Questions: #dpe-queries.
 

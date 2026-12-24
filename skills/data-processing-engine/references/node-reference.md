@@ -1,6 +1,6 @@
 # DPE node reference — BatchCalcJobDefinition elements
 
-Parent: [SKILL.md](SKILL.md). Condensed from the repo's own definition and a retrieved platform
+Parent: [SKILL.md](../SKILL.md). Condensed from the repo's own definition and a retrieved platform
 definition; the field-by-field type reference is
 `docs/salesforce/264/dev-guide-industries/articles/meta_batchcalcjobdefinition.htm.md` (its field tables did
 not survive capture: read the live page for allowed values). Wiring is always by node `name`.

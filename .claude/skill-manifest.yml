@@ -1355,10 +1355,10 @@ foundations:
       purpose: 'Data Processing Engine (DPE) definitions: read, author, deploy, activate, run and monitor BatchCalcJobDefinition, and the Context Service transform that computes DocGen totals. Use when a definition must aggregate, join or write back data, a DPE run fails, or a DocGen template needs ContextTransformationName; use context-service for the context itself and document-generation for the .docx.'
       consumed_by_pmos: []
       sub_skills:
-        - skills/data-processing-engine/context-service-transforms.md
         - skills/data-processing-engine/examples/README.md
-        - skills/data-processing-engine/execution-platforms.md
-        - skills/data-processing-engine/node-reference.md
+        - skills/data-processing-engine/references/context-service-transforms.md
+        - skills/data-processing-engine/references/execution-platforms.md
+        - skills/data-processing-engine/references/node-reference.md
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
