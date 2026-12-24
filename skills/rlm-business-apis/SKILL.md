@@ -22,23 +22,23 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-API v68.0 (Winter '27 / Release 264). The reference docs under `docs/api/` span 9 domains; endpoint counts, and
-which entries are retained or external rather than re-extracted from the 264 developer guide, are in
-[`docs/api/README.md`](../../docs/api/README.md).
+API v68.0 (Winter '27 / Release 264). Endpoint counts for the 9 domains under `docs/api/`, and
+which entries are retained or external rather than re-extracted from the 264 developer guide:
+`docs/api/README.md`.
 Check `.claude/skill-manifest.yml` (`salesforce_release_active`) for the active release; while
 that release is pre-GA, treat a live org as ground truth over the docs.
 
 ## Quick Rules
 
 1. Paths are relative to `/services/data/v68.0/`. Endpoints span several resource families (`/connect/`, `/revenue/`, `/commerce/`, `/industries/`, `/global-promotions-management/`, `/asset-management/`) — use each endpoint's own path from the reference docs; do not assume a single `/connect/` prefix.
-2. Auth: Bearer token from `org_config.access_token`.
+2. Auth: standard Salesforce OAuth on every API, `Authorization: Bearer <access_token>`, token from `org_config.access_token`.
 3. Context Service: must activate context definition before use.
 4. Pricing API computes prices — never write PBE records directly via API.
 5. Load per-domain reference docs from `docs/api/` for full endpoint details.
 
 ## API Domain Index
 
-> `Base Path` is relative to `/services/data/v68.0`: `/connect/pcm/` is `/services/data/v68.0/connect/pcm/`. A domain may have several.
+> `Base Path` is relative to `/services/data/v68.0`. A domain may have several.
 
 | Domain | Base Path(s) | Key Operations | Reference Doc |
 |--------|-----------|---------------|---------------|
@@ -54,37 +54,30 @@ that release is pre-GA, treat a live org as ground truth over the docs.
 
 ## Common Patterns
 
-### Authentication
-All APIs use standard Salesforce OAuth. Use `Authorization: Bearer <access_token>` header.
-
 ### PCM vs Product Discovery
 - **PCM APIs** (`/connect/pcm/`): Direct catalog CRUD with standard REST semantics (GET/POST/PUT/PATCH). Admin/integration use cases.
 - **Product Discovery APIs** (`/connect/cpq/`, `/revenue/product-discovery/`): Context-aware, buyer-session-scoped catalog operations. Apply context filters, entitlements, and pricing rules. Storefront/CPQ use cases.
 
 ### Transaction Lifecycle APIs
-The standard lifecycle:
-
-```
-Create Quote → Add Line Items → Configure → Price → Place Order → Create Assets
-                                                         ↓
-                                              Amend / Renew / Cancel
-```
+The standard lifecycle: Create Quote → Add Line Items → Configure → Price → Place Order → Create Assets, then Amend / Renew /
+Cancel.
 
 Key endpoints (request shapes: the reference doc):
-- `POST /connect/rev/sales-transaction/actions/place` — Place Sales Transaction (the current quote/order entry point; supersedes the v63-deprecated `/commerce/quotes/actions/place` and `/commerce/sales-orders/actions/place`, which are retained only for backward compatibility and cap at 300 line items)
+- `POST /connect/rev/sales-transaction/actions/place` — Place Sales Transaction (the current quote/order entry point; supersedes the v63-deprecated `/commerce/quotes/actions/place` and `/commerce/sales-orders/actions/place`, kept only for backward compatibility and capped at 300 line items)
 - `POST /connect/rev/sales-transaction/actions/clone` — Clone a sales transaction
-- `POST /connect/revenue-management/assets/actions/amend` — Amend asset
-- `POST /connect/revenue-management/assets/actions/renew` — Renew asset
-- `POST /connect/revenue-management/assets/actions/cancel` — Cancel asset
+- `POST /connect/revenue-management/assets/actions/amend`
+- `POST /connect/revenue-management/assets/actions/renew`
+- `POST /connect/revenue-management/assets/actions/cancel`
 - `POST /industries/cpq/quotes/actions/get-instant-price` — Instant pricing
 
-The paragraphs below (except picklists and backdated changes) have sections of the same name, with messages, request shapes
-and scope, in [transaction-request-details.md](references/transaction-request-details.md). Read them before you
-build a Place request, when one is refused or saves something else, and when a renewal's price is not where you expect.
+Messages, request shapes and scope for the paragraphs below (except picklists and backdated changes) are under the same names
+in [transaction-request-details.md](references/transaction-request-details.md). Read them before you
+build a Place, amend, renew or cancel request, when one is refused or saves something else, and when a renewal's price is not where you expect.
 
 **Place PATCH request shape.** A graph with no `Quote` record is refused ("No quote found in the
 record list"), so include the Quote record (a PATCH on it) alongside the line PATCHes
-[Measured: 2026-11-12, 264, scratch]. `executeConfigurationRules` is documented under `configurationOptions`.
+[Measured: 2026-11-12, 264, scratch]. `executeConfigurationRules` is documented under
+`configurationOptions`; requests that sent it were refused by the parser (nesting not recorded).
 
 **Picklist attributes in a Place PATCH** (configuration rules off) applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
 
@@ -104,7 +97,8 @@ pricing procedures]:
   term explicitly: dates-only creates on a Term Defined Annual line saved it as null, and a dates-only PATCH left the
   old term while the total repriced from the new dates [Measured: 2026-11-11 and 2026-11-12, 264, scratch].
 - **Milestone Plan on bundle components.** With `configurationMethod: Force` and rules on, Place left
-  `BillingFrequency` blank on component service lines (`billing-setup` → M11); a second PATCH with `Skip` set it
+  `BillingFrequency` blank on component service lines (`billing-setup` → M11); a second PATCH with `Skip`, sending
+  `BillingFrequency` Milestone Plan and the milestone `BillingTreatmentId`, kept both
   [Measured: 2026-11-12, 264, scratch; one org].
 
 **Backdated asset changes** (amend, cancel, renew, transfer, swap, upgrade, downgrade with a past
@@ -112,15 +106,16 @@ effective date; rollback's refusal): the invocable inputs, activation prerequisi
 behaviour, invoice/credit-memo verification and the verifier `scripts/backdated_arc/verify_backdated_billing.py` are in
 [backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md).
 
-**Place failures and line dates.** When the only line of a Place fails, the response
-reports `isSuccess` false there, but the quote or order header was still committed, with no lines
-[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]. Not every refusal leaves a header; with one failing line
+**Place failures and line dates.** When the only line of a Place failed (a validation rule on a quote line, a
+platform refusal on an order line), the response reported `isSuccess` false there, but the header was still committed, with
+no lines; a direct order Place with a line starting before the order start is refused [Measured: 2026-11-26, 264.12.x
+(USA796), ent-sb0 harness build]. Whether a quote line can start before its quote is Open. Not every refusal leaves a header; with one failing line
 of two, neither line was committed but the header was [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build;
-in-process]. A direct order Place with a line starting before the order start is refused.
+in-process].
 
 **Amend, renew and cancel inputs beyond the dev guide.** `initiateAmendment` also takes `amendOpportunityId`, and
-`amendRecordId` as an input. A swap of a bundle child, or of a usage-based asset, is refused [Measured: 2026-11-26, 264,
-ent-sb0 harness build]. More: `asset-lifecycle-changes` → `cancel-swap-and-linking.md`.
+`amendRecordId` as an input (adds the assets to an open quote). A swap of a bundle child, or of a usage-based asset, is refused. A Term Defined cancel counts
+periods from the asset start [Measured: 2026-11-26, 264, ent-sb0 harness build]. Numbers, refusals, stacked renewals: `asset-lifecycle-changes` → `cancel-swap-and-linking.md`.
 
 **Where an ARC line's price lives.** On a renewal, a cancel or a negative-quantity amendment, the
 platform moves the unit price to the child **`QuoteLineDetail`** / **`OrderItemDetail`** rows and
@@ -132,28 +127,27 @@ leaves `UnitPrice` and `NetUnitPrice` **null** on the parent `QuoteLineItem` / `
   rows; one edited inline in the quote UI was measured on detail rows
   (`asset-lifecycle-changes` → Quick Rule 4).
 - This repo keeps **as-is renewals on** (`enableAsIsRenewals=true`), so renewals behave this way too. Conditions for per-lot
-  pricing, and the effect of turning it off: the reference file.
+  pricing, and the effect of turning it off: `transaction-request-details.md`.
 - Advanced Detail Line Pricing does not change any of it.
 
 ```bash
-sf data query --target-org <sf_alias_or_username> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, \
-    TotalPrice FROM QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<quote>'"
-sf data query --target-org <sf_alias_or_username> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnitPrice, \
-    TotalPrice FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'"
+sf data query --target-org <sf_alias_or_username> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, TotalPrice FROM QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<quote>'"
 ```
+
+For an order, the same price fields with `OrderItemId`, `FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'`.
 
 **OrderItem body for Place Sales Transaction.** Send an
 `Order` with an `OrderAction` (`Type=Add`). Use `ServiceDate`, not a quote-style start date, and
 `BillingFrequency2`, which drives billing schedules after activation: `BillingFrequency` on an `OrderItem` is
 rejected (`INVALID_FIELD`) and fails the whole Place. `OrderActionId` is optional: with an `OrderAction` in the graph,
 lines without it are linked automatically; with none, the RLM AppUsageAssignment is refused.
-`OrderItem.SubscriptionTerm` counts in the selling model's unit (12 on a Term Annual model is 12 years).
-[Measured: 2026-11-30, 264, fresh default scratch build]
+`OrderItem.SubscriptionTerm` counts in the selling model's unit (12 on a Term Annual model is 12 years)
+[Measured: 2026-11-30, 264, fresh default scratch build]; `OrderItem` has no `SubscriptionTermUnit` [Repo: 264-schema.json].
 
 ### Pricing APIs
 - `POST /connect/core-pricing/pricing` — Calculate prices for a transaction
 - `GET /connect/core-pricing/waterfall/{ref}/{executionId}` — Pricing waterfall (audit trail); `ref` is the
-  `PriceWaterfallIdentifier` part before its last colon (a Place line's graph referenceId), not the line record id
+  `PriceWaterfallIdentifier` part before its last colon, as stored (a Place line's graph referenceId), not the line record id
   (`pricing-debug` -> runtime-and-observability.md)
 - Rate Management uses `/connect/core-rating/rate-plan` for usage-based pricing
 
@@ -204,7 +198,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   `OrderRequestPartiallySaved` or `PartialSaveSuccess`, is a stop. Then poll `AssetStatePeriod`
   and `Asset` for the change; still absent after about 5 minutes is a failure to investigate. Compare the returned quote
   or order lines with the request, then after activation the asset: the queries under *Verify the
-  asset* in [backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md) (`AssetStatePeriod`
+  asset* in `backdated-asset-lifecycle.md` (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
   equal the amount and effective date you sent, and no period overlaps another. Take the
   `AssetStatePeriod` covering the effective date as the authority for quantity; a stale
@@ -214,7 +208,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
   post; a positive invoice gets no memo). Stop and report if `Posted` (and, for a negative invoice, the memo) has not appeared in about 5 minutes. Stop at once on an
   `InvoiceBatchRun` created after `T0` (UTC, recorded before the call) that reads `Failed`, `Stopped` or `Canceled`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
-  [backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
+  `backdated-asset-lifecycle.md` (*Billing*): `Status` is Posted and
   `TotalAmount` equals the sum of the invoiced schedules' `BillingPeriodAmount`, allowing half a
   currency unit per line because each line rounds to the currency's precision (JPY: a 44,033.42 period
   bills 44,033). This does not prove the price is right.
@@ -229,11 +223,10 @@ actions and order creation: [measured-api-recipes.md](references/measured-api-re
 
 ## Interactive Viewer
 
-Open `docs/api/index.html` in a browser for a searchable, collapsible reference (dark/light toggle) of every documented
-endpoint. It is hand-maintained, so the Markdown in `docs/api/` wins on any disagreement.
+Open `docs/api/index.html` in a browser for a searchable reference of every documented endpoint. It is hand-maintained, so the Markdown in `docs/api/` wins on any disagreement.
 
 ## Postman Collection
 
-`postman/` holds the full Agentforce Revenue Management collection for hands-on API testing. It follows the
+`postman/` holds the full Agentforce Revenue Management collection. It follows the
 264 (v68.0) guide and has been run against a live 264 org, where four write calls could not be confirmed
 (`postman/README.md` names them and says what else failed there).

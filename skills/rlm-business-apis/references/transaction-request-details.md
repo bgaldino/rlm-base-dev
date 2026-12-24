@@ -1,8 +1,8 @@
 # Transaction Requests: Measured Detail
 
-Sub-file of [SKILL.md](../SKILL.md) → Transaction Lifecycle APIs, which keeps the rule for each topic; this file has
-the full text: the request shapes, the messages and the scope of each measurement. Read the matching section before you
-build a Place Sales Transaction request (create or PATCH, quote or order), when one is refused or saves something other than
+Sub-file of [SKILL.md](../SKILL.md) → Transaction Lifecycle APIs, which keeps the rule for each topic (picklist
+attributes and backdated changes are there only); this file has the full text: the request shapes, the messages and the scope of each measurement. Read the matching section before you
+build a Place Sales Transaction request (create or PATCH, quote or order) or an amend, renew or cancel request, when one is refused or saves something other than
 what you sent, and when a renewal's price does not land where you expect it. More call shapes and limits:
 [measured-api-recipes.md](measured-api-recipes.md).
 
@@ -92,7 +92,15 @@ Numbers, refusals and the stacked-renewal gate: `asset-lifecycle-changes` → `c
 
 ## Where an ARC line's price lives: as-is renewals
 
-The price rows are `QuoteLineDetail` on a quote and `OrderItemDetail` ("Order Product Detail") on an order.
+On a renewal, a cancel or a negative-quantity amendment the unit price is on the price rows (`QuoteLineDetail` on a quote,
+`OrderItemDetail`, "Order Product Detail", on an order), and `UnitPrice` and `NetUnitPrice` are null on the parent line.
+
+```bash
+sf data query --target-org <sf_alias_or_username> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, \
+    TotalPrice FROM QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<quote>'"
+sf data query --target-org <sf_alias_or_username> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnitPrice, \
+    TotalPrice FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'"
+```
 
 - This repo keeps **as-is renewals on** (`enableAsIsRenewals=true` in
   `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`), so renewals behave this way
