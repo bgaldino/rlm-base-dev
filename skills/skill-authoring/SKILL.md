@@ -150,7 +150,7 @@ correct it. `full_doors` is `build` when any step needs `cci`, the build harness
 tool with no stated alternative; `workstation` when every such step has a stated non-`cci` alternative,
 or the skill needs only `sf`, Python or repository files; `knowledge` when it needs none of them. A step
 that follows a `build` skill or runs `scripts/ai/pr_gate.py` is a build step unless it names an
-alternative. Add `mcp` only with a dated measurement. Labels never overstate.
+alternative. Labels never overstate.
 
 ### Org needs
 
@@ -163,15 +163,16 @@ Something is a need when both are true:
 
 A license or feature the skill is about is a need when one query can show it. Applied state and a setting
 no query shows stay in the skill's own steps. Keep a need coarse. Each id is
-defined once in `config/org_needs.json`, and an entry never names a build flag. Read
-`references/front-matter.md` before adding or changing one: when to write `"none"`, the format, examples.
+defined once in `config/org_needs.json`, with a `basis` (`measured` or `derived`) and never a build flag;
+the generator writes its queries as a row of the skill's org needs block. Read
+`references/front-matter.md` before adding or changing one: when to write `"none"`, the format.
 
 ### Instruction body
 
 Near the top, in this order where practical: `# <Skill Name> — <Short Purpose>`; an intro (what it is for,
 who can consume it); **Quick Rules** (5-8 numbered); **DO NOT**; **Entry Conditions**, with adjacent cases for
 another skill or `AGENTS.md`; the main workflow; **Examples**; **Validation Checks**. Use imperative
-wording, and prefer concise tables and short examples over long narrative. What each section holds: `references/structure.md`.
+wording, and prefer concise tables and short examples over long narrative.
 
 ### Validation Checks and the org read-back
 
@@ -210,11 +211,11 @@ state what it showed with a `[Measured: …]` tag.
 Split when the skill is hard to scan, its body is over 18,000 characters
 (`python scripts/ai/check_skill_size.py`; the gate only prints a notice), only some tasks need the
 content, it is reference-heavy or changes on a different cadence, or a Cursor rule or another skill needs
-to point agents at that topic. `references/structure.md` has every reason and rule.
+to point at that topic. `references/structure.md` has every reason and rule.
 
-1. Place it directly in `references/` when possible, or in `examples/`, `assets/` (a template, a data file)
-   or `scripts/`. Only `SKILL.md`, an optional `README.md` and `tests/` may sit beside them.
-   Avoid nested reference chains.
+1. Place it in `references/` (directly when possible); a worked example goes in `examples/`, a template or
+   data file in `assets/`, a script in `scripts/`. Only `SKILL.md`, an optional `README.md` and `tests/` may
+   sit beside them. Avoid nested reference chains.
 2. Link it from the parent `SKILL.md` with a clear "read this when..." condition, and describe it in
    its sub-file list, the only registry. Write the filename as a code span or a Markdown link. Then run
    `python scripts/ai/generate_skill_manifest.py`.
@@ -230,8 +231,8 @@ to point agents at that topic. `references/structure.md` has every reason and ru
 Read `references/registration.md` when you add or retire a skill, add a sub-file or a script folder, edit an
 index file or a manifest entry, or change the required skill structure. Always:
 
-- Symlink the whole skill directory, relatively, never a copy; retiring a skill updates both link sets too.
-- Never add a router row or an `AGENTS.md` list entry by hand. Do give a new *directory* of
+- Symlink the whole skill directory, relatively, never a copy; when retiring one, remove both links.
+- Never add a router row or an `AGENTS.md` list entry by hand. Give a new *directory* of
   helper scripts one **Script Reference** row in `skills/README.md`.
 - Do not describe a skill's needs anywhere else in prose, a declared org need included; point at the Needs line
   and `setup-tiers`. Keep every file a reader needs in order to plan inside the skill's folder.
@@ -241,11 +242,11 @@ index file or a manifest entry, or change the required skill structure. Always:
 
 - [`front-matter.md`](references/front-matter.md): read before editing any front matter or org need.
 - [`org-read-back.md`](references/org-read-back.md): read before writing Validation Checks or a read-back.
-- [`registration.md`](references/registration.md): read when registering anything; it has the symlink commands.
+- [`registration.md`](references/registration.md): read when registering anything; has the symlink commands.
 - [`structure.md`](references/structure.md): read when writing, laying out or splitting a skill, or tagging a claim.
 - [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md): read when adding a Cursor rule that
-  injects a skill by file pattern, when testing that a non-Cursor tool consumes a skill, or
-  when checking that a skill still works from a zip, installer or plugin install.
+  injects a skill by file pattern, testing that a non-Cursor tool consumes a skill, or
+  checking that a skill still works from a zip, installer or plugin install.
 
 ## Examples
 
