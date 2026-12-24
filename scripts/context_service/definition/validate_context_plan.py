@@ -364,7 +364,7 @@ def _validate_mapping_rules(plan: Dict[str, Any], result: PlanResult, loc: str):
                         )
                 result.add(
                     Severity.INFO,
-                    "relationship-traversal rule (childSObjectField set) — applied via "
+                    "relationship-traversal rule (childSObject set) — applied via "
                     "SObject REST in a step of its own",
                     rloc,
                 )

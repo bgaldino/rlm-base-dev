@@ -1238,7 +1238,8 @@ check("context: a blank activate / deactivate_before falls back to the plan's ow
       err is None and ("activate", False) in calls and ("deactivate", False) in calls, repr((err, calls)))
 err, calls = ctx_run({"validate_only": " true "}, PLAN)
 check("context: a padded validate_only validates and stops", err is None and calls[-1] == "validate", repr((err, calls)))
-RULES_PLAN = {**PLAN, "mappingRules": [{"mappingType": "SOBJECT", "contextNode": "N"}]}
+RULES_PLAN = {**PLAN, "mappingRules": [{"mappingType": "SOBJECT", "mappingName": "M", "contextNode": "N",
+                                       "contextAttribute": "A", "sObject": "Quote"}]}
 for options in ({}, {"translate_plan": "  "}, {"translate_plan": None}, {"translate_plan": " on "}):
     err, calls = ctx_run(options, RULES_PLAN)
     check(f"context: translate_plan {options.get('translate_plan', '<unset>')!r} is true (its default): "

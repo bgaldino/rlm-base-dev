@@ -576,9 +576,18 @@ class RefusedRequestTest(unittest.TestCase):
             _run_task({**FULL_PLAN, "deactivateBefore": False}, org, context_definition_id="11OCTX")
         self.assertNotIn("inactive", str(raised.exception))
 
+    def test_a_refusal_names_every_definition_the_run_left_inactive(self):
+        contexts = [{"contextDefinitionId": f"11OCTX{n}", "deactivateBefore": True} for n in "AB"]
+        contexts[1]["contextTags"] = {"contextTags": [{"name": "U"}]}
+        calls = _FakeOrg()
+        _run_task({"contexts": contexts}, calls)
+        tag = next(i for i, call in enumerate(calls.calls) if call[1].endswith("context-tags"))
+        with self.assertRaisesRegex(CumulusCIException, "11OCTXA, 11OCTXB.*still inactive"):
+            _run_task({"contexts": contexts}, _FakeOrg(refuse_at=tag, refusal=REFUSALS["an HTTP error"]))
+
 
 class IncompleteRuleTest(unittest.TestCase):
-    """A rule that cannot be bound is refused before the first request, not part-way or silently."""
+    """A rule the offline validator rejects is refused before the first request, not part-way or silently."""
 
     TRAV = {"mappingName": "M", "contextNode": "Quote", "contextAttribute": "Trav",
             "sObject": "Quote", "sObjectField": "OpportunityId",
@@ -587,7 +596,7 @@ class IncompleteRuleTest(unittest.TestCase):
 
     def _refused(self, rule, names, **options):
         org = _FakeOrg()
-        with self.assertRaisesRegex(TaskOptionsError, f"M -> Quote.Trav.*{names}"):
+        with self.assertRaisesRegex(TaskOptionsError, f"mappingRules.0.*{names}"):
             _run_task({"mappingRules": [rule], "deactivateBefore": True}, org,
                       context_definition_id="11OCTX", **options)
         self.assertEqual(org.calls, [])
@@ -599,6 +608,21 @@ class IncompleteRuleTest(unittest.TestCase):
 
     def test_a_field_without_its_object_is_refused(self):
         self._refused({k: v for k, v in self.PLAIN.items() if k != "sObject"}, "sObject")
+
+    def test_a_rule_that_does_not_say_what_it_maps_is_refused(self):
+        for key in ("mappingName", "contextNode", "contextAttribute"):
+            with self.subTest(missing=key):
+                self._refused({k: v for k, v in self.PLAIN.items() if k != key}, key)
+
+    def test_an_unknown_mapping_type_is_refused(self):
+        self._refused(dict(self.PLAIN, mappingType="SOBJET"), "SOBJET")
+
+    def test_a_context_rule_without_its_source_is_refused(self):
+        rule = {"mappingName": "C", "contextNode": "Quote", "contextAttribute": "Ctx", "mappingType": "CONTEXT",
+                "sourceContextNode": "Quote", "sourceContextAttribute": "Total"}
+        for key in ("sourceContextNode", "sourceContextAttribute"):
+            with self.subTest(missing=key):
+                self._refused({k: v for k, v in rule.items() if k != key}, key)
 
     def test_validate_only_refuses_it_too(self):
         self._refused({k: v for k, v in self.PLAIN.items() if k != "sObject"}, "sObject", validate_only=True)

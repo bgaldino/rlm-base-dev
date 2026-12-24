@@ -33,6 +33,10 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _merge_existing_attribute_mappings,
     _record_id,
 )
+from context_service.definition.validate_context_plan import (  # noqa: E402
+    PlanResult,
+    _validate_mapping_rules,
+)
 
 _REQUEST_TIMEOUT = 30  # seconds — prevents hangs on slow networks or CI
 
@@ -57,31 +61,21 @@ def _is_refusal(body: Any) -> bool:
     )
 
 
-def _check_mapping_rules(rules: Any) -> None:
-    """Raise for an SOBJECT rule that cannot be bound as written.
+def _check_mapping_rules(plan: Dict[str, Any]) -> None:
+    """Raise for a mapping rule the offline validator rejects, as the script does before it applies.
 
-    Checked before the first request, so a mistake in the plan neither stops a run part-way nor
-    leaves the attribute unbound. A rule without a field is complete: it maps the attribute only.
+    Such a rule would be skipped or half applied. Checked before the first request, so a mistake
+    in the plan does not stop a run part-way.
     """
-    for rule in rules if isinstance(rules, list) else []:
-        if not isinstance(rule, dict) or (rule.get("mappingType") or "SOBJECT").upper() != "SOBJECT":
-            continue
-        needs = ()
-        if rule.get("childSObject") or rule.get("childSObjectField"):
-            needs = ("sObject", "sObjectField", "childSObject", "childSObjectField")
-        elif rule.get("sObjectField"):
-            needs = ("sObject",)
-        missing = [key for key in needs if not rule.get(key)]
-        if missing:
-            raise TaskOptionsError(
-                f"mappingRules: the rule for {rule.get('mappingName')} -> {rule.get('contextNode')}."
-                f"{rule.get('contextAttribute')} has no {', '.join(missing)}, so it cannot be bound as written"
-            )
+    result = PlanResult(path="")
+    _validate_mapping_rules(plan, result, str(plan.get("developerName") or plan.get("contextDefinitionId") or "plan"))
+    if result.errors:
+        raise TaskOptionsError("\n".join(f"{issue.location}: {issue.message}" for issue in result.errors))
 
 
 class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
-    # The definition this run deactivated and has not activated again, for the refusal message.
-    _deactivated_id: Optional[str] = None
+    # The definitions this run deactivated and has not activated again, for the refusal message.
+    _deactivated_ids: tuple = ()
 
     task_options = {
         "access_token": {
@@ -200,7 +194,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         # Every context's rules, before the first context is changed.
         if self._flag("translate_plan", True):
             for context_plan in plans:
-                _check_mapping_rules(context_plan.get("mappingRules"))
+                _check_mapping_rules(context_plan)
         for context_plan in plans:
             self._run_plan_for_context(context_plan)
 
@@ -246,7 +240,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if deactivate_before and self._is_context_active(context_id):
             self._set_context_active(context_id, False, dry_run)
             if not dry_run:
-                self._deactivated_id = context_id
+                self._deactivated_ids += (context_id,)
 
         # Snapshot before changes; re-fetch after mutations for accurate verification.
         detail = self._fetch_context_definition(context_id)
@@ -602,10 +596,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         raise refused
 
     def _refused(self, message: str) -> ContextRequestRefused:
-        if self._deactivated_id:
-            message += (
-                f"\nThis run deactivated context definition {self._deactivated_id} first, and it is still inactive."
-            )
+        if self._deactivated_ids:
+            message += f"\nThis run deactivated {', '.join(self._deactivated_ids)}, still inactive."
         return ContextRequestRefused(message)
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
@@ -1821,7 +1813,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         payload = {"isActive": "true"}
         self._make_request("patch", url, headers=headers, json=payload, dry_run=dry_run)
-        self._deactivated_id = None
+        self._deactivated_ids = tuple(i for i in self._deactivated_ids if i != context_id)
 
     @abstractmethod
     def get_keychain_class(self):
