@@ -5350,7 +5350,9 @@ VERDICT_REGIONS = {
     # Repinned for the mirror_safety notice: a passing check may name one line of its output
     # (`pass_notice`), which the summary prints under its own heading. Display only; no booking or
     # return changed.
-    "the booking loop and main()'s return": ("1a2b9965b270", "which verdicts reach the exit code"),
+    # Repinned for skill_coverage: the loop hands resolve() the gate's --base, which that check
+    # compares with. The bookings and every return are untouched.
+    "the booking loop and main()'s return": ("ea51074d43d6", "which verdicts reach the exit code"),
 }
 observed = {
     "run()": fingerprint(body_of(gate_src, "def run(", "the command runner")),
@@ -6448,7 +6450,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 977
+EXPECTED = 980
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

@@ -491,6 +491,16 @@ CHECKS = [
         deps=[], gating=True, pass_notice="WARN ",
     ),
     dict(
+        name="skill_coverage",
+        # What a skill edit dropped. Like skill_size it is a notice: without --strict a lost name exits
+        # 0 with a WARN line, and with --notice so does an unknown base or a crash of the comparison.
+        # The gate itself makes no exception: a script that cannot start, or a timeout, still fails.
+        # It compares two trees, so resolve() adds the gate's own --base.
+        cmd=["python", "scripts/ai/check_skill_coverage.py"],
+        triggers=["scripts/ai/check_skill_coverage.py", "skills/"],
+        deps=[], gating=True, pass_notice="WARN ",
+    ),
+    dict(
         name="doc_snapshot_footers",
         cmd=["python", "scripts/doc_snapshot/check.py", "--active"],
         # Every captured article of the active release must end with the source-attribution
@@ -1315,6 +1325,7 @@ STDLIB_SUITES = [
     "tests/test_check_mirror_safety.py",
     "tests/test_check_docs_entry_paths.py",
     "tests/test_check_release_refs.py",
+    "tests/test_check_skill_coverage.py",
     "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_size.py",
     "tests/test_check_skill_staleness.py",
@@ -1721,7 +1732,16 @@ def run_cci_reference_drift():
     return 0, out + "\nno drift", secs
 
 
-def resolve(check):
+def run_skill_coverage(base):
+    """Compare the changed skills with `base`; --all and --changed-files-from give nothing to compare with."""
+    if not base:
+        return 0, "WARN skill_coverage: no --base given, so nothing was compared", 0.0
+    return run(["python", "scripts/ai/check_skill_coverage.py", "--notice", "--base", base])
+
+
+def resolve(check, base=None):
+    if check["name"] == "skill_coverage":
+        return lambda: run_skill_coverage(base)
     if check["name"] == "cci_reference_drift":
         return run_cci_reference_drift
     if check["name"] in SPLICED_SUITES:
@@ -1890,7 +1910,7 @@ def main(reexec=False):
             if check["gating"]:
                 failures.append(check["name"])
             continue
-        code, out, secs = resolve(check)()
+        code, out, secs = resolve(check, args.base)()
         if code == 0:
             results.append((check, "PASS", pass_notice(check, out), secs))
         elif code == 2:

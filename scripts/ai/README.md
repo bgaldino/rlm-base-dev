@@ -550,6 +550,56 @@ python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body 
 Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
 `tests/test_check_skill_size.py`.
 
+### `check_skill_coverage.py`
+
+Reports what an edit to a skill dropped. For each skill whose files differ from the merge base with
+`--base`, in three parts:
+
+- **Names**: identifiers in the skill's markdown at the base that are in none of its files now. They are
+  the tokens in code spans and code blocks (tasks, commands, flags, objects, fields, paths), link targets
+  and source tags with their dates. A name another skill gained in the same change counts as moved, not
+  lost. One that another skill already had is lost here, with a note of where it is.
+- **Text**: sentences, list items, table rows and code lines not found word for word. Rewording is
+  legitimate, so this is a list to read: a count, or every piece with `--verbose`. Pieces of 12
+  characters or fewer are not compared.
+- **Files and routes**: files the skill no longer has; files under `references/`, `examples/` and
+  `assets/` that `SKILL.md` led to at the base and does not now; and how many it describes with fewer
+  words. `--verbose` lists those words, common ones included, when neither `SKILL.md` nor a `README.md`
+  of the skill uses them anywhere now.
+
+A sub-file keeps its name when it moves between folders of the skill. A renamed or deleted one is listed
+as a file, not as a lost name; the script cannot tell the two apart. A citation that you point at another
+file on purpose does show as a lost name.
+
+It compares wording, not meaning. These show only in the text count and its `--verbose` list:
+
+- a reworded sentence that now says the opposite;
+- a deleted table row whose names are used elsewhere in the skill;
+- a number that changed or went, such as a limit, whether or not its old value is still in another place;
+- a name that left the rule that needed it and stays somewhere else.
+
+A name is kept only as itself: `--org-name` does not stand in for `--org`. It does count as kept where it is
+one part of a longer path, `Object.Field` or `task:option`, so losing `Status` while `Order.Status` stays
+is not reported.
+
+A new skill has nothing to be compared with, so it is not examined.
+
+```bash
+python scripts/ai/check_skill_coverage.py --base origin/main                    # every changed skill; exit 0
+python scripts/ai/check_skill_coverage.py --base origin/main --verbose <skill>  # with the text not found
+python scripts/ai/check_skill_coverage.py --base <ref> --head <ref>             # two commits
+python scripts/ai/check_skill_coverage.py --base origin/main --strict           # exit 1 when a name is lost
+```
+
+The `skill_coverage` pr_gate check runs it with the gate's own `--base` and shows its WARN lines: one for
+each skill that lost a name, and one for each that lost a file. Neither fails the gate. The gate
+passes `--notice`, so an unknown base or a crash of the comparison is a notice too: it says that the report
+is incomplete, after the WARN lines of the skills already compared. A run with no base (`--all`,
+`--changed-files-from`) says that nothing was compared. Only a script that cannot start
+or that times out fails, as for every check. Run by hand without `--notice`, exit 2 is a tool error: a
+ref git does not know, or a named skill that is not at the base, a new one included. Tests:
+`tests/test_check_skill_coverage.py`.
+
 ### `check_skill_staleness.py`
 
 Scans `skills/**/*.md` for release drift (the `skill_staleness` pr_gate check; selected by
@@ -968,7 +1018,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
 `docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (977 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (980 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

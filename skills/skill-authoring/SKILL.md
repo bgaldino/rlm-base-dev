@@ -509,6 +509,10 @@ Sub-file rules:
 5. If a sub-file is generated, mark it as generated and document the command
    that refreshes it.
 6. Start a sub-file of more than 500 lines with a `## Contents` list of its sections.
+7. After you shorten or split a skill, run
+   `python scripts/ai/check_skill_coverage.py --base origin/main --verbose <skill>`. It lists the names,
+   text, files and routes that are gone. Restore a lost name or route, or be able to say why it went, and
+   read the text list: a changed number or a reversed rule shows only there. The gate only prints a notice.
 
 ---
 
