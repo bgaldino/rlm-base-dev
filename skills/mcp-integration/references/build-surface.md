@@ -21,6 +21,21 @@ binds `CONNECT` → `revenue-transactionmanagement`, and `cloneSalesTransaction`
 `/actions/custom/apex/RLM_CloneSalesTransaction`. A tool needs `@McpIntegration` to be
 bound as `CONNECT`; clone does not carry it, which is why it goes through an invocable.
 
+## Record types: metadata or Tooling
+
+Of the MCP server record types, only `McpServerDefinition` is deployable metadata, and it carries its tools and their
+bindings inline (see [tool-design.md](tool-design.md)); the platform stores them as `McpServerToolDefinition` and
+`McpServerToolApiDefinition` Tooling records. The activations (`McpServerAccess`) are Tooling-only, which is why
+`configure_mcp_servers` exists at all. It writes the custom server's tools through the Tooling API by choice; metadata
+deploys of `API_CATALOG`, `CLASSIC` and `CONNECT` tools were each measured to work ([tool-design.md](tool-design.md)).
+
+## Without the custom server
+
+`mcp_custom_server: false` builds only the ECA and the hosted activations: steps 2–3 of `prepare_mcp` skip and
+`configure_mcp_servers` defaults to `custom_server False`. On the client, `RLM_MCP_CUSTOM_SERVER=0` drops the custom
+server, and `write_connector_config.py` then points the client straight at `revenue-cloud`, without the multiplex proxy.
+Turning the flag off does not delete a custom server an earlier build created.
+
 ## Client environment
 
 Without the custom server, `export RLM_MCP_CUSTOM_SERVER=0` (before or after the `eval`;
