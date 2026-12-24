@@ -26,7 +26,7 @@ metadata:
 Use this skill to decide **how** a set of things a business sells becomes PCM records:
 which are products, attributes or bundle components, how
 they are grouped and counted, sold over time, and organized for browsing. It guides no load, deploy or record edit: those, the search index and cloning are
-[product-catalog-loading](../product-catalog-loading/SKILL.md). So are browsing and qualification changes made in Setup. Schema: `revenue-cloud-data-model`; configuration rules: `constraint-models`.
+[product-catalog-loading](../product-catalog-loading/SKILL.md). So are browsing and qualification changes. Schema: `revenue-cloud-data-model`; configuration rules: `constraint-models`.
 
 Every product claim carries its source: `[Help: <article>]`, `[Dev guide: <article>]`, `[Repo: <file>]`,
 `[Measured: <date>, 264, <org>]`, `[Platform behaviour, traced]` (or `traced in part`) or `[inferred]`; `[Open: …]` names the

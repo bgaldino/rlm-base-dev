@@ -1,9 +1,78 @@
-# Browsing and Qualification Changes Made in Setup
+# Browsing and Qualification Changes
 
-> Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when a person changes how reps browse, or which products they may see, in Setup or in a
+> Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when changing how reps browse, or which products they may see, by deploy, in Setup or in a
 > flow: a copy of the browse flow, Product Discovery Settings, a qualification procedure, or the product list on another object. What each choice
 > does, and its measured results: [`discovery-and-clone.md`](../../product-catalog-modeling/references/discovery-and-clone.md). Source tags follow
-> [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md). The steps below moved from `product-catalog-modeling`.
+> [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md).
+
+## How each step is made
+
+| Step | How |
+|---|---|
+| A copy of the browse flow, with its component properties | Deployable `Flow` metadata. **View Product Prices** is the input `displayPrice` on its `runtime_revenue_products:prdLstContainer` component |
+| **Run Qualification Procedure** on that component | An input in the same flow, `enableQualification`. Flow Builder shows it on by default, and this repo's flow does not set it |
+| The selected flow, the selected procedure, qualification on or off | Deployable settings: [Select the flow and the procedure](#select-the-flow-and-the-procedure). Setup works too |
+| Default Catalog | The `configure_product_discovery_settings` task. The settings field holds a record id, so a file with a fixed value does not carry over to another org |
+| Price Book Filtering, Product Catalog Management Cache, List Price from Cache, Partial Search, Index and Search | The same task, one option each, off unless asked for; `index_and_search` turns on Partial Search too. No settings field was found for the first four; Index and Search was not in that comparison [Repo: `tasks/rlm_configure_product_discovery_settings.py`] |
+
+**Every run of that task also sets the Default Catalog**, to `QuantumBit Software` unless you pass `-o default_catalog "<your catalog>"`, even when you only want a toggle
+[Repo: `cumulusci.yml`, `robot/rlm-base/tests/setup/configure_product_discovery_settings.robot`]. In an org with another default catalog, name yours or use Setup.
+
+The two input names, the default and the catalog id were read on an org, and a flow copy with `displayPrice` false was deployed and used
+[Measured: 2026-12-24, 264, Enterprise default build].
+
+## Select the flow and the procedure
+
+The build already selects this repo's flow and procedure. To select your own, deploy a settings file with only those fields: it changes the fields it
+names and leaves the rest alone ([what was measured](#after-any-of-these-changes)).
+
+1. **Check that both exist and are active.** A deploy accepts a name that does not exist, with no error: the build's only settings deploy that
+   names this repo's flow and procedure succeeded before either was created, and the org holds both names [Measured: 2026-12-24, 264, Enterprise default build]. The flow query must return one row, the
+   procedure query at least one, and the third, on the row whose name is the procedure's API name, the context definition that
+   Product Discovery Settings selects:
+
+   ```bash
+   sf data query --target-org <sf_alias_or_username> -q "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = '<flow_api_name>' AND IsActive = true"
+   sf data query --target-org <sf_alias_or_username> -q "SELECT ExpressionSet.ApiName, VersionNumber, Rank, StartDateTime, EndDateTime, CreatedDate FROM ExpressionSetVersion WHERE ExpressionSet.Name = '<procedure_label>' AND ExpressionSet.UsageType = 'ProductQualification' AND IsActive = true"
+   sf data query --target-org <sf_alias_or_username> -q "SELECT ExpressionSetDefinition.DeveloperName, ContextDefinitionApiName FROM ExpressionSetDefinitionContextDefinition WHERE ExpressionSetDefinition.MasterLabel = '<procedure_label>'"
+   ```
+
+   The `UsageType` filter keeps out a pricing or category procedure with that label; only a Product Qualification procedure can be selected in Setup. With several
+   active versions, the highest `Rank` among those whose dates cover now runs, or the earliest created when none has a `Rank` [Repo: `scripts/expression_sets/README.md`]; check that it is yours.
+   The procedure must use the context definition selected on the settings page [Help: `ind.qocal_set_up_product_discovery`]: `prodDiscBrowseContextDefOrgValue` in the retrieve
+   of step 2, `RLM_ProductDiscoveryContext` in this repo.
+2. **Save the current values** with the retrieve under [What a command can read back](#after-any-of-these-changes), so you can put every field you change back by repeating steps 3 to 5 with its saved value. Use a different
+   `<tmp>` folder for each retrieve, so the second does not replace the first.
+3. **Write two files** in a new folder outside the repo's package folders. The flow goes in by API name, the procedure by label.
+
+   `<dir>/package.xml`:
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <Package xmlns="http://soap.sforce.com/2006/04/metadata">
+       <types><members>ProductDiscovery</members><name>Settings</name></types>
+       <version>68.0</version>
+   </Package>
+   ```
+
+   `<dir>/settings/ProductDiscovery.settings`:
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <ProductDiscoverySettings xmlns="http://soap.sforce.com/2006/04/metadata">
+       <discoverProductsFlowNameOrgValue>YOUR_FLOW_API_NAME</discoverProductsFlowNameOrgValue>
+       <prodDiscQualificationOrgValue>YOUR PROCEDURE LABEL</prodDiscQualificationOrgValue>
+   </ProductDiscoverySettings>
+   ```
+
+   Leave out a field you don't want to change. If qualification is off, add `<prodDiscQualEnabledOrgValue>true</prodDiscQualEnabledOrgValue>`.
+4. **Deploy:** `sf project deploy start --metadata-dir <dir> --wait 10 --target-org <sf_alias_or_username>`.
+5. **Read back:** retrieve again and compare each field in your file with it, and every other field with step 2, then open Browse Catalogs
+   ([after any of these changes](#after-any-of-these-changes)). The toggles with no settings field are not in the file; check those in Setup.
+
+**A rebuild step undoes it.** Rerunning `deploy_pre` (or `deploy_post_tso` on a template build) deploys this repo's own settings file, which names its flow and
+procedure and turns qualification on, so your selections are replaced. Deploy your file again afterwards, or change the values in the repo's file (both files for a template build) in your own fork.
+[Repo: `unpackaged/pre/2_settings/ProductDiscovery.settings-meta.xml`, `unpackaged/post_tso/settings/ProductDiscovery.settings-meta.xml`]
 
 ## After any of these changes
 
@@ -22,19 +91,20 @@ What a command can read back:
   The three values matched the Setup page on an org that held the shipped selections; the page shows the flow's label, not its API name
   [Measured: 2026-12-24, 264, Enterprise default build]. Keep `--target-metadata-dir`: without it, the retrieve in a copy of
   this repo's folder layout was refused as a conflict with a local copy of that settings file (same day and org).
-  - **After a change:** the retrieve returned the new values after a deploy that changed the flow and turned qualification off, and after a flow picked by hand
-    in Setup [Measured: 2026-12-24, 264, Enterprise default build]. [Open: select a different qualification procedure, retrieve again and compare]
+  - **After a change:** a different flow and a different procedure, each selected by deploy and then by hand in Setup, showed in the retrieve and on the page
+    after a reload. The same deploy run again changed nothing, and a deploy that turned qualification off
+    showed in both too. Browse Catalogs on a quote used the selected flow: prices were hidden with a copy that
+    turns them off and shown with this repo's flow [Measured: 2026-12-24, 264, Enterprise default build]. [Open: select a procedure with different rules and compare which products Browse Catalogs lists]
   - **Read the flow from the retrieve, not the page.** With the standard flow (`revenue_products__DiscoverProducts`) stored while another active flow overrides it,
-    the page showed an empty flow name (same run). What an empty flow selection stores is not measured.
-  - **A partial deploy:** a settings file holding only the flow and the qualification on/off field left every other retrieved field unchanged, the Default Catalog
-    included (same run). The Index and Search, Price Book Filtering, PCM Cache and List Price from Cache toggles were off, so whether they survive one when on is not measured.
-- **The flow is active:** `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = '<flow>'` returns one row with `IsActive` true.
-- **The procedure is active:** `SELECT VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>'` shows `IsActive` true on
-  the version you activated. The settings file holds the procedure's label, so look the API name up first:
-  `SELECT ApiName, Name FROM ExpressionSet WHERE Name = '<label>'` (`Name` equalled the label).
-
-Each of the three queries returned one row, with the flow and version 1 of the procedure active [Measured: 2026-12-24, 264, Enterprise default build,
-selections unchanged].
+    the page showed an empty flow name (same org).
+  - **Clearing a selection in Setup:** clearing the flow saves at once and stores the standard flow; with another flow overriding it, the page then shows no name, as above. Clearing the
+    procedure saves nothing until you pick another; after a reload the old one is back (same org). To stop qualification, turn it off instead.
+  - **A partial deploy** changes only the fields it names. With Price Book Filtering, Product Catalog Management Cache, List Price from Cache and Partial Search turned on,
+    a file holding only the flow, and then this repo's own file, left all four on and the Default Catalog in place (same org). Index and Search was not turned
+    on, so whether it survives is not measured.
+- **The flow and the procedure are active:** run the first two queries in [step 1](#select-the-flow-and-the-procedure) again. The flow returns one row, and the procedure version
+  that runs is the one you activated. `ExpressionSet.Name` holds the label that the settings file uses. Both returned one row for this repo's flow and procedure
+  [Measured: 2026-12-24, 264, Enterprise default build].
 
 What reps see is not in any of these. If nobody opens Browse Catalogs, report that part as "unverified: human must read back".
 
@@ -44,7 +114,7 @@ What reps see is not in any of these. If nobody opens Browse Catalogs, report th
 2. On the product list screen component, turn off **View Product Prices**. To hide the quote-line
    panel's amounts too, turn off **View Line Item Price** and **View Total Price**.
 3. Remove the flow override link from the copy (one override per standard flow), activate it, and
-   select it under Product Discovery Settings, Select a Custom Flow.
+   select it: [by deploy](#select-the-flow-and-the-procedure), or under Product Discovery Settings, Select a Custom Flow.
 
 A copy with these properties off was selected and its effect measured [Measured: 2026-11-26, 264, scratch]. What the reps then see, and the trade-offs: [measured results](../../product-catalog-modeling/references/discovery-and-clone.md#browse-catalogs-prices-and-selling-model-choice).
 
@@ -70,7 +140,7 @@ does the message carry product and price book entry ids; control: the same compo
 - **Build and test:** the criteria objects, context definition, decision tables and procedure are listed in
   [Product qualification rules](../../product-catalog-modeling/references/discovery-and-clone.md#product-qualification-rules); test with Simulate, then activate.
   [Help: `ind.product_catalog_qualification_rules`, `ind.product_catalog_simulate_and_activate_a_qualification_rule_procedure`]
-- **Setup order:** select the procedure under Product Discovery Settings (org-wide) and enable **Run qualification
-  procedure** on the component. Only Product Qualification procedures are listed there; Category Qualification procedures are not supported, so put category-level elements inside a Product Qualification procedure. [Help: `ind.qocal_set_up_product_discovery`] [Help: `ind.product_catalog_product_discovery_component_properties`]
+- **Setup order:** select the procedure under Product Discovery Settings (org-wide, or [by deploy](#select-the-flow-and-the-procedure)) and keep **Run qualification
+  procedure** on in the component ([how each step is made](#how-each-step-is-made)). Only Product Qualification procedures are listed there; Category Qualification procedures are not supported, so put category-level elements inside a Product Qualification procedure. [Help: `ind.qocal_set_up_product_discovery`] [Help: `ind.product_catalog_product_discovery_component_properties`]
 - For rules that read a quote field, turn off **Show product quick add** [inferred]
   ([why](../../product-catalog-modeling/references/discovery-and-clone.md#product-qualification-rules)). [Open: a rule keyed on a quote field: compare Quick Add with Browse Catalogs]
