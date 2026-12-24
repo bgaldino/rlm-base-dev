@@ -354,12 +354,12 @@ def _validate_mapping_rules(plan: Dict[str, Any], result: PlanResult, loc: str):
             if not rule.get("sObject"):
                 result.add(Severity.ERROR, "SOBJECT rule missing required 'sObject'", rloc)
             # sObjectField may be legitimately absent (e.g. transient attributes).
-            if rule.get("childSObjectField"):
-                for req in ("sObjectField", "childSObject"):
+            if rule.get("childSObject") or rule.get("childSObjectField"):
+                for req in ("sObjectField", "childSObject", "childSObjectField"):
                     if not rule.get(req):
                         result.add(
                             Severity.ERROR,
-                            f"traversal rule has 'childSObjectField' without '{req}'",
+                            f"traversal rule missing '{req}'",
                             rloc,
                         )
                 result.add(

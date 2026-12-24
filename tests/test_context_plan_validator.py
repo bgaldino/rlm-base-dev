@@ -319,7 +319,7 @@ def test_traversal_child_field_without_child_object_errors():
     r = _validate(p)
     check(
         "childSObjectField without childSObject errors",
-        _has(_errors(r), "'childSObjectField' without 'childSObject'"),
+        _has(_errors(r), "traversal rule missing 'childSObject'"),
     )
 
 
@@ -330,7 +330,17 @@ def test_traversal_child_field_without_first_hop_field_errors():
     r = _validate(p)
     check(
         "childSObjectField without sObjectField errors",
-        _has(_errors(r), "'childSObjectField' without 'sObjectField'"),
+        _has(_errors(r), "traversal rule missing 'sObjectField'"),
+    )
+
+
+def test_traversal_child_object_without_child_field_errors():
+    p = _clone(_minimal_extend_plan())
+    p["mappingRules"][0]["childSObject"] = "Product2"  # no childSObjectField
+    r = _validate(p)
+    check(
+        "childSObject without childSObjectField errors",
+        _has(_errors(r), "traversal rule missing 'childSObjectField'"),
     )
 
 

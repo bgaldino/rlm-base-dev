@@ -289,6 +289,15 @@ class NewNodeMappingTraversalTest(unittest.TestCase):
         self.assertEqual(hops, [("Quote", "OpportunityId"), ("Opportunity", "Name")])
 
 
+    def test_a_dry_run_says_that_a_real_run_can_bind_it(self):
+        plan = {"mappingRules": [{
+            "mappingName": "New", "contextNode": "Quote", "contextAttribute": "Trav", "sObject": "Quote",
+            "sObjectField": "OpportunityId", "childSObject": "Opportunity", "childSObjectField": "Name"}]}
+        with self.assertLogs("test.refused", "WARNING") as logs:
+            _run_task(plan, _FakeOrg(), context_definition_id="11OCTX", dry_run=True)
+        self.assertRegex("\n".join(logs.output), "Trav.*real run")
+
+
 class UnboundRuleTest(unittest.TestCase):
     """A rule that names no field maps the attribute; it says nothing about an existing binding.
 
@@ -584,7 +593,7 @@ class IncompleteRuleTest(unittest.TestCase):
         self.assertEqual(org.calls, [])
 
     def test_a_traversal_rule_missing_a_part_is_refused(self):
-        for key in ("sObject", "sObjectField", "childSObject"):
+        for key in ("sObject", "sObjectField", "childSObject", "childSObjectField"):
             with self.subTest(missing=key):
                 self._refused({k: v for k, v in self.TRAV.items() if k != key}, key)
 
@@ -593,6 +602,15 @@ class IncompleteRuleTest(unittest.TestCase):
 
     def test_validate_only_refuses_it_too(self):
         self._refused({k: v for k, v in self.PLAIN.items() if k != "sObject"}, "sObject", validate_only=True)
+
+    def test_every_context_of_a_manifest_is_checked_before_the_first_is_applied(self):
+        bad = {k: v for k, v in self.PLAIN.items() if k != "sObject"}
+        org = _FakeOrg()
+        with self.assertRaises(TaskOptionsError):
+            _run_task({"contexts": [
+                {"contextDefinitionId": "11OCTX", "contextTags": {"contextTags": [{"name": "U"}]}},
+                {"contextDefinitionId": "11OCTX", "mappingRules": [bad]}]}, org)
+        self.assertEqual(org.calls, [])
 
     def test_rules_that_are_not_applied_are_not_checked(self):
         rule = {k: v for k, v in self.PLAIN.items() if k != "sObject"}

@@ -282,6 +282,16 @@ def test_traversal_completion_dry_run_does_not_raise():
           not raised and len(_hydration_posts(t)) == 1)
 
 
+def test_traversal_dry_run_on_a_missing_node_mapping_mentions_the_real_run():
+    for dry_run in (True, False):
+        lines = []
+        applier = _apply.ContextApplier(RecordingTransport(dry_run=dry_run), logger=lines.append)
+        applier._apply_traversal_hydration([dict(_rule(), mappingName="New")], _detail_with_hydration([]))
+        check(f"a rule without a node mapping is logged (dry_run={dry_run})",
+              "Cannot resolve node mapping for RampMode__c" in lines[0]
+              and ("real run" in lines[0]) == dry_run)
+
+
 def _conflict_error(detail, dry_run=False):
     """Apply ``_rule()`` over ``detail``; return (transport, log lines, error)."""
     t = RecordingTransport(soql_responses=_cam_probe_response(), dry_run=dry_run)

@@ -397,7 +397,9 @@ class ContextApplier:
             node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
             if not node_mapping_id:
                 self.log(f"Cannot resolve node mapping for {attr_name} "
-                         f"(mapping={mapping_name}, node={node_name}); skipping.")
+                         f"(mapping={mapping_name}, node={node_name}); skipping"
+                         + (" (a dry run creates none; a real run binds it if it creates one)."
+                            if self.dry_run else "."))
                 continue
             prepared.append({
                 "attr_name": attr_name, "node_mapping_id": node_mapping_id,

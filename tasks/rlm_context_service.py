@@ -67,16 +67,15 @@ def _check_mapping_rules(rules: Any) -> None:
         if not isinstance(rule, dict) or (rule.get("mappingType") or "SOBJECT").upper() != "SOBJECT":
             continue
         needs = ()
-        if rule.get("childSObjectField"):
-            needs = ("sObject", "sObjectField", "childSObject")
+        if rule.get("childSObject") or rule.get("childSObjectField"):
+            needs = ("sObject", "sObjectField", "childSObject", "childSObjectField")
         elif rule.get("sObjectField"):
             needs = ("sObject",)
         missing = [key for key in needs if not rule.get(key)]
         if missing:
             raise TaskOptionsError(
                 f"mappingRules: the rule for {rule.get('mappingName')} -> {rule.get('contextNode')}."
-                f"{rule.get('contextAttribute')} names a field but not {', '.join(missing)}, "
-                "so it cannot be bound"
+                f"{rule.get('contextAttribute')} has no {', '.join(missing)}, so it cannot be bound as written"
             )
 
 
@@ -183,7 +182,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if not isinstance(plan, dict):
             raise TaskOptionsError("plan_file must contain a JSON object")
 
+        plans = [plan]
         if isinstance(plan.get("contexts"), list):
+            plans = []
             for context_plan in plan["contexts"]:
                 if not isinstance(context_plan, dict):
                     raise TaskOptionsError("Each contexts entry must be an object")
@@ -193,13 +194,15 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                         nested_plan = json.load(nested)
                     if not isinstance(nested_plan, dict):
                         raise TaskOptionsError(f"planFile must contain a JSON object: {plan_path}")
-                    merged = {**nested_plan, **context_plan}
-                    self._run_plan_for_context(merged)
-                else:
-                    self._run_plan_for_context(context_plan)
-            return
+                    context_plan = {**nested_plan, **context_plan}
+                plans.append(context_plan)
 
-        self._run_plan_for_context(plan)
+        # Every context's rules, before the first context is changed.
+        if self._flag("translate_plan", True):
+            for context_plan in plans:
+                _check_mapping_rules(context_plan.get("mappingRules"))
+        for context_plan in plans:
+            self._run_plan_for_context(context_plan)
 
     def _run_plan_for_context(self, plan: Dict[str, Any]):
         # Every boolean option, before this context's first request.
@@ -209,8 +212,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         verify = self._flag("verify")
         deactivate_before = self._flag_or_plan("deactivate_before", plan.get("deactivateBefore", "false"))
         translate_plan = self._flag("translate_plan", True)
-        if translate_plan:
-            _check_mapping_rules(plan.get("mappingRules"))
         context_id = self.options.get("context_definition_id") or plan.get("contextDefinitionId")
         developer_name = self.options.get("developer_name") or plan.get("developerName")
         if not context_id:
@@ -939,8 +940,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
             if not node_mapping_id:
                 self.logger.warning(
-                    "Cannot resolve node mapping for %s (mapping=%s, node=%s); skipping",
+                    "Cannot resolve node mapping for %s (mapping=%s, node=%s); skipping%s",
                     attr_name, mapping_name, node_name,
+                    " (a dry run creates none; a real run binds it if it creates one)" if dry_run else "",
                 )
                 continue
 
