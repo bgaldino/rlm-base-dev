@@ -205,12 +205,12 @@ pressing refresh, because a refresh hides the evidence and draws on the org's ho
 **Ask:**
 
 ```text
-Use the decision-tables skill (SKILL.md, discovery.md, lifecycle-and-refresh.md) on my
-training org. Read only: which decision tables does the default pricing procedure read,
-and how do I tell whether any are stale without refreshing anything? If a price book entry
-were edited ten minutes ago, which table would go stale, what would the quote show, and
-what is the smallest refresh that fixes it? Do not change an org or any file. Cite the
-files you used and mark anything you inferred.
+Use the decision-tables skill (SKILL.md, discovery.md, lifecycle-and-refresh.md,
+build-refresh-tasks.md) on my training org. Read only: which decision tables does the
+default pricing procedure read, and how do I tell whether any are stale without refreshing
+anything? If a price book entry were edited ten minutes ago, which table would go stale,
+what would the quote show, and what is the smallest refresh that fixes it? Do not change an
+org or any file. Cite the files you used and mark anything you inferred.
 ```
 
 **Paste (chat users):** `decision-tables/SKILL.md` and `discovery.md`.

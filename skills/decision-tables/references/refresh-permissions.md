@@ -28,7 +28,7 @@ one org]. For a user with neither admin permission, a one-step autolaunched flow
 action took its fault path in Default mode and in System Context With Sharing, and refreshed
 (`LastSyncDate` moved) in System Context Without Sharing. Started with `Flow.Interview`, the
 Default-mode `RLM_Refresh_Decision_Tables_Bulk` queued nothing for that user from a `with
-sharing` Apex class, as the Manager is, and queued from a `without sharing` one. The
+sharing` Apex class, as the Manager is (it queued for an admin), and queued from a `without sharing` one. The
 contract-activation (record-triggered) and order-activation (Platform Event) flows set no run
 mode, and both refreshed for that user. Activating a contract
 (`RLM_Contract_Activation_Refresh_Pricing_Tables`) refreshed its three tables within 13 seconds;
