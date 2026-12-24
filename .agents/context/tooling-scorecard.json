@@ -22,7 +22,7 @@
     "missing_agents_skill_references": 0,
     "required_files_present": 6,
     "required_files_total": 6,
-    "skills_markdown_files": 355,
+    "skills_markdown_files": 356,
     "warnings": 0
   },
   "errors": [],
@@ -327,6 +327,7 @@
     "skills/context-service/references/authoring-and-lifecycle.md",
     "skills/context-service/references/data-model-and-api.md",
     "skills/context-service/references/runtime-and-persistence.md",
+    "skills/context-service/references/scripts-and-tasks.md",
     "skills/decision-tables/SKILL.md",
     "skills/decision-tables/references/authoring-and-data-model.md",
     "skills/decision-tables/references/build-refresh-tasks.md",
