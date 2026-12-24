@@ -9,7 +9,7 @@
         <actionName>placeSalesTransaction</actionName>
         <actionType>placeSalesTransaction</actionType>
         <connector>
-            <targetReference>Populate_Output_Message</targetReference>
+            <targetReference>Get_Quote_Lines_After</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Populate_Error_Message</targetReference>
@@ -366,6 +366,51 @@
             </value>
         </assignmentItems>
     </assignments>
+    <assignments>
+        <description>The number of lines on the quote after the action ran.</description>
+        <name>Count_Quote_Lines_After</name>
+        <label>Count Quote Lines After</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>QuoteLinesAfter</assignToReference>
+            <operator>AssignCount</operator>
+            <value>
+                <elementReference>Get_Quote_Lines_After</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Was_Quote_Line_Saved</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>The action refused the line without a fault, so there is no fault message to return.</description>
+        <name>Populate_Refused_Message</name>
+        <label>Populate Refused Message</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>OutputMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>The quote line item was not added.</stringValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>errorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>RefusedMessageFormula</elementReference>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>isSuccess</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </assignmentItems>
+    </assignments>
     <decisions>
         <description>Check the type of the Product2 record to determine what information is needed to add it to the quote.</description>
         <name>Check_Product_Type</name>
@@ -433,6 +478,32 @@
             <label>Opportunity Has Pricebook Specified</label>
         </rules>
     </decisions>
+    <decisions>
+        <description>The PlaceSalesTransaction action can refuse a line without a fault, and none of its outputs says so. Compare the number of lines on the quote with the number before the action.</description>
+        <name>Was_Quote_Line_Saved</name>
+        <label>Was Quote Line Saved?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Populate_Refused_Message</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Not Saved</defaultConnectorLabel>
+        <rules>
+            <name>Quote_Line_Saved</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>QuoteLinesAfter</leftValueReference>
+                <operator>GreaterThan</operator>
+                <rightValue>
+                    <elementReference>Get_Quote_Details.LineItemCount</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Populate_Output_Message</targetReference>
+            </connector>
+            <label>Saved</label>
+        </rules>
+    </decisions>
     <description>This action creates a new QuoteLineItem record and adds it to an existing Quote.</description>
     <environments>Default</environments>
     <formulas>
@@ -446,6 +517,12 @@
         <name>OutputMessageFormula</name>
         <dataType>String</dataType>
         <expression>&quot;Quote Line Item Added to &quot; + {!Get_Quote_Details.Name} + &quot;.&quot;</expression>
+    </formulas>
+    <formulas>
+        <description>The message returned when the action refuses the line without a fault.</description>
+        <name>RefusedMessageFormula</name>
+        <dataType>String</dataType>
+        <expression>&quot;The quote did not accept the product &quot; + {!GetProduct.Name} + &quot;. Check its quantity, that the price book has an active entry for its default selling model, and that the product is not sold for a term: this flow does not set a term.&quot;</expression>
     </formulas>
     <interviewLabel>Add QuoteLineItem to Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Add QuoteLineItem to Quote</label>
@@ -623,6 +700,29 @@
         <object>Product2</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordLookups>
+        <description>The lines on the quote, to tell whether the action adds one.</description>
+        <name>Get_Quote_Lines_After</name>
+        <label>Get Quote Lines After</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Count_Quote_Lines_After</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>QuoteId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>Get_Quote_Details.Id</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>QuoteLineItem</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
     <start>
         <locationX>188</locationX>
         <locationY>0</locationY>
@@ -777,7 +877,7 @@
         <isOutput>false</isOutput>
     </variables>
     <variables>
-        <description>True only when the PlaceSalesTransaction action completed without a fault. A calling flow must check it: a failed call no longer faults the caller.</description>
+        <description>True only when the PlaceSalesTransaction action completed without a fault and the quote has a new line. A calling flow must check it: a failed call no longer faults the caller.</description>
         <name>isSuccess</name>
         <dataType>Boolean</dataType>
         <isCollection>false</isCollection>
@@ -788,11 +888,23 @@
         </value>
     </variables>
     <variables>
-        <description>The fault message when isSuccess is false because the PlaceSalesTransaction action faulted.</description>
+        <description>Why the line was not added, when isSuccess is false: the fault message, or a message that the action refused the line.</description>
         <name>errorMessage</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>false</isInput>
         <isOutput>true</isOutput>
+    </variables>
+    <variables>
+        <description>The number of lines on the quote after the action.</description>
+        <name>QuoteLinesAfter</name>
+        <dataType>Number</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <scale>0</scale>
+        <value>
+            <numberValue>0.0</numberValue>
+        </value>
     </variables>
 </Flow>

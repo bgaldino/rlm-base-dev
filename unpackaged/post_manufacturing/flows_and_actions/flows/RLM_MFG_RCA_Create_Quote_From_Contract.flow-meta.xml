@@ -30,7 +30,7 @@
         </value>
     </customProperties>
     <decisions>
-        <description>A subflow element cannot have a fault connector, so the subflow reports a failed line through its isSuccess output. True means only that the action did not fault: a line that it refuses without a fault, or that fails later in the background, is not seen here.</description>
+        <description>A subflow element cannot have a fault connector, so the subflow reports a failed line through its isSuccess output. False covers a fault and a line that the action refuses without one. A line that fails later in the background is not seen here.</description>
         <name>Was_Line_Added</name>
         <label>Was Line Added</label>
         <locationX>0</locationX>
@@ -53,6 +53,32 @@
                 <targetReference>each_Contract_Item</targetReference>
             </connector>
             <label>Line Added</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>A contract can also hold a price for a product category. That is not something to quote, so skip it.</description>
+        <name>Is_Item_a_Product</name>
+        <label>Is Item a Product?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>each_Contract_Item</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Not a Product</defaultConnectorLabel>
+        <rules>
+            <name>Item_Is_a_Product</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>each_Contract_Item.ItemId</leftValueReference>
+                <operator>StartsWith</operator>
+                <rightValue>
+                    <stringValue>01t</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>add_QL_Item</targetReference>
+            </connector>
+            <label>Product</label>
         </rules>
     </decisions>
     <description>Create Quote Lines from Contract - includes sales agreement id v2</description>
@@ -82,7 +108,7 @@
         <collectionReference>get_contract_line_items</collectionReference>
         <iterationOrder>Asc</iterationOrder>
         <nextValueConnector>
-            <targetReference>add_QL_Item</targetReference>
+            <targetReference>Is_Item_a_Product</targetReference>
         </nextValueConnector>
         <noMoreValuesConnector>
             <targetReference>Pricing</targetReference>
