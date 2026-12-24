@@ -31,18 +31,17 @@ metadata:
 An agent reaches an org over MCP by one of two paths, and this skill covers both:
 
 - **The Salesforce MCP Server (`platform/headless`, GA from 264.15)** is the
-  registered-agent path (Quick Rule 10), for a person with a connector on a prepared org and no
-  local toolchain. "Prepared" means the org has the Headless Toolkit, a registered agent and the
-  server activated. The skill router labels that setup `mcp`; it is not the `mcp` build flag below, which
+  registered-agent path (Quick Rule 10). A person with a connector on a prepared org and no local
+  toolchain uses it as [mcp-door.md](references/mcp-door.md) describes. "Prepared" means the org has
+  the Headless Toolkit, a registered agent and the server activated. The skill router labels that setup `mcp`; it is not the `mcp` build flag below, which
   neither activates this server nor registers an agent. Measured through the connector so far: SOQL reads and one
-  record create, on one scratch org with one client; update and delete are not measured
-  (`references/mcp-door.md`).
+  record create, on one scratch org with one client; update and delete are not measured.
 - **The build's `mcp` flag surface** is the pre-264.15 path, off by default: the
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
   `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in `scripts/mcp/`
   (its `README.md` describes each script). Standing it up needs a full
   clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
-  CLI. What it ships, layer by layer, is in
+  CLI. Its layers are in
   [build-surface.md](references/build-surface.md). From *Standing It Up* on, the sections are
   about this path unless they name the Salesforce MCP Server.
 

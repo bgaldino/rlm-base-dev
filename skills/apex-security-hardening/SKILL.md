@@ -228,8 +228,9 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
 **Read [`gotchas.md`](references/gotchas.md) when** a permission-set deploy fails or drops a row (`Invalid field
 permission field name`, `Permission Read X depends on permission(s): Read Y`, `Delete X depends on Edit X`, an
 object permission missing from the read-back), when an audit reports no grant for `OrderAction`, `OrderItem`,
-`OrderAction.Type` or `ProductSellingModel.SellingModelType` (grant `Order` and the reads it names, never those two
-objects), or when a field-presence check or a "priced/ready" signal is wrong at run time.
+`OrderAction.Type` or `ProductSellingModel.SellingModelType` (grant `Order` and the reads that file names,
+`ProductSellingModel` included, never an `OrderAction` or `OrderItem` object row), or when a
+field-presence check or a "priced/ready" signal is wrong at run time.
 
 ## Sub-files
 
