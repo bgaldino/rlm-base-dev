@@ -113,9 +113,8 @@ alias formats. This is the most common source of "org not found" errors.
 
 ### How it works
 
-When CCI creates a scratch org (`cci org scratch`) or connects a persistent
-org (`cci org connect`), it registers the org with `sf` CLI using a
-**prefixed alias**: `<project_name>__<cci_alias>`.
+When CCI creates a scratch org, it registers the org with `sf` CLI using a
+**prefixed alias**: `<project_name>__<cci_alias>`. `cci org connect` does not.
 
 For this project (`rlm-base`):
 
@@ -165,16 +164,17 @@ sf org display --target-org rlm-base__beta
 
 ### Connected (non-scratch) orgs
 
-Orgs connected via `cci org connect <alias>` follow the same prefix
-pattern. The username is typically the user's actual Salesforce login
-(e.g., `user@company.com`), not a generated test address.
+`cci org connect <alias>` logs in to CCI only; `sf` needs its own login.
+`cci org list` shows the username, typically a real login
+(`user@company.com`), not a generated one.
 
 ```bash
-# Connect a sandbox
+# A sandbox
 cci org connect my-sandbox
+sf org login web --alias rlm-base__my-sandbox -r https://test.salesforce.com
 
-# CCI uses: --org my-sandbox
-# SF CLI uses: --target-org rlm-base__my-sandbox
+# CCI: --org my-sandbox
+# SF CLI: --target-org rlm-base__my-sandbox
 #   or: --target-org user@company.sandbox.com
 ```
 
