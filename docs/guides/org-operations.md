@@ -107,7 +107,9 @@ allowed to create orgs with them. A scratch org takes the release of its Dev Hub
 repository targets Release 264 (API v68.0): confirm the Dev Hub is on 264 first, with
 `sf org display --target-org <devhub-alias>` (look at the API version; it shows the version your sf
 config requests when `org-api-version` is set, so unset it for this check [inferred]). An earlier
-release is not supported by this branch.
+release is not supported by this branch. `ent-mfg` does not take the Dev Hub's release: it asks for the one
+before it, so it needs a Dev Hub one release ahead, or its `release` line removed
+([The manufacturing shape](../../orgs/README.md#the-manufacturing-shape)).
 
 ```bash
 # Create the scratch org and build it (roughly 45 to 75 minutes [inferred]).

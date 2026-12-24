@@ -186,7 +186,7 @@ sf org login web --alias rlm-base__my-sandbox -r https://test.salesforce.com
 
 ### 1. Scratch Org Definitions (`orgs.scratch`)
 
-Scratch org configs in `orgs/`: `beta` / `dev` / `ent` at the root, sandbox-derived shapes in `orgs/internal/`, and
+Scratch org configs in `orgs/`: `beta` / `dev` / `ent` / `ent-mfg` at the root, sandbox-derived shapes in `orgs/internal/`, and
 Trialforce-based orgs in `orgs/tfid/`.
 
 ### 2. Project Settings (`project`)

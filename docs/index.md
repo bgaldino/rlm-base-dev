@@ -127,7 +127,7 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 
 Which release each branch carries is recorded in one place: [README → Branch Information](../README.md#branch-information). The references below are for Release 264 (Winter '27, API v68.0).
 
-Use the checked-in Winter '27 references below for Release 264. Verify behavior against a live 264 org where documentation and implementation disagree; an upgraded 262 org can retain settings and schema that a fresh 264 org lacks. A scratch org takes the release of the Dev Hub that creates it, so a 264 org needs a Dev Hub on 264 (API v68.0), regardless of branch.
+Use the checked-in Winter '27 references below for Release 264. Verify behavior against a live 264 org where documentation and implementation disagree; an upgraded 262 org can retain settings and schema that a fresh 264 org lacks. A scratch org takes the release of the Dev Hub that creates it, so a 264 org needs a Dev Hub on 264 (API v68.0), regardless of branch. The exception is a definition that sets `release`, such as [`ent-mfg`](../orgs/README.md#the-manufacturing-shape).
 
 ## Release 264 Salesforce references
 
