@@ -1,107 +1,96 @@
 ---
-description: Build a Partner Development Environment (PDE) org from the tfid-pde shape into a fresh pde<datetime> alias, with runtime-only flags pde=true, billing_ui=false (reverted after build)
+description: Build a Partner Development Environment (PDE) org through the build harness (the pde profile: tfid-pde shape, pde=true, billing_ui=false), or resume an interrupted build
 ---
 
-# Build PDE org (tfid-pde shape → pde<datetime> alias)
+# Build PDE org (`pde` profile, through the build harness)
 
-Build a **Partner Development Environment** using the `tfid-pde` scratch
-**shape**, provisioned into a **fresh, uniquely-aliased** scratch org
-(`pde<datetimestamp><pid>`, e.g. `pde2026063018172578357`), with two **runtime-only**
-CumulusCI feature-flag overrides:
+Build a **Partner Development Environment** in a **fresh** scratch org from the
+`tfid-pde` shape, with two **build-only** feature-flag overrides:
 
 | Flag         | On `main` | This build | Effect |
 |--------------|-----------|------------|--------|
-| `pde`        | `false`   | **`true`** | Marks the org-type as PDE (declared flag; no `when:` gate today) |
-| `billing_ui` | `true`    | **`false`**| Skips Billing UI LWC steps (`deploy_post_billing_ui` and 3 related `when:` steps) |
+| `pde`        | `false`   | **`true`** | Marks the org type as PDE (declared flag; no `when:` gate today) |
+| `billing_ui` | `true`    | **`false`**| Skips the custom billing components (`deploy_post_billing_ui` and 3 related `when:` steps); the billing pages get the platform's own components |
 
 **Every other feature flag stays exactly as committed on the current branch.**
-The edits to `cumulusci.yml` are temporary: the file is backed up before the
-build and restored on exit (success, failure, or interrupt), so **nothing is
+The shape, flags and 30-day lifetime are the `pde` profile in
+`scripts/build_harness/scenarios.json`. The harness writes the flags into the run's own
+copy of `cumulusci.yml`, so the file in the checkout is never edited and **nothing is
 ever staged or committed** as a result of this build.
-
-The build always targets a **new** scratch org alias so scheduled runs never
-collide or reuse a prior org. The alias is derived as `pde$(date +%Y%m%d%H%M%S)$$`
-(timestamp + PID, so two builds in the same second still differ) and registered
-from the `tfid-pde` shape via `cci org scratch tfid-pde <alias>`. If the resolved
-alias already exists (e.g. a pinned `ORG=`), the script **fails fast** rather than
-reusing a stale or partially-built org.
 
 ## How to run it
 
-Run the dedicated, self-reverting build script from the repo root:
+From the root of the main checkout or a regular clone (never a git worktree):
 
 ```bash
 scripts/build_pde_dev_r1.sh
 ```
 
-To pin a specific alias instead of the auto-generated one:
+If the build stops (a failed step, a dropped network, Ctrl-C), continue it from the step
+it stopped at with the run id the script printed:
 
 ```bash
-ORG=pde-demo scripts/build_pde_dev_r1.sh
+scripts/build_pde_dev_r1.sh resume <run-id>
 ```
 
 The script:
 
 1. Requires `unpackaged/post_ux/` and `datasets/sfdmu/` to be **clean** before
-   starting (the build regenerates and then reverts them, so a pre-existing
-   local edit there would be clobbered) — aborts with guidance if they're dirty.
-   Skip this with `CLEAN_BUILD_ARTIFACTS=false`.
-2. Backs up `cumulusci.yml`, then sets `pde: true` and `billing_ui: false`
-   (aborting if either flag isn't matched exactly once).
-3. Generates a unique alias `pde<datetime><pid>` (override with `ORG=`) and
-   registers it from the `tfid-pde` shape: `cci org scratch tfid-pde <alias>`.
-   **Fails fast** if that alias already exists (no silent reuse).
-4. Runs `cci flow run prepare_rlm_org --org <alias>` (CCI creates the actual
-   scratch org on first use).
-5. Restores the original `cumulusci.yml` **and** reverts all churn the build
-   regenerated under `unpackaged/post_ux/` and `datasets/sfdmu/` (UX assembly
-   output, SFDMU `export.json` writeback — tracked edits via `git checkout`,
-   build-created files via `git clean`) via an `EXIT` trap in all cases —
-   leaving the working tree clean.
+   starting, because the build regenerates and the script then reverts them. Aborts with
+   guidance if they are not. Skip this with `CLEAN_BUILD_ARTIFACTS=false`.
+2. Picks a run id, `pde-<datetime>-<pid>`, so that two builds started in the same second
+   still differ. The org's CCI alias is `pde-` plus the run id's last 12 characters.
+3. Runs the profile through `scripts/build_harness/harness.py`, which creates the org, runs
+   `prepare_rlm_org` step by step and records each step under `.harness/runs/<run-id>/`. It
+   always passes `--keep-orgs`, so the finished org is not deleted.
+4. On exit (success, failure or Ctrl-C) reverts all churn under those two paths, tracked
+   edits and build-created files.
 
-Overridable environment variables:
+Options after the command go to the harness. For another shape, lifetime or alias prefix,
+edit a copy of `scripts/build_harness/scenarios.json` (keep the scenario id `pde`) and pass
+`--scenarios-file <copy>` to the build and to `resume`.
 
-| Var    | Default                     | Purpose |
-|--------|-----------------------------|---------|
-| `ORG`  | `pde$(date +%Y%m%d%H%M%S)$$` | Scratch-org alias to create/build (must be unused — fails fast if it exists) |
-| `SHAPE`| `tfid-pde`                  | Scratch shape (config under `orgs.scratch`) to base the alias on |
-| `FLOW` | `prepare_rlm_org`           | CCI flow to run |
-| `CLEAN_BUILD_ARTIFACTS` | `true`         | Require `unpackaged/post_ux/` and `datasets/sfdmu/` to be clean before the build, then revert all churn there afterward so the branch stays clean. Set `false` to skip both the pre-check and the cleanup and manage those paths yourself |
+| Environment variable | Default | Purpose |
+|----------------------|---------|---------|
+| `RUN_ID` | `pde-<datetime>-<pid>` | Run id of a new build; must be unused |
+| `PYTHON` | `.venv/bin/python`, else `python3` | Interpreter for the harness; needs PyYAML |
+| `CLEAN_BUILD_ARTIFACTS` | `true` | Set `false` to skip the clean check and the revert, and manage those two paths yourself |
+
+`ORG`, `SHAPE` and `FLOW`, which earlier versions read, now stop the script with a message
+naming the replacement.
 
 ## Agent responsibilities
 
 When you (the agent) run this command:
 
-1. From the repo root, execute `scripts/build_pde_dev_r1.sh`.
-2. Stream/inspect the CCI output. If the build fails, surface the failing step
-   and consult `skills/troubleshooting/SKILL.md`. Do **not** re-commit
-   or "fix" `cumulusci.yml` — the override is intentional and is auto-reverted.
-3. After the run, confirm `git status` shows **no** modification to
-   `cumulusci.yml` (the trap should have restored it). If it somehow remained
-   modified, restore it with `git checkout -- cumulusci.yml` and report this.
-4. Report the generated alias, the flow result, and the SF CLI alias
-   (`rlm-base__<alias>`) for opening the org.
+1. From the repo root, execute `scripts/build_pde_dev_r1.sh` and note the run id.
+2. Follow `.harness/runs/<run-id>/scenarios/pde/scenario.log`. If the build fails, surface
+   the failing step and consult `skills/troubleshooting/SKILL.md`; then use
+   `resume <run-id>`, not a new build.
+3. After the run, confirm `git status` shows no change you did not make. If the script was
+   killed before it could revert, follow `skills/build-harness/SKILL.md` → **Stopping a run**.
+4. Read the org back as `skills/pde-org-build/SKILL.md` → **Org read-back** says.
+5. Report the run id, the org alias from the run's report, the result, and the SF CLI
+   alias (`rlm-base__<alias>`) for opening the org.
 
 ## Converting to a Cloud Agent (scheduled runs)
 
 This file is self-contained on purpose. To run on a schedule, create a Cursor
 Cloud Agent whose prompt is: *"Run the `build-pde-dev-r1` command in this repo"*
-(or paste this file's body). Each run provisions a fresh `pde<datetime>` org, so
-scheduled builds never collide and the branch is never mutated.
+(or paste this file's body). Each run provisions a fresh org. Give each run its own
+checkout: two builds in one checkout share the paths the script reverts.
 
-When automating, **poll for completion** rather than assuming success: the build
-takes tens of minutes, and any follow-up action (e.g. opening a PR, notifying)
-must be gated on the flow's exit status (`0` = success).
+When automating, **poll for completion** rather than assuming success, and gate any
+follow-up action (opening a PR, notifying) on the exit status: `0` success, `10` build
+failure, `20` configuration error, `30` resume blocked.
 
 ## Notes / guardrails
 
-- Do not change `pde`/`billing_ui` defaults in `cumulusci.yml` on `main` —
-  this build adjusts them only at runtime.
+- Do not change the `pde`/`billing_ui` defaults in `cumulusci.yml` on `main`.
 - `pde` is currently a declared flag with no `when:` gate in `cumulusci.yml`;
   setting it is correct for org-type intent but has no build-time effect on its
   own today. `billing_ui: false` is what materially changes this build.
-- Scheduled runs accumulate scratch-org config entries (one per `pde<datetime>`
-  alias). The underlying scratch orgs expire on their own (30 days); prune stale
-  aliases with `cci org scratch_delete <alias>` if needed.
+- Scheduled runs accumulate scratch-org config entries. The orgs expire on their own (30
+  days); prune stale aliases with `cci org scratch_delete <alias>` if needed.
 - Per `AGENTS.md` rule 8, never push directly to `main`, `preview/*` or
   `release/*`; this command does not commit anything.

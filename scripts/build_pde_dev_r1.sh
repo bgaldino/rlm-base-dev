@@ -120,6 +120,7 @@ trap finish EXIT
 
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
 harness_rc=0
-"$PYTHON" scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@" || harness_rc=$?
+# -u: without it, output sent to a file or a pipe shows nothing for minutes.
+"$PYTHON" -u scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@" || harness_rc=$?
 rc=$harness_rc
 exit "$rc"

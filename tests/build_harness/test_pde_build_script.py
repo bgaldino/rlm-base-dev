@@ -85,7 +85,7 @@ def _run(repo: Path, *args: str, **env: str) -> "tuple[subprocess.CompletedProce
 def test_a_build_runs_the_profile_through_the_harness_and_keeps_the_org(repo: Path) -> None:
     result, args = _run(repo, "--skip-validate")
     assert result.returncode == 0, result.stderr
-    assert args[:2] == ["scripts/build_harness/harness.py", "run"]
+    assert args[:3] == ["-u", "scripts/build_harness/harness.py", "run"]
     assert args[args.index("--scenario") + 1] == "pde"
     assert "--keep-orgs" in args
     assert args[-1] == "--skip-validate"
@@ -100,7 +100,7 @@ def test_the_run_id_can_be_set(repo: Path) -> None:
 def test_resume_continues_the_same_run_and_keeps_the_org(repo: Path) -> None:
     result, args = _run(repo, "resume", "pde-demo", "--scenarios-file", "copy.json")
     assert result.returncode == 0, result.stderr
-    assert args == ["scripts/build_harness/harness.py", "resume", "--run-id", "pde-demo",
+    assert args == ["-u", "scripts/build_harness/harness.py", "resume", "--run-id", "pde-demo",
                     "--scenario", "pde", "--keep-orgs", "--scenarios-file", "copy.json"]
 
 

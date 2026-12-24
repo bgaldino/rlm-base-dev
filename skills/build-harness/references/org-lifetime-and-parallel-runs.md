@@ -9,7 +9,7 @@ An org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --d
 
 | Entrypoint | Source of `days` | Current value |
 |------------|------------------|---------------|
-| Harness CLI `run` | the scenario's `days` in the scenarios file (`harness/scenario_runner.py`; `1` when absent) | `1` in every scenario in `scripts/build_harness/scenarios.json` |
+| Harness CLI `run` | the scenario's `days` in the scenarios file (`harness/scenario_runner.py`; `1` when absent) | `1` in every scenario in `scripts/build_harness/scenarios.json` except `pde` (`30`) |
 | TUI | `orgs.scratch.<shape>.days` in `cumulusci.yml` (`tui/runner.py::load_tui_config`), prefilled when a shape is picked and editable in wizard step 2 | `30` on every shape |
 
 - `run` and `resume` have no `--days` option. For a longer-lived harness org, give the scenario a larger `days` in a copy of the manifest and pass `--scenarios-file <copy>`; pass the same file to `resume`, which reloads the scenario from it. Editing `scripts/build_harness/scenarios.json` changes the shared matrix.

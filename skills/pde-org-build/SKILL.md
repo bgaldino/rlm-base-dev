@@ -1,127 +1,136 @@
 ---
 name: pde-org-build
 description: >-
-  Build a Partner Development Environment (PDE) or another Revenue Cloud org requiring
-  temporary feature-flag overrides. Use for the self-reverting build_pde_dev_r1.sh
-  workflow, build-only flags, scratch shape selection, and cleanup verification.
+  Build a Partner Development Environment (PDE) org through the build harness, and resume
+  an interrupted PDE build. Use for the build_pde_dev_r1.sh workflow, the pde profile and
+  its build-only flags, scratch shape selection, and cleanup verification.
 metadata:
   area: builds
   title: "PDE Org Build"
-  router: "Build a PDE (or other org type) via runtime-only feature-flag overrides"
+  router: "Build a PDE org through the build harness, or resume an interrupted one"
   writes_org: "true"
   min_door: "build"
   full_doors: "build"
 ---
 
-# PDE Org Build — Runtime Flag Overrides + Self-Reverting Build
+# PDE Org Build — Harness Profile + Self-Reverting Script
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read, plan and run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Use this skill when building a **Partner Development Environment (PDE)** org —
-or any org type that needs **temporary, build-only feature-flag changes** — for
-Revenue Cloud Foundations. The actual work lives in a script and a command; this
-skill is the *when/why* and routes to them. It is consumable by any agent
-(Cursor, Claude Code, Codex, Copilot, etc.).
+Use this skill when building a **Partner Development Environment (PDE)** org for
+Revenue Cloud Foundations, by hand or on a schedule, or when continuing a PDE build
+that stopped. For another org type that needs build-only flags, use a profile or a
+scenarios file with `build-harness` directly.
 
 **Source of truth (do not duplicate their logic here):**
 
 - Script: `scripts/build_pde_dev_r1.sh`
+- Shape, flags and lifetime: the `pde` profile in `scripts/build_harness/scenarios.json`
 - Command / Cloud-Agent prompt: `.cursor/commands/build-pde-dev-r1.md`
 
 ## Quick Rules
 
-1. Build a PDE org with `scripts/build_pde_dev_r1.sh`. It provisions a fresh
-   `pde<datetimestamp><pid>` scratch org from the `tfid-pde` shape (failing fast
-   if that alias already exists), applies runtime-only flags `pde=true` +
-   `billing_ui=false`, runs `prepare_rlm_org`, then reverts every file it
-   touched on exit.
-2. Feature-flag overrides are **runtime only** — they exist in `cumulusci.yml`
-   for the duration of the build and are restored on exit (success, failure, or
-   interrupt). Never commit `pde`/`billing_ui` flips to `main`.
-3. Override behavior via env: `ORG=<alias>`, `SHAPE=<scratch shape>`,
-   `FLOW=<flow>`, `CLEAN_BUILD_ARTIFACTS=false` (see the command doc for the
-   full table).
-4. Gate any follow-up (open a PR, notify, chain a schedule) on the script's
-   **exit code** (`0` = success), **not** the visible log tail — the captured
-   terminal log caps around ~1 MB and appears to freeze mid-build while the
-   build keeps running. The authoritative signal is the exit code / footer.
-5. The build regenerates files under `unpackaged/post_ux/` (UX assembly) and
-   `datasets/sfdmu/` (`export.json` writeback). The script **requires those paths
-   to be clean before it runs** (so it never clobbers a pre-existing local edit)
-   and reverts all churn there — tracked and build-created — on exit. Verify with
-   `git status` afterward. Use `CLEAN_BUILD_ARTIFACTS=false` to skip both.
-6. The target scratch shape must be registered in `cumulusci.yml` under
-   `orgs.scratch` **and committed on the branch** — otherwise a fresh/cloud
-   checkout's `cci org scratch <shape> <alias>` will fail.
-7. To schedule: convert `.cursor/commands/build-pde-dev-r1.md` into a Cursor
-   Cloud Agent. Each run provisions a unique alias, so runs never collide.
+1. Build with `scripts/build_pde_dev_r1.sh`. It runs the `pde` profile through the
+   build harness: a new 30-day scratch org from the `tfid-pde` shape, built with
+   `pde=true` and `billing_ui=false`. It keeps the org and reverts the files the
+   build regenerates.
+2. Continue a build that stopped with `scripts/build_pde_dev_r1.sh resume <run-id>`.
+   The script prints the run id when it starts and the resume command when a build
+   stops. `resume` needs at least one finished or failed step: a build interrupted inside
+   step 1 (`prepare_core`) starts again as a new build.
+3. The flags are **build only**. The harness writes them into the run's own copy of
+   `cumulusci.yml`; the one in the checkout is never edited.
+4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `10`
+   build failure, `20` configuration error, `30` resume blocked), not on the visible
+   log tail, which a terminal can cut off on a long build. The full log is
+   `.harness/runs/<run-id>/scenarios/pde/scenario.log`.
+5. The build regenerates files under `unpackaged/post_ux/` and writes to
+   `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
+   before it starts** and reverts all churn there on exit.
+   `CLEAN_BUILD_ARTIFACTS=false` skips both.
+6. Your dev hub must be able to create orgs from the shape's template (see
+   `orgs/tfid/README.md`). Without that access, build from `dev-r1` (**Examples**).
+7. Run one PDE build per checkout at a time. Each gets its own org, but they share
+   the two paths above, and the first to finish reverts them under the other.
 
 ## DO NOT
 
-- **DO NOT** commit the runtime `cumulusci.yml` flag overrides, or the
-  `post_ux`/`datasets` churn the build produces. (The EXIT trap handles this;
-  confirm with `git status`.)
-- **DO NOT** treat the streamed/visible log tail as "done" — use the exit code.
-- **DO NOT** point a scheduled/cloud build at an unregistered or uncommitted
-  scratch shape.
-- **DO NOT** hand-edit `unpackaged/post_ux/` to "fix" build output — it is
+- **DO NOT** run the profile with a bare `cci flow run prepare_rlm_org`: nothing then
+  records where the build is, and it cannot be resumed.
+- **DO NOT** run `harness.py run --scenario pde` without `--keep-orgs`: the harness
+  deletes a successful org. The script passes it for you, on `resume` too.
+- **DO NOT** treat the visible log tail as "done": use the exit code.
+- **DO NOT** hand-edit `unpackaged/post_ux/` to "fix" build output: it is
   generated (see `repo-integration/references/ux-assembly-retrieve.md`).
-- **DO NOT** change `pde`/`billing_ui` defaults in committed `cumulusci.yml`.
+- **DO NOT** change the `pde`/`billing_ui` defaults in the committed `cumulusci.yml`.
+- **DO NOT** commit or stash churn that a killed build left behind: an `export.json`
+  can hold the org's access token (`build-harness` → **Stopping a run**).
 
 ## Entry Conditions
 
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
 | Build a PDE org (manual or scheduled) | Yes | Default path. |
-| Build another org type with temporary build-only flags | Yes | Adapt `SHAPE`/flags via env, or fork the script. |
+| Resume an interrupted PDE build | Yes | `resume <run-id>`. |
+| Build another org type with build-only flags | No | Use `build-harness/SKILL.md` (profiles, `--scenarios-file`). |
 | General CCI tasks / flows / flag semantics | No | Use `cci-orchestration/SKILL.md`. |
-| Profile `prepare_rlm_org` across scenarios | No | Use `build-harness/SKILL.md`. |
 | Debug a failed build step | Pair | Use with `troubleshooting/SKILL.md`. |
 
 ## How It Works
 
-The script (see source for exact logic):
+The harness does most of it (see `build-harness`): it checks the flags and the setup,
+creates a fresh org, runs the steps of `prepare_rlm_org` one by one and records each in
+`checkpoint.json`. The org's CCI alias is `pde-` plus the last 12 characters of the run id;
+CumulusCI refuses an alias that already names a created org, so an org is never reused.
 
-1. Requires `unpackaged/post_ux/` and `datasets/sfdmu/` to be clean before
-   starting (aborts otherwise; skip with `CLEAN_BUILD_ARTIFACTS=false`).
-2. Backs up `cumulusci.yml`, then sets `pde: true` and `billing_ui: false`
-   (aborting unless each flag matches exactly once at the `project.custom` level).
-3. Registers a fresh, uniquely-aliased scratch org from the configured shape:
-   `cci org scratch <SHAPE> pde<datetime><pid>` — **failing fast** if that alias
-   already exists rather than reusing a stale org.
-4. Runs `cci flow run prepare_rlm_org --org pde<datetime><pid>`.
-5. On exit, an EXIT trap restores `cumulusci.yml` **and** reverts all build
-   churn under `unpackaged/post_ux/` and `datasets/sfdmu/` (tracked edits via
-   `git checkout`, build-created files via `git clean`) — safe because those
-   paths were verified clean at the start.
+The script adds what the harness does not do (see its source for the exact logic):
+
+1. Stops if `unpackaged/post_ux/` or `datasets/sfdmu/` has uncommitted changes,
+   untracked files included.
+2. Stops if `ORG`, `SHAPE` or `FLOW` is set. Earlier versions read them; ignoring one
+   would build a different org from the one asked for.
+3. Picks a run id that differs between two builds started in the same second.
+4. Always passes `--keep-orgs`.
+5. On exit (success, failure or Ctrl-C), reverts all churn under those two paths. On
+   Ctrl-C the harness first waits for the running step to clean up after itself.
+
+A script that is killed outright (`kill -9`, a power cut) reverts nothing. The next run or
+`resume` then stops at check 1 and lists the files: look at them, revert them, and run it again.
 
 ### Shape choice: `tfid-pde` vs `dev-r1`
 
 PDE has two baseline paths (see `orgs/tfid/README.md`):
 
-- `tfid-pde` — a **Trialforce-snapshot** shape (`orgs/tfid/tfid-pde.json`). The
-  current default.
-- `dev-r1` — a **standard Developer-Edition scratch** config
-  (`orgs/internal/dev-r1.json`). Use `SHAPE=dev-r1` to build from a vanilla DE
-  scratch instead of a Trialforce snapshot.
+- `tfid-pde`: a **Trialforce-snapshot** shape (`orgs/tfid/tfid-pde.json`). The
+  profile's shape.
+- `dev-r1`: a **standard Developer-Edition scratch** config
+  (`orgs/internal/dev-r1.json`), for a vanilla DE scratch org instead of a snapshot.
 
 ## Examples
 
 ```bash
-# Default PDE build (tfid-pde shape, auto pde<datetime><pid> alias)
+# Default PDE build
 scripts/build_pde_dev_r1.sh
 
-# Pin a specific alias (must not already exist — the script fails fast if it does)
-ORG=pde-demo scripts/build_pde_dev_r1.sh
+# Continue it after an interruption or a fixed failure
+scripts/build_pde_dev_r1.sh resume pde-20260101120000-4321
 
-# Build from the standard DE scratch shape instead of the TFID snapshot
-SHAPE=dev-r1 scripts/build_pde_dev_r1.sh
+# Choose the run id; the org alias becomes pde-<its last 12 characters>
+RUN_ID=pde-partnerdemo1 scripts/build_pde_dev_r1.sh
 
-# Keep build-generated post_ux/datasets churn for inspection (opt out of cleanup)
+# Another shape, lifetime or alias prefix: edit a copy of the scenarios file
+# (org_shape, days, org_alias_prefix; keep the scenario id "pde") and pass it to both commands
+cp scripts/build_harness/scenarios.json /tmp/pde-scenarios.json
+scripts/build_pde_dev_r1.sh --scenarios-file /tmp/pde-scenarios.json
+scripts/build_pde_dev_r1.sh resume <run-id> --scenarios-file /tmp/pde-scenarios.json
+
+# Keep the regenerated post_ux/datasets files for inspection
 CLEAN_BUILD_ARTIFACTS=false scripts/build_pde_dev_r1.sh
 ```
+
+To schedule it, make a Cursor Cloud Agent from `.cursor/commands/build-pde-dev-r1.md`.
 
 ## Validation Checks
 
@@ -129,26 +138,24 @@ CLEAN_BUILD_ARTIFACTS=false scripts/build_pde_dev_r1.sh
 # Script is syntactically valid
 bash -n scripts/build_pde_dev_r1.sh
 
-# Target shape is registered (and must also be committed for cloud runs)
-grep -A2 '^    tfid-pde:' cumulusci.yml
+# The profile's shape, flags and last tested build
+python scripts/build_harness/harness.py profiles
+
+# The script's own tests
+.harness/tui-venv/bin/python -m pytest tests/build_harness/test_pde_build_script.py
 
 # After a build, the working tree must be clean of build churn
-git status --porcelain -- cumulusci.yml unpackaged/post_ux datasets/sfdmu
+git status --porcelain
 ```
-
-- Build success = script exit code `0` (and `exit_code: 0` in the terminal-log
-  footer) — not the visible log tail.
-- Before a scheduled/cloud run, confirm the shape registration is committed on
-  the branch, not just present in the local working tree.
 
 ### Org read-back
 
-The script's exit 0 means `prepare_rlm_org` finished; it is not a read of what the build stored.
+The script's exit 0 means every step of `prepare_rlm_org` finished; it is not a read of what the build stored.
 The flow's data and metadata writes each have a read-back in the skill that owns them, which
 this skill does not repeat. What belongs to this build:
 
-- **The org is the one you meant.** The sf alias of the build is `<project>__<cci_alias>`
-  (`pde<datetime><pid>` unless `ORG` is set). Wait for: none. Run
+- **The org is the one you meant.** The sf alias of the build is `rlm-base__<cci_alias>`
+  (the `org_alias` in the run's report). Wait for: none. Run
   `sf data query -q "SELECT Name, OrganizationType, IsSandbox, InstanceName FROM Organization" --target-org <sf_alias_or_username>`
   and compare `OrganizationType` with the shape's edition: `edition: developer` in
   `orgs/internal/dev-r1.json` (`dev-r1`), a Partner Developer Edition for `tfid-pde`

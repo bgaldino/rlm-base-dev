@@ -1196,7 +1196,7 @@ foundations:
       path: skills/pde-org-build/SKILL.md
       min_door: "build"
       full_doors: "build"
-      purpose: "Build a PDE (or other org type) via runtime-only feature-flag overrides with a self-reverting script + Cloud-Agent command"
+      purpose: "Build a PDE org through the build harness and resume an interrupted build, with a self-reverting script + Cloud-Agent command"
       consumed_by_pmos: []
       tooling:
         - scripts/build_pde_dev_r1.sh

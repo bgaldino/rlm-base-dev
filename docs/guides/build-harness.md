@@ -140,7 +140,7 @@ python scripts/build_harness/harness.py run
 
 This creates one scratch org per scenario, leaving out the [profiles](#profiles), and, after each successful build, deletes it
 with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep the orgs of
-successful builds. Each shipped scenario creates a 1-day org, and `--keep-orgs` does not
+successful builds. Each shipped scenario creates a 1-day org, except the `pde` profile (30 days), and `--keep-orgs` does not
 lengthen it.
 
 `run --skip-validate` skips the `validate_setup` preflight that otherwise runs first for each scenario (a `resume` never repeats it).
@@ -169,6 +169,7 @@ python scripts/build_harness/harness.py run --scenario ent-no-brand --keep-orgs
 | `ent-no-brand` | `ent` | Every default capability and the qb sample products, with grey placeholder logos and unbranded pages |
 | `ent-baseline` | `ent` | Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components |
 | `cdo-template` | `tfid-cdo` | The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from that shape's template |
+| `pde` | `tfid-pde` | A Partner Development Environment, without the custom billing components, kept for 30 days. Needs a dev hub that can create orgs from that shape's template. Build and resume it with `scripts/build_pde_dev_r1.sh`, which also reverts the files the build regenerates ([PDE org build](../../skills/pde-org-build/SKILL.md)) |
 
 `profiles` prints each one's flags and when it was last tested. For a build without the harness,
 `profiles --show <id>` prints the flags as lines to put under `project.custom` in `cumulusci.yml`.
@@ -331,6 +332,9 @@ On each successful step, it writes `checkpoint.json`:
 - `effective_flags`
 
 If a step fails, `failed_step` and failure metadata are written. `resume` continues from the failed step.
+If the harness itself is interrupted, `resume` continues from the step after `last_successful_step`; a run
+interrupted during its first step has no checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
+30 seconds for the running command to clean up before it exits.
 
 Resume safety guard:
 

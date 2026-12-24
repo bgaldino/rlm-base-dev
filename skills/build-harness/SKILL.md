@@ -46,7 +46,7 @@ Do **not** use this skill when:
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Use JSON mode (`--format json`) when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
-6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1` today); see **Keep an org for a multi-day build**.
+6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`, or `30` for `pde`); see **Keep an org for a multi-day build**.
 7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
 8. Cleanup semantics differ by entrypoint: harness CLI keeps failed orgs for resume; TUI auto-deletes on failure by default only if the org was created in the current run. Set `delete_org_on_failure: false` in `scripts/build_harness/tui/settings.local.json` to preserve failed TUI orgs.
 
@@ -68,7 +68,8 @@ The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/bu
 
 Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
-Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
+Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`),
+`pde` (shape `tfid-pde`; build and resume it with `scripts/build_pde_dev_r1.sh`, see `pde-org-build`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.
 
@@ -95,7 +96,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
 ### Keep an org for a multi-day build
 
 - An org's lifetime is fixed when it is created. Harness CLI: the scenario's `days` (`1` in every shipped
-  scenario). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
+  scenario except `pde`, `30`). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
 - For a longer-lived org, set a larger `days` in a copy of the scenarios file and pass `--scenarios-file <copy>`
   to `run` and to `resume`.
 - `--keep-orgs` only skips the delete after a success; it does not lengthen the org's life. Pass it on `resume`
@@ -128,6 +129,8 @@ from one**: it has the ordered steps, what a snapshot does not carry, and what t
 ```bash
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario <scenario_id>
 ```
+
+A run interrupted during its first step has no checkpoint and cannot be resumed; start a new run.
 
 Resume a run started with `--scenarios-file`, a `--snapshot` run included, with the same `--scenarios-file`:
 otherwise resume reads the scenario from `scripts/build_harness/scenarios.json`. Add `--keep-orgs` to keep the org after a
@@ -203,6 +206,8 @@ the wrapper does not start and you need the manual launch.
 An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load finishes. A process killed mid-load never restores it. Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked `datasets/sfdmu/**/export.json`.
 
 - Don't stop a run while an SFDMU load is in progress. Let the step finish, or stop before it starts.
+- Stop it with Ctrl-C (SIGINT to the process group), not `kill`: on Ctrl-C the harness waits up to 30 seconds for
+  the running command to clean up. Any other signal ends the harness at once and may leave the command running.
 - After any interrupted run, check the checkout the build ran from, before committing anything:
 
   ```bash
