@@ -151,7 +151,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.1.0"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
@@ -498,7 +498,7 @@ foundations:
 
     - id: txn-data-harness
       path: skills/txn-data-harness/SKILL.md
-      version: "1.2.0"
+      version: "1.3.0"
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"

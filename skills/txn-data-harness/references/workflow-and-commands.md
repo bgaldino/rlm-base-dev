@@ -51,7 +51,7 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
 | Continue a partial manifest | `python -m scripts.txn_data_harness.cli step ...` |
 | Rebuild a batch summary | `python -m scripts.txn_data_harness.cli report ...` |
 | Prune old local manifests | `python -m scripts.txn_data_harness.cli prune ...` |
-| Start usage rating after `target_stage: usage_upload` | `python -m scripts.txn_data_harness.cli rate ...` |
+| Start usage rating after `target_stage: usage_upload` | `python -m scripts.txn_data_harness.cli rate ...`. It first reads the org for the Apex class it calls (`RLM_UsageOrchestrationController`, from the optional tools, so absent when `utils` is off) and for the flow; if a read does not find one it names it, prints "Nothing was started." and exits 1, so there is nothing to wait for. A read that fails, a flow with no active version, or a namespaced `--flow-name` the read does not find only warns, and the command carries on |
 | Check invoice, line and payment balances against their applications (read-only) | `python -m scripts.txn_data_harness.cli verify ...` |
 | Prove an org can carry a quote to an applied payment (writes records) | `python -m scripts.txn_data_harness.cli quote-to-cash ...`, or `cci task run verify_quote_to_cash` |
 | Reverse a settled run's payment and credit applications (either level; writes records) | `python -m scripts.txn_data_harness.cli unapply ...` |

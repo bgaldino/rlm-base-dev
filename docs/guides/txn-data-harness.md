@@ -186,6 +186,11 @@ stage:
 python -m scripts.txn_data_harness.cli rate --org <sf-alias>
 ```
 
+The command first reads the org for the Apex class it calls
+(`RLM_UsageOrchestrationController`, from the optional tools in `unpackaged/post_utils`) and
+for the flow. If it does not find one it says which, starts nothing and exits 1 (a
+namespaced `--flow-name` it does not find is only a warning).
+
 Fire it once per batch after the `usage`-stage scenarios complete; the job
 is async and returns immediately. Monitor in **Setup → Monitor Workflow
 Services**, then verify rated output:

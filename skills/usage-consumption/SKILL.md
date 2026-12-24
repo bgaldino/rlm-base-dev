@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.1.0"
+  version: "2.2.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -149,13 +149,13 @@ Rating is asynchronous and multi-stage, and zero pending journals means
 jobs. **Branch on the exit code, not on the last line of output:**
 
 | Exit | Meaning |
-|------|---------|
+|---|---|
 | `0` | Journals aggregated **and** rating jobs settled — safe to verify |
-| `1` | Not ready: journals still pending, or rating jobs still running |
+| `1` | Not ready: journals pending, or rating jobs still running |
 | `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded |
+| `3` | Nothing started: the class or flow it calls was not found; the output names which |
 
-The command polls the rating jobs itself, so exit `0` already covers them; treat exit
-`1` as "check again", not as a failed run. A rating step that starts more than `--quiet-window` (default 60 seconds) after
+Treat exit `1` as "check again", not as a failed run. A rating step that starts more than `--quiet-window` (default 60 seconds) after
 the previous one escapes the exit code, so confirm before verifying:
 
 ```bash

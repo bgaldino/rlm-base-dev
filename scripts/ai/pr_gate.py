@@ -903,6 +903,9 @@ CHECKS = [
         # was not selected to notice.
         triggers=["tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
                   "force-app/", "unpackaged/",
+                  # tests/test_qb_usage_orchestrate.py reads the registry: the names
+                  # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
+                  "config/org_needs.json",
                   # tests/test_collection_plan_page_fields.py reads this page template.
                   "templates/flexipages/standalone/collections/",
                   # tests/test_collections_dashboard_access.py reads this app patch.
@@ -1177,11 +1180,13 @@ CHECKS = [
         # tasks/rlm_quote_to_cash.py: the CCI wrapper of `cli quote-to-cash`, loaded by
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
+        # scripts/usage_tools_check.py: `cli rate` calls it before it sends any Apex.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
+                  "scripts/usage_tools_check.py",
                   "cumulusci.yml", "force-app/", "unpackaged/",
                   # The harness and the TUI check a build's flags through this module before an org exists.
                   "tasks/flag_rules.py", "config/flag_rules.yml"],
