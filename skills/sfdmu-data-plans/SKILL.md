@@ -236,8 +236,8 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
   Architecture*: one effective pass per object declaration
 - [`v5-bugs.md`](references/v5-bugs.md): Bug 4 with examples, and the four fixed bugs
 - [`validation-tools.md`](references/validation-tools.md): validator and checker commands
-- Plan dependency graph: [plan-dependency-graph.md](references/plan-dependency-graph.md)
-- Object-to-plan mapping: [object-plan-mapping.md](references/object-plan-mapping.md)
+- [Plan dependency graph](references/plan-dependency-graph.md)
+- [Object-to-plan mapping](references/object-plan-mapping.md)
 - Full v5 migration notes: `docs/references/sfdmu-composite-key-optimizations.md`
 - Plan-specific guides (detailed object notes, idempotency, 260 changes):
   - `datasets/sfdmu/qb/en-US/qb-dro/README.md` — DRO plan
