@@ -160,6 +160,24 @@ def test_create_validates_context_options_before_upload():
     check("ContextService without definition and mapping exits 1 before any upload", code == 1 and not uploaded)
 
 
+def test_upload_and_replace_stop_when_link_unverified():
+    for fn in (manage.cmd_upload, manage.cmd_replace):
+        posted = []
+        args = types.SimpleNamespace(org="o", name="T", template_id=None, file="f.docx", content_doc_id=None)
+        with mock.patch.object(manage, "_validate_file", lambda f: 1), \
+                mock.patch.object(manage, "_resolve_template", lambda *a, **k: {"Id": "2dt1", "Name": "T", "IsActive": False}), \
+                mock.patch.object(manage, "_find_library", lambda org: "058"), \
+                mock.patch.object(manage, "_find_content_doc", lambda *a, **k: "069A"), \
+                mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: False), \
+                mock.patch("requests.post", lambda *a, **k: posted.append(a)):
+            try:
+                fn(args)
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+        check(f"{fn.__name__} exits 1 before any upload when the link is unverified", code == 1 and not posted)
+
+
 def main():
     return harness.run_groups(globals())
 

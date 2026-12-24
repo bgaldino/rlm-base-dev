@@ -98,7 +98,7 @@
         <name>Quote_With_Totals</name>
         <primarySourceName>Quote</primarySourceName>
         <secondarySourceName>Recurring_Totals</secondarySourceName>
-        <type>Inner</type>
+        <type>LeftOuter</type>
     </joins>
     <definitionRunMode>OnDemand</definitionRunMode>
     <definitionType>Calcservice</definitionType>

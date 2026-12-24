@@ -153,7 +153,7 @@ Measured on a dev org (2026-12-17):
   `{"QuoteName": <TokenData as text>}` and render `{{QuoteName}}`.
 - **Filter, aggregate and join measured (2026-12-17):** a `filters` node (ProductType Equals `Recurring`) feeding an
   `aggregates` node grouped by `ParentReference` (`Sum` of Amount, `Count` and `Unique` of the child name), then a
-  `joins` node (Quote primary, aggregate secondary, key `QuoteId` = `ParentReference`, Inner) whose output feeds
+  `joins` node (Quote primary, aggregate secondary, key `QuoteId` = `ParentReference`, measured as Inner; the shipped example now uses `LeftOuter`) whose output feeds
   the Quote JSON writeback, rendered the scalars `{{RecurringTotal}}`, `{{RecurringCount}}`, `{{RecurringProducts}}` (a sum, a count and a distinct count). All three
   matched a SOQL `SUM`/`COUNT` over the same records, and the `{{#relatedRecords}}` rows still rendered. An Inner
   join drops a parent with no matching children, so its scalars would vanish; use `LeftOuter` (see the full-report entry below).

@@ -365,7 +365,10 @@ def cmd_upload(args):
     library_id = _find_library(args.org)
     doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
 
-    _ensure_content_link(template["Id"], template["Name"], doc_id, args.org)
+    if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.org):
+        print("ERROR: the template's file link is not verified; nothing was uploaded.",
+              file=sys.stderr)
+        sys.exit(1)
     print(f"Uploading to: {template['Name']} (ContentDocument: {doc_id})")
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 
@@ -566,7 +569,10 @@ def cmd_replace(args):
     library_id = _find_library(args.org)
     doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
 
-    _ensure_content_link(template["Id"], template["Name"], doc_id, args.org)
+    if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.org):
+        print("ERROR: the template's file link is not verified; nothing was uploaded.",
+              file=sys.stderr)
+        sys.exit(1)
     print(f"Replace lifecycle for: {template['Name']}")
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 

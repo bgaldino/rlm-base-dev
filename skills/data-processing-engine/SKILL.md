@@ -76,7 +76,7 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
    it; customers can use these nodes but cannot add their own or plug in Apex. Hooks cannot bypass DPE's own
    checks (the writeback user still needs access to the target object). The full value list is the `processType`
    row of `meta_batchcalcjobdefinition.htm.md` in the 264 dev guide; no official per-type restriction list exists
-   (ask the DPE team, Slack #dpe-queries). **Unverified, from internal Slack (2026-12-18); confirm before telling
+   (confirm with the product team). **Unverified, from internal sources (2026-12-18); confirm before telling
    a customer:** from 266 batch DPE is included in Professional, Enterprise, Unlimited, Performance and Developer
    editions, while on-demand (Core) runs need an extra license (for example Revenue Management, Financial
    Services Cloud, CSV Data Management, or the DPE On Demand add-on).
