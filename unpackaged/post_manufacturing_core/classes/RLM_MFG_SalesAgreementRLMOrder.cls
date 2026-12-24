@@ -1,7 +1,16 @@
 public with sharing class RLM_MFG_SalesAgreementRLMOrder {
 
-    @InvocableMethod(label='Create Order from Sales Agreement' description='Creates an RLM order from a sales agreement using Place Sales Transaction' category='Order')
+    @InvocableMethod(label='Create Order from Sales Agreement' description='Creates an RLM order from a sales agreement using Place Sales Transaction. Takes one sales agreement per call.' category='Order')
     public static List<String> createOrder(List<saProductListEntries> saProducts) {
+        // One request per call, on purpose: the callers are screen flows, which send one.
+        // A flow that runs for many records sends one request per record in a single call,
+        // so refuse those instead of reading only the first request.
+        if (saProducts != null && saProducts.size() > 1) {
+            throw new RLM_MFG_SalesAgreementOrderException(
+                'Create Order from Sales Agreement: only one request at a time is supported, but ' + saProducts.size()
+                + ' were received. Nothing was created. Call this action from a screen flow, not from a'
+                + ' flow that runs for many records at once.');
+        }
         if (saProducts == null || saProducts.isEmpty()
                 || saProducts[0].salesagreementProductSchedules == null
                 || saProducts[0].salesagreementProductSchedules.isEmpty()) {

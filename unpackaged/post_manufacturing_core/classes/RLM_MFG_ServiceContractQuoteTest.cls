@@ -57,6 +57,41 @@ private class RLM_MFG_ServiceContractQuoteTest {
     }
 
     @isTest
+    static void moreThanOneRequest_isRefused() {
+        // The first request has no assets: on its own it returns an empty list, so
+        // without the count check the call would succeed and never read the second request.
+        Account acct = new Account(Name = 'Test Account');
+        insert acct;
+        Product2 prod = new Product2(Name = 'Generator', IsActive = true);
+        insert prod;
+        Asset root = new Asset(Name = 'Root', AccountId = acct.Id, Product2Id = prod.Id);
+        insert root;
+        List<RLM_MFG_ServiceContractQuote.svcContractRequest> requests =
+            new List<RLM_MFG_ServiceContractQuote.svcContractRequest>{
+                makeRequest(new List<Asset>(), prod.Id, Test.getStandardPricebookId()),
+                makeRequest(new List<Asset>{ root }, prod.Id, Test.getStandardPricebookId())
+            };
+
+        String message;
+        Integer queriesUsed;
+        Test.startTest();
+        try {
+            RLM_MFG_ServiceContractQuote.createUpdateQuote(requests);
+        } catch (RLM_MFG_ServiceContractQuote.RLM_MFG_ServiceContractQuoteException ex) {
+            message = ex.getMessage();
+        }
+        queriesUsed = Limits.getQueries();
+        Test.stopTest();
+
+        Assert.isNotNull(message, 'Two requests must be refused, not answered for the first one only');
+        Assert.isTrue(message.contains('only one request at a time'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains('2 were received'), 'The message states the count: ' + message);
+        Assert.areEqual(0, queriesUsed, 'The refusal comes before any query or PST call');
+        Assert.areEqual(0, [SELECT COUNT() FROM Quote], 'No quote is created');
+    }
+
+    // One request, so this also shows that a single call passes the request-count check.
+    @isTest
     static void invalidProductId_throwsFriendlyError() {
         Account acct = new Account(Name = 'Test Account');
         insert acct;

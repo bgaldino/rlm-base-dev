@@ -4,8 +4,17 @@ public with sharing class RLM_MFG_OrderToServiceContract {
     private static final String MAINTENANCE_VISIT_TOKEN = 'Maintenance Visit';
     private static final Integer ENTITLEMENT_NAME_MAX = 80;
 
-    @InvocableMethod(label='Create Service Contracts from Order' description='Creates one service contract with entitlements and a contract line item per covered-asset parent quote line on the related quote' category='Service Contract')
+    @InvocableMethod(label='Create Service Contracts from Order' description='Creates one service contract with entitlements and a contract line item per covered-asset parent quote line on the related quote. Takes one order per call.' category='Service Contract')
     public static List<Result> createServiceContracts(List<Request> requests) {
+        // One request per call, on purpose: the callers are screen flows, which send one.
+        // A flow that runs for many records sends one request per record in a single call,
+        // so refuse those instead of reading only the first request.
+        if (requests != null && requests.size() > 1) {
+            throw new RLM_MFG_OrderToServiceContractException(
+                'Create Service Contracts from Order: only one request at a time is supported, but ' + requests.size()
+                + ' were received. Nothing was created. Call this action from a screen flow, not from a'
+                + ' flow that runs for many records at once.');
+        }
         if (requests == null || requests.isEmpty() || requests[0].orderId == null) {
             throw new RLM_MFG_OrderToServiceContractException('No order id was provided.');
         }
