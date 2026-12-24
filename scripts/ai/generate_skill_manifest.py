@@ -1005,9 +1005,9 @@ _NAMED = {
     "license": ("PermissionSetLicense", "DeveloperName", "DeveloperName", None),
 }
 LOOK_FOR_TYPES = (*_NAMED, "field", "record")
-_ORG_NEEDS_LEAD = ("**Org needs.** A command or script of this skill reads or calls each thing "
-                   "below, so check them before the first one runs. Each query is a read and "
-                   "runs with plain `sf data query` (no Tooling API flag).")
+_ORG_NEEDS_LEAD = ("**Org needs.** This skill's commands and scripts read, call or depend on each "
+                   "thing below, so check them before the first one runs. Each query is a read "
+                   "and runs with plain `sf data query` (no Tooling API flag).")
 _ORG_NEEDS_CLOSE = ("Fewer rows than shown, or `IsActive` false: the need is not met. Say which "
                     "need and where it comes from, and do not run the steps that use it until "
                     "the person chooses. A query that fails: could not tell; say so, and do not "
@@ -1172,9 +1172,9 @@ def _origin_problem(root: Path, item: dict, cache: dict) -> str | None:
         return f"`from` {folder!r} must be a folder path inside the repository, such as force-app"
     if not (root / folder).is_dir():
         return f"`from` {folder!r} is not a folder of this repository"
-    if folder not in cache:
-        cache[folder] = _files_under(root, folder)
-    files = cache[folder]
+    if ("from", folder) not in cache:  # a tuple, so a folder named `features` keeps its own key
+        cache["from", folder] = _files_under(root, folder)
+    files = cache["from", folder]
     if kind == "record":
         rel = f"{folder}/{value['sobject']}.csv"
         if rel not in files:

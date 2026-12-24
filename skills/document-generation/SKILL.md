@@ -22,7 +22,7 @@ metadata:
 <!-- END GENERATED: needs -->
 
 <!-- BEGIN GENERATED: org needs -->
-**Org needs.** A command or script of this skill reads or calls each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
+**Org needs.** This skill's commands and scripts read, call or depend on each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
 
 | Need | Query | When present | Where it comes from |
 |---|---|---|---|

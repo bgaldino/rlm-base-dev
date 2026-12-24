@@ -1666,6 +1666,15 @@ def test_org_needs_come_from_where_they_say():
         problems = problems_for(look_for, extra)
         check(f"refused, saying what is missing: {label}",
               any("'use' look_for item 1" in p and expected in p for p in problems), problems)
+    for label, order in (("after", (0, 1)), ("before", (1, 0))):
+        items = [{"apex_class": "RLM_F", "from": "features"},
+                 {"license": "SomePsl", "scratch_feature": "SomeFeature"}]
+        with TemporaryDirectory() as root:
+            org_tree(root, {"use": {**GOOD_NEED, "look_for": [items[i] for i in order]}})
+            index_write(root, "features/classes/RLM_F.cls", "class RLM_F {}\n")
+            index_write(root, "orgs/throwaway-shape.json", '{"features": ["SomeFeature"]}')
+            check(f"a folder named features is found when a scratch feature is checked {label} it",
+                  org_problems(root) == [], org_problems(root))
     import subprocess
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     with TemporaryDirectory() as root:
@@ -1877,6 +1886,6 @@ def test_org_needs_region_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=412)
+    harness = Harness("generate_skill_manifest", expected=414)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
