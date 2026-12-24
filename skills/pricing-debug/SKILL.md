@@ -54,8 +54,9 @@ Windsurf, Aider).
    inputs it needs. Without the price book and currency on the header and on every line,
    `ListPrice` is empty and `NetUnitPrice` is 0.
 6. **A price that did not move may not have been asked to.** `Skip` prices nothing, and under
-   `System` delta pricing, when it applies, reprices only the changed lines and those that
-   depend on them. `Force` reprices every line.
+   `System` delta pricing, when it applies, skips unchanged lines unless they depend on a
+   changed line or the step always runs (aggregation, discount distribution, compound uplift).
+   `Force` reprices every line.
 7. **Change one thing at a time, on a clone,** and price the same lines through both
    procedures, with one line that should not change as the control.
 8. **Hand the cause to its owner.** An element's settings, order, version or plan belong to
