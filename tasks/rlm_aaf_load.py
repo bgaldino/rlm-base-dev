@@ -6,6 +6,9 @@ blank lookup, and the plan deletes the old facts first, so a parent missing from
 replace good facts with orphans. `AAF_LOOKUPS` resolves every parent on the target org before
 anything is deleted, through the shared step in `scripts/sfdmu_id_lookups.py`. A plan that ships
 its own `parent_id_lookups.json` uses that instead.
+
+The plan's delete is not scoped: it removes every AdvAcctForecastSetPartner and AdvAccountForecastFact
+in the org, whichever account or forecast set they belong to.
 """
 import json
 import os
@@ -70,7 +73,7 @@ class LoadAAFData(LoadSFDMUData):
     def _read_back_facts(self) -> None:
         """Check that the org holds each fact of the plan once, by its natural key.
 
-        Compares keys only, not amounts. Facts under other keys are left out of the comparison.
+        Compares keys only, not amounts. Facts under other keys are not reported.
         """
         _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.options["pathtoexportjson"], f"{FACT}.csv"))
         expected = Counter(tuple(_key_text(row.get(column)) for column in FACT_KEY) for row in rows)
