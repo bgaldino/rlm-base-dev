@@ -68,8 +68,7 @@ established.
 
 ## Place failures and line dates
 
-[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
-when the only line of a Place Sales Transaction fails (for example on a validation rule), the
+Tag for this paragraph: [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]. When the only line of a Place Sales Transaction fails (for example on a validation rule), the
 response reports `isSuccess` false at that line, but the quote or order header was still committed,
 with no lines (in both measured cases: a validation-rule failure on a quote line and a platform
 refusal on an order line). A direct order Place with a line starting before the order start is refused by the platform ("An
@@ -85,8 +84,7 @@ over REST]
 
 ## Amend, renew and cancel inputs beyond the dev guide
 
-[Measured: 2026-11-26, 264, ent-sb0 harness build]:
-`initiateAmendment` accepts `amendOpportunityId` (returns a linked, priced quote in one call) and `amendRecordId` as an
+Tag for this paragraph: [Measured: 2026-11-26, 264, ent-sb0 harness build]. `initiateAmendment` accepts `amendOpportunityId` (returns a linked, priced quote in one call) and `amendRecordId` as an
 **input** (adds the selected assets to an open quote; the dev guide lists it as output only, duplicates are refused);
 Generate Renewal Quote on a forecast record links the quote to that Opportunity. A swap of a bundle child, or of a
 usage-based asset, is refused. `initiateCancellation` on a Term Defined asset counts periods from the asset start.
