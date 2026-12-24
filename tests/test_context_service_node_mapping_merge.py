@@ -1,8 +1,7 @@
 """Regression: the CCI context task must not clobber sibling attribute mappings.
 
-``PATCH context-mappings/{id}/context-node-mappings`` was recorded on v67.0 as
-deleting the ``contextAttributeMappings`` rows a body leaves out; 264 kept them
-[Measured: 2026-12-24, 264, scratch]. Plans that share a node mapping (the
+``PATCH context-mappings/{id}/context-node-mappings`` replaces a node mapping's
+whole ``contextAttributeMappings`` list. Plans that share a node mapping (the
 Approvals, PrmPricing and ConstraintEngineNodeStatus plans all map
 SalesTransactionItem on QuoteEntitiesMapping) must re-emit each other's rows.
 """
