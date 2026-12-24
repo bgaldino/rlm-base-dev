@@ -440,9 +440,10 @@ class ContextMutator:
                     f"{node_name}.{target['name']} on '{mapping_name}' is already "
                     f"bound to {current}, not the requested {requested_binding}. "
                     f"Rebinding an existing field is not supported by --add-mapping "
-                    f"(a pure insert). Remove the existing binding first "
-                    f"(take the ContextAttrHydrationDetail id from describe_context.py "
-                    f"--json and delete it via SObject REST), then re-run --add-mapping."
+                    f"(a pure insert). If the mapping row is custom (no baseReference in "
+                    f"describe_context.py --json), delete its ContextAttrHydrationDetail "
+                    f"via SObject REST, then re-run --add-mapping. Do not delete an "
+                    f"inherited binding."
                 )
         noop = complete  # complete AND matching, per the guard above
         repair = bool(existing and not complete)

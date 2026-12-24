@@ -285,9 +285,10 @@ CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 > On `context-definitions/{id}/context-mappings` (inactive version only), leaving
 > `isDefault` out clears the default. Read back after either
 > [Measured: 2026-12-24, 264, scratch]. Release 262 / API v67.0 was recorded as deleting the
-> rows left out of a node-mappings PATCH; that was not reproduced on 264. It was also
-> recorded that `isDeleteExistingHydrationDetail` defaults **true** on the `context-mappings`
-> PATCH, so a re-run clears existing hydration; that was not re-measured on 264.
+> rows left out of a node-mappings PATCH; that was not reproduced on 264. The
+> same release was recorded as defaulting `isDeleteExistingHydrationDetail` to **true** on
+> the `context-mappings` PATCH, so that a re-run cleared hydration it did not preserve; that
+> default was not tested on 264.
 >
 > **To add one binding**, use `mutate_context.py --add-mapping`: it posts the
 > `ContextAttributeMapping` + `ContextAttrHydrationDetail` pair via SObject REST and never
