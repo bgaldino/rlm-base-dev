@@ -47,8 +47,7 @@ decides it, the golden tests and how the work is split, in the
    rule in [knowledge-sources.md](references/knowledge-sources.md): the per-area table holds the
    evidence, and the per-rule decision record holds each rule's decision.
 4. **Spike live only what the repo can't answer:** a rule that meets one of the four
-   triggers there. Everything else is modeled
-   directly and proved at its build gate.
+   triggers in `knowledge-sources.md`. Everything else is modeled directly and proved at its build gate.
 5. **Golden tests come from the source's own worked examples.** Every expected value
    traces to a cell, a page or a sentence in the source. Recompute calculated values
    from inputs (formula parity), then run every worked example through every rule
@@ -56,8 +55,7 @@ decides it, the golden tests and how the work is split, in the
 6. **Test past the first placement.** Reprice, order, amend and renew, and read
    attributes as well as prices. A price that is right once can still drift.
 7. **Name the skills each phase reads, and the gaps.** A phase that needed knowledge no skill held becomes a proposed
-   skill or skill
-   extension.
+   skill or extension.
 8. **The plan is reviewed before anything is built.** Present it, stop, and wait for
    approval.
 9. **Measure the build against a frozen copy of the approved plan.** The copy keeps
@@ -172,8 +170,8 @@ who answers what the source *means*.
 Use `concept-map.md`. For every concept, write the feature to try first
 and the skill that covers it, and keep the source's own numbers next to it. Write down the
 source's order of application and where it rounds, decide where the build rounds, and add a golden case off the
-source's own
-examples that would show a rounding difference ([how](references/concept-map.md#order-of-application-and-rounding)).
+source's own examples that would show a rounding difference
+([how](references/concept-map.md#order-of-application-and-rounding)).
 
 ### 4. Decide each rule's knowledge source
 
@@ -185,7 +183,7 @@ Rules that need a live org become spikes, each with the source value it must hit
 prediction checks 1–4 first: a measurement covers only the shape and route it measured.
 
 **Read the org first.** Before a plan relies on what an org has, read it:
-`python3 skills/implementation-planning/scripts/org_truth.py --target-org <sf_alias_or_username>`. The script only reads.
+`python3 skills/implementation-planning/scripts/org_truth.py --target-org <sf_alias>`. The script only reads.
 `unreadable` is not "none", and it does not judge freshness or index readiness: run `check_decision_table_freshness` and
 `check_search_index_readiness`. Read an MCP row as configured, not served. Sections, flags and exit codes:
 `org-truth-probe.md`.
@@ -198,8 +196,7 @@ Read [golden-tests.md](references/golden-tests.md): the sets per area, and how t
 
 Write these in the template's order ([full text](references/phases-and-repeat.md#6-decisions-phases-sessions-skills)).
 - **Decisions:** each one decided or recommended, with the alternative; recommendations and fallbacks checked against
-  the Quick Rules of the domain
-  skills it touches. A decision that depends on a marker or flag names what sets it, on every path that creates the
+  the Quick Rules of the domain skills they touch. A decision that depends on a marker or flag names what sets it, on every path that creates the
   record. Run prediction checks 5–8.
 - **Phases:** each with a gate and its skills, ordered by `build-order.md`. Record each
   `[inferred]` or unstated edge the order relies on as a decision.
@@ -212,7 +209,7 @@ Write these in the template's order ([full text](references/phases-and-repeat.md
 ### 7. How the build repeats
 
 Decide how the finished build is loaded again on a new org, and write it into the
-plan. Read [this](references/phases-and-repeat.md#7-how-the-build-repeats) before planning the loader.
+plan. Read [the full text](references/phases-and-repeat.md#7-how-the-build-repeats) before planning the loader.
 - **Overlay pack (private first):** one folder outside the public tree with the build's data plans, constraint models,
   procedure overlays, metadata and a manifest. The repo ships no pack format or
   loader: plan them as build work, to the contract in [overlay-pack](../overlay-pack/SKILL.md). **Write the loader at
