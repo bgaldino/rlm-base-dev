@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.0.0"
+  version: "2.1.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -37,12 +37,12 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
    Getting this wrong is unrecoverable for that period.
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
-   period *completes*. Run the orchestration once the period's end is less than one day after the run time; run
+   period *completes*. Run the orchestration once the period has started and its end is less than one day after the run time; run
    earlier, it creates nothing, so a demo cannot settle the current period early
    [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is deployed Active with a
    Daily schedule, so a scheduled run can close an eligible period on its own. A backdated asset's
    past periods are eligible as soon as it exists, so record their usage before the next
-   daily run (00:00 UTC); otherwise that run closes them empty `[inferred]`. [Evidence, and what is not established](references/orchestration-and-reset.md#when-a-period-closes).
+   daily run (00:00 UTC); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Orchestrate several times.** One pass does not settle the pipeline —
@@ -101,7 +101,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 | Verify a consumption build, add an invariant | Yes | See [verification.md](references/verification.md). |
 | Set up usage resources, units, policies, grants (Help-grounded) | Yes | See [usage-setup.md](references/usage-setup.md). |
 | Choose or configure rate cards, tiers, rating procedures | No | Use [`rate-management`](../rate-management/SKILL.md). |
-| Reset an org or account holding usage data | Yes | Convergent teardown — see below. |
+| Reset an org or account holding usage data | Yes | Convergent teardown, below. |
 | Understand a usage object's fields/relationships | Partly | Object reference is `revenue-cloud-data-model/references/domains/usage.md`. |
 | Generate Quote→Order→**Invoice** demo volume | No | Use `txn-data-harness/SKILL.md`. |
 | Change the rating/rates SFDMU plans themselves | Partly | Also read `sfdmu-data-plans/SKILL.md`. |
@@ -188,7 +188,7 @@ It is **admin-only**: a user without Modify All Data and View All Data is refuse
 anything is read, and `RLM_UtilitiesPermset` does not enable it. Detail,
 delete blockers and the junction rule: [usage-operations.md](references/usage-operations.md).
 
-Both use a **convergent loop** and clamp each delete to the transaction's remaining DML row budget:
+Both use a **convergent loop** within the transaction's DML row budget:
 
 - **Re-run until the remaining counts read zero.** A partial teardown is expected on
   a large graph and is real progress, not a failure.
@@ -254,7 +254,7 @@ Pick the tool by what must survive:
   `DELETE_ASSET_RATE_CARD_ENTRIES = true` only when reloading `qb-rates` or when
   the assets are going away too.
 - **Re-testing the SAME period**: a usage clear is **not enough**; the period stays closed and the next journals
-  strand. Reset the account and rebuild the asset.
+  strand. Reset the account and rebuild the asset ([why](references/orchestration-and-reset.md#why-a-usage-clear-is-not-enough)).
 - **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records,
   and a leftover asset for the same SKU makes the next build ambiguous. Use the full per-account reset
   (`RLM_AccountUtilities`, or Account Utilities in the org) first.
@@ -312,9 +312,9 @@ write below, as `N0`.
 
 ## Related Skills
 
-- `skills/rate-management/SKILL.md`, `skills/sfdmu-data-plans/SKILL.md`,
-  `skills/troubleshooting/SKILL.md`, `skills/txn-data-harness/SKILL.md` (transaction demo data, invoices),
-  `skills/pricing-wiring/SKILL.md`, `skills/revenue-cloud-docs/SKILL.md` (grounding)
-- **Usage setup** — [usage-setup.md](references/usage-setup.md)
-- **Operating, resetting and reading usage** — [usage-operations.md](references/usage-operations.md)
-- **Timing, exit codes, reset loop** — [orchestration-and-reset.md](references/orchestration-and-reset.md)
+- Skills (`skills/`): `rate-management`, `sfdmu-data-plans`, `troubleshooting`, `txn-data-harness` (demo data,
+  invoices), `pricing-wiring`, `revenue-cloud-docs` (grounding)
+- Usage setup: [usage-setup.md](references/usage-setup.md)
+- Operating, resetting and reading usage: [usage-operations.md](references/usage-operations.md)
+- Surprising period or exit code, wrong commitment rate or overage, changing a reset:
+  [orchestration-and-reset.md](references/orchestration-and-reset.md)

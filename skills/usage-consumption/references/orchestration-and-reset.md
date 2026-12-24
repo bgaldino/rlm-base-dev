@@ -1,7 +1,8 @@
 # Orchestration Timing, Exit Codes and the Convergent Reset
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1` or `2` or a wait of
-your own ends too early, when a commitment rate or an overage amount looks wrong, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged.
+your own ends too early, when a commitment rate or an overage amount looks wrong, when a
+usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged.
 
 ## When a period closes
 
@@ -17,7 +18,7 @@ Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManageme
 so a scheduled run can close an eligible period on its own. A backdated asset's
 past periods are eligible as soon as it exists, so record their usage before the next
 daily run (00:00 UTC); otherwise that run closes them empty, as a first manual pass
-would (Example 1, step 3) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
+would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
 ## How `orchestrate` decides it is done

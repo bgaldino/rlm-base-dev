@@ -13,7 +13,7 @@ metadata:
   area: transactions
   title: "Rate Management"
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
-  version: "2.0.0"
+  version: "2.1.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -28,8 +28,8 @@ metadata:
 Rate Management, one of five Usage Management capabilities [Help: ind.um_usage_management],
 defines what a usage resource costs and how that rate is adjusted. This
 skill covers the design and setup decisions. Usage modeling is in
-[`../usage-consumption/references/usage-setup.md`](../usage-consumption/references/usage-setup.md); building, rating and
-verifying a metered demo is [`../usage-consumption/SKILL.md`](../usage-consumption/SKILL.md).
+[`usage-setup.md`](../usage-consumption/references/usage-setup.md); building, rating and
+verifying a metered demo is [`usage-consumption`](../usage-consumption/SKILL.md).
 
 Labels: `[Help: id]` is a 264 Help article under `docs/salesforce/264/help/articles/`
 (`ind.<id>.htm.md`); `[Repo: path]` is a repo plan note, and `live-verified` means the repo
@@ -82,7 +82,7 @@ is ground truth over the docs.
   table prices with the old rate and does not error
   [Repo: datasets/sfdmu/qb/en-US/qb-rates/README.md]. See ../decision-tables/SKILL.md.
 - **DO NOT** reload rate plans into an org with live usage assets without reading
-  [`../usage-consumption/SKILL.md`](../usage-consumption/SKILL.md) DO NOT list.
+  [`usage-consumption`](../usage-consumption/SKILL.md) DO NOT list.
 
 ## Entry Conditions
 
@@ -126,7 +126,7 @@ RateCardEntry --> RateAdjustmentByTier (lower/upper bound, adjustment type + val
 | Rate unit | The entry's unit is a currency or a token unit; the product's usage resource setting decides which is used when selling | [Help: ind.rm_rate_card_entries] |
 
 Token pricing needs two entries: usage to tokens (rate unit is the token unit) and tokens
-to currency (rate unit is the currency). An entry
+to currency (rate unit is the currency) [Help: ind.rm_rate_card_entries]. An entry
 uses the default unit of measure of its usage resource [Help:
 ind.rm_implementation_considerations]. Objects and fields:
 [`rates.md`](../revenue-cloud-data-model/references/domains/rates.md).
@@ -165,7 +165,7 @@ price book rate cards, rate cards and entries; clone, simulate and activate a ra
 rating discovery procedure; set up record sharing so runtime users can read the designers' data. Read
 [setup-and-limits.md](references/setup-and-limits.md) for each step, the permission set licenses and who needs which, what
 building or cloning a procedure needs beyond them, and the limits (entries, tiers, elements, active tables, run time,
-lines per quote).
+lines per quote, no mobile support, no Data Cloud records).
 
 ## Rating and discovery procedures
 
@@ -177,7 +177,7 @@ Detail: [rating-procedures.md](references/rating-procedures.md).
 | Rating discovery procedure | Fetch binding objects, rate cards, entries and adjustments for products and resources in a price book, for quoting | `RatingDiscoveryContext` |
 
 Both are expression sets; authoring mechanics, overlays and activation:
-[`../expression-sets/SKILL.md`](../expression-sets/SKILL.md). Revenue Settings holds the
+[`expression-sets`](../expression-sets/SKILL.md). Revenue Settings holds the
 default usage rating discovery procedure the rating API needs
 (`docs/api/rate-management-apis-reference.md`).
 
@@ -191,7 +191,7 @@ Edits to rate card setup data (cards, entries, tiers) have no runtime refresh: a
 Decision Table Manager's stale-only refresh, and confirm it as in **Org read-back** below. Order activation queues a refresh of
 only the asset and binding-object tables and `Commitment_based_Rate_Adjustment`, and `prepare_rating` itself refreshes none.
 What a build refreshes, and the activation flow: [shipped-rating.md](references/shipped-rating.md#decision-table-refresh-in-this-repo). See
-[`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) (`RateCardEntry` feeds
+[`decision-tables`](../decision-tables/SKILL.md) (`RateCardEntry` feeds
 several tables; refresh after adding a rate).
 
 ## APIs
@@ -203,7 +203,7 @@ several tables; refresh after adding a rate).
 
 Reference:
 [`docs/api/rate-management-apis-reference.md`](../../docs/api/rate-management-apis-reference.md);
-family index: [`../rlm-business-apis/SKILL.md`](../rlm-business-apis/SKILL.md).
+family index: [`rlm-business-apis`](../rlm-business-apis/SKILL.md).
 
 ## What this repo ships
 

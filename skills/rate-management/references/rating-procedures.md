@@ -120,7 +120,7 @@ once the transaction is final; with persistence, every transaction stores detail
 a storage cost [Help: ind.rm_enable_rating_waterfall_persistence]. Read the persisted
 waterfall through the API in
 [SKILL.md](../SKILL.md) (APIs).
-For pricing, `ref` is the `PriceWaterfallIdentifier` part before its last colon, and a Place-created line's 
+For pricing, `ref` is the `PriceWaterfallIdentifier` part before its last colon, and a Place-created line's
 record id fails (`pricing-debug` → runtime-and-observability.md) [Open: the same for rating; control: the pricing waterfall call]
 
 ## Negotiated tiers and rates as of a date

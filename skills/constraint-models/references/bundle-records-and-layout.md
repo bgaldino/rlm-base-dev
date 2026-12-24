@@ -26,7 +26,7 @@ sf data query --target-org <sf_alias_or_username> -q "
 makes something a constraint model.
 
 > **Two registries, two placeholders.** CCI and the `sf` CLI keep *separate* alias lists —
-> a CCI alias `beta` is `rlm-base__beta` to `sf`. Recipes below use `<cci_alias>` with
+> a CCI alias `beta` is `rlm-base__beta` to `sf`. Recipes in this skill use `<cci_alias>` with
 > `cci … --org` and `<sf_alias_or_username>` with `sf … --target-org`; they are not
 > interchangeable. See `AGENTS.md` → *Org Identity: CCI vs SF CLI*.
 

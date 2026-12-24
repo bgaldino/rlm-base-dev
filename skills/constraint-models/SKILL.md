@@ -63,7 +63,7 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
 ## DO NOT
 
 - **DO NOT** edit a standalone `.cml` file and expect an org to change. Edit the dataset blob.
-- **DO NOT** treat `.ffxblob` as binary. It is ASCII CML source (`file` reports it as
+- **DO NOT** treat `.ffxblob` as binary. It is ASCII CML source (`file` says
   "c program text").
 - **DO NOT** report a model change as verified because `import_cml` succeeded, **or**
   because `ConstraintModel` reads back with your change in it, which only proves the upload was stored. Deployment is
@@ -173,8 +173,7 @@ Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](
 
 ### Add a product to a configurable bundle
 
-Worked example — adding `QB-CMT-TKN-BND` to `QB-COMPLETE` in the `QuantumBitBundle` model. Substitute your own model and product; the shape is the same
-for any vertical.
+Worked example — adding `QB-CMT-TKN-BND` to `QB-COMPLETE` in the `QuantumBitBundle` model. Substitute your own.
 
 ```bash
 # 1. Confirm the PRC row exists and note its Sequence (here: 25)
@@ -185,7 +184,7 @@ grep QB-CMT-TKN-BND datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv
 #      type     QuantumBitDatabaseTokenCommitBounded : LineItem;
 
 # 3. Add Product2 + both ESC rows (Type and Port), reusing Sequence 25 on the PRC row
-# 4. Validate the shipped blob, then deactivate -> import -> activate (above)
+# 4. Validate the shipped blob, then deactivate -> import -> activate (check 4)
 ```
 
 ### Read the deployed model back out of an org
@@ -213,8 +212,8 @@ Before calling a constraint-model change done:
    the exit code ([detail](references/bundle-records-and-layout.md#a-dry-run-against-an-org-without-the-model)). The
    first import is then a real run: read its resolution warnings, then query the ESC rows (check 6).
 4. Deactivate → import → activate actually run, in that order.
-5. `ConstraintModel` reads back with your change in it (recipe above). This confirms the upload was
-   stored and nothing more (Quick Rule 4).
+5. `ConstraintModel` reads back with your change in it (recipe above). It confirms the upload was
+   stored, nothing more (Quick Rule 4).
 6. Diff the **expected** set against the org rather than listing what is there — and
    **scope the query to the model you changed**. Model tags can overlap, so an unscoped query lets a tag missing from
    one model be masked by another model's row:
@@ -232,7 +231,7 @@ Before calling a constraint-model change done:
    rebuilt — nothing above distinguishes a deployed model from a stored one. It does
    **not** require the UI: POST the Product Configurator `configure` action with
    `executeConfigurationRules: true` against a quote line that uses the model. To prove a specific change, make it
-   observable (for example a `message(true, "<marker>", "warning")` rule) and look for it in the response's
+   observable (for example a `message(true, "<marker>", "warning")` rule) and look for it in the response
    `messages`. Read the response **and** `RevenueTransactionErrorLog`: a configuration the rules reject can still return
    `success: true`, with its message only in the error log.
    [What each result looks like](references/import-and-deploy.md#proving-the-runtime-model);
@@ -251,9 +250,10 @@ Checks 1 and 2 are offline; checks 3 to 7 read the org. Together they are the re
   none documented. Query
   `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId IN (SELECT Id FROM ExpressionSet WHERE ApiName = '<Model>')`
   with `--use-tooling-api` if refused, and expect the version you changed to be the one with
-  `IsActive` true. This shows the flag, not a deployed model: run check 7 for that.
+  `IsActive` true. This shows the flag, not a deployed model (check 7 does).
 - **Bundle member rows** (`ExpressionSetConstraintObj` from a data plan or `cml_tool.py scaffold`). Run the scoped query in check 6 and compare the `Type` and `Port` sets separately with the CSV or spec, as
-  check 6 describes: no missing, no duplicate for the same tag and type, and none for a product you did not add.
+  check 6 describes: no missing, no duplicate for the same tag and type, and none for a product you did not add, with the
+  composite key from [import-and-deploy.md](references/import-and-deploy.md).
 - **Runtime**: check 7 is the only proof the solver has the new rule. If you cannot run it, label
   the change "unverified: human must read back".
 

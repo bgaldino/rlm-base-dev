@@ -27,10 +27,10 @@ metadata:
 <!-- END GENERATED: needs -->
 
 Use this skill when a commercial source says how customers are billed ("annually in
-advance", "services in milestones", "Net 45") and you have to turn that into Revenue Cloud
+advance", "services in milestones", "Net 45") and you must turn that into Revenue Cloud
 records and line values. The objects themselves are in `revenue-cloud-data-model` → `references/domains/billing.md`. Each
 `[Measured: Mn]` tag is a row in [measured-264.md](references/measured-264.md), measured on 264 between 2026-11-10 and
-2026-11-18; a dated tag is a later measurement. Read the scope before generalising either. What happens after setup (invoice runs, tax, payments, credits, ledger) is in
+2026-11-18; a dated tag is a later measurement. Read the scope before generalising. What happens after setup (invoice runs, tax, payments, credits, ledger) is in
 [billing-operations](../billing-operations/SKILL.md).
 
 ## Quick Rules
@@ -43,8 +43,8 @@ records and line values. The objects themselves are in `revenue-cloud-data-model
 2. **Set the frequency on every Term Defined and Evergreen line you place through the API.**
    Place Sales Transaction with configuration Skip refused a Term Defined line without one [Measured: M1]. With Force or
    System it derived Annual from an Annual selling model, and the configurator's pricing step fills it only for a Months
-   or Annual term unit. With Change Billing Frequency off on the product's treatments, a line whose frequency differs
-   from the pricing term can't be created by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
+   or Annual term unit. With Change Billing Frequency off on the product's treatments, the data-plan README reports, a line whose frequency
+   differs from the pricing term can't be created by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
    Evidence and scope: [rule 2 in full](references/billing-frequency.md#quick-rule-2-in-full).
 3. **A frequency that differs from the pricing term needs a billing treatment on the line.**
    The complete rule: a treatment on the quote or order line is required only when the
@@ -54,8 +54,7 @@ records and line values. The objects themselves are in `revenue-cloud-data-model
    must be Active and have Change Billing Frequency (`CanChangeBillingFrequency`, false by default) selected, or the
    line is refused; the check reads the line's own treatment and does not fall back to the billing
    policy. The check is skipped when Billing is not enabled in the org [Platform behaviour,
-   traced]. [Measured and Help support](references/billing-frequency.md#quick-rule-3-in-full). Other docs link here
-   instead of restating it.
+   traced]. [Measured and Help support](references/billing-frequency.md#quick-rule-3-in-full). Other docs link here.
 4. **One-time lines take no frequency, or Milestone Plan (API value `MilestonePlan`).**
    Monthly on a one-time line and Milestone Plan on a Term Defined line were refused; Milestone Plan on a one-time line
    with a milestone treatment was accepted [Measured: M4–M6]. Bill services in milestones on a one-time selling model.
@@ -118,7 +117,7 @@ records and line values. The objects themselves are in `revenue-cloud-data-model
 
 - [shipped-billing.md](references/shipped-billing.md): read before reusing or changing what the repo
   builds. It has the `prepare_billing` steps, the policies, treatments and payment terms the
-  data plan loads, the billing settings, and the queries that show what an org actually has.
+  data plan loads, the billing settings, and more discovery queries (products per policy).
 - [order-to-billing-flow-entry-conditions.md](references/order-to-billing-flow-entry-conditions.md): read when an activated order has
   no billing schedules or before cloning the Order to Billing Schedule flow.
 - [payment-terms.md](references/payment-terms.md): read before choosing payment terms, explaining an invoice due date, or
@@ -224,7 +223,7 @@ order's `PaymentTermId` when the order is created from the quote.
 - The Discovery queries show active policies, treatments with active items, the payment
   terms the source names, and one active order-to-billing-schedule flow.
 - A test quote places with the frequencies the plan promises, through the route the demo
-  uses (measured-264.md → Test).
+  uses.
 - For each billing promise, an activated test order has billing schedules with the expected
   frequency, treatment and payment term, and the first invoice has the expected period,
   amount and due date.
@@ -242,8 +241,8 @@ What these checks miss, a refused placement's leftover header, and how many sche
   `PaymentTerm.csv`): one org row per CSV `Name`, none missing, none twice, `Status`
   `Active` where the CSV says Draft, exactly one `PaymentTerm` with `IsDefault` true (the CSV holds false), and exactly one active order-to-billing-schedule flow. The default treatment, legal
   entity and settings from `deploy_billing_id_settings` and `Billing.settings-meta.xml` are not queryable
-  here: label them "unverified: human must read back", or retrieve `Settings:Billing` and compare each element
-  with the file.
+  here: label them "unverified: human must read back", or retrieve `Settings:Billing` into a scratch directory and compare
+  each element with the file.
 - **A test quote, order and activation** ([measured-264.md](references/measured-264.md) → Test). Poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
   until the expected value (`CompletedWithPricing` on the default build, where tax is off; `CompletedWithTax` when estimated tax runs);
   any value containing `Failed`, `QuoteRequestPartiallySaved` or

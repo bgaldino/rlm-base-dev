@@ -70,3 +70,7 @@ When pricing adds or consumes context keys, capture them in `datasets/context_pl
 apply task in the feature flow before pricing validation, verify the keys exist, and keep it idempotent.
 Keep mapping payloads data-driven, setup additive; verify clean-org and rerun behavior. After
 `cumulusci.yml` edits run `python scripts/ai/generate_cci_reference.py`.
+
+See also:
+
+- Dynamic UX assembly: `docs/features/dynamic-ux-assembly.md`; SFDMU matching constraints: [SFDX-Data-Move-Utility issue #781](https://github.com/forcedotcom/SFDX-Data-Move-Utility/issues/781)

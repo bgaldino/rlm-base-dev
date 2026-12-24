@@ -29,8 +29,7 @@ Use this skill when adding or changing pricing behavior **in this repo's build**
 - procedure plans and plan overlays
 - layered feature patches on top of core pricing
 
-It is generic: reuse it for future feature packs. Pricing setup
-that applies to any org (books, schedules, recipes as a concept, settings, multicurrency
+Pricing setup that applies to any org (books, schedules, recipes as a concept, settings, multicurrency
 rules) is [`pricing-setup`](../pricing-setup/SKILL.md).
 
 ## Quick Rules
@@ -132,18 +131,20 @@ fail during quote save or pricing execution if required context keys are missing
   (`datasets/context_plans/<Feature>/`), wire its apply task in the same feature flow, and keep it idempotent.
 - Context updates should run before end-to-end pricing validation and before
   declaring the feature deploy complete.
+- An entry for a transient/runtime attribute has `sObject` and no `sObjectField` on purpose: do not add a source field
+  unless the target org behavior confirms a `ContextAttrHydrationDetail` should exist.
 
 Read [`mappings-and-context-plans.md`](references/mappings-and-context-plans.md#context-definitions-and-context-plans) for the
-tasks, and before mapping a transient attribute that must have no source-field hydration. The failure signal
+tasks and how to map a transient attribute. The failure signal
 `Invalid tag attribute name key: [<name>]` and its causes are in
-[`../context-service/SKILL.md`](../context-service/SKILL.md) (also
-[`../pricing-procedures/references/operations-and-troubleshooting.md`](../pricing-procedures/references/operations-and-troubleshooting.md)).
+[`context-service`](../context-service/SKILL.md) (also
+[`operations-and-troubleshooting.md`](../pricing-procedures/references/operations-and-troubleshooting.md)).
 
 ### E) Programmatic Procedure CRUD (Expression Sets)
 
 A pricing procedure **is** an Expression Set; CRUD, overlays, dependency capture and the error register
-are in [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md), element configuration in
-[`../pricing-procedures/SKILL.md`](../pricing-procedures/SKILL.md). Pricing facts kept here:
+are in [`expression-sets`](../expression-sets/SKILL.md), element configuration in
+[`pricing-procedures`](../pricing-procedures/SKILL.md). Pricing facts kept here:
 
 - **`usageType: DefaultPricing`** (vs `Bre`); a wrong value hides the procedure from pricing UIs.
 - **Plan cascade.** An ES version referenced by an active `ProcedurePlanDefinitionVersion` cannot be
@@ -171,11 +172,13 @@ Future feature packs should mirror this repo's core and feature mapping split (s
 
 ## Runtime-created pricing rows
 
-Why a row is missed is in the DO NOT list above. The rows that bite are the ones normal selling writes after the build, above all `ContractItemPrice` and `ContractItemPriceAdjTier`. `RLM_Contract_Activation_Refresh_Pricing_Tables`
-refreshes the three `Contract_Pricing_*` tables when a contract becomes **Activated**; a bulk load of contract
-prices needs `cci task run refresh_dt_default_pricing` by hand. Which sync date to read, the two failure shapes of `refreshDecisionTable`, the
-staleness query:
-[`../decision-tables/references/build-refresh-tasks.md`](../decision-tables/references/build-refresh-tasks.md#runtime-created-pricing-rows).
+A decision table goes stale the moment its source object gains or changes a row, and pricing silently uses the table as
+last refreshed. The rows that bite are the ones normal selling writes after the build, above all `ContractItemPrice` and
+`ContractItemPriceAdjTier`. `RLM_Contract_Activation_Refresh_Pricing_Tables` refreshes the three `Contract_Pricing_*`
+tables when a contract becomes **Activated**, not when it is created; a bulk load of contract prices needs
+`cci task run refresh_dt_default_pricing` by hand. Which sync date to read, the two failure shapes of
+`refreshDecisionTable`, the staleness query:
+[`build-refresh-tasks.md`](../decision-tables/references/build-refresh-tasks.md#runtime-created-pricing-rows).
 
 ## Pattern for New Pricing Patch Packs
 
@@ -233,7 +236,7 @@ except as noted. Why each comparison is made this way: [`verification.md`](refer
 - **Recipe table mappings** (`configure_core_pricing_recipe_table_mappings`,
   `configure_pricing_recipe_table_mappings`). Run
   `sf data query --use-tooling-api -q "SELECT Id, PricingRecipeId, PricingComponentType, LookupTableId FROM PricingRecipeTableMapping WHERE PricingRecipeId IN (SELECT Id FROM PricingRecipe WHERE DeveloperName = '<recipe>')" --target-org <sf_alias_or_username>`.
-  Compare with the task's payload (section A): exactly one row
+  Compare with the payload under `datasets/tooling/PricingRecipeTableMappings/`: exactly one row
   per payload entry (`pricingComponentType` equals `PricingComponentType`, `LookupTableId` is the
   Id of that `decisionTableDeveloperName`), and no second row for the same recipe and table. Rows for other
   mappings of the recipe are not extra.
@@ -270,8 +273,8 @@ The ordered checks behind each row: [`troubleshooting.md`](references/troublesho
 |---|---|
 | `lookup table ... ListPrice ... valid` | Placeholders resolved, the decision table exists, and the recipe has a mapping row with the right component type (section A) |
 | Wrong-currency price returned (multicurrency orgs) | A lookup step that does not pass `CurrencyIsoCode` |
-| Active version update failures | The deactivate step runs before the deploy, for the `ExpressionSetVersion` **and** any active `ProcedurePlanDefinitionVersion` that references it |
-| Connect API mutation errors (`Error processing JSON`, `resourceInitializationType`, version-id) | Not layering: the error register in [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md) |
+| Active version update failures | Two gates before the deploy: `deactivate_expression_sets` ran, **and** any active `ProcedurePlanDefinitionVersion` referencing the set is deactivated too |
+| Connect API mutation errors (`Error processing JSON`, `resourceInitializationType`, version-id) | Not layering: the error register in [`expression-sets`](../expression-sets/SKILL.md) |
 | `ExpressionSetDefinition ... unexpected error occurred` | An active plan version locks the expression set; then duplicate `LookUpId` parameters |
 | Expression sets fail deploy via raw `sf project deploy` | `__LOOKUPID_*__` tokens are not record IDs: use `cci task run deploy_expression_sets` |
 | Procedure-plan overlay succeeds only on rerun | Fixed sequences or manual move steps instead of `placement.afterSubSectionType` |
@@ -297,4 +300,3 @@ The ordered checks behind each row: [`troubleshooting.md`](references/troublesho
 - Skills (`skills/`): `expression-sets`, `pricing-procedures`, `pricing-setup`, `cci-orchestration`, `repo-integration`, `sfdmu-data-plans`.
 - Expression Set reference: `docs/references/expression-set-connect-api-reference.md`; Connect CRUD
   tasks `tasks/rlm_expression_set_connect.py`.
-- Dynamic UX assembly: `docs/features/dynamic-ux-assembly.md`; SFDMU matching constraints: [SFDX-Data-Move-Utility issue #781](https://github.com/forcedotcom/SFDX-Data-Move-Utility/issues/781)

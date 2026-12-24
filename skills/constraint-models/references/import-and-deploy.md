@@ -190,7 +190,7 @@ Salesforce documents the requirement:
 Validation check 7 in full, moved from [SKILL.md](../SKILL.md#validation-checks).
 
 **Exercise the configuration rules.** This is what proves the runtime model was
-rebuilt — nothing above distinguishes a deployed model from a stored one. It does
+rebuilt — nothing in checks 1 to 6 distinguishes a deployed model from a stored one. It does
 **not** require the UI: POSTing the Product Configurator `configure` action with
 `executeConfigurationRules: true` against a quote line that uses the model runs the
 solver's current model headlessly. To prove a specific change, make it observable (for
