@@ -10,7 +10,7 @@ metadata:
   area: configuration
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans"
-  version: "3.0.0"
+  version: "3.0.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -34,7 +34,7 @@ limits apply, and how to verify it. Any AI agent can read it. Neighbouring skill
 | Org setup the elements read: enablement, permissions, books, schedules, recipes, selling models, revision policies | [`pricing-setup`](../pricing-setup/SKILL.md) |
 | Decision tables: definition, refresh, staleness | [`decision-tables`](../decision-tables/SKILL.md) |
 | Context definitions, tags, mappings, persistence | [`context-service`](../context-service/SKILL.md) |
-| Rating procedures: the step graph; metered demos; rate cards and rating setup | [`expression-sets`](../expression-sets/SKILL.md), [`usage-consumption`](../usage-consumption/SKILL.md), [`rate-management`](../rate-management/SKILL.md) |
+| Rating procedures: the `RatingProcedure` / `RatingDiscoveryProcedure` step graph; metered demos; rate cards and rating setup | [`expression-sets`](../expression-sets/SKILL.md), [`usage-consumption`](../usage-consumption/SKILL.md), [`rate-management`](../rate-management/SKILL.md) |
 | Constraint (CML) procedures | [`constraint-models`](../constraint-models/SKILL.md) |
 | Ramp quotes end to end | [`ramped-quotes`](../ramped-quotes/SKILL.md) |
 
