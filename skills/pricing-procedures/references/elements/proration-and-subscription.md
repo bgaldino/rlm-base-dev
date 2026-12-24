@@ -111,7 +111,7 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
 |---|---|
 | One Time | Not a subscription; no proration policy. Default term count from Pricing Setup [Help]; the shipped procedure's One Time lines reach no Proration step [Repo], and the field changed nothing on them ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). |
 | Term-Defined | Has an end date; prorated by Effective From/To. [Help] |
-| Evergreen | Recurs until cancelled; term count default from Pricing Setup, no end date [Help]. The Proration element is what applies the default [Platform behaviour, traced: the shortcut above]; the shipped procedure sends an Evergreen line there only with partial proration on and an end date, and gives the others `EvergreenPricingTermCountConstant` (1) [Repo]. |
+| Evergreen | Recurs until cancelled; term count default from Pricing Setup, no end date [Help]. The Proration element is what applies the default [Platform behaviour, traced: the shortcut above]; the shipped procedure sends an Evergreen line there only with partial proration on and an end date, and gives `EvergreenPricingTermCountConstant` (1) to those with no end date or with partial proration false [Repo]. An end date with a blank partial-proration flag matches neither filter as written. [Open: price such a line and read its `PricingTermCount`] |
 
 Assign a proration policy on the **Product Selling Model Option** (Price Book Entry -> Related ->
 Product Selling Model Options), not on the product. Requires a price book entry. [Help]
@@ -206,7 +206,7 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 | Total is unit price only | Subscription Price not reading `PricingTermCount`, or Proration runs after it | Fix binding and order |
 | Wrong period boundaries | `StartProrationPeriod` mode mismatch (Anniversary vs AlignToCalendar) | Compare to examples |
 | Day/Month ignored | Only used for `DayOfPeriod` | Set mode to DayOfPeriod [Help] |
-| Evergreen price covers wrong # periods | The procedure's `EvergreenPricingTermCountConstant` on a line without an end date or without partial proration [Repo]; otherwise the Pricing Setup Evergreen term count [Help] | Check the constant first; then set or blank the field |
+| Evergreen price covers wrong # periods | The procedure's `EvergreenPricingTermCountConstant` on a line with no end date or with partial proration false [Repo]; otherwise the Pricing Setup Evergreen term count [Help] | Check the constant first; then set or blank the field |
 | Policy cannot be assigned | Selling model is One Time | Use term-defined or evergreen [Help] |
 
 ## PricingTermCount as a proration check
