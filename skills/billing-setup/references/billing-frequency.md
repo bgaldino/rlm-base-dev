@@ -37,7 +37,7 @@ must be Active and have Change Billing Frequency selected, or the line is refuse
 check reads the line's own treatment and does not fall back to the billing
 policy. The check is skipped when Billing is not enabled in the org [Platform behaviour,
 traced]. Item 2's caveat (a matching frequency needed no treatment) is the equal-frequency half
-of this rule. Other docs link here instead of restating it.
+of this rule. Other docs link to [SKILL.md](../SKILL.md#quick-rules) item 3 instead of restating it.
 
 ## Quick Rule 4 in full
 
