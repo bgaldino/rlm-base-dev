@@ -478,7 +478,8 @@ class _FakeOrg:
         }
 
 
-# One entry per kind of request the task can send.
+# Every kind of request the additive flow sends, except the POST that creates a node mapping
+# (NewNodeMappingTraversalTest). The create flow has its own POST for the definition (LookupByNameTest).
 FULL_PLAN = {
     "contextNodeDefinitions": [{"name": "Line", "parentNodeName": "Quote"}],
     "contextMappings": {"contextMappings": [{"name": "New"}]},
@@ -584,6 +585,16 @@ class RefusedRequestTest(unittest.TestCase):
 
         org = _FakeOrg(refuse_at=5, refusal=lost)
         with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*reset.*deactivated 11OCTX and"):
+            _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
+
+    def test_an_answer_that_is_not_json_names_the_request_and_the_inactive_definition(self):
+        def page():
+            response = requests.Response()
+            response.status_code, response._content = 200, b"<html>maintenance</html>"
+            return response
+
+        org = _FakeOrg(refuse_at=5, refusal=page)
+        with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*11OCTX.*deactivated 11OCTX and"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
     def test_a_refusal_names_every_definition_the_run_left_inactive(self):
