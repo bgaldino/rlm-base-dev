@@ -67,8 +67,7 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
     The block is fixed once a settlement step records it: new options = a new run. The org's Application Level
     (Billing Settings) puts the payment on invoice lines (Line Level) or the invoice (Header Level). A refused write
     is resent by a rerun and normally refused again; after a lost response a write is never re-sent. Read
-    [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails; some failures need a
-    new run.
+    [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails; some need a new run.
 13. **New-product and new-account scaffolds** (more: `scenario-kinds.md`):
     - After creating Product2/PBE rows, run an incremental refresh of `Price_Book_Entry_Decision_Table_v2` before
       Place, a Force Place or the configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0
@@ -139,7 +138,7 @@ would be risky. Before adding a quote-creation path to either tool, read that sc
 Delete by manifest ids, child → parent: assets/orders, quote, opportunity. Revert activated orders to Draft
 first. Posted invoices and BillingSchedules are not cleanly deletable; settlement payments, credit memos and
 their applications have no probed delete, void or cancel path (`cli unapply` reverses the applications). Tell the user
-before cleanup.
+first.
 
 ## Examples
 
@@ -170,9 +169,9 @@ billing-ready account for the target dataset.
 
 ### User asks: "Add this bundle with the components we saved, not the defaults"
 
-Call `lifecycle.place_sales_transaction` from Python with `bundle_links`, the root as `lines[0]` and each chosen child
-after it (contract: `scenario-kinds.md`); a scenario YAML can't express this yet. It sets child
-products only, not attribute values.
+Call `lifecycle.place_sales_transaction` with `bundle_links=lifecycle.resolve_bundle_links(client, lines)`, the root as
+`lines[0]`, chosen children after it (more: `scenario-kinds.md`); a scenario YAML can't express this yet. It sets
+child products, not attribute values.
 
 ### User asks: "Change the PST payload"
 
