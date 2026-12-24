@@ -180,7 +180,7 @@ Route by the prefix of a 264 Help article id (`docs/salesforce/264/help/articles
 | Help prefix or cluster | Owning skill |
 |------------------------|--------------|
 | `ind.pricing_` | [pricing-setup] (org setup), [pricing-procedures] (elements, plans), [pricing-debug] (waterfall, logs, runtime) |
-| `ind.product_` | [product-catalog-modeling]; configurator rules: [constraint-models] |
+| `ind.product_` | [product-catalog-modeling]; loading, search index, deep clone: [product-catalog-loading]; configurator rules: [constraint-models] |
 | `ind.qocal_` | [transaction-line-editor], [quote-negotiation-rounds], [asset-lifecycle-changes], [ramped-quotes] as the topic fits; API calls: [rlm-business-apis] |
 | `ind.billing_` setup (policies, treatments, milestones, terms) | [billing-setup] |
 | `ind.billing_` runtime | Invoicing and tax: [billing-operations]; payments, memos, accounting periods and the ledger: [billing-payments]; `ind.billing_collections_*`, dunning, disputes: [collections] |
@@ -209,6 +209,7 @@ Cross-cutting topics:
 [promotions]: promotions/SKILL.md
 [pricing-procedures]: pricing-procedures/SKILL.md
 [pricing-debug]: pricing-debug/SKILL.md
+[product-catalog-loading]: product-catalog-loading/SKILL.md
 [product-catalog-modeling]: product-catalog-modeling/SKILL.md
 [constraint-models]: constraint-models/SKILL.md
 [transaction-line-editor]: transaction-line-editor/SKILL.md

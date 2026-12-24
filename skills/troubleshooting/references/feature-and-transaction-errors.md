@@ -179,7 +179,7 @@ behaviour, traced].
 
 **Fix:** check the line's product id and its price book entry first. After a load that adds
 products, the error was measured to stop once the decision-table refresh and search index rebuild
-finished (`product-catalog-modeling/references/catalogs-and-loading.md` fact f). Straight after a build or a load
+finished (`product-catalog-loading/references/plan-loading.md` fact f). Straight after a build or a load
 the error persists until both finish; the catalog cannot be browsed before then [Owner, 2026-11-29].
 `prepare_rlm_org` waits for both at its last step; after a load, run `refresh_all_decision_tables`
 and `rebuild_search_index`, then `cci task run wait_for_org_readiness --org <cci_alias>`, and retry

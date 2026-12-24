@@ -1,9 +1,9 @@
-# Discovery, qualification and deep clone
+# Discovery and qualification
 
 Read this when a catalog is built and you need to decide how reps find products, who may see
-which product, how prices show while browsing, and how to copy a product. It covers the
-Product Discovery component, indexed search, guided selection, Browse Catalogs, product
-qualification rules, and product deep clone. Modeling the catalog itself is in
+which product, and how prices show while browsing. It covers the
+Product Discovery component, Browse Catalogs, product qualification rules and recommendations. Indexed search, guided
+selection and product deep clone moved to `product-catalog-loading`. Modeling the catalog itself is in
 [`SKILL.md`](../SKILL.md) and [`catalogs-and-loading.md`](catalogs-and-loading.md).
 
 Tags follow [`SKILL.md`](../SKILL.md) and the canonical set in [skill-authoring](../../skill-authoring/SKILL.md). `[Platform behaviour, traced]` marks traced platform behaviour, and `[Open: ...]` names the check that settles a claim.
@@ -163,69 +163,8 @@ repeat the API search to confirm the category link makes it findable.]
 
 ## Indexed search and guided selection
 
-- Guided selection requires indexed search. [Help: `ind.product_catalog_search_options_for_product_catalog_management`]
-- Index and Search Configuration, Manage Fields & Attributes: mark fields **Searchable**; only Picklist and
-  Boolean fields can be **Filterable**. Standard or custom Product2 fields work, as do fields common to
-  Product Attribute Definition and Product Classification Attribute. Combined searchable and filterable
-  fields and attributes are capped at 87. **Rebuild the index** after any change. [Help: `ind.product_catalog_configure_search_options`]
-- **Matching rules.** Prefix matching is on by default: a term of 3 or more characters matches the start of the
-  Product Name, Code or SKU. [Help: `ind.product_catalog_search_considerations`] **Partial Search** (Index Settings
-  tab, then a Full rebuild) also matches any part of the Code or SKU, not the name, and ignores hyphens, underscores, spaces,
-  periods and slashes; use 3 or more characters. [Help: `ind.product_catalog_partial_search`,
-  `ind.product_catalog_configure_partial_search`] Both work only on fields marked Searchable. In Quick Add, a code or SKU
-  search also needed **Use Indexed Data for Product Listing and Search** on:
-  [`stle-measured-behaviour.md`](../../transaction-line-editor/references/stle-measured-behaviour.md).
-- `PUT /connect/pcm/index/configurations` replaces the whole list. A PUT of 3 of the 4 configured entries
-  left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
-  GET first, then PUT the full intended list: append an entry to add one, and omit it to remove one. Read
-  back with a second GET and compare it with the full list you intended (entry count and every entry), then
-  run a Full rebuild (`rebuild_search_index`, see *Full or Partial rebuild* below) so the index reflects the
-  new configuration. Wait for: the rebuild is asynchronous and starts only when you ask for it; the PUT does not index
-  anything. `rebuild_search_index` returns without waiting [Repo: `tasks/rlm_rebuild_search_index.py`], and search keeps
-  using the old index while a rebuild runs. `check_search_index_readiness` is not the wait: it reports Ready
-  once any build completed after the org was created, which a built org already satisfies. Wait on this
-  rebuild with `cci task run wait_for_org_readiness --org <cci_alias>`, which counts only builds finished
-  after `rebuild_search_index`'s saved request time, before searching. It also waits on the flow's decision tables
-  (through `RLM_DecisionTableManagerController`, which every build deploys), fails when
-  none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
-  lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
-  Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
-  until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
-  the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
-  the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Read back by searching for a product the new configuration should make
-  findable (or no longer findable), and compare the result with what you intended; a result from before the
-  rebuild finished proves nothing.
-- Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]
-- Fuzzy matching tolerates typos, so extra results come back for values with spaces; assessment answers
-  tagged to custom-field values should use exact values without spaces, and values must be populated
-  before the rebuild. [inferred]
-- **Display gap:** the standard Guide Me result page does not show Display Fields; those apply to the Browse
-  list. Show custom fields by editing the assessment OmniScript (the data mapper output and result layout), or
-  by a custom flow or component that calls the Search Products with Guided Selection invocable, which accepts
-  `additionalFields` and returns them per product. [Dev guide: `actions-obj-search-products-with-guided-selection`]
-  [Platform behaviour, traced]
-- [Open: add a custom Product2 picklist, make it searchable and filterable, populate it, rebuild, map an
-  assessment answer tag to a value and run Guide Me; control: a standard-field tag. Then call the invocable
-  with `additionalFields` and confirm the custom field returns per product.]
-- **Full or Partial rebuild:** a Full rebuild is needed for search configuration changes (Manage Fields &
-  Attributes, Index Settings, Data Translation settings), product specification type or record type
-  changes, attribute definition picklist value changes, and deleting a price book entry. Product field
-  values, attribute value overrides, category assignments, product data translations, and a product's first
-  entry in a price book take either. More entries in a price book the product already has, and updates to
-  entries (including marking one inactive), need no rebuild. By default a Full rebuild indexes up to
-  1,000,000 products and a Partial up to 2,000. Help allows up to 60 rebuilds an hour, recommends at least 5
-  minutes between Full rebuilds, and says rebuilding too quickly results in an error.
-  [Help: `ind.product_catalog_index_products`] Search keeps using the active index while a rebuild runs and
-  after one fails. Starting a rebuild cancels any rebuild in progress.
-  [Help: `ind.product_catalog_index_the_product_catalog`] This repo's `rebuild_search_index` task defaults
-  to a Full rebuild and passes its `build_type` option to the API as `buildType`
-  [Repo: `tasks/rlm_rebuild_search_index.py`]. The API's INCREMENTAL is probably Help's Partial [inferred], so
-  a reload that touched only product fields or categories, on at most 2,000 products, could pass
-  `build_type` INCREMENTAL [inferred].
-- **Automatic rebuild:** Help documents manual rebuilds. [Help: `ind.product_catalog_index_the_product_catalog`]
-  The dev guide documents the API: the Snapshot Deployment API rebuilds programmatically (`buildType` FULL or INCREMENTAL). [Dev guide: `connect-resources-snapshot-deploy`]
-  A Rebuild Automatically setting is not in the 264 snapshot. [Open: look for a Rebuild Automatically toggle
-  under Index and Search Configuration on the target org before relying on it]
+What the index holds, how searches match, changing the index configuration, when to rebuild and how to wait for it, and the guided
+selection display gap: [`search-index.md`](../../product-catalog-loading/references/search-index.md) in `product-catalog-loading`.
 
 ## Product qualification rules
 
@@ -279,29 +218,4 @@ Qualification rules decide which products and categories a transaction may see; 
 
 ## Product deep clone
 
-Deep clone copies a product with its attributes, child components and selling models into an independent product.
-[Help: `ind.product_catalog_deep_clone_a_product`]
-
-- **UI:** Product Catalog Management, Products list, quick action Deep Clone, name, Deep Clone. The summary lists
-  record counts per object. [Help: same article]
-- **API:** `POST /connect/pcm/deep-clone`, v63.0 and later, one `mainRecordId` per call, `mainObjectApiName` must be
-  `Product2`, and `mainRecordFieldValues` accepts the `Name` field only. [Dev guide: `connect-resources-deep-clone`, `connect-requests-deep-clone-input`]
-  Any other object is refused. [Platform behaviour, traced]
-- **One product per call.** There is no multi-product or bulk call, no invocable action and no ConnectApi Apex method for
-  product deep clone in the 264 dev guide; loop the single-product call from a script or an Apex callout through a Named
-  Credential. A loop is not atomic: a mid-batch failure leaves earlier clones, so log per product and retry. [Dev guide: `connect-resources-deep-clone`]
-  [Platform behaviour, traced] The loop itself is [inferred].
-- **MCP:** a hosted catalog MCP server exposes a `deepClone` tool wrapping the same single-record API. [Platform behaviour, traced]
-  This repo does not activate that server (`mcp-integration` and `tasks/rlm_mcp.py` list no catalog server). [Repo: `skills/mcp-integration/SKILL.md`]
-  [Open: how the catalog server is enabled on 264]
-- **Customizing what is copied:** Setup, Deep Clone Product Settings selects a context definition (only
-  `ProductDeepCloneContext` or one extended from it) and an expression set. Extend the context definition to carry
-  custom fields or related objects, map them to SObject fields, define context tags on relationship nodes (not canonical
-  nodes), and use expression set rules to transform values (for example a date set to today plus ten days). [Help: `ind.product_catalog_set_up_product_deep_clone`]
-- **Limits:** whether a record-count limit applies (including nested bundles) is not stated in the 264 Help or dev
-  guide. [Open: clone a bundle with many components, including a nested bundle, and record whether it is refused, at what size and with what message]
-- **Other changes after cloning** (product code, active flag, dates) need a follow-up update, since only `Name` is overridable. [Dev guide: `connect-requests-deep-clone-input`]
-- Not the same as quote cloning; see [quote-negotiation-rounds](../../quote-negotiation-rounds/SKILL.md) for sales transactions.
-- [Open: loop `POST /connect/pcm/deep-clone` over several products, including a bundle with components and attributes,
-  from a script; confirm each clone is complete (summary counts match the source), a forced failure on one product
-  leaves the others intact, and compare with a single-call control]
+[`deep-clone.md`](../../product-catalog-loading/references/deep-clone.md) in `product-catalog-loading`.

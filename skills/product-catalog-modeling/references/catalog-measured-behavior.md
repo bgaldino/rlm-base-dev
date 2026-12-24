@@ -38,20 +38,6 @@ Set the unit of measure Type, and set its scale (required). Both Designtime and 
 permission sets are needed; PST prices the unrounded entry. A quantity in (0,1) is promoted to 1 in
 the configurator solver (see constraint-models). [M]
 
-## Product search index and facets
-
-- Facets need a non-null `facetDisplayRank` plus a full index rebuild; a null rank returns no
-  facets. The facet panel starts collapsed; Expand All is under Filter Options. [M]
-- Index metadata types: Number is searchable but not facetable (`PCM_INDEX_CONFIGURATION_011`); Date
-  is not indexable (`_006`); multi-select picklists and Boolean are facetable. An unfiltered list
-  returns Product2 facets only. Criteria on unindexed fields are silently ignored; do not treat
-  `gte`/`lte` as a range route. [M]
-- A `ProductDynamicAttribute` index entry must be turned off (`isFacetable` and `isSearchable`
-  false), not omitted, when restoring a configuration. [M]
-- Removing a language from the index setting was rejected (`PCM_INDEX_SETTING_50061`). [M]
-- The Product Discovery default component-group window may not use the PCM index for code or SKU
-  search (Browse Catalogs does). `[Open: check on the target org]`
-
 ## Classification-based dynamic group
 
 Use relationship type "Bundle to Product Classification Component", set `Product2.BasedOnId`, and add
@@ -75,13 +61,7 @@ category (no parent cascade) and effective dates are required. Get Categories
 `qualificationProcedureName` takes the procedure label. Qualification table rules:
 [decision-tables](../../decision-tables/references/qualification-table-refresh.md#qualification-rule-behavior). [M]
 
-## Deep clone
+## Search index, facets and deep clone
 
-Two routes; do not apply one's prerequisites to the other.
-
-- **Product clone.** `/connect/pcm/deep-clone` is documented [Dev guide: `connect-resources-deep-clone`]
-  and worked; no standard invocable route is documented. Same-org OAuth for it needs PKCE plus an
-  Auth Provider secret. [M]
-- **Quote clone** ([quote-negotiation-rounds](../../quote-negotiation-rounds/references/deep-clone.md)). An
-  inactive entry fails the clone and leaves an empty Copy header; new entries give a missing-label
-  `ProductDetailsNotFound` until the price book entry decision table is refreshed. [M]
+Moved to `product-catalog-loading`: [`search-index.md`](../../product-catalog-loading/references/search-index.md#product-search-index-and-facets) and
+[`deep-clone.md`](../../product-catalog-loading/references/deep-clone.md#two-clone-routes).

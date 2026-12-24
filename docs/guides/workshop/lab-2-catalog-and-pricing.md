@@ -102,7 +102,7 @@ Do not change an org or any file. Cite the files you used and mark anything you 
 
 **Paste (chat users):** `product-catalog-modeling/SKILL.md` and `bundles-and-cardinality.md`.
 Also paste the QB-COMPLETE rows of `qb-pcm/ProductComponentGroup.csv` and
-`ProductRelatedComponent.csv`, or run the discovery SOQL from the skill's Discovery section.
+`ProductRelatedComponent.csv`, or run the discovery SOQL from the skill's `discovery-queries.md`.
 
 **Verify in the org:** Products → *QuantumBit Complete Solution* → Product Components /
 Structure. Check the groups, their order and their min/max.
