@@ -138,7 +138,7 @@ Use the standalone tool, `python -m scripts.doc_snapshot`; it needs no org and n
 - **Refused pages.** A refresh refuses a not-found page or a truncated stub and keeps the prior file. Treat a refused page as a lead, not a failure to silence: read the live page before overriding with `--accept-shrinkage ID[,ID...]`.
 - **Before capturing an area,** compare a few of its articles with the previous release's corpus. If no article IDs are new and the shared articles' text is unchanged, the area is probably still serving the previous release, so wait.
 - **Capture a release's site guides before the next GA moves the site.** It serves only the current release; after it moves, older text exists only as PDFs.
-- **Don't delete held atlas pages.** At 264 some pages stay on their atlas capture because the site dropped or never had their content; those files are the only copy. Keep them until the site restores the content, then rerun with `--mode refresh`.
+- **Don't delete held atlas pages.** At 264 some pages keep the atlas capture, the only copy, because the site dropped or never had their content. The two held revenue pages stay until the site restores the content; then rerun with `--mode refresh`.
 - Commit the corpus and `presets.yaml` together.
 
 ## Per-area snapshots
