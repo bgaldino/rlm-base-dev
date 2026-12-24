@@ -157,6 +157,10 @@ more `salesforce-development:` skills to load first.
 own skills for that command is loaded. Loading a skill of this library does not count. The setting behind it is described in
 [the install guide](../../docs/guides/agent-skill-discovery.md#with-salesforces-own-plugin-installed).
 
+**Not this section:** a refused `sf project deploy` or `sf project delete`. That is the plugin's separate check, mainly
+for production orgs, and its message can name a skill too. Do not run the command again: tell the person what the
+message says and let them decide [Read: 2026-12-23, the plugin's source].
+
 **Fix:**
 
 1. Load one skill the message names, by its full name (`salesforce-development:<skill>`), in the main session. A

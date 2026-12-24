@@ -136,11 +136,13 @@ for any agent.
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
 **Optional extra check for `sf`.** If Salesforce's `salesforce-development` plugin is installed, its scan
-(`salesforce-development:platform-environment-validate`) also says whether `sf` is behind the latest release.
+(`salesforce-development:platform-environment-validate`) also warns when
+the CLI has noticed a newer release; no warning is not proof that `sf` is the latest.
 `validate_setup` stays the authority for builds: the scan does not check SFDMU, CumulusCI, Python or the gate
 interpreter. Two cautions: it contacts the default org if one is set, and it writes files into `.sf/` in the current
 folder. Ask before running it, and check for a default org first
-([how](../setup/salesforce-plugin.md)).
+([how](../setup/salesforce-plugin.md)). [Measured: 2026-12-23, plugin 2.11.0, no org signed in; what it does
+with a default org was read in its source.]
 
 ## Examples
 
