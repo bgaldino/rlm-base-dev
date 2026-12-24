@@ -496,8 +496,8 @@ and `outputStyles`, any path at the repository root, other than `skills/` itself
 builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
 file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing
 from disk or replaced by a folder in the skill tree. At a skill's root it allows only `SKILL.md`, `README.md` and the
-folders `references/`, `scripts/`, `assets/`, `examples/` and `tests/`. Exit 1 names each
-problem.
+folders `references/`, `scripts/`, `assets/`, `examples/` and `tests/`; directly under `skills/`, only its `README.md` and
+folders with a `SKILL.md`. Exit 1 names each problem.
 
 ```bash
 python scripts/ai/check_skill_packaging.py [--root <repo>]
