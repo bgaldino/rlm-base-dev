@@ -2,10 +2,11 @@
 
 Read this after a write, before you compare: each item gives the full query, what to wait for, how long, which status is a
 failure, and which cases are not measured. The list in [SKILL.md](../SKILL.md#org-read-back) says which item a write needs. Text moved
-from billing-operations' SKILL.md unchanged.
+from billing-operations' SKILL.md unchanged, apart from this split; invoice, schedule and tax read-backs stay in
+[billing-operations](../../billing-operations/references/org-read-backs.md).
 
-Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() FROM Invoice`,
-and the same for `BillingSchedule`, `Payment` or `CreditMemo` as the write needs) before the write.
+Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() FROM Payment`,
+and the same for `Invoice`, `CreditMemo` or the junction the write touches) before the write.
 Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
 
 - **Payment, credit, unapply and rule-based application** (the Connect calls in
@@ -52,6 +53,6 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
 - **Standard value sets** (`CreditMemoReasonCode`, `PaymentRunBatch`). Before it, save the field's values with
   `sf sobject describe --sobject CreditMemo --target-org <sf_alias_or_username> --json` (`ReasonCode`; for the other set, `PaymentScheduleItem` and `PaymentRunMatchingValue`). Wait for: the deploy to succeed. Run it again: every
   earlier value is still there, plus yours.
-- **Tax and refunds.** The skill gives no
+- **Refunds.** The skill gives no
   tested read-back for these: label the result "unverified: human must read back" unless you query the stored
-  records (`InvoiceLineTax`, `Refund` and the like) and compare them with what you intended.
+  records (`Refund` and the like) and compare them with what you intended.

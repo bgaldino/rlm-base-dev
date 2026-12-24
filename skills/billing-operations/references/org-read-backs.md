@@ -2,12 +2,12 @@
 
 Read this after a write, before you compare: each item gives the full query, what to wait for, how long, which status is a
 failure, and which cases are not measured. The list in [SKILL.md](../SKILL.md#org-read-back) says which item a write needs. Text moved
-from billing-operations' SKILL.md unchanged; payments, credits, write-offs, debit memos, period close and the ledger are in
+from billing-operations' SKILL.md unchanged, apart from this split; payments, credits, refunds, write-offs, debit memos, period close and the ledger are in
 [billing-payments](../../billing-payments/references/org-read-backs.md).
 
 Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() FROM Invoice`,
-and the same for `BillingSchedule`, `Payment` or `CreditMemo` as the write needs) before the write.
-Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
+and the same for `BillingSchedule`, or `CreditMemo` for a void) before the write.
+Use `--target-org <sf_alias_or_username>` with `sf`.
 
 - **Invoice generation, scheduled batch.** Wait for: the run. Poll
   `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
@@ -80,6 +80,6 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   in progress after about 5 minutes is a failure to investigate. Then read
   `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
   [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
-- **Tax and refunds.** The skill gives no
-  tested read-back for these: label the result "unverified: human must read back" unless you query the stored
-  records (`InvoiceLineTax`, `Refund` and the like) and compare them with what you intended.
+- **Tax.** The skill gives no
+  tested read-back for it: label the result "unverified: human must read back" unless you query the stored
+  records (`InvoiceLineTax` and the like) and compare them with what you intended.

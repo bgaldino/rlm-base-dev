@@ -50,7 +50,8 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
    empty, so add the values first [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build] ([Payment runs](references/payments-and-credits.md#payment-runs)).
 4. **Apply the payment first, then write off the rest** under its own reason code. A payment applied after the write-off was
    refused [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. The platform ships the Reason Code picklist
-   empty [Measured: 2026-11-27, 264, fresh scratch build, API 68.0], so add the value first (a build with `collections` on adds "Bad Debt") ([steps](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).
+   empty [Measured: 2026-11-27, 264, fresh scratch build, API 68.0], so add the value first (a build with `collections` on adds "Bad Debt"
+   [Repo: unpackaged/post_collections/standardValueSets/CreditMemoReasonCode.standardValueSet-meta.xml]) ([steps](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).
 5. **Legal entity is the accounting key.** It is required for financial accounting, it
    selects tax treatments when a tax policy says Legal Entity, and every journal and
    accounting period hangs on it [Help: ind.billing_legal_entity_default]
@@ -74,8 +75,9 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
 - **DO NOT** take a successful HTTP status from the rule-based apply call as proof. With nothing eligible it answered 2xx with `isSuccess` false
   [Measured: 2026-11-26, 264, scratch, API 68.0].
 - **DO NOT** use one unfiltered ledger rule for application rows (`PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`): an unapply then posted in
-  the same direction as the apply. Split the rules by `Type`
-  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
+  the same direction as the apply. Use one rule with `Type` Equals Applied and one with Unapplied, the second with the accounts swapped
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
+  ([rules and journals](references/accounting.md#chart-of-accounts-rules-and-journals)).
 - **DO NOT** demonstrate the ledger on the rules this repo loads as they are: three active invoice line rules of priority 1 for the US entity overlap
   [Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]
   ([What the repo ships](references/accounting.md#what-the-repo-ships)).
@@ -163,8 +165,8 @@ check that the previous period is closed and a next one exists, then close and w
 
 **Routing.** "Why was this account not invoiced?" is `billing-operations`; "why did the run not charge this
 invoice?" is this skill; "send a reminder for the overdue invoice" is `collections`.
-"Write off what is left after a short payment", its API call and its journals are this skill; a collector writing off an overdue balance
-from the invoice page is `collections`.
+"Write off what is left after a short payment", its API call and its journals are this skill, and so is a write-off sent
+straight to the API with no payment; a collector writing off an overdue balance from the invoice page is `collections`.
 
 ## Validation Checks
 
@@ -194,8 +196,9 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
   at five). `SELECT Id, Balance, WriteOffStatus, WriteOffTotalChargeAmount, WriteOffTotalTaxAmount FROM Invoice WHERE Id IN ('<ids>')`; then
   `SELECT Id, Status, ReasonCode, TotalAmountWithTax FROM CreditMemo WHERE ReferenceEntityId IN ('<ids>') AND CreatedDate > <T0>` has one `Posted` memo per
   invoice, with your reason code and a total equal to the recorded balance.
-- **Payment run.** List the items, their `RequestedAmount` and their invoices' `Balance`. Wait for: your scheduler's new `PaymentBatchRun`
-  to read `Completed` (created at the scheduler's start time; stop when none shows two minutes after it, or after about 10 minutes). Then
+- **Payment run.** List the items, their `RequestedAmount` and their invoices' `Balance`. Wait for: your scheduler's new run to read `Completed`:
+  `SELECT Id, Status, CreatedDate FROM PaymentBatchRun WHERE BillingBatchSchedulerId = '<scheduler>' AND CreatedDate >= <expected start time in UTC> ORDER BY CreatedDate DESC`
+  (created at the scheduler's start time; stop when none shows two minutes after it, or after about 10 minutes). Then
   `SELECT Id, Status, RequestedAmount, ProcessedAmount, PaymentId, Payment.Amount FROM PaymentScheduleItem WHERE Id IN ('<ids>')`: an item with an open
   invoice is `Applied`, with one payment for the smaller of the requested amount and the invoice's balance, which fell by it; an item whose invoice was
   already settled is `Canceled`; `Failed` or `Apply Failed` is a failure even in a completed run. An item on a collection plan's schedule has no such check:
@@ -209,7 +212,7 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
   `ClosureStage` `Completed` (about eleven minutes measured; stop at `Error`, when still `Open` after two minutes, or pending after 30). With a cloned
   closing definition compare `Status` only.
 - **Ledger rules.** After you add or change one, post one test transaction. Wait for: its rows (about two minutes).
-  `SELECT Id, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, GeneralLedgerAcctAsgntRuleId FROM TransactionJournal WHERE ReferenceTransactionRecordId IN ('<source record ids>')`
+  `SELECT Id, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, GeneralLedgerAcctAsgntRuleId, GenlLdgrJournalEntryRuleId FROM TransactionJournal WHERE ReferenceTransactionRecordId IN ('<source record ids>')`
   has one debit and one credit row for each rule that applies (for each of its journal entry rules, when it has them), no other rule's rows, the accounts you intended, and equal totals. For
   application rules, unapply once too: each account then nets to zero, over the apply's and the unapply's rows.
 - **Default saved payment method.** Wait for: none known (the call is not measured). `SELECT Id, IsDefault FROM SavedPaymentMethod WHERE Id IN ('<old>','<new>')`
