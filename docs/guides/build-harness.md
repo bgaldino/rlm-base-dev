@@ -116,8 +116,8 @@ isolated yet.
 - **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
   take an org you already have. The report printed at the end shows the CCI alias
   under **Scenarios**, as ``(org `<alias>`)``. The Salesforce CLI alias is `rlm-base__<alias>`.
-- **The org lasts one day.** Every shipped scenario sets `days` to `1`, and `--keep-orgs` only stops the
-  harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
+- **The org lasts one day.** Every shipped scenario except the two PDE profiles (`30`) sets `days` to `1`,
+  and `--keep-orgs` only stops the harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
   raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
 - **Pass `--keep-orgs` to `resume` as well.** `resume` does not remember it from `run`, and without it a
   successful resume deletes the org.
