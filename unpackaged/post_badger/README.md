@@ -1,6 +1,6 @@
 # Badger Brand
 
-The manufacturing demo brand: the `Badger` theme and its branding set, the logos, and the setting that makes the theme active (`settings/LightningExperience.settings-meta.xml`). It holds the brand only. The products and other data are in `datasets/sfdmu/mfg`, the product images in [`post_mfg_images`](../post_mfg_images/README.md), and the fields, flows and permission sets in `post_manufacturing` and `post_manufacturing_core`.
+The manufacturing demo brand: the `Badger` theme and its branding set, the logos, and the setting that makes the theme active (`settings/LightningExperience.settings-meta.xml`). It holds the brand only. The products and other data are in `datasets/sfdmu/mfg`, the product images in [`post_mfg_images`](../post_mfg_images/README.md), and the manufacturing capability (settings, fields, flows, Apex, permission sets) in `post_manufacturing` and `post_manufacturing_core`. An unused static resource named `Badger`, an archive with copies of the logos and product images, is still in `post_manufacturing/core_assets`.
 
 **No build step deploys this bundle yet**, it is not a package directory in `sfdx-project.json`, and it has no flag.
 

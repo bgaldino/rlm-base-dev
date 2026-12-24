@@ -1101,8 +1101,10 @@ CHECKS = [
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
-                  # qb product plan for a name only the QuantumBit bundle ships.
-                  "templates/", "datasets/sfdmu/qb/", "tests/test_brand_independence.py",
+                  # qb product plan for a name only the QuantumBit bundle ships, and compares the images
+                  # the manufacturing product plan names with the bundle that ships them.
+                  "templates/", "datasets/sfdmu/qb/", "datasets/sfdmu/mfg/en-US/mfg-pcm/",
+                  "tests/test_brand_independence.py",
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
