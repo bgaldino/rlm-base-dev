@@ -377,8 +377,7 @@ check("every exclusion states a reason",
 # only mechanism that puts the decision in front of a reviewer. Laundering one from STDLIB_SUITES
 # into EXCLUDED_SUITES with a plausible-sounding reason was otherwise a green, silent edit.
 check("the set of suites held outside the gate is the reviewed one",
-      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-cleanup.sh", "tests/test-prepare-rlm-org.sh",
-                                        "tests/test-update-toolchain-recovery.sh"},
+      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh"},
       "edit EXCLUDED_SUITES here and in pr_gate.py together: "
       f"{sorted(pr_gate.EXCLUDED_SUITES)}")
 check("no suite is both claimed and excluded",
@@ -6450,7 +6449,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 980
+EXPECTED = 983
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

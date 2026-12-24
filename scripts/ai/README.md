@@ -243,6 +243,19 @@ Two check modes:
   The PR gate selects the baseline on every change so a target-only deletion
   cannot bypass it. Regression fixtures run in `tests/test_agent_launch_checks.py`.
 
+  **Skill cited paths** fails when a code span in a skill's Markdown names a repository
+  path that Git does not track. A path is any word in the span whose first segment is a
+  tracked top-level folder. An `#anchor`, `:line` or `::NAME` suffix is ignored, and for a
+  glob or a placeholder (`tasks/rlm_<name>.py`) only the folders before it must exist.
+  Stage a new file before running the check. Fenced or indented code, comments and the
+  generated references are not read. Any other path is never checked: `references/x.md`,
+  `../other/x.md`, or one whose top-level folder is misspelled. A skill's own `scripts/`
+  and `tests/` share a name with a top-level folder, so those are looked up in the skill's
+  folder too. A path that is absent on purpose (run-time output, another repository, a
+  removed file the text warns about) needs an entry, with its reason, in
+  `CITED_PATH_ALLOWLIST`; limit the entry to the citing file unless it covers a whole
+  class of paths.
+
   The sub-file registration check guards a structural invariant: the parent
   `SKILL.md` is the *only* registry for sub-files, since `AGENTS.md` carries no
   second-level index. A sub-file its parent does not name is unreachable from
@@ -1019,7 +1032,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
 `docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (980 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (983 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

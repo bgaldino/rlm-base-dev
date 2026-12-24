@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""The records Billing Settings and the numbering policies look up exist in the mfg plans.
+
+`deploy_billing_id_settings` finds its records by name or account code, and fails when a query finds
+nothing. The mfg tax treatment once had a name of its own, so a build with only the mfg data
+could not have deployed Billing Settings. This reads the queries out of cumulusci.yml, so a query added or
+changed there is checked too.
+
+Run from the repo root: python tests/test_mfg_billing_names.py (no org, no dependencies).
+"""
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _harness import Harness  # noqa: E402
+
+harness = Harness("mfg billing names")
+check = harness.equal
+REPO = Path(__file__).resolve().parents[1]
+MFG = REPO / "datasets/sfdmu/mfg/en-US"
+# The plan that owns each object the queries read. LegalEntity is in both; mfg-tax loads first.
+OWNER = {"BillingTreatment": "mfg-billing", "GeneralLedgerAccount": "mfg-billing",
+         "LegalEntity": "mfg-tax", "TaxTreatment": "mfg-tax"}
+QUERY = re.compile(r'replace_record_id_query:\s*"?SELECT Id FROM (\w+) WHERE (.+?)(?: LIMIT \d+)?"?(?:\s+#.*)?\s*$', re.M)
+TERM = re.compile(r"(\w+) = '([^']*)'")
+
+
+def queries(text):
+    """[(object, {field: value})] for every id lookup in the deploy_billing_id_settings task."""
+    task = re.search(r"^  deploy_billing_id_settings:\n(.*?)(?=^  \w+:|\Z)", text, re.M | re.S)
+    found = [] if task is None else [(o, w) for o, w in QUERY.findall(task.group(1))]
+    out = []
+    for obj, where in found:
+        terms = where.split(" AND ")
+        parsed = [TERM.fullmatch(t.strip()) for t in terms]
+        # A condition this cannot read must fail, not pass unchecked.
+        out.append((obj, dict(m.groups() for m in parsed) if all(parsed) else None))
+    return out, 0 if task is None else task.group(1).count("replace_record_id_query:")
+
+
+def rows(path):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def passes(plan, obj):
+    """[(pass number, export.json declaration)] for the object, excluded ones left out."""
+    export = json.loads((plan / "export.json").read_text(encoding="utf-8"))
+    sets = export.get("objectSets") or [export]
+    return [(n, d) for n, s in enumerate(sets, 1) for d in s["objects"]
+            if re.search(rf"\bFROM {obj}\b", d["query"]) and not d.get("excluded")]
+
+
+def created(plan, obj):
+    """The rows pass 1 creates; none when the object is excluded, missing or only looked up."""
+    makes = any(n == 1 and d["operation"] in ("Upsert", "Insert") for n, d in passes(plan, obj))
+    return rows(plan / f"{obj}.csv") if makes else []
+
+
+def missing_parents(obj, row):
+    """The row's parent names ("Parent.Field" columns) that no object of its plan creates."""
+    named = [(c.split("."), v) for c, v in row.items() if c.count(".") == 1 and v and v != "#N/A"]
+    return [f"{p}.{f}={v}" for (p, f), v in named
+            if v not in {r.get(f) for r in created(MFG / OWNER[obj], p)}]
+
+
+def final_rows(obj):
+    """The object's rows once the build is done with them. Pass 1 creates them; a later Update changes
+    only a row that exists; scripts/apex/activateBillingRecords.apex then activates each billing
+    treatment that has an item (the plan leaves treatments Draft, as qb-billing does)."""
+    plan = MFG / OWNER[obj]
+    out = created(plan, obj)
+    for n, decl in passes(plan, obj):
+        if n > 1 and decl["operation"] == "Update":
+            for change in rows(plan / f"objectset_source/object-set-{n}/{obj}.csv"):
+                for r in out:
+                    if r["Name"] == change["Name"]:
+                        r.update(change)
+    if obj == "BillingTreatment":
+        with_item = {i["BillingTreatment.Name"] for i in created(plan, "BillingTreatmentItem")}
+        for r in out:
+            if r["Name"] in with_item:
+                r["Status"] = "Active"
+    return out
+
+
+text = (REPO / "cumulusci.yml").read_text(encoding="utf-8")
+lookups, declared = queries(text)
+print("Billing Settings lookups")
+check("the task's lookups are found", bool(lookups), True)
+check("every lookup in the task is read", len(lookups), declared)
+for obj, where in lookups:
+    if where is None or obj not in OWNER:
+        check(f"{obj}: this test can read the lookup", False, True)
+        continue
+    hits = [r for r in final_rows(obj) if all(r.get(k) == v for k, v in where.items())]
+    check(f"{obj} {where} matches one mfg record", len(hits), 1)
+    check(f"{obj} {where}: the plan creates its parents",
+          [m for r in created(MFG / OWNER[obj], obj) + hits for m in missing_parents(obj, r)], [])
+
+print("Account names")
+# The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is
+# sent. A CSV name that differs never matches on a reload, so the load sends the account again and the
+# platform rejects the duplicate code. Name "is a combination of the accounting code and the account name"
+# and is not createable [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-generalledgeraccount.md].
+accounts = created(MFG / "mfg-billing", "GeneralLedgerAccount")
+check("every account's Name is its code and accounting name",
+      [r["Name"] for r in accounts if r["Name"] != f"{r['AccountingCode']} {r['AccountingName']}"], [])
+names = {r["Name"] for r in accounts}
+posting_rules = created(MFG / "mfg-billing", "GeneralLedgerAcctAsgntRule")
+check("the plan creates accounts and posting rules", bool(accounts) and bool(posting_rules), True)
+check("every posting rule's credit and debit account is one the plan creates",
+      [f"{r['Name']}: {side} {r[f'{side}GeneralLedgerAccount.Name']}" for r in posting_rules
+       for side in ("Credit", "Debit") if r[f"{side}GeneralLedgerAccount.Name"] not in names], [])
+
+print("Numbering policies")
+policies = json.loads((MFG / "mfg-billing/SequencePolicies.json").read_text(encoding="utf-8"))
+check("one policy for invoices and one for credit memos",
+      sorted(p["targetObject"] for p in policies), ["CreditMemo", "Invoice"])
+entities = {r["Name"] for plan in ("mfg-tax", "mfg-billing") for r in rows(MFG / plan / "LegalEntity.csv")}
+for p in policies:
+    for c in p["selectionConditions"]:
+        check(f"{p['name']}: condition {c['conditionNumber']} names an mfg legal entity",
+              c["filterField"] == "LegalEntityId" and c["filterValue"] in entities, True)
+
+print("Tax policy")
+defaults = {r["DefaultTaxTreatment.Name"] for r in rows(MFG / "mfg-tax/objectset_source/object-set-2/TaxPolicy.csv")}
+treatments = {r["Name"] for r in rows(MFG / "mfg-tax/TaxTreatment.csv")}
+check("the policy's default treatment is one the plan creates", defaults <= treatments and bool(defaults), True)
+
+sys.exit(harness.finish())

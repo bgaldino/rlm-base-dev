@@ -121,8 +121,8 @@ the shapes differ:
 | Rating frequency and overage policies | qb and q3 rating | none (q3 takes qb's delay of 0, todo 325) |
 | Standard price book | qb, q3, mfg and qb/ja pricing | its `CostBook`: 'Standard Cost Book' in qb and q3, 'CostBook' in qb/ja, none in mfg |
 | Selling models, relationship types, proration policy | qb, q3, mfg and qb/ja pcm (each shape's pricing plan also updates the proration policy) | none (for the proration policy, see below). Only exact names match: mfg's and q3's 9 selling models are qb's (q3 renamed five to qb's names, todo 325), and qb/ja's Japanese-named ones are new records |
-| Legal entity US, tax engine, Default Tax Policy, billing policies and treatments, payment terms, accounting periods, fulfillment step definitions | qb and mfg tax, billing and dro | the US legal entity's `CompanyName`; the fulfillment steps' and step group's `UsageType`, which qb sets to Fulfillment and mfg leaves null; the fallout rule's `RetriesAllowed` (3 in qb, 1 in mfg); and Default Tax Policy's default treatment ('Default Tax Policy' in qb, 'Default Tax Treatment - US' in mfg). mfg still ships its own copies; it moves onto qb's design with the mfg series |
-| GL accounts and GL assignment rules | qb-billing (accounts on `AccountingCode`), mfg-billing (on `Name`); both write four rules of the same names | not shared but colliding: five codes (4100, 4200, 4300, 4400, 5300) have different names in each shape. mfg after qb adds a second account for each, unless the platform rejects the duplicate code, and repoints 'USD CML Charges' to mfg's. qb after mfg matches mfg's accounts on code and renames them. Once both exist, qb's code key matches two accounts per code. Of the 29 accounts with the same name, 5000 and 5600 differ in description, and the last load's wins |
+| Legal entity US, tax engine, Default Tax Policy, billing policies and treatments, payment terms, accounting periods, fulfillment step definitions | qb and mfg tax, billing and dro | the US legal entity's `CompanyName`; the fulfillment steps' and step group's `UsageType`, which qb sets to Fulfillment and mfg leaves null; the fallout rule's `RetriesAllowed` (3 in qb, 1 in mfg); and the `ProductCode` of the tax treatment 'Default Tax Policy' ('Test123' in qb, 'MFG-TAX-US' in mfg). mfg still ships its own copies; it moves onto qb's design with the mfg series |
+| GL accounts and GL assignment rules | qb-billing (accounts on `AccountingCode`), mfg-billing (on `Name`); both write four rules of the same names | not shared but colliding: five codes (4100, 4200, 4300, 4400, 5300) have different names in each shape. mfg after qb sends a second account for each. The platform rejects it ("AccountingCode duplicates value on record"), so the load fails, and it also refuses to change the accounts of an active assignment rule, such as 'USD CML Charges' [Measured: 2026-12-24, 264, manufacturing scratch org without qb data, `mfg-billing` reloaded with account names that did not match]. qb after mfg matches mfg's accounts on code and renames them. Of the 29 accounts with the same name, 5000 and 5600 differ in description, and the last load's wins |
 
 **Keys that differ only in case:** SFDMU matches keys case-sensitively, so a key one shape
 writes as `EACH` and another as `Each` is two records to the load, and the second load either
@@ -139,8 +139,8 @@ category `Warranty` and the component group `Accessories` (q3 `WARRANTY`, `ACCES
   the seeded record, so nothing is duplicated.
 - **q3 adds two of its own:** 'Standard Tier Based Adjustment' and 'Standard Volume Based
   Adjustment'.
-- **mfg-pricing** updates on `Name`. Its Tier Based row exists only after a q3 load. Without
-  one, it matches nothing and doesn't load, because an `Update` never inserts.
+- **mfg-pricing** updates the three seeded schedules on `Name`. An `Update` never inserts, so a schedule
+  the org lacks would not load.
 - **qb/ja** upserts the same three on `Name`, as qb does (todo 212). A JPY-corporate org seeds them in
   JPY (checked on a scratch org with `country` JP), so qb/ja's rows carry JPY. Its tiers hang off
   'Standard Price Adjustment Tier', the Volume schedule the pricing procedure reads; they used to sit
@@ -175,11 +175,11 @@ that remain*). Loading either of those into an org with another shape is not saf
 shapes differ on a shared record, the second load changes the first shape's data. For example:
 
 - mfg after qb renames the US legal entity's company, clears the fulfillment steps' usage
-  type and the price book's cost book, and moves `EACH` out of its class. It also adds a second
-  GL account for five codes, because mfg keys accounts on `Name` and qb on `AccountingCode`,
-  and points a shared GL rule at mfg's. If the platform rejects the duplicate code instead,
-  the mfg load fails. And mfg-dro deletes every fulfillment workspace item, qb's included
-  (qb-dro does the same in reverse).
+  type and the price book's cost book, and moves `EACH` out of its class. Its billing load
+  fails: it sends a second GL account for five codes, because mfg keys accounts on `Name` and qb on
+  `AccountingCode`, and the platform rejects a duplicate code [Measured: 2026-12-24, 264, on a
+  reload of `mfg-billing` alone; the load on top of qb has not been run]. And mfg-dro deletes
+  every fulfillment workspace item, qb's included.
 - mfg or qb/ja against the others changes currency rates (q3 and qb share them since todo 328). mfg against qb or q3 also changes schedule dates
   (todo 327), and qb/ja against the others changes both (todo 212).
 

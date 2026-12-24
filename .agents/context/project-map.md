@@ -38,7 +38,7 @@
 | `scripts/erd/` | Schema and ERD tooling | Use for cross-release schema comparisons (260/262/264) and ERD generation. |
 | `scripts/soql/` | Reusable SOQL queries | Prefer checked-in query files for repeatable analysis. |
 | `tasks/` | Custom Python CCI tasks | Use `org_config.username` for `sf` CLI; reserve tokens for REST. |
-| `tests/` | Shell-based integration tests | Run relevant test scripts for changed behavior. |
+| `tests/` | Offline Python test suites | `scripts/ai/pr_gate.py` runs the ones a change selects. |
 | `robot/rlm-base/` | Robot Framework tests | Setup and E2E automation. |
 | `orgs/` | Scratch org definitions | Review for accidental churn before merge. |
 | `postman/` | RLM API collections | Manual/API testing artifacts. |

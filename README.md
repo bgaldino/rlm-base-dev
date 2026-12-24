@@ -128,7 +128,7 @@ the installer do not carry those, the plugin and a clone do.
 | Plan a build from a customer's quoting spreadsheet, price list or RFP before anything is built | [Implementation planning](skills/implementation-planning/SKILL.md) · [Overlay pack](skills/overlay-pack/SKILL.md) |
 | Understand Revenue Cloud objects and relationships | [Data model](skills/revenue-cloud-data-model/SKILL.md) |
 | Build integrations and work with Revenue Cloud APIs | [Business APIs](skills/rlm-business-apis/SKILL.md) |
-| Turn commercial offerings into a product catalog | [Product catalog modeling](skills/product-catalog-modeling/SKILL.md) · [Constraint models](skills/constraint-models/SKILL.md) |
+| Turn commercial offerings into a product catalog, then load it | [Product catalog modeling](skills/product-catalog-modeling/SKILL.md) · [Product catalog loading](skills/product-catalog-loading/SKILL.md) · [Constraint models](skills/constraint-models/SKILL.md) |
 | Set up pricing and control how a price is calculated | [Pricing setup](skills/pricing-setup/SKILL.md) · [Pricing procedures](skills/pricing-procedures/SKILL.md) · [Pricing wiring](skills/pricing-wiring/SKILL.md) (this repository's build order) |
 | Find out why a price is wrong | [Pricing debug](skills/pricing-debug/SKILL.md) |
 | Edit procedures or fix a stale lookup | [Expression sets](skills/expression-sets/SKILL.md) · [Decision tables](skills/decision-tables/SKILL.md) |

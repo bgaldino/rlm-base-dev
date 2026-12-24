@@ -43,9 +43,11 @@ After adding a rule:
 Run these checks before committing a new or materially changed skill:
 
 Run `python scripts/ai/analyze_agent_tooling.py check` first. It gates discovery
-metadata, native link targets/Git modes, local navigation file targets and the
-root byte ceiling alongside the existing baseline checks. Stage new symlinks
-before checking their Git modes. See [scope and exclusions](../../../scripts/ai/README.md)
+metadata, native link targets/Git modes, local navigation file targets, repository
+paths cited in code spans and the root byte ceiling alongside the existing baseline
+checks. Stage new symlinks before checking their Git modes, and a new file before a
+skill cites it. A cited path that is absent on purpose needs an entry, with its reason,
+in `CITED_PATH_ALLOWLIST`. See [scope and exclusions](../../../scripts/ai/README.md)
 for link syntax and private-reference handling. Static checks complement the
 client smoke tests below; they do not establish native client discovery.
 

@@ -54,7 +54,7 @@ Activation results measured through `cml_tool.py push` on a bundle with one rela
   [LineItem]`. [M2]
 
 The picklist-default behaviour measured on the same org is in
-[Adding attributes to an existing product](../../product-catalog-modeling/references/attributes-and-classifications.md#adding-attributes-to-an-existing-product).
+[Adding attributes to an existing product](../../product-catalog-loading/references/editing-in-an-org.md#adding-attributes-to-an-existing-product).
 
 ## Rules and what they do
 

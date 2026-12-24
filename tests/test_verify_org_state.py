@@ -17,8 +17,12 @@
 - Lone surrogates in expected text are untrusted with a readable receipt; an untrusted run keeps the
   checks that finished and the number of the one that failed.
 - verify: polls until a match, takes its last read at the timeout, and caps a sleep at the time left.
+- Fault injection (FAULTS): the script runs as its own process with a stub `sf` on PATH, one fault
+  each in sf, the expected file, the receipt write, the clock or the output streams. Each exits 2
+  with an unverified receipt, or with a message on stderr and no receipt file; a pass stays 0 and a
+  mismatch 1, also when nothing reads their output.
 
-The real read_org runs against a patched subprocess.run. Run: `python tests/test_verify_org_state.py`.
+The other cases run the real read_org against a patched subprocess.run. Run: `python tests/test_verify_org_state.py`.
 """
 from __future__ import annotations
 
@@ -27,9 +31,13 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("vos", REPO / "scripts" / "verify_org_state.py")
@@ -301,5 +309,190 @@ check("no wait reads once", poll([False, True], 0), (False, 1))
 check("polls until a match", poll([False, False, True], 60), (True, 3))
 check("last read at the timeout", poll([False] * 10, 25), (False, 4))
 check("poll longer than the timeout still reads at the timeout", poll([False, True], 5, 10), (True, 2))
+
+
+# Fault injection: the script as its own process, a stub sf on PATH, one fault per case.
+ORG_ANSWER, GOOD_ANSWER = ORG.stdout, ok(match).stdout
+WRONG_ANSWER = ok([dict(match[0], Description="OTHER")]).stdout
+GOOD_TEXT = json.dumps(GOOD)
+# Loads the script, applies a patch to it, and exits with main()'s code, or as Python does when
+# main() raises.
+DRIVER = """import importlib.util, sys
+spec = importlib.util.spec_from_file_location("vos", sys.argv[1])
+M = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(M)
+exec(sys.argv[2])
+sys.exit(M.main(sys.argv[3:]))"""
+CLOCK = """import datetime, itertools
+calls = itertools.count(1)
+class Clock(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        if next(calls) in BAD:
+            raise OSError("the clock is broken")
+        return super().now(tz)
+M.dt = type("dt", (), {"datetime": Clock, "timezone": datetime.timezone})"""
+
+# No file may grow past 300 bytes, so the receipt's write fails part way, as on a full disk.
+SMALL_DISK = "import resource\nresource.setrlimit(resource.RLIMIT_FSIZE, (300, 300))"
+
+
+def fault(answer=GOOD_ANSWER, rc=0, *, org=ORG_ANSWER, stub=None, sf=True, mode=0o755, expect=GOOD_TEXT,
+          patch=None, receipts="r", env=None, broken=(), prepare=None):
+    """Run the script once in its own folder. The stub sf prints `org` for the Organization query,
+    else `answer` (text or bytes) and exits `rc`; `stub` replaces its whole body, `sf=False` leaves
+    it out. `patch` is run on the loaded script. `broken` names output streams whose reader is gone.
+    Returns (exit code, receipts read back, other files left in the receipt folder, stderr)."""
+    box = pathlib.Path(tempfile.mkdtemp(dir=TMP))
+    (box / "bin").mkdir()
+    for name, body in (("org", org), ("answer", answer)):
+        (box / name).write_bytes(body if isinstance(body, bytes) else body.encode())
+    if sf:
+        tool = box / "bin" / "sf"
+        tool.write_text(stub or f'#!/bin/sh\ncase "$*" in *"FROM Organization"*) cat {box}/org; exit 0;; esac\n'
+                                f"cat {box}/answer; echo 'sf notice' >&2; exit {rc}\n")
+        tool.chmod(mode)
+    if expect is not None:
+        (box / "expect.json").write_bytes(expect if isinstance(expect, bytes) else expect.encode())
+    if prepare:
+        prepare(box)
+    args = ["--target-org", "x", "--expect", "expect.json"] + (["--receipt-dir", receipts] if receipts else [])
+    script = str(REPO / "scripts" / "verify_org_state.py")
+    cmd = [sys.executable, script] + args if patch is None else [sys.executable, "-c", DRIVER, script, patch] + args
+    streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    for name in broken:
+        reader, streams[name] = os.pipe()
+        os.close(reader)
+    # /usr/bin and /bin are for the `cat` and `sleep` a stub calls. They may hold a real sf, so they
+    # are left out where the stub can't run.
+    environ = {k: v for k, v in os.environ.items() if k not in ("RLM_OUTPUT_ROOT", "PYTHONUNBUFFERED")}
+    environ.update({"PATH": f"{box / 'bin'}:/usr/bin:/bin" if sf and mode & 0o100 else str(box / "bin")}, **(env or {}))
+    try:
+        proc = subprocess.run(cmd, cwd=box, env=environ, timeout=60, **streams)
+    finally:
+        for name in broken:
+            os.close(streams[name])
+    folder = box / (receipts or ".readback")
+    left = sorted(folder.iterdir()) if folder.is_dir() and os.access(folder, os.R_OK) else []
+    found, other = [], []
+    for f in left:
+        try:
+            found.append(json.loads(f.read_text(encoding="utf-8")))
+        except ValueError:  # cut short, or not a receipt
+            other.append(f.name)
+    shutil.rmtree(box, ignore_errors=True)
+    return proc.returncode, found, other, (proc.stderr or b"").decode()
+
+
+def spec_text(**changes):
+    """GOOD's check with `changes` applied, as an expected file's text."""
+    return json.dumps({"checks": [dict(GOOD["checks"][0], **changes)]})
+
+
+FAILED = json.dumps({"status": 1, "message": "INVALID_FIELD: no such column"})
+# label: (what the receipt's reason must name, the fault). Each exits 2 with an unverified receipt.
+WITH_RECEIPT = {
+    "sf: not installed": ("can't run sf", dict(sf=False)),
+    "sf: not executable": ("can't run sf", dict(mode=0o644)),
+    "sf: exits nonzero with no output": ("sf notice", dict(answer="", rc=1)),
+    "sf: exits 0 with no output": ("sf notice", dict(answer="")),
+    "sf: reports a failure and exits nonzero": ("INVALID_FIELD", dict(answer=FAILED, rc=1)),
+    "sf: reports a failure and exits 0": ("INVALID_FIELD", dict(answer=FAILED)),
+    "sf: status 0 payload, then exits nonzero": ("sf exited 1", dict(rc=1)),
+    "sf: status 0 payload, then killed by a signal": (
+        "sf exited -9", dict(stub="#!/bin/sh\ncat answer\nkill -9 $$\n", answer=ORG_ANSWER)),
+    "sf: payload without a status": ("sf notice", dict(answer='{"message": "", "result": {}}')),
+    "sf: output is not JSON": ("Segmentation fault", dict(answer="Segmentation fault", stub="#!/bin/sh\ncat answer\n")),
+    "sf: JSON cut short": ("sf notice", dict(answer=GOOD_ANSWER[:-20])),
+    "sf: output is not UTF-8": ("not UTF-8", dict(answer=b"\xff\xfe" + GOOD_ANSWER.encode())),
+    "sf: result is null": ("unexpected sf payload", dict(answer='{"status": 0, "result": null}')),
+    "sf: result has no records": ("unexpected sf payload", dict(answer='{"status": 0, "result": {}}')),
+    "sf: records is not a list": ("sf returned", dict(answer='{"status": 0, "result": {"records": {}}}')),
+    "sf: a record is not an object": ("not an object", dict(answer=ok([5]).stdout)),
+    "sf: fewer rows than totalSize": ("of 9 rows", dict(answer=GOOD_ANSWER.replace('"totalSize": 1', '"totalSize": 9'))),
+    "sf: no answer in time": ("did not answer in 0.3s", dict(stub="#!/bin/sh\nexec sleep 20\n", patch="M._SF_TIMEOUT = 0.3")),
+    "sf: the org Id query fails": ("INVALID_SESSION_ID", dict(org='{"status": 1, "message": "INVALID_SESSION_ID"}')),
+    "sf: the org Id query finds nothing": ("could not read the org Id", dict(org=ok([]).stdout)),
+    "expected file: missing": ("can't read expect.json", dict(expect=None)),
+    "expected file: a folder": ("can't read expect.json", dict(expect=None, prepare=lambda box: (box / "expect.json").mkdir())),
+    "expected file: no read permission": (
+        "can't read expect.json", dict(prepare=lambda box: (box / "expect.json").chmod(0))),
+    "expected file: empty": ("not UTF-8 JSON", dict(expect="")),
+    "expected file: cut short": ("not UTF-8 JSON", dict(expect=GOOD_TEXT[:-5])),
+    "expected file: not UTF-8": ("not UTF-8 JSON", dict(expect=GOOD_TEXT.encode("utf-16"))),
+    "expected file: UTF-8 with a byte order mark": ("not UTF-8 JSON", dict(expect=b"\xef\xbb\xbf" + GOOD_TEXT.encode())),
+    "expected file: not an object": ("`checks`", dict(expect="[]")),
+    "expected file: nested past the parser's limit": ("RecursionError", dict(expect="[" * 200000)),
+    "expected file: an operator as a field value": ("is not text", dict(expect=spec_text(fields={"UnitPrice": {">": 5}}))),
+    "expected file: an operator as a match value": ("is not text", dict(expect=spec_text(match={"Name": {"like": "a%"}}))),
+    "expected file: an operator in a match key": ("not a field path", dict(expect=spec_text(match={"UnitPrice >": 5}))),
+    "expected file: an unknown key in a check": ("'operator'", dict(expect=spec_text(operator="!="))),
+    "expected file: a mistyped org_id": ("'orgid'", dict(expect=json.dumps(dict(GOOD, orgid="00D000000000009")))),
+    "expected file: an unknown key in wait": ("'timeout'", dict(expect=json.dumps(dict(GOOD, wait={"timeout": 5})))),
+    "expected file: a label that is not text": ("`label`", dict(expect=json.dumps(dict(GOOD, label=float("nan"))))),
+    "expected file: a key given twice": (
+        "'fields' twice", dict(expect=GOOD_TEXT.replace('"fields"', '"fields": {"Description": "OTHER"}, "fields"'))),
+    "expected file: a value past double precision": ("2^53", dict(expect=spec_text(fields={"N": 2 ** 53}))),
+    "expected file: a lone surrogate": ("lone surrogate", dict(expect=spec_text(fields={"Description": "\ud800"}))),
+    "expected file: a NUL in a match value": ("null byte", dict(expect=spec_text(match={"Name": "a\0"}))),
+    "clock: fails at the start": ("the clock is broken", dict(patch="BAD = {1}\n" + CLOCK)),
+    "clock: fails at the end": ("the clock is broken", dict(patch="BAD = {2}\n" + CLOCK)),
+    "clock: fails at the end of a mismatch": ("the clock is broken", dict(answer=WRONG_ANSWER, patch="BAD = {2}\n" + CLOCK)),
+    "clock: always fails": ("the clock is broken", dict(patch="BAD = range(99)\n" + CLOCK)),
+    "clock: the poll timer fails": (
+        "no timer", dict(patch="def bad():\n    raise OSError('no timer')\nM.verify.__kwdefaults__['clock'] = bad")),
+    "clock: the poll sleep fails": (
+        "OverflowError", dict(answer=WRONG_ANSWER, expect=json.dumps(dict(GOOD, wait={"timeout_seconds": 1e300, "poll_seconds": 1e300})))),
+    "output: stderr has no reader": ("can't read expect.json", dict(expect=None, broken=("stderr",))),
+    "output: neither stream has a reader": ("can't read expect.json", dict(expect=None, broken=("stdout", "stderr"))),
+}
+# label: (what stderr must name, the fault). Each exits 2 and leaves no file in the receipt folder.
+NO_RECEIPT = {
+    "receipt: the folder is a file": ("File exists", dict(prepare=lambda box: (box / "r").write_text(""))),
+    "receipt: the folder is not writable": (
+        "Permission denied", dict(prepare=lambda box: (box / "r").mkdir(mode=0o555))),
+    "receipt: the disk fails part way": ("File too large", dict(patch=SMALL_DISK)),
+    "receipt: the disk fails part way on a mismatch": ("File too large", dict(answer=WRONG_ANSWER, patch=SMALL_DISK)),
+    "receipt: the rename fails": ("disk error", dict(
+        patch="def bad(*_a):\n    raise OSError(5, 'disk error')\nM.os.replace = bad")),
+    "receipt: text that can't be encoded": ("UnicodeEncodeError", dict(
+        patch="real = M.json.dumps\nM.json.dumps = lambda o, **k: real(o, **k) + '\\ud800'")),
+    "receipt: a value JSON can't hold": ("TypeError", dict(patch="M.org_id = lambda _t: b'00D'")),
+    "receipt: RLM_OUTPUT_ROOT names an unknown home": (
+        "home directory", dict(receipts=None, env={"RLM_OUTPUT_ROOT": "~no-such-user-here/out"})),
+    "receipt: an interrupt during the write": ("KeyboardInterrupt", dict(
+        patch="def bad(*_a):\n    raise KeyboardInterrupt\nM.os.replace = bad")),
+}
+# label: (exit code, verdict, the run). The faults here must not change the verdict.
+KEPT = {
+    "a pass": (0, "verified", {}),
+    "a mismatch": (1, "mismatch", dict(answer=WRONG_ANSWER)),
+    "a pass, stdout with no reader": (0, "verified", dict(broken=("stdout",))),
+    "a pass, unbuffered stdout with no reader": (0, "verified", dict(broken=("stdout",), env={"PYTHONUNBUFFERED": "1"})),
+    "a mismatch, stdout with no reader": (1, "mismatch", dict(answer=WRONG_ANSWER, broken=("stdout",))),
+}
+if os.geteuid() == 0:  # root ignores file permissions, so these two inject no fault
+    del WITH_RECEIPT["expected file: no read permission"], NO_RECEIPT["receipt: the folder is not writable"]
+
+FAULTS = {**WITH_RECEIPT, **NO_RECEIPT, **{k: (None, v[2]) for k, v in KEPT.items()}}
+with ThreadPoolExecutor(8) as pool:
+    outcome = dict(zip(FAULTS, pool.map(lambda case: fault(**case[1]), FAULTS.values())))
+for label, (names, _case) in WITH_RECEIPT.items():
+    code, found, extra, err = outcome[label]
+    rec = found[0] if len(found) == 1 else {}
+    check(f"{label}: exit 2, one unverified receipt", (code, len(found), rec.get("verdict"), rec.get("exit_code"), extra),
+          (2, 1, M.UNVERIFIED, 2, []))
+    check(f"{label}: the receipt's reason names it", names in str(rec.get("reason")) or rec.get("reason"), True)
+    if "stderr" not in _case.get("broken", ()):
+        check(f"{label}: so does stderr, with no traceback", (names in err, "Traceback" in err), (True, False))
+for label, (names, _case) in NO_RECEIPT.items():
+    code, found, extra, err = outcome[label]
+    check(f"{label}: exit 2, nothing left behind", (code, found, extra), (2, [], []))
+    check(f"{label}: stderr says why, with no traceback", (names in err and "could not write the receipt" in err, "Traceback" in err), (True, False))
+for label, (want, verdict, _case) in KEPT.items():
+    code, found, extra, _err = outcome[label]
+    check(f"{label}: exit {want}", (code, [r["verdict"] for r in found], extra), (want, [verdict], []))
+rec = (outcome["clock: always fails"][1] or [{}])[0]
+check("with no clock the receipt holds no times", (rec.get("started_at", ""), rec.get("finished_at", "")), (None, None))
 
 sys.exit(harness.finish())

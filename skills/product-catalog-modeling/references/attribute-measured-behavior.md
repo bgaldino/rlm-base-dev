@@ -16,8 +16,8 @@
 
 ## Replace and migrate
 
-An attribute assignment's `AttributeDefinitionId` cannot be repointed (delete and recreate to change which attribute it carries) [M]. `AttributeCategoryId` is create-only too; a classification attribute's overrides such as `AttributeNameOverride` and `IsRequired` update in place (both in [`attributes-and-classifications.md`](attributes-and-classifications.md#loading-attributes)). Conditions can be repointed, `Code` is the stable key, and a
-picklist's `DataType` is editable only in Draft. [M]
+What can be repointed or changed on an existing attribute, and what needs a delete and recreate:
+[`editing-in-an-org.md`](../../product-catalog-loading/references/editing-in-an-org.md#replace-and-migrate) in `product-catalog-loading`.
 
 ## Picklist exclusions
 
@@ -38,5 +38,5 @@ list. The textarea reference for exclusions is stale. [M]
 - Inline attributes need `ConfigureDuringSale = Allowed` and are read-only while the option is
   unselected. Configurator render rules also cover Add/Select, Display Clone Option and Compact
   Mode. [M]
-- The Add Components picker columns come from the `Bundled_Products_List_View` list view; edit it by
+- The Add Components picker columns come from the `Bundled_Products_List_View` list view; it is edited by
   Metadata API. A filter plus a search term behaves unexpectedly. [M]

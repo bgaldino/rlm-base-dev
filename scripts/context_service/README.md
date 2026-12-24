@@ -197,6 +197,12 @@ mirror of a `--field` result, prefer `--attribute Node.Attr` (exact) over the
 fuzzy `--tag`. The substring behavior on `--tag`/`--field` is deliberate — it lets
 `--tag Account` find every account tag — so it is kept, not "fixed."
 
+A binding marked `(stored; not shown by the Connect GET)` exists, but the definition read
+leaves it out, usually because you have no access to the field. `describe_context.py` marks
+it the same way (`--json`: the key `bindingNotShown`), and `diff_context.py` and the export
+compare it as bound. If the stored rows cannot be read, or the definition is a standard one,
+which has none, the tool says so on stderr and goes by the GET.
+
 ## `diff_context.py` — drift diff (read-only)
 
 Compares one definition (or all) between two orgs, or a repo plan against an

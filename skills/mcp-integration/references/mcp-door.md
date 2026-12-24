@@ -49,7 +49,8 @@ matched the `sf` result. [Measured: 2026-12-18, release 264, one scratch org, on
   SOQL; this worked as written. [Measured: 2026-12-19, release 264, one scratch org, one client]
 - **Read check.** A client session with only the connector's read tools and no command line
   followed this file and the "Discovery" section of
-  [product-catalog-modeling](../../product-catalog-modeling/SKILL.md), ran that section's
+  [product-catalog-modeling](../../product-catalog-modeling/SKILL.md) (its queries are now in
+  [`discovery-queries.md`](../../product-catalog-modeling/references/discovery-queries.md)), ran that section's
   grouped `Product2` count and its `ProductSellingModel` query through `dispatch_readonly`,
   and got results identical to `sf data query` on the same org (5 groups with the same
   counts; 10 rows). [Measured: 2026-12-19, release 264, one scratch org, one client] This is a read check of one skill's discovery

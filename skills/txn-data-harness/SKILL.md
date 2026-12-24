@@ -9,7 +9,7 @@ metadata:
   area: transactions
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
-  version: "1.3.0"
+  version: "1.3.1"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "workstation"
@@ -91,9 +91,9 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 - **DO NOT** present a Header Level write-off or credit-memo refund as verified:
   settlement, unapply and rule-based application were measured at Header Level,
   those two were not, and `cli verify` skips them there.
-- **DO NOT** copy org aliases, run ids, invoice numbers, or order numbers from
-  `CONTRACTS.md` / `docs/followups.md` into operator docs. Those files are
-  evidence notebooks; reusable docs should use placeholders or explicitly
+- **DO NOT** copy org aliases, run ids, or invoice or order numbers from
+  `CONTRACTS.md` / `scripts/txn_data_harness/docs/followups.md` into operator
+  docs. Those are evidence notebooks; reusable docs use placeholders or
   labeled example data.
 
 ## Entry Conditions

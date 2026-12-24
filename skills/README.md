@@ -63,7 +63,8 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans | Pricing Procedures | knowledge → build | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
 | Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions | Pricing Setup | knowledge → build | [pricing-setup/SKILL.md](pricing-setup/SKILL.md) |
 | Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order | Pricing Wiring | knowledge → build | [pricing-wiring/SKILL.md](pricing-wiring/SKILL.md) |
-| Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | knowledge → build | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
+| **Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification set up in Setup, the search index and facets, product deep clone, reading each back | Product Catalog Loading | knowledge → build | [product-catalog-loading/SKILL.md](product-catalog-loading/SKILL.md) |
+| Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | knowledge → workstation | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
 | Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line | Promotions | knowledge → build | [promotions/SKILL.md](promotions/SKILL.md) |
 
 ### Transactions, usage and documents
@@ -180,7 +181,7 @@ Route by the prefix of a 264 Help article id (`docs/salesforce/264/help/articles
 | Help prefix or cluster | Owning skill |
 |------------------------|--------------|
 | `ind.pricing_` | [pricing-setup] (org setup), [pricing-procedures] (elements, plans), [pricing-debug] (waterfall, logs, runtime) |
-| `ind.product_` | [product-catalog-modeling]; configurator rules: [constraint-models] |
+| `ind.product_` | [product-catalog-modeling]; loading, search index, deep clone: [product-catalog-loading]; configurator rules: [constraint-models] |
 | `ind.qocal_` | [transaction-line-editor], [quote-negotiation-rounds], [asset-lifecycle-changes], [ramped-quotes] as the topic fits; API calls: [rlm-business-apis] |
 | `ind.billing_` setup (policies, treatments, milestones, terms) | [billing-setup] |
 | `ind.billing_` runtime | Invoicing and tax: [billing-operations]; payments, memos, accounting periods and the ledger: [billing-payments]; `ind.billing_collections_*`, dunning, disputes: [collections] |
@@ -209,6 +210,7 @@ Cross-cutting topics:
 [promotions]: promotions/SKILL.md
 [pricing-procedures]: pricing-procedures/SKILL.md
 [pricing-debug]: pricing-debug/SKILL.md
+[product-catalog-loading]: product-catalog-loading/SKILL.md
 [product-catalog-modeling]: product-catalog-modeling/SKILL.md
 [constraint-models]: constraint-models/SKILL.md
 [transaction-line-editor]: transaction-line-editor/SKILL.md

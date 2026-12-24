@@ -11,7 +11,7 @@ pointer, not the skill's full open list.
 
 | Source concept | Try first | Where documented |
 |---|---|---|
-| Item with a list price and unit | `Product2` + price book entry | `product-catalog-modeling`; `sfdmu-data-plans` (loading) |
+| Item with a list price and unit | `Product2` + price book entry | `product-catalog-modeling`; `product-catalog-loading`, `sfdmu-data-plans` (loading) |
 | Pricing basis: one-time / committed term / until canceled | Selling models by end date: One-Time; Term Defined for a committed term (any term unit, so 12 months billed monthly is Term Defined); Evergreen for until canceled. Billing cadence is a separate choice (`billing-setup`) | `product-catalog-modeling` → `selling-models-and-lifecycle.md`; `pricing-setup` → `proration-and-selling-models.md` |
 | Package priced as the sum of its contents | Configurable bundle; component groups with min and max. Decide the root's own selling model | `product-catalog-modeling` → `bundles-and-cardinality.md`, `selling-models-and-lifecycle.md` |
 | Fixed kit | Static bundle. A static kit quotes a child on its component row's model (a row with no models adds no child), and a child with a shorter-period model than the root didn't co-term in the one pair run; if a child must run with the root, set its row model to the root's [inferred]; if children must keep their own selling models, test a locked configurable bundle | `product-catalog-modeling` → `bundles-and-cardinality.md` |

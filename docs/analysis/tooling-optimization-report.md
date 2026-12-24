@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **366** Markdown files under `skills/`
+- Skills inventoried: **376** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -251,6 +251,12 @@
 - `skills/pricing-wiring/references/procedure-plans-and-overlays.md`
 - `skills/pricing-wiring/references/troubleshooting.md`
 - `skills/pricing-wiring/references/verification.md`
+- `skills/product-catalog-loading/SKILL.md`
+- `skills/product-catalog-loading/references/browsing-setup.md`
+- `skills/product-catalog-loading/references/deep-clone.md`
+- `skills/product-catalog-loading/references/editing-in-an-org.md`
+- `skills/product-catalog-loading/references/plan-loading.md`
+- `skills/product-catalog-loading/references/search-index.md`
 - `skills/product-catalog-modeling/SKILL.md`
 - `skills/product-catalog-modeling/references/attribute-measured-behavior.md`
 - `skills/product-catalog-modeling/references/attributes-and-classifications.md`
@@ -259,7 +265,11 @@
 - `skills/product-catalog-modeling/references/catalogs-and-loading.md`
 - `skills/product-catalog-modeling/references/commercial-patterns.md`
 - `skills/product-catalog-modeling/references/discovery-and-clone.md`
+- `skills/product-catalog-modeling/references/discovery-queries.md`
+- `skills/product-catalog-modeling/references/modeling-decisions.md`
+- `skills/product-catalog-modeling/references/open-questions.md`
 - `skills/product-catalog-modeling/references/selling-models-and-lifecycle.md`
+- `skills/product-catalog-modeling/references/source-tags.md`
 - `skills/product-catalog-modeling/references/verified-behavior.md`
 - `skills/promotions/SKILL.md`
 - `skills/promotions/references/create-apply-verify.md`
@@ -448,7 +458,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
 - Present: **True**
 - Manifest version: `2`
 - Last verified: `2026-11-24`
-- Manifest skill count: **56**
+- Manifest skill count: **57**
   - `advanced-approvals`
   - `apex-authoring`
   - `apex-security-hardening`
@@ -480,6 +490,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
   - `pricing-procedures`
   - `pricing-setup`
   - `pricing-wiring`
+  - `product-catalog-loading`
   - `product-catalog-modeling`
   - `promotions`
   - `qb-demo-script`

@@ -113,6 +113,11 @@ def _render_verification(verification: dict) -> None:
     for node, attr, mapping, sobject in gaps:
         eprint(f"Verification: missing hydration detail for {node}.{attr} in "
                f"{mapping} (sObject={sobject})")
+    for text in verification.get("hidden_bindings", []):
+        eprint(f"Verification: {text}")
+    if verification.get("mapped_definition_gaps"):
+        eprint("Verification: MappedContextDefinition NOT set to this definition: "
+               + ", ".join(verification["mapped_definition_gaps"]))
     for bm in verification.get("binding_mismatches", []):
         eprint(f"Verification: binding MISMATCH for {bm['node']}"
                f"{'.' + bm['contextAttribute'] if bm.get('contextAttribute') else ''} "

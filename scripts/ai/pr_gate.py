@@ -514,9 +514,10 @@ CHECKS = [
     dict(
         name="permission_set_dependencies",
         cmd=["python", "scripts/ai/check_permission_set_dependencies.py"],
-        # Account read depends on Contact read because of the person accounts in the TSO orgs;
-        # a permission set granting one without the other fails at deploy time. It reads every
-        # tracked permission set, so it selects on the suffix rather than a subtree.
+        # A missing label, or read or view all on an object without the same on an object it
+        # depends on (Entitlement without Account, for example), can fail the deploy; the script
+        # holds the pairs. It reads every tracked permission set, so it selects on the suffix
+        # rather than a subtree.
         triggers=["scripts/ai/check_permission_set_dependencies.py"],
         suffixes=[".permissionset-meta.xml"],
         deps=[], gating=True,
@@ -879,8 +880,17 @@ CHECKS = [
         # scripts/context_service/_apply.py and the mapping-rule check from the offline
         # validator, so a change to any of them runs this suite.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
+                  "scripts/context_service/_stored.py", "scripts/context_service/_payload.py",
                   "scripts/context_service/definition/validate_context_plan.py",
                   "tests/test_context_service_node_mapping_merge.py"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
+        name="context_stored_state",
+        cmd=["python", "tests/test_context_stored_state.py"],
+        # Runs both apply paths, the CCI task and the scripts, against one fake platform.
+        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+                  "tests/test_context_stored_state.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -1341,6 +1351,7 @@ STDLIB_SUITES = [
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
     "tests/test_sfdmu_product_view.py",
+    "tests/test_mfg_billing_names.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
@@ -1472,8 +1483,6 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
-    "tests/test-cleanup.sh": "integration script — requires a live org",
-    "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

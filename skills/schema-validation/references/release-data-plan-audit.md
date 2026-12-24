@@ -84,8 +84,10 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
 ## Gotchas
 
 - **Org shape is not release.** A field or value missing from one org may be feature-gated or
-  currency-set dependent. Before calling a finding a release change, check it on a second shape or
-  in the release diff (`scripts/erd/schema_diff/`), as the rest of this skill does for the ERD.
+  currency-set dependent. Before calling a finding a release change, check it on a second shape
+  that has the feature on. The release diff (`scripts/erd/schema_diff/`) alone does not settle it: a field whose
+  feature its target build had off is listed as removed there too
+  ([`release-refresh.md`](release-refresh.md#tell-a-retired-field-from-one-the-capture-lacks)).
 - **`required` reads describe, and describe can overstate it.** Some fields report not nillable and
   not defaulted yet are filled by the platform (qb-billing's `BillingTreatmentItem` fields load
   without them). Confirm on a load before adding the field; list it in `KNOWN_FINDINGS` with that

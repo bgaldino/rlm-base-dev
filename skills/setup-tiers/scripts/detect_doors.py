@@ -23,8 +23,9 @@ with a .git entry, from the current folder up the same way (never from inside a 
 holds a .git DIRECTORY, a cumulusci.yml and the repository marker, so another project's clone
 does not count. A .git file (a worktree or a submodule, even one nested under a main clone) is
 not a build root: build `partly`, workstation still satisfied. A clone around the repository
-files found above never opens build; it only gives a "cd <clone>" step. GIT_DIR and
-GIT_WORK_TREE are not consulted.
+files found above never opens build; it only gives a "cd <clone>" step. A copy that a coding
+agent's client keeps for a plugin (PLUGIN_COPIES below) is never a clone, with or without a
+.git folder: the client replaces it. GIT_DIR and GIT_WORK_TREE are not consulted.
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
 and workstation is then `partly`, never `yes`.
@@ -45,6 +46,13 @@ RANK = {"no": 0, "partly": 1, "yes": 2}
 # else from the current folder (each search examines that folder and up to MAX_LEVELS parents).
 MAX_LEVELS = 8
 MARKER = "scripts/verify_org_state.py"
+# Where a client keeps its own copies, told apart from a clone by the path, because .git does not
+# tell: Codex keeps .git in the installed plugin, and both clients keep a full clone of the
+# marketplace. Measured in Claude Code (~/.claude/plugins/cache and plugins/marketplaces) and Codex
+# ($CODEX_HOME/plugins/cache and .tmp/marketplaces). scripts/_output_root.py has a similar rule for
+# the installed plugin only, in exact letter case; this script imports nothing from the repository. A person's own clone kept
+# under such a path counts as a copy too: the path is all there is to go by.
+PLUGIN_COPIES = ("/plugins/cache/", "/plugins/marketplaces/", "/.tmp/marketplaces/")
 DISCOVERY_GUIDE = "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
 
 NEXT_WORKSTATION = ("Use this library's `setup` skill, which asks before it installs anything, or "
@@ -64,6 +72,9 @@ AGAIN = " Then run this again."
 NEXT_BUILD = "Follow this library's `toolchain` skill, then run this again from a clone."
 NEXT_CD = "cd %s and run this again from there."  # a clone of this repository exists elsewhere
 NEXT_BUILD_CD = "Follow this library's `toolchain` skill, then " + NEXT_CD
+NEXT_BUILD_PLUGIN = ("Work from your own folder, not the plugin's copy, and run its scripts by their "
+                     "full path. To build, follow this library's `toolchain` skill, then run this "
+                     "again from a clone of your own.")
 # This script confirms only a clone with cci; validate_setup owns the version floors (no copies here).
 NEXT_VALIDATE = ("Run `cci task run validate_setup` from the clone (no org needed) to confirm "
                  "the toolchain's versions, SFDMU included.")
@@ -135,6 +146,16 @@ def _find_root(start):
     return None
 
 
+def _in_plugin_copy(folder):
+    """True when `folder` is, or is inside, a copy a client keeps for a plugin (links resolved;
+    whole folder names in any case, since macOS opens Plugins/Cache as plugins/cache)."""
+    try:
+        path = Path(folder).resolve().as_posix().lower() + "/"
+        return any(part in path for part in PLUGIN_COPIES)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _nearest_git(start):
     """The nearest folder with a .git entry of any kind (`start`, then up to MAX_LEVELS
     parents), as (folder, is_directory); None when there is none. The nearest one decides:
@@ -158,7 +179,10 @@ def _nearest_git(start):
 
 def _repo_checkout(start, want_dir, require_marker=True):
     """The nearest .git entry's folder when it is a directory (`want_dir`) or a file, holds a
-    cumulusci.yml and (unless `require_marker` is False) MARKER; else None."""
+    cumulusci.yml and (unless `require_marker` is False) MARKER; else None. A plugin's copy is
+    neither a clone nor a worktree of the person's."""
+    if _in_plugin_copy(start):
+        return None
     found = _nearest_git(start)
     if found is None or found[1] != want_dir:
         return None
@@ -222,9 +246,11 @@ def _workstation(run, which, root, executable):
             "next": " ".join(steps) + AGAIN}
 
 
-def _build(run, which, clone, other_clone=False, worktree=False, elsewhere=None):
-    """`clone`, `other_clone` and `worktree` describe the current folder; `elsewhere` is a
-    clone of this repository found from the repository files instead (only a cd step)."""
+def _build(run, which, clone, other_clone=False, worktree=False, elsewhere=None,
+           in_copy=False, files_in_copy=False):
+    """`clone`, `other_clone`, `worktree` and `in_copy` (a plugin's copy) describe the current
+    folder; `elsewhere` is a clone of this repository found from the repository files instead
+    (only a cd step), and `files_in_copy` says those files are a plugin's copy (never one)."""
     cci_ok = False
     if which("cci"):
         # `cci version` calls PyPI and exits non-zero offline; its banner is the proof.
@@ -233,24 +259,29 @@ def _build(run, which, clone, other_clone=False, worktree=False, elsewhere=None)
     clone = clone is not None
     # A cumulusci.yml with .git but without MARKER is some other CumulusCI project's clone.
     found = ("the clone found is not this repository's (no %s)" % MARKER if other_clone
+             else "the current folder is in a plugin's copy, which is no place to build" if in_copy
              else "the current folder is not in a clone" if elsewhere is not None
+             else "no clone was found (the repository files are a plugin's copy, which is no place "
+                  "to build)" if files_in_copy
              else "no clone was found")
     if worktree:  # CumulusCI's project root needs a .git directory (the build harness enforces it)
         found = ("the current folder is not a build root: its .git is a file (a worktree or a "
                  "submodule), so CumulusCI could load another checkout's configuration; run from "
                  "the main checkout")
     path = shlex.quote(str(elsewhere)) if elsewhere is not None else None
+    # In a worktree the person has a checkout of their own: its why already says where to go.
+    step = NEXT_BUILD_PLUGIN if (in_copy or files_in_copy) and not worktree else NEXT_BUILD
     if cci_ok and clone:
         return {"state": "yes", "why": "cci works and the current folder is in a clone",
                 "next": NEXT_VALIDATE}
     if cci_ok:
         return {"state": "partly", "why": "cci works but " + found,
-                "next": NEXT_CD % path if path else NEXT_BUILD}
+                "next": NEXT_CD % path if path else step}
     if clone:
         return {"state": "partly", "why": "a clone was found but cci is not working",
                 "next": NEXT_BUILD}
     return {"state": "no", "why": "cci is not working and " + found,
-            "next": NEXT_BUILD_CD % path if path else NEXT_BUILD}
+            "next": NEXT_BUILD_CD % path if path else step}
 
 
 def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
@@ -276,10 +307,13 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
     worktree = clone_root is None and here is not None and _find_worktree(here) is not None
     other_clone = (clone_root is None and not worktree and here is not None
                    and _find_clone(here, require_marker=False) is not None)
+    in_copy = here is not None and _in_plugin_copy(here)
+    files_in_copy = repo_root is not None and _in_plugin_copy(repo_root)
     elsewhere = None if clone_root is not None or repo_root is None else _find_clone(repo_root)
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
-                     ("build", lambda: _build(run, which, clone_root, other_clone, worktree, elsewhere))):
+                     ("build", lambda: _build(run, which, clone_root, other_clone, worktree, elsewhere,
+                                              in_copy, files_in_copy))):
         try:
             out[door] = fn()
         except Exception:  # noqa: BLE001
