@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -227,6 +227,6 @@ Open `docs/api/index.html` in a browser for a searchable reference of every docu
 
 ## Postman Collection
 
-`postman/` has the full Agentforce Revenue Management collection. It follows the
-264 (v68.0) guide and has been run against a live org built on 264, where four write calls could not be confirmed
-(`postman/README.md` names them and says what else failed there).
+`postman/`: passed [Measured: 2026-12-24, 264, fresh ent build]: runners, index
+configuration, refunds (mock gateway). Not confirmed: Update Index Setting (no `settingId`),
+Get Eligible Promotions (500), OAuth refresh and `userinfo` (not run). See its README.
