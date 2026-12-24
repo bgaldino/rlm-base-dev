@@ -3,7 +3,18 @@
 Read this when testing an amendment, swap, cancellation or renewal. Parent:
 [asset-lifecycle-changes](../SKILL.md).
 
+## What the dated runs were done on
+
+The 2026-11-05 runs were on QuantumBit builds. The 2026-11-11 runs were on fresh 264 `ent-sb0` scratch orgs, on a bundle
+sized by CML root answers, priced by a procedure cloned from the shipped default with overlays, with configuration rules
+on ([Measured results, 2026-11-11](#measured-results-fresh-264-ent-sb0-scratch-orgs-2026-11-11)). The 2026-11-17 runs replayed a dated
+sequence of amendments and a renewal on one bundle contract, on a fresh 264 `ent-sb0` scratch org with the repo's
+node-status rule and trigger ([Measured results, 2026-11-17](#measured-results-fresh-264-ent-sb0-scratch-org-2026-11-17)).
+
 ## The test
+
+Compare money, `Mrr` included, to within half a unit of the currency's precision per line, since prices and the monthly
+division round.
 
 For each change, record the state after every step:
 
@@ -102,6 +113,18 @@ For each change, record the state after every step:
    refresh to complete ([the wait rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)),
    then check the tables are not Stale; don't re-trigger the refresh
    [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
+
+## Reprice after activation: what was measured
+
+Pricing of a renewal, amendment
+or cancellation line reads the source asset's current state and activation changes it [Platform behaviour,
+traced in part]. A full reprice (`Force`, configuration `Skip`) after activation set a renewal's lines and total
+to 0 [Measured: 2026-11-12, 264, scratch, one org] and an activated cancellation's line and total to 0
+[Measured: 2026-11-26, 264, ent-sb0 harness build] (see [cancel-swap-and-linking.md](cancel-swap-and-linking.md)); an
+amend-add and an Evergreen-reduce amendment quote did not change [Measured: 2026-11-26, 264, ent-sb0 harness
+build]. Other amendment shapes, and any ramped quote, are not measured: keep the caution there. Why the reprice
+returned 0 is not traced. Read quote values before activation. A renewal quote that wasn't repriced still read its total after its order
+activated [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
 
 ## Measured results (QuantumBit builds, release 264, 2026-11-05)
 

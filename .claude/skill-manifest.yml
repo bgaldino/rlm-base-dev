@@ -203,11 +203,15 @@ foundations:
 
     - id: renewal-asset-creation
       path: skills/renewal-asset-creation/SKILL.md
-      version: "1.1.0"
+      version: "1.2.0"
       min_door: "workstation"
       full_doors: "build"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
+      sub_skills:
+        - skills/renewal-asset-creation/references/augment-and-reset.md
+        - skills/renewal-asset-creation/references/auto-renew-template.md
+        - skills/renewal-asset-creation/references/renewal-terms.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -223,7 +227,7 @@ foundations:
 
     - id: rlm-business-apis
       path: skills/rlm-business-apis/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
@@ -231,6 +235,7 @@ foundations:
       sub_skills:
         - skills/rlm-business-apis/references/backdated-asset-lifecycle.md
         - skills/rlm-business-apis/references/measured-api-recipes.md
+        - skills/rlm-business-apis/references/transaction-request-details.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
