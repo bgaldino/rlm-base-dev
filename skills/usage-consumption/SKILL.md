@@ -20,8 +20,8 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Covers **metered/consumption products**: the QuantumBit consumption demo and the general
-usage model behind it.
+Covers **metered/consumption products**: the QuantumBit consumption demo and the usage
+model behind it.
 
 The defining hazard of this domain: **almost every mistake is silent.** A wrong
 ordering does not error — it produces a rated summary of zero, or a plausible price
@@ -98,7 +98,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 | Add or change a commitment / pack / grant product | Yes | Check the PURP shape rule first. |
 | Verify a consumption build, add an invariant | Yes | See [verification.md](references/verification.md). |
 | Set up usage resources, units, policies, grants (Help-grounded) | Yes | See [usage-setup.md](references/usage-setup.md). |
-| Share one grant across assets; bind to an account, contract or tenant | Yes | See [binding-targets.md](references/binding-targets.md). |
+| Share a grant across assets, or bind to an account, contract or tenant | Yes | See [binding-targets.md](references/binding-targets.md). |
 | Choose or configure rate cards, tiers, rating procedures | No | Use [`rate-management`](../rate-management/SKILL.md). |
 | Reset an org or account holding usage data | Yes | Convergent teardown, below. |
 | Understand a usage object's fields/relationships | Partly | Object reference is `revenue-cloud-data-model/references/domains/usage.md`. |
@@ -288,8 +288,8 @@ write below, as `N0`.
 - **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
   itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
   and run `python scripts/qb_usage.py report --org <sf_alias_or_username>` (it lists the entitlement buckets).
-  Expect exactly one anchor asset per requested account and SKU (a second means a leftover
-  asset) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
+  Expect exactly one anchor asset per requested account and SKU (a second is a leftover unless
+  `--allow-existing-asset` made it) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
   in [verification.md](references/verification.md).
 - **Record usage** (`consumeUsageProfile.apex`). Wait for: none (synchronous). Read the script's
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows

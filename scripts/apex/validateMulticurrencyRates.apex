@@ -353,6 +353,13 @@ if (qbAssets.isEmpty()) {
     // exists to find (a per-currency entry missing for one region).
     Set<Id> assetsWithRates = new Set<Id>();
     for (AssetRateCardEntry a : arces) { assetsWithRates.add(a.AssetId); }
+    // An asset bound to an account, contract or custom object has no AssetRateCardEntry:
+    // its rates are BindingObjectRateCardEntry rows on the target, naming the asset as
+    // their source. The currency and shape checks below still read only the asset rows.
+    for (BindingObjectRateCardEntry e : [SELECT SourceAssetId FROM BindingObjectRateCardEntry
+                                         WHERE SourceAssetId IN :qbAssets.keySet()]) {
+        assetsWithRates.add(e.SourceAssetId);
+    }
     List<String> rateless = new List<String>();
     for (Id assetId : qbAssets.keySet()) {
         if (!assetsWithRates.contains(assetId)) {
@@ -363,7 +370,7 @@ if (qbAssets.isEmpty()) {
     }
     if (!rateless.isEmpty()) {
         problems.add(rateless.size() + ' of ' + qbAssets.size() + ' QuantumBit usage '
-            + 'asset(s) have NO AssetRateCardEntry rows -- they resolved no rates at '
+            + 'asset(s) have NO AssetRateCardEntry or BindingObjectRateCardEntry rows -- they resolved no rates at '
             + 'all: ' + String.join(rateless, ', ')
             + '. Check the order-to-asset run and that a rate card entry exists and is '
             + 'Active for that product in that currency.');

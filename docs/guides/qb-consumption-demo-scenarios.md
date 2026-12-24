@@ -257,7 +257,7 @@ Sharing the wallet pools the volume too, and here the higher tier costs **10.00 
 
 ```bash
 python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" --sku QB-DB \
-    --start <first day of a closed month> --end <a year later> --binding-target account
+    --start <first day of a closed month> --end <day before the first anniversary> --binding-target account
 ```
 
 Run it a second time with `--allow-existing-asset`, then record usage on both assets **before**

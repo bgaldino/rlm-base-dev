@@ -72,8 +72,8 @@ committed amount first, at the discounted commit rate.
 Because the junction joins two **Assets**, it is transactional data and can
 never live in a design-time SFDMU plan.
 
-Pack products need an anchor
-----------------------------
+Pack products need a binding target
+-----------------------------------
 A ``UsageModelType = Pack`` product draws down against an anchor's wallet and
 cannot be sold alone — activation fails with *"the usage product is missing a
 binding instance"*. Pass ``--anchor-sku`` to bind the line to an anchor asset
@@ -1171,8 +1171,8 @@ def main():
                          "commitment is inert")
     ap.add_argument("--anchor-sku", default="",
                     help="bind the line to this product's existing asset on the "
-                         "account (required for Pack products, which draw down "
-                         "against an anchor and cannot stand alone)")
+                         "account (a Pack product draws down against an anchor and can't "
+                         "stand alone, so it needs this or --binding-target)")
     ap.add_argument("--binding-target", default="", metavar="account|RECORD_ID",
                     help="bind the --sku line to the quote's own account ('account'), or to a "
                          "Contract or BindingObjectCustomExt record id, so every asset bound to "
@@ -1261,10 +1261,15 @@ def main():
     if args.binding_target:
         if args.anchor_sku:
             ap.error("--binding-target and --anchor-sku both set the line's one binding target; pass one")
+        if args.link_commitment:
+            ap.error("--link-commitment sells a commitment, which can't have a binding target; "
+                     "drop --binding-target")
         if args.binding_target != "account":
-            if not re.fullmatch(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?", args.binding_target):
-                ap.error("--binding-target takes 'account' or a record id, "
-                         f"got {args.binding_target!r}")
+            # Account, Contract and BindingObjectCustomExt key prefixes: the objects whose
+            # rates land on the target. An asset target is --anchor-sku.
+            if not re.fullmatch(r"(?:001|800|1TG)[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?", args.binding_target):
+                ap.error("--binding-target takes 'account' or the id of an account, contract or "
+                         f"BindingObjectCustomExt, got {args.binding_target!r}")
             if len(accounts) != 1:
                 ap.error("--binding-target with a record id belongs to one account; "
                          "pass a single --accounts value")

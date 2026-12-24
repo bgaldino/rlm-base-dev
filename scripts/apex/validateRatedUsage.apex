@@ -365,8 +365,9 @@ for (UsageEntitlementBucket b : [
 // Counted, not summed: the rows are per usage resource, in different units. Keyed by
 // target|resource so a pair only counts resources its commitment actually covers --
 // overage on a resource the commitment does not carry is not a commitment failure.
-// A commitment linked to an anchor that is itself bound to an account, contract or custom
-// object has not been measured; the anchor is looked up through its target either way.
+// The junction may name an anchor asset or, per its field, an account, contract or custom
+// object: an asset is looked up through its target, anything else is its own target. A
+// commitment over an account, contract or custom object binding has not been measured.
 Map<String, Integer> overageRowsByTargetResource = new Map<String, Integer>();
 Set<Id> runTargetIds = new Set<Id>();   // binding targets this run produced summaries for
 for (UsageRatableSummary r : inScope) {
@@ -397,6 +398,8 @@ List<String> unapplied = new List<String>();
 List<String> inert = new List<String>();
 Integer exercisedPairs = 0;
 for (Id anchorAssetId : anchorToCommitments.keySet()) {
+    Id anchorTargetId = targetByAsset.containsKey(anchorAssetId)
+        ? targetByAsset.get(anchorAssetId) : anchorAssetId;
     Decimal anchorConsumed = anchorConsumedByAsset.containsKey(anchorAssetId)
         ? anchorConsumedByAsset.get(anchorAssetId) : 0;
     for (Id commitAssetId : anchorToCommitments.get(anchorAssetId)) {
@@ -414,13 +417,13 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
             // No buckets at all: the commitment cannot absorb anything, in any period.
             // Only for anchors THIS run touched -- links span every QB asset in the org,
             // and another account's state must not fail this run (see the header).
-            if (runTargetIds.contains(targetByAsset.get(anchorAssetId))) {
+            if (runTargetIds.contains(anchorTargetId)) {
                 inert.add(acct + ': ' + commitSku);
             }
         } else {
             Integer overageRows = 0;
             for (Id resourceId : resourcesByCommit.get(commitAssetId)) {
-                String k = targetByAsset.get(anchorAssetId) + '|' + resourceId;
+                String k = anchorTargetId + '|' + resourceId;
                 if (overageRowsByTargetResource.containsKey(k)) {
                     overageRows += overageRowsByTargetResource.get(k);
                 }

@@ -109,6 +109,10 @@ expect("a record id is accepted", parsed("--binding-target", CONTRACT).binding_t
 expect("a record id with several accounts is refused",
        parsed("--binding-target", CONTRACT, "--accounts", "A,B"), None)
 expect("a name is refused", parsed("--binding-target", "My Contract"), None)
+expect("an asset id is refused (that is --anchor-sku)",
+       parsed("--binding-target", "02i000000000001AAA"), None)
+expect("with --link-commitment is refused",
+       parsed("--binding-target", "account", "--link-commitment", "QB-DB"), None)
 expect("with --anchor-sku is refused",
        parsed("--binding-target", "account", "--anchor-sku", "QB-DB"), None)
 
@@ -166,5 +170,37 @@ expect("a bound asset is checked for the target's rates",
        ("AssetRateCardEntry" in counts, "BindingObjectRateCardEntry" in counts), (False, True))
 expect("scoped to this target and this asset",
        any("BindingObjectId = '001A'" in q and "SourceAssetId IN ('02iA')" in q for q in queries), True)
+
+
+def built_with(target):
+    """(target sent with the quote, target the usage check is given) for one build_one run."""
+    seen = {}
+    stubs = {
+        "sf_query": lambda org, soql: [],
+        "create_opportunity": lambda *a, **k: {"ACCOUNT_ID": "001A", "OPP_ID": "006A", "CURRENCY": "USD",
+                                               "SKU0_SELLING_MODEL": "TermDefined"},
+        "place_quote": lambda org, ids, *a, **k: seen.update(sent=ids.get("BINDING_TARGET_ID", "")) or "0Q0",
+        "wait_for_quote": lambda *a: "Completed", "create_order": lambda *a: "801A",
+        "wait_for_calculation": lambda *a: ("Completed", None), "activate_order": lambda *a: {},
+        "wait_for_assets": lambda *a, **k: [{"Id": "02iA", "Name": "N", "CurrencyIsoCode": "USD",
+                                             "LifecycleStartDate": "2026-11-01", "LifecycleEndDate": "2027-10-31"}],
+        "verify_usage_buckets": lambda org, ids, binding="": seen.update(checked=binding) or {"x": 1},
+    }
+    args = parsed("--start", "2026-11-01", "--end", "2027-10-31", *(("--binding-target", target) if target else ()))
+    real = {name: getattr(bq, name) for name in stubs}
+    try:
+        for name, stub in stubs.items():
+            setattr(bq, name, stub)
+        with contextlib.redirect_stdout(io.StringIO()):
+            bq.build_one("x", "A", args)
+    finally:
+        for name, fn in real.items():
+            setattr(bq, name, fn)
+    return seen["sent"], seen["checked"]
+
+
+expect("'account' becomes the quote's own account id, sold and checked", built_with("account"), ("001A", "001A"))
+expect("a record id is sold and checked as given", built_with(CONTRACT), (CONTRACT, CONTRACT))
+expect("no option sells and checks an unbound asset", built_with(""), ("", ""))
 
 sys.exit(harness.finish())
