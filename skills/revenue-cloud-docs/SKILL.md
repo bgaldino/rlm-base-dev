@@ -30,7 +30,7 @@ For **developer-facing** material — standard object/field reference, Business 
 
 **Retention.** The repo keeps the current and previous release's corpora in-tree (today 264 and 262). When a new release is captured, remove the oldest corpus in the same change and repair its referrers.
 
-**Why a snapshot.** The Help portal renders in the browser, so `WebFetch`, `curl` and simple scrapers get back an empty page shell. The snapshot has one markdown file per Help article.
+**Why a snapshot.** The Help portal renders in the browser, so `WebFetch` and `curl` get back an empty page shell.
 
 ## Quick Rules
 
@@ -60,7 +60,7 @@ For **developer-facing** material — standard object/field reference, Business 
 | `scripts/doc_snapshot/` | The snapshot tool that produces all of the above ([README](../../scripts/doc_snapshot/README.md)). |
 | `scripts/doc_snapshot/presets.yaml` | Every Help area and developer guide captured, per release. `python -m scripts.doc_snapshot list` prints them. |
 
-Every captured article carries YAML frontmatter; a sample is in [`areas-and-corpora.md`](references/areas-and-corpora.md).
+Every captured page carries YAML frontmatter; a Help sample and the developer-guide fields are in [`areas-and-corpora.md`](references/areas-and-corpora.md).
 
 ## Developer Guide snapshot (site)
 
@@ -74,9 +74,9 @@ The **Revenue Management Developer Guide** lives in a different documentation sy
 
 ### Industries Common Resources Developer Guide (`dev-guide-industries`)
 
-Revenue Cloud builds on shared **Industries platform services** that its own dev guide doesn't document: Business Rules Engine (expression sets, decision tables and matrices), Context Service, OmniStudio, Discovery Framework (guided selling), Data Processing Engine/Batch, Decision Explainer, Collections and Recovery, Action Launcher, and Timeline. Ground those claims in `docs/salesforce/{release}/dev-guide-industries/` (same layout, chosen sections only). At 264, articles are named by slug, but 24 pages keep their atlas text under their atlas `.htm` id: cite that id, not the slug. Read [`areas-and-corpora.md`](references/areas-and-corpora.md) before you cite a Metadata API type or a page whose slug has no file: it says which pages those are and how the manifest maps them.
+Revenue Cloud builds on shared **Industries platform services** that its own dev guide doesn't document: Business Rules Engine (expression sets, decision tables and matrices), Context Service, OmniStudio, Discovery Framework (guided selling), Data Processing Engine/Batch, Decision Explainer, Collections and Recovery, Action Launcher, and Timeline. Ground those claims in `docs/salesforce/{release}/dev-guide-industries/` (same layout, chosen sections only). At 264, articles are named by slug, but 24 pages keep their atlas text under their atlas `.htm` id: cite that id, not the slug (the two held 264 revenue-guide pages behave the same). Read [`areas-and-corpora.md`](references/areas-and-corpora.md) before you cite a Metadata API type or a page whose slug has no file: it says which pages those are and how the manifest maps them.
 
-Two Help areas sit beside the Revenue areas on the 264 release: **`docgen`** (`ind.sf_docgen_*`, Document Generation) and **`dpe`** (`ind.dpe_*`, Data Processing Engine).
+Two Help areas sit beside the Revenue areas on the 264 release: **`docgen`** (`ind.sf_docgen_*`: Context Service mapping, filters, transformations, plug-ins) and **`dpe`** (`ind.dpe_*`, Data Processing Engine); more in `areas-and-corpora.md`.
 
 **When to use which.** Ground **developer** claims (object/field API names, Business APIs, Apex, Metadata/Tooling types, invocable actions, **CML syntax and semantics**) against the dev-guide snapshot; ground **admin/seller** claims (feature setup, how-to, configuration) against the help snapshot. The CML section (`section: Constraint Modeling Language`, `cml-*.md`) is the canonical reference for constraint-model authoring and the QuantumBit constraint-model work.
 
@@ -127,18 +127,18 @@ awk '/^---$/{c++; next} c==2{print}' \
   docs/salesforce/264/help/articles/ind.billing_invoice_batch_run.htm.md
 ```
 
-### Comparing releases and checking a Trailhead claim
+### Checking a Trailhead claim
 
-To compare releases, `diff -u` the same article ID in each corpus ([`refresh-and-capture.md`](references/refresh-and-capture.md), *Cross-release diff*). For a Trailhead module claim, read the matching article in full, confirm the wording or note the discrepancy, and cite the article ID from the frontmatter, not a guess at the URL ([`areas-and-corpora.md`](references/areas-and-corpora.md)).
+Read the matching article in full, confirm the wording or note the discrepancy, and cite the article ID from the frontmatter, not a guess at the URL ([`areas-and-corpora.md`](references/areas-and-corpora.md)).
 
 ## Refresh workflow
 
-Use the standalone tool, `python -m scripts.doc_snapshot`; it needs no org and no CumulusCI. Install steps, options and the add-an-area and add-a-release recipes are in [`scripts/doc_snapshot/README.md`](../../scripts/doc_snapshot/README.md). Read [`refresh-and-capture.md`](references/refresh-and-capture.md) before you capture or refresh anything: the release steps in order, the capture guard, and the state of the 264 site guides. Its rules:
+Use the standalone tool, `python -m scripts.doc_snapshot`; it needs no org and no CumulusCI. Install steps, options and the add-an-area and add-a-release recipes are in [`scripts/doc_snapshot/README.md`](../../scripts/doc_snapshot/README.md). Read [`refresh-and-capture.md`](references/refresh-and-capture.md) before you capture or refresh anything: the release steps in order, the capture guard, the referrer sweep, the developer-guide refresh commands, the state of the 264 site guides, and the `diff -u` that compares releases. Its rules:
 
 - **Refused pages.** A refresh refuses a not-found page or a truncated stub and keeps the prior file. Treat a refused page as a lead, not a failure to silence: read the live page before overriding with `--accept-shrinkage ID[,ID...]`.
 - **Before capturing an area,** compare a few of its articles with the previous release's corpus. If no article IDs are new and the shared articles' text is unchanged, the area is probably still serving the previous release, so wait.
 - **Capture a release's site guides before the next GA moves the site.** It serves only the current release; after it moves, older text exists only as PDFs.
-- **Don't delete held atlas pages.** At 264 some pages stay on their atlas capture because the site dropped or never had their content; those files are the only copy.
+- **Don't delete held atlas pages.** At 264 some pages stay on their atlas capture because the site dropped or never had their content; those files are the only copy. Keep them until the site restores the content, then rerun with `--mode refresh`.
 - Commit the corpus and `presets.yaml` together.
 
 ## Per-area snapshots
@@ -201,4 +201,4 @@ This skill reads and refreshes repository files only; it writes nothing to an or
 - **[`doc-consistency`](../doc-consistency/SKILL.md)** — pre-merge consistency checks. When the snapshot reveals product renames or terminology shifts, propagate them through internal docs that reference the Help articles.
 - **[`sfdmu-data-plans`](../sfdmu-data-plans/SKILL.md)** — for QuantumBit sample data referenced in walkthroughs.
 
-The skill's history is in [`change-log.md`](references/change-log.md): read it when a citation names an old tool path or CumulusCI task.
+Read [`change-log.md`](references/change-log.md) when a citation names an old tool path or CumulusCI task.
