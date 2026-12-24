@@ -537,7 +537,7 @@ foundations:
 
     - id: release-enablement
       path: skills/release-enablement/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
@@ -546,6 +546,8 @@ foundations:
       sub_skills:
         - skills/release-enablement/references/authoring-patterns.md
         - skills/release-enablement/references/resume-enablement-work.md
+        - skills/release-enablement/references/auto-gen-plan.md
+        - skills/release-enablement/references/new-release-and-history.md
       related_skills:
         - doc-consistency
         - revenue-cloud-data-model
@@ -1078,6 +1080,7 @@ foundations:
       sub_skills:
         - skills/audit-review/references/external-review-briefing.md
         - skills/audit-review/references/merge-and-review-procedures.md
+        - skills/audit-review/references/branch-scope-check.md
 
     - id: doc-consistency
       path: skills/doc-consistency/SKILL.md
@@ -1099,6 +1102,10 @@ foundations:
       consumed_by_pmos: []
       sub_skills:
         - skills/skill-authoring/references/cursor-rules-and-consumption.md
+        - skills/skill-authoring/references/front-matter.md
+        - skills/skill-authoring/references/org-read-back.md
+        - skills/skill-authoring/references/registration.md
+        - skills/skill-authoring/references/structure.md
       related_skills:
         - mcp-integration
         - setup-tiers
