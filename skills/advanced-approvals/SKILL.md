@@ -47,8 +47,9 @@ scratch org built by this repo.
    - Smart Approvals: the Help says Number or Text only and no NOT operator
      [Help: `ind.approvals_smart_approval_limitations`]. The traced allow-list is wider
      (datatypes and operators in [limitations.md](references/limitations.md) → Smart Approvals);
-     treat Number and Text as the documented-safe types. Roll-up summary, picklist and percent-formula
-     conditions were measured too (same file → Questions settled by a measured run).
+     treat Number and Text as the documented-safe types. Roll-up, picklist and percent-formula
+     conditions passed with equal values; roll-up and percent then follow the range rule, a changed picklist goes to
+     review (same file → Questions settled by a measured run).
 3. **Model "each level also needs the levels below" as one serial chain.** Step N starts
    when the level is at least N and step N−1 was approved. Give each independent
    dimension its own chain name so it runs in parallel. The repo ships this
@@ -63,7 +64,7 @@ scratch org built by this repo.
     - Review, override, reassign, recall and cancel have standard actions
       ([actions-and-objects.md](references/actions-and-objects.md)).
     - A direct update of the standard fields on approval objects is refused; custom fields you add can be updated
-      [Platform behaviour, traced, not run live]. Use the actions. What the Help and the dev guide say:
+      [Platform behaviour, traced, not run live]. Use the actions. Sources:
       [limitations.md](references/limitations.md) → Open questions.
 6. **Extend the shipped workflow rather than adding a second one.** Follow the nine-step
    recipe in `docs/features/composable-quote-approvals.md` → Adding A New Approval Dimension;
@@ -131,26 +132,25 @@ approval, with or without `quantumbit` (the alert definitions also need `qb`; bo
 - **Chains.** `RLM_Quote_Smart_Approval` runs a cumulative Discount chain (Manager → Director → VP) and a Finance chain
   (payment terms other than Net 30). Level 0 with Net 30 skips approval.
 - **Approvers.** The steps assign to the `Manager`, `Director` and `VP` public groups, shipped with no members; the
-  opt-in `assign_approver_group_members` adds the running user. Nothing ships the reviewer persona (Run Flows, Read on
-  the approval objects) or shares the quotes with the groups, which a member needs to review.
+  opt-in `assign_approver_group_members` adds the running user and any named usernames. Nothing ships the reviewer persona (Run Flows, Read on
+  the approval objects) or shares the quotes with the groups, which a member needs to review (`matrix-modeling.md` §4).
 - **Status.** `RLM_AA_Reset_Quote_Status` sets `RLM_Approval_Status__c` to `Recalled` on recall and clears it to blank on
   cancel, on purpose.
 
 The bands are fixed in the overlay, so a source banded differently can't use `Quote.RLM_Approval_Level__c` as its discount
 level. Band the source's own thresholds in the approval data flow ([matrix-modeling.md](references/matrix-modeling.md) §2), or
-change the overlay's bands for every build. The files, tasks and permission sets, commands that list what ships now, and the
+change the overlay's bands for every build. Files, tasks, commands that list what ships now, and
 measured runs: [shipped-quote-approval.md](references/shipped-quote-approval.md).
 
 ## Sub-files
 
-- [matrix-modeling.md](references/matrix-modeling.md): read when mapping a sign-off matrix. It covers
-  levels, multiple dimensions, line conditions, margin and deal size, and where to compute
-  each value.
+- [matrix-modeling.md](references/matrix-modeling.md): read when mapping a sign-off matrix: levels, dimensions,
+  line conditions, margin and deal size, where to compute each value.
 - [actions-and-objects.md](references/actions-and-objects.md): read when submitting or acting on
-  approvals, querying them, or testing headlessly. It covers objects, actions,
-  permissions and the measured behaviour.
+  approvals, querying them, or testing headlessly. Objects, actions,
+  permissions, measured behaviour.
 - [limitations.md](references/limitations.md): read before relying on Smart Approvals, Preview, email,
-  delegation or Slack. It also lists the questions the docs leave open.
+  delegation or Slack. Also lists the open questions.
 - [rule-based-auto-approvals.md](references/rule-based-auto-approvals.md): read when a step should
   auto-approve on a flow-computed Boolean, or a "true" flag still goes to review.
 - [approval-operations.md](references/approval-operations.md): read when setting approver types, unanimous
@@ -203,7 +203,7 @@ items:
   (Tooling API) before and after. A new version of the approval orchestration flow
   also ends Smart Approvals eligibility for resubmissions
   [Help: `ind.approvals_smart_approval_limitations`]. A file that differs from the stored form, even in the order of its
-  named lists, counts as changed, so for a new or generated flow, deploy it, retrieve it and commit the retrieved form.
+  named lists, counts as changed [Platform behaviour, traced], so for a new or generated flow, deploy it, retrieve it and commit the retrieved form.
   Deploying an approval flow as Active in a production org needs the org setting that lets flows deploy as active;
   without it, deploy as Draft and activate separately [Platform behaviour, traced; production gating is not measured].
   A redeploy with only the status changed to Draft does not deactivate an Active flow [Measured: 2026-11-12, 264, scratch;

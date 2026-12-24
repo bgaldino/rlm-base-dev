@@ -48,9 +48,9 @@ path or consequence was not established (the text says what is missing).
    `deepCloneSalesTransaction` was not available on the org measured [Measured: 2026-11-10, 264].
 3. **Check the clone before you edit it.** Wait for `CalculationStatus` to leave its clone
    and saving states, then compare the header fields and attributes the round depends on, and write back
-   every round header field that differs from the source. Measured: `Description` and `ExpirationDate` came
-   over blank, a line with no attribute row gained one holding the default, and a custom header picklist and
-   checkbox came back at their defaults [Measured: 2026-11-10 and 2026-11-12, 264]. A field
+   every round header field that differs from the source. `Description` and `ExpirationDate` came
+   over blank and a line with no attribute row gained one holding the default [Measured: 2026-11-10, 264]; a custom
+   header picklist and checkbox came back at their defaults [Measured: 2026-11-12, 264]. A field
    the quote's context definition does not map is expected to come back at its default (one unexplained
    exception) [Platform behaviour, traced in part]
    ([deep-clone.md](references/deep-clone.md) → What carries over).
@@ -118,7 +118,7 @@ path or consequence was not established (the text says what is missing).
 | Final | Deep clone of the round the customer accepted (or an internal round whose numbers match it), renamed | Yes | New submission | Set to Accepted; synced last; Create Order (retry on "currently syncing") |
 
 - **Naming:** "<Opportunity> — R<n> <label>", for example "Example Corp renewal — R2 What-if
-  (internal)". Rounds sort by name and read in list views.
+  (internal)". Names sort in list views.
 - **Relating:** all rounds share the opportunity. If reports need a
   round number or the source round, add custom fields; the repo ships none.
 - **Final from the internal round?** If the final matches the internal round's numbers, clone the internal round and
@@ -128,21 +128,21 @@ path or consequence was not established (the text says what is missing).
 
 A clone starts with the previous round's line discounts [Measured: 2026-11-10, 264]. Change them in the line
 editor: `transaction-line-editor` → `runtime-behavior.md` covers bulk edit, column filters and Group By (sections 2 and 3)
-and a header discount measured applying twice (section 5). The repo's approval level is set from each line's discount
+and a header discount that applied twice with an active procedure plan and `skipOrgSttPricing` on (section 5). The repo's approval level is set from each line's discount
 on every reprice, so reprice each round before submitting it.
 
 ## Approvals per round
 
-- **What a clone does:** it has no submission and no work items, and the source's submission is untouched. It shows an
+- **What a clone does:** it has no submission (Quick Rule 5). It shows an
   approval level (`RLM_Approval_Level__c`, a roll-up of the cloned lines) and a blank `RLM_Approval_Status__c`
   until it is submitted [Help: `ind.qocal_clone_quotes_and_orders`; Measured: 2026-11-10, 264].
 - **Resubmission vs Smart Approvals.** Smart Approvals compares a resubmission of the same quote with the
-  *previous submission* and skips steps whose conditions still hold
-  [Help: `ind.approvals_smart_approvals`]. The first submission of a new quote, and the next one after a full
+  *previous submission* and skips a step whose condition still holds [Help: `ind.approvals_smart_approvals`], but
+  only if the new value is no further past the limit than the approved one [Measured: 2026-11-12, 264, scratch; Number
+  `>` and `<` only]. The first submission of a new quote, and the next one after a full
   approval, is a new request [the first is inferred].
   - Use **clone per round** when each round's numbers must be kept.
-  - Use **revise and resubmit the same quote** within a round (the customer pushes back,
-    the rep adjusts) to get Smart Approvals, before the round is fully approved. A quote whose
+  - Use **revise and resubmit the same quote** within a round to get Smart Approvals, before the round is fully approved. A quote whose
     submission has only one step can't qualify.
 
 Which steps are skipped, and what qualifies: [discounts-and-approvals.md](references/discounts-and-approvals.md#approvals).
@@ -156,8 +156,9 @@ syncing"; then retry about 15 s later (worked once, unexplained by the traced ru
 [Measured: 2026-11-12, 264, scratch; one quote]) or sync again.
 
 1. **Sync the final round**, after any status write. With Asynchronous Opportunity Sync on (the `utils` flag, on by
-   default, turns it on; on an org built another way, read the setting), call `syncQuoteOpportunity` with `quoteId`
-   headlessly or in a flow, or use the repo's Sync to Opportunity action in the UI (with it off, Start Sync); a large
+   default, turns it on; on an org built another way, read
+   `enableAsynchronousQuoteOpportunitySync`), call `syncQuoteOpportunity` with `quoteId`
+   headlessly or in a flow, or use the repo's Sync to Opportunity action in the UI (with it off, Start Sync, or headlessly write `Opportunity.SyncedQuoteId`); a large
    transaction returns a tracker id, so wait for the job. With it on, Create Order refuses a quote that is marked `IsSyncing` and was changed after the
    opportunity's last sync time (or the opportunity has none), so any later edit, a system or
    pricing save included, needs another sync. `IsSyncing` stays true after a good sync; done means the last sync
@@ -167,7 +168,7 @@ syncing"; then retry about 15 s later (worked once, unexplained by the traced ru
    date, so a future start gives today; to backdate, set past line start dates first. Read the date
    back before activating. The validations traced do not check `Quote.Status` (not run against a Draft or Rejected
    quote) [Platform behaviour, traced in part]. A guard on ordering needs its own rule or flow on Quote or Order, or a
-   recorded decision; a rule on `Quote.Status` covers presenting and accepting, not ordering [inferred].
+   recorded decision; a rule on `Quote.Status` covers presenting and accepting, not ordering, and still passes a quote repriced higher after approval [inferred].
 3. Close out the other rounds: recall open submissions; set customer-facing rounds that
    lost to Denied if your process tracks that.
 
@@ -217,8 +218,7 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 
 - Run the same queries on the source and compare: line counts, discounts, totals, groups,
   attributes, and every header field the round depends on.
-- `CalculationStatus` is `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs) before any edit;
-  any value containing `Failed`, `QuoteRequestPartiallySaved` or `PartialSaveSuccess` is a stop (settled values: `ramped-quotes` -> `verify-and-discover.md`).
+- `CalculationStatus` is a success value before any edit (values and stops: Org read-back).
 - Only one round has `IsSyncing = true`, and it is the current customer-facing round; the
   opportunity has `OpportunityLineItem` rows from it (none means the sync didn't finish).
 - The internal round has its marker and no Presented or Accepted status.
@@ -226,11 +226,11 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 
 ### Org read-back
 
-The queries above are the read-back for a clone; run them on the source too and compare. Per write:
+Per write:
 
 - **Clone (and edits to the clone):** wait (poll up to about 5 minutes) until `Quote.CalculationStatus` is
-  `CompletedWithPricing` (or the estimated-tax value in Validation Checks); any value containing `Failed` (such as
-  `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone ([deep-clone.md](references/deep-clone.md)). Then run
+  `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any value containing `Failed` (such as
+  `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone (settled values: `ramped-quotes` -> `verify-and-discover.md`; [deep-clone.md](references/deep-clone.md)). Then run
   the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
   Match each clone line to its source line by `Product2Id` (and `LineNumber` where a product repeats), and
   each attribute row to its line by `QuoteLineItemId`. Compare line count (missing or extra lines),
@@ -252,7 +252,7 @@ The queries above are the read-back for a clone; run them on the source too and 
 ## Sub-files
 
 - [deep-clone.md](references/deep-clone.md): read before cloning a quote or automating clones. Routes,
-  response and completion, what carries over (documented and measured), relating a clone.
+  completion, what carries over, relating a clone.
 - [internal-round.md](references/internal-round.md): read when a round must never be presented,
   synced or ordered. Options, which are documented, which are design and what was measured,
   and a recommended combination.
@@ -261,7 +261,7 @@ The queries above are the read-back for a clone; run them on the source too and 
   quote becomes several orders (by group, by field, by site).
 - [final-round-to-order.md](references/final-round-to-order.md): read before the first sync or order on
   an org, when Create Order refuses a quote, or when an order's date or guard is in question.
-- [discounts-and-approvals.md](references/discounts-and-approvals.md): read when a clone's approval
+- [discounts-and-approvals.md](references/discounts-and-approvals.md): read when changing a round's discounts, when a clone's approval
   fields look wrong, or when choosing between a new round and a resubmission.
 - [open-questions.md](references/open-questions.md): clone, sync and order behaviour not settled yet; check it on a
   live org before relying on it.

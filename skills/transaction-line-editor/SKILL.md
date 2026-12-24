@@ -69,7 +69,7 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
    ind.qocal_limitations_for_using_quote_and_order_capture]. A header-only Place PATCH under System
    pricing, even of a field pricing reads, left the line prices unchanged until Reprice All; with
    `pricingPref` `Force` it did reprice. Under System pricing, a graph-style Place request is priced
-   only if it includes a line (or line attribute) record. Evidence and the context-id case:
+   only if it includes a line (or line attribute) record. Measured and traced evidence, and the context-id case:
    [`runtime-behavior.md`](references/runtime-behavior.md) section 4.
    Reprice All re-runs pricing only; Refresh Prices also re-runs configuration and taxes [Help:
    ind.qocal_reprice_all_quotes_and_orders, ind.qocal_view_and_edit_quotes].

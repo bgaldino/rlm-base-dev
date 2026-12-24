@@ -142,7 +142,8 @@ Payloads, the leap-year rule and the response checks: [build-sequence.md](refere
 1. **`placeSalesTransaction` create:** Quote + period-1 group + one `QuoteLineItem` per product (`Product2Id` and
    `PricebookEntryId`, Quote `CurrencyIsoCode` = account currency). Check the body for `errorResponse`, not just a Quote id.
 2. **`groupRampAction: "EditGroup"`:** `IsRamped=true`, `SegmentType=Yearly`, segment 1 exactly 365 days; each
-   `referenceId` the record's own Id. In multi-schedule mode add the `RampScheduleGroup` parent yourself after the clones: no call creates it.
+   `referenceId` the record's own Id. In multi-schedule mode, after the clones,
+   POST the `RampScheduleGroup` parent yourself, then reparent the segments to it by DML; EditGroup and clone don't.
 3. **Clone** the last segment's group (Quick Rule 3), once per *additional* period (N−1).
 4. **Place PATCH:** `RampUpliftType='Compound'` on the parent group and `UnitPriceUplift` per segment line, `pricingPref: "Force"`.
 
@@ -185,7 +186,8 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
 `--target-org <sf_alias_or_username>` after every build call, not only the last.
 
 - **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
-  terminal value for the org (`CompletedWithPricing`, or `CompletedWithTax` where tax runs: `Status` section of that file; any value
+  terminal value for the org (`CompletedWithTax` or `TaxCalculationSuccess` where tax runs; `CompletedWithPricing` where tax is off,
+  `taxPref` is `Skip` or every line has a negative quantity: `Status` section of that file; any value
   containing `Failed`, `QuoteRequestPartiallySaved`, `PartialSaveSuccess` or an unlisted value is a stop); still unsettled
   after about 5 minutes is a failure. Then read the
   `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record
@@ -196,11 +198,11 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape to within half a unit of the currency's
   precision (the engine's uplift is unrounded); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
 - **DeleteSegment:** `Quote.CalculationStatus` is not the check (Quick Rule 4). Before the call, capture the group Id and the Ids of its lines and write the expected-state file: one check per
-  captured Id, each `count: 0`. After it, run `python scripts/verify_org_state.py --target-org <sf_alias_or_username>
+  captured Id, each `count: 0`; never count ungrouped ramp-stamped lines by date window. After it, run `python scripts/verify_org_state.py --target-org <sf_alias_or_username>
   --expect <file>`; its exit code and receipt are the check; a line still there is an orphan (a group-alone
-  delete leaves its lines, with `QuoteLineGroupId` null). Then query the surviving segments by `StartDate` and
+  delete leaves its lines, with `QuoteLineGroupId` null). Then query that schedule's surviving segments by `StartDate` and
   compare in writing: each `StartDate` is the previous `EndDate` plus one day.
-- **ConvertToNonRampedGroup:** the same script, expecting `IsRamped` false and `SegmentType` null on the group, and null
+- **ConvertToNonRampedGroup:** the same script, file written before the call, expecting `IsRamped` false and `SegmentType` null on the group, and null
   `RampIdentifier` and `SegmentIdentifier` on every line of it, with the line count. Files and queries for
   both: [group-action-read-back.md](references/group-action-read-back.md).
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
@@ -210,16 +212,15 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
 ## Sub-files
 
 - `references/build-sequence.md` — the API build with payloads (create, EditGroup, clone, compound PATCH), ramp mechanisms compared, the worked example, a toolkit in development. Read it to build a group ramp.
-- `references/verify-and-discover.md` — `CalculationStatus` polling, read-back queries and report, resolving Account, price book entry and billing treatment ids. Read it between and after build calls.
+- `references/verify-and-discover.md` — `CalculationStatus` polling, read-back queries and report, resolving ids. Read it between and after build calls.
 - `references/pitfalls.md` — measured detail behind Quick Rules 9 and 10 and the DO NOT list. Read it when a result looks wrong.
-- `references/compound-uplift.md` — the quote-side prerequisites for Compound, a read-back check, and the unrounded
-  precision (round after the uplift); the engine is in `pricing-procedures`. Read it when applying or checking Compound.
+- `references/compound-uplift.md` — quote-side prerequisites for Compound, a read-back check, the unrounded precision. Read it when applying or checking Compound.
 - `references/field-legality.md` — which ramp and pricing line fields are writable on live 264, including `QuoteLineGroup.UnitPriceUplift`. Read it when a call rejects a field.
 - `references/custom-ramp-flow.md` — the Create Ramp Schedule admin flow contract (no inputs on 264), editing a segment's uplift after creation, and ramping products automatically. Read it before customizing the ramp flow.
 - `references/bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to
   segment 1, what a UI-built bundle ramp carries, assetization shape, the amend/cancel 500 on API-built bundles, renewal
   rules, lifecycle prerequisites. Read it before amending, cancelling or renewing a ramped bundle.
-- `references/segment-editing-and-recipes.md` — the six `groupRampAction` values (three measured from in-org Apex, the rest traced), in-org clone, the Place graph rules for deleting or converting a segment, Browse Catalogs order and scope, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and dates, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
-- `references/group-action-read-back.md` — read it before a `DeleteSegment` or `ConvertToNonRampedGroup` call.
+- `references/segment-editing-and-recipes.md` — the six `groupRampAction` values, in-org clone, deleting or converting a segment, Browse Catalogs scope, delete limits, configure-then-clone, per-segment attributes, names and dates, trial segment, Flexible Start Dates, a segment-gated rule, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
+- `references/group-action-read-back.md` — expected-state files and queries. Read it before a `DeleteSegment` or `ConvertToNonRampedGroup` call.
 - `references/ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, expected
-  prices and assets, which lines the uplift reaches, how to verify. Read it for a UI demo or a UI-built quote.
+  prices and assets, how to verify. Read it for a UI demo or a UI-built quote.
