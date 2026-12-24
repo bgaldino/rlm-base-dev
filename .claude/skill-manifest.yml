@@ -728,6 +728,7 @@ foundations:
         - skills/decision-tables/references/examples-and-platform-facts.md
         - docs/references/decision-table-api-reference.md
       related_skills:
+        - pricing-debug
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling

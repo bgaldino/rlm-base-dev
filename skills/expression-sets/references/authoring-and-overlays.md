@@ -209,7 +209,7 @@ tail, the pre-DDS line margin vs post-DDS header total caveat, and dropped
 producer steps leaving their context mapping inert. Those rules, with the
 evidence, live in
 [`../../pricing-procedures/references/procedure-anatomy-and-ordering.md`](../../pricing-procedures/references/procedure-anatomy-and-ordering.md);
-per-element configuration lives in `../pricing-procedures/elements/`.
+per-element configuration lives in `../../pricing-procedures/references/elements/`.
 
 ---
 
