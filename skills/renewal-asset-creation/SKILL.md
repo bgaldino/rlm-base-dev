@@ -29,8 +29,7 @@ renewal **expiry windows** (≤30 / 30-60 / 60-90 / >90 days), and optionally gi
 them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
-The toolkit's file-level reference and provenance: `scripts/renewal_assets/README.md`. The per-asset Quote → Order → Activation flow
-is **reused** from `scripts/build_quote_to_asset.py`, not reimplemented.
+The toolkit's file-level reference and provenance: `scripts/renewal_assets/README.md`.
 
 ## Quick Rules
 
@@ -45,7 +44,8 @@ is **reused** from `scripts/build_quote_to_asset.py`, not reimplemented.
    DML*).
 2. **Expiry-bucket spread comes from `build_renewal_buckets.py`.** It computes the
    4 windows from *today*, back-solves `start = end − term + 1 day` (inclusive term),
-   and shells out to the builder once per asset.
+   and shells out to `scripts/build_quote_to_asset.py` once
+   per asset.
 3. **Accounts must pre-exist.** The builder resolves accounts by name and does not
    create them. Reset an account (no existing asset for the SKU) or rely on the
    per-run `--allow-existing-asset` the driver passes so a repeat SKU on the same
@@ -66,8 +66,8 @@ is **reused** from `scripts/build_quote_to_asset.py`, not reimplemented.
    `DELTAS` are **absolute** unit changes (not a fraction of base qty) — tune them to
    your qty. `reset_augment.apex` deletes **only** records carrying augment's provenance marker
    `RLM_AUGMENT_LIFECYCLE`, never by the generic `Type='Change'`, and refuses entirely an
-   asset that gained real renewal/amendment history *after* augment. When either script skips or
-   refuses an asset, read [augment-and-reset.md](references/augment-and-reset.md).
+   asset that gained real renewal/amendment history *after* augment. Before you change either script, or
+   when one skips or refuses an asset, read [augment-and-reset.md](references/augment-and-reset.md).
 6. **An asset's renewal term is not the quote line's `SubscriptionTerm`.** At
    activation of a new sale the asset takes `RenewalTerm`/`RenewalTermUnit` from the
    order item's pricing term and unit, only when the order has no contract and both
@@ -75,13 +75,13 @@ is **reused** from `scripts/build_quote_to_asset.py`, not reimplemented.
    value [Platform behaviour, traced]. A longer renewal therefore needs `renewStartDate` and `renewEndDate` (an end
    date alone was refused) or a selling model whose pricing term matches, not a larger sale term [inferred].
    Read [renewal-terms.md](references/renewal-terms.md) before you promise a renewal length or date a renewal, and when
-   `initiateRenewal` is refused for a missing term: the runs, both error messages and `renewContractId`.
+   `initiateRenewal` is refused for a missing term: the runs, both messages, `renewContractId`, the co-term end limit.
    - An asset takes both renewal fields or neither; clear a numeric one with Apex, since `sf data update record` cannot
      null it [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
    - **Renewal term error.** `initiateRenewal` returns `INVALID_API_INPUT` ("... must have values for RenewalTermUnit and
-     RenewalTerm") for a Term Defined asset with a null `RenewalTerm` whose contract has no `RenewalTerm2`. Set the
-     contract's `RenewalTerm2` and unit, or both asset fields (1 and Annual on a yearly model)
-     [Measured: 2026-12-18, as above; one asset].
+     RenewalTerm") for a Term Defined asset with a null `RenewalTerm` whose contract has no `RenewalTerm2`
+     (co-term contracts skip this check). Set the contract's `RenewalTerm2` and unit, or both asset fields: 12 and Months
+     cleared it [Measured: 2026-12-18, as above; one asset], but on a yearly model use 1 and Annual [inferred].
    - **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
      6 Months renewed for 6 years. For a shorter or odd length pass both dates, and set both
      asset fields before a dated renewal (1 and Annual worked; a fraction is refused) [Measured: 2026-12-13, 264.15.3,
@@ -129,7 +129,7 @@ is **reused** from `scripts/build_quote_to_asset.py`, not reimplemented.
 | A usage-rating demo (assets with usage wallets/buckets) | No → `build_quote_to_asset.py` directly (it verifies usage buckets by default — `--verify-usage` is a `build_renewal_buckets.py` flag, not one this script takes); see `usage-consumption/SKILL.md` |
 | Seed transaction/invoice demo data (stops before assets) | No → `txn-data-harness/SKILL.md` |
 | Prep a DF Hands-On workshop clone | No → `df-workshop-setup/SKILL.md` |
-| Renew, amend or cancel the assets once they exist (credits, Opportunity linking, stacked renewals) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md` |
+| Renew, amend or cancel the assets once they exist (credits, renewal timing, Opportunity linking, stacked renewals) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md` |
 
 ## Workflow
 
@@ -150,8 +150,7 @@ python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_userna
 Prints the bucket / start / end / sku / account for every scheduled asset.
 
 ### 3. Build the assets
-Run the same command without `--dry-run`; `--accounts` takes a comma-separated list
-(`"Infinitech,Kingsbridge Digital"`). Results are
+Run the same command without `--dry-run`; `--accounts` takes a comma-separated list. Results are
 logged to a unique per-run CSV in the OS temp dir (the path is printed in the
 final summary). Total assets = `4 × --per-bucket`.
 
@@ -163,11 +162,11 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
-was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment));
-renewal timing, Opportunity linking and credits are in `asset-lifecycle-changes`.
+was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment)).
 
-**Auto-renew template.** It renews for a full term, and in a billing org its renewal order does not activate without the
-account's billing and shipping address and a bill-to contact. Before enabling
+**Auto-renew template.** It renews for a full term [Platform behaviour, traced]. In a billing org its renewal order does
+not activate without the account's billing and shipping address and a bill-to contact, and the template's own activation
+step still faulted [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Before enabling
 auto-renew, verify the configured default workflow user and its InitiateRenewal API permission set. Read [auto-renew-template.md](references/auto-renew-template.md) before you enable, copy
 or demo it, and for a one-month extension.
 
@@ -269,4 +268,4 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
 Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run
 `python scripts/ai/pr_gate.py --base origin/<base>` (the PR's base: `main` unless it targets a
 `preview/<n>` or `release/<n>` branch), and follow
-`doc-consistency/SKILL.md` (this skill is registered in `AGENTS.md`).
+`doc-consistency/SKILL.md`.
