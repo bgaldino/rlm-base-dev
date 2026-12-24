@@ -588,9 +588,10 @@ python scripts/ai/check_skill_coverage.py --base origin/main --strict           
 ```
 
 The `skill_coverage` pr_gate check runs it with the gate's own `--base` and shows its WARN lines: one for
-each skill that lost a name, and one for each that lost a file. It never fails the gate. When the script
-does not finish (an unknown base, a crash, a timeout), or there is no base (`--all`,
-`--changed-files-from`), the notice says that nothing was compared. Run by hand, exit 2 is a tool error: a
+each skill that lost a name, and one for each that lost a file. Neither fails the gate. The gate
+passes `--notice`, so an unknown base or a crash of the comparison is a notice too, and says that nothing
+was compared; so does a run with no base (`--all`, `--changed-files-from`). Only a script that cannot start
+or that times out fails, as for every check. Run by hand without `--notice`, exit 2 is a tool error: a
 ref git does not know, or a named skill that is not at the base, a new one included. Tests:
 `tests/test_check_skill_coverage.py`.
 

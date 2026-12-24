@@ -24,11 +24,12 @@ Usage:
     python scripts/ai/check_skill_coverage.py --base origin/main --verbose <skill>
     python scripts/ai/check_skill_coverage.py --base <ref> --head <ref>           # two commits
     python scripts/ai/check_skill_coverage.py --base origin/main --strict         # exit 1 on a lost name
+    python scripts/ai/check_skill_coverage.py --base origin/main --notice         # as pr_gate.py runs it
 
 The base is the merge base of --base and the head; the head is the working tree unless --head is given.
 A new skill has nothing to be compared with: it is not examined, and naming it is a tool error.
-Stdlib only. Exit codes: 0 = reported, 1 = --strict and a name is lost, 2 = tool error.
-pr_gate.py shows the WARN lines as a notice and never fails on this check.
+Stdlib only. Exit codes: 0 = reported, 1 = --strict and a name is lost, 2 = tool error. With --notice, a
+tool error or a crash is a WARN line and exit 0.
 """
 from __future__ import annotations
 
@@ -314,11 +315,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", help="git ref to check instead of the working tree")
     parser.add_argument("--verbose", action="store_true", help="list the text not found, names moved, words cut")
     parser.add_argument("--strict", action="store_true", help="exit 1 when a name is lost")
+    parser.add_argument("--notice", action="store_true", help="exit 0 with a WARN line on a tool error or a crash")
     parser.add_argument("--root", type=Path, default=REPO)
     args = parser.parse_args(argv)
     try:
         return run(args)
-    except (OSError, tarfile.TarError) as exc:
+    except Exception as exc:
+        if args.notice:
+            print("WARN skill_coverage did not finish, so nothing was compared: "
+                  + " ".join(f"{type(exc).__name__}: {exc}".split()))
+            return 0
+        if not isinstance(exc, (OSError, tarfile.TarError)):
+            raise
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

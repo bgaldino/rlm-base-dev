@@ -305,6 +305,23 @@ class Coverage(unittest.TestCase):
         self.assertIn("0 changed skill(s)", self.run_main()[1])
         self.assertEqual(self.run_main("new")[0], 2)
 
+    def test_notice_turns_an_error_and_a_crash_into_one_line(self):
+        self.write({"a/SKILL.md": "A.\n"}, commit="base")
+        self.write({"a/SKILL.md": "B.\n"})
+        code, out, _ = self.run_main("--notice", "--head", "no-such-ref")
+        self.assertEqual((code, len(out.splitlines())), (0, 1))
+        self.assertIn("WARN skill_coverage did not finish, so nothing was compared: OSError: git merge-base", out)
+
+        def broken(*_):
+            raise ValueError("two\nlines")
+        self.addCleanup(setattr, cover, "compare", cover.compare)
+        cover.compare = broken
+        code, out, _ = self.run_main("--notice")
+        self.assertEqual((code, out.count("WARN ")), (0, 1))
+        self.assertIn("compared: ValueError: two lines\n", out)
+        with self.assertRaises(ValueError):
+            self.run_main()
+
 
 class Gate(unittest.TestCase):
     """The gate runs it as a notice, against the gate's own base."""
@@ -324,22 +341,20 @@ class Gate(unittest.TestCase):
         pr_gate.run = lambda cmd: calls.append(cmd) or (0, "", 0.0)
         self.addCleanup(setattr, pr_gate, "run", real)
         pr_gate.resolve(self.check, "origin/some-base")()
-        self.assertEqual(calls, [["python", "scripts/ai/check_skill_coverage.py", "--base", "origin/some-base"]])
+        self.assertEqual(calls, [["python", "scripts/ai/check_skill_coverage.py", "--notice", "--base",
+                                  "origin/some-base"]])
         code, out, _ = pr_gate.resolve(self.check)()
         self.assertEqual((code, len(calls)), (0, 1))
         self.assertIn("nothing was compared", pr_gate.pass_notice(self.check, out))
 
-    def test_an_unknown_base_a_crash_and_a_timeout_are_a_notice(self):
+    def test_an_unknown_base_is_a_notice_and_a_failed_run_is_not_hidden(self):
         code, out, _ = pr_gate.resolve(self.check, "no-such-ref")()
         self.assertEqual((code, len(out.splitlines())), (0, 1), out)
-        notice = pr_gate.pass_notice(self.check, out)
-        self.assertIn("WARN skill_coverage: exit 2, so nothing was compared: error: git merge-base no-such-ref", notice)
+        self.assertIn("WARN skill_coverage did not finish, so nothing was compared: OSError: git merge-base no-such-ref",
+                      pr_gate.pass_notice(self.check, out))
         self.addCleanup(setattr, pr_gate, "run", pr_gate.run)
-        for output in ("Traceback:\n  line 3\nKeyError: 'x'\n", "timed out after 9s", ""):
-            pr_gate.run = lambda cmd: (1, output, 1.0)
-            code, out, secs = pr_gate.resolve(self.check, "origin/main")()
-            self.assertEqual((code, secs), (0, 1.0))
-            self.assertIn((output.splitlines() or ["no output"])[-1], pr_gate.pass_notice(self.check, out))
+        pr_gate.run = lambda cmd: (1, "timed out after 9s", 9.0)
+        self.assertEqual(pr_gate.resolve(self.check, "origin/main")(), (1, "timed out after 9s", 9.0))
 
 
 if __name__ == "__main__":
