@@ -4,7 +4,7 @@ The canonical reference for what a `prepare_rlm_org`-built QuantumBit org contai
 
 > **Status:** Living document. Update when QB data plans add or remove records, or when new constraint models, customer templates, or partners are added.
 > **Last Updated:** 2026-05-06
-> **Source orgs:** Built via `cci flow run prepare_rlm_org` with default flag set (`qb=true`, `billing=true`, `tax=true`, `dro=true`, `rating=true`, `rates=true`, `clm=true`, `prm=true`, `docgen=true`, `constraints=true`, `constraints_data=true`).
+> **Source orgs:** Built by the `prepare_rlm_org` flow with the default flag set (`qb=true`, `billing=true`, `tax=true`, `dro=true`, `rating=true`, `rates=true`, `clm=true`, `prm=true`, `docgen=true`, `constraints=true`, `constraints_data=true`). To build one, use the [build harness](../../guides/build-harness.md#before-the-first-build): `python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs` (the org lasts one day unless you raise `days`).
 
 ---
 

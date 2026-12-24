@@ -95,9 +95,12 @@ otherwise.
 
 A full build goes through the [build harness](#build-harness-and-tui). It creates the
 scratch org, runs the `prepare_rlm_org` flow, records each step and can resume a failed
-or interrupted build. Do not build a fresh org with a bare `cci flow run prepare_rlm_org`
-([AGENTS.md](../../AGENTS.md), DO NOT 10). Running the flow on an org you already have
-is covered under [Deploy to an Existing Org](#deploy-to-an-existing-org).
+or interrupted build. An AI agent always builds through the harness
+([AGENTS.md](../../AGENTS.md), DO NOT 10). A person can instead register the org with
+`cci org scratch ent <alias>` and run `cci flow run prepare_rlm_org --org <alias>`, which
+creates the org and builds it; that run can't resume, so after a failure it starts again
+from the first step. Running the flow on an org you already have is covered under
+[Deploy to an Existing Org](#deploy-to-an-existing-org).
 
 ### Create a Scratch Org
 
@@ -115,6 +118,10 @@ release is not supported by this branch.
 python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 python scripts/build_harness/harness.py report --run-id <run_id>
 ```
+
+Run it from the root of your clone, with a Python that has PyYAML: see
+[Before the first build](build-harness.md#before-the-first-build). The report printed at the end
+names the run id and the new org's alias.
 
 Use `ent-default` unless you need Developer Edition (`dev-default`); the scenarios are in
 `scripts/build_harness/scenarios.json` and [`orgs/README.md`](../../orgs/README.md) compares
