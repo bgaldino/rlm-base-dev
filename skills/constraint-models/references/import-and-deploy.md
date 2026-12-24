@@ -95,7 +95,7 @@ keeps running the old one — and the import reports success.
 ```bash
 # Pass the same --org to all three steps so they hit the same org.
 # <Version>  = the ApiName from the discovery query, e.g. QuantumBitBundle_V1
-# <DataDir>   = the model's directory under datasets/constraints/, from `ls -d`
+# <DataDir>   = the model's directory under datasets/constraints/, from the `ls -d` in bundle-records-and-layout.md
 # <PlanDir>   = the SFDMU plan that loaded the ESC's Product2/PRC rows into the org
 #               (it supplies the names that scope import_cml's lookup queries)
 cci task run manage_expression_sets --org <cci_alias> -o operation deactivate_versions \

@@ -24,7 +24,7 @@ In this repo the lists are `dt_rating_decision_tables` and
 (cards, entries, tiers) have no runtime refresh. Order activation queues a refresh of only
 the tables named in `RLM_Platform_Event_CreateAssetOrderEvent_Stamp_Asset_Renewal_Info`: the
 asset and binding-object tables and `Commitment_based_Rate_Adjustment` (see
-[usage-consumption](../../usage-consumption/SKILL.md) DO NOT). The flow's start element sets
+[usage-consumption](../../usage-consumption/references/orchestration-and-reset.md#a-commitment-rate-that-is-not-live)). The flow's start element sets
 `flowRunAsUser` TriggeringUser [Repo]. It ran as the activating user, and its refreshes ran for a
 non-admin [Measured: 2026-11-18, 264, scratch, one org] ([decision-tables](../../decision-tables/SKILL.md) rule 1). At build
 time the `refresh_all_decision_tables` flow (run by
