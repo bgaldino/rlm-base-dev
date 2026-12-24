@@ -1019,6 +1019,17 @@ def build_one(org, account, args):
                 org, f"SELECT UsageModelType FROM Product2 WHERE StockKeepingUnit = {soql_str(args.sku)}")):
         raise StepError(f"{args.sku} is a commitment product, which can't have a binding target; "
                         "drop --binding-target and link it with --link-commitment")
+    if args.binding_target and args.binding_target != "account":
+        obj, owner = {"001": ("Account", "Name"), "800": ("Contract", "Account.Name")}.get(
+            args.binding_target[:3], ("BindingObjectCustomExt", ""))
+        found = sf_query(org, f"SELECT Id{', ' + owner if owner else ''} FROM {obj} "
+                              f"WHERE Id = {soql_str(args.binding_target)}")
+        if not found:
+            raise StepError(f"--binding-target {args.binding_target}: no such {obj} in this org")
+        name = (found[0]["Account"] or {}).get("Name") if obj == "Contract" else found[0].get("Name")
+        if owner and (name or "").casefold() != account.casefold():
+            raise StepError(f"--binding-target {args.binding_target} belongs to account {name!r}, "
+                            f"not {account!r}")
 
     skus = [args.sku] + list(args.with_sku or [])
     ids = create_opportunity(org, account, skus, args.start,
@@ -1183,8 +1194,8 @@ def main():
                          "stand alone, so it needs this or --binding-target)")
     ap.add_argument("--binding-target", default=None, metavar="account|RECORD_ID",
                     help="bind the --sku line to the quote's own account ('account'), or to a "
-                         "Contract or BindingObjectCustomExt record id, so every asset bound to "
-                         "it shares one wallet. Can't be changed once the asset exists. Not for "
+                         "Contract or BindingObjectCustomExt record id, so assets bound to it "
+                         "share one wallet (sharing measured on an account only). Can't be changed once the asset exists. Not for "
                          "Commit products")
     # Deliberately NOT restricted to the three type values: a type is not unique
     # (QB-DAT-THPT has 'Term Monthly' and 'Term Annual', both TermDefined), so the

@@ -115,14 +115,16 @@ consumption quietly drains the anchor's grant at the anchor's undiscounted rate.
 >       WHERE DeveloperName = 'Commitment_based_Rate_Adjustment'"
 > ```
 
-**A Pack product needs an anchor** it can draw against. If the anchor is bound to the
-account, bind the pack to the account too, with `--binding-target account`
-([binding targets](../../skills/usage-consumption/references/binding-targets.md)):
+**A Pack product needs an anchor** it can draw against:
 
 ```bash
 python scripts/build_quote_to_asset.py --org <alias> --accounts "Infinitech" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
+
+If the anchor was itself sold with `--binding-target account`, the platform refuses the anchor
+asset as the pack's target. Replace `--anchor-sku QB-DB-TOKEN` with `--binding-target account`
+([binding targets](../../skills/usage-consumption/references/binding-targets.md)).
 
 > **Overage belongs to the anchor, never to the Pack.** Only an Anchor product's
 > `ProductUsageResourcePolicy` may carry a `UsageOveragePolicy` — the platform refuses one

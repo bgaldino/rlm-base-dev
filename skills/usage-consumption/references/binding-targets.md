@@ -24,7 +24,8 @@ In every combination run, the runtime value took effect whatever the policy said
 | Self | the quote's account, a contract, a custom object | Activates, and the binding is used. No matching policy row is needed |
 | Target / Product (a Pack) | an account | Activates, and the binding is used |
 | Target / Account | none | The quote and order are created, then **activation fails**: "missing a binding instance". The account isn't filled in for you |
-| Self | another account | Refused when the quote is placed: the target must match the quote's account |
+| Self | another account, or another account's contract | Refused when the quote is placed: the target must match the quote's account |
+| Target / Product (a Pack) | an anchor asset that is itself bound to the account | Refused when the quote is placed: "We couldn't bind the usage resource". Bind the pack to the account |
 
 The quote line's *Manage Usage Resources* window also offers every type whatever the policy
 [Measured: 2026-07-25, built TSO org], so a rep can bind a Self product by accident, for good.
@@ -134,6 +135,8 @@ rates, Usage Management picks the cheapest, and a later asset or pack overrides 
 ## Not measured
 
 - More than one asset, or a pack, on a contract or custom object.
+- Rating of token products on an account. `QB-DB-TOKEN` and `QB-TOKENS-PACK` were sold onto one
+  account and share its wallet, but no usage was recorded.
 - Completing a sale with the target picked in the quote line UI (these ran through Place Sales
   Transaction), and access for users other than an admin.
 - A commitment linked to an anchor that is itself bound to an account, contract or custom object.

@@ -91,14 +91,15 @@ why `--bind-extra-lines` is off by default.
 
 A `UsageModelType = Pack` product draws down against an anchor's wallet and cannot
 stand alone — activation fails with *"the usage product is missing a binding
-instance"*. Bind it to an anchor asset that already exists on the account, or, when the anchor is
-bound to the account, to the account too with `--binding-target account`
-([binding-targets.md](binding-targets.md)):
+instance"*. Bind it to an anchor asset that already exists on the account:
 
 ```bash
 python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
+
+An anchor that is itself bound to the account can't be the pack's target: Place refuses it. Use
+`--binding-target account` instead of `--anchor-sku` ([binding-targets.md](binding-targets.md)).
 
 ## Prerequisites and gotchas
 
