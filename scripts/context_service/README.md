@@ -363,9 +363,10 @@ opaque platform error mid-teardown), all **live-verified** on v67.0:
   the `__c` layer) artifacts are removable. The script refuses the target *and*
   refuses a cascade that would touch an inherited dependent.
 - **Active-state guard** — the script refuses **every** delete while the version is
-  active. The platform blocks most of them (`RECORD_UPDATE_FAILED`: "Cannot
-  modify/delete an active context definition"), down to a single custom tag, but
-  on 264 it allowed deleting a node mapping or an attribute mapping
+  active. The platform blocks most of them. On 264, deleting a node, attribute,
+  tag or mapping returned `RECORD_UPDATE_FAILED` ("Cannot modify/delete an active
+  context definition"), and deleting the whole definition returned
+  `DEPENDENCY_EXISTS`. Deleting a node mapping or an attribute mapping was allowed
   [Measured: 2026-12-24, 264, scratch].
   Confirmed live: a custom leaf-tag DELETE was blocked while active and
   succeeded once deactivated. `--deactivate-first` deactivates then deletes in

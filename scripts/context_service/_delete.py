@@ -33,11 +33,12 @@ Two safety properties make this module distinct from a naive "DELETE the id":
    custom is read from ``baseReference`` (a path into the standard base = inherited;
    ``None`` = custom-added).
 
-3. **Active-state pre-flight.** The platform blocks most of the structural
+3. **Active-state pre-flight.** The platform blocks most of the granular
    deletes this module sends, down to a single custom ``__c`` tag, while the
    version is active (``RECORD_UPDATE_FAILED``: "Cannot modify/delete an active
    context definition"). On 264 it allowed deleting a node mapping or an attribute
-   mapping [Measured: 2026-12-24, 264, scratch]. A custom leaf-tag DELETE on an
+   mapping, and refused the whole-definition DELETE with ``DEPENDENCY_EXISTS``
+   [Measured: 2026-12-24, 264, scratch]. A custom leaf-tag DELETE on an
    active version is blocked and the same DELETE succeeds once the version is
    deactivated (adds, by contrast, apply in-place on an active version).
    :meth:`ContextDeleter.guard_active_state` refuses up front (or deactivates
@@ -336,7 +337,7 @@ class ContextDeleter:
                            auto_deactivate: bool = False) -> Dict[str, Any]:
         """Refuse (or, if opted in, resolve) a delete against an *active* version.
 
-        The platform blocks most of the structural deletes this module sends,
+        The platform blocks most of the granular deletes this module sends,
         down to a single custom ``__c`` tag, while the version is active,
         returning ``RECORD_UPDATE_FAILED`` "Cannot modify/delete an
         active context definition": deleting a custom leaf tag on an active

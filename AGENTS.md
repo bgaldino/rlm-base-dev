@@ -359,15 +359,15 @@ and read it rather than guessing flags.
 Before changing a context definition or chaining Context Service calls, read `context-service`.
 On an *active* version many modifications and deletions are blocked (`RECORD_UPDATE_FAILED`):
 deactivate first. A PATCH that succeeds can still clear what it leaves out: an attribute mapping
-re-sent without `hydrationDetails` loses its field binding, and a context mapping re-sent without
-`isDefault` stops being the default. Read back after each one. By default a runtime `contextId` is a
-request-scoped opaque handle that does not survive separate CLI calls. Persist is **async**: confirm
-via `AsyncOperationTracker`, not the returned `referenceId`. `Completed` alone is not success:
-`errorNodes` in the row's `Response` must be empty.
+re-sent to `context-node-mappings` without `hydrationDetails` loses its field binding, and a context
+mapping re-sent without `isDefault` stops being the default. Read back after each. By default a
+runtime `contextId` is a request-scoped opaque handle that does not survive separate CLI calls.
+Persist is **async**: confirm via `AsyncOperationTracker`, not the returned `referenceId`.
+`Completed` alone is not success: `errorNodes` in the row's `Response` must be empty.
 
 Every agent obeys `.cursor/rules/analysis-artifacts.mdc` (rule table: `skills/README.md`).
 
 ## Documentation Conventions
 
-All `.md` files under `docs/` use **lower-kebab-case** filenames; which folder takes which
-content is in [Where a new document goes](docs/index.md#where-a-new-document-goes).
+All `.md` files under `docs/` use **lower-kebab-case** filenames; for folders, see
+[Where a new document goes](docs/index.md#where-a-new-document-goes).

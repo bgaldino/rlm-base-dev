@@ -294,8 +294,9 @@ Known exceptions:
    [Measured: 2026-12-24, 264, scratch].
 3. `SObject REST DELETE sobjects/ContextAttributeMapping/{id}` (a leaf row) is
    allowed. On 264, SObject REST also allowed an edit of that row's
-   `Description` and the delete of a `ContextNodeMapping` row, and Connect
-   allowed both deletes [Measured: 2026-12-24, 264, scratch].
+   `Description` and the delete of a `ContextNodeMapping` row, which removed its
+   attribute mapping too. Connect allowed both deletes
+   [Measured: 2026-12-24, 264, scratch].
 
 **To add one attribute→field binding, prefer the granular op, not the PATCH.**
 `scripts/context_service/definition/mutate_context.py --add-mapping
