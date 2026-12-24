@@ -59,7 +59,7 @@ Each record depends on the earlier ones; follow the order.
 | 5 | Product usage resource | Link product to resource, effective dates, Optional (commitment products only), a token resource if charged in tokens; one token resource per product [Help: ind.um_create_a_product_usage_resource] |
 | 6 | Product usage grant | Quantity, type Grant or Commit, drawdown order, validity, refresh and rollover policy [Help: ind.um_define_a_product_usage_grant] |
 | 7 | Policies | Aggregation, rating frequency, overage, refresh, rollover |
-| 8 | Grant binding policy | Self (default) or Target |
+| 8 | Grant binding policy | Self (default) or Target; one per product ([binding-targets.md](binding-targets.md)) |
 | 9 | Usage resource policy, then product usage resource policy | Bundle the policies; the product-level one overrides the resource-level one |
 | 10 | Usage commitment policy | Rate after commitment is met |
 | 11 | Commitment asset related object | Link a sold commitment to its anchor asset |
@@ -101,6 +101,10 @@ Grant binding is the high-stakes choice: the binding target cannot change after 
 order is activated and assetized, so a wrong target means redesigning the product
 [Help: ind.um_create_a_usage_product_grant_binding_policy]. Self tracks each asset
 alone; Target shares grants across accounts, contracts, products or a custom object.
+The policy decides whether a sale must name a target, not whether it may: a Self product
+still accepts an account, contract or custom object target on the quote line. What that
+creates, how the shared wallet rates and how to read it back:
+[binding-targets.md](binding-targets.md).
 
 Repo constraints for a commitment product's policy record are in
 [SKILL.md](../SKILL.md) (Quick Rule 6 and the DO NOT list); they are repo findings, not Help.

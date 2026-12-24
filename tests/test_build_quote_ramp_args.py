@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/build_quote_to_asset.py's ramp argument rules (todo 306).
+"""Offline tests for scripts/build_quote_to_asset.py's ramp and binding-target arguments (todo 306).
 
 The ramp options are refused before any org call, so a wrong combination can't leave an
 Opportunity or Quote behind: the N-year span, single-line quotes, positive values, and a
 group ramp's first year without 29 February.
 
+--binding-target is refused early for the same reason: a grant binding can't be changed once
+the asset exists. A bound asset has no AssetRateCardEntry rows (measured on 264), so its usage
+check must count the target's BindingObjectRateCardEntry rows instead.
+
 Run:  python tests/test_build_quote_ramp_args.py   (no org, stdlib only)
 """
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 
@@ -75,5 +81,90 @@ expect("the opportunity Apex takes the name as an escaped literal",
        bq.opportunity_name_apex("O'Brien"), "'" + bq.esc("O'Brien Opportunity") + "'")
 expect("the default opportunity Apex is unchanged",
        bq.opportunity_name_apex(""), "'New Opportunity for ' + acct.Name")
+
+# --binding-target
+CONTRACT = "800000000000001AAA"
+
+
+def parsed(*argv):
+    """The args main() hands to build_one, or None if it refused them."""
+    seen = []
+    sys.argv = ["build_quote_to_asset.py", "--org", "x", "--accounts", "A", "--sku", "S", *argv]
+    real, bq.build_one = bq.build_one, lambda org, account, args: seen.append(args)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            bq.main()
+    except SystemExit:
+        return None
+    finally:
+        bq.build_one = real
+    return seen[0]
+
+
+expect("no option means no target", parsed().binding_target, "")
+expect("'account' is accepted", parsed("--binding-target", "account").binding_target, "account")
+expect("'account' works for several accounts",
+       parsed("--binding-target", "account", "--accounts", "A,B") is not None, True)
+expect("a record id is accepted", parsed("--binding-target", CONTRACT).binding_target, CONTRACT)
+expect("a record id with several accounts is refused",
+       parsed("--binding-target", CONTRACT, "--accounts", "A,B"), None)
+expect("a name is refused", parsed("--binding-target", "My Contract"), None)
+expect("with --anchor-sku is refused",
+       parsed("--binding-target", "account", "--anchor-sku", "QB-DB"), None)
+
+
+def placed_lines(**extra):
+    """The quote line records place_quote would send."""
+    ids = {"ACCOUNT_ID": "001A", "OPP_ID": "006A", "PRICEBOOK_ID": "01sA", "CURRENCY": "USD",
+           "TREATMENT_ID": "T", **extra}
+    for i in (0, 1):
+        ids.update({f"SKU{i}_PRODUCT_ID": "01t", f"SKU{i}_PBE_ID": "01u", f"SKU{i}_UNIT_PRICE": "1"})
+    sent = []
+
+    class Sent(Exception):
+        pass
+
+    def capture(*args, **kwargs):
+        sent.append(kwargs.get("body") or next(a for a in args if isinstance(a, dict)))
+        raise Sent
+
+    real, bq.sf_rest = bq.sf_rest, capture
+    try:
+        bq.place_quote("x", ids, "A", "2026-11-01", "2027-10-31", 1, "Anniversary", "Monthly")
+    except Sent:
+        pass
+    finally:
+        bq.sf_rest = real
+    records = sent[0]["graph"]["records"]
+    return [r["record"] for r in records if r["record"]["attributes"]["type"] == "QuoteLineItem"]
+
+
+lines = placed_lines(BINDING_TARGET_ID="001A")
+expect("only the first line is bound to the target",
+       [l.get("BindingInstanceTargetId") for l in lines], ["001A", None])
+expect("no target leaves the lines unbound",
+       [l.get("BindingInstanceTargetId") for l in placed_lines()], [None, None])
+expect("--anchor-sku still binds the first line to the asset",
+       placed_lines(ANCHOR_ASSET_ID="02iA")[0]["BindingInstanceTargetId"], "02iA")
+
+
+def verified(target):
+    """The object names verify_usage_buckets counts, and the queries it sends."""
+    queries = []
+    real, bq.sf_query = bq.sf_query, lambda org, soql: queries.append(soql) or [{"n": 1}]
+    try:
+        return bq.verify_usage_buckets("x", ["02iA"], target), queries
+    finally:
+        bq.sf_query = real
+
+
+counts, _ = verified("")
+expect("a Self-bound asset is checked for its own rates",
+       ("AssetRateCardEntry" in counts, "BindingObjectRateCardEntry" in counts), (True, False))
+counts, queries = verified("001A")
+expect("a bound asset is checked for the target's rates",
+       ("AssetRateCardEntry" in counts, "BindingObjectRateCardEntry" in counts), (False, True))
+expect("scoped to this target and this asset",
+       any("BindingObjectId = '001A'" in q and "SourceAssetId IN ('02iA')" in q for q in queries), True)
 
 sys.exit(harness.finish())

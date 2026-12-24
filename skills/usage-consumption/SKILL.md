@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.2.0"
+  version: "2.3.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -20,10 +20,8 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Use this skill when work involves **metered/consumption products**: building assets
-that carry usage entitlements, recording usage, driving rating and drawdown,
-verifying the result, or resetting it, for the QuantumBit consumption demo and
-the general usage model behind it.
+Covers **metered/consumption products**: the QuantumBit consumption demo and the general
+usage model behind it.
 
 The defining hazard of this domain: **almost every mistake is silent.** A wrong
 ordering does not error — it produces a rated summary of zero, or a plausible price
@@ -100,6 +98,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 | Add or change a commitment / pack / grant product | Yes | Check the PURP shape rule first. |
 | Verify a consumption build, add an invariant | Yes | See [verification.md](references/verification.md). |
 | Set up usage resources, units, policies, grants (Help-grounded) | Yes | See [usage-setup.md](references/usage-setup.md). |
+| Share one grant across assets; bind to an account, contract or tenant | Yes | See [binding-targets.md](references/binding-targets.md). |
 | Choose or configure rate cards, tiers, rating procedures | No | Use [`rate-management`](../rate-management/SKILL.md). |
 | Reset an org or account holding usage data | Yes | Convergent teardown, below. |
 | Understand a usage object's fields/relationships | Partly | Object reference is `revenue-cloud-data-model/references/domains/usage.md`. |

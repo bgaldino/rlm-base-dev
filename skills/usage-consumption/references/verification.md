@@ -100,6 +100,10 @@ window. A linked commitment that drew nothing while its anchor rated overage in 
 window FAILS — see `building-usage-assets.md` for the backdated case that produces it.
 `qb_usage.py report` lists buckets unscoped, every period together.
 
+Both correlate usage by grant binding target, not by asset: a summary rated for an account,
+contract or custom object has no `AssetId`, and assets bound to one target share a single row
+([binding-targets.md](binding-targets.md)).
+
 ## Reading a suspicious result
 
 Before concluding the rates are wrong:

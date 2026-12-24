@@ -81,6 +81,15 @@ that already exists on the account (via ``BindingInstanceTargetId``), e.g.::
 
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 
+Sharing a wallet across assets
+------------------------------
+``--binding-target account`` binds the line to the quote's own account, so every asset
+bound to that account draws one shared grant. Pass a ``Contract`` or
+``BindingObjectCustomExt`` record id instead to bind to that record. The rates are then
+stored per target (``BindingObjectRateCardEntry``), not per asset. The target can't be
+changed once the asset exists. See
+``skills/usage-consumption/references/binding-targets.md``.
+
 Prerequisites
 -------------
 Every product is keyed on ``Product2.StockKeepingUnit``, so set it on any product you use.
@@ -107,6 +116,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -498,10 +508,12 @@ def place_quote(org, ids, account, start, end, quantity, period_boundary,
             line["BillingTreatmentId"] = ids["TREATMENT_ID"]
             line["BillingFrequency"] = billing_frequency
         if i == 0:
-            # Only the primary line may bind to a pre-existing anchor ASSET
-            # (that is the Pack case).
-            if ids.get("ANCHOR_ASSET_ID"):
-                line["BindingInstanceTargetId"] = ids["ANCHOR_ASSET_ID"]
+            # Only the primary line may bind to a pre-existing record: the anchor
+            # ASSET (the Pack case), or the --binding-target account, contract or
+            # custom object extension.
+            target = ids.get("ANCHOR_ASSET_ID") or ids.get("BINDING_TARGET_ID")
+            if target:
+                line["BindingInstanceTargetId"] = target
         elif bind_extra:
             # Opt-in only. A Commit product rejects BindingInstanceTargetId
             # entirely — pointed at an anchor Asset *or* at the anchor line in
@@ -944,13 +956,20 @@ def wait_for_assets(org, account_id, sku, timeout, interval, exclude_ids=frozens
     return []
 
 
-def verify_usage_buckets(org, asset_ids):
-    """Confirm the wallets exist: entitlements, account rollup, buckets, rates."""
+def verify_usage_buckets(org, asset_ids, binding_target=""):
+    """Confirm the wallets exist: entitlements, account rollup, buckets, rates.
+
+    An asset bound to an account, contract or custom object gets no AssetRateCardEntry:
+    its rates are BindingObjectRateCardEntry rows on the target, naming it as the source.
+    """
     quoted = ",".join(f"'{i}'" for i in asset_ids)
     counts = {}
     for label, soql in (
         ("TransactionUsageEntitlement",
          f"SELECT COUNT(Id) n FROM TransactionUsageEntitlement WHERE AssetId IN ({quoted})"),
+        ("BindingObjectRateCardEntry",
+         "SELECT COUNT(Id) n FROM BindingObjectRateCardEntry WHERE BindingObjectId = "
+         f"{soql_str(binding_target)} AND SourceAssetId IN ({quoted})") if binding_target else
         ("AssetRateCardEntry",
          f"SELECT COUNT(Id) n FROM AssetRateCardEntry WHERE AssetId IN ({quoted})"),
     ):
@@ -999,6 +1018,10 @@ def build_one(org, account, args):
                              args.anchor_sku, args.record_name)
     print(f"  opportunity  {ids['OPP_ID']}  ({ids['CURRENCY']}, "
           f"{ids.get('SKU0_SELLING_MODEL')})")
+    if args.binding_target:
+        ids["BINDING_TARGET_ID"] = (ids["ACCOUNT_ID"] if args.binding_target == "account"
+                                    else args.binding_target)
+        print(f"  binding      {ids['BINDING_TARGET_ID']}")
 
     # --require-term-end must fail BEFORE the quote is placed and the order activated:
     # the resolved selling model is already known here (create_opportunity emitted
@@ -1080,7 +1103,8 @@ def build_one(org, account, args):
     # check into an informational print for those products; the asset itself is
     # still confirmed to exist above.
     if not args.skip_usage_verify:
-        counts = verify_usage_buckets(org, [a["Id"] for a in assets])
+        counts = verify_usage_buckets(org, [a["Id"] for a in assets],
+                                      ids.get("BINDING_TARGET_ID", ""))
         for k, v in counts.items():
             print(f"  {'OK ' if v else 'GAP'}          {k} = {v}")
         if not all(counts.values()):
@@ -1149,6 +1173,11 @@ def main():
                     help="bind the line to this product's existing asset on the "
                          "account (required for Pack products, which draw down "
                          "against an anchor and cannot stand alone)")
+    ap.add_argument("--binding-target", default="", metavar="account|RECORD_ID",
+                    help="bind the --sku line to the quote's own account ('account'), or to a "
+                         "Contract or BindingObjectCustomExt record id, so every asset bound to "
+                         "it shares one wallet. Can't be changed once the asset exists. Not for "
+                         "Commit products")
     # Deliberately NOT restricted to the three type values: a type is not unique
     # (QB-DAT-THPT has 'Term Monthly' and 'Term Annual', both TermDefined), so the
     # model NAME must be passable to disambiguate. Matching tries name first, then
@@ -1229,6 +1258,16 @@ def main():
                      "wouldn't end on the anniversary; pick another --start")
 
     accounts = [a.strip() for a in args.accounts.split(",") if a.strip()]
+    if args.binding_target:
+        if args.anchor_sku:
+            ap.error("--binding-target and --anchor-sku both set the line's one binding target; pass one")
+        if args.binding_target != "account":
+            if not re.fullmatch(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?", args.binding_target):
+                ap.error("--binding-target takes 'account' or a record id, "
+                         f"got {args.binding_target!r}")
+            if len(accounts) != 1:
+                ap.error("--binding-target with a record id belongs to one account; "
+                         "pass a single --accounts value")
     if args.record_name and len(accounts) != 1:
         ap.error("--record-name names one account's opportunity and quote; pass a single --accounts value")
     print(f"org={args.org}  sku={args.sku}  {args.start} -> {args.end}  "
