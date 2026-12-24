@@ -76,8 +76,9 @@ Then confirm the decision table is Fresh ([decision-tables](../../decision-table
 ## Open questions
 
 - Standard vs custom book behavior in the Price Management app (Help is vague on "create your own standard price book").
-- Whether the price book validity range is enforced at pricing time or only at quote selection; Help
-  only says it determines validity. The list-price step itself does not test validity dates; it
+- Whether the price book validity range is enforced at quote selection; Help only says it determines validity. At pricing
+  time it isn't: the dev guide says Salesforce Pricing considers neither a price book's Active status nor its validity
+  dates [Dev guide: deployment-salesforce-pricing-additional-info]. The list-price step itself does not test validity dates; it
   uses whatever single row the lookup returns. Don't promise date-based exclusion at pricing time
   without checking the lookup [Platform behaviour, traced].
 

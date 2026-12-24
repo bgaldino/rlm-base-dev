@@ -264,8 +264,9 @@ bound. The line must still pass the step's input checks:
 - `StartProrationPeriod` reached the step as `Anniversary`: `run_headless_pricing.py` sends the line attribute
   `PeriodBoundary` with that value when the line has none. A line without it failed with `INVALID_PERIOD_BOUNDARY` in an
   earlier run ([runtime](../../../pricing-debug/references/runtime-and-observability.md)). `AllowPartialProrationPeriods`
-  reached the step as false, so a blank there wasn't tested. `SubscriptionTerm` and
-  `SubscriptionTermUnit` were bound but blank, and the line passed on its end date. [Measured: 2026-12-24, 264, used Enterprise scratch build]
+  reached the step as false, so a blank there wasn't tested. In the runs
+  without `PricingTermUnit` on the line, `SubscriptionTerm` and `SubscriptionTermUnit` were bound but blank, and copies A
+  and B passed on the line's end date. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 
 Two such copies, same line, with an end date and no term unit [Measured: 2026-12-24, 264, used Enterprise scratch build]:
 
@@ -282,15 +283,16 @@ Two such copies, same line, with an end date and no term unit [Measured: 2026-12
   example) would move alone [inferred].
 - **Copy B is not a finished recipe.** The line total follows the count, but `NetTotalPrice` and `TotalAmount` don't, and at
   the fresh-org value 0 the line total is 0. [Open: find what else must be rebound for `NetTotalPrice` and `TotalAmount` to
-  follow (the shipped prorated steps write `ItemNetTotalPrice`, this one `TotalLineAmount`), then save a quote line; every
-  run here was headless]
+  follow, then save a quote line; every run here was headless] A likely lead [inferred]: prorated lines get a second
+  Subscription Price step that writes `ItemNetTotalPrice`, and One Time lines don't [Repo].
 - **On these One Time lines, a failed proration check blanked most totals, and the headless response said so only in the
   waterfall.** With `ProrationPeriod` bound to `PricingTermUnit` and no `PricingTermUnit` on the line (field at 0 and at
   3), the copy with the Proration step returned a blank `PricingTermCount`, `TotalLineAmount`, `Subtotal` and
   `TotalAmount`, with status Completed and an empty `pricingProcessErrors`; `NetTotalPrice` still came back as 3,198.
   Copy A did the same for a line with no end date and no term (field at 0). The code (`INVALID_PRORATION_PERIOD`,
   `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build]
-  - Term Defined and Evergreen lines weren't run, and may lose different totals: their prorated Subscription Price steps
-    write `ItemNetTotalPrice`, where the One Time step writes `TotalLineAmount` [Repo].
+  - Term Defined and Evergreen lines weren't run, and may lose more totals. In the shipped procedure those that are
+    prorated go through two Subscription Price steps on `PricingTermCount`: one writes `ItemNetTotalPrice`, the other
+    `TotalLineAmount`. A One Time line has only the second kind, on a constant 1. [Repo]
   - These copies weren't placed on a quote. On a Term Defined line, Place returned `END_DATE_MISSING` to the caller
     ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)) [Measured: 2026-12-18, 264, scratch build].
