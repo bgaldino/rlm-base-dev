@@ -50,7 +50,7 @@ Creating an entry from the cost book record pre-fills the book; from the Cost Bo
 
 ## How pricing uses it
 
-- Not read by default tables; requires a decision table on `CostBookEntry` (shipped `RLM_CostBookEntries`, mapped to `NGPDefaultRecipe` as a recipe table mapping). [Repo: ../pricing-wiring/SKILL.md]
+- Not read by default tables; requires a decision table on `CostBookEntry` (shipped `RLM_CostBookEntries`, mapped to `NGPDefaultRecipe` as a recipe table mapping). [Repo: ../../pricing-wiring/SKILL.md]
 - The cost step reads the `RLM_CostBookEntries` decision table, the indirect route described above.
   It populated `ItemUnitCost__std` (231.28) and cost and margin followed. A product with no entry
   priced Completed with blank cost and margin and no error. This confirms the indirect route and does

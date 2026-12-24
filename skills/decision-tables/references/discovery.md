@@ -1,6 +1,6 @@
 # Decision Tables - Discovery
 
-Detail for the *Discovery* section of [SKILL.md](../SKILL.md).
+Detail behind Quick Rule 5 of [SKILL.md](../SKILL.md).
 
 Always start here. Counts and names differ per release and per feature flag.
 

@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **295** Markdown files under `skills/`
+- Skills inventoried: **297** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -101,8 +101,10 @@
 - `skills/context-service/references/runtime-and-persistence.md`
 - `skills/decision-tables/SKILL.md`
 - `skills/decision-tables/references/authoring-and-data-model.md`
+- `skills/decision-tables/references/build-refresh-tasks.md`
 - `skills/decision-tables/references/discovery.md`
 - `skills/decision-tables/references/examples-and-platform-facts.md`
+- `skills/decision-tables/references/freshness-verdicts.md`
 - `skills/decision-tables/references/lifecycle-and-refresh.md`
 - `skills/decision-tables/references/qualification-table-refresh.md`
 - `skills/decision-tables/references/refresh-permissions.md`

@@ -198,7 +198,7 @@ Scripts in `scripts/docgen/` support document generation workflows.
 Install deps first: `pip install -r scripts/docgen/requirements.txt`
 
 ```bash
-# ODT workflows are covered by ../odt-authoring/SKILL.md (docgen_odt_* commands).
+# ODT workflows are covered by ../../odt-authoring/SKILL.md (docgen_odt_* commands).
 
 # Extract all mustache tokens from a .docx template
 python scripts/docgen/docgen_template_extract_tokens.py template.docx
