@@ -109,8 +109,8 @@ behaviour, invoice/credit-memo verification and the verifier `scripts/backdated_
 **Place failures and line dates.** When the only line of a Place failed (a validation rule on a quote line, a
 platform refusal on an order line), the response reported `isSuccess` false there, but the header was still committed, with
 no lines; a direct order Place with a line starting before the order start is refused [Measured: 2026-11-26, 264.12.x
-(USA796), ent-sb0 harness build]. Whether a quote line can start before its quote is Open. Not every refusal leaves a header; with one failing line
-of two, neither line was committed but the header was (in-process) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
+(USA796), ent-sb0 harness build]. Whether a quote line can start before its quote is Open. In-process, not every refusal leaves a header, and with one failing
+line of two, neither line was committed but the header was [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
 build].
 
 **Amend, renew and cancel inputs beyond the dev guide.** `initiateAmendment` also takes `amendOpportunityId`, and
