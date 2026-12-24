@@ -177,9 +177,9 @@ When `mappingType` is `CONTEXT`, the utility:
 
 ### Refused Requests
 
-The task fails, with a non-zero exit, on the first request the platform refuses, and names the request and the platform's message. Earlier requests of the run stay applied. If the run had deactivated the definition (`deactivate_before`), the message names it, because it may still be inactive.
+The task fails, with a non-zero exit, on the first request the platform refuses, and names the request and the platform's message. (If only the list of definitions is refused, it looks the definition up by name instead.) Earlier requests of the run stay applied. If the run had deactivated the definition (`deactivate_before`), the message names it, because it may still be inactive.
 
-A plan can be applied again as long as it uses the sections that look for what already exists: `contextNodeDefinitions`, `contextMappings`, `contextAttributesByName`, `mappingRules` and `contextTagsByName`. `contextNodes`, `contextTags` and node mappings inside `contextMappingUpdates` are sent as written, and the platform refuses a node, a tag or a node mapping that is already there (`DUPLICATE_VALUE`). A second run of such a plan fails, so use those sections once, or use the others instead.
+A plan can be applied again as long as it uses the sections that look for what already exists: `contextNodeDefinitions`, `contextMappings`, `contextAttributesByName`, `mappingRules` and `contextTagsByName`. Setting a mapping's `isDefault` again to the value it has is accepted too. `contextNodes`, `contextTags` and node mappings without a `contextNodeMappingId` inside `contextMappingUpdates` are posted every time, and the platform refuses a node, a tag or a node mapping that is already there (`DUPLICATE_VALUE`). A second run of such a plan fails, so use those sections once, or use the others instead.
 
 ### Verification Mode
 
