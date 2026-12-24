@@ -70,19 +70,22 @@ The Revenue Cloud release-diff baseline stays in `docs/erds/erd-data.json`; the 
 `docs/erds/contracts-erd-data.json`, which the viewer merges with it. Read
 [`contracts-clm-extension.md`](references/contracts-clm-extension.md) before refreshing it for a later release: why it is
 separate, the extract command with its object list, and the second-org cross-check to run before updating the snapshot.
+Keep CLM diffs out of the release baseline until a previous-release CLM snapshot with the same object selection exists.
 
 ## Common Workflows
 
 ### A. Refresh ERD after a release upgrade
 
 Read [`release-refresh.md`](references/release-refresh.md) before you run a refresh: every command with its options, the
-262 → 264 run as the worked example, why steps 1 and 5 want opposite org pairs, and the count sweep. In order:
+262 → 264 worked example (it defines the org-alias placeholders), why steps 1 and 5 want opposite org pairs, and the
+count sweep. In order:
 
 1. Build TWO scratch orgs of the SAME shape on the target release, through the build harness (`AGENTS.md` DO NOT 10),
    each with its own `--run-id`, and `--keep-orgs`.
 2. Run `extract_schema.py` on both and confirm they agree field-for-field before trusting either; a difference is org
    noise, not schema, so resolve it first. Pass no object flag, and do NOT pass `--all-objects` (it fails with
-   `EXCEEDED_ID_LIMIT`). Commit only ONE snapshot per release.
+   `EXCEEDED_ID_LIMIT`). Capture from an org with no custom objects, or polymorphic `refersTo` lists name them. Commit
+   only ONE snapshot per release.
 3. Run `diff_schemas.py` against the PREVIOUS release's committed snapshot, not a live old org.
 4. Change the ERD:
    - **4a. Additions:** `validate_erd_against_org.py --org <alias> --patch`. The ERD gains a new object only through
@@ -98,13 +101,13 @@ Read [`release-refresh.md`](references/release-refresh.md) before you run a refr
    by exactly the release's removals.
 
 Then sweep the old figures out of the **four** docs that restate them (`docs/erds/README.md`,
-`skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file) by grepping the outgoing numbers, and
-run `python tests/test_erd_doc_counts.py`, which gates part of that sweep. **A domain's object count and a diagram's
+`skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file with its references) by grepping the outgoing
+numbers, and run `python tests/test_erd_doc_counts.py`, which gates part of that sweep. **A domain's object count and a diagram's
 entity count are different numbers**; never read one off the other.
 
 Read [`reconcile-behaviour.md`](references/reconcile-behaviour.md) before any `--patch` run, or when a describe errors
-or reads not found: what `--patch` corrects (it now reconciles fields the ERD already has) and what stays a hand edit,
-the retries and aborts, and the evidence. Its rules:
+or reads not found: what `--patch` corrects (existing fields too) and what stays a hand edit, the retries and aborts,
+and the evidence. Its rules:
 
 - Run a live reconcile as a System Administrator on a full build of the release: a restricted user's run records that
   user's access as schema.
@@ -166,8 +169,9 @@ The standard `safe_only` mode of `cleanup_orphan_erd_fields.py` only removes cla
 
 Read [`orphan-pitfalls.md`](references/orphan-pitfalls.md) while you classify, before you call a field an artifact or
 remove one: the chapter-sweep signature (20+ orphans on an entity with 4-10 real fields), self-`Id` suffixes, sibling
-pollution, the DRO definition and runtime pairs (don't conflate them), polymorphic lookups and casing. **Always keep** currency-conversion fields
-(`*CnvAmount`, `*CnvRate`, `*CnvDate`, `*IsoCode`): they are canonical RC schema, gated by invoicing or multi-currency.
+pollution, the DRO definition and runtime pairs (don't conflate them), polymorphic
+lookups and casing. **Always keep** currency-conversion fields (`*CnvAmount`, `*CnvRate`, `*CnvDate`, `*IsoCode`): they
+are canonical RC schema, gated by invoicing or multi-currency.
 
 ## What Was Verified
 

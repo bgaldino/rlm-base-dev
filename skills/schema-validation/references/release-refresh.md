@@ -2,8 +2,8 @@
 
 Read this before you run Workflow A of [`schema-validation`](../SKILL.md), or when a figure in the ERD docs disagrees
 with `erd-data.json`. It holds every command of the refresh in order, with the 262 → 264 run as the worked example, and
-the sweep of the counts the docs restate. How `--patch` decides a field is in
-[`reconcile-behaviour.md`](reconcile-behaviour.md).
+the sweep of the counts the docs restate. How `--patch` decides a field, and why a
+snapshot is captured from an org with no custom objects, is in [`reconcile-behaviour.md`](reconcile-behaviour.md).
 
 ## The commands, in order
 
@@ -100,7 +100,8 @@ python scripts/erd/build_erds.py
 
 Then sweep the figures out of the **four** docs that restate them —
 `docs/erds/README.md`, `skills/revenue-cloud-data-model/SKILL.md`,
-`scripts/ai/README.md`, and `skills/schema-validation/SKILL.md`. All four carry object and field counts with no
+`scripts/ai/README.md`, and `skills/schema-validation/SKILL.md` with its
+`references/` (not the dated `verification-history.md`). All four carry object and field counts with no
 generator behind them, so they go stale silently. The 262→264 refresh swept the first
 two and `skills/schema-validation/SKILL.md` and **missed `scripts/ai/README.md`**, leaving `query_erd.py stats`
 printing 264 figures while its own README described 262 — so sweep by grepping the
