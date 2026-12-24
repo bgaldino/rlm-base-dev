@@ -214,9 +214,9 @@ In order:
    [inferred]. It records each step and can `resume` a failed or interrupted build. The org
    lasts [one day](docs/guides/org-operations.md#create-a-scratch-org) unless you raise `days`.
 
-   To use plain CumulusCI instead, create the org with `cci org scratch ent <alias>`, then run
-   `cci flow run prepare_rlm_org --org <alias>`. That run can't resume: after a failure it
-   starts again from the first step.
+   To use plain CumulusCI instead, register the org with `cci org scratch ent <alias>`, then run
+   `cci flow run prepare_rlm_org --org <alias>`, which creates the org and builds it. That run
+   can't resume: after a failure it starts again from the first step.
 
    A spun org already carries the build; run the post-spin checks instead.
 4. **Verify it** with [Verify your org](docs/guides/org-operations.md#verify-your-org).

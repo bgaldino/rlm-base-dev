@@ -357,7 +357,7 @@ For scratch-org creation, authenticate the Dev Hub separately in Salesforce CLI:
 sf org login web --alias devhub --set-default-dev-hub --instance-url https://login.salesforce.com
 ```
 
-Create and build the target scratch org using the [org-operations quick start](org-operations.md#create-a-scratch-org); the build harness it uses creates the org and registers its CCI alias.
+Once Step 11 passes, create and build the target scratch org using the [org-operations quick start](org-operations.md#create-a-scratch-org); the build harness it uses creates the org and registers its CCI alias.
 
 ### Step 11 — Verify the full setup
 

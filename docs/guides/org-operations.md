@@ -96,10 +96,11 @@ otherwise.
 A full build goes through the [build harness](#build-harness-and-tui). It creates the
 scratch org, runs the `prepare_rlm_org` flow, records each step and can resume a failed
 or interrupted build. An AI agent always builds through the harness
-([AGENTS.md](../../AGENTS.md), DO NOT 10). A person can instead create the org with
-`cci org scratch ent <alias>` and run `cci flow run prepare_rlm_org --org <alias>`; that run
-can't resume, so after a failure it starts again from the first step. Running the flow on an
-org you already have is covered under [Deploy to an Existing Org](#deploy-to-an-existing-org).
+([AGENTS.md](../../AGENTS.md), DO NOT 10). A person can instead register the org with
+`cci org scratch ent <alias>` and run `cci flow run prepare_rlm_org --org <alias>`, which
+creates the org and builds it; that run can't resume, so after a failure it starts again
+from the first step. Running the flow on an org you already have is covered under
+[Deploy to an Existing Org](#deploy-to-an-existing-org).
 
 ### Create a Scratch Org
 

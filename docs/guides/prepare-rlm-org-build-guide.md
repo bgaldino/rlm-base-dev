@@ -283,8 +283,8 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 Read [Before the first build](build-harness.md#before-the-first-build) for what it needs. The org lasts
 [one day](org-operations.md#create-a-scratch-org) unless you raise `days`.
 
-To use plain CumulusCI instead, create the org and run the flow yourself. This run can't resume: after a
-failure it starts again from the first step.
+To use plain CumulusCI instead, register the org and run the flow yourself; the flow creates
+the org on first use. This run can't resume: after a failure it starts again from the first step.
 
 ```bash
 cci org scratch ent <alias>
