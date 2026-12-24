@@ -48,9 +48,9 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 
 | Script | Purpose | Output |
 |---|---|---|
-| `scripts/erd/validate_erd_against_org.py` | Diff ERD against a single org (find missing fields/relationships, find orphans) | `docs/erds/validation-report.md` |
+| `scripts/erd/validate_erd_against_org.py` | Diff ERD against a single org (find missing fields/relationships, find orphans) | `--report <path>` (use `/tmp`) |
 | `scripts/erd/schema_diff/extract_schema.py` | Extract full schema from one org as JSON | `scripts/erd/schema_diff/<release>-schema.json` |
-| `scripts/erd/schema_diff/diff_schemas.py` | Diff two schema JSONs (one release against the next) with optional SFDMU plan impact analysis; reports carry an auto-generated banner, so regenerate rather than hand-edit them. Exception: `262-vs-264-diff.md` carries manual corrections that regeneration destroys; re-apply them from git history (see its caveat) | `scripts/erd/schema_diff/<old>-vs-<new>-diff.md` |
+| `scripts/erd/schema_diff/diff_schemas.py` | Diff two schema JSONs (one release against the next) with optional SFDMU plan impact analysis; reports are generated, but a committed one may hold manual caveats that regeneration destroys, as `262-vs-264-diff.md` does (`release-refresh.md` step 3) | `scripts/erd/schema_diff/<old>-vs-<new>-diff.md` |
 | `scripts/erd/cleanup_orphan_erd_fields.py` | Classify orphans (pdf_artifact / documented / documented_rel) and optionally remove | `docs/erds/orphan-candidates*.md` |
 | `scripts/erd/cleanup_erd_data.py` | Fix data-quality issues in ERD (typos, wrong types, missing domainShort) | In-place patch |
 | `scripts/erd/erd_reconcile.py` | The one place that decides what an org (live or snapshot) says about a field the ERD already has; `normalize` fixes spelling only (no org). Used by `validate_erd_against_org.py` for both the report and `--patch` | `docs/erds/data/*.json` |
@@ -99,7 +99,7 @@ count sweep. In order:
 5. List orphans with `cleanup_orphan_erd_fields.py --dry-run`. Unlike step 2 this wants COMPLEMENTARY shapes: add a
    differently shaped org of the same release, or treat the output strictly as candidates and confirm each by step
    4b's test or the platform's schema definitions.
-6. Rewrite the whole `metadata` block, then run `build_erds.py`.
+6. Rewrite the whole `metadata` block (4b's kept fields go in `note`), run `erd_shards.py split`, then `build_erds.py`.
 7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
    by exactly the fields you deleted (those 4b kept stay listed).
 
@@ -202,7 +202,7 @@ files in the repo, never the org.
 - `python tests/test_erd_field_gate.py` and `python tests/test_erd_doc_counts.py` pass.
 - After any `--patch` or `--apply`, `git diff --stat docs/erds/` shows only the files you meant to
   change, and the candidates report was read before `--apply --safe-only`.
-- A field removal is backed by the platform's schema definitions (Workflow B) or a live describe, not by one org's list alone.
+- A field removal is backed by the platform's schema definitions (Workflow B) or step 4b's test, not by absence alone.
 
 ## Related
 
