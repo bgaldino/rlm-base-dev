@@ -10,8 +10,8 @@ yet. These checks script the SOQL rows (sf_query, sf_apex and time.sleep are stu
 gap and for the cases around it.
 
 It also covers the check orchestrate makes before it sends any Apex
-(scripts/usage_tools_check.py): the org must hold the class it calls and an active version
-of the flow it starts. `sf` is stubbed there too.
+(scripts/usage_tools_check.py): the org must hold the class it calls and the flow it starts.
+`sf` is stubbed there too.
 """
 import contextlib
 import importlib.util
@@ -234,8 +234,9 @@ check("a missing class exits 3", code == 3 and error is None, f"code={code} erro
 check("names what is missing and says nothing was started",
       "this org has no Apex class X" in out and "Nothing was started." in out, out)
 check("and sends no Apex and reads no journal",
-      fake.apex_runs == 0 and fake.sleeps == [] and "pass " not in out,
-      f"apex_runs={fake.apex_runs} sleeps={fake.sleeps}\n{out}")
+      fake.apex_runs == 0 and fake.sleeps == [] and fake.journals == [3, 0]
+      and "pass " not in out,
+      f"apex_runs={fake.apex_runs} sleeps={fake.sleeps} journals={fake.journals}\n{out}")
 
 print("the check itself: scripts/usage_tools_check.py")
 from scripts import usage_tools_check as needs  # noqa: E402
