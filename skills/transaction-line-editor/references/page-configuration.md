@@ -71,6 +71,51 @@ after an anchor, so at most it can add a property the template lacks.
 | Group field on the line | `QuoteLineItem.QuoteLineGroup.Name[QuoteLineGroup]` |
 | Group ramp field (`groupRampFields`) | `QuoteLineGroup.RampUpliftType` |
 
+### Register and check a feature-gated patch
+
+To add a feature-gated custom column to the quote line editor, here a field `QuoteLineItem.RLM_Example__c` that
+ships only with flag `example`, add it to the sales transaction
+context definition ([`context-service`](../../context-service/SKILL.md)), then create or extend
+`templates/flexipages/patches/example/RLM_Quote_Record_Page.yml`:
+
+```yaml
+feature: example
+feature_flag: example
+patches:
+  - type: add_sales_txn_line_editor_field
+    property: displayFields          # default; also sidepanelDetailFields, viewRampDetailFields, adjustmentTypeFields
+    after: "QuoteLineItem.DiscountAmount"
+    fields:
+      - "QuoteLineItem.RLM_Example__c"
+```
+
+If `patches/example/` is a new directory, register it with its gate in
+`scripts/ux/_flags.py::FLEXIPAGE_PATCH_ORDER`; the assembler applies only listed directories and
+never reads the YAML's `feature_flag:` key. If `example` is also a new flag, add it to
+`project.custom` in `cumulusci.yml` and to `scripts/ux/_flags.py::UX_KNOWN_FLAGS` (the assembler
+treats any other flag as off, and `ux_tool.py` rejects it in `--flag`). Then check both flag
+states into a scratch directory, which leaves `unpackaged/post_ux/` alone:
+`python scripts/ux/ux_tool.py assemble --flag example=true --output-path <scratch_dir>` (the field is
+in the quote page) and the same with `example=false` (it isn't). Finish with
+`cci task run assemble_and_deploy_ux -o deploy false` at the committed default flags
+[Repo: scripts/ux/_patch_ops.py, scripts/ux/_flags.py, scripts/ux/ux_tool.py].
+
+### What the two pages ship
+
+What this repo ships today (snapshot, 2026-11-10) [Repo: the two page templates]:
+
+| Page | Line editor tab | Components in the tab | Line editor properties set |
+|------|-----------------|-----------------------|----------------------------|
+| Quote | `Quote Lines` (active tab) | Progress Indicator, STLE, Transaction Summary | `displayFields` (14 in the template), `adjustmentTypeFields` (Discount Amount, Discount), `sidepanelDetailFields`, `viewRampDetailFields`, `groupRampFields`, `enableQuickAdd`, `enableSidepanel` |
+| Order | `Standard.Tab.transactionLines` | STLE, Transaction Summary (Progress Indicator is in the header region) | `enableQuickAdd`, `enableSidepanel` only; columns are the component defaults |
+
+Neither page sets the line editor's header action buttons, so both use the default layout. One
+patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` adds
+`QuoteLineItem.RLM_Approval__c` with `add_display_field`, gated on `approvals`
+(on by default), so a default build deploys 15 quote columns. The record-page highlights panel (`force_highlightsPanel`
+`actionNames`), a separate component, carries `BrowseCatalog` on both pages and
+`CreateRampSchedule` and `QuoteAdjustment` on the quote page.
+
 ## 2. Display columns
 
 [Help: ind.qocal_select_fields_for_the_line_editor]
