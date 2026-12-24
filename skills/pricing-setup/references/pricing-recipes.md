@@ -5,7 +5,8 @@
 > `ind.pricing_view_pricing_recipes.htm`, `ind.pricing_sync_decision_tables_in_a_pricing_recipe.htm`,
 > `ind.pricing_automate_pricing_data_sync.htm`; repo: `../../pricing-wiring/SKILL.md` section A,
 > `datasets/tooling/PricingRecipeTableMappings/README.md`. Page paths read on a used 264 Enterprise scratch
-> build on 2026-12-24; the rest not live-verified.
+> build on 2026-12-24; the rest not live-verified
+> except where marked measured.
 
 A pricing recipe groups the decision tables a pricing procedure may read, and is the single place that
 says how those tables are used. Each subtype has one default recipe (set it on the Pricing Recipes page, below);
@@ -27,7 +28,7 @@ Permission for all steps: Salesforce Pricing Design Time. [Help]
 2. On the recipe's row menu choose **Mark as Default** (the menu also has Clone, Delete and Sync; Mark as Default and Delete are disabled on the recipe that is already the default) [Measured: 2026-12-24, 264, used Enterprise scratch build].
    Help instead sends you to **Select a Pricing Recipe** in Salesforce Pricing Setup [Help: ind.pricing_view_pricing_recipes.htm]; that page had no such setting [Measured: 2026-12-24, 264, used Enterprise scratch build].
    Help also says an org has only one active recipe, while its create article gives each subtype its own default [Help: ind.pricing_create_new_pricing_recipe.htm]; the page itself speaks only of a default [Measured: 2026-12-24, 264, used Enterprise scratch build].
-   The `PricingRecipe` record has an `IsActive` field and no default field [Dev guide: sforce-api-objects-pricingrecipe]. Where these skills say "active recipe", they mean that field; how it relates to Mark as Default wasn't tested. [Open: mark a second recipe as default and read `IsActive` on both]
+   The `PricingRecipe` record has an `IsActive` field and no field that marks a recipe as the default [Dev guide: sforce-api-objects-pricingrecipe]. Where these skills say "active recipe", they probably mean that field [inferred]; how it relates to Mark as Default wasn't tested. [Open: mark a second recipe as default and read `IsActive` on both]
 3. Activating Salesforce Pricing creates the predefined recipe `NGPDefaultRecipe`, mapped to all predefined decision tables. [Help]
 
 **Create a recipe** (when the predefined one is not enough; decision tables must already exist) [Help: ind.pricing_create_new_pricing_recipe.htm]

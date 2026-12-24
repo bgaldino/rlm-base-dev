@@ -280,10 +280,15 @@ Two such copies, same line, with an end date and no term unit [Measured: 2026-12
   example) would move alone [inferred].
 - **Copy B is not a finished recipe.** The line total follows the count, but `NetTotalPrice` and `TotalAmount` don't, and at
   the fresh-org value 0 the line total is 0. [Open: find what else must be rebound for `NetTotalPrice` and `TotalAmount` to
-  follow, then save a quote line; every run here was headless]
-- **In a headless run, a failed proration check blanks most totals and says so only in the waterfall.** With
-  `ProrationPeriod` bound to `PricingTermUnit` and no `PricingTermUnit` on the line (field at 0 and at 3), the copy with the Proration step returned a blank
-  `PricingTermCount`, `TotalLineAmount`, `Subtotal` and `TotalAmount`, with status Completed and an empty
-  `pricingProcessErrors`; `NetTotalPrice` still came back as 3,198. So did copy A for a line with no end date and no term (field at 0). The code
-  (`INVALID_PRORATION_PERIOD`, `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build] Place
-  returned `END_DATE_MISSING` to the caller instead ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)).
+  follow (the shipped prorated steps write `ItemNetTotalPrice`, this one `TotalLineAmount`), then save a quote line; every
+  run here was headless]
+- **On these One Time lines, a failed proration check blanked most totals, and the headless response said so only in the
+  waterfall.** With `ProrationPeriod` bound to `PricingTermUnit` and no `PricingTermUnit` on the line (field at 0 and at
+  3), the copy with the Proration step returned a blank `PricingTermCount`, `TotalLineAmount`, `Subtotal` and
+  `TotalAmount`, with status Completed and an empty `pricingProcessErrors`; `NetTotalPrice` still came back as 3,198.
+  Copy A did the same for a line with no end date and no term (field at 0). The code (`INVALID_PRORATION_PERIOD`,
+  `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build]
+  - Term Defined and Evergreen lines weren't run, and may lose different totals: their prorated Subscription Price steps
+    write `ItemNetTotalPrice`, where the One Time step writes `TotalLineAmount` [Repo].
+  - These copies weren't placed on a quote. On a Term Defined line, Place returned `END_DATE_MISSING` to the caller
+    ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)) [Measured: 2026-12-18, 264, scratch build].
