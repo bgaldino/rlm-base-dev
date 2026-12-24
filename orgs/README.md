@@ -38,18 +38,20 @@ two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)
 | `ent-sdb39` | Enterprise | Pins an `instance`; adds `LargeTransactionPilot` | Comparing large deals with the pilot. A `large_stx` build doesn't need it. Without it, large-deal pricing fails; whether the pilot changes that is untested. The build never bills large deals, with or without it ([build guide](../docs/guides/prepare-rlm-org-build-guide.md), Large Sales Transaction). |
 | `ent-datacloud` | Enterprise | No `instance`; adds `CustomerDataPlatform`, `CustomerDataPlatformLite` and `customerDataPlatformSettings`; **lacks** `agentPlatformSettings`, `industriesSettings` and `omniStudioSettings` | Data Cloud (Data 360) work. |
 | `dev-r0`, `dev-r1`, `dev-sb0` | Developer | As `dev`; each pins an `instance` | The `dev` shape on a particular instance. |
-| `ent-mfg` (`ent-mfg.json`) | Enterprise | Adds `IndustriesManufacturing`, `IndustriesManufacturingCmty`, `IndustriesMfgRebates` and `IndustriesMfgTargets`; same settings; sets `"release": "previous"` | Manufacturing (mfg) work only. See [The manufacturing shape](#the-manufacturing-shape). |
+| `ent-mfg` (`ent-mfg.json`) | Enterprise | Adds `IndustriesManufacturing`, `IndustriesManufacturingCmty`, `IndustriesMfgRebates` and `IndustriesMfgTargets`; same settings | Manufacturing (mfg) work only. See [The manufacturing shape](#the-manufacturing-shape). |
 
 ## The manufacturing shape
 
 `ent-mfg` is `ent.json` plus four Manufacturing features. A feature can only be chosen when the org is
 created, so sales agreements, rebates and account targets need this shape.
 
-It also sets `"release": "previous"`: the org is created on the release before the Dev Hub's. That gives
-this repo's active release (`salesforce_release_active` in `.claude/skill-manifest.yml`) only while the Dev
-Hub is one release ahead. The Salesforce CLI's definition schema says the option can be used only during a
-release transition period. On a Dev Hub that is on the active release, remove the line. After the transition
-period the line has to go too, and the org then comes up on the Dev Hub's release. Check what you got with
+## Building on the release before the Dev Hub's
+
+A shape that pins no `instance` gives an org on its Dev Hub's release. While the Dev Hub is one release ahead
+of this repo's active release (`salesforce_release_active` in `.claude/skill-manifest.yml`), add
+`"release": "previous"` to the shape in a scratch copy, and don't commit it: the Salesforce CLI's definition
+schema allows the option only during a release transition period. For a build harness run, make that edit in
+the build's own clone, because the harness reads the shape from the working tree. Check what you got with
 `sf org display --target-org <sf_alias>` (`Api Version`).
 
 ## The Unified Promotions settings

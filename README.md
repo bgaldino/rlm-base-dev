@@ -192,8 +192,7 @@ Choose the setup path that fits your workstation:
 
 Building requires a Salesforce org with Revenue Cloud licenses and appropriate
 metadata-deployment permissions; scratch-org creation also requires a Dev Hub on the
-release this branch targets (a scratch org takes its Dev Hub's release, unless its definition
-sets `release`, as [`ent-mfg`](orgs/README.md#the-manufacturing-shape) does).
+release this branch targets (a scratch org takes its Dev Hub's release).
 The data-loading toolchain requires **SFDMU v5.6.4 or later**.
 See the [complete prerequisites](docs/guides/local-installation.md#prerequisites).
 

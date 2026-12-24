@@ -46,7 +46,7 @@ orgs:
       config_file: orgs/ent.json
       days: 30
     ent-mfg:
-      # ent plus the Manufacturing features; pinned to the release before the Dev Hub's.
+      # ent plus the Manufacturing features.
       config_file: orgs/ent-mfg.json
       days: 30
     ent-r0:
