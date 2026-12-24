@@ -222,6 +222,13 @@ check("mfg-pricing writes the schedules before their tiers",
 entries = pricing[order.index("PricebookEntry")]
 check("mfg-pricing matches entries of the standard price book only",
       "WHERE Pricebook2.IsStandard = true" in entries["query"], True)
+# That filter hides a custom price book's entries, so a row for one would never find its record.
+books = [r["Pricebook2.Name"] for r in rows(MFG / "mfg-pricing/PricebookEntry.csv")]
+check("every mfg-pricing entry is in the standard price book", (bool(books), set(books)),
+      (True, {"Standard Price Book"}))
+# With skipExistingRecords, a corrected price would load without an error and never reach the org.
+check("mfg-pricing updates the records it finds",
+      [o for o, d in zip(order, pricing) if d.get("skipExistingRecords")], [])
 
 check("mfg-billing only looks the legal entity up (mfg-tax writes it)",
       [d["operation"] for _, d in passes(MFG / "mfg-billing", "LegalEntity")], ["Readonly"])

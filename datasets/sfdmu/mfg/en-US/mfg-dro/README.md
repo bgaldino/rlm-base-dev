@@ -51,3 +51,15 @@ FulfillmentStepJeopardyRule.csv          # 3 records
 FulfillmentTaskAssignmentRule.csv        # 0 records
 ```
 <!-- generate_plan_readme:end -->
+
+## After every load
+
+Run `update_product_fulfillment_decomp_rules`, reloads included:
+
+```bash
+cci task run update_product_fulfillment_decomp_rules --org <cci_alias>
+```
+
+A reload writes product ids of the org the data came from into `SourceIdentifier` on the six decomposition rules. They stay wrong until
+this task saves the rules again, which puts this org's ids back (264, 2026-12-24). Nothing runs the task for this plan, because no
+flow loads it.
