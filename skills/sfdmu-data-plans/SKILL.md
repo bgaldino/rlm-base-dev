@@ -118,7 +118,7 @@ workaround, and what 5.6.3 still blanks on **extract**.
 
 **If a delete has to stay, scope it.** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of
 Upsert matching. If one can't, give it a `deleteQuery` scoped on a parent's stable key, never the child's own auto-number `Name`,
-and probe it first with `sf sfdmu run … --simulation`, which logs what it would delete and skips all DML. Read
+and probe it first with `sf sfdmu run … --simulation`, which logs how many records it would delete and skips all DML. Read
 [`reload-and-status-objects.md`](references/reload-and-status-objects.md#scoping-a-delete-that-has-to-stay) before writing one: the
 `deleteQuery` form, what a scope can't get past, and the `--canmodify` prompt.
 
@@ -177,12 +177,12 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 | The **plan** (export.json/CSV v5 compliance) | `python scripts/validate_sfdmu_v5_datasets.py`; preview fixes with `--fix-all --dry-run`, apply with `--fix-all` |
 | The plan's **README** against the plan | `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>`; without `--strict`, operation, externalId and missing-object mismatches exit 0 |
 | The plan against the **release** (fields, restricted picklists, required fields) | `python scripts/audit_data_plans.py audit` |
-| The catalog after a layered or partly failed load | `python scripts/sfdmu_product_view.py capture`, then `compare` (exit 1 on any difference) |
+| The catalog after a layered or partly failed load | `python scripts/sfdmu_product_view.py capture`, then `compare` (read-only; exit 1 on any difference) |
 
 A plan outside the repo is skipped and the README check can still pass with zero plans checked: read the "Checked N" count.
 After a load run in the plan directory, delete `reports/` (not gitignored). Read
-[`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new
-release's snapshot, or a plan kept outside the repo.
+[`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new release's snapshot, or a plan
+kept outside the repo.
 
 ## Validation Checks
 
@@ -233,7 +233,7 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 - [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): *Where a plan's CSVs live* and which set a plan reads;
   *Which empty-CSV remedy* a plan needs; the gitignored *Developer scratch area*; composite key values and variant plans
 - [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the *Self-Lookup Edge Case*: how a self-referencing lookup loads; *Multi-Pass
-  Architecture*: the multi-pass layout, with one effective pass per object declaration
+  Architecture*: one effective pass per object declaration
 - [`v5-bugs.md`](references/v5-bugs.md): Bug 4 with examples, and the four fixed bugs
 - [`validation-tools.md`](references/validation-tools.md): validator and checker commands
 - Plan dependency graph: [plan-dependency-graph.md](references/plan-dependency-graph.md)
