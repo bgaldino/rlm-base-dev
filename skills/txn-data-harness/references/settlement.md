@@ -4,8 +4,8 @@ Read this before a run through `credit_applied` or `payment_applied`, or when a 
 has to be resumed. The commands that reverse or apply payments outside a run are in
 [`workflow-and-commands.md`](workflow-and-commands.md).
 
-`--concurrency 1` is required for part-paid and over-paid batches because posting a sibling's invoice could absorb a
-payment between its create and apply.
+Batches with more than one transaction on an account must run `--concurrency 1`: posting a sibling's invoice could absorb
+a payment between its create and apply.
 
 ## The settlement rules in full (Quick Rule 12)
 

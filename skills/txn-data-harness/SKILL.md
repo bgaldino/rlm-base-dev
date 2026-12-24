@@ -37,10 +37,10 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 
 1. **Plan before writes:** run `cli plan` or `generate --dry-run` before creating records.
 2. **Use an sf alias, not a CCI alias:** `--org <sf-alias>`, not a CCI-only alias.
-3. **Use manifests as truth:** inspect and verify by ids in `scripts/txn_data_harness/out/<run_id>.json` (from a plugin
-   install, run with `PYTHONPATH=<install folder>`; the same path is under your current folder or `RLM_OUTPUT_ROOT`).
-   Keep working from one folder or set `RLM_OUTPUT_ROOT`: the harness finds its run files only from the folder they were
-   written under. Manifests hold org record data.
+3. **Use manifests as truth:** inspect and verify by ids in `scripts/txn_data_harness/out/<run_id>.json` (plugin
+   install: same path under your current folder or `RLM_OUTPUT_ROOT`; run with `PYTHONPATH=<install folder>`).
+   Run files are found only from the folder they were written under: stay in one folder or set
+   `RLM_OUTPUT_ROOT`. `step` and `unapply` save back to the manifest file they were given. Manifests hold org record data.
 4. **Start with smoke:** run one small scenario before any volume or concurrency.
 5. **Treat runs as additive:** re-running creates a new batch; there is no idempotency or dedup.
 6. **Verify in Salesforce before claiming success:** `--dry-run` and unit tests do not prove lifecycle behavior.
@@ -59,18 +59,18 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
       `AppUsageAssignment(RevenueLifecycleManagement)`; without that row, activation can silently skip downstream
       BillingSchedule/Asset work.
     - `kind: invoice_ingestion`: skips PST and mints a Draft or Posted `Invoice` directly. Posted requires an active
-      non-taxable `TaxTreatment`; tax-on Posted additionally requires an active **taxable** one.
+      non-taxable `TaxTreatment`; tax-on Posted also requires an active **taxable** one.
 12. **Settlement continues past the Posted invoice on every kind:** `invoice_posted → credit_applied →
     payment_applied`, driven by a scenario `settlement:` block. Batches with more than one transaction on an account
     must run `--concurrency 1` (`cli run` refuses otherwise). At most one credit and one payment are created per run.
-    The block is fixed once a settlement step records it: new options = a new run. A rerun resends a refused write;
-    most other failures, such as a failed, reversed or partly applied memo or an over-applied payment, need a new run.
-    Read [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails: options,
-    application levels, every failure.
-13. **New-product and new-account scaffolds** (evidence: `scenario-kinds.md`):
+    The block is fixed once a settlement step records it: new options = a new run. The org's Application Level
+    (Billing Settings) puts the payment on invoice lines (Line Level) or the invoice (Header Level). A refused write
+    is resent by a rerun; after a lost response a write is never re-sent. Read
+    [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails; some failures need a
+    new run.
+13. **New-product and new-account scaffolds** (more in `scenario-kinds.md`):
     - After creating Product2/PBE rows, run an incremental refresh of `Price_Book_Entry_Decision_Table_v2` before
-      Place, a Force Place or the configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0,
-      even after a Force reprice.
+      Place, a Force Place or the configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0.
     - A direct-placed order needs the account's addresses and a contact before activation; do not require
       `Order.BillToContactId`. Without the `AppUsageAssignment` row (rule 11) it can reach Activated with no billing
       schedule and no error.
@@ -109,7 +109,7 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 | User intent | Use this skill? | Notes |
 | ----------- | --------------- | ----- |
 | Generate Sales/Revenue Cloud demo transactions | Yes | Plan first, then run one smoke scenario. |
-| Mint standalone-billing Draft or Posted invoices (no PST chain) | Yes | Configs and the `TaxTreatment` each needs: Quick Rule 11. |
+| Mint standalone-billing Draft or Posted invoices (no PST chain) | Yes | `15-standalone-billing*.yaml`; which one, and its `TaxTreatment`: `scenario-kinds.md`. |
 | Credit or pay demo invoices (partial, exact, over-payment) | Yes | `target_stage: payment_applied` with a `settlement:` block; see `scenarios/*/17-settlement.yaml`. Both levels verified on 264. |
 | Inspect or continue a partial harness run | Yes | Use manifest-driven `inspect` / `step`. |
 | Verify orders/invoices created by the harness | Yes | Query by manifest ids. |
@@ -125,17 +125,20 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 
 ## Workflow
 
-Read [`workflow-and-commands.md`](references/workflow-and-commands.md) before you run, continue or clean up: the
-commands, the full workflow, the source files, and `scripts/build_quote_to_asset.py` for
-**backdated** quote-to-asset chains. In order: `cli plan`, one smoke `cli run --concurrency 1`, `cli inspect`, SOQL by
-manifest ids, `cli verify` for payments or credits. Scale only after the smoke run verifies cleanly. `cli step` continues
-a partial run; pass `--account` for older manifests or whenever ambiguity would be risky.
+Read [`workflow-and-commands.md`](references/workflow-and-commands.md) before you run, continue or clean up: commands,
+cleanup recipes, files, and `scripts/build_quote_to_asset.py` for **backdated**
+quote-to-asset chains. In order: confirm the `sf` alias, `cli plan`, one smoke `cli run --concurrency 1`, `cli inspect`,
+SOQL by manifest ids, `cli verify` for payments or credits. Scale only after the smoke run verifies cleanly, raising
+`--concurrency` gradually. `cli step` continues a partial run; pass `--account` for older manifests or whenever ambiguity
+would be risky. Before adding a quote-creation path to either tool, read that script's docstring; use Place, not direct
+`QuoteLineItem` DML.
 
 ## Cleanup
 
 Drive cleanup from manifest ids, child → parent: assets/orders, quote, opportunity. Revert activated orders to Draft
-first. Posted invoices and BillingSchedules are not cleanly deletable; settlement payments, credit memos and their
-application records have no probed delete, void or cancel path. Tell the user before attempting cleanup.
+first. Posted invoices and BillingSchedules are not cleanly deletable; settlement payments, credit memos and
+their applications have no probed delete, void or cancel path (`cli unapply` reverses the applications). Tell the user
+before attempting cleanup.
 
 ## Examples
 
@@ -160,18 +163,15 @@ billing-ready account for the target dataset.
 2. Run `cli plan`, then `cli run --concurrency 1` (required).
 3. Inspect the manifest's `settlement` block: `application_level`,
    `payment_mode`, `payment_amount_applied`, `invoice_balance`, warnings.
-4. Verify with `python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
+4. Verify with `cli verify --org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
    `payment_ids`; report its checked and skipped counts). Query by hand only
    what it does not check, such as the credit memo by `credit_memo_ids`.
 
 ### User asks: "Add this bundle with the components we saved, not the defaults"
 
-Use `lifecycle.place_sales_transaction(..., bundle_links=lifecycle.resolve_bundle_links(client, lines))`
-with the root as `lines[0]` and each chosen child after it. It chooses child products only, not
-attribute values. Contract and live checks:
-`scripts/txn_data_harness/docs/contracts-sales-txn-quote.md` → *Bundles with a
-saved composition* (measured: `scenario-kinds.md`). A scenario YAML can't express this yet; call
-the function from Python.
+Call `lifecycle.place_sales_transaction` from Python with `bundle_links`, the root as `lines[0]` and each chosen child
+after it (contract: `scenario-kinds.md`); a scenario YAML can't express this yet. It sets child
+products only, not attribute values.
 
 ### User asks: "Change the PST payload"
 
@@ -194,7 +194,7 @@ python -m scripts.txn_data_harness.cli verify --help
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
+changes, run `cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
 what it does not require (that the credit memo is `Posted`, and its `TotalAmountWithTax` against the
 scenario, by `credit_memo_ids`).
 
