@@ -7,6 +7,7 @@ deactivate, import, activate cycle, and moving a model between orgs.
 
 **Contents:** [Sequence is part of the composite key](#sequence-is-part-of-the-composite-key) ·
 [Making a change reach an org](#making-a-change-reach-an-org) ·
+[Proving the runtime model](#proving-the-runtime-model) ·
 [Active models and downtime](#active-models-and-downtime) ·
 [Moving a model between orgs](#moving-a-model-between-orgs) ·
 [Writing models programmatically](#writing-models-programmatically)
@@ -181,6 +182,26 @@ Salesforce documents the requirement:
 
 > **Not yet investigated:** the builder's **Sync** button, which is distinct from
 > activate/deactivate. Its effect is unknown — do not assume it is a no-op.
+
+---
+
+## Proving the runtime model
+
+Validation check 7 in full, moved from [SKILL.md](../SKILL.md#validation-checks).
+
+**Exercise the configuration rules.** This is what proves the runtime model was
+rebuilt — nothing above distinguishes a deployed model from a stored one. It does
+**not** require the UI: POSTing the Product Configurator `configure` action with
+`executeConfigurationRules: true` against a quote line that uses the model runs the
+solver's current model headlessly. To prove a specific change, make it observable (for
+example a `message(true, "<marker>", "warning")` rule) and look for it in the response's
+`messages`. A valid configuration returns `success: true`,
+`solverStatus: "success"`, `errors: []`, and no `RevenueTransactionErrorLog` row on the
+quote carries a constraint's failure message; an invalid model returns `Model '…' is invalid`. A
+configuration the rules reject can still return `success: true`, with its message only
+in the error log: read both, as in
+[quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
+Full recipe: [Runtime verification](../../../datasets/constraints/README.md#runtime-verification).
 
 ---
 
