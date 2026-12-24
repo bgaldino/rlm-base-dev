@@ -341,13 +341,13 @@ The "After applying" check above is the start of this; the rest is the compariso
   one the parent does not have is unexplained, so check it like a `~` row. It does not detect a changed
   CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
 - **Activation or version change.** Wait for: none known. A definition has exactly one version record;
-  an edit or a deactivate/reactivate bumps its `VersionNumber` in place
+  activating or deactivating it bumps its `VersionNumber` in place
   ([authoring-and-lifecycle.md](references/authoring-and-lifecycle.md) -> **Versioning**). Record `VersionNumber` first (a new definition has none), then run
   `SELECT VersionNumber, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = '<definition>'`
   (the query [data-model-and-api.md](references/data-model-and-api.md) runs; standard `__stdctx` definitions return no rows)
-  and expect one row whose `IsActive` is the state you set. After an edit or a full deactivate/reactivate
-  cycle, `VersionNumber` must also be higher than the value you recorded; what a lone activation or
-  deactivation does to it is not measured, so for those check `IsActive` only.
+  and expect one row whose `IsActive` is the state you set. After either,
+  `VersionNumber` must also be higher than the value you recorded. An edit alone does not change it:
+  compare the edited values [Measured: 2026-12-24, 264, scratch].
   `list_contexts.py --target-org <sf_alias_or_username>` prints the same version with its `isActive` flag and
   upgrade availability: expect the upgrade state you intended.
 - **Runtime persist** (`context_session.py --persist`, `persist_context_instance.py`). Wait for: the

@@ -78,10 +78,12 @@ active and an inactive version:
 | No `attributeMappings` key, or an empty list | HTTP 200, no change |
 | An existing row **without `hydrationDetails`** | HTTP 200, and **that row loses its own field binding** |
 | An existing row with other hydration | HTTP 200, the row is re-bound under a new hydration id |
+| An existing two-hop row with **only its first hop** | Success, and **the second hop is gone**. Send `childDetails` too, or leave the row out |
 
 An existing row must carry its `contextAttributeMappingId`. On an active version, a
-body without it failed with `INVALID_DEFINITION: "One-to-many mapping isn't
-allowed…"` [Measured: 2026-12-24, 264, scratch].
+body without it failed with `INVALID_DEFINITION`: `"One-to-many mapping isn't
+allowed…"` when it named another field, `"Invalid mapping for given context"` when it
+named the same one [Measured: 2026-12-24, 264, scratch].
 
 > **Earlier record, not reproduced.** On Release 262 / API v67.0 this endpoint was
 > recorded as deleting every sibling row the body left out, on an active version,
@@ -107,16 +109,16 @@ allowed…"` [Measured: 2026-12-24, 264, scratch].
 {
   "contextNodeMappings": [
     {
-      "contextNodeId":         "11a…",
+      "contextNodeId":         "11o…",
       "contextNodeMappingId":  "11b…",
       "sObjectName":           "QuoteLineItem",
-      "mappedContextNodeId":   "11a…",
+      "mappedContextNodeId":   "11o…",
       "attributeMappings": {
         "contextAttributeMappings": [
           {
-            "contextAttributeId":          "11c…",
+            "contextAttributeId":          "11n…",
             "contextInputAttributeName":   "MyAttr__c",
-            "contextAttributeMappingId":   "11d…",   /* PATCH one; omit for POST */
+            "contextAttributeMappingId":   "11R…",   /* PATCH one; omit for POST */
             "mappedContextAttributeName":  null,
             "mappedContextTagName":        null,
             "isKey":                       false,
@@ -178,6 +180,7 @@ the PATCH expects them *nested* under `hydrationDetails` with different keys:
 |-----------------------------------------------------|----------------------------------------------------------------|
 | `contextAttrHydrationDetailList: [{...}]`           | `hydrationDetails.contextAttrHydrationDetails: [{...}]`        |
 | `contextAttrContextHydrationDetailList: [{...}]`    | `hydrationDetails.contextAttrContextHydrationDetails: [{...}]` |
+| `childDetails: [{...}]` (in an SObject entry)       | `childDetails: {"contextAttrHydrationDetails": [{...}]}`       |
 
 Per-hydration-entry accept-list:
 
@@ -185,7 +188,8 @@ Per-hydration-entry accept-list:
   `queryAttribute`, and `childDetails` for a second hop (below).
 - Context-source entries (`contextAttrContextHydrationDetails`):
   `queryAttribute` (source `ContextAttribute` id), `parentAttributeMappingId`
-  (source `ContextAttributeMapping` id) only.
+  (source `ContextAttributeMapping` id) only. An existing row re-sent with
+  `queryAttribute` alone kept its source [Measured: 2026-12-24, 264, scratch].
 
 All other entry keys (`baseReference`, `contextAttrHydrationDetailId`,
 `mappedAttributeDataTypeInfo`, …) are response-only.
@@ -214,7 +218,10 @@ This was the same on an active and an inactive version. The GET returns `childDe
 as a plain list; sent back as a plain list, or as one object, it was refused with
 `JSON_PARSER_ERROR` (tried on an active version). Not tried: more than two hops, a new
 attribute mapping, or the `context-definitions/{id}/context-mappings` PATCH
-[Measured: 2026-12-24, 264, scratch].
+[Measured: 2026-12-24, 264, scratch]. The binding was stored and read back; a runtime
+hydration through it was not tested. For the parent `queryAttribute`,
+`skills/context-service/references/authoring-and-lifecycle.md` records the relationship
+name (`Account`, not `AccountId`).
 
 **One kind of hydration per context mapping.** A context mapping cannot hold both
 SObject and `CONTEXT` hydration. Adding an SObject-hydrated row to a mapping that has
@@ -326,7 +333,7 @@ the standard SObject REST create shape:
 ```json
 {
   "ContextNodeMappingId":  "11b…",
-  "ContextAttributeId":    "11c…",
+  "ContextAttributeId":    "11n…",
   "MappedField":           "Account.Name",
   "IsKey":                 false,
   "IsValue":               true
@@ -391,6 +398,7 @@ Every row was measured on an active version [Measured: 2026-12-24, 264, scratch]
 | Connect `POST context-node-mappings/{id}/context-attribute-mappings` | ALLOWED | INSERT of a new artifact. |
 | SObject REST `POST sobjects/ContextAttributeMapping`, `sobjects/ContextAttrHydrationDetail` | ALLOWED | INSERT of a new artifact. |
 | Connect or SObject REST `DELETE` of an attribute mapping or a node mapping | ALLOWED | An SObject REST delete of a node mapping removed its attribute mapping too. |
+| SObject REST `DELETE sobjects/ContextAttrHydrationDetail/{id}` | ALLOWED | Clears the binding; the attribute mapping stays. |
 | Connect or SObject REST `DELETE` of a node, attribute, tag or context mapping | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
 | Connect `DELETE context-definitions/{id}` | BLOCKED | `DEPENDENCY_EXISTS`. Deactivate first. |
 
@@ -435,7 +443,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 | `JSON_PARSER_ERROR: Unrecognized field "contextAttributeName"`          | Response-only mirror of `contextInputAttributeName`               | Use `contextInputAttributeName` on writes |
 | `JSON_PARSER_ERROR: Unrecognized field "mappedField"`                   | SObject REST field emitted on Connect PATCH                       | Use nested `hydrationDetails.contextAttrHydrationDetails[{sObjectDomain,queryAttribute}]` on Connect |
 | `JSON_PARSER_ERROR: Unrecognized field "contextNodeName"`               | Response-only field on node-mapping shell                         | Use `contextNodeId` + `sObjectName` |
-| `INVALID_DEFINITION: "Invalid mapping for given context"`               | Node-mapping shell missing a required id, or the payload references an artifact the definition doesn't know about | Always include the three structural fields — `contextNodeId`, `contextNodeMappingId`, `sObjectName`. A **root** node-mapping's `mappedContextNodeId` is legitimately null, so omit it there. If the message goes on to say the `sObjectName` and `sObjectDomain` must match, send `sObjectDomain` on the hydration entry (seen on the granular `context-attribute-mappings` PATCH) [Measured: 2026-12-24, 264, scratch]. Verify ids against a fresh `fetch_detail`. |
+| `INVALID_DEFINITION: "Invalid mapping for given context"`               | Node-mapping shell missing a required id, an existing row sent without its `contextAttributeMappingId`, or the payload references an artifact the definition doesn't know about | Always include the three structural fields — `contextNodeId`, `contextNodeMappingId`, `sObjectName`. A **root** node-mapping's `mappedContextNodeId` is legitimately null, so omit it there. If the message goes on to say the `sObjectName` and `sObjectDomain` must match, send `sObjectDomain` on the hydration entry (seen on the granular `context-attribute-mappings` PATCH) [Measured: 2026-12-24, 264, scratch]. Verify ids against a fresh `fetch_detail`. |
 | `INVALID_INPUT: "An Inherited mapping for ContextAttribute: <name> already exists…"` | Re-emitted an inherited (`baseReference` contains `__stdctx/`) attribute mapping row | Filter inherited rows via `_is_inherited_row` before the merge |
 | `INVALID_DEFINITION: "Many-to-one mapping isn't allowed"`               | Two attributes binding to the same SObject field                  | Plan-authoring issue, not a payload issue — pick a different `sObjectField` or repurpose the existing binding |
 | `RECORD_UPDATE_FAILED: "Cannot modify/delete an active context definition"` | Modify/delete of an existing artifact on an active version    | Deactivate first (see A2 shared lifecycle guard); reactivate after |
@@ -481,7 +489,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 
 ---
 
-## Runtime instance mutation shapes (require `ContextServicePilot` on a GA org)
+## Runtime instance mutation shapes
 
 These are the **runtime** (context-instance) mutation bodies, distinct from the
 design-time definition-management PATCHes above. All are flat (no wrapper object).
@@ -565,7 +573,8 @@ design-time definition-management PATCHes above. All are flat (no wrapper object
 ```
 
 - `contextScope` is optional (omit → `REQUEST` default, request-local ~15 s).
-- `SESSION` requires `ContextServicePilot` permission; survives across separate calls.
+- `SESSION` survives across separate calls. It was gated by `ContextServicePilot` on some
+  262 orgs; a 264 scratch org did not gate it [Measured: 2026-12-24, 264, scratch].
 - `data` is a **JSON string** (not a nested object).
 
 ---

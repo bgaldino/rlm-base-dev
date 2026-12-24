@@ -122,6 +122,9 @@ TAG_ITEM = (
 # ALTERNATIVE to the SObject-REST ContextAttrHydrationDetail path _apply uses):
 #   sObjectDomain(opt), queryAttribute(opt), parentAttributeMappingId(req),
 #   parentDetailId(req), childDetails[](req, nested), contextAttrHydrationDetailId(update only)
+#   That is the reference's wording. On 264 the context-node-mappings PATCH took a
+#   two-hop body without the two parent ids, and refused childDetails as a plain list
+#   (wrap it, see below) [Measured: 2026-12-24, 264, scratch].
 
 # --- Operations done through SObject REST ---------------------------------- #
 # MappedContextDefinition on a ContextNodeMapping and IsTransient on a

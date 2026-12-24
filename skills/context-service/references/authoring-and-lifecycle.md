@@ -228,6 +228,7 @@ The typical order when standing up context configuration on an org:
   | Traversal-hydration POST (`ContextAttributeMapping` + `ContextAttrHydrationDetail`) | SObject REST POST | **Allowed** |
   | Add tag POST | Connect POST `context-tags` | **Allowed** |
   | DELETE an attribute mapping or a node mapping | Connect, or SObject REST DELETE `ContextAttributeMapping/{id}`, `ContextNodeMapping/{id}` | **Allowed**; an SObject REST delete of a node mapping took its attribute mapping too |
+  | Clear one binding | SObject REST DELETE `ContextAttrHydrationDetail/{id}` | **Allowed**; the attribute mapping stays, with no field |
   | DELETE a node, attribute, tag or context mapping | Connect or SObject REST | **Blocked** — `RECORD_UPDATE_FAILED` |
   | DELETE the definition | Connect DELETE `context-definitions/{id}` | **Blocked** — `DEPENDENCY_EXISTS` |
 
@@ -336,10 +337,11 @@ relationship, `ContextDefinitionVersion[]` in the type definition), and
 designed — but the platform **runtime constraint blocks it**. There is **no
 `IsLatest` and no `Status` field**, so do not assert one.
 
-**What mutations do:** an additive Connect PATCH (`apply_context_*` /
-`manage_context_definition`) and a deactivate/reactivate cycle both **bump
-`VersionNumber` in place on the single version record** — they do *not* mint a
-new version row. The record's `CreatedDate` precedes its `LastModifiedDate`;
+**What mutations do:** activating or deactivating a definition **raises
+`VersionNumber` by one, in place on the single version record**; it does *not* mint a
+new version row. An edit that does not touch `isActive` leaves the number unchanged. A
+plan run that ends by activating raised it by one, also on a version that was already
+active [Measured: 2026-12-24, 264, scratch]. The record's `CreatedDate` precedes its `LastModifiedDate`;
 the ID is stable across deactivate/reactivate/edit. Standard `__stdctx`
 definitions expose **no queryable `ContextDefinitionVersion` rows** — only the
 extended `RLM_*` layer does.
@@ -422,8 +424,8 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 - **`ContextAttrHydrationDetail`** is the hydration query hop (≤1 per attribute
   mapping). Simple SOBJECT hydration is one detail (`sObjectDomain` +
   `queryAttribute`); a **relationship traversal** chains a parent detail → child
-  detail (`parentDetailId`/`childDetails`) and must be built via **SObject REST**,
-  not the Connect PATCH.
+  detail (`parentDetailId`/`childDetails`). Plans build it via **SObject REST**; the
+  `context-node-mappings` PATCH also takes it, with `childDetails` wrapped (see *Gotchas*).
 - **Note — `mappedField` is empty on inherited/standard definitions.** The real
   source field on an attribute mapping lives in
   `contextAttrHydrationDetailList[].queryAttribute` (+ `sObjectDomain`), **not**
@@ -453,6 +455,7 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 | `apply_context_plan.py --verify` reports "missing hydration detail" | Verify flags a matched SOBJECT rule that names `sObjectField`/`childSObjectField` while the attribute mapping's `contextAttrHydrationDetailList` is empty; input-only and CONTEXT rules are exempt [Repo: scripts/context_service/_payload.py, scripts/context_service/definition/apply_context_plan.py] | Re-send the field or apply traversal hydration via SObject REST. Setting `sObjectField` on a shipped Order rule on an active definition wrote the detail and verify passed; mapping to `Order.Name` was refused ("Many-to-one mapping isn't allowed") [Measured: 2026-11-30, 264, fresh default scratch build]. [Open: rerun verify with the plan that first reported it; control: the shipped plan, which passes] |
 | Hydration disappears after a PATCH that returned 200 | The row was sent without `hydrationDetails` on the `context-node-mappings` PATCH, for `SOBJECT` and `CONTEXT` rows alike [Measured: 2026-12-24, 264, scratch] | Re-send the row with its full `hydrationDetails` and its `contextAttributeMappingId`; next time leave the row out of the body |
 | `mappedContextDefinitionName` never sets | Connect PATCH silently ignores it | Set via **SObject REST** |
+| The second hop of a relationship traversal is gone after a PATCH that succeeded | The row was sent to `context-node-mappings` with its first hop only [Measured: 2026-12-24, 264, scratch] | Send `childDetails` too, or leave the row out of the body |
 | Relationship traversal rejected on PATCH (`JSON_PARSER_ERROR`) | `childDetails` was sent as a plain list or one object. The `context-node-mappings` PATCH takes a second hop only in the wrapped form, tried on an existing attribute mapping; the `context-mappings` PATCH was not tried [Measured: 2026-12-24, 264, scratch] | Wrap it: `"childDetails": {"contextAttrHydrationDetails": [{"sObjectDomain": …, "queryAttribute": …}]}`. In a plan use `childSObject`/`childSObjectField`, applied through **SObject REST** |
 | `INVALID_INPUT` "cannot have both SObject and Context hydration infos" | One **context mapping** cannot mix `SOBJECT` and `CONTEXT` hydration; the error names the context mapping, not one node mapping [Measured: 2026-12-24, 264, scratch] | Put the two kinds in separate context mappings |
 | `INVALID_INPUT` "can only have one ContextSObjectHydrationInfo object" | A granular `context-attribute-mappings` PATCH tried to re-point a row that is already bound [Measured: 2026-12-24, 264, scratch] | SObject REST PATCH of that row's `ContextAttrHydrationDetail` (`QueryAttribute`), or a node-mappings PATCH of that one row with its full hydration |
@@ -485,7 +488,8 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
   A script for this does not exist yet.
 - **Stale binding after a late field.** Adding the field after the mapping existed: a redeploy
   fixes the Connect GET but not runtime. Deactivate then activate the definition. SOQL on
-  `ContextAttrHydrationDetail` is unreliable; read it by Id.
+  `ContextAttrHydrationDetail` is unreliable, a filter on `Id` included; read
+  `sobjects/ContextAttrHydrationDetail/{id}`.
 - **Source needs API 68.0** for a `ContextDefinition` that sets `localizationDisabled`.
 - **PICKLIST attributes are insert-only**, and a many-to-one mapping (several attributes bound to
   one field) is refused.
