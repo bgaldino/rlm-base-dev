@@ -98,8 +98,9 @@ a discounted commitment with a separately defined overage rate; Lowest Commitmen
 suits one unified rate [Help: ind.um_create_usage_commitment_policy].
 
 Grant binding is the high-stakes choice: the binding target cannot change after the
-order is activated and assetized, so a wrong target means redesigning the product
-[Help: ind.um_create_a_usage_product_grant_binding_policy]. Self tracks each asset
+order is activated and assetized, and Help says a wrong target in the policy means redesigning
+the product [Help: ind.um_create_a_usage_product_grant_binding_policy]. A wrong target on one
+sale affects only that asset, which needs a new sale. Self tracks each asset
 alone; Target shares grants across accounts, contracts, products or a custom object.
 The policy decides whether a sale must name a target, not whether it may: a Self product
 still accepts an account, contract or custom object target on the quote line

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/build_quote_to_asset.py's ramp and binding-target arguments (todo 306).
+"""Offline tests for scripts/build_quote_to_asset.py's ramp and binding-target arguments.
 
 The ramp options are refused before any org call, so a wrong combination can't leave an
 Opportunity or Quote behind: the N-year span, single-line quotes, positive values, and a
@@ -116,6 +116,9 @@ expect("with --link-commitment is refused",
        parsed("--binding-target", "account", "--link-commitment", "QB-DB"), None)
 expect("with --anchor-sku is refused",
        parsed("--binding-target", "account", "--anchor-sku", "QB-DB"), None)
+expect("with --with-sku is refused, since the extra line would be sold unbound",
+       parsed("--binding-target", "account", "--with-sku", "QB-DB-TOKEN"), None)
+expect("--with-sku alone is still accepted", parsed("--with-sku", "QB-DB-TOKEN").with_sku, ["QB-DB-TOKEN"])
 
 
 def placed_lines(**extra):

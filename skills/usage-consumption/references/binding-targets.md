@@ -16,7 +16,7 @@ and `QB-DAT-THPT` (a Pack), USD, one closed month of usage.
 | Design time | `UsagePrdGrantBindingPolicy` (`GrantBindingType`, `GrantBindingTargetType`) | Whether a line *must* have a target |
 | Runtime | `QuoteLineItem.BindingInstanceTargetId` | The actual target: an account, contract, `BindingObjectCustomExt`, asset or quote line |
 
-In every combination run, the runtime value took effect whatever the policy said:
+Whenever a sale with a target was accepted, the target took effect whatever the policy said:
 
 | Design-time policy | Runtime target | Result |
 |--------------------|----------------|--------|

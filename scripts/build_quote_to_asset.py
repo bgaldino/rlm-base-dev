@@ -1196,7 +1196,7 @@ def main():
                     help="bind the --sku line to the quote's own account ('account'), or to a "
                          "Contract or BindingObjectCustomExt record id, so assets bound to it "
                          "share one wallet (sharing measured on an account only). Can't be changed once the asset exists. Not for "
-                         "Commit products")
+                         "Commit products, and not with --with-sku")
     # Deliberately NOT restricted to the three type values: a type is not unique
     # (QB-DAT-THPT has 'Term Monthly' and 'Term Annual', both TermDefined), so the
     # model NAME must be passable to disambiguate. Matching tries name first, then
@@ -1285,6 +1285,9 @@ def main():
         if args.link_commitment:
             ap.error("--link-commitment sells a commitment, which can't have a binding target; "
                      "drop --binding-target")
+        if args.with_sku:
+            ap.error("--binding-target binds the --sku line only, so a --with-sku line would be sold "
+                     "unbound for good; sell the other product in its own run")
         if args.binding_target != "account":
             # Account, Contract and BindingObjectCustomExt key prefixes: the objects whose
             # rates land on the target. An asset target is --anchor-sku.
