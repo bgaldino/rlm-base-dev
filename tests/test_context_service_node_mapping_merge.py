@@ -31,6 +31,8 @@ NM_ID = "11bNM0000000001"
 def _detail(rows):
     return {
         "contextDefinitionVersionList": [{
+            "contextNodes": [{"name": "SalesTransactionItem", "attributes": [
+                {"name": "RLM_Approval__c", "contextAttributeId": "11eAttr3"}]}],
             "contextMappings": [{
                 "contextMappingId": "11jMAP000000001",
                 "name": "QuoteEntitiesMapping",

@@ -44,7 +44,8 @@ CONTEXT_ID = "11OCTX"
 NODES = {
     "11oItem": ("Item", {"Covered": "11nCovered", "Total": "11nTotal", "Status": "11nStatus",
                          "Product": "11nProduct", "Note": "11nNote"}),
-    "11oAsset": ("Asset", {"AssetStatus": "11nAssetStatus", "AssetNote": "11nAssetNote"}),
+    "11oAsset": ("Asset", {"AssetStatus": "11nAssetStatus", "AssetNote": "11nAssetNote",
+                           "AssetQuantity": "11nAssetQuantity"}),
 }
 
 
@@ -128,12 +129,14 @@ class FakePlatform:
             if definitions:  # one node mapping that has it answers for the whole mapping
                 mapping["mappedContextDefinitionName"] = definitions[0]
             mappings.append(mapping)
+        nodes = [{"name": name, "contextNodeId": node_id, "childNodes": [], "attributes": [
+            {"name": a, "contextAttributeId": i} for a, i in attributes.items()]}
+            for node_id, (name, attributes) in NODES.items()]
+        nodes[0]["childNodes"] = nodes[1:]  # a read nests every node under its parent
         return {
             "isSuccess": True, "contextDefinitionId": CONTEXT_ID, "developerName": DEFINITION,
             "isActive": True, "contextDefinitionVersionList": [{
-                "contextNodes": [{"name": name, "contextNodeId": node_id, "attributes": [
-                    {"name": a, "contextAttributeId": i} for a, i in attributes.items()]}
-                    for node_id, (name, attributes) in NODES.items()],
+                "contextNodes": nodes[:1],
                 "contextMappings": mappings}]}
 
     def soql(self, query):
@@ -377,14 +380,14 @@ class HiddenSiblingTest:
             self.apply(platform, self.PLAN)
         self.assertEqual(platform.writes, [])
 
-    def own_row(self, platform, attribute="Covered", **more):
+    def own_row(self, platform, attribute="Covered", node_mapping="11bItem", before=(), **more):
         """Apply a plan whose own ``contextMappingUpdates`` names an existing row."""
         row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items() if r["attribute"] == attribute)
         row = {"contextAttributeMappingId": row_id, "contextAttributeId": f"11n{attribute}",
                "contextInputAttributeName": attribute, **more}
         return self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
-            {"name": "QuoteMap", "contextNodeMappings": [
-                {"contextNodeMappingId": "11bItem", "contextNodeId": "11oItem", "sObjectName": "QuoteLineItem",
+            *before, {"name": "QuoteMap", "contextNodeMappings": [
+                {"contextNodeMappingId": node_mapping, "contextNodeId": "11oItem", "sObjectName": "QuoteLineItem",
                  "attributeMappings": [row]}]}]}})
 
     def test_a_plans_own_row_without_a_binding_is_refused_when_one_is_stored(self):
@@ -392,11 +395,29 @@ class HiddenSiblingTest:
         by_attribute = {"contextAttributeMappingId": None}  # names the attribute, not its row
         for hidden, more in (((), {}), ({"Covered_Asset__c"}, {}), ({"Covered_Asset__c"}, empty),
                              ({"Covered_Asset__c"}, by_attribute),
-                             ({"Covered_Asset__c"}, {"contextAttributeMappingId": "another form of the id"})):
+                             ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": [{}]}}),
+                             ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": [None]}}),
+                             ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": {
+                                 "sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}}})):
             platform = FakePlatform(hidden=hidden)
             with self.subTest(hidden=hidden, more=more):
                 with self.assertRaisesRegex(FAILURES, "Covered.*QuoteLineItem.Covered_Asset__c"):
                     self.own_row(platform, **more)
+                self.assertEqual(platform.writes, [])
+
+    def test_an_id_that_the_definition_read_does_not_have_is_refused(self):
+        # Such as its 15-character form: what it is bound to cannot be looked up.
+        other_row, other_attribute = {"contextAttributeMappingId": "11Rother"}, {"contextAttributeId": "11nOther"}
+        first = {"name": "AssetMap", "contextNodeMappings": [{  # fine by itself, and written first
+            "contextNodeMappingId": "11bAsset", "contextNodeId": "11oAsset", "sObjectName": "Asset",
+            "mappedContextNodeId": "11oItem"}]}
+        for name, more in (("11bOther", {"node_mapping": "11bOther"}), ("11Rother", other_row),
+                           ("11nOther", other_attribute), ("11Rother", {**other_row, **other_attribute}),
+                           ("no id", {"contextAttributeMappingId": None, "contextAttributeId": None})):
+            platform = FakePlatform(hidden={"Covered_Asset__c"})
+            with self.subTest(more=more):
+                with self.assertRaisesRegex(FAILURES, name):
+                    self.own_row(platform, before=[first], **more)
                 self.assertEqual(platform.writes, [])
 
     def test_a_plans_own_row_that_replaces_a_hidden_binding_is_named(self):
@@ -410,6 +431,12 @@ class HiddenSiblingTest:
                 log = self.own_row(platform, "Product", hydrationDetails={"contextAttrHydrationDetails": [sent]})
                 self.assertEqual("Replacing the binding of Product" in log, said)
                 self.assertEqual(said, len(platform.binding("11bItem", "Product")) == 1)
+
+    def test_an_attribute_of_a_child_node_can_be_mapped_for_the_first_time(self):
+        platform = FakePlatform()
+        self.apply(platform, plan({"mappingName": "AssetMap", "contextNode": "Asset", "sObject": "Asset",
+                                   "contextAttribute": "AssetQuantity", "sObjectField": "Quantity"}))
+        self.assertEqual(platform.binding("11bAsset", "AssetQuantity"), [("Asset", "Quantity")])
 
     def test_a_plans_own_row_with_a_binding_is_written(self):
         platform = FakePlatform()
@@ -539,7 +566,8 @@ class MappedDefinitionTest:
         platform = FakePlatform()
         updates = {"contextMappings": [{
             "name": "AssetMap", "mappedContextDefinitionName": "Other__stdctx", "contextNodeMappings": [
-                {"contextNodeMappingId": "11bAsset", "contextNodeId": "11oAsset", "sObjectName": "Asset"}]}]}
+                {"contextNodeMappingId": "11bAsset", "contextNodeId": "11oAsset", "sObjectName": "Asset",
+                 "mappedContextNodeId": "11oItem"}]}]}
         log = self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": updates}, dry_run=True)
         self.assertEqual(platform.writes, [])
         self.assertRegex(log, "MappedContextDefinition=Other__stdctx on ContextNodeMapping 11bAsset")

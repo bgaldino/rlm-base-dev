@@ -244,9 +244,9 @@ class ContextApplier:
         ``contextAttributeMappings`` for each target node mapping in the supplied
         ``detail`` snapshot and merge the bound siblings we did not re-emit back into
         the payload, complete. A sibling whose stored binding the GET does not show
-        is left out, with a warning, and so untouched. If ``detail``
-        is not supplied the merge is a no-op; callers should thread the current
-        ``detail`` snapshot in.
+        is left out, with a warning, and so untouched. An id that ``detail`` does not
+        have is refused before anything is written (:func:`_refuse_unsafe_rows`), so
+        callers must thread the current ``detail`` snapshot in.
 
         The POST branch (new node mappings) is unaffected; the platform has no
         siblings to lose.
@@ -256,8 +256,9 @@ class ContextApplier:
         mappings = payload.get("contextMappings")
         if not isinstance(mappings, list):
             return
-        existing_children = _existing_node_mapping_children(
-            with_stored_bindings(detail, self.t.soql, _node_mapping_ids(mappings)) if detail else None)
+        stored = with_stored_bindings(detail, self.t.soql, _node_mapping_ids(mappings)) if detail else None
+        _refuse_unsafe_rows(mappings, stored)
+        existing_children = _existing_node_mapping_children(stored)
         remaining = []
         for mapping in mappings:
             if not isinstance(mapping, dict):
@@ -968,13 +969,77 @@ def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
 
 def _node_mapping_ids(mappings: List[Any]) -> set:
     """The ids of the existing node mappings that a ``contextMappings`` payload writes to."""
-    ids = set()
+    return {n["contextNodeMappingId"] for n in _existing_node_maps(mappings)}
+
+
+def _existing_node_maps(mappings: List[Any]) -> List[Dict[str, Any]]:
+    """The entries of a ``contextMappings`` payload that name an existing node mapping."""
+    out = []
     for mapping in mappings:
         node_maps = mapping.get("contextNodeMappings") if isinstance(mapping, dict) else None
         if isinstance(node_maps, dict):
             node_maps = node_maps.get("contextNodeMappings")
-        ids |= {n.get("contextNodeMappingId") for n in node_maps or [] if isinstance(n, dict)}
-    return ids - {None}
+        out += [n for n in node_maps or [] if isinstance(n, dict) and n.get("contextNodeMappingId")]
+    return out
+
+
+def _attribute_rows(node_map: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The attribute rows of a node mapping, bare or in the PATCH's wrapper."""
+    rows = node_map.get("attributeMappings")
+    if isinstance(rows, dict):
+        rows = rows.get("contextAttributeMappings")
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def _sends_a_binding(row: Dict[str, Any]) -> bool:
+    details = row.get("hydrationDetails")
+    return isinstance(details, dict) and any(
+        isinstance(entry, dict) and entry.get("queryAttribute")
+        for entries in details.values() if isinstance(entries, list) for entry in entries)
+
+
+def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -> None:
+    """Raise if a payload's row would clear a stored binding, or if that cannot be told.
+
+    ``detail`` is the definition read with its stored bindings. Every id that the payload
+    gives must be one that the read has, in the same form: there is no matching of other
+    forms, because a row that is not recognised would be sent without a check.
+    """
+    existing = _existing_node_mapping_children(detail)
+    attributes = set(_payload.collect_context_indexes(detail)[1].values())
+
+    def unknown(what: str) -> None:
+        raise _client.ContextClientError(
+            f"The plan names {what}, which the definition read does not have, so what it is bound to "
+            f"cannot be told. None of these mapping updates was sent. Use the id exactly as the read returns it.")
+
+    for node_map in _existing_node_maps(mappings):
+        nm_id = node_map["contextNodeMappingId"]
+        if nm_id not in existing:
+            unknown(f"ContextNodeMapping {nm_id}")
+        by_row = {r.get("contextAttributeMappingId"): r for r in existing[nm_id]}
+        by_attribute = {r.get("contextAttributeId"): r for r in existing[nm_id]}
+        for row in _attribute_rows(node_map):
+            row_id, attribute_id = row.get("contextAttributeMappingId"), row.get("contextAttributeId")
+            if not row_id and not attribute_id:
+                unknown(f"an attribute mapping with no id on ContextNodeMapping {nm_id}")
+            if row_id and row_id not in by_row:
+                unknown(f"ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id}")
+            if attribute_id and attribute_id not in attributes and attribute_id not in by_attribute:
+                unknown(f"ContextAttribute {attribute_id} on ContextNodeMapping {nm_id}")
+            current = by_row[row_id] if row_id else by_attribute.get(attribute_id)
+            if current and _binding_of(current) and not _sends_a_binding(row):
+                hops = current.get("contextAttrHydrationDetailList")
+                raise _client.ContextClientError(
+                    f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "
+                    f"a binding in hydrationDetails, which would clear its binding to "
+                    f"{describe_hydration(hops) if hops else 'another context'}. None of these mapping updates "
+                    f"was sent. Add the binding to that row, or leave the row out.")
+
+
+def _binding_of(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The ``hydrationDetails`` that the PATCH takes for a row of the definition read."""
+    return _project_attribute_mapping_for_patch(row).get("hydrationDetails")
 
 
 def _written_node_mapping_ids(node_maps: List[Dict[str, Any]], answer: Any, dry_run: bool) -> List[str]:
@@ -1176,8 +1241,8 @@ def _existing_node_mapping_children(
     """Index existing ``attributeMappings`` rows by ``contextNodeMappingId``.
 
     Used by ``_apply_mapping_updates`` to re-emit sibling rows on a PATCH (see
-    :func:`_merge_existing_attribute_mappings`). If ``detail`` is None/empty the
-    index is empty and the merge is a no-op.
+    :func:`_merge_existing_attribute_mappings`). Every node mapping of ``detail`` is
+    a key, one without rows too.
 
     The GET response returns ``attributeMappings`` as a bare list of rows
     (``{contextAttributeName, contextAttributeId, contextAttributeMappingId,
@@ -1196,12 +1261,7 @@ def _existing_node_mapping_children(
             nm_id = node_map.get("contextNodeMappingId")
             if not nm_id:
                 continue
-            attr_maps = node_map.get("attributeMappings")
-            if isinstance(attr_maps, dict):
-                attr_maps = attr_maps.get("contextAttributeMappings", [])
-            if not isinstance(attr_maps, list):
-                continue
-            out[nm_id] = [a for a in attr_maps if isinstance(a, dict)]
+            out[nm_id] = _attribute_rows(node_map)
     return out
 
 
@@ -1255,7 +1315,8 @@ def _merge_existing_attribute_mappings(
     existed on the org but was absent from the outgoing payload was **silently
     deleted**. This was not reproduced on 264 (API v68.0, 2026-12-24), where an
     omitted row was kept but a sent row had its hydration rewritten from the body.
-    Re-sending the siblings is right under both, provided each goes out complete.
+    Re-sending the siblings is right under both, provided each goes out complete; leaving
+    out the hidden and the unbound ones is safe only where omitted rows are kept (264, measured).
     So a sibling goes out only with a binding the GET shows in full. One with a stored
     binding that the GET hides (:data:`_stored.NOT_SHOWN`) stays out, named to ``warn``,
     and one that is bound to nothing stays out too: a row sent without hydration loses
@@ -1269,37 +1330,18 @@ def _merge_existing_attribute_mappings(
     ``node_map`` is expected in the outgoing (post-``normalize_attribute_mappings``)
     shape — ``{attributeMappings: {contextAttributeMappings: [ ... ]}}``. New
     (POST) node mappings — no ``contextNodeMappingId`` — are returned unchanged.
-    Existing (PATCH) node mappings with no entry in the index are also
-    unchanged (nothing to merge).
+    Every other one is in the index, and none of its rows would clear a binding:
+    :func:`_refuse_unsafe_rows` ran first.
     """
     nm_id = node_map.get("contextNodeMappingId")
     if not nm_id:
         return node_map
-    existing = existing_by_nm_id.get(nm_id)
-    if not existing:
-        return node_map
-    outer = node_map.get("attributeMappings")
-    inner: List[Dict[str, Any]] = []
-    if isinstance(outer, dict):
-        raw = outer.get("contextAttributeMappings")
-        if isinstance(raw, list):
-            inner = [a for a in raw if isinstance(a, dict)]
-    elif isinstance(outer, list):
-        inner = [a for a in outer if isinstance(a, dict)]
+    existing = existing_by_nm_id[nm_id]
+    inner = _attribute_rows(node_map)
     stored = {s.get(key): s for s in existing for key in ("contextAttributeId", "contextAttributeMappingId")}
     for row in inner:
-        current = stored.get(row.get("contextAttributeMappingId") or "") \
-            or stored.get(row.get("contextAttributeId") or "")
-        bound = _project_attribute_mapping_for_patch(current).get("hydrationDetails") if current else None
-        if bound and not any((row.get("hydrationDetails") or {}).values()):
-            hops = current.get("contextAttrHydrationDetailList")
-            raise _client.ContextClientError(
-                f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "
-                f"hydrationDetails, which would clear its binding to "
-                f"{describe_hydration(hops) if hops else 'another context'}. Add the binding to that row, "
-                f"or leave the row out.")
-        if bound and current.get(NOT_SHOWN) and \
-                _project_attribute_mapping_for_patch(row).get("hydrationDetails") != bound:
+        current = stored.get(row.get("contextAttributeMappingId") or row.get("contextAttributeId"))
+        if current and current.get(NOT_SHOWN) and _binding_of(row) != _binding_of(current):
             (warn or logger or (lambda message: None))(
                 f"Replacing the binding of {current.get('contextAttributeName')} on ContextNodeMapping {nm_id}, "
                 f"as the plan says: it was bound to {not_shown_text(current[NOT_SHOWN])}.")

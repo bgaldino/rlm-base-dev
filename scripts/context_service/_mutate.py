@@ -560,8 +560,7 @@ class ContextMutator:
 def _node_mapping_sobject(detail: Dict[str, Any], node_mapping_id: str) -> Optional[str]:
     """The ``sObjectName`` of the node mapping with the given id, from ``detail``.
 
-    Read from the snapshot (authoritative) rather than SOQL'd — SOQL on the
-    Context* objects is unreliable for this (live-verified 2026-07-08).
+    A Connect GET shows it for every node mapping, so no SOQL read is needed.
     """
     for mapping in _iter_context_mappings(detail):
         for node_map in mapping.get("contextNodeMappings", []) or []:
@@ -579,8 +578,8 @@ def _existing_attr_binding(detail: Dict[str, Any], node_mapping_id: str,
     Idempotency guard for ``add-mapping`` — re-running must not create a
     duplicate ``ContextAttributeMapping``. Matches on ``contextAttributeId``
     within the target node mapping and reads the flat ``contextAttrHydrationDetailList``
-    that a Connect GET returns (SOQL on these objects is unreliable — the
-    snapshot is authoritative).
+    of ``detail``. A Connect GET can leave a stored binding out, so pass a detail
+    that went through :func:`_stored.with_stored_bindings`.
 
     The returned dict distinguishes a **complete** binding from an **incomplete**
     one so a retry after a partial failure can finish the job::

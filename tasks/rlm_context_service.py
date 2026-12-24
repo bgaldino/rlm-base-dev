@@ -32,6 +32,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _match_traversal,
     _merge_existing_attribute_mappings,
     _node_mapping_ids,
+    _refuse_unsafe_rows,
     _record_id,
     _written_node_mapping_ids,
     definitions_to_set,
@@ -790,7 +791,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         SalesTransactionItem), so with ``detail`` supplied, existing bound custom
         siblings not re-emitted are merged back into the PATCH, which is right
         under both. A sibling whose stored binding the definition read does not
-        show is left out, with a warning, and so untouched.
+        show is left out, with a warning; that is safe where omitted rows are kept.
+        An id that ``detail`` does not have is refused before anything is written.
         """
         if not isinstance(payload, dict):
             return
@@ -799,6 +801,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             return
         if detail:
             detail = self._stored(with_stored_bindings, detail, self._soql, _node_mapping_ids(mappings))
+        self._stored(_refuse_unsafe_rows, mappings, detail)
         existing_children = _existing_node_mapping_children(detail)
 
         # Split mapping updates: node mappings handled via context-node-mappings endpoint.
@@ -816,9 +819,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     node_map = self._normalize_attribute_mappings(node_map)
                     if not isinstance(node_map, dict):
                         continue
-                    node_map = self._stored(
-                        _merge_existing_attribute_mappings, node_map, existing_children,
-                        logger=self.logger.info, warn=self.logger.warning,
+                    node_map = _merge_existing_attribute_mappings(
+                        node_map, existing_children, logger=self.logger.info, warn=self.logger.warning
                     )
                     normalized.append(node_map)
                 if normalized:
@@ -922,10 +924,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             url = url and f"{self.instance_url}{url}"
         return records
 
-    def _stored(self, function, *args, **kwargs):
+    def _stored(self, function, *args):
         """Call a helper shared with the scripts; what it refuses fails this task."""
         try:
-            return function(*args, **kwargs)
+            return function(*args)
         except ContextClientError as error:
             raise self._refused(str(error)) from error
 
