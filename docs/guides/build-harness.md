@@ -107,12 +107,13 @@ isolated yet.
 - **Start from the root of a regular `git clone`**, not a git worktree or a zip download.
 - **Use a Python that has PyYAML.** `harness.py` stops with `No module named 'yaml'` without it. The
   `.venv` from [local installation, Step 6](local-installation.md#step-6--create-and-activate-a-virtual-environment-venv)
-  has it: activate that venv, or write `.venv/bin/python` where the commands say `python`. The
-  [Docker image](../../docker/README.md) has it too.
+  has it: write `.venv/bin/python` where the commands say `python`. That changes only the Python that
+  runs the harness. Activating the venv also puts its own `cci` first on `PATH`, and the build then
+  uses that copy instead of the pipx one. The [Docker image](../../docker/README.md)'s `python` has PyYAML.
 - **Log in to a Dev Hub and make it the default** ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
 - **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
-  take an org you already have. The report printed at the end shows the alias as `org_alias`: that is the
-  CCI alias, and the Salesforce CLI alias is `rlm-base__<org_alias>`.
+  take an org you already have. The report printed at the end shows the CCI alias
+  under **Scenarios**, as ``(org `<alias>`)``. The Salesforce CLI alias is `rlm-base__<alias>`.
 - **It asks nothing.** `run` starts creating the org and building at once.
 
 ## Commands

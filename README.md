@@ -209,6 +209,7 @@ In order:
    python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
    ```
 
+   Its Python needs PyYAML: use `.venv/bin/python` for `python` if yours lacks it.
    It creates the scratch org and builds it, roughly 45 to 75 minutes for a full configuration
    [inferred]. It records each step and can `resume` a failed or interrupted build. The org
    lasts [one day](docs/guides/org-operations.md#create-a-scratch-org) unless you raise `days`.
