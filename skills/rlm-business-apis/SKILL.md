@@ -76,8 +76,8 @@ build a Place, amend, renew or cancel request, when one is refused or saves some
 
 **Place PATCH request shape.** A graph with no `Quote` record is refused ("No quote found in the
 record list"), so include the Quote record (a PATCH on it) alongside the line PATCHes.
-`executeConfigurationRules` is documented under `configurationOptions`; the parser refusals measured (nesting not
-recorded) say nothing about that nesting [Measured: 2026-11-12, 264, scratch].
+`executeConfigurationRules` is documented under `configurationOptions`; refusals measured inside `configurationPref`
+(exact nesting not recorded) say nothing about it [Measured: 2026-11-12, 264, scratch].
 
 **Picklist attributes in a Place PATCH** (configuration rules off) applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
 
