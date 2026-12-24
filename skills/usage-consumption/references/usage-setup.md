@@ -102,9 +102,9 @@ order is activated and assetized, so a wrong target means redesigning the produc
 [Help: ind.um_create_a_usage_product_grant_binding_policy]. Self tracks each asset
 alone; Target shares grants across accounts, contracts, products or a custom object.
 The policy decides whether a sale must name a target, not whether it may: a Self product
-still accepts an account, contract or custom object target on the quote line. What that
-creates, how the shared wallet rates and how to read it back:
-[binding-targets.md](binding-targets.md).
+still accepts an account, contract or custom object target on the quote line
+[Measured: 2026-12-24, 264, Enterprise scratch]. What that creates, how the shared wallet
+rates and how to read it back: [binding-targets.md](binding-targets.md).
 
 Repo constraints for a commitment product's policy record are in
 [SKILL.md](../SKILL.md) (Quick Rule 6 and the DO NOT list); they are repo findings, not Help.
