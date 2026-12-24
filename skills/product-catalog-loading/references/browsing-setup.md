@@ -19,12 +19,15 @@ What a command can read back:
   `prodDiscQualEnabledOrgValue` (qualification on or off) with what you selected [Dev guide: `meta-productdiscoverysettings`]. This repo's own values are in
   `unpackaged/pre/2_settings/ProductDiscovery.settings-meta.xml`: the flow by API name, the procedure by label.
   The three values matched the Setup page on an org that held the shipped selections; the page shows the flow's label, not its API name
-  [Measured: 2026-12-24, 264, Enterprise default build]. Keep `--target-metadata-dir`: without it, the retrieve was refused in this repo's folder layout, where
-  several packages hold that settings file (same run). [Open: change both selections in Setup, retrieve again and compare]
+  [Measured: 2026-12-24, 264, Enterprise default build]. Keep `--target-metadata-dir`: without it, the retrieve in a copy of
+  this repo's folder layout was refused as a conflict with a local copy of that settings file (same day and org). [Open: change both selections in Setup, retrieve again and compare]
 - **The flow is active:** `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = '<flow>'` returns one row with `IsActive` true.
 - **The procedure is active:** `SELECT VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>'` shows `IsActive` true on
   the version you activated. The settings file holds the procedure's label, so look the API name up first:
-  `SELECT ApiName, Name FROM ExpressionSet WHERE Name = '<label>'` (`Name` equalled the label) [Measured: 2026-12-24, 264, Enterprise default build].
+  `SELECT ApiName, Name FROM ExpressionSet WHERE Name = '<label>'` (`Name` equalled the label).
+
+Each of the three queries returned one row, with the flow and version 1 of the procedure active [Measured: 2026-12-24, 264, Enterprise default build,
+selections unchanged].
 
 What reps see is not in any of these. If nobody opens Browse Catalogs, report that part as "unverified: human must read back".
 

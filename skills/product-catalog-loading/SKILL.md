@@ -81,7 +81,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 
 | Task | Use this skill? | Notes |
 |---|---|---|
-| Turn a decided model into a PCM plan and load it | Yes | [plan-loading.md](references/plan-loading.md), then `sfdmu-data-plans` for the plan's mechanics. |
+| Turn a decided model into a PCM plan and load it | Yes | [plan-loading.md](references/plan-loading.md), then `sfdmu-data-plans` for mechanics. |
 | Explain a value, parent or lookup a PCM load left wrong or blank | Yes | [PCM load facts](references/plan-loading.md#pcm-load-facts-264). |
 | Give attributes to a product, move a picklist default, set up variation parents or category disqualification, change an image in an org | Yes | [editing-in-an-org.md](references/editing-in-an-org.md). |
 | Make a field searchable or filterable, rebuild the index, set up guided selection | Yes | [search-index.md](references/search-index.md). |
@@ -233,8 +233,8 @@ the time `T0` (UTC) before the write.
   ([`search-index.md`](references/search-index.md#indexed-search-and-guided-selection)).
 - **A browsing or qualification change.** Wait for: the table refresh when qualification rows changed; after a flow change, clear cached
   page data [inferred]. Run `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
-  [Measured: 2026-12-24, 264, Enterprise default build] and compare the selected flow, the procedure and qualification on or off with your intent; check both are active, and look at Browse Catalogs
-  ([fields and queries](references/browsing-setup.md#after-any-of-these-changes)). The rest is "unverified: human must read back".
+  [Measured: 2026-12-24, 264, Enterprise default build, selections unchanged] and compare flow, procedure and qualification on or off with your intent; check both are active, and look at Browse Catalogs
+  ([fields and queries](references/browsing-setup.md#after-any-of-these-changes)). What you can't check is "unverified: human must read back".
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
