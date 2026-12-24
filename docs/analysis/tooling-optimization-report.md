@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **331** Markdown files under `skills/`
+- Skills inventoried: **344** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -297,7 +297,12 @@
 - `skills/revenue-cloud-data-model/references/domains/rates.md`
 - `skills/revenue-cloud-data-model/references/domains/transactions.md`
 - `skills/revenue-cloud-data-model/references/domains/usage.md`
+- `skills/revenue-cloud-data-model/references/release-history.md`
 - `skills/revenue-cloud-docs/SKILL.md`
+- `skills/revenue-cloud-docs/references/areas-and-corpora.md`
+- `skills/revenue-cloud-docs/references/change-log.md`
+- `skills/revenue-cloud-docs/references/known-limitations.md`
+- `skills/revenue-cloud-docs/references/refresh-and-capture.md`
 - `skills/rlm-business-apis/SKILL.md`
 - `skills/rlm-business-apis/references/backdated-asset-lifecycle.md`
 - `skills/rlm-business-apis/references/measured-api-recipes.md`
@@ -313,7 +318,12 @@
 - `skills/salesforce-contracts/references/setup-and-diagnostics.md`
 - `skills/salesforce-contracts/references/sharing-and-access.md`
 - `skills/schema-validation/SKILL.md`
+- `skills/schema-validation/references/contracts-clm-extension.md`
+- `skills/schema-validation/references/orphan-pitfalls.md`
+- `skills/schema-validation/references/reconcile-behaviour.md`
 - `skills/schema-validation/references/release-data-plan-audit.md`
+- `skills/schema-validation/references/release-refresh.md`
+- `skills/schema-validation/references/verification-history.md`
 - `skills/setup-tiers/SKILL.md`
 - `skills/setup/SKILL.md`
 - `skills/setup/references/connect-troubleshooting.md`
@@ -351,6 +361,9 @@
 - `skills/troubleshooting/references/pricing-and-rating-errors.md`
 - `skills/troubleshooting/references/usage-and-billing-errors.md`
 - `skills/txn-data-harness/SKILL.md`
+- `skills/txn-data-harness/references/scenario-kinds.md`
+- `skills/txn-data-harness/references/settlement.md`
+- `skills/txn-data-harness/references/workflow-and-commands.md`
 - `skills/usage-consumption/SKILL.md`
 - `skills/usage-consumption/references/building-usage-assets.md`
 - `skills/usage-consumption/references/orchestration-and-reset.md`
