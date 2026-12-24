@@ -21,7 +21,7 @@ use is refused ("Assign a unique rank to expression set version …") [Measured:
 already in use"; see
 [`../../pricing-procedures/references/operations-and-troubleshooting.md`](../../pricing-procedures/references/operations-and-troubleshooting.md)),
 so the equal-Rank tie has no measured case. The tools resolve it
-with `scripts/expression_sets/_guards.executing_version`, using now as the date. An
+with `scripts/expression_sets/_guards.py::executing_version`, using now as the date. An
 upgraded org can carry `RLM_DefaultPricingProcedure` as such a chain: v1 to v4, v1,
 v3 and v4 active, v4 executing, with the ramp-uplift child named `Uplift` in v1 to v3
 and `CompoundUplift` in v4 [Measured: 2026-09-03, 264, upgraded org]. Before any

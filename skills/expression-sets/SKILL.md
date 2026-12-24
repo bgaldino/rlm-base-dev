@@ -9,7 +9,7 @@ metadata:
   area: configuration
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
-  version: "2.1.1"
+  version: "2.1.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"

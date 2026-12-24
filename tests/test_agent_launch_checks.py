@@ -85,7 +85,7 @@ class LaunchChecks(unittest.TestCase):
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for label in ("skill discovery metadata", "native skill links", "skill index parity", "script reference parity",
-                      "root instruction budget", "skill navigation links"):
+                      "root instruction budget", "skill navigation links", "skill cited paths"):
             self.assertIn("[PASS] " + label, result.stdout)
 
     def test_missing_and_invalid_metadata(self):
@@ -799,11 +799,93 @@ class LaunchChecks(unittest.TestCase):
         self.write("README.md", "[outside](../outside.md)")
         self.assertFalse(analyzer.check_skill_navigation_links(self.root).ok)
 
+    def cited(self, text, name="skills/cci-orchestration/references/notes.md"):
+        self.write(name, text)
+        return analyzer.check_skill_cited_paths(self.root)
+
+    def test_cited_path_must_be_tracked(self):
+        for text in ("Run `scripts/ai/gone.py`.", "Run `python scripts/ai/gone.py --base main`.",
+                     "See `scripts/gone/`.", "See `docs/x` and `scripts/ai/gone.py#section`.",
+                     "[Measured `[Repo: scripts/ai/gone.py]`]", "- item\n\n  `scripts/ai/gone.py:12-20`",
+                     "`scripts/ai/gone.py::NAME`", "`` scripts/ai/gone.py ``", "a wrapped `python\nscripts/ai/gone.py` span",
+                     "`scripts/ai/README.MD`", "`./scripts/ai/gone.py`", "`scripts/gone/$NAME.py`", "`scripts/gone/<name>.py`", "`scripts/gone/**/*.py`",
+                     "`skills/cci-orchestration/references/gone.md`"):
+            with self.subTest(text=text):
+                result = self.cited(text)
+                self.assertFalse(result.ok, result.detail)
+                self.assertIn("references/notes.md: cites", result.detail)
+        self.assertIn("scripts/ai/gone.py", self.cited("`scripts/ai/gone.py`").detail)
+
+    def test_cited_path_that_exists_passes(self):
+        self.write("skills/cci-orchestration/scripts/own.py", "")
+        self.git("add", ".")
+        for text in ("Run `python scripts/ai/README.md --base main`.", "See `scripts/ai/`.", "`scripts/ai/README.md:3`",
+                     "`[Repo: scripts/ai/README.md]`", "`scripts/ai/skill_manifest.py::NAME`", "`scripts/ai/README.md#x`",
+                     "`scripts/ai/<name>.py`", "`scripts/{a,b}/*.py`", "`scripts/ai/check_*.py`", "`scripts/.../x.py`", "`./scripts/ai/README.md`", "`scripts/$DIR/x.py`",
+                     # the skill's own folder, and a path through a tracked symlink
+                     "`scripts/own.py`", "`.agents/skills/cci-orchestration/SKILL.md`",
+                     # not a path from the repository root
+                     "`references/gone.md`", "`application/json`", "`https://example.com/scripts/gone.py`", "`gone.py`",
+                     # not a code span in prose
+                     "scripts/ai/gone.py", "```\n`scripts/ai/gone.py`\n```", "<!-- `scripts/ai/gone.py` -->"):
+            with self.subTest(text=text):
+                result = self.cited(text)
+                self.assertTrue(result.ok, result.detail)
+
+    def test_cited_path_existing_only_on_disk_fails(self):
+        self.write("scripts/ai/untracked.py", "")
+        self.assertFalse(self.cited("`scripts/ai/untracked.py`").ok)
+
+    def test_cited_paths_without_a_usable_git_index_fail(self):
+        text = "`scripts/ai/README.md`"
+        self.assertTrue(self.cited(text).ok)
+        for error in (OSError("no git"), subprocess.CalledProcessError(128, "git")):
+            with self.subTest(error=error), mock.patch.object(analyzer.subprocess, "run", side_effect=error):
+                result = analyzer.check_skill_cited_paths(self.root)
+                self.assertFalse(result.ok)
+                self.assertIn("cannot read the Git index", result.detail)
+        # A copy without .git inside an unrelated repository: Git succeeds and lists nothing.
+        copy = self.root / "copy"
+        (copy / "skills/x").mkdir(parents=True)
+        (copy / "skills/x/SKILL.md").write_text("`scripts/ai/gone.py`")
+        result = analyzer.check_skill_cited_paths(copy)
+        self.assertFalse(result.ok)
+        self.assertIn("cannot read the Git index", result.detail)
+
+    def test_cited_path_allowlist(self):
+        for text in ("`datasets/bre/`", "`datasets/bre/exports/x.json`", "`scripts/txn_data_harness/out/<run_id>.json`"):
+            self.write("datasets/sfdmu/README.md", "")
+            self.git("add", ".")
+            with self.subTest(text=text):
+                self.assertTrue(self.cited(text).ok)
+        self.assertFalse(self.cited("`datasets/breaking/x.json`").ok, "a pattern covers a folder, not a name prefix")
+        self.write("docs/fixture-page.md", "")
+        self.git("add", ".")
+        only_there = "`docs/references/cci-task-reference.md`"
+        self.assertFalse(self.cited(only_there).ok, "an entry covers only the files it names")
+        (self.root / "skills/cci-orchestration/references/notes.md").unlink()
+        self.assertTrue(self.cited(only_there, "skills/doc-consistency/SKILL.md").ok)
+
+    def test_cited_path_allowlist_entries_are_well_formed(self):
+        for pattern, citing, reason in analyzer.CITED_PATH_ALLOWLIST:
+            with self.subTest(pattern=pattern):
+                self.assertFalse(pattern.endswith("/"))
+                self.assertTrue(citing.startswith("skills/"))
+                self.assertTrue(reason.strip())
+
+    def test_generated_references_are_not_read_for_cited_paths(self):
+        self.assertTrue(self.cited("`scripts/ai/gone.py`", GENERATED[0]).ok)
+
+    def test_repo_skills_cite_only_paths_that_exist(self):
+        result = analyzer.check_skill_cited_paths(REPO)
+        self.assertTrue(result.ok, result.detail)
+
     def test_each_failure_reaches_cli_exit(self):
         p = self.root / "README.md"
         router = self.root / "skills/README.md"
         for path, content, label in [(self.skill, "# no metadata", "skill discovery metadata"),
                                      (p, "[bad](missing.md)", "skill navigation links"),
+                                     (router, router.read_text() + "\n`scripts/ai/gone.py`\n", "skill cited paths"),
                                      (self.root / "AGENTS.md", "## AI Agent Skill Index\n\n- none\n", "skill index parity"),
                                      (router, router.read_text().replace("## Script Reference\n", "## Other\n"),
                                       "script reference parity"),

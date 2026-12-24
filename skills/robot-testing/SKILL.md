@@ -23,7 +23,7 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 
 ## Quick Rules
 
-1. `tests/setup/` = **org configuration automation** (not tests). `tests/e2e/` = **functional tests**.
+1. `robot/rlm-base/tests/setup/` = **org configuration automation** (not tests). `robot/rlm-base/tests/e2e/` = **functional tests**.
 2. Setup tests run mid-flow to toggle settings with no API equivalent. E2E tests run after provisioning.
 3. No `//` comments in JavaScript blocks — Robot joins continuation lines, breaking everything after `//`.
 4. Use `composed: true` on dispatched events to cross shadow DOM boundaries.
@@ -89,7 +89,7 @@ org, state that explicitly and mark the change **unverified** (PR label
 
 | Aspect | Setup Tests | E2E Tests |
 |--------|------------|-----------|
-| Location | `tests/setup/` | `tests/e2e/` |
+| Location | `robot/rlm-base/tests/setup/` | `robot/rlm-base/tests/e2e/` |
 | Purpose | Configure org settings (no API equivalent) | Validate business workflows |
 | When they run | Mid-flow in `prepare_rlm_org` | On demand after provisioning |
 | Idempotent? | Yes — detects state before toggling | Yes — resets account first |
