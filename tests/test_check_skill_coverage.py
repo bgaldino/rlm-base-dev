@@ -185,6 +185,7 @@ class Coverage(unittest.TestCase):
         for row, found in (("| a stray ` | `Foo` bar `Baz` |", ["Baz", "Foo"]),
                            ("| a stray ` here x_y | `Foo` |", ["Foo"]),
                            ("| `this | that` bar `Baz` |", ["Baz"]),
+                           ("| `` `load_rates` `` | `this | that` |", ["load_rates"]),
                            # With no stray backtick, a span with a space at each end is a span.
                            ("| ` load_rates ` | x |", ["load_rates"])):
             with self.subTest(row):

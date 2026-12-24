@@ -152,7 +152,9 @@ Common options on the mutation tasks: `dry_run` (log without mutating),
 
 ### Other CCI tasks that write to expression sets
 
-These also write as soon as they run. Only `apply_approval_flags_overlay` takes `dry_run`.
+Except for the operations of `manage_expression_sets` that only read, these write as soon as they run.
+`apply_approval_flags_overlay` and `import_cml` take `dry_run`, and the deploy tasks take CumulusCI's
+`check_only`, which validates without saving. The others have no preview.
 
 | Task | What it writes |
 |---|---|
@@ -166,6 +168,7 @@ These also write as soon as they run. Only `apply_approval_flags_overlay` takes 
 | `deploy_post_procedureplans`, `deploy_full` | Deploy a whole folder that includes expression set definitions. |
 | `reconfigure_pricing_discovery` | Sets the context definition, rank and start date of `Salesforce_Default_Pricing_Discovery_Procedure`, deactivating an active version and reactivating it after. Where that set does not exist, activates `RLM_DefaultPricingDiscoveryProcedure` instead. |
 | `apply_approval_flags_overlay` | `apply_expression_set_overlay` with the approval-flags overlay, on `RLM_DefaultPricingProcedure`. For an org that is already built. |
+| `import_cml` | Creates or updates the expression set of a constraint model, with its context definition link, constraints and model text, from `data_dir`. See [`expression-set-types.md`](expression-set-types.md) and the `constraint-models` skill. |
 
 ## Performance Expectations
 

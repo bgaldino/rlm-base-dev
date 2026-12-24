@@ -123,7 +123,7 @@ def names(text: str) -> set[str]:
         cells = re.split(r"(?<!\\)\|", block) if block.startswith("|") else []
         stray = any("`" in SPAN.sub("", cell) for cell in cells)
         spans = [flat(m[2]).strip() for piece in [*cells, block] for m in SPAN.finditer(piece)
-                 if not (stray and m[2][0] == m[2][-1] == " ")]
+                 if not (stray and m[1] == "`" and m[2][0] == m[2][-1] == " ")]
         found.update(s for s in spans if re.fullmatch(r"[\w$*./:-]*[A-Za-z][\w$*./:-]*", s))
         found.update(t for t in TAG.findall(flat(block)) if not re.fullmatch(r"\[[\w ]+\]", t))
         pieces += spans
