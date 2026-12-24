@@ -14,7 +14,7 @@ Product values are loaded separately by `datasets/sfdmu/qb/en-US/qb-guidedsellin
 
 ## Product Discovery Settings
 
-This bundle deploys only `enableGuidedSelling: true` via `settings/ProductDiscovery.settings-meta.xml`. The remaining Product Discovery settings (qualification procedure, pricing procedure, context definition, default catalog) are managed by `unpackaged/pre/2_settings` and the `configure_product_discovery_settings` Robot task. They are not part of this bundle.
+This bundle deploys only `enableGuidedSelling: true` via `settings/ProductDiscovery.settings-meta.xml`. The remaining Product Discovery settings are not part of this bundle. `unpackaged/pre/2_settings` deploys the browse flow, qualification procedure, pricing procedure, context definition and promotion context mapping by name, with pricing and qualification turned on, so they need no browser step; `unpackaged/post_constraints` turns on constraint rules. The default catalog holds an org-specific record Id, so the `configure_product_discovery_settings` Robot task sets it.
 
 ## Step Images
 
@@ -26,5 +26,4 @@ To add or change a step image, ship the file as a static resource and reference 
 
 ## Follow-Up Work
 
-- The connected org has additional Product Discovery setting values (`prodDiscQualificationOrgValue`, `promoContextMappingNameOrgValue`, `prodDiscDefaultCatalogOrgValue`) that differ from what's currently deployed. These require either Robot-based configuration or a non-hardcoded approach (the default catalog contains an org-specific record Id).
 - Cleanup or replacement of older guided selling artifacts is intentionally deferred.

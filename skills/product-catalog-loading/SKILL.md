@@ -14,8 +14,8 @@ description: >-
 metadata:
   area: configuration
   title: "Product Catalog Loading"
-  router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification set up in Setup, the search index and facets, product deep clone, reading each back"
-  version: "1.0.0"
+  router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification setup, the search index and facets, product deep clone, reading each back"
+  version: "1.1.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -233,7 +233,7 @@ the time `T0` (UTC) before the write.
   ([`search-index.md`](references/search-index.md#indexed-search-and-guided-selection)).
 - **A browsing or qualification change.** Wait for: the table refresh when qualification rows changed; after a flow change, clear cached
   page data [inferred]. Run `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
-  (to `<tmp>/unpackaged/unpackaged/settings/ProductDiscovery.settings`) [Measured: 2026-12-24, 264, Enterprise default build, flow and on/off changed] and compare flow, procedure and qualification on or off with your intent; check both are active, and look at Browse Catalogs
+  (to `<tmp>/unpackaged/unpackaged/settings/ProductDiscovery.settings`) [Measured: 2026-12-24, 264, Enterprise default build, selections changed] and compare flow, procedure and qualification on or off with your intent; check both are active, and look at Browse Catalogs
   ([fields and queries](references/browsing-setup.md#after-any-of-these-changes)). What you can't check is "unverified: human must read back".
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
