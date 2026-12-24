@@ -104,7 +104,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
    the picklist loads without an error, and such a `Family` is not offered in the UI [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
    ([new values](references/plan-loading.md#new-family-and-unit-values)).
 3. Load and check as in [plan-loading.md](references/plan-loading.md#from-model-to-plan); load again only if its
-   step 5 directs it.
+   step 5 directs it; the commands are there.
 4. Refresh the tables, rebuild the index, wait for both.
 5. Read back, then run **Validate Product Definition** and configure one bundle (see [Validation Checks](#validation-checks)).
 
@@ -160,7 +160,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]), GET and compare,
   Full rebuild, wait, search. Only Picklist and Boolean fields can be filterable
   [Help: `ind.product_catalog_configure_search_options`].
-- "Copy this bundle ten times." → ten deep clone calls, each logged and read back; codes and dates by a later update.
+- "Copy this bundle ten times with new names." → ten deep clone calls, each logged and read back; codes and dates by a later update.
 
 ## Validation Checks
 
@@ -226,14 +226,14 @@ the time `T0` (UTC) before the write.
   Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
   until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
   the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
-  the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Compare the second GET with the
-  full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
+  the response), not the PUT time. Compare the second GET with the
+  full list you intended (entry count and every entry), and search for a product
   the new configuration should make findable or no longer findable. A search that ran before the rebuild
   finished proves nothing; otherwise label it "unverified: human must read back"
   ([`search-index.md`](references/search-index.md#indexed-search-and-guided-selection)).
 - **A browsing or qualification change.** Wait for: the table refresh when qualification rows changed; after a flow change, clear cached
-  page data. Run `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
-  and compare the selected flow and procedure with your intent; then check that both are active, and look at Browse Catalogs
+  page data [inferred]. Run `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
+  [Open: run it on a 264 org] and compare the selected flow, the procedure and qualification on or off with your intent; then check that both are active, and look at Browse Catalogs
   ([fields and queries](references/browsing-setup.md#after-any-of-these-changes)). What you can't check is "unverified: human must read back".
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:

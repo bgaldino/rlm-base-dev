@@ -21,11 +21,14 @@ What a command can read back:
   [Open: run the retrieve on a 264 org after changing both selections in Setup and compare it with the page]
 - **The flow is active:** `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = '<flow>'` returns one row with `IsActive` true.
 - **The procedure is active:** `SELECT VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>'` shows `IsActive` true on
-  the version you activated.
+  the version you activated. The settings file holds the procedure's label, so look the API name up first:
+  `SELECT ApiName, Name FROM ExpressionSet WHERE Name = '<label>'` (that `Name` holds the label is [inferred]).
 
 What reps see is not in any of these. If nobody opens Browse Catalogs, report that part as "unverified: human must read back".
 
 ## Hide prices in Browse Catalogs
+
+The steps as run [Measured: 2026-11-26, 264, scratch]:
 
 1. Save a copy of the shipped Discover Products flow (`RLM_DiscoverProducts` in this repo).
 2. On the product list screen component, turn off **View Product Prices**. To hide the quote-line
@@ -59,5 +62,5 @@ does the message carry product and price book entry ids; control: the same compo
   [Help: `ind.product_catalog_qualification_rules`, `ind.product_catalog_simulate_and_activate_a_qualification_rule_procedure`]
 - **Setup order:** select the procedure under Product Discovery Settings (org-wide) and enable **Run qualification
   procedure** on the component. Only Product Qualification procedures are listed there; Category Qualification procedures are not supported, so put category-level elements inside a Product Qualification procedure. [Help: `ind.qocal_set_up_product_discovery`] [Help: `ind.product_catalog_product_discovery_component_properties`]
-- For rules that read a quote field, turn off **Show product quick add**
-  ([why](../../product-catalog-modeling/references/discovery-and-clone.md#product-qualification-rules)).
+- For rules that read a quote field, turn off **Show product quick add** [inferred]
+  ([why](../../product-catalog-modeling/references/discovery-and-clone.md#product-qualification-rules)). [Open: a rule keyed on a quote field: compare Quick Add with Browse Catalogs]

@@ -90,6 +90,20 @@ evergreen asset, through to the posted invoice (old price to the increase date, 
 On a termed asset only the single price amendment is measured, not the job. Read
 [Don't stack price amendments](#dates-and-start-rules) before running it on assets that already have a dated price change.
 
+## Temporary price: two price amendments
+
+Why this pattern, its limits and what it measured: [commercial-patterns.md](../../product-catalog-modeling/references/commercial-patterns.md#temporary-price).
+
+1. Amend now to the reduced price (a Price Amendment: delta 0, credit the old price and charge the new from the effective date). [Help: `ind.qocal_field_and_pricing_amendments`]
+   Needs the Sales Price Amendments setting. [Help: same article] Estimated tax on quotes and orders was off in the measured run; with it on, a
+   price-lowering amendment failed with `AmountNegative` on 264.7 ([ramped-quotes](../../ramped-quotes/references/verify-and-discover.md#status)).
+2. Once activated, book a future-dated price amendment at the period end that restores the original price. [Help: `ind.qocal_future_dated_order_amendments`]
+   Both sit on the asset's state periods, so billing follows each effective date. On a product with a volume schedule, read
+   [how a price amendment is banded](prices-renewals-credits.md#price-book-and-entry-price-on-an-amendment) first; this pattern wasn't measured with one.
+
+If a later price amendment or an early renewal dated before the restore replaces it, book the restore again. Then read the schedules as
+[Don't stack price amendments out of date order](#dates-and-start-rules) says.
+
 ## Repricing owned units at the band of the new total
 
 An add-on prices only the added units; the units already owned keep their price. To move them to the volume band of the new total, activate

@@ -76,7 +76,8 @@ How additional fields render:
 
 ### Add fields to a custom browse flow
 
-Steps: [`browsing-setup.md`](../../product-catalog-loading/references/browsing-setup.md#add-fields-to-a-custom-browse-flow).
+How a flow passes additional fields to the component, and what to remove from a copied flow:
+[`browsing-setup.md`](../../product-catalog-loading/references/browsing-setup.md#add-fields-to-a-custom-browse-flow).
 
 ## Browse Catalogs: prices and selling-model choice
 
