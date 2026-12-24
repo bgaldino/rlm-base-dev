@@ -92,8 +92,11 @@ fi
 
 # Installed only now that the paths are known to be clean (or are the caller's to
 # manage), so an early exit never reverts the caller's files.
+#
+# rc is set only when the harness returns: on Ctrl-C, bash 3.2 (macOS) enters the
+# trap with $? = 0, which would report an interrupted build as a success.
+rc=130
 finish() {
-  rc=$?
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" && -n "$(artifact_changes)" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
     if git restore --staged --worktree -- "${ARTIFACT_PATHS[@]}" && git clean -fdq -- "${ARTIFACT_PATHS[@]}"; then
@@ -116,4 +119,7 @@ finish() {
 trap finish EXIT
 
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
-"$PYTHON" scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@"
+harness_rc=0
+"$PYTHON" scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@" || harness_rc=$?
+rc=$harness_rc
+exit "$rc"

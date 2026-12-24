@@ -136,6 +136,7 @@ def test_an_interrupted_build_is_reverted_and_names_the_resume_command(repo: Pat
     assert process.returncode != 0
     assert _git(repo, "status", "--porcelain") == ""
     assert "build_pde_dev_r1.sh resume pde-demo" in output
+    assert "SUCCEEDED" not in output
 
 
 @pytest.mark.parametrize("env", [{"STUB_RC": "10"}, {"STUB_RC": "20", "STUB_CHECKPOINT": CHECKPOINT},
