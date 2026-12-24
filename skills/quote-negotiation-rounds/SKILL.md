@@ -127,8 +127,8 @@ path or consequence was not established (the text says what is missing).
 ## Discounts per round, per line
 
 A clone starts with the previous round's line discounts [Measured: 2026-11-10, 264]. Change them in the line
-editor: `transaction-line-editor` → `runtime-behavior.md` covers bulk edit, column filters and Group By (sections 2 and 3)
-and a header discount that applied twice with an active procedure plan and `skipOrgSttPricing` on (section 5). The repo's approval level is set from each line's discount
+editor: `transaction-line-editor` → `runtime-behavior.md` covers bulk edit, column filters and TLE-only Group By (sections 2, 3)
+and a header discount applied twice with an active procedure plan and `skipOrgSttPricing` on (section 5). The repo's approval level is set from each line's discount
 on every reprice, so reprice each round before submitting it.
 
 ## Approvals per round
@@ -142,8 +142,8 @@ on every reprice, so reprice each round before submitting it.
   `>` and `<` only]. The first submission of a new quote, and the next one after a full
   approval, is a new request [the first is inferred].
   - Use **clone per round** when each round's numbers must be kept.
-  - Use **revise and resubmit the same quote** within a round to get Smart Approvals, before the round is fully approved. A quote whose
-    submission has only one step can't qualify.
+  - Use **revise and resubmit the same quote** within a round to get Smart Approvals, before the round is fully approved. The
+    submission must be Rejected or Recalled after 2+ steps, at least one approved.
 
 Which steps are skipped, and what qualifies: [discounts-and-approvals.md](references/discounts-and-approvals.md#approvals).
 
@@ -168,11 +168,11 @@ syncing"; then retry about 15 s later (worked once, unexplained by the traced ru
    date, so a future start gives today; to backdate, set past line start dates first. Read the date
    back before activating. The validations traced do not check `Quote.Status` (not run against a Draft or Rejected
    quote) [Platform behaviour, traced in part]. A guard on ordering needs its own rule or flow on Quote or Order, or a
-   recorded decision; a rule on `Quote.Status` covers presenting and accepting, not ordering, and still passes a quote repriced higher after approval [inferred].
+   recorded decision; a rule refusing Presented or Accepted unless approved doesn't stop an order [inferred], and passes a quote repriced higher after approval.
 3. Close out the other rounds: recall open submissions; set customer-facing rounds that
    lost to Denied if your process tracks that.
 
-Evidence, split-order dates, the other preconditions and measured guards: [final-round-to-order.md](references/final-round-to-order.md).
+Evidence, split-order dates, other preconditions and measured guards: [final-round-to-order.md](references/final-round-to-order.md).
 
 ## Examples
 
@@ -225,8 +225,6 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 - For skill edits: `python scripts/ai/analyze_agent_tooling.py check`.
 
 ### Org read-back
-
-Per write:
 
 - **Clone (and edits to the clone):** wait (poll up to about 5 minutes) until `Quote.CalculationStatus` is
   `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any value containing `Failed` (such as

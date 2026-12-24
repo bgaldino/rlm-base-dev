@@ -132,10 +132,10 @@ approval, with or without `quantumbit` (the alert definitions also need `qb`; bo
 - **Chains.** `RLM_Quote_Smart_Approval` runs a cumulative Discount chain (Manager → Director → VP) and a Finance chain
   (payment terms other than Net 30). Level 0 with Net 30 skips approval.
 - **Approvers.** The steps assign to the `Manager`, `Director` and `VP` public groups, shipped with no members; the
-  opt-in `assign_approver_group_members` adds the running user and any named usernames. Nothing ships the reviewer persona (Run Flows, Read on
+  opt-in `assign_approver_group_members` adds the running user (named usernames: [Inferred]). Nothing ships the reviewer persona (Run Flows, Read on
   the approval objects) or shares the quotes with the groups, which a member needs to review (`matrix-modeling.md` §4).
 - **Status.** `RLM_AA_Reset_Quote_Status` sets `RLM_Approval_Status__c` to `Recalled` on recall and clears it to blank on
-  cancel, on purpose.
+  cancel, by design.
 
 The bands are fixed in the overlay, so a source banded differently can't use `Quote.RLM_Approval_Level__c` as its discount
 level. Band the source's own thresholds in the approval data flow ([matrix-modeling.md](references/matrix-modeling.md) §2), or
@@ -150,7 +150,7 @@ measured runs: [shipped-quote-approval.md](references/shipped-quote-approval.md)
   approvals, querying them, or testing headlessly. Objects, actions,
   permissions, measured behaviour.
 - [limitations.md](references/limitations.md): read before relying on Smart Approvals, Preview, email,
-  delegation or Slack. Also lists the open questions.
+  delegation or Slack. Also lists open questions.
 - [rule-based-auto-approvals.md](references/rule-based-auto-approvals.md): read when a step should
   auto-approve on a flow-computed Boolean, or a "true" flag still goes to review.
 - [approval-operations.md](references/approval-operations.md): read when setting approver types, unanimous
