@@ -763,6 +763,56 @@ def test_tag_names_ignore_nameless_and_nondict_entries():
 
 
 # ----------------------------------------------------------------------
+# translate_mapping_rules: CONTEXT rule on an existing node mapping
+# ----------------------------------------------------------------------
+
+def test_context_rule_carries_the_node_mappings_sobject_name():
+    # A CONTEXT rule names no sObject, and the pre-flight in _apply.py refuses a
+    # PATCH of an existing node mapping without one, so it comes from that mapping.
+    detail = {"contextDefinitionVersionList": [{
+        "contextNodes": [
+            {"name": "Source", "contextNodeId": "11oS", "attributes": [
+                {"name": "SAttr", "contextAttributeId": "11nS"}]},
+            {"name": "Target", "contextNodeId": "11oT", "attributes": [
+                {"name": "TNew", "contextAttributeId": "11nT"}]},
+        ],
+        "contextMappings": [
+            {"name": "SourceMapping", "contextMappingId": "11jS", "contextNodeMappings": [
+                {"contextNodeName": "Source", "contextNodeId": "11oS",
+                 "contextNodeMappingId": "11bS", "sObjectName": "Quote",
+                 "attributeMappings": [{"contextAttributeName": "SAttr",
+                                        "contextAttributeId": "11nS",
+                                        "contextAttributeMappingId": "11RS"}]}]},
+            {"name": "ContextMapping", "contextMappingId": "11jC", "contextNodeMappings": [
+                {"contextNodeName": "Target", "contextNodeId": "11oT",
+                 "contextNodeMappingId": "11bT", "sObjectName": "Target",
+                 "attributeMappings": []}]},
+        ],
+    }]}
+    rule = {"mappingName": "ContextMapping", "contextNode": "Target",
+            "contextAttribute": "TNew", "mappingType": "CONTEXT",
+            "sourceContextNode": "Source", "sourceContextAttribute": "SAttr"}
+    payload, _ = _payload.translate_mapping_rules([rule], detail, developer_name="Ctx")
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("a CONTEXT rule's PATCH carries the existing node mapping's sObjectName",
+          node_map["contextNodeMappingId"] == "11bT" and node_map["sObjectName"] == "Target")
+
+    payload, _ = _payload.translate_mapping_rules(
+        [dict(rule, sObject="Own")], detail, developer_name="Ctx")
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("a CONTEXT rule that names an sObject keeps it", node_map["sObjectName"] == "Own")
+
+    # An SObject rule that forgot its sObject must still reach the pre-flight
+    # without one: sent, it would clear the attribute's binding.
+    rule = {"mappingName": "SourceMapping", "contextNode": "Source",
+            "contextAttribute": "SAttr", "sObjectField": "Name"}
+    payload, _ = _payload.translate_mapping_rules([rule], detail)
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("an SObject rule without an sObject gets no fallback name",
+          not node_map["sObjectName"])
+
+
+# ----------------------------------------------------------------------
 
 def main():
     return harness.run_groups(globals())

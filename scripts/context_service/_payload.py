@@ -564,8 +564,9 @@ def translate_mapping_rules(
 ) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
     """Translate flat ``mappingRules`` into a nested ``contextMappings`` PATCH body.
 
-    Faithful port of ``_translate_mapping_rules`` (rlm_context_service.py:1279-1492)
-    with one purity change: where the task calls ``_set_mapped_context_definition``
+    Port of ``_translate_mapping_rules`` (rlm_context_service.py:1279-1492), which
+    does not fill in a CONTEXT rule's ``sObjectName`` as this does, and with one
+    purity change: where the task calls ``_set_mapped_context_definition``
     *inside* the loop (:1393-1406), this returns a **side-effect descriptor** in
     the second element of the tuple instead:
     ``{"type": "set_mapped_context_definition", "node_mapping_id", "developer_name"}``.
@@ -738,7 +739,11 @@ def translate_mapping_rules(
                         {
                             "contextNodeId": node_id,
                             "contextNodeMappingId": (node_map_meta or {}).get("contextNodeMappingId"),
-                            "sObjectName": rule.get("sObject"),
+                            # A CONTEXT rule usually names no sObject, and the pre-flight in
+                            # _apply.py refuses a PATCH without one: keep the node mapping's own.
+                            "sObjectName": rule.get("sObject") or (
+                                (node_map_meta or {}).get("sObjectName")
+                                if mapping_type == "CONTEXT" else None),
                             "mappedContextNodeId": effective_mapped_node_id,
                             "attributeMappings": {
                                 "contextAttributeMappings": []

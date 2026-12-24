@@ -27,6 +27,8 @@ from cumulusci.core.exceptions import TaskOptionsError
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 from context_service._apply import (  # noqa: E402  (after the path bootstrap above)
     _existing_node_mapping_children,
+    _existing_sobject_hydration,
+    _match_traversal,
     _merge_existing_attribute_mappings,
 )
 
@@ -255,6 +257,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                             detail = self._fetch_context_definition(context_id)
                 if traversal_rules:
                     self._apply_traversal_hydration(traversal_rules, detail, dry_run)
+                    detail = self._fetch_context_definition(context_id)
 
             if context_rules:
                 translated = self._translate_mapping_rules(context_rules, detail, developer_name=developer_name)
@@ -379,6 +382,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     if resolved:
                         self._apply_context_mapping_updates(context_id, resolved, dry_run, detail=detail)
                         detail = self._fetch_context_definition(context_id)
+                # The write above maps a traversal's attribute without hydration; add the hops.
+                traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
+                if traversal_rules:
+                    self._apply_traversal_hydration(traversal_rules, detail, dry_run)
+                    detail = self._fetch_context_definition(context_id)
             if context_rules:
                 translated = self._translate_mapping_rules(context_rules, detail, developer_name=developer_name)
                 if translated:
@@ -683,13 +691,14 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
     ):
         """Apply mapping updates; node mappings go to the context-node-mappings endpoint.
 
-        That endpoint's PATCH replaces a node mapping's whole
-        ``contextAttributeMappings`` list, so a sibling row the payload omits is
-        silently deleted (live-verified on v67.0; see
-        ``scripts/context_service/_apply.py``). Plans that share a node mapping
-        (e.g. PrmPricing, ConstraintEngineNodeStatus and Approvals on
-        SalesTransactionItem) would clobber each other. With ``detail`` supplied,
-        existing custom siblings not re-emitted are merged back into the PATCH.
+        On API v67.0 that endpoint's PATCH was recorded as replacing a node
+        mapping's whole ``contextAttributeMappings`` list, so a sibling row the
+        payload omitted was silently deleted; on 264 (API v68.0) omitted rows were
+        kept (see ``scripts/context_service/_apply.py``). Several plans share a node
+        mapping (e.g. PrmPricing, ConstraintEngineNodeStatus and Approvals on
+        SalesTransactionItem), so with ``detail`` supplied, existing custom
+        siblings not re-emitted are merged back into the PATCH, which is right
+        under both.
         """
         if not isinstance(payload, dict):
             return
@@ -803,10 +812,14 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         """Create ContextAttributeMapping + ContextAttrHydrationDetail for relationship-traversal
         mapping rules entirely via the SObject REST API.
 
-        The Connect API PATCH rejects relationship traversals (INSUFFICIENT_ACCESS) and also
-        wipes existing hydration details when traversal rules are sent without hydrationDetails.
-        Bypassing PATCH entirely for these rules makes re-runs idempotent: if the
-        ContextAttributeMapping already has hydration details, we skip without touching anything.
+        The Connect API PATCH wipes existing hydration details when a traversal rule is sent
+        without hydrationDetails, which is how _translate_mapping_rules builds it.
+        Leaving these rules out of an existing definition's PATCH makes re-runs idempotent: if the
+        ContextAttributeMapping already has both hops, we skip without touching anything; if it has
+        the rule's first hop alone, we add the second; if it is bound to anything else, we leave it
+        and log a warning naming both. Existing hydration is read from ``detail``
+        (the Connect GET), because a SOQL list of ContextAttrHydrationDetail returns no rows even
+        when they exist (measured on 264, API v68.0, 2026-12-24).
 
         Two chained ContextAttrHydrationDetail records are created per rule:
           parent: source SObject + relationship field (e.g. Quote.Account)
@@ -831,6 +844,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     node_mapping_id_index[(m_name, n_name)] = n_map_id
 
         _, attr_index = self._collect_context_indexes(detail, {})
+        existing_hydration = _existing_sobject_hydration(detail)
 
         for rule in rules:
             attr_name = rule.get("contextAttribute")
@@ -843,10 +857,20 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             if not all([attr_name, mapping_name, node_name, s_object, s_object_field, child_s_object, child_s_object_field]):
                 continue
 
-            # Query existing ContextAttributeMapping records for this attribute.
+            node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
+            if not node_mapping_id:
+                self.logger.warning(
+                    "Cannot resolve node mapping for %s (mapping=%s, node=%s); skipping",
+                    attr_name, mapping_name, node_name,
+                )
+                continue
+
+            # Query the existing ContextAttributeMapping for this attribute on this node mapping:
+            # the same attribute name can be mapped elsewhere, in this definition or another.
             soql = (
                 f"SELECT Id,CreatedDate FROM ContextAttributeMapping "
-                f"WHERE ContextInputAttributeName={soql_quote(attr_name)} ORDER BY CreatedDate DESC"
+                f"WHERE ContextNodeMappingId={soql_quote(node_mapping_id)} "
+                f"AND ContextInputAttributeName={soql_quote(attr_name)} ORDER BY CreatedDate DESC"
             )
             q_url, headers = self._build_url_and_headers("query")
             resp = self._make_request("get", q_url, headers=headers, params={"q": soql}, dry_run=False)
@@ -856,12 +880,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 keeper_id = existing_mappings[0]["Id"]
             else:
                 # No ContextAttributeMapping yet — create one via SObject API.
-                node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
                 attr_id = attr_index.get((node_name, attr_name))
-                if not node_mapping_id or not attr_id:
+                if not attr_id:
                     self.logger.warning(
-                        "Cannot create ContextAttributeMapping for %s: node_mapping_id=%s attr_id=%s",
-                        attr_name, node_mapping_id, attr_id,
+                        "Cannot create ContextAttributeMapping for %s: attr_id unresolved", attr_name
                     )
                     continue
                 cam_url, cam_headers = self._build_url_and_headers("sobjects/ContextAttributeMapping")
@@ -881,37 +903,42 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     self.logger.warning("Failed to create ContextAttributeMapping for %s", attr_name)
                     continue
 
-            # Check if hydration already exists (idempotent) — skip if so.
-            # The platform may auto-create hydration entries when the ContextAttributeMapping
-            # is created, so check even for newly created mappings.
-            hd_soql = (
-                f"SELECT Id FROM ContextAttrHydrationDetail "
-                f"WHERE ContextAttributeMappingId={soql_quote(keeper_id)}"
-            )
-            hd_resp = self._make_request("get", q_url, headers=headers, params={"q": hd_soql}, dry_run=False)
-            if (hd_resp or {}).get("records"):
-                self.logger.info(
-                    "Traversal hydration already exists for %s; skipping", attr_name
-                )
-                continue
-
-            # Insert parent + child ContextAttrHydrationDetail records.
             hd_url, hd_headers = self._build_url_and_headers("sobjects/ContextAttrHydrationDetail")
-            self.logger.info(
-                "Creating traversal hydration for %s: %s.%s → %s.%s",
-                attr_name, s_object, s_object_field, child_s_object, child_s_object_field,
-            )
-            parent_resp = self._make_request(
-                "post", hd_url, headers=hd_headers,
-                json={"ContextAttributeMappingId": keeper_id, "ObjectName": s_object, "QueryAttribute": s_object_field},
-                dry_run=dry_run,
-            )
-            if dry_run:
-                continue
-            parent_id = (parent_resp or {}).get("id") or (parent_resp or {}).get("Id") if isinstance(parent_resp, dict) else None
-            if not parent_id:
-                self.logger.warning("Failed to get parent hydration detail ID for %s", attr_name)
-                continue
+            existing = existing_hydration.get(keeper_id)
+            if existing:
+                state, info = _match_traversal(
+                    existing, s_object, s_object_field, child_s_object, child_s_object_field
+                )
+                if state == "present":
+                    self.logger.info(
+                        "Traversal hydration already exists for %s; skipping", attr_name
+                    )
+                    continue
+                if state == "different":
+                    self.logger.warning("Not changing %s: %s", attr_name, info)
+                    continue
+                parent_id = info
+                self.logger.info(
+                    "Adding the missing second hop for %s: %s.%s",
+                    attr_name, child_s_object, child_s_object_field,
+                )
+            else:
+                # Insert parent + child ContextAttrHydrationDetail records.
+                self.logger.info(
+                    "Creating traversal hydration for %s: %s.%s → %s.%s",
+                    attr_name, s_object, s_object_field, child_s_object, child_s_object_field,
+                )
+                parent_resp = self._make_request(
+                    "post", hd_url, headers=hd_headers,
+                    json={"ContextAttributeMappingId": keeper_id, "ObjectName": s_object, "QueryAttribute": s_object_field},
+                    dry_run=dry_run,
+                )
+                if dry_run:
+                    continue
+                parent_id = (parent_resp or {}).get("id") or (parent_resp or {}).get("Id") if isinstance(parent_resp, dict) else None
+                if not parent_id:
+                    self.logger.warning("Failed to get parent hydration detail ID for %s", attr_name)
+                    continue
             self._make_request(
                 "post", hd_url, headers=hd_headers,
                 json={
@@ -1506,7 +1533,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     if not rule.get("childSObjectField"):
                         # Simple field mapping — include hydration in the PATCH payload.
                         # Traversal rules (childSObjectField set) are handled separately via
-                        # _apply_traversal_hydration because the Connect API rejects them.
+                        # _apply_traversal_hydration (SObject REST), not in this PATCH.
                         context_attribute_mapping["hydrationDetails"] = {
                             "contextAttrHydrationDetails": [hydration_entry]
                         }
