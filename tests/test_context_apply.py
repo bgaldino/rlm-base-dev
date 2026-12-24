@@ -279,12 +279,37 @@ def test_traversal_completion_dry_run_does_not_raise():
           not raised and len(_hydration_posts(t)) == 1)
 
 
-def test_traversal_leaves_a_different_binding_alone():
-    # The attribute is bound to another field: not ours to extend.
-    t = RecordingTransport(soql_responses=_cam_probe_response())
-    _applier(t)._apply_traversal_hydration(
-        [_rule()], _detail_with_hydration([], query_attribute="Description"))
-    check("a binding on another field is not written to", not t.sobjects)
+def _conflict_error(detail, dry_run=False):
+    """Apply ``_rule()`` over ``detail``; return (transport, log lines, error)."""
+    t = RecordingTransport(soql_responses=_cam_probe_response(), dry_run=dry_run)
+    lines = []
+    applier = _apply.ContextApplier(t, logger=lines.append)
+    try:
+        applier._apply_traversal_hydration([_rule()], detail)
+    except _client.ContextClientError as exc:
+        return t, lines, str(exc)
+    return t, lines, ""
+
+
+def test_traversal_refuses_a_different_binding():
+    # The attribute is bound elsewhere: not ours to extend, and not "already
+    # exists" either. The run must fail and name both bindings.
+    plain = _detail_with_hydration([], query_attribute="Description")
+    other_hop = _detail_with_hydration([
+        {"contextAttrHydrationDetailId": "hop2", "sObjectDomain": "Account",
+         "queryAttribute": "Phone", "childDetails": []}])
+    for label, detail, current in (
+            ("another field", plain, "Quote.Description"),
+            ("another second hop", other_hop, "Quote.Account -> Account.Phone")):
+        t, lines, error = _conflict_error(detail)
+        check(f"{label}: the binding is not written to", not t.sobjects)
+        check(f"{label}: the error names the current and the requested binding",
+              current in error and "Quote.Account -> Account.Name" in error)
+        check(f"{label}: not logged as already existing",
+              not any("already exists" in line for line in lines))
+        t, lines, error = _conflict_error(detail, dry_run=True)
+        check(f"{label}: a dry run logs it without raising",
+              not error and any(current in line for line in lines))
 
 
 def test_traversal_skips_unresolvable_node_mapping():

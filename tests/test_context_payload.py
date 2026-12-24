@@ -797,6 +797,15 @@ def test_context_rule_carries_the_node_mappings_sobject_name():
     check("a CONTEXT rule's PATCH carries the existing node mapping's sObjectName",
           node_map["contextNodeMappingId"] == "11bT" and node_map["sObjectName"] == "Target")
 
+    # An SObject rule that forgot its sObject must still reach the pre-flight
+    # without one: sent, it would clear the attribute's binding.
+    rule = {"mappingName": "SourceMapping", "contextNode": "Source",
+            "contextAttribute": "SAttr", "sObjectField": "Name"}
+    payload, _ = _payload.translate_mapping_rules([rule], detail)
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("an SObject rule without an sObject gets no fallback name",
+          not node_map["sObjectName"])
+
 
 # ----------------------------------------------------------------------
 

@@ -16,7 +16,7 @@ IsTransient, traversal hydration) go through ``Transport.sobject`` /
 ``Transport.soql``.
 """
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import _client
 from . import _endpoints as ep
@@ -358,11 +358,12 @@ class ContextApplier:
         """Create ContextAttributeMapping + chained ContextAttrHydrationDetail rows
         for relationship-traversal mapping rules, via SObject REST.
 
-        A rule whose hydration already exists writes nothing. Existing hydration is
+        A rule whose two hops already exist writes nothing. Existing hydration is
         read from ``detail`` (the Connect GET), because a SOQL list of
         ``ContextAttrHydrationDetail`` returns no rows even when they exist
         (measured on 264, API v68.0, 2026-12-24). A binding that has the rule's
-        first hop and nothing under it gets only the missing second hop.
+        first hop and nothing under it gets only the missing second hop. A binding to
+        anything else is left as it is, and the run raises, naming both.
 
         The ContextAttributeMapping row is found with one SOQL probe, which is:
           * **node-scoped** — the ContextAttributeMapping probe matches on
@@ -442,6 +443,7 @@ class ContextApplier:
         # POST failure) — so it is logged and skipped as before, NOT added to
         # `dropped` (a re-run would not fix it, and it must not trip the retry msg).
         dropped: List[str] = []
+        conflicts: List[str] = []
         for p in prepared:
             keeper_id = cam_by_key.get((p["attr_name"], p["node_mapping_id"]))
             if not keeper_id:
@@ -473,11 +475,18 @@ class ContextApplier:
                     continue  # already recorded in `dropped` above (or dry-run)
                 existing = existing_hydration.get(keeper_id)
                 if existing:
-                    parent_id = _first_hop_without_second(
-                        existing, p["s_object"], p["s_object_field"])
-                    if not parent_id:
+                    state, info = _match_traversal(
+                        existing, p["s_object"], p["s_object_field"],
+                        p["child_s_object"], p["child_s_object_field"])
+                    if state == "present":
                         self.log(f"Traversal hydration already exists for {p['attr_name']}; skipping")
                         continue
+                    if state == "different":
+                        self.log(f"Not changing {p['attr_name']}: {info}")
+                        if not self.dry_run:
+                            conflicts.append(f"{p['attr_name']}: {info}")
+                        continue
+                    parent_id = info
                     self.log(f"Adding the missing second hop for {p['attr_name']}: "
                              f"{p['child_s_object']}.{p['child_s_object_field']}")
                 else:
@@ -506,14 +515,23 @@ class ContextApplier:
                     dropped.append(p["attr_name"])
 
         # Surface any silently-dropped rules: the caller must not report success
-        # while traversal hydration is missing. (dry-run never populates `dropped`.)
+        # while traversal hydration is missing or differs from the rule. (dry-run
+        # populates neither list.)
+        problems = []
         if dropped:
             names = ", ".join(sorted(set(dropped)))
-            raise _client.ContextClientError(
+            problems.append(
                 f"Failed to create traversal hydration for {len(set(dropped))} rule(s): "
                 f"{names}. These rules were left without hydration; re-run apply to "
                 f"repair (existing rows are skipped idempotently)."
             )
+        if conflicts:
+            problems.append(
+                f"{len(conflicts)} traversal rule(s) differ from the binding the attribute "
+                f"already has, which was left as it is: {'; '.join(conflicts)}."
+            )
+        if problems:
+            raise _client.ContextClientError(" ".join(problems))
 
     def _set_active(self, context_id: str, is_active: bool) -> None:
         """Activate / deactivate a definition (PATCH isActive).
@@ -1082,21 +1100,33 @@ def _existing_sobject_hydration(
     }
 
 
-def _first_hop_without_second(
-    existing: List[Dict[str, Any]], s_object: str, s_object_field: str
-) -> Optional[str]:
-    """Id of the traversal's first hop when it stands alone, else ``None``.
+def _describe_hydration(entry: Dict[str, Any]) -> str:
+    """``Quote.OpportunityId -> Opportunity.Name`` for one GET-shape hydration entry."""
+    text = f"{entry.get('sObjectDomain')}.{entry.get('queryAttribute')}"
+    children = entry.get("childDetails") or []
+    return f"{text} -> {_describe_hydration(children[0])}" if children else text
 
-    A first hop alone is what an earlier version of the sibling merge left behind.
-    A binding on any other field, or one that already has a next hop, is not
-    completed.
+
+def _match_traversal(
+    existing: List[Dict[str, Any]],
+    s_object: str, s_object_field: str, child_s_object: str, child_s_object_field: str,
+) -> Tuple[str, str]:
+    """Compare an attribute's existing hydration with a traversal rule.
+
+    Returns ``("present", "")`` when both hops match; ``("first_hop_only", <id of
+    that hop>)`` when the rule's first hop stands alone, which is what an earlier
+    version of the sibling merge left behind; otherwise ``("different", <message
+    naming both bindings>)``.
     """
     hop = existing[0]
-    if (hop.get("childDetails")
-            or (hop.get("sObjectDomain") or "").casefold() != s_object.casefold()
-            or (hop.get("queryAttribute") or "").casefold() != s_object_field.casefold()):
-        return None
-    return hop.get("contextAttrHydrationDetailId")
+    current = _describe_hydration(hop)
+    first = f"{s_object}.{s_object_field}"
+    wanted = f"{first} -> {child_s_object}.{child_s_object_field}"
+    if current.casefold() == wanted.casefold():
+        return "present", ""
+    if current.casefold() == first.casefold() and hop.get("contextAttrHydrationDetailId"):
+        return "first_hop_only", hop["contextAttrHydrationDetailId"]
+    return "different", f"it is bound to {current}, the rule asks for {wanted}"
 
 
 def _merge_existing_attribute_mappings(
@@ -1286,7 +1316,7 @@ def _project_attribute_mapping_for_patch(row: Dict[str, Any]) -> Dict[str, Any]:
     ``contextAttrContextHydrationDetailList``); the PATCH expects them nested
     under ``hydrationDetails.contextAttrHydrationDetails`` /
     ``contextAttrContextHydrationDetails`` with only the writable sub-fields
-    per entry, a traversal's further hops included — so we re-shape here.
+    per entry, a traversal's second hop included — so we re-shape here.
     """
     projected: Dict[str, Any] = {
         k: v for k, v in row.items() if k in _ATTR_MAPPING_PATCH_FIELDS

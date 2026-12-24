@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from context_service._apply import (  # noqa: E402  (after the path bootstrap above)
     _existing_node_mapping_children,
     _existing_sobject_hydration,
-    _first_hop_without_second,
+    _match_traversal,
     _merge_existing_attribute_mappings,
 )
 
@@ -382,6 +382,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     if resolved:
                         self._apply_context_mapping_updates(context_id, resolved, dry_run, detail=detail)
                         detail = self._fetch_context_definition(context_id)
+                # The write above maps a traversal's attribute without hydration; add the hops.
+                traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
+                if traversal_rules:
+                    self._apply_traversal_hydration(traversal_rules, detail, dry_run)
+                    detail = self._fetch_context_definition(context_id)
             if context_rules:
                 translated = self._translate_mapping_rules(context_rules, detail, developer_name=developer_name)
                 if translated:
@@ -811,7 +816,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         without hydrationDetails, which is how _translate_mapping_rules builds it.
         Bypassing PATCH entirely for these rules makes re-runs idempotent: if the
         ContextAttributeMapping already has both hops, we skip without touching anything; if it has
-        the rule's first hop alone, we add the second. Existing hydration is read from ``detail``
+        the rule's first hop alone, we add the second; if it is bound to anything else, we leave it
+        and log a warning naming both. Existing hydration is read from ``detail``
         (the Connect GET), because a SOQL list of ContextAttrHydrationDetail returns no rows even
         when they exist (measured on 264, API v68.0, 2026-12-24).
 
@@ -900,12 +906,18 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             hd_url, hd_headers = self._build_url_and_headers("sobjects/ContextAttrHydrationDetail")
             existing = existing_hydration.get(keeper_id)
             if existing:
-                parent_id = _first_hop_without_second(existing, s_object, s_object_field)
-                if not parent_id:
+                state, info = _match_traversal(
+                    existing, s_object, s_object_field, child_s_object, child_s_object_field
+                )
+                if state == "present":
                     self.logger.info(
                         "Traversal hydration already exists for %s; skipping", attr_name
                     )
                     continue
+                if state == "different":
+                    self.logger.warning("Not changing %s: %s", attr_name, info)
+                    continue
+                parent_id = info
                 self.logger.info(
                     "Adding the missing second hop for %s: %s.%s",
                     attr_name, child_s_object, child_s_object_field,

@@ -187,6 +187,14 @@ class TraversalHydrationRerunTest(unittest.TestCase):
             "ContextAttributeMappingId": "11cTRV", "ObjectName": "Opportunity",
             "QueryAttribute": "Name", "ParentHydrationDetailId": "11P1"})])
 
+    def test_a_different_binding_is_left_alone_with_a_warning(self):
+        hop = dict(self._first_hop([]), queryAttribute="Description")
+        with self.assertLogs("test", "WARNING") as logs:
+            self._run([hop])
+        self.assertEqual(self.posts, [])
+        self.assertIn("Quote.Description", logs.output[0])
+        self.assertIn("Quote.OpportunityId -> Opportunity.Name", logs.output[0])
+
     def test_same_attribute_on_another_mapping_gets_its_own_binding(self):
         # The row found for one mapping must not answer for another: the Order
         # rule would be skipped as "already exists" and stay unbound.
@@ -212,6 +220,43 @@ class TraversalHydrationRerunTest(unittest.TestCase):
         self.assertEqual([body["ObjectName"] for _, body in self.posts],
                          ["Quote", "Opportunity"])
         self.assertEqual(self.posts[1][1]["ParentHydrationDetailId"], "new1")
+
+
+class CreateFlowTraversalTest(unittest.TestCase):
+    def test_a_created_definition_gets_both_hops(self):
+        # The node-mapping write creates the attribute mapping without hydration;
+        # the traversal step must follow it, in the same run.
+        task = ManageContextDefinition.__new__(ManageContextDefinition)
+        task.logger = logging.getLogger("test")
+        task.options = {}
+        rule = dict(TraversalHydrationRerunTest.RULE)
+        before = _detail([])
+        before["contextDefinitionVersionList"][0]["contextMappings"][0]["contextNodeMappings"] = []
+        before["contextDefinitionVersionList"][0]["contextNodes"] = [{
+            "name": rule["contextNode"], "contextNodeId": "11oN", "attributes": [
+                {"name": rule["contextAttribute"], "contextAttributeId": "11eAttr2"}]}]
+        after = _detail([_row("11cTRV", "11eAttr2", rule["contextAttribute"])])
+        state = {"detail": before}
+        writes = []
+
+        def request(method, url, headers=None, json=None, params=None, dry_run=False):
+            if method == "get":
+                bound = state["detail"] is after
+                return {"records": [{"Id": "11cTRV"}] if bound else []}
+            writes.append((url, json))
+            if url.endswith("context-node-mappings"):
+                state["detail"] = after
+            return {"id": f"new{len(writes)}"}
+
+        task._build_url_and_headers = lambda path: (path, {})
+        task._make_request = request
+        task._fetch_context_definition = lambda cid: state["detail"]
+        task._run_create_flow("11OCTX", "Ctx", {"mappingRules": [rule]},
+                              dry_run=False, activate=False, verify=False)
+        self.assertIs(state["detail"], after)
+        self.assertEqual([(body["ObjectName"], body["QueryAttribute"]) for url, body in writes
+                          if url == "sobjects/ContextAttrHydrationDetail"],
+                         [("Quote", "OpportunityId"), ("Opportunity", "Name")])
 
 
 class AdditiveFlowSnapshotTest(unittest.TestCase):
