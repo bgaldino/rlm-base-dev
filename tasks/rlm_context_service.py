@@ -61,6 +61,44 @@ def _is_refusal(body: Any) -> bool:
     )
 
 
+def _items(container: Any, key: str) -> List[Dict[str, Any]]:
+    """The objects of a list the API or a plan gives either bare or wrapped as ``{key: [...]}``."""
+    entries = container.get(key) if isinstance(container, dict) else container
+    return [entry for entry in entries or [] if isinstance(entry, dict)]
+
+
+def _version_nodes(detail: Any) -> List[Dict[str, Any]]:
+    versions = _items(detail, "contextDefinitionVersionList")
+    return _items(versions[0], "contextNodes") if versions else []
+
+
+def _walk_nodes(nodes: List[Dict[str, Any]]):
+    """Yield ``(node, None, tags)`` and ``(node, attribute, tags)`` for the nodes and their children."""
+    for node in nodes:
+        yield node, None, _items(node.get("tags"), "contextTags")
+        for attr in _items(node.get("attributes"), "contextAttributes"):
+            yield node, attr, _items(attr.get("attributeTags") or attr.get("tags"), "attributeTags")
+        yield from _walk_nodes(_items(node.get("childNodes"), "contextNodes"))
+
+
+def _node_parts(nodes: List[Dict[str, Any]]) -> set:
+    """Every node, attribute and tag in ``nodes``, by name."""
+    parts = set()
+    for node, attr, tags in _walk_nodes(nodes):
+        owner = (node.get("name"), (attr or {}).get("name"))
+        parts.add(owner)
+        parts.update(owner + (tag.get("name"),) for tag in tags)
+    return parts
+
+
+def _tag_owners(detail: Any) -> set:
+    """``(contextNodeId or contextAttributeId, tag name)`` for every tag in the definition."""
+    return {
+        (attr.get("contextAttributeId") if attr else node.get("contextNodeId"), tag.get("name"))
+        for node, attr, tags in _walk_nodes(_version_nodes(detail)) for tag in tags
+    }
+
+
 def _check_mapping_rules(plan: Dict[str, Any]) -> None:
     """Raise for a mapping rule the offline validator rejects, as the script does before it applies.
 
@@ -319,11 +357,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 plan["contextMappingUpdates"] = resolved_updates
 
         if plan.get("contextNodes"):
-            names = self._collect_node_names(self._fetch_context_definition(context_id))
+            existing = _node_parts(_version_nodes(self._fetch_context_definition(context_id)))
             payload = self._without_existing(
                 plan["contextNodes"], "contextNodes",
-                # With its children: one that is new must reach the platform, not be dropped here.
-                lambda n: self._collect_node_names({"contextDefinitionVersionList": [{"contextNodes": [n]}]}) <= names,
+                # Every part of it: something new must reach the platform, not be dropped here.
+                lambda n: _node_parts([n]) <= existing,
             )
             if payload:
                 self._post_context_nodes(context_id, payload, dry_run)
@@ -336,7 +374,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             if resolved:
                 self._post_context_tags(context_id, {"contextTags": resolved}, dry_run)
         if plan.get("contextTags"):
-            tags = self._collect_tags(self._fetch_context_definition(context_id))
+            tags = _tag_owners(self._fetch_context_definition(context_id))
             payload = self._without_existing(
                 plan["contextTags"], "contextTags",
                 lambda t: (t.get("contextAttributeId") or t.get("contextNodeId"), t.get("name")) in tags,
@@ -613,7 +651,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
     def _refused(self, message: str) -> ContextRequestRefused:
         if self._deactivated_ids:
-            message += f"\nThis run deactivated {', '.join(self._deactivated_ids)}, still inactive."
+            message += (
+                f"\nThis run deactivated {', '.join(self._deactivated_ids)} and has not confirmed "
+                "activating it again; check that it is active."
+            )
         return ContextRequestRefused(message)
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
@@ -861,6 +902,20 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 continue
             if not mapping.get("contextMappingId") and mapping.get("name") in index:
                 mapping = {**mapping, "contextMappingId": index[mapping["name"]].get("contextMappingId")}
+                changed = True
+            # A node mapping that exists needs its id too: without one it is posted, and refused.
+            existing_ids = {
+                nm.get("contextNodeId"): nm.get("contextNodeMappingId")
+                for m in mapping_list if isinstance(m, dict)
+                and m.get("contextMappingId") == mapping.get("contextMappingId")
+                for nm in _items(m.get("contextNodeMappings"), "contextNodeMappings")
+            }
+            node_maps = _items(mapping.get("contextNodeMappings"), "contextNodeMappings")
+            if any(not nm.get("contextNodeMappingId") and existing_ids.get(nm.get("contextNodeId")) for nm in node_maps):
+                mapping = {**mapping, "contextNodeMappings": {"contextNodeMappings": [
+                    {**nm, "contextNodeMappingId": nm.get("contextNodeMappingId") or existing_ids.get(nm.get("contextNodeId"))}
+                    for nm in node_maps
+                ]}}
                 changed = True
             resolved.append(mapping)
         if not changed:
@@ -1695,26 +1750,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
         walk(nodes)
         return names
-
-    def _collect_tags(self, detail: Dict[str, Any]) -> set:
-        """Return ``(contextNodeId or contextAttributeId, tag name)`` for every tag in the definition."""
-        found: set = set()
-
-        def items(container, key):
-            entries = container.get(key) if isinstance(container, dict) else container
-            return [entry for entry in entries or [] if isinstance(entry, dict)]
-
-        def walk(nodes):
-            for node in nodes:
-                found.update((node.get("contextNodeId"), tag.get("name")) for tag in items(node.get("tags"), "contextTags"))
-                for attr in items(node.get("attributes"), "contextAttributes"):
-                    attr_tags = items(attr.get("attributeTags") or attr.get("tags"), "attributeTags")
-                    found.update((attr.get("contextAttributeId"), tag.get("name")) for tag in attr_tags)
-                walk(items(node.get("childNodes"), "contextNodes"))
-
-        versions = items(detail, "contextDefinitionVersionList")
-        walk(items(versions[0], "contextNodes") if versions else [])
-        return found
 
     def _without_existing(self, payload: Any, key: str, exists) -> Any:
         """``payload`` without the entries under ``key`` that the definition already has, or None if

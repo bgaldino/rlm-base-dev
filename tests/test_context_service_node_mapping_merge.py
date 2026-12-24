@@ -565,25 +565,25 @@ class RefusedRequestTest(unittest.TestCase):
         for index in steps:
             with self.subTest(index=index):
                 org = _FakeOrg(refuse_at=index, refusal=lambda: _Response({}))
-                with self.assertRaisesRegex(CumulusCIException, "(?s)Trav.*still inactive"):
+                with self.assertRaisesRegex(CumulusCIException, "(?s)Trav.*deactivated 11OCTX and"):
                     _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
     def test_a_refusal_after_deactivating_says_the_definition_is_inactive(self):
         org = _FakeOrg(refuse_at=5, refusal=REFUSALS["an HTTP error"])
-        with self.assertRaisesRegex(CumulusCIException, "still inactive"):
+        with self.assertRaisesRegex(CumulusCIException, "deactivated 11OCTX and has not"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
         self.assertFalse(org.active)
         org = _FakeOrg(refuse_at=5, refusal=REFUSALS["an HTTP error"])
         with self.assertRaises(CumulusCIException) as raised:
             _run_task({**FULL_PLAN, "deactivateBefore": False}, org, context_definition_id="11OCTX")
-        self.assertNotIn("inactive", str(raised.exception))
+        self.assertNotIn("deactivated", str(raised.exception))
 
     def test_a_lost_connection_says_that_the_definition_is_inactive(self):
         def lost():
             raise requests.ConnectionError("reset")
 
         org = _FakeOrg(refuse_at=5, refusal=lost)
-        with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*reset.*11OCTX, still inactive"):
+        with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*reset.*deactivated 11OCTX and"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
     def test_a_refusal_names_every_definition_the_run_left_inactive(self):
@@ -592,7 +592,7 @@ class RefusedRequestTest(unittest.TestCase):
         calls = _FakeOrg()
         _run_task({"contexts": contexts}, calls)
         tag = next(i for i, call in enumerate(calls.calls) if call[1].endswith("context-tags"))
-        with self.assertRaisesRegex(CumulusCIException, "11OCTXA, 11OCTXB.*still inactive"):
+        with self.assertRaisesRegex(CumulusCIException, "deactivated 11OCTXA, 11OCTXB and"):
             _run_task({"contexts": contexts}, _FakeOrg(refuse_at=tag, refusal=REFUSALS["an HTTP error"]))
 
 
@@ -685,10 +685,33 @@ class RawSectionRerunTest(unittest.TestCase):
             self._posted({"contextNodes": {"contextNodes": [{"name": "Quote"}, {"name": "Other"}]}}),
             [{"contextNodes": [{"name": "Other"}]}])
 
-    def test_a_new_child_under_a_node_that_exists_is_not_dropped(self):
-        # The platform refuses it, which fails the task: better than passing without the child.
-        nodes = {"contextNodes": [{"name": "Quote", "childNodes": {"contextNodes": [{"name": "Kid"}]}}]}
-        self.assertEqual(self._posted({"contextNodes": nodes}), [nodes])
+    def test_something_new_under_a_node_that_exists_is_not_dropped(self):
+        # The platform refuses it, which fails the task: better than passing without the new part.
+        for part in ({"childNodes": {"contextNodes": [{"name": "Kid"}]}},
+                     {"attributes": {"contextAttributes": [{"name": "Added"}]}},
+                     {"attributes": [{"name": "Added"}]},
+                     {"tags": [{"name": "Added"}]},
+                     {"attributes": [{"name": "Plain", "attributeTags": [{"name": "Added"}]}]}):
+            with self.subTest(part=part):
+                nodes = {"contextNodes": [{"name": "Quote", **part}]}
+                self.assertEqual(self._posted({"contextNodes": nodes}), [nodes])
+
+    def test_a_node_whose_parts_all_exist_is_not_posted_again(self):
+        node = {"name": "Quote", "tags": [{"name": "NodeTag"}],
+                "attributes": [{"name": "Plain", "attributeTags": [{"name": "AttrTag"}]}, {"name": "Trav"}]}
+        self.assertEqual(self._posted({"contextNodes": {"contextNodes": [node]}}), [])
+
+    def test_a_raw_node_mapping_that_exists_is_patched_not_posted(self):
+        # The platform refuses a second node mapping for the same node.
+        for wrap in (lambda maps: maps, lambda maps: {"contextNodeMappings": maps}):
+            org = _FakeOrg()
+            _run_task({"contextMappingUpdates": {"contextMappings": [{"name": "M", "contextNodeMappings": wrap(
+                [{"contextNodeId": "11oQ", "sObjectName": "Quote",
+                  "attributeMappings": {"contextAttributeMappings": [
+                      {"contextAttributeId": "11ePlain", "contextInputAttributeName": "Plain"}]}}])}]}},
+                org, context_definition_id="11OCTX")
+            self.assertEqual([call for call in org.calls if call[0] != "get"],
+                             [("patch", "connect/context-mappings/11jM/context-node-mappings")])
 
     def test_a_tag_that_exists_is_not_posted_again(self):
         there = [{"contextNodeId": "11oQ", "name": "NodeTag"}, {"contextAttributeId": "11ePlain", "name": "AttrTag"}]
