@@ -2,7 +2,8 @@
 
 Read this when you need an area's root article or ID prefix, when a claim is about an Agentforce subagent or about
 collections, when you filter on frontmatter or the manifest, or when you cite the industries guide. It holds the area
-table, the agent article map, the frontmatter and manifest fields, and which industries pages keep their atlas text.
+table, the agent article map, the frontmatter and manifest fields, which industries pages keep their atlas text, and the
+five-step check of a Trailhead claim.
 
 ## Per-area snapshots
 
