@@ -253,6 +253,8 @@ foundations:
         - skills/advanced-approvals/references/limitations.md
         - skills/advanced-approvals/references/rule-based-auto-approvals.md
         - skills/advanced-approvals/references/approval-operations.md
+        - skills/advanced-approvals/references/flow-redeploy-versions.md
+        - skills/advanced-approvals/references/shipped-quote-approval.md
       related_skills:
         - billing-setup
         - pricing-procedures
@@ -260,7 +262,7 @@ foundations:
 
     - id: transaction-line-editor
       path: skills/transaction-line-editor/SKILL.md
-      version: "2.0.1"
+      version: "2.0.2"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
@@ -302,6 +304,9 @@ foundations:
         - skills/quote-negotiation-rounds/references/deep-clone.md
         - skills/quote-negotiation-rounds/references/internal-round.md
         - skills/quote-negotiation-rounds/references/opportunity-sync-and-order-split.md
+        - skills/quote-negotiation-rounds/references/discounts-and-approvals.md
+        - skills/quote-negotiation-rounds/references/final-round-to-order.md
+        - skills/quote-negotiation-rounds/references/open-questions.md
       related_skills:
         - advanced-approvals
         - revenue-cloud-data-model
@@ -450,7 +455,7 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
@@ -466,6 +471,7 @@ foundations:
         - skills/ramped-quotes/references/ui-group-ramp.md
         - skills/ramped-quotes/references/verify-and-discover.md
         - skills/ramped-quotes/references/segment-editing-and-recipes.md
+        - skills/ramped-quotes/references/group-action-read-back.md
       related_skills:
         - asset-lifecycle-changes
         - billing-operations

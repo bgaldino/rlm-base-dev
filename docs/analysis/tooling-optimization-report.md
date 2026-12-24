@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **325** Markdown files under `skills/`
+- Skills inventoried: **331** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -30,9 +30,11 @@
 - `skills/advanced-approvals/SKILL.md`
 - `skills/advanced-approvals/references/actions-and-objects.md`
 - `skills/advanced-approvals/references/approval-operations.md`
+- `skills/advanced-approvals/references/flow-redeploy-versions.md`
 - `skills/advanced-approvals/references/limitations.md`
 - `skills/advanced-approvals/references/matrix-modeling.md`
 - `skills/advanced-approvals/references/rule-based-auto-approvals.md`
+- `skills/advanced-approvals/references/shipped-quote-approval.md`
 - `skills/apex-authoring/SKILL.md`
 - `skills/apex-security-hardening/SKILL.md`
 - `skills/apex-security-hardening/references/gotchas.md`
@@ -255,7 +257,10 @@
 - `skills/qb-demo-script/SKILL.md`
 - `skills/quote-negotiation-rounds/SKILL.md`
 - `skills/quote-negotiation-rounds/references/deep-clone.md`
+- `skills/quote-negotiation-rounds/references/discounts-and-approvals.md`
+- `skills/quote-negotiation-rounds/references/final-round-to-order.md`
 - `skills/quote-negotiation-rounds/references/internal-round.md`
+- `skills/quote-negotiation-rounds/references/open-questions.md`
 - `skills/quote-negotiation-rounds/references/opportunity-sync-and-order-split.md`
 - `skills/ramped-quotes/SKILL.md`
 - `skills/ramped-quotes/references/build-sequence.md`
@@ -263,6 +268,7 @@
 - `skills/ramped-quotes/references/compound-uplift.md`
 - `skills/ramped-quotes/references/custom-ramp-flow.md`
 - `skills/ramped-quotes/references/field-legality.md`
+- `skills/ramped-quotes/references/group-action-read-back.md`
 - `skills/ramped-quotes/references/pitfalls.md`
 - `skills/ramped-quotes/references/segment-editing-and-recipes.md`
 - `skills/ramped-quotes/references/ui-group-ramp.md`

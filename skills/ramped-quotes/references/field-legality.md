@@ -12,7 +12,7 @@ Snapshot — re-verify with a `describe` on the target org. Writeable = accepted
 | `Product2` | — | `CanRamp` (direct writes refused on one 264 org via REST, Bulk, Apex, CLI; gates the line-ramp path; it does not decide group-ramp stamping through the quote-UI dialog, see [`bundle-children-lifecycle.md` → `Product2.CanRamp`](bundle-children-lifecycle.md#product2canramp)) |
 
 `RampIdentifier` and `SegmentIdentifier` are read-only here because the ramp actions stamp them:
-`EditGroup` stamps `RampIdentifier` (SKILL.md Quick Rule 1 and build step 2), and every ramped line
+`EditGroup` stamps `RampIdentifier` ([build-sequence.md](build-sequence.md) step 2), and every ramped line
 carries both after `groupRampAction` (SKILL.md validation checks). The 264 schema marks both
 createable/updateable on `QuoteLineItem`. Never set them.
 [Open: send caller values for `RampIdentifier` and `SegmentIdentifier` on a Place and record, for each, whether it is refused or overwritten]

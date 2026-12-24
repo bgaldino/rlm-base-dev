@@ -14,7 +14,7 @@ metadata:
   area: transactions
   title: "Transaction Line Editor"
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
-  version: "2.0.1"
+  version: "2.0.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -30,8 +30,7 @@ The line editor is the grid on a quote or order record page where reps add, conf
 group, discount and price lines. This skill covers how an admin configures it in Lightning
 App Builder, how this repo ships that configuration through `templates/flexipages/`, and how
 the editor and the configurator behave at run time on 264, including behaviour measured
-on demo orgs that the Help does not describe. Any agent can read it; it assumes no org
-access.
+on demo orgs that the Help does not describe. It assumes no org access.
 
 Two components exist. The **Sales Transaction Line Editor (STLE)** is the one Salesforce
 recommends; the older **Transaction Line Editor (TLE)** "remains available" but is "no
@@ -40,9 +39,11 @@ longer being enhanced" [Help: ind.qocal_customize_transaction_line_editor]. Help
 
 **Source tags.** `[Help: <article>]` is the 264 Help snapshot,
 `docs/salesforce/264/help/articles/<article>.htm.md`. `[Dev guide: <article>]` is the sibling `dev-guide/` snapshot.
-`[Repo: <file>]` is this repository. `[Measured: <date>, 264, demo org]` is behaviour observed on a 264
-demo org; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, fresh ent-sb0 scratch org]` on a scratch org freshly built from
-this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Measured: <date>, 264.15.6 (USA1016), ent-r1 harness build]` on a scratch org built by the build harness on the `ent-r1` shape (release 264.15.6 on pod USA1016). `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
+`[Repo: <file>]` is this repository. `[Measured: <date>, 264, <org>]` is behaviour observed on a 264 org:
+`demo org`; `scratch`, a scratch org whose build history was not recorded; `fresh ent-sb0 scratch org`, freshly built from
+this repo with the `ent-sb0` shape; `ent-sb0 harness build`, built by the build harness on that shape; and
+`264.15.6 (USA1016), ent-r1 harness build`, by the harness on the `ent-r1` shape (release 264.15.6 on pod USA1016).
+`[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` one whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
 Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 
 ## Quick Rules
@@ -65,40 +66,35 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
    [Help: ind.qocal_adjustment_type_column].
 5. **Reprice after anything that changed lines outside the editor.** API, Process Builder, trigger
    and manual field updates invalidate the pricing status and need Reprice All [Help:
-   ind.qocal_limitations_for_using_quote_and_order_capture]. A header-only Place PATCH under System pricing, even of a
-   field pricing reads, left the line prices unchanged until Reprice All [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]; a header-only PATCH with `pricingPref` `Force` did reprice (`references/runtime-behavior.md` section 4) [Measured: 2026-11-29, 264, fresh scratch]. Under System pricing, a graph-style Place request is priced
-   only if it includes a line (or line attribute) record; a request carrying a context id is priced
-   whenever lines exist (not measured). Reprice All uses Force pricing [Platform behaviour, traced].
+   ind.qocal_limitations_for_using_quote_and_order_capture]. A header-only Place PATCH under System
+   pricing, even of a field pricing reads, left the line prices unchanged until Reprice All; with
+   `pricingPref` `Force` it did reprice. Under System pricing, a graph-style Place request is priced
+   only if it includes a line (or line attribute) record. Measured and traced evidence, and the context-id case:
+   [`runtime-behavior.md`](references/runtime-behavior.md) section 4.
    Reprice All re-runs pricing only; Refresh Prices also re-runs configuration and taxes [Help:
-   ind.qocal_reprice_all_quotes_and_orders, ind.qocal_view_and_edit_quotes]. Don't reprice a
-   lifecycle quote after its order is activated: renewal, amendment and cancellation lines are
+   ind.qocal_reprice_all_quotes_and_orders, ind.qocal_view_and_edit_quotes].
+   **Don't reprice a lifecycle quote after its order is activated:** renewal, amendment and cancellation lines are
    priced from the source asset's current state, and activation changes it [Platform behaviour,
-   traced in part]. Measured once on a renewal quote: a full reprice (every line, pricing `Force`,
-   configuration `Skip`; Reprice All sends the same pricing mode) after the order was activated set
-   the renewal lines' totals and the quote total to 0 [Measured: 2026-11-12, 264, scratch]: each
-   lot became a -lot/+lot pair netting 0, and the order and assets were unchanged. An activated cancellation quote
-   also repriced to 0, and two amendment quotes did not change [Measured: 2026-11-26, 264, ent-sb0 harness build].
-   Not measured on other amendment shapes, any ramped quote, or through the button; why the reprice
-   returned 0 is not traced.
+   traced in part]. Measured, a renewal and a cancellation quote repriced to 0 and two amendment quotes did not
+   change; the runs and what was not measured: same file, section 7.
 6. **Check the build before demoing an inline quantity edit on an amendment of a configured product.** With
    configuration rules on it reset the line's attributes to product defaults, and activation kept them on the asset
    [Measured: 2026-11-05, 264, demo org]; on a current build with the configurator node status present the attribute was
    kept [Measured: 2026-11-26, 264, ent-sb0 harness build] (see [cancel-swap-and-linking.md](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced)). Where it resets, change the quantity in the
    configurator.
 7. **Header adjustments depend on the Discount Distribution Service (DDS) element; make sure only
-   one DDS runs per pricing pass.** Help's setup puts a DDS element in the pricing procedure;
-   the rep picks the type, value and distribution in Manage Header Adjustment, and pricing spreads
-   it across the lines [Help: ind.qocal_header_adjustments_overview, ind.qocal_header_adjustments_use].
-   Help allows one DDS per pricing procedure [Help: ind.pricing_discount_distribution_service_limits];
-   the one-per-pass rule is this skill's conclusion from the doubling below. The repo's `RLM_DefaultPricingProcedure` has a DDS step, and so does `RLM_Price_Distribution_Procedure`,
-   which the procedure plan runs. With the plan active and `skipOrgSttPricing` on, both ran and a 10%
-   header discount came out at 19% [Measured: 2026-11, 264, demo org] [Repo: datasets/sfdmu/procedure-plans/README.md].
-   Keep the plan inactive (the repo default) for header-adjustment demos.
+   one DDS runs per pricing pass.** The rep picks the type, value and distribution in Manage Header Adjustment, and
+   the DDS element in the pricing procedure spreads it across the lines [Help: ind.qocal_header_adjustments_overview,
+   ind.qocal_header_adjustments_use]. The repo's `RLM_DefaultPricingProcedure` has a DDS step, and so does
+   `RLM_Price_Distribution_Procedure`, which the procedure plan runs: with the plan active and `skipOrgSttPricing`
+   on, both ran and a 10% header discount came out at 19% [Measured: 2026-11, 264, demo org].
+   Keep the plan inactive (the repo default) for header-adjustment demos. One DDS per pass
+   is this skill's conclusion from that doubling (Help's limit is one per procedure; [`runtime-behavior.md`](references/runtime-behavior.md) section 5).
 
 ## DO NOT
 
-- **DO NOT** edit `unpackaged/post_ux/flexipages/RLM_Quote_Record_Page.flexipage-meta.xml` or the
-  order page by hand; edit the template and run the assembler (AGENTS.md DO NOT 1).
+- **DO NOT** edit the generated quote or order page in `unpackaged/post_ux/flexipages/` by hand; edit the
+  template and run the assembler.
 - **DO NOT** reference a feature-gated custom field in the base page template's line editor
   columns. Base output deploys on every build and breaks deploy where the field doesn't exist;
   use that feature's patch file [Repo: skills/repo-integration/references/ux-assembly-retrieve.md].
@@ -134,7 +130,7 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 
 ## Discovery
 
-Find what a page and an org use before changing anything; the repo snapshot below will age.
+Find what a page and an org use before changing anything; repo snapshots age.
 
 ```bash
 # Line editor components and their properties in the templates
@@ -147,19 +143,8 @@ cat unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml
 python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
 ```
 
-**What this repo ships today** (snapshot, 2026-11-10) [Repo: the two page templates]:
-
-| Page | Line editor tab | Components in the tab | Line editor properties set |
-|------|-----------------|-----------------------|----------------------------|
-| Quote | `Quote Lines` (active tab) | Progress Indicator, STLE, Transaction Summary | `displayFields` (14 in the template), `adjustmentTypeFields` (Discount Amount, Discount), `sidepanelDetailFields`, `viewRampDetailFields`, `groupRampFields`, `enableQuickAdd`, `enableSidepanel` |
-| Order | `Standard.Tab.transactionLines` | STLE, Transaction Summary (Progress Indicator is in the header region) | `enableQuickAdd`, `enableSidepanel` only; columns are the component defaults |
-
-Neither page sets the line editor's header action buttons, so both use the default layout. One
-patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` adds
-`QuoteLineItem.RLM_Approval__c` with `add_display_field`, gated on `approvals`
-(on by default), so a default build deploys 15 quote columns. The record-page highlights panel (`force_highlightsPanel`
-`actionNames`), a separate component, carries `BrowseCatalog` on both pages and
-`CreateRampSchedule` and `QuoteAdjustment` on the quote page.
+**What this repo ships today:** both pages keep the default header action buttons; the quote page sets
+its columns, the order page doesn't. Snapshot by page, with the approvals column patch: [`page-configuration.md`](references/page-configuration.md#what-the-two-pages-ship) section 1.
 
 ## Sub-files
 
@@ -216,42 +201,21 @@ For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
   and expect the new mapping present and every existing mapping unchanged.
 - **Place PATCH or record edits** made while debugging (`references/runtime-behavior.md`). Wait for: pricing and
   save settle after the response, so poll `Quote.CalculationStatus` as `rlm-business-apis` -> **Org
-  read-back** (Place) prescribes, with its stop values. Under System pricing a header-only graph PATCH
-  does not reprice the lines until Reprice All, so a stale price after one is not a failed write. A
-  request that carries a line or line attribute record is priced, but where Delta Pricing applies which
-  lines it moves is not traced (a measured ramp PATCH of one line re-applied the uplift to every line),
-  so reprice with `Force` or Reprice All before judging a price on a line you did not send. Query
+  read-back** (Place) prescribes, with its stop values. A stale price after a header-only graph PATCH under
+  System pricing is not a failed write (Quick Rule 5). A request that carries a line or line attribute record is
+  priced, but which lines it moves where Delta Pricing applies is not traced, so reprice with `Force` or Reprice
+  All before judging a price on a line you did not send. Query
   `SELECT Id, Quantity, NetUnitPrice FROM QuoteLineItem WHERE QuoteId = '<id>'` and compare with the
   request body: the line count unchanged, and each PATCHed field equal to the value sent.
 
 ## Examples
 
-**Add a feature-gated custom column to the quote line editor.** The field
-`QuoteLineItem.RLM_Example__c` ships only with flag `example`. Add it to the sales transaction
-context definition (`context-service`), then create or extend
-`templates/flexipages/patches/example/RLM_Quote_Record_Page.yml`:
-
-```yaml
-feature: example
-feature_flag: example
-patches:
-  - type: add_sales_txn_line_editor_field
-    property: displayFields          # default; also sidepanelDetailFields, viewRampDetailFields, adjustmentTypeFields
-    after: "QuoteLineItem.DiscountAmount"
-    fields:
-      - "QuoteLineItem.RLM_Example__c"
-```
-
-If `patches/example/` is a new directory, register it with its gate in
-`scripts/ux/_flags.py::FLEXIPAGE_PATCH_ORDER`; the assembler applies only listed directories and
-never reads the YAML's `feature_flag:` key. If `example` is also a new flag, add it to
-`project.custom` in `cumulusci.yml` and to `scripts/ux/_flags.py::UX_KNOWN_FLAGS` (the assembler
-treats any other flag as off, and `ux_tool.py` rejects it in `--flag`). Then check both flag
-states into a scratch directory, which leaves `unpackaged/post_ux/` alone:
-`python scripts/ux/ux_tool.py assemble --flag example=true --output-path <scratch_dir>` (the field is
-in the quote page) and the same with `example=false` (it isn't). Finish with
-`cci task run assemble_and_deploy_ux -o deploy false` at the committed default flags
-[Repo: scripts/ux/_patch_ops.py, scripts/ux/_flags.py, scripts/ux/ux_tool.py].
+**Add a feature-gated custom column to the quote line editor.** The field `QuoteLineItem.RLM_Example__c` ships
+only with flag `example`. Add it to the sales transaction context definition (`context-service`), then create or extend
+`templates/flexipages/patches/example/RLM_Quote_Record_Page.yml` with an `add_sales_txn_line_editor_field` patch. The
+YAML, registering a new directory or flag (an unlisted directory is never applied, an unknown flag reads as off) and
+checking both flag states: [`page-configuration.md`](references/page-configuration.md#register-and-check-a-feature-gated-patch)
+section 1. Finish with `cci task run assemble_and_deploy_ux -o deploy false` at the committed default flags.
 
 **A rep says the amendment line lost its price.** After a UI quantity edit on an amendment line,
 Sales Price and Net Unit Price are blank on the parent and the price sits on detail rows (for
@@ -261,8 +225,6 @@ Check the detail rows and the total before treating it as a pricing fault.
 **Prepare a header-discount demo.** Confirm Header Adjustments is on, the active pricing procedure has
 one DDS step (the repo's default procedure does), and the quote procedure plan is inactive (repo
 default). Apply the discount from Manage Header Adjustment, then click Reprice All,
-which Help requires where Delta Pricing is on (Help:
-`ind.qocal_use_delta_pricing_for_quotes_and_orders`; every repo build enables it, and it applies
-only when all its conditions hold, see [runtime and
-observability](../pricing-debug/references/runtime-and-observability.md#delta-pricing))
-[Help: ind.qocal_header_adjustments_use] [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml].
+which Help requires where Delta Pricing is on, as in every repo build ([`runtime-behavior.md`](references/runtime-behavior.md)
+section 5)
+[Help: ind.qocal_header_adjustments_use, ind.qocal_use_delta_pricing_for_quotes_and_orders] [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml].

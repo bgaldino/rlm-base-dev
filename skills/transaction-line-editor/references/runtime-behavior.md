@@ -364,6 +364,18 @@ Amendment-line behaviour [Measured: 2026-11-05, 264, demo org]:
 
 Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scratch]: each showed one line and no detail rows. The renewal line showed quantity 1, the renewal term's dates and the list price, with Sales Price and Net Unit Price blank (the parent line's unit prices are null; the price is on `QuoteLineDetail`). The cancellation line showed quantity -1, the cancellation date to the asset end, the list price and blank unit prices, with the prorated credit as a negative Net Total and Total. Read unit prices from `QuoteLineDetail` [inferred]. Full text: [`ui-checks.md`](ui-checks.md), item 3.
 
+### Repricing a lifecycle quote after its order is activated
+
+Don't reprice a lifecycle quote after its order is activated: renewal, amendment and cancellation lines are
+priced from the source asset's current state, and activation changes it [Platform behaviour,
+traced in part]. Measured once on a renewal quote: a full reprice (every line, pricing `Force`,
+configuration `Skip`; Reprice All sends the same pricing mode) after the order was activated set
+the renewal lines' totals and the quote total to 0 [Measured: 2026-11-12, 264, scratch]: each
+lot became a -lot/+lot pair netting 0, and the order and assets were unchanged. An activated cancellation quote
+also repriced to 0, and two amendment quotes did not change [Measured: 2026-11-26, 264, ent-sb0 harness build].
+Not measured on other amendment shapes, any ramped quote, or through the button; why the reprice
+returned 0 is not traced.
+
 ## 8. Demo checklist
 
 1. Quote page: line editor on the default tab, Progress Indicator above it, Transaction Summary in the

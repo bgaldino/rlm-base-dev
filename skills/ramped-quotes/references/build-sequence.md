@@ -190,3 +190,67 @@ verify the compounding numerically.
 > (`actions-obj-deep-clone-sales-transaction.md`):
 > `{ "inputs": [ { "salesTransactionId": "...", "recordIds": ["..."], "options": { "lineScope": "AllLines" } } ] }`.
 > Same semantics; use whichever the transport exposes.
+
+## Ramp mechanisms compared
+
+Two distinct ramp mechanisms exist. This file builds the first.
+
+| Mechanism | Shape | Compounds? |
+|---|---|---|
+| **Group ramp** (this skill) — `placeSalesTransaction` create → `groupRampAction: EditGroup` → clone × (N−1) → add the `RampScheduleGroup` parent (multi-schedule) | one **`QuoteLineGroup`** per period; segments carry `RampIdentifier` | **Yes** — the group holds `RampUpliftType`, so uplift can compound |
+| **Line ramp** — `createRampDeal` on a single line (`/connect/revenue-management/sales-transaction-contexts/{lineId}/actions/ramp-deal-create`) | ungrouped segments (`QuoteLineGroupId=null`) | **No**: there's no group to hold the uplift mode, and `RLM_DefaultPricingProcedure` applies **no** `UnitPriceUplift` to line ramps at all (the ramp filter is limited to group ramps; measured 2026-10-28). Prefer group ramps. |
+| *(legacy)* `/commerce/sales-transactions/ramp-deals` (v63–66) | quantity/revenue **commitment** ramp on the deprecated `/commerce/` path | out of scope |
+
+## Structure by setting (Quick Rule 1 in full)
+
+**A group ramp is a per-period segment structure — and its shape depends on the
+*Multiple Ramp Schedules Per Transaction* setting** (`enableGroupRampMultiSchedulePref`),
+which **this repo enables by default** (`config/project-scratch-def.json`,
+`unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`). **ON (repo
+default) ⇒ a two-level structure:** a top-level `QuoteLineGroup` with
+`Type='RampScheduleGroup'` and one **segment subgroup per period** nested under it
+(`ParentQuoteLineGroupId` → the schedule group). **OFF ⇒ a single-level list** of
+period groups (`ParentQuoteLineGroupId` null). Either way the call order is: (1)
+`placeSalesTransaction` **create** — Quote + period-1 group + one `QuoteLineItem`
+per product; (2) `groupRampAction: "EditGroup"` — `IsRamped=true`,
+`SegmentType=Yearly`, which converts the posted group into segment 1 and stamps
+`RampIdentifier` on its lines; (3) **clone × (N−1)** — one clone per
+*additional* period; (4) in multi-schedule mode, add the `RampScheduleGroup` parent
+yourself (measured on 264: neither call creates it, see step 2 above). A 3-year ramp =
+create + EditGroup + 2 clones + parent. The exact
+two-level graph and resulting ids must be confirmed by read-back on the target org
+(live-verify rule in SKILL.md → DO NOT).
+
+## Worked example, step by step
+
+**A 3-year ramp on a standalone SKU** (substitute your own ids):
+
+1. Resolve ids for one eligible subscription (term-defined) product + its standard,
+   active `PricebookEntry` in the account currency (no per-product ramp flag needed
+   for group ramps).
+2. `placeSalesTransaction` create → Quote + "Year 1" group + one line (365-day
+   window; resolve a `BillingTreatmentId`). Poll until settled: `CompletedWithPricing`
+   on a default Foundations build, `CompletedWithTax` where estimated tax is on.
+3. `placeSalesTransaction` `EditGroup` on the Year-1 group (`IsRamped=true`,
+   `SegmentType=Yearly`, each `referenceId` the record's Id). Poll.
+4. `cloneSalesTransaction` twice (Year 2, Year 3), each cloning the last ramped
+   segment. Poll after each. In multi-schedule mode, then POST the `RampScheduleGroup`
+   and reparent the segments to it by DML (step 2 of the sequence), and read the groups
+   back to get its id.
+5. For compound uplift (step 4 of the sequence): PATCH `RampUpliftType='Compound'`
+   on the **top-level `RampScheduleGroup`** and per-segment `UnitPriceUplift`, then
+   reprice (`pricingPref:"Force"`) and poll (needs the fully-configured
+   `PriceRevision` engine — [Compound uplift](compound-uplift.md)).
+6. Read back; report TCV, per-year subtotal, % of TCV, ramp-by-product matrix.
+
+Expected compound shape for this 3-year ramp (base 360, uplifts 5/3% — baseline +
+2 uplifts = 3 periods): 360 → 378 → 389.34 (applied % 0 → 5 → 8.15). A 4-year ramp
+would add a 3rd uplift, e.g. +2% → 397.1268 (applied % 10.313; the uplift isn't rounded, so 397.13
+only with a rounding step after the ramp uplift, see `compound-uplift.md`).
+
+## Headless toolkit (in development)
+
+A dependency-free `scripts/ramp_deals/` toolkit (schedule math, payload builders, status polling, read-back
+invariants) mirroring `scripts/expression_sets/` is being built on branch `feat/ramp-deals-core`, not yet merged to
+`main`. Until it lands, use the raw Connect calls in this file; when it merges, wire its
+CLIs into this skill's routing.

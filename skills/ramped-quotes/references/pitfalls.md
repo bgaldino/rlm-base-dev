@@ -121,5 +121,30 @@
 
 ## API-built ramped bundle with a one-time or evergreen child
 
-Quick Rule 9 in SKILL.md states the rule. The measured amend and cancel failures, the assetization shapes and the
+The measured shapes behind Quick Rule 9 in SKILL.md. The amend and cancel failures by shape, the assetization shapes and the
 lifecycle recipe are in [bundle-children-lifecycle.md](bundle-children-lifecycle.md).
+
+**A group-ramped bundle added by API (`AddProducts` into ramped segments) with a one-time or evergreen child cannot be
+amended** (`PlaceSalesTransactionPersistException`) [Measured: 2026-11-05/06, 264, scratch, one org]; cancel failed too where tried. Built in the quote UI and ramp-stamped, the
+one-time shape amended [Measured: 2026-11-05/06, 264, scratch, one org]. Amending a ramp-stamped UI-built bundle with an Evergreen child
+was not tried [Open: amend the 2026-11-11 shape]. On the first 2026-11-29 org, quote UI-built bundles that stayed unstamped (One-Time, Evergreen,
+nested and Term roots, Evergreen children included) amended and cancelled per segment [Measured: 2026-11-29, 264,
+fresh scratch]; the second org's Term-root shapes were not ordered, and its One-Time and Evergreen roots were ordered and activated, then only taken through early renewal (ramped refused; a plain early-renewal quote created, not ordered; not amended or cancelled) [Measured: 2026-11-29, 264, second fresh scratch]
+([`../../product-catalog-modeling/references/selling-models-and-lifecycle.md`](../../product-catalog-modeling/references/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root); stamping: [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Detail and the assetization shapes:
+[bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation). Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
+
+## Which lines a segment's uplift reaches
+
+The measured detail behind Quick Rule 10 in SKILL.md.
+
+**In a UI-built Compound group ramp, a segment's uplift applies to every ramp-stamped line in it, unrounded**
+(One-Time and Evergreen lines too, whose `TotalPrice` doesn't follow the uplifted net; `UnitPriceUplift` 0 on a line
+exempts it). **A partial line edit re-applies the uplift to untouched ramp lines** (net prices move, totals don't):
+finish every ramp edit with a whole-quote Force reprice and read net prices, not totals. No line needs the exemption
+when the source's one-time and evergreen items sit outside the segments (top-level, unramped lines took no uplift)
+or when every ramped line should take the uplift [Open: measure a mixed ramp where only some ramped lines should take the uplift]. A line without a `RampIdentifier` took no uplift (a
+standalone Evergreen product, one org). The uplifted price keeps full precision, not cents: add a rounding step
+after the ramp uplift if the source rounds. [Open: not measured on a Standard ramp; measure one with several products and a rounded price. The 2026-10-29
+Standard UI run had one Term product and exact prices]
+[Measured: 2026-11-11/13, 264, scratch orgs] (detail in [the partial PATCH section](#partial-line-patch-on-a-compound-ramp),
+[ui-group-ramp.md](ui-group-ramp.md#what-the-segment-uplift-reaches), [compound-uplift.md](compound-uplift.md)).

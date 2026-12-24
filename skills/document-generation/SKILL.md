@@ -33,8 +33,6 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 
 Use this skill when creating, modifying, or troubleshooting Salesforce OmniStudio
 document templates (`.docx`) and DocumentTemplate lifecycle operations.
-For ODT mapper architecture and deep ODT troubleshooting, use
-`../odt-authoring/SKILL.md`.
 
 ## Quick Rules
 
@@ -79,8 +77,6 @@ For ODT mapper architecture and deep ODT troubleshooting, use
   production, or customer orgs — the official docs say these records are "for
   internal use only." Use Metadata API XML instead.
 
----
-
 ## Entry Conditions
 
 | Task | Use this skill? |
@@ -93,8 +89,6 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 | Size a large document or a large quote, or plan a move off package templates | Yes — see `references/large-files-and-limits.md` |
 | Print configurator attributes on a quote line, or fix a rep's generation | Yes — see `references/quote-line-attributes-and-rep-access.md` |
 | Create ODT items programmatically via API | Use `../odt-authoring/SKILL.md` |
-
----
 
 ## Where the depth lives
 
@@ -110,8 +104,6 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 | Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md) |
 | Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](references/large-files-and-limits.md) |
 | What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
-
----
 
 ## Validation Checks
 
@@ -164,8 +156,8 @@ success line is not the check.
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user (and the sales rep persona user once `prepare_personas` has run). Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
-  uploads a repo binary only where the latest checksum differs, reads the checksum back after each upload, and fails when a `.dt` matches no template or an upload does not read back, a guard for a batch deploy that left templates with the wrong binary
-  (seen in or before March 2026, cause not isolated [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
+  uploads a repo binary only where the latest checksum differs, reads the checksum back after each upload, and fails when a `.dt` matches no template or an upload does not read back (why it
+  exists: *Deployment & Repo Integration* below).
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
   Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
   nothing. Timeout is not a result: query
@@ -177,12 +169,9 @@ success line is not the check.
 
 ## Platform Behavior Reference
 
-> Full detail: **[`extract-engine-reference.md`](references/extract-engine-reference.md)**
-> (formula catalog, filter mechanics, hierarchy semantics, array patterns, Preview API)
-
-Verified on Release 262, API v67.0; not re-verified on the active release.
-Key concepts summarized below;
-read the sub-file when designing or debugging complex Extracts.
+Verified on Release 262, API v67.0; not re-verified on the active release. These are the key concepts; read
+[`extract-engine-reference.md`](references/extract-engine-reference.md) when designing or debugging complex
+Extracts (hierarchy semantics, array patterns, Preview API).
 
 ### Critical Rules (quick reference)
 
@@ -222,14 +211,9 @@ arithmetic, comparisons, `AND`/`OR`/`NOT`, `ABS`/`ROUND`/`FLOOR`/`CEILING`/`MAX`
 
 Alphanumeric only (no underscores/spaces). Use camelCase: `RLMQuoteExtractBasic`.
 
----
-
 ## Examples
 
-### Creating a complete template pipeline
-
-See `references/data-mapper-authoring.md` for the programmatic API approach to creating
-Extract + Transform ODTs with all items.
+A complete Extract + Transform pipeline with all items, through the API: `references/data-mapper-authoring.md`.
 
 ### Adding a new field to an existing template
 
@@ -243,23 +227,17 @@ Extract + Transform ODTs with all items.
 5. **Re-toggle** both ODTs (`IsActive` false → true)
 6. **Upload** new `.docx` (deactivate template → replace file → reactivate)
 
----
-
 ## Deployment & Repo Integration
 
 For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 
-### Key points:
-
 - **Metadata path**: `unpackaged/post_docgen/omniDataTransforms/*.rpt-meta.xml`
 - **Deploy flow**: `cci flow run prepare_docgen --org dev-scratch` (10 steps)
-- **Fresh-org bug**: ODT INSERT fails when formula fields referenced in
-  `inputFieldName` don't exist yet. Steps 3–5 of `prepare_docgen` pre-deploy
-  formula fields and seed stub ODT records as a workaround.
-- **Binary fix**: `fix_document_template_binaries` uploads correct `.docx` binary
-  after metadata deploy, as a guard: a batch deploy seen in or before March 2026 left templates with the wrong
-  binary (cause not isolated) [Repo: commit 4566619a7]. A 264.15.6 four-template deploy keeps each binary
-  (see `references/template-lifecycle-and-testing.md`).
+- **Fresh-org bug**: ODT INSERT fails when formula fields referenced in `inputFieldName` don't exist yet.
+  Steps 3–5 of `prepare_docgen` pre-deploy the fields and seed stub ODT records as a workaround (setup guide).
+- **Binary fix**: `fix_document_template_binaries` uploads the repo `.docx` binary after metadata deploy, as a
+  guard against a past wrong-binary deploy. What was seen, and what 264.15.6 does:
+  [template-lifecycle-and-testing.md](references/template-lifecycle-and-testing.md#metadata-deploy-versions-and-activation).
 - **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service
   instead of ODTs — see the setup guide for that path.
@@ -272,8 +250,6 @@ sf project retrieve start --metadata OmniDataTransform:RLMInvoiceGetDetails --ta
 
 Then move the retrieved `.rpt-meta.xml` to `unpackaged/post_docgen/omniDataTransforms/`.
 
----
-
 ## Related Skills
 
 - `../odt-authoring/SKILL.md` — ODT architecture, mapper design, and execution patterns
@@ -281,4 +257,3 @@ Then move the retrieved `.rpt-meta.xml` to `unpackaged/post_docgen/omniDataTrans
   similar Connect/Metadata API patterns)
 - `repo-integration/SKILL.md` — Where to place template metadata in the repo
 - `sfdmu-data-plans/SKILL.md` — Loading template/ODT records via data plans
-- `docs/guides/docgen-setup.md` — Full deployment sequence, bug workarounds, Context Service
