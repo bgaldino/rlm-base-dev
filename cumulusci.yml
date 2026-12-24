@@ -1642,7 +1642,7 @@ tasks:
       lifecycle assets with quantity, not already on the quote, added with Initiate Amendment),
       Amend, Renew and Cancel quick actions on the Asset record page (root assets only), and
       Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a
-      renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
+      renewal quote's lines once it is priced. Needs post_utils (Amend Assets and the Asset-record actions use its quote redirect component).
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_asset_lifecycle_actions
