@@ -85,9 +85,11 @@ if [[ "${1:-}" == "resume" ]]; then
     die "resume needs the run id: scripts/build_pde_dev_r1.sh resume <run-id>"
   fi
   shift 2
+  SCENARIO=""
   for id in pde pde-dev-r1; do
     if [[ -d ".harness/runs/${RUN_ID}/scenarios/${id}" ]]; then SCENARIO=$id; fi
   done
+  if [[ -z "$SCENARIO" ]]; then die "no PDE build ${RUN_ID} under .harness/runs in this checkout."; fi
 else
   MODE=run
   # The PID keeps two builds started in the same second apart, in the run id and

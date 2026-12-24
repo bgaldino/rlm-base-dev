@@ -117,12 +117,20 @@ def test_resume_takes_the_profile_from_the_run(repo: Path) -> None:
     assert args[args.index("--scenario") + 1] == "pde-dev-r1"
 
 
+def test_resume_of_an_unknown_run_stops(repo: Path) -> None:
+    result, args = _run(repo, "resume", "pde-typo")
+    assert result.returncode == 20
+    assert "pde-typo" in result.stderr
+    assert not args
+
+
 def test_the_run_id_can_be_set(repo: Path) -> None:
     _, args = _run(repo, RUN_ID="pde-demo")
     assert args[args.index("--run-id") + 1] == "pde-demo"
 
 
 def test_resume_continues_the_same_run_and_keeps_the_org(repo: Path) -> None:
+    (repo / CHECKPOINT).mkdir(parents=True)
     result, args = _run(repo, "resume", "pde-demo", "--scenarios-file", "copy.json")
     assert result.returncode == 0, result.stderr
     assert args == ["-u", "scripts/build_harness/harness.py", "resume", "--run-id", "pde-demo",
