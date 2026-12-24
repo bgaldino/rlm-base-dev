@@ -184,16 +184,17 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <screens>
+        <description>No Finish button: finishing this flow completes the fulfillment step, and no service contract was created. The user goes back to correct the details, or closes the window and leaves the step open.</description>
         <name>Contract_Creation_Error</name>
         <label>Contract Creation Error</label>
         <locationX>440</locationX>
         <locationY>890</locationY>
-        <allowBack>false</allowBack>
-        <allowFinish>true</allowFinish>
+        <allowBack>true</allowBack>
+        <allowFinish>false</allowFinish>
         <allowPause>false</allowPause>
         <fields>
             <name>Contract_Creation_Error_Message</name>
-            <fieldText>An error occurred while creating the service contract: {!$Flow.FaultMessage}</fieldText>
+            <fieldText>An error occurred while creating the service contract: {!$Flow.FaultMessage}&lt;p&gt;Nothing was saved, and the fulfillment step is still open. Choose Previous to correct the details and try again, or close this window.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
