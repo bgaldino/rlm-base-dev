@@ -108,7 +108,7 @@ This ordering avoids missing field errors during `deploy_full`.
 The `apply_context_constraint_engine_node_status` task (step 4) applies context attribute additions, mappings, and tags for `RLM_SalesTransactionContext`. This includes:
 
 - **SObject attribute mappings** -- standard field-to-context mappings
-- **Context-to-context mappings** (`mappingType: CONTEXT`) -- these link the `ConstraintEngineNodeStatus` attribute to another context definition. For CONTEXT-type rules, the task sets `MappedContextDefinition` on the `ContextNodeMapping` sObject directly via the REST API, because the Connect API `PATCH /context-mappings` endpoint silently ignores `mappedContextDefinitionName`. This ensures the UI correctly shows **"Context Definition"** as the Mapping Source. On re-runs, if the attribute mapping already exists but `MappedContextDefinition` is not set, the task detects this and updates it via the sObject API without re-applying node mappings.
+- **Context-to-context mappings** (`mappingType: CONTEXT`) -- these link the `ConstraintEngineNodeStatus` attribute to another context definition. For CONTEXT-type rules, the task sets `MappedContextDefinition` on the `ContextNodeMapping` sObject directly via the REST API, because the Connect write that creates the node mapping cannot carry it. This ensures the UI correctly shows **"Context Definition"** as the Mapping Source. It is set in the run that creates the node mapping. An org where an earlier version left it empty is repaired by running this task again.
 
 For full plan structure, verification output details, and the sObject API workaround, see:
 

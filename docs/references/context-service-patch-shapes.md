@@ -54,6 +54,28 @@ Rebroadcasting a GET row unchanged as the PATCH body will fail with
 `JSON_PARSER_ERROR: Unrecognized field "<name>"` on the first response-only
 field the parser encounters.
 
+**The GET also leaves out stored state**, so a row that looks unbound may not be:
+
+- A **field binding** is missing (`contextAttrHydrationDetailList: []`, or a chain
+  without its last hop) when the running user has no access to a field it names. One
+  binding was also left out for an administrator and shown later, unchanged [Measured: 2026-12-24, 264, scratch].
+- A node mapping's **`MappedContextDefinition`** comes back once per *context mapping*, as
+  `mappedContextDefinitionName`, as soon as any of its node mappings has one. It does not
+  say which [Measured: 2026-12-24, 264, scratch].
+
+Read both with SOQL before a write that depends on them. A direct list of
+`ContextAttrHydrationDetail` returns no rows; the child records do come back:
+
+```sql
+SELECT Id, (SELECT Id, ObjectName, QueryAttribute, ParentHydrationDetailId
+            FROM ContextAttrHydrationDetails)
+FROM ContextAttributeMapping WHERE ContextNodeMappingId = '<id>'
+
+SELECT Id, MappedContextDefinition FROM ContextNodeMapping WHERE Id = '<id>'
+```
+
+The first query pages at the size of a full definition, so follow `nextRecordsUrl`.
+
 **Implication for callers doing a read-modify-write:** you must **project**
 the GET row down to the PATCH accept-shape before re-emitting it. See
 [`_project_attribute_mapping_for_patch`](../../scripts/context_service/_apply.py)
@@ -92,9 +114,11 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 > reproduced nor disproved [Measured: 2026-12-24, 264, scratch].
 
 > **Two-layer guard in `_apply.py`.** (1) `_merge_existing_attribute_mappings`
-> folds every existing non-inherited sibling back into the body, so the body
-> names the complete custom child set whether or not the platform deletes omitted
-> rows. (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
+> folds every existing bound, non-inherited sibling back into the body, whether or
+> not the platform deletes omitted rows. A sibling whose stored binding the GET does
+> not show is left out and named in a warning: sent as the GET shows it, it would lose
+> that binding. When the stored rows cannot be read, or do not account for what the GET
+> shows, the apply fails before it writes. (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`
 > before the wire. A **POST** stays log-only (the platform rejects a bad POST
 > loudly). The CCI task (`tasks/rlm_context_service.py`,
@@ -329,7 +353,9 @@ Active-version behavior: **BLOCKED** — same
 
 ### SObject REST PATCH `sobjects/ContextNodeMapping/{id}`
 
-Used to set/clear `MappedContextDefinition` on a node mapping:
+Used to set/clear `MappedContextDefinition` on a node mapping. A Connect POST that adds a
+node mapping to an existing context mapping refuses the property (`JSON_PARSER_ERROR`) and
+leaves the field empty, so it takes this second call [Measured: 2026-12-24, 264, scratch]:
 
 ```json
 { "MappedContextDefinition": "AssetContext__stdctx" }   /* a developer name; null clears it */
@@ -486,8 +512,10 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 - **Inherited-row detection:** `_is_inherited_row` in `_apply.py`.
 - **Sibling merge:** `_merge_existing_attribute_mappings` in `_apply.py` —
   the write side of the P2 fix. Given a plan payload with `contextMappings`
-  and a `detail` snapshot, folds every existing non-inherited sibling back
-  into the PATCH so the body names the complete custom child set.
+  and a `detail` snapshot, folds every existing bound, non-inherited sibling back
+  into the PATCH.
+- **What the GET leaves out:** `with_stored_bindings` and `mapped_definitions` in
+  `scripts/context_service/_stored.py`, used by the scripts and by the CCI task.
 - **Primary builder (write-shape source of truth):**
   `_payload.translate_mapping_rules` — the plan→PATCH translator, whose
   emitted shape is what this doc describes. Any change to accept-shape rules

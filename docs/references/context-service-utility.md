@@ -173,7 +173,11 @@ When `mappingType` is `CONTEXT`, the utility:
 
 1. Sets `mappedContextNodeId` on the node mapping to point to the source context node.
 2. Adds `contextAttrContextHydrationDetails` with the source attribute and parent mapping IDs.
-3. Sets `MappedContextDefinition` on the `ContextNodeMapping` sObject record to the context definition's developer name (e.g. `RLM_SalesTransactionContext`). This makes the UI show **"Context Definition"** as the Mapping Source. The Connect API `PATCH /context-mappings` endpoint silently ignores `mappedContextDefinitionName`, so the task uses the sObject REST API (`PATCH /sobjects/ContextNodeMapping/{id}`) to set this field.
+3. Sets `MappedContextDefinition` on the `ContextNodeMapping` sObject record to the context definition's developer name (e.g. `RLM_SalesTransactionContext`). This makes the UI show **"Context Definition"** as the Mapping Source. The Connect write that creates the node mapping cannot carry it, so the task sets it afterwards with the sObject REST API (`PATCH /sobjects/ContextNodeMapping/{id}`), in the same run. It looks at each node mapping's stored value, sets only an empty one, and leaves one that names another definition as it is, with a warning.
+
+### Bindings the Definition Read Does Not Show
+
+The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings.
 
 ### Refused Requests
 
@@ -185,7 +189,9 @@ A plan can be applied again as long as it uses the sections that look for what a
 
 Set `verify` to log the key changes after updates:
 
-- Mapping rule rows found (mapping, node, sObject, attribute, hydration detail presence).
+- Mapping rule rows found (mapping, node, sObject, attribute, hydration detail presence), and those with no binding. A binding that is stored but not shown by the definition read is reported as bound, and named.
+- Rows bound to something other than what the plan asks for.
+- Node mappings of `CONTEXT` rules without `MappedContextDefinition`, or with another definition's.
 - Attributes created by `contextAttributesByName`.
 - Tags created by `contextTagsByName`.
 
@@ -220,4 +226,4 @@ Legacy plans are archived under `datasets/context_plans/archive` and are not ref
 
 - The task skips updates for `TransactionType` because those mappings are inherited.
 - Tag names for custom artifacts must end with `__c` in extended definitions.
-- For `CONTEXT`-type mapping rules, the task sets `MappedContextDefinition` on the `ContextNodeMapping` sObject directly (via the REST API) because the Connect API `context-mappings` PATCH silently ignores the `mappedContextDefinitionName` field. On re-runs, if the attribute mapping already exists but `MappedContextDefinition` is not set, the task detects this and updates it.
+- For `CONTEXT`-type mapping rules, the task sets `MappedContextDefinition` on the `ContextNodeMapping` sObject directly (via the REST API) because the Connect write cannot carry it. A node mapping that an earlier version of the task left without it is repaired by running the same plan again (for the shipped plan: `cci task run apply_context_constraint_engine_node_status --org <cci_alias>`). A run that finds nothing empty writes none.
