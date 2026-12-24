@@ -158,6 +158,19 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   undecodable value, or a missing or repeated marker is reported and nothing is written.
   Bytes outside the markers are kept.
 
+- **Org needs:** a skill's optional `org_needs` metadata key names what an org must hold
+  before the skill's commands and scripts run: ids from `config/org_needs.json`,
+  comma-separated with no spaces, or `"none"`. The generator copies the key into the manifest
+  entry and writes a block right after the skill's Needs region, between
+  `<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`: each need's
+  title, its queries, what they return when the need is met and where it comes from, then what
+  to do when one is not met. `"none"`, or no key, means no block. Reported, with nothing
+  written: an id the registry does not define, a registry need no skill names, a malformed
+  entry, a `from` folder that does not hold the file the item's type maps to (for a record,
+  a row of `<sobject>.csv` with those values), and a `scratch_feature` that no org definition
+  under `orgs/` lists. The registry names no build flag. The rules for what is a need are in
+  `skills/skill-authoring/SKILL.md` → **Org needs**.
+
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
 comments. Covered by `tests/test_generate_skill_manifest.py`.
 

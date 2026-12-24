@@ -17,6 +17,7 @@ Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no net
 """
 
 import io
+import json
 import os
 import sys
 from contextlib import redirect_stdout
@@ -1470,7 +1471,422 @@ def test_parity_check_accepts_the_output():
               result.ok, result.detail)
 
 
+# --- Org needs: the metadata key, the registry and the generated block ----------------------
+
+GOOD_NEED = {"title": "the usage helper", "source": "the tools bundle", "basis": "derived",
+             "look_for": [{"apex_class": "RLM_A", "from": "unpackaged/post_x"}]}
+PLATFORM_NEED = {"title": "a license", "source": "the org's licenses", "basis": "measured",
+                 "measured": "2026-12-23, 264, Enterprise scratch org",
+                 "look_for": [{"license": "SomePsl"}]}
+
+
+def org_tree(root, needs, declared='"use"', registry=None):
+    """A throwaway index tree whose skill `s` declares `declared`, with a registry holding
+    `needs` (or the raw text `registry`) and the file GOOD_NEED's class comes from."""
+    index_tree(root, skills={})
+    meta = ['area: "knowledge"', 'title: "S"', 'router: "R"', *DOORS_META]
+    index_skill(root, "s", meta if declared is None else [*meta, f"org_needs: {declared}"])
+    index_write(root, "unpackaged/post_x/classes/RLM_A.cls", "class RLM_A {}\n")
+    text = json.dumps({"version": 1, "needs": needs}) if registry is None else registry
+    if text is not None:
+        index_write(root, gen.ORG_NEEDS, text)
+
+
+def org_problems(root):
+    return gen.render_indexes(Path(root)).problems
+
+
+def test_org_needs_values():
+    check("no key is None, which is not the same as none",
+          gen.parse_org_needs({}) is None and gen.parse_org_needs({"org_needs": "none"}) == ())
+    check("ids are read in the order written",
+          gen.parse_org_needs({"org_needs": "qb-catalog,usage-tools"})
+          == ("qb-catalog", "usage-tools"))
+    for label, value in (("an empty value", ""), ("a space after the comma", "a, b"),
+                         ("an upper-case id", "Usage"), ("none beside a need", "none,a"),
+                         ("a repeated need", "a,a"), ("a trailing comma", "a,")):
+        try:
+            gen.parse_org_needs({"org_needs": value})
+            error = None
+        except ValueError as exc:
+            error = str(exc)
+        check(f"refused, naming org_needs: {label}", error and "org_needs" in error, error)
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared="")
+        check("an empty org_needs key is reported, not read as no key",
+              any("org_needs" in p and "skills/s/SKILL.md" in p for p in org_problems(root)),
+              org_problems(root))
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared='"a, b"')
+        code, out = index_run("--check", "--root", root)
+        check("--check reports a bad value once, with the skill's path", code == 1
+              and len([line for line in out.splitlines() if "'a, b'" in line]) == 1
+              and "skills/s/SKILL.md: metadata org_needs" in out, out)
+
+
+def test_org_needs_registry_shape():
+    def need(**changes):
+        return {key: value for key, value in {**GOOD_NEED, **changes}.items()
+                if value is not None}
+
+    def item(**fields):
+        return need(look_for=[fields])
+
+    cases = {
+        "an unknown key": (need(flags=["utils"]), "unknown key"),
+        "no title": (need(title=None), "`title`"),
+        "a two-line source": (need(source="a\nb"), "`source`"),
+        "an unknown basis": (need(basis="guessed"), "`basis`"),
+        "measured without its details": (need(basis="measured"), "`measured`"),
+        "measured details on a derived need": (need(measured="2026-12-23, 264, x"), "`measured`"),
+        "an empty look_for": (need(look_for=[]), "`look_for`"),
+        "an item that is not an object": (need(look_for=["RLM_A"]), "item 1 is not an object"),
+        "two types in one item": (item(apex_class="A", flow="B"), "exactly one of"),
+        "an unknown item key": (item(apex_class="A", flag="utils"), "exactly one of"),
+        "no type at all": (item(**{"from": "unpackaged/post_x"}), "exactly one of"),
+        "a name that is not an API name": (item(apex_class="A'; B"), "one API name"),
+        "a field with no object": (item(field="Level__c"), "Object.Field"),
+        "a record with no where": (item(record={"sobject": "Product2", "where": {}}),
+                                   "record takes"),
+        "a record value holding a quote": (
+            item(record={"sobject": "Product2", "where": {"Name": "O'Brien"}}), "record takes"),
+        "both from and scratch_feature": (
+            item(apex_class="RLM_A", scratch_feature="X", **{"from": "unpackaged/post_x"}),
+            "names both"),
+        "a license said to come from a folder": (
+            item(license="SomePsl", **{"from": "unpackaged/post_x"}), "no folder provides"),
+        "an empty from": (item(apex_class="RLM_A", **{"from": ""}), "non-empty string"),
+        "neither origin on a derived need": (item(apex_class="RLM_A"), 'basis "measured"'),
+        "a repeated item": (need(look_for=GOOD_NEED["look_for"] * 2), "repeats an earlier item"),
+    }
+    for label, (entry, expected) in cases.items():
+        with TemporaryDirectory() as root:
+            org_tree(root, {"use": entry})
+            before = skill_text(root)
+            problems = org_problems(root)
+            code, out = index_run("--root", root)
+            check(f"refused, naming the need and the fault: {label}",
+                  any(gen.ORG_NEEDS in p and "'use'" in p and expected in p for p in problems),
+                  problems)
+            check(f"nothing is written: {label}", code == 1 and skill_text(root) == before, out)
+    files = {
+        "text that is not JSON": ("{", "cannot be read"),
+        "a need id written twice": ('{"version": 1, "needs": {"use": {}, "use": {}}}', "twice"),
+        "another version": ('{"version": 2, "needs": {}}', '"version": 1'),
+        "an extra top-level key": ('{"version": 1, "needs": {}, "flags": {}}', '"version": 1'),
+        "needs as a list": ('{"version": 1, "needs": []}', '"version": 1'),
+        "a version that is not the number 1": ('{"version": true, "needs": {}}', '"version": 1'),
+    }
+    for label, (text, expected) in files.items():
+        with TemporaryDirectory() as root:
+            org_tree(root, {}, registry=text)
+            problems = org_problems(root)
+            check(f"the file is refused whole: {label}",
+                  [p for p in problems if gen.ORG_NEEDS in p and expected in p]
+                  and not any("does not define" in p for p in problems), problems)
+    for bad_id in ("Use", "none", "a_b"):
+        with TemporaryDirectory() as root:
+            org_tree(root, {bad_id: GOOD_NEED}, declared='"none"')
+            check(f"a need id {bad_id!r} is refused",
+                  any("not a usable id" in p for p in org_problems(root)), org_problems(root))
+    with TemporaryDirectory() as root:
+        org_tree(root, {"use": GOOD_NEED, "lic": PLATFORM_NEED}, declared='"use,lic"')
+        check("a derived need with a folder and a measured platform need are accepted",
+              org_problems(root) == [], org_problems(root))
+
+
+def test_org_needs_come_from_where_they_say():
+    def problems_for(look_for, extra=None, basis="derived"):
+        with TemporaryDirectory() as root:
+            org_tree(root, {"use": {**GOOD_NEED, "basis": basis, "look_for": [look_for]}})
+            for rel, text in (extra or {}).items():
+                index_write(root, rel, text)
+            return org_problems(root)
+
+    there = {"from": "unpackaged/post_x"}
+    found = {
+        "a class": ({"apex_class": "RLM_A", **there}, {}),
+        "a class in a nested package folder": (
+            {"apex_class": "RLM_B", "from": "force-app"},
+            {"force-app/main/default/classes/RLM_B.cls": "x"}),
+        "a flow": ({"flow": "RLM_F", **there}, {"unpackaged/post_x/flows/RLM_F.flow-meta.xml": "x"}),
+        "a permission set": ({"permission_set": "RLM_P", **there},
+                             {"unpackaged/post_x/permissionsets/RLM_P.permissionset-meta.xml": "x"}),
+        "an object": ({"object": "RLM_O__c", **there},
+                      {"unpackaged/post_x/objects/RLM_O__c/RLM_O__c.object-meta.xml": "x"}),
+        "a field": ({"field": "Quote.RLM_L__c", **there},
+                    {"unpackaged/post_x/objects/Quote/fields/RLM_L__c.field-meta.xml": "x"}),
+        "a record": ({"record": {"sobject": "Product2", "where": {"StockKeepingUnit": "QB-DB"}},
+                      "from": "data/plan"},
+                     {"data/plan/Product2.csv": "\ufeffName,StockKeepingUnit\nDb,QB-DB\n"}),
+        "a scratch feature": ({"license": "SomePsl", "scratch_feature": "SomeFeature"},
+                              {"orgs/dev.json": '{"features": ["Other", "SomeFeature"]}',
+                               "orgs/README.md": "not JSON"}),
+    }
+    for label, (look_for, extra) in found.items():
+        check(f"accepted when the file is there: {label}", problems_for(look_for, extra) == [],
+              problems_for(look_for, extra))
+    missing = {
+        "a class the folder does not hold": ({"apex_class": "RLM_Gone", **there}, {},
+                                             "no classes/RLM_Gone.cls under unpackaged/post_x/"),
+        "a class file outside a classes folder": (
+            {"apex_class": "RLM_B", **there}, {"unpackaged/post_x/RLM_B.cls": "x"},
+            "no classes/RLM_B.cls"),
+        "a flow under another folder": (
+            {"flow": "RLM_F", **there}, {"unpackaged/post_y/flows/RLM_F.flow-meta.xml": "x"},
+            "no flows/RLM_F.flow-meta.xml"),
+        "a field on another object": (
+            {"field": "Quote.RLM_L__c", **there},
+            {"unpackaged/post_x/objects/Order/fields/RLM_L__c.field-meta.xml": "x"},
+            "no objects/Quote/fields/RLM_L__c.field-meta.xml"),
+        "a folder that does not exist": ({"apex_class": "RLM_A", "from": "unpackaged/post_gone"},
+                                         {}, "is not a folder of this repository"),
+        "a folder path that climbs out": ({"apex_class": "RLM_A", "from": "../elsewhere"}, {},
+                                          "inside the repository"),
+        "a record with no CSV": (
+            {"record": {"sobject": "Product2", "where": {"StockKeepingUnit": "QB-DB"}}, **there},
+            {}, "unpackaged/post_x/Product2.csv does not exist"),
+        "a record whose value is in no row": (
+            {"record": {"sobject": "Product2", "where": {"StockKeepingUnit": "QB-DB"}},
+             "from": "data/plan"},
+            {"data/plan/Product2.csv": "Name,StockKeepingUnit\nQB-DB,QB-OTHER\n"}, "has no row"),
+        "a record whose two values sit in different rows": (
+            {"record": {"sobject": "Product2", "where": {"Name": "Db", "Family": "Sw"}},
+             "from": "data/plan"},
+            {"data/plan/Product2.csv": "Name,Family\nDb,Hw\nApi,Sw\n"}, "has no row"),
+        "a scratch feature in no org definition": (
+            {"license": "SomePsl", "scratch_feature": "SomeFeature"},
+            {"orgs/dev.json": '{"features": ["SomeFeatureExtra"]}'},
+            "is in no org definition under orgs/"),
+    }
+    for label, (look_for, extra, expected) in missing.items():
+        problems = problems_for(look_for, extra)
+        check(f"refused, saying what is missing: {label}",
+              any("'use' look_for item 1" in p and expected in p for p in problems), problems)
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    with TemporaryDirectory() as root:
+        org_tree(root, {"use": {**GOOD_NEED, "look_for": [{"apex_class": "RLM_Ignored", **there}]}})
+        index_write(root, "unpackaged/post_x/classes/RLM_Ignored.cls", "x")
+        subprocess.run(["git", "init", "-q", root], check=True, env=env)
+        check("in a work tree, a file git does not ignore counts", org_problems(root) == [],
+              org_problems(root))
+        index_write(root, os.path.join(".git", "info", "exclude"), "RLM_Ignored.cls\n")
+        check("in a work tree, a file git ignores does not count",
+              any("no classes/RLM_Ignored.cls" in p for p in org_problems(root)),
+              org_problems(root))
+
+
+def test_org_needs_and_the_skills_that_name_them():
+    with TemporaryDirectory() as root:
+        org_tree(root, {"use": GOOD_NEED}, declared='"use,other"')
+        before = skill_text(root)
+        code, out = index_run("--root", root)
+        check("an id the registry does not define is reported with the skill's path",
+              code == 1 and "skills/s/SKILL.md: metadata org_needs names 'other'" in out, out)
+        check("and nothing is written", skill_text(root) == before
+              and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared='"use"', registry=None)
+        os.remove(Path(root, gen.ORG_NEEDS))
+        check("with no registry file every declared id is undefined",
+              any("names 'use'" in p for p in org_problems(root)), org_problems(root))
+    with TemporaryDirectory() as root:
+        org_tree(root, {"use": GOOD_NEED, "spare": GOOD_NEED})
+        problems = org_problems(root)
+        check("a registry need no skill names is reported",
+              any("need 'spare' is named by no skill" in p for p in problems)
+              and not any("'use' is named" in p for p in problems), problems)
+        index_skill(root, "broken", ['area: "knowledge"', 'title: "B"'])
+        problems = org_problems(root)
+        check("but not while a skill cannot be read, since it may be the one that names it",
+              any("skills/broken/SKILL.md" in p for p in problems)
+              and not any("named by no skill" in p for p in problems), problems)
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared=None)
+        os.remove(Path(root, gen.ORG_NEEDS))
+        code, out = index_run("--root", root)
+        check("a tree with no registry and no declaration is untouched by all this",
+              code == 0 and gen.ORG_NEEDS_BEGIN not in skill_text(root), out)
+
+
+BLOCK_NEEDS = {
+    "tools": {"title": "the usage helpers", "source": "the tools bundle and the core metadata",
+              "basis": "measured", "measured": "2026-12-23, 264, Enterprise scratch org",
+              "look_for": [{"apex_class": "RLM_A", "from": "unpackaged/post_x"},
+                           {"flow": "RLM_F", "from": "force-app"},
+                           {"apex_class": "RLM_B", "from": "unpackaged/post_x"},
+                           {"field": "Quote.RLM_L__c", "from": "unpackaged/post_x"}]},
+    "data": {"title": "sample | products", "source": "the sample data", "basis": "derived",
+             "look_for": [{"record": {"sobject": "Product2",
+                                      "where": {"StockKeepingUnit": "QB-DB", "Family": "Software"}},
+                           "from": "data/plan"}]},
+    "lic": {"title": "a license", "source": "the org's licenses", "basis": "measured",
+            "measured": "2026-12-23, 264, Enterprise scratch org",
+            "look_for": [{"license": "SomePsl", "scratch_feature": "SomeFeature"},
+                         {"object": "Promotion"}, {"flow": "RLM_G", "from": "force-app"},
+                         {"flow": "RLM_F", "from": "force-app"},
+                         {"permission_set": "RLM_P", "scratch_feature": "OtherFeature"}]},
+}
+BLOCK_FILES = {
+    "unpackaged/post_x/classes/RLM_B.cls": "x",
+    "unpackaged/post_x/objects/Quote/fields/RLM_L__c.field-meta.xml": "x",
+    "force-app/main/default/flows/RLM_F.flow-meta.xml": "x",
+    "force-app/main/default/flows/RLM_G.flow-meta.xml": "x",
+    "data/plan/Product2.csv": "StockKeepingUnit,Family\nQB-DB,Software\n",
+    "orgs/dev.json": '{"features": ["SomeFeature", "OtherFeature"]}',
+}
+BLOCK_ROWS = [
+    "| a license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = "
+    "'SomePsl'` and `SELECT QualifiedApiName FROM EntityDefinition WHERE QualifiedApiName = "
+    "'Promotion'` and `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName IN "
+    "('RLM_G','RLM_F')` and `SELECT Name FROM PermissionSet WHERE Name = 'RLM_P'` | 1 row, and "
+    "1 row, and 2 rows, each with `IsActive` true, and 1 row | Revenue Cloud Base Foundations: "
+    "the org's licenses (`force-app`); a scratch org gets it from the scratch features "
+    "`SomeFeature`, `OtherFeature` |",
+    "| the usage helpers | `SELECT Name FROM ApexClass WHERE Name IN ('RLM_A','RLM_B')` and "
+    "`SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = 'RLM_F'` and `SELECT "
+    "QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Quote' "
+    "AND QualifiedApiName = 'RLM_L__c'` | 2 rows, and 1 row with `IsActive` true, and 1 row | "
+    "Revenue Cloud Base Foundations: the tools bundle and the core metadata "
+    "(`unpackaged/post_x`, `force-app`) |",
+    "| sample \\| products | `SELECT Id FROM Product2 WHERE StockKeepingUnit = 'QB-DB' AND "
+    "Family = 'Software'` | at least 1 row | Revenue Cloud Base Foundations: the sample data "
+    "(`data/plan`) |",
+]
+
+
+def block_tree(root, declared='"lic,tools,data"', body=None):
+    """org_tree with the registry holding the BLOCK_NEEDS that `declared` names."""
+    named = declared.strip('"').split(",")
+    org_tree(root, {key: need for key, need in BLOCK_NEEDS.items() if key in named},
+             declared=declared)
+    for rel, text in BLOCK_FILES.items():
+        index_write(root, rel, text)
+    if body is not None:
+        head = skill_text(root).split("# X\n")[0]
+        index_write(root, "skills/s/SKILL.md", head + body + CHECKS)
+
+
+def test_org_needs_block():
+    with TemporaryDirectory() as root:
+        block_tree(root, body="# S\n\nIntro.\n")
+        without = skill_text(root)
+        code, out = index_run("--root", root)
+        text = skill_text(root)
+        region = text[text.index(gen.ORG_NEEDS_BEGIN):text.index(gen.ORG_NEEDS_END)].split("\n")
+        check("the run succeeds and says which file changed",
+              code == 0 and "skills/s/SKILL.md: Needs line or org needs block updated" in out, out)
+        check("the block sits right after the Needs region, one blank line on each side",
+              f"{gen.NEEDS_END}\n\n{gen.ORG_NEEDS_BEGIN}\n**Org needs.** " in text
+              and f"{gen.ORG_NEEDS_END}\n\nIntro.\n" in text, text)
+        check("one row per need in the order declared; one query per named type, in the order "
+              "first seen; several names share an IN list",
+              region[3:-3] == ["| Need | Query | When present | Where it comes from |",
+                               "|---|---|---|---|", *BLOCK_ROWS], "\n".join(region))
+        check("it ends with what to do when a need is not met, and what a met need proves",
+              region[-2].startswith("Fewer rows than shown: the need is not met.")
+              and "A query that fails: could not tell" in region[-2]
+              and region[-2].endswith("not that the skill will work."), region[-2])
+        check("it names paths and scratch features, never an id or a door phrase",
+              not any(word in "\n".join(region) for word in ("tools,", "To run every step",
+                                                             "To read and plan")), region)
+        check("the manifest entry carries the key after the doors",
+              '      full_doors: "workstation"\n      org_needs: "lic,tools,data"\n'
+              in index_read(root, ".claude/skill-manifest.yml"),
+              index_read(root, ".claude/skill-manifest.yml"))
+        check("a second run changes nothing", index_run("--root", root)[0] == 0
+              and skill_text(root) == text and index_run("--check", "--root", root)[0] == 0)
+
+        index_write(root, "skills/s/SKILL.md", text.replace("'RLM_A','RLM_B'", "'RLM_OLD'"))
+        code, out = index_run("--check", "--root", root)
+        check("--check reports a block that was edited by hand", code == 1
+              and "org needs block is out of date" in out and "+| the usage helpers" in out, out)
+        check("and a run puts it back", index_run("--root", root)[0] == 0
+              and skill_text(root) == text)
+
+        index_write(root, "skills/s/SKILL.md", text.replace('"lic,tools,data"', '"none"'))
+        code, out = index_run("--root", root)
+        check("a skill that stops naming its needs leaves them unnamed, which is refused",
+              code == 1 and "named by no skill" in out and gen.ORG_NEEDS_BEGIN in skill_text(root),
+              out)
+        index_write(root, gen.ORG_NEEDS, '{"version": 1, "needs": {}}')
+        code, out = index_run("--root", root)
+        check('"none" removes the block and the blank line before it, and reaches the manifest',
+              code == 0 and skill_text(root)
+              == without.replace('"lic,tools,data"', '"none"').replace(
+                  "# S\n", f"# S\n\n{gen.NEEDS_BEGIN}\n{NEEDS_WS}\n{gen.NEEDS_END}\n")
+              and '      org_needs: "none"\n' in index_read(root, ".claude/skill-manifest.yml"),
+              skill_text(root))
+        index_write(root, "skills/s/SKILL.md", "\n".join(
+            line for line in text.split("\n") if not line.startswith("  org_needs:")))
+        os.remove(Path(root, gen.ORG_NEEDS))
+        code, out = index_run("--root", root)
+        check("dropping the key removes the block and the manifest field",
+              code == 0 and gen.ORG_NEEDS_BEGIN not in skill_text(root)
+              and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
+
+
+def test_org_needs_region_edge_cases():
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"', body="# S\r\n\r\nIntro.\r\n")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a CRLF file gets a CRLF block",
+              f"{gen.NEEDS_END}\r\n\r\n{gen.ORG_NEEDS_BEGIN}\r\n**Org needs.**" in text
+              and f"work.\r\n{gen.ORG_NEEDS_END}\r\n\r\nIntro." in text
+              and "\n" not in text[text.index("# S"):text.index("Intro.")].replace("\r\n", ""),
+              repr(text))
+        check("and a second run changes nothing", index_run("--root", root)[0] == 0
+              and skill_text(root) == text)
+    stale = f"{gen.ORG_NEEDS_BEGIN}\nSTALE-OLD\n{gen.ORG_NEEDS_END}\n"
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"', body=f"# S\n\nIntro.\n\n{stale}\nMore.\n")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a region away from the Needs line is rewritten where it is",
+              "STALE-OLD" not in text and text.count(gen.ORG_NEEDS_BEGIN) == 1
+              and text.index("Intro.") < text.index(gen.ORG_NEEDS_BEGIN) < text.index("More."),
+              text)
+    with TemporaryDirectory() as root:
+        example = f"```\n{gen.ORG_NEEDS_BEGIN}\nSTALE-EXAMPLE\n{gen.ORG_NEEDS_END}\n```\n"
+        block_tree(root, declared='"data"', body=f"# S\n\nIntro.\n\n{example}")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("markers inside a code fence are an example, not the region",
+              example in text and text.count(gen.ORG_NEEDS_BEGIN) == 2
+              and text.index("**Org needs.**") < text.index("Intro."), text)
+    for label, body in {
+            "a begin marker with no end": f"# S\n\n{gen.ORG_NEEDS_BEGIN}\n",
+            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n",
+            "a repeated region": f"# S\n\n{stale}{stale}",
+            "markers out of order": f"# S\n\n{gen.ORG_NEEDS_END}\n{gen.ORG_NEEDS_BEGIN}\n"}.items():
+        for declared in ('"data"', '"none"'):
+            with TemporaryDirectory() as root:
+                block_tree(root, declared=declared, body=body)
+                before = skill_text(root)
+                code, out = index_run("--root", root)
+                check(f"refused, and nothing written: {label}, declaring {declared}",
+                      code == 1 and "org needs -->" in out and skill_text(root) == before, out)
+
+
+def test_the_shipped_registry_is_used_and_backed():
+    root = Path(HERE).parent
+    listed = gen._listed_files(root)
+    skills, problems = gen.index_skills(root, listed)
+    needs, needs_problems = gen.check_org_needs(root, skills)
+    check("this repository's own registry has no problem", problems + needs_problems == [],
+          problems + needs_problems)
+    declaring = {skill.id: skill.org_needs for skill in skills if skill.org_needs}
+    check("every need in it is named by a skill, and some skill declares one",
+          needs and set(needs) == {need for ids in declaring.values() for need in ids},
+          declaring)
+    check("no need names a build flag",
+          not any(key in ("flag", "flags") for need in needs.values()
+                  for key in (*need, *(k for item in need["look_for"] for k in item))), needs)
+
+
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=301)
+    harness = Harness("generate_skill_manifest", expected=414)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

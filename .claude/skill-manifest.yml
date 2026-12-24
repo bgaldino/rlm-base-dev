@@ -476,6 +476,7 @@ foundations:
       version: "1.0.0"
       min_door: "workstation"
       full_doors: "workstation"
+      org_needs: "qb-catalog,usage-tools"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       related_skills:
@@ -641,6 +642,7 @@ foundations:
       path: skills/promotions/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "promotions-license"
       purpose: "Create, activate, apply, verify and revert a Revenue Cloud Unified Promotion on an existing org so the quote recommendation engine applies it to a quote line: the create-activate-refresh-verify chain, matching and tie rules, and the manual post-spin runbook (never part of a standard build)"
       consumed_by_pmos: []
       provenance: hand-authored from the 264 dev guide create-promotions page, repo measurements tagged with date and org kind, and traced platform behaviour
@@ -1118,6 +1120,7 @@ foundations:
       path: skills/document-generation/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "docgen-bundle"
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
       sub_skills:
@@ -1198,6 +1201,7 @@ foundations:
       path: skills/setup/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: 'Get me connected: sign in to a Salesforce org with the sf CLI, install only what is missing (the sf CLI, Python, this library), and run one read-only check. Use for /setup, "set me up", "connect my org", "install the Salesforce CLI", or when a person who only wants to use these skills on an org has no working connection. It asks before every install and never asks for a password. To only look at what a setup can run, use setup-tiers; to build orgs or install the full toolchain, use toolchain.'
       consumed_by_pmos: []
       sub_skills:

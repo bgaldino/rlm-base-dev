@@ -12,6 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "docgen-bundle"
 ---
 
 # OmniStudio Document Generation
@@ -19,6 +20,16 @@ metadata:
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
+
+<!-- BEGIN GENERATED: org needs -->
+**Org needs.** A command or script of this skill reads or calls each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
+
+| Need | Query | When present | Where it comes from |
+|---|---|---|---|
+| the document generation permission set | `SELECT Name FROM PermissionSet WHERE Name = 'RLM_DocGen'` | 1 row | Revenue Cloud Base Foundations: the optional document generation bundle (`unpackaged/post_docgen`) |
+
+Fewer rows than shown: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. The queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
+<!-- END GENERATED: org needs -->
 
 Use this skill when creating, modifying, or troubleshooting Salesforce OmniStudio
 document templates (`.docx`) and DocumentTemplate lifecycle operations.
