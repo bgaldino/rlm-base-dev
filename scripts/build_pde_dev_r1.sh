@@ -2,8 +2,8 @@
 #
 # build_pde_dev_r1.sh — Build a Partner Development Environment (PDE) org.
 #
-# Runs the `pde` profile (scripts/build_harness/scenarios.json) through the build
-# harness: a new 30-day scratch org from the `tfid-pde` shape, built by
+# Runs a PDE profile (scripts/build_harness/scenarios.json) through the build
+# harness: a new 30-day scratch org from the `tfid-pde` or `dev-r1` shape, built by
 # prepare_rlm_org with pde=true and billing_ui=false. The harness applies those
 # flags in the run's own workspace, so cumulusci.yml in the checkout is never
 # edited, and it records each step under .harness/runs/<run-id>/.
@@ -20,10 +20,12 @@
 #   scripts/build_pde_dev_r1.sh [harness run options]
 #   scripts/build_pde_dev_r1.sh resume <run-id> [harness resume options]
 #
-# For another shape, lifetime or alias prefix, edit a copy of scenarios.json
-# (keep the scenario id `pde`) and pass --scenarios-file <copy>, to resume too.
+# For another lifetime or alias prefix, edit a copy of scenarios.json (keep the
+# scenario ids) and pass --scenarios-file <copy>, to resume too.
 #
 # Environment variables:
+#   SHAPE=tfid-pde               shape of a new build: tfid-pde (profile `pde`) or
+#                                dev-r1 (profile `pde-dev-r1`). resume uses the run's
 #   RUN_ID=pde-<datetime>-<pid>  run id of a new build; the org alias ends in its
 #                                last 12 characters
 #   PYTHON=<interpreter>         runs the harness; needs PyYAML. Default:
@@ -37,7 +39,7 @@
 set -euo pipefail
 
 EXIT_CONFIG_ERROR=20
-SCENARIO=pde
+SHAPE="${SHAPE:-tfid-pde}"
 CLEAN_BUILD_ARTIFACTS="${CLEAN_BUILD_ARTIFACTS:-true}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -61,13 +63,19 @@ done
 
 # Earlier versions of this script read these. Ignoring one would build a different
 # org from the one asked for.
-for name in ORG SHAPE FLOW; do
+for name in ORG FLOW; do
   if [[ -n "${!name:-}" ]]; then
     die "${name} is set, but this script no longer reads it." \
-        "ORG: set RUN_ID, or org_alias_prefix in a --scenarios-file copy. SHAPE: org_shape in that copy." \
+        "ORG: set RUN_ID, or org_alias_prefix in a --scenarios-file copy." \
         "FLOW: the harness always runs prepare_rlm_org. Unset ${name} and run again."
   fi
 done
+
+case "$SHAPE" in
+  tfid-pde) SCENARIO=pde ;;
+  dev-r1) SCENARIO=pde-dev-r1 ;;
+  *) die "SHAPE=${SHAPE} has no PDE profile: use tfid-pde or dev-r1." ;;
+esac
 
 if [[ "${1:-}" == "resume" ]]; then
   MODE=resume
@@ -76,6 +84,9 @@ if [[ "${1:-}" == "resume" ]]; then
     die "resume needs the run id: scripts/build_pde_dev_r1.sh resume <run-id>"
   fi
   shift 2
+  for id in pde pde-dev-r1; do
+    if [[ -d ".harness/runs/${RUN_ID}/scenarios/${id}" ]]; then SCENARIO=$id; fi
+  done
 else
   MODE=run
   # The PID keeps two builds started in the same second apart, in the run id and

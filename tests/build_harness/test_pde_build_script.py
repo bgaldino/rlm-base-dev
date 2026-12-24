@@ -97,6 +97,25 @@ def test_a_build_runs_the_profile_through_the_harness_and_keeps_the_org(repo: Pa
     assert re.fullmatch(r"pde-\d{14}-\d+", args[args.index("--run-id") + 1])
 
 
+@pytest.mark.parametrize("shape, profile", [("", "pde"), ("tfid-pde", "pde"), ("dev-r1", "pde-dev-r1")])
+def test_the_shape_picks_the_profile(repo: Path, shape: str, profile: str) -> None:
+    result, args = _run(repo, SHAPE=shape)
+    assert result.returncode == 0, result.stderr
+    assert args[args.index("--scenario") + 1] == profile
+
+
+def test_a_shape_without_a_profile_stops_the_build(repo: Path) -> None:
+    result, args = _run(repo, SHAPE="ent")
+    assert result.returncode == 20
+    assert not args
+
+
+def test_resume_takes_the_profile_from_the_run(repo: Path) -> None:
+    (repo / ".harness/runs/pde-demo/scenarios/pde-dev-r1").mkdir(parents=True)
+    _, args = _run(repo, "resume", "pde-demo")
+    assert args[args.index("--scenario") + 1] == "pde-dev-r1"
+
+
 def test_the_run_id_can_be_set(repo: Path) -> None:
     _, args = _run(repo, RUN_ID="pde-demo")
     assert args[args.index("--run-id") + 1] == "pde-demo"
@@ -194,7 +213,7 @@ def test_cleanup_can_be_turned_off(repo: Path) -> None:
     assert (repo / TRACKED).read_text(encoding="utf-8") == "built\n"
 
 
-@pytest.mark.parametrize("name", ["ORG", "SHAPE", "FLOW"])
+@pytest.mark.parametrize("name", ["ORG", "FLOW"])
 def test_a_variable_the_script_no_longer_reads_stops_the_build(repo: Path, name: str) -> None:
     result, args = _run(repo, **{name: "x"})
     assert result.returncode == 20
@@ -209,10 +228,11 @@ def test_an_interpreter_that_cannot_run_the_harness_stops_before_the_build(repo:
     assert not args
 
 
-def test_the_profile_keeps_what_the_script_promises() -> None:
+@pytest.mark.parametrize("profile, shape", [("pde", "tfid-pde"), ("pde-dev-r1", "dev-r1")])
+def test_the_profiles_keep_what_the_script_promises(profile: str, shape: str) -> None:
     scenarios = {s["scenario_id"]: s for s in json.loads(SCENARIOS.read_text(encoding="utf-8"))["scenarios"]}
-    pde = scenarios["pde"]
-    assert pde["org_shape"] == "tfid-pde"
+    pde = scenarios[profile]
+    assert pde["org_shape"] == shape
     assert pde["days"] == 30
     assert pde["flag_overrides"] == {"pde": True, "billing_ui": False}
     assert pde["in_matrix"] is False

@@ -111,6 +111,19 @@
       },
       "tested": null,
       "notes": "Partner Development Environment, without the custom billing components. Build it with scripts/build_pde_dev_r1.sh, which keeps the org and reverts the files the build regenerates. Needs a dev hub that can create orgs from the shape's template."
+    },
+    {
+      "scenario_id": "pde-dev-r1",
+      "org_shape": "dev-r1",
+      "org_alias_prefix": "pde-dev",
+      "days": 30,
+      "in_matrix": false,
+      "flag_overrides": {
+        "pde": true,
+        "billing_ui": false
+      },
+      "tested": null,
+      "notes": "The pde profile on a standard Developer Edition scratch org instead of the Partner Developer Edition snapshot. Build it with SHAPE=dev-r1 scripts/build_pde_dev_r1.sh."
     }
   ]
 }
