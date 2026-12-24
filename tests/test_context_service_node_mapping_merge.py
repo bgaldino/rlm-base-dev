@@ -459,6 +459,7 @@ class _FakeOrg:
     def __init__(self, refuse_at=None, refusal=None, active=True, known=True):
         self.refuse_at, self.refusal, self.active, self.known = refuse_at, refusal, active, known
         self.calls = []
+        self.context_rows = []  # what the CONTEXT rule's write maps
 
     def request(self, method, url, **kwargs):
         path = url.split("/v68.0/")[1]
@@ -479,6 +480,9 @@ class _FakeOrg:
             return _Response(self.detail())
         if path == "connect/context-definitions/11OCTX" and method == "patch":
             self.active = kwargs["json"]["isActive"] == "true"
+        if path == "connect/context-mappings/11jC/context-node-mappings":
+            self.context_rows = [{**_row("11cCtx", "11eCtx", "Ctx"),
+                                  "contextAttrContextHydrationDetailList": [{"queryAttribute": "11eTotal"}]}]
         if path.startswith("sobjects/"):
             if method == "patch":
                 return _Response(None, 204)
@@ -502,7 +506,7 @@ class _FakeOrg:
                              _row("11cTotal", "11eTotal", "Total")]}]},
                     {"name": "C", "contextMappingId": "11jC", "contextNodeMappings": [
                         {"contextNodeMappingId": "11bC", "contextNodeName": "Quote",
-                         "contextNodeId": "11oQ", "attributeMappings": []}]},
+                         "contextNodeId": "11oQ", "attributeMappings": self.context_rows}]},
                 ]}],
         }
 

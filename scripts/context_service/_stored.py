@@ -107,6 +107,9 @@ def with_stored_bindings(
 
 def show_stored_bindings(detail: Dict[str, Any], target_org: str, api_version: str) -> Dict[str, Any]:
     """:func:`with_stored_bindings` for a read-only script: warns on stderr when it cannot tell."""
+    if str(detail.get("contextDefinitionId") or "").endswith("__stdctx"):
+        _client.eprint("Note: a standard definition stores no rows in the org, so a binding to a field this user "
+                       "has no access to may show as not bound.")
     try:
         return with_stored_bindings(
             detail, lambda query: _client.soql_query(query, target_org=target_org, api_version=api_version))

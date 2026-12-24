@@ -142,7 +142,7 @@ def main(argv=None) -> int:
         "--api-version", default=DEFAULT_API_VERSION,
         help=f"Salesforce API version (default {DEFAULT_API_VERSION})."
     )
-    parser.add_argument("--json", action="store_true", help="Emit raw normalized JSON.")
+    parser.add_argument("--json", action="store_true", help="Emit raw normalized JSON; a binding the GET leaves out is added and marked bindingNotShown.")
     args = parser.parse_args(argv)
 
     try:

@@ -329,8 +329,8 @@ class ContextApplier:
                              f"mappingId={context_mapping_id}")
                     answer = self.t.request(verb, nm_path, body)
                     mapped_ctx_def = mapping.get("mappedContextDefinitionName")
-                    if mapped_ctx_def and not self.dry_run:
-                        for nm_id in _written_node_mapping_ids(normalized, answer):
+                    if mapped_ctx_def:
+                        for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
                 continue
             remaining.append(mapping)
@@ -977,18 +977,24 @@ def _node_mapping_ids(mappings: List[Any]) -> set:
     return ids - {None}
 
 
-def _written_node_mapping_ids(node_maps: List[Dict[str, Any]], answer: Any) -> List[str]:
-    """The ids of the node mappings just written; a new one's id is in the platform's answer."""
+def _written_node_mapping_ids(node_maps: List[Dict[str, Any]], answer: Any, dry_run: bool) -> List[str]:
+    """The ids of the node mappings just written; a new one's id is in the platform's answer.
+
+    A dry run creates none, so it gets those of the existing ones.
+    """
     answered = {
         n.get("contextNodeId"): n.get("contextNodeMappingId")
         for n in (answer.get("contextNodeMappings") if isinstance(answer, dict) else None) or []
         if isinstance(n, dict)
     }
     ids = [n.get("contextNodeMappingId") or answered.get(n.get("contextNodeId")) for n in node_maps]
+    if dry_run:
+        return [i for i in ids if i]
     if not all(ids):
         raise _client.ContextClientError(
             "The platform returned no id for a new node mapping, so its MappedContextDefinition "
-            "is not set. Re-run the apply.")
+            "is not set. Set it on that ContextNodeMapping record with SObject REST; the same plan "
+            "would try to add the node mapping again.")
     return ids
 
 
@@ -1000,18 +1006,24 @@ def definitions_to_set(
 
     Decided per node mapping from the stored rows. The Connect write that creates a node mapping
     has no property for it, and the GET shows one node mapping's value for its whole context
-    mapping (measured on 264, API v68.0, 2026-12-24).
+    mapping (measured on 264, API v68.0, 2026-12-24). A rule counts only when its attribute is
+    mapped from a context now: one that was skipped says nothing about its node mapping.
     """
     index = _index_node_mapping_ids(detail)
+    from_context = {
+        (nm_id, row.get("contextAttributeName"))
+        for nm_id, rows in _existing_node_mapping_children(detail).items()
+        for row in rows if row.get("contextAttrContextHydrationDetailList")
+    }
     label_by_id: Dict[str, str] = {}
     notes = []
     for rule in context_rules:
         key = (rule.get("mappingName"), rule.get("contextNode"))
-        if key in index:
+        if (index.get(key), rule.get("contextAttribute")) in from_context:
             label_by_id[index[key]] = "/".join(key)
         else:
-            notes.append(f"{key[0]}/{key[1]} has no node mapping, so MappedContextDefinition={name} "
-                         f"is not set on it (a dry run creates none).")
+            notes.append(f"{key[0]}/{key[1]}.{rule.get('contextAttribute')} is not mapped from a context "
+                         f"(a dry run maps nothing), so MappedContextDefinition={name} is not set for it.")
     stored = mapped_definitions(label_by_id, soql)
     accepted = {name, detail.get("developerName"), detail.get("contextDefinitionId")}
     notes += [
@@ -1267,6 +1279,17 @@ def _merge_existing_attribute_mappings(
             inner = [a for a in raw if isinstance(a, dict)]
     elif isinstance(outer, list):
         inner = [a for a in outer if isinstance(a, dict)]
+    stored = {s.get("contextAttributeMappingId"): s for s in existing}
+    for row in inner:
+        current = stored.get(row.get("contextAttributeMappingId") or "")
+        if current and not row.get("hydrationDetails") and _project_attribute_mapping_for_patch(
+                current).get("hydrationDetails"):
+            hops = current.get("contextAttrHydrationDetailList")
+            raise _client.ContextClientError(
+                f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "
+                f"hydrationDetails, which would clear its binding to "
+                f"{describe_hydration(hops) if hops else 'another context'}. Add the binding to that row, "
+                f"or leave the row out.")
     outgoing_ids = {a.get("contextAttributeMappingId")
                     for a in inner if a.get("contextAttributeMappingId")}
     outgoing_keys = {

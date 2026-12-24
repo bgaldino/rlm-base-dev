@@ -816,8 +816,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     node_map = self._normalize_attribute_mappings(node_map)
                     if not isinstance(node_map, dict):
                         continue
-                    node_map = _merge_existing_attribute_mappings(
-                        node_map, existing_children, logger=self.logger.info, warn=self.logger.warning
+                    node_map = self._stored(
+                        _merge_existing_attribute_mappings, node_map, existing_children,
+                        logger=self.logger.info, warn=self.logger.warning,
                     )
                     normalized.append(node_map)
                 if normalized:
@@ -834,9 +835,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     # A plan's own mappedContextDefinitionName is set via the ContextNodeMapping
                     # sObject REST API: the Connect write has no property for it.
                     mapped_ctx_def = mapping.get("mappedContextDefinitionName")
-                    if mapped_ctx_def and not dry_run:
-                        for node_mapping_id in self._stored(_written_node_mapping_ids, normalized, answer):
-                            self._set_mapped_context_definition(node_mapping_id, mapped_ctx_def)
+                    if mapped_ctx_def:
+                        for node_mapping_id in self._stored(_written_node_mapping_ids, normalized, answer, dry_run):
+                            self._set_mapped_context_definition(node_mapping_id, mapped_ctx_def, dry_run)
                 continue
             remaining.append(mapping)
 
@@ -883,8 +884,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
     def _set_mapped_context_definition(self, node_mapping_id: str, developer_name: str, dry_run: bool = False):
         """Set MappedContextDefinition on a ContextNodeMapping sObject record.
 
-        The Connect API context-mappings PATCH silently ignores mappedContextDefinitionName,
-        so we update the sObject directly via the REST API.
+        The Connect write that creates a node mapping refuses the property, so we update the
+        sObject directly via the REST API.
         """
         url, headers = self._build_url_and_headers(
             f"sobjects/ContextNodeMapping/{node_mapping_id}"
@@ -921,10 +922,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             url = url and f"{self.instance_url}{url}"
         return records
 
-    def _stored(self, function, *args):
+    def _stored(self, function, *args, **kwargs):
         """Call a helper shared with the scripts; what it refuses fails this task."""
         try:
-            return function(*args)
+            return function(*args, **kwargs)
         except ContextClientError as error:
             raise self._refused(str(error)) from error
 

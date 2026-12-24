@@ -28,7 +28,7 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
-from scripts.context_service import _client  # noqa: E402
+from scripts.context_service import _client, _stored  # noqa: E402
 from scripts.context_service._apply import ContextApplier  # noqa: E402
 from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
 from scripts.context_service.definition import (  # noqa: E402
@@ -252,7 +252,7 @@ class _Response:
         return json.loads(self.text)
 
 
-def run_task(platform, plan, dry_run=False, verify=False):
+def run_task(platform, plan, dry_run=False, verify=False, create=False):
     def request(method, url, **kwargs):
         path = url.split("/v68.0/")[1]
         if method != "get":
@@ -290,7 +290,10 @@ def run_task(platform, plan, dry_run=False, verify=False):
             task.options = {"plan_file": path, "context_definition_id": CONTEXT_ID,
                             "dry_run": dry_run, "verify": verify}
             with mock.patch("tasks.rlm_context_service.requests.request", request):
-                task._run_task()
+                if create:  # the steps that follow the POST of a new definition
+                    task._run_create_flow(CONTEXT_ID, DEFINITION, plan, dry_run=False, activate=False, verify=False)
+                else:
+                    task._run_task()
     finally:
         task.logger.removeHandler(handler)
     return out.getvalue()
@@ -373,6 +376,30 @@ class HiddenSiblingTest:
         with self.assertRaisesRegex(FAILURES, "stored"):
             self.apply(platform, self.PLAN)
         self.assertEqual(platform.writes, [])
+
+    def own_row(self, platform, **more):
+        """Apply a plan whose own ``contextMappingUpdates`` names an existing row."""
+        row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items() if r["attribute"] == "Covered")
+        row = {"contextAttributeMappingId": row_id, "contextAttributeId": "11nCovered",
+               "contextInputAttributeName": "Covered", **more}
+        return self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+            {"name": "QuoteMap", "contextNodeMappings": [
+                {"contextNodeMappingId": "11bItem", "contextNodeId": "11oItem", "sObjectName": "QuoteLineItem",
+                 "attributeMappings": [row]}]}]}})
+
+    def test_a_plans_own_row_without_a_binding_is_refused_when_one_is_stored(self):
+        for hidden in ((), {"Covered_Asset__c"}):
+            platform = FakePlatform(hidden=hidden)
+            with self.subTest(hidden=hidden), self.assertRaisesRegex(
+                    FAILURES, "Covered.*QuoteLineItem.Covered_Asset__c"):
+                self.own_row(platform)
+            self.assertEqual(platform.writes, [])
+
+    def test_a_plans_own_row_with_a_binding_is_written(self):
+        platform = FakePlatform()
+        self.own_row(platform, hydrationDetails={"contextAttrHydrationDetails": [
+            {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]})
+        self.assertEqual(platform.binding("11bItem", "Covered"), [("QuoteLineItem", "Other__c")])
 
     def test_a_stored_read_that_comes_in_pages_is_read_to_the_end(self):
         platform = FakePlatform(hidden={"Secret__c"}, page_size=1)
@@ -463,6 +490,13 @@ class MappedDefinitionTest:
         self.assertEqual(platform.writes, [])
         self.assertIn("Other__stdctx", log)
 
+    def test_a_rule_that_was_not_applied_does_not_set_it(self):
+        # The source does not exist, so the quote's own node mapping is not mapped from a context.
+        platform = FakePlatform()
+        self.apply(platform, plan(context_rule("Item", "Total", "Asset", "Mistyped", mapping="QuoteMap"),
+                                  context_rule("Item", "Status", "Asset", "Mistyped", mapping="QuoteMap")))
+        self.assertEqual(platform.writes, [])
+
     def own_name(self, **answer):
         """Apply a plan whose own ``contextMappingUpdates`` names the definition of a new node mapping."""
         platform = FakePlatform()
@@ -480,6 +514,15 @@ class MappedDefinitionTest:
     def test_an_answer_without_the_new_id_is_not_passed_over(self):
         with self.assertRaisesRegex(FAILURES, "MappedContextDefinition"):
             self.own_name(contextNodeMappings=[])
+
+    def test_a_dry_run_names_the_definition_it_would_set_on_an_existing_node_mapping(self):
+        platform = FakePlatform()
+        updates = {"contextMappings": [{
+            "name": "AssetMap", "mappedContextDefinitionName": "Other__stdctx", "contextNodeMappings": [
+                {"contextNodeMappingId": "11bAsset", "contextNodeId": "11oAsset", "sObjectName": "Asset"}]}]}
+        log = self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": updates}, dry_run=True)
+        self.assertEqual(platform.writes, [])
+        self.assertRegex(log, "MappedContextDefinition=Other__stdctx on ContextNodeMapping 11bAsset")
 
     def test_a_dry_run_writes_nothing_and_does_not_fail(self):
         platform = FakePlatform()
@@ -525,6 +568,31 @@ class VerifyTest:
         platform.write = ignore
         log = self.apply(platform, plan(context_rule("Asset", "AssetStatus", "Item", "Total")), verify=True)
         self.assertRegex(log, "MappedContextDefinition NOT.*CtxMap/Asset")
+        self.assertNotIn("Verification: OK", log)
+
+    def test_a_node_mapping_that_names_another_definition_is_reported(self):
+        platform = FakePlatform()
+        rules = plan(context_rule("Asset", "AssetStatus", "Item", "Total"))
+        self.apply(platform, rules)
+        next(nm for nm in platform.node_mappings.values() if nm["mapping"] == "11jCtx")["definition"] = "Other"
+        self.assertRegex(self.apply(platform, rules, verify=True),
+                         r"MappedContextDefinition NOT.*CtxMap/Asset \(it is Other\)")
+
+    def test_a_context_rule_whose_row_is_bound_to_nothing_is_reported(self):
+        platform = FakePlatform()
+        rules = plan(context_rule("Asset", "AssetStatus", "Item", "Total"))
+        self.apply(platform, rules)
+        nm_id = next(i for i, nm in platform.node_mappings.items() if nm["mapping"] == "11jCtx")
+        platform.row(nm_id, "AssetStatus")["context"] = []
+        self.assertIn("missing hydration detail for Asset.AssetStatus", self.apply(platform, rules, verify=True))
+
+    def test_what_differs_from_the_plan_is_reported(self):
+        platform = FakePlatform()
+        platform.write = lambda method, path, body: {}  # nothing takes effect
+        log = self.apply(platform, {**plan(field_rule("Total", "ListPrice")), "contextMappings": {
+            "contextMappings": [{"name": "Absent"}]}}, verify=True)
+        self.assertRegex(log, "(?s)(binding differs from the plan|binding MISMATCH).*Total")
+        self.assertIn("Absent", log.partition("erification")[2])
 
 
 class AddMappingTest(unittest.TestCase):
@@ -562,6 +630,17 @@ class ReaderTest(unittest.TestCase):
         self.assertRegex(self.output(trace_context, "--field", "Covered_Asset__c"),
                          r"QuoteMap: QuoteLineItem\.Covered_Asset__c.*not shown")
 
+    def test_a_standard_definition_is_said_to_have_no_stored_rows(self):
+        detail = {"contextDefinitionId": "SalesTransactionContext__stdctx", "contextDefinitionVersionList": [{
+            "contextMappings": [{"contextNodeMappings": [{
+                "contextNodeMappingId": "SalesTransactionContext__stdctx/version/QuoteEntitiesMapping/Item",
+                "attributeMappings": [{"contextAttributeName": "Status"}]}]}]}]}
+        err = io.StringIO()
+        with mock.patch.object(_client, "soql_query", side_effect=AssertionError("queried")), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(_stored.show_stored_bindings(detail, "x", "68.0"), detail)
+        self.assertIn("standard definition", err.getvalue())
+
     def test_diff_compares_what_is_stored(self):
         platform = FakePlatform(hidden={"Covered_Asset__c"})
         with mock.patch.object(diff_context, "connect_get", lambda *a, **k: platform.detail()), \
@@ -569,6 +648,52 @@ class ReaderTest(unittest.TestCase):
             model = diff_context._fetch_model(DEFINITION, "x", "68.0", {DEFINITION: CONTEXT_ID})
         self.assertEqual(model["mappings"]["QuoteMap"]["nodes"]["Item"]["attributes"]["Covered"]["hydration"],
                          ["QuoteLineItem.Covered_Asset__c"])
+
+
+class CreateFlowTest(unittest.TestCase):
+    """The script's create flow shares its mapping step with the additive one; the task's does not."""
+
+    def test_a_new_node_mapping_has_its_definition(self):
+        platform = FakePlatform()
+        run_task(platform, plan(context_rule("Asset", "AssetStatus", "Item", "Total")), create=True)
+        self.assertEqual([nm["definition"] for nm in platform.node_mappings.values()
+                          if nm["mapping"] == "11jCtx"], [DEFINITION])
+
+
+class StoredReadTest(unittest.TestCase):
+    """The reads that both paths share."""
+
+    def test_many_ids_are_asked_for_in_several_queries(self):
+        asked = []
+
+        def soql(query):
+            ids = re.findall(r"'([^']+)'", query)
+            asked.append(len(ids))
+            return [{"Id": i, "MappedContextDefinition": None} for i in ids]
+
+        self.assertEqual(len(_stored.mapped_definitions([f"11b{n}" for n in range(450)], soql)), 450)
+        self.assertEqual(sum(asked), 450)
+        self.assertLessEqual(max(asked), 200)
+
+    def test_a_node_mapping_that_cannot_be_read_is_an_error(self):
+        with self.assertRaisesRegex(_client.ContextClientError, "11bGone"):
+            _stored.mapped_definitions(["11bGone"], lambda query: [])
+
+    def test_an_attribute_mapping_with_no_stored_row_is_an_error(self):
+        # Even one the GET shows as unbound: the binding may be hidden.
+        with self.assertRaisesRegex(_client.ContextClientError, "Note"):
+            _stored.with_stored_bindings(FakePlatform().detail(), lambda query: [])
+
+    def test_letter_case_is_not_a_difference(self):
+        platform = FakePlatform()
+
+        def soql(query):
+            rows = platform.soql(query)
+            for hop in (h for r in rows for h in (r["ContextAttrHydrationDetails"] or {}).get("records", [])):
+                hop["QueryAttribute"] = hop["QueryAttribute"].upper()
+            return rows
+
+        self.assertEqual(_stored.with_stored_bindings(platform.detail(), soql), platform.detail())
 
 
 class SoqlQueryTest(unittest.TestCase):

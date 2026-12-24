@@ -49,7 +49,8 @@ the GET response shape against a live org if the platform changes.
 Field access: the Connect GET leaves out a binding to a field the running user has no
 access to. This tool reads the stored rows as well, so such a binding is listed, marked
 ``(stored; not shown by the Connect GET)``, and ``(no field bound)`` means that nothing is
-bound. If the stored rows cannot be read it says so on stderr and goes by the GET.
+bound. If the stored rows cannot be read, or the definition is a standard one, which has
+none, it says so on stderr and goes by the GET.
 
 Usage:
     # everything that touches a field (hydration + persistence, every lens)
