@@ -102,7 +102,8 @@ Then sweep the figures out of the **four** docs that restate them —
 `docs/erds/README.md`, `skills/revenue-cloud-data-model/SKILL.md`,
 `scripts/ai/README.md`, and
 `skills/schema-validation/SKILL.md` (both skills' `references/` too, but not dated history:
-`verification-history.md`, and the dated passes in `release-history.md`, whose lines about the committed snapshot do
+`verification-history.md`, and the dated passes in the data model's
+`release-history.md`, whose lines about the committed snapshot do
 change). All four carry object and field counts with no
 generator behind them, so they go stale silently. The 262→264 refresh swept the first
 two and `skills/schema-validation/SKILL.md` and **missed `scripts/ai/README.md`**, leaving `query_erd.py stats`
