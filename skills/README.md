@@ -77,6 +77,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift | Ramped Quotes | knowledge → workstation | [ramped-quotes/SKILL.md](ramped-quotes/SKILL.md) |
 | Set up rate cards, tiers, rating and rating discovery procedures for usage products | Rate Management | knowledge → build | [rate-management/SKILL.md](rate-management/SKILL.md) |
 | Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history | Renewal Asset Creation | workstation → build | [renewal-asset-creation/SKILL.md](renewal-asset-creation/SKILL.md) |
+| Compute **ARR, MRR, ACV and movement by motion** from asset, asset-action and line fields, and reconcile them to stored values | Revenue Analytics | knowledge → workstation | [revenue-analytics/SKILL.md](revenue-analytics/SKILL.md) |
 | Generate, inspect, continue, or verify transaction demo data | Transaction Data Harness | workstation | [txn-data-harness/SKILL.md](txn-data-harness/SKILL.md) |
 | Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines) | Transaction Line Editor | knowledge → build | [transaction-line-editor/SKILL.md](transaction-line-editor/SKILL.md) |
 | Build, rate, and verify metered consumption demos; set up usage resources and policies | Usage & Consumption | knowledge → build | [usage-consumption/SKILL.md](usage-consumption/SKILL.md) |

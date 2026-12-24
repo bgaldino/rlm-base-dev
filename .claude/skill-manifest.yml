@@ -230,6 +230,7 @@ foundations:
         - asset-lifecycle-changes
         - billing-setup
         - dro-plans
+        - revenue-analytics
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
@@ -1187,6 +1188,19 @@ foundations:
       full_doors: "knowledge"
       purpose: "Detect which setup doors (knowledge, mcp, workstation, build) a person has and which skills they can use; hand checks first, optional stdlib detector"
       consumed_by_pmos: []
+
+    - id: revenue-analytics
+      path: skills/revenue-analytics/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
+      purpose: "Compute ARR, MRR, ACV and net-new movement from asset state periods, asset actions and quote or order lines, and correct the negative-amendment MrrChange of 0 that makes a downsell vanish and a renewal look like a decrease. Also classifies a change's motion (new, upsell, downsell, renewal, churn) and derives term months. Measured on 264. Use when building or checking an ARR, MRR, ACV or net-new report, a renewal or expansion measure, or a portfolio figure that must reconcile to stored values. Dashboards are a downstream add-on and out of scope. Amend, cancel and renew mechanics: asset-lifecycle-changes."
+      consumed_by_pmos: []
+      sub_skills:
+        - skills/revenue-analytics/measured-264.md
+      related_skills:
+        - asset-lifecycle-changes
+        - revenue-cloud-data-model
+        - rlm-business-apis
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.

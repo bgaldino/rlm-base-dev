@@ -14,9 +14,15 @@ metadata:
   area: transactions
   title: "Revenue Analytics"
   router: "Compute **ARR, MRR, ACV and movement by motion** from asset, asset-action and line fields, and reconcile them to stored values"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Analytics — Motion, ARR, MRR and ACV
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a number has to be derived from Revenue Cloud records: current ARR for an
 account, ARR that moved in a period, the motion behind a change, or the annual contract value
