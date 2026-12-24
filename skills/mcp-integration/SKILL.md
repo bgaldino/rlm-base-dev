@@ -100,7 +100,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
    adding a custom tool, and don't drop the custom server's tools until it covers each one:
    to a user with `RevAgenticApiAccess` and `RevAgenticApiAdminAccess` its discover offered a
    sales transaction tool (not called) but none for catalog, configurator, usage or the price
-   waterfall, and clone was not checked ([salesforce-mcp-server.md](references/salesforce-mcp-server.md#access-billing-and-revenue-cloud-tools)).
+   waterfall, and clone was not checked [Measured: 2026-12-18, `ent-r0` scratch org] ([salesforce-mcp-server.md](references/salesforce-mcp-server.md#access-billing-and-revenue-cloud-tools)).
    `mcp_custom_server: false` builds without it, and does not delete one an earlier build
    created ([what changes](references/build-surface.md#without-the-custom-server)).
 9. **A rebuilt org keeps only what is in source.** Activations are org records. A server
@@ -114,8 +114,8 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
     edition licence on an org created on 264.15 or later; there is no scratch feature to
     add. A Trialforce spin can lack it (one did), so check the TSO for `HeadlessToolkitManage`
     before capturing a template. Nobody has `HeadlessToolkitManage` by
-    default. Agent registration is app-only; no API or metadata route is known. See
-    `references/salesforce-mcp-server.md` for setup, and `references/mcp-door.md` for using the connector.
+    default. Agent registration is app-only; no API or metadata route is known. For
+    setup and use, see *The Salesforce MCP Server* below.
 
 ## DO NOT
 
