@@ -323,7 +323,7 @@ Verification and class sweeps remain the agent's job.
 
 ## AI Agent Skill Index
 
-Skills are plain-markdown guides under `skills/`, readable by any agent.
+Skills are guides any agent can read.
 **Pick one by task in the router, [`skills/README.md`](skills/README.md)**, or by its
 `description`; read it before using its tools. Every top-level skill, by area:
 
@@ -359,13 +359,13 @@ and read it rather than guessing flags.
 Before changing a context definition or chaining Context Service calls, read `context-service`.
 On an *active* version many modifications and deletions are blocked (`RECORD_UPDATE_FAILED`):
 deactivate first. A PATCH that succeeds can still clear what it leaves out: an attribute mapping
-re-sent without `hydrationDetails` loses its field binding, and a mapping re-sent without `isDefault`
-stops being the default. Read back after each one. By default a runtime `contextId` is a
+re-sent without `hydrationDetails` loses its field binding, and a context mapping re-sent without
+`isDefault` stops being the default. Read back after each one. By default a runtime `contextId` is a
 request-scoped opaque handle that does not survive separate CLI calls. Persist is **async**: confirm
 via `AsyncOperationTracker`, not the returned `referenceId`. `Completed` alone is not success:
 `errorNodes` in the row's `Response` must be empty.
 
-Every agent obeys `.cursor/rules/analysis-artifacts.mdc`.
+Every agent obeys `.cursor/rules/analysis-artifacts.mdc` (rule table: `skills/README.md`).
 
 ## Documentation Conventions
 
