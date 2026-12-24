@@ -145,6 +145,7 @@ rates, Usage Management picks the cheapest, and a later asset or pack overrides 
 - Completing a sale with the target picked in the quote line UI (these ran through Place Sales
   Transaction), and access for users other than an admin.
 - A commitment linked to an anchor that is itself bound to an account, contract or custom object.
+- Ramped lines. `build_quote_to_asset.py` refuses `--binding-target` with `--ramp-years`.
 - Amending, renewing or cancelling one of several assets that share a wallet.
 - Different negotiated rates on one target.
 - Invoicing a shared wallet.

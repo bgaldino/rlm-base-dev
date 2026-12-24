@@ -118,6 +118,12 @@ expect("with --anchor-sku is refused",
        parsed("--binding-target", "account", "--anchor-sku", "QB-DB"), None)
 expect("with --with-sku is refused, since the extra line would be sold unbound",
        parsed("--binding-target", "account", "--with-sku", "QB-DB-TOKEN"), None)
+expect("with --ramp-years is refused, since the later segments' target wasn't measured",
+       parsed("--binding-target", "account", "--start", "2026-11-01", "--end", "2028-10-31",
+              "--ramp-years", "2", "--ramp-quantities", "1,2"), None)
+expect("the same ramp without --binding-target is accepted",
+       parsed("--start", "2026-11-01", "--end", "2028-10-31", "--ramp-years", "2",
+              "--ramp-quantities", "1,2").ramp_years, 2)
 expect("--with-sku alone is still accepted", parsed("--with-sku", "QB-DB-TOKEN").with_sku, ["QB-DB-TOKEN"])
 
 
