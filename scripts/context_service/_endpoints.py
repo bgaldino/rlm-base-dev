@@ -128,11 +128,12 @@ TAG_ITEM = (
 
 # --- Operations done through SObject REST ---------------------------------- #
 # MappedContextDefinition on a ContextNodeMapping and IsTransient on a
-# ContextAttribute (Connect PATCH can't do these); relationship-traversal
-# hydration (ContextAttributeMapping + ContextAttrHydrationDetail), which the
-# context-node-mappings PATCH also accepts on an existing attribute mapping,
-# with childDetails wrapped as {"contextAttrHydrationDetails": [...]}
-# [Measured: 2026-12-24, 264, scratch]. Built via _client.sobjects_request(...).
+# ContextAttribute (Connect PATCH can't do these). Relationship-traversal
+# hydration (ContextAttributeMapping + ContextAttrHydrationDetail) goes this way
+# too; the context-node-mappings PATCH also took both hops of an existing
+# two-hop mapping, with childDetails wrapped as
+# {"contextAttrHydrationDetails": [...]} [Measured: 2026-12-24, 264, scratch].
+# Built via _client.sobjects_request(...).
 SOBJECT_CONTEXT_NODE_MAPPING = "ContextNodeMapping"
 SOBJECT_CONTEXT_ATTRIBUTE = "ContextAttribute"
 SOBJECT_CONTEXT_ATTRIBUTE_MAPPING = "ContextAttributeMapping"

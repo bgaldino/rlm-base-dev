@@ -118,7 +118,7 @@ named the same one [Measured: 2026-12-24, 264, scratch].
           {
             "contextAttributeId":          "11n…",
             "contextInputAttributeName":   "MyAttr__c",
-            "contextAttributeMappingId":   "11R…",   /* PATCH one; omit for POST */
+            "contextAttributeMappingId":   "11R…",   /* existing row; omit for a new one */
             "mappedContextAttributeName":  null,
             "mappedContextTagName":        null,
             "isKey":                       false,
@@ -159,7 +159,7 @@ on a `CONTEXT`-type one, whose node link was kept [Measured: 2026-12-24, 264, sc
 **Attribute-mapping accept-list** (fields the endpoint accepts; every other
 key raises `JSON_PARSER_ERROR: Unrecognized field`):
 
-- `contextAttributeMappingId` — required for PATCH; omit for POST of a new mapping
+- `contextAttributeMappingId` — required for an existing row; omit it for a new row, on PATCH or POST
 - `contextAttributeId`
 - `contextInputAttributeName` (writable form; **not** `contextAttributeName`)
 - `mappedContextAttributeName`
@@ -195,8 +195,8 @@ All other entry keys (`baseReference`, `contextAttrHydrationDetailId`,
 `mappedAttributeDataTypeInfo`, …) are response-only. (The granular endpoint below parses
 `contextAttrHydrationDetailId`, but it does not help to re-point a row.)
 
-**Relationship traversal (two hops).** This endpoint accepts the second hop on an
-attribute mapping that already exists, when `childDetails` wraps its list the way
+**Relationship traversal (two hops).** This endpoint accepts both hops of an
+existing two-hop attribute mapping, when `childDetails` wraps its list the way
 `hydrationDetails` does. This is the body as measured; see the note on the parent
 `queryAttribute` below it:
 
@@ -218,8 +218,9 @@ attribute mapping that already exists, when `childDetails` wraps its list the wa
 
 This was the same on an active and an inactive version. The GET returns `childDetails`
 as a plain list; sent back as a plain list, or as one object, it was refused with
-`JSON_PARSER_ERROR` (tried on an active version). Not tried: more than two hops, a new
-attribute mapping, or the `context-definitions/{id}/context-mappings` PATCH
+`JSON_PARSER_ERROR` (tried on an active version). Every accepted call re-sent a row that
+already had both hops. Not tried: adding a second hop to a row that has one, more than
+two hops, a new attribute mapping, or the `context-definitions/{id}/context-mappings` PATCH
 [Measured: 2026-12-24, 264, scratch]. The binding was stored and read back; a runtime
 hydration through it was not tested. For the parent `queryAttribute`,
 `skills/context-service/references/authoring-and-lifecycle.md` records the relationship
@@ -365,8 +366,8 @@ active-version allow-list) [Measured: 2026-12-24, 264, scratch].
 ### SObject REST PATCH `sobjects/ContextAttrHydrationDetail/{id}`
 
 The smallest way to re-point one existing `SOBJECT` binding at another field of the same
-object. A `CONTEXT` row has no such record: re-send it with its new source on the
-`context-node-mappings` PATCH.
+object. A `CONTEXT` row keeps its source in a different record, and a direct PATCH of that
+one was not tried: re-send the row with its new source on the `context-node-mappings` PATCH.
 
 ```json
 { "QueryAttribute": "BillingPostalCode" }
