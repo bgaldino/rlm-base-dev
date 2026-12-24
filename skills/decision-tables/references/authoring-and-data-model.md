@@ -1,11 +1,52 @@
 # Decision Tables — Authoring & Data Model
 
 > Sub-file of `skills/decision-tables/SKILL.md`. **Pinned to Release 264 /
-> API v68.0.** Read this when you need the setup-object model, the metadata XML
-> shape, the enum catalog, the supported authoring paths, or the
+> API v68.0.** Read this when you need the toolkit's scripts and which to use, the
+> setup-object model, the metadata XML shape, the enum catalog, the supported authoring paths, or the
 > definition-vs-data model in depth. The exhaustive
 > object/ID/enum/error reference is
 > `docs/references/decision-table-api-reference.md`.
+
+## Toolkit and authoring routes
+
+The standalone toolkit complements the CCI org-build tasks; it does not replace them.
+All mutators preview by default and write only with `--confirm`.
+
+| Goal | Route |
+|---|---|
+| Inventory or inspect definitions | `list_decision_tables.py`, `describe_decision_table.py` |
+| Compare orgs/specs | `diff_decision_tables.py` |
+| Trace recipe-table mappings | `trace_decision_table.py` |
+| Sample a table's rows: uploaded rows for `CsvUpload`, **live source-object rows** for sObject tables (`SELECT ... LIMIT n`, no `ORDER BY`, so never proof of a refresh), none for `ContextDefinition` | `dump_decision_table_data.py` |
+| Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see *CSV Based tables* below) |
+| Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
+| Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
+
+Start with:
+
+```bash
+SF_ORG="your-sf-alias"
+TABLE="your-decision-table-api-name"
+
+python scripts/decision_tables/list_decision_tables.py --target-org "$SF_ORG"
+python scripts/decision_tables/describe_decision_table.py \
+  --target-org "$SF_ORG" --developer-name "$TABLE"
+```
+
+Decision tables have two independently managed layers:
+
+1. **Definition** — columns, source binding, criteria, hit policy, and execution shape.
+   Metadata API represents it as `.decisionTable-meta.xml`; Tooling spreads it across
+   five setup objects. The toolkit writes org definitions through Tooling;
+   source-controlled definitions use native Metadata XML with standard `sf` or
+   CCI deployment.
+2. **Data** — rows copied from source sObjects, uploaded from CSV, or hydrated from a
+   Context Definition. The engine does not re-read those rows after materialization.
+
+The complete setup-object model, ID prefixes, metadata shape, and enums are below.
+Deployment paths, active-edit restrictions, CSV upload, async refresh, and recipe
+mapping validation are in `lifecycle-and-refresh.md`. Exhaustive API/error detail lives in
+`docs/references/decision-table-api-reference.md`.
 
 ## The two-layer model in depth
 

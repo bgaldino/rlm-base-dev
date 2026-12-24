@@ -128,7 +128,7 @@ def _list_verdict(gates: List[Dict], verdicts: List[Optional[bool]]) -> tuple:
 def queued_guidance(is_incremental):
     """What to check once a queued refresh completes. Kept identical to the copy in
     rlm_refresh_decision_table.py; tests/test_decision_table_tasks.py holds them together."""
-    # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
+    # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Queued is not refreshed.
     # False requests no incremental; it is not a request for a full refresh.
     requested = ("an incremental request does not fix the type that runs" if is_incremental
                  else "with no incremental requested, the platform chooses the type")
@@ -149,23 +149,23 @@ class ManageDecisionTables(BaseTask):
     - Listing decision tables with metadata
     """
 
-    # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Auth and the token refresh.
+    # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Auth and the token refresh.
     salesforce_task = True
 
     def _update_credentials(self):
         """Refresh the OAuth token before the task runs."""
-        # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Auth and the token refresh.
+        # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Auth and the token refresh.
         with self.org_config.save_if_changed():
             self.org_config.refresh_oauth_token(self.project_config.keychain)
 
     def _pinned_salesforce_client(self):
         """
         A Salesforce client on the PROJECT's API version, not the org's newest. Called
-        only by `_sf`. Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → The API-version pin.
+        only by `_sf`. Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → The API-version pin.
         """
         api_version = project_api_version(self.project_config, default="")
         if not api_version or Salesforce is None:
-            # Why the warning: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → The API-version pin.
+            # Why the warning: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → The API-version pin.
             self.logger.warning(
                 "No project api_version pin available; falling back to the org's latest "
                 "API version. Decision-table calls are NOT pinned to the project version."
@@ -181,7 +181,7 @@ class ManageDecisionTables(BaseTask):
     def _sf(self):
         """
         The pinned client, built once per task run. Every operation, including the
-        activate/deactivate write, must use it. Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → The API-version pin.
+        activate/deactivate write, must use it. Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → The API-version pin.
         """
         if getattr(self, "_sf_client", None) is None:
             self._sf_client = self._pinned_salesforce_client()
@@ -431,7 +431,7 @@ class ManageDecisionTables(BaseTask):
                 result = self._refresh_single_decision_table(sf, developer_name, is_incremental)
 
                 # Only an explicit Queued counts; kept identical to refresh_dt_*.
-                # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
+                # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Queued is not refreshed.
                 action_status = ((result.get('outputValues') or {}).get('Status') or '').strip() or 'Unknown'
                 if result.get('isSuccess') and action_status.lower() == 'queued':
                     success_count += 1
@@ -467,7 +467,7 @@ class ManageDecisionTables(BaseTask):
         )
         
         if fail_count > 0:
-            # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
+            # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Queued is not refreshed.
             raise TaskOptionsError(
                 f"Failed to queue a refresh for {fail_count} decision table(s). "
                 "Check logs for details."
@@ -623,7 +623,7 @@ class ManageDecisionTables(BaseTask):
 
         Uses the Salesforce REST API actions endpoint.
         """
-        # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Request shape.
+        # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Request shape.
         endpoint = "actions/standard/refreshDecisionTable"
 
         payload = {

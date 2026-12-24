@@ -222,7 +222,7 @@ prices needs `cci task run refresh_dt_default_pricing` by hand.
 
 The full section (refresh on activation, not creation; which sync date to read; the two failure
 shapes of `refreshDecisionTable`; the per-table staleness query) is in
-[`../decision-tables/references/lifecycle-and-refresh.md`](../decision-tables/references/lifecycle-and-refresh.md#runtime-created-pricing-rows) →
+[`../decision-tables/references/build-refresh-tasks.md`](../decision-tables/references/build-refresh-tasks.md#runtime-created-pricing-rows) →
 *Runtime-created pricing rows*.
 
 ---

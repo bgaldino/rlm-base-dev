@@ -164,7 +164,7 @@ instead.
    last `ContractItemPrice` change: a refresh can land as an incremental sync
    that leaves `LastSyncDate` unchanged. The per-table source queries are in
    the decision-tables skill, under
-   [Runtime-created pricing rows](../../skills/decision-tables/references/lifecycle-and-refresh.md#runtime-created-pricing-rows).
+   [Runtime-created pricing rows](../../skills/decision-tables/references/build-refresh-tasks.md#runtime-created-pricing-rows).
    Refresh by hand with `scripts/decision_tables/refresh_decision_table.py`.
    Rows added to an activated contract, or edited on a draft one, need a
    refresh too.

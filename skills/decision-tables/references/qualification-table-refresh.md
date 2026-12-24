@@ -2,8 +2,8 @@
 
 Read this when product or category qualification rules were edited and the catalog still shows the old answer (a
 product that should be hidden is offered, or the reverse). The reasoning behind the refresh model, the permission
-rules and the CCI tasks are in [`lifecycle-and-refresh.md`](lifecycle-and-refresh.md) and
-[`refresh-permissions.md`](refresh-permissions.md); this file is the short recipe. Source tags are defined in
+rules and the CCI tasks are in [`lifecycle-and-refresh.md`](lifecycle-and-refresh.md),
+[`refresh-permissions.md`](refresh-permissions.md) and [`build-refresh-tasks.md`](build-refresh-tasks.md); this file is the short recipe. Source tags are defined in
 `skills/skill-authoring/SKILL.md`.
 
 ## Why a recipe is needed
@@ -26,7 +26,7 @@ those tables yourself.
    **Refresh all shown** [Repo: skills/decision-tables/references/lifecycle-and-refresh.md].
 4. Wait until each refreshed table's later sync stamp is after the refresh started and `RefreshStatus` is
    `Completed` ([the wait rule](../SKILL.md#wait-for-fresh-tables-before-pricing)); queued refreshes finish later than
-   the action returns (`lifecycle-and-refresh.md`, *Queued is not refreshed*). Don't wait for Fresh alone: a deleted
+   the action returns (`build-refresh-tasks.md`, *Queued is not refreshed*). Don't wait for Fresh alone: a deleted
    rule never turns the table Stale, and a Not comparable table never reads Fresh.
 5. Test with the Help pattern: quote for an account that matches the rule's condition and confirm the product is
    unavailable, then one that does not match and confirm it is available. Help also says to Sync Pricing Data and try again if the rule does not seem to work

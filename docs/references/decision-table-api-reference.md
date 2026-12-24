@@ -307,5 +307,6 @@ mappings through REST, and correlates the results locally.
 - [Decision Tables skill](../../skills/decision-tables/SKILL.md)
 - [Authoring and data model](../../skills/decision-tables/references/authoring-and-data-model.md)
 - [Lifecycle and refresh](../../skills/decision-tables/references/lifecycle-and-refresh.md)
+- [Build refresh tasks](../../skills/decision-tables/references/build-refresh-tasks.md)
 - [Toolkit README](../../scripts/decision_tables/README.md)
 - [Operational examples](decision-table-examples.md)

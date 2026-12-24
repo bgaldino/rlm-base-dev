@@ -4,7 +4,7 @@
 > guide (what a contract can carry, setup checklist, amendments, known limits) is
 > [`docs/guides/contract-pricing.md`](../../../docs/guides/contract-pricing.md); the refresh that makes a new
 > contract price visible to pricing is
-> [`../../decision-tables/references/lifecycle-and-refresh.md`](../../decision-tables/references/lifecycle-and-refresh.md) (*Runtime-created pricing rows*).
+> [`../../decision-tables/references/build-refresh-tasks.md`](../../decision-tables/references/build-refresh-tasks.md) (*Runtime-created pricing rows*).
 
 Rows below were measured on a quote with a bundle root (list 300) and components. All rows:
 [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org].
