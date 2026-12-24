@@ -158,7 +158,7 @@ write back the ones that differ ([SKILL.md](../SKILL.md) → Validation Checks).
   createable nor updateable, its type picklist `RelatedQuoteType` holds only
   `TransferQuote`, and a clone leaves it blank [Measured: 2026-11-10, 264, describe and run].
 - What a clone does keep is the opportunity, so the opportunity is the natural parent of
-  every round. Rename each clone to its round as soon as it settles.
+  every round. Rename each clone to its round as soon as it settles: rounds sort by name and read in list views.
 
 ## Starting round 1: creating a quote from an opportunity (the deal)
 

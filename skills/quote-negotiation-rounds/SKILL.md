@@ -169,11 +169,11 @@ syncing"; then retry about 15 s later (worked once, unexplained by the traced ru
    date, so a future start gives today; to backdate, set past line start dates first. Read the date
    back before activating. The validations traced do not check `Quote.Status` (not run against a Draft or Rejected
    quote) [Platform behaviour, traced in part]. A guard on ordering needs its own rule or flow on Quote or Order, or a
-   recorded decision; a rule refusing Presented or Accepted unless approved doesn't stop an order [inferred], and passes a quote repriced higher after approval.
+   recorded decision; a rule refusing Presented or Accepted at level 1+ unless approved doesn't stop an order [inferred], and passes an approved quote repriced higher.
 3. Close out the other rounds: recall open submissions; set customer-facing rounds that
    lost to Denied if your process tracks that.
 
-Evidence, split-order dates, preconditions and measured guards: [final-round-to-order.md](references/final-round-to-order.md).
+Evidence, split-order dates, preconditions and guards: [final-round-to-order.md](references/final-round-to-order.md).
 
 ## Examples
 
