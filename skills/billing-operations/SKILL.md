@@ -102,10 +102,10 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
 - Schedules, invoices, preview, documents, posting, batch runs, Billing Forecast:
   [invoicing.md](references/invoicing.md).
 - Tax engine choice, policies, treatments, estimated vs actual, header tax: [tax.md](references/tax.md).
-- Payments, retries, refunds, credit and debit memos, unapply, rule-based application, write-offs, legal entities, accounting
-  periods, ledger accounts and journals: [billing-payments](../billing-payments/SKILL.md).
-- Collection plans, promises to pay, dunning, late fees, disputes, collections permissions and
-  dashboards: `collections` (Billing collections; Collections and Recovery is a different product).
+- Payments, retries, refunds, credit and debit memos, unapply, rule-based application, write-off effects, legal entities,
+  accounting periods, ledger accounts and journals: [billing-payments](../billing-payments/SKILL.md).
+- Collection plans, promises to pay, dunning, late fees, disputes, the write-off call, collections permissions
+  and dashboards: `collections` (Billing collections; Collections and Recovery is a different product).
 - Billing frequency, policies, treatments, milestones, payment terms: `billing-setup`.
 - Billing objects, fields, relationships: `revenue-cloud-data-model` → `references/domains/billing.md`.
 - Invoice and credit values after amendment, cancellation or a backdated change:

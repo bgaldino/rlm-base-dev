@@ -102,7 +102,7 @@ setup can run, see [Get set up](#get-set-up) below.
 | Orchestrate fulfillment of an order | Design decomposition, steps and dependencies; load them as data | [DRO plans](../../skills/dro-plans/SKILL.md) |
 | Decide how a line is billed | Choose billing frequency, advance or arrears treatment, milestones and payment terms | [Billing setup](../../skills/billing-setup/SKILL.md) |
 | Run invoicing after billing setup and read it back | Explain schedules, invoice runs and previews, and tax, and what to query to confirm each | [Billing operations](../../skills/billing-operations/SKILL.md) |
-| Take payments, credit or write off an invoice, and close the books | Explain payment runs, application rules, refunds, memos, write-offs, period close and the ledger, and what to query to confirm each | [Billing payments](../../skills/billing-payments/SKILL.md) |
+| Take payments, credit an invoice, write off a short payment, and close the books | Explain payment runs, application rules, refunds, memos, write-off effects, period close and the ledger, and what to query to confirm each | [Billing payments](../../skills/billing-payments/SKILL.md) |
 | Set up and read back collections | Explain collection plans, promises to pay, dunning, late fees and disputes, the specialist permissions, and read plans back without mistaking a refused read for zero | [Collections](../../skills/collections/SKILL.md) |
 
 Billing is split on purpose: **billing setup** decides how a line bills;
