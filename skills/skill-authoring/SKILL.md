@@ -316,7 +316,7 @@ has looked. Skills gain the key area by area.
 | Skill | `org_needs` | Why |
 |---|---|---|
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and stops with instructions when there is none |
-| `promotions` | `"promotions-license"` | A license one query shows. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
+| `promotions` | `"promotions-license"` | A license one query shows, and the query its runbook runs before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
@@ -336,9 +336,9 @@ Each id is defined once in `config/org_needs.json`, and only while a skill names
 
 The generator writes a block right after the Needs region, between
 `<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`; never edit
-between the markers, and a skill with only one of them is refused. It holds each need's queries, what they return when the need is met, where
-the need comes from, and what an agent does when one is not met: report it and let the person
-choose. The block stands without the registry, so it still works in a skills-only install. A
+between the markers, and a skill with only one of them is refused. It holds each need's
+queries, what they return when the need is met, where the need comes from, and what an agent
+does when one is not met: report it and let the person choose. The block stands without the registry, so it still works in a skills-only install. A
 skill with `"none"` or no key has no block. A met need shows the thing exists, not that the
 skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
 264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
@@ -684,7 +684,8 @@ Also review:
 - A skill whose guidance writes to an org sets `writes_org: "true"`, and its
   `### Org read-back` gives the query, what to wait for and the comparison.
 - A skill that declares `org_needs`: each need passes both rules in [Org needs](#org-needs),
-  and each query in its block was run on an org.
+  or is a license or feature one query shows, and each query in its block was run on an org,
+  or its need's basis is `derived` and its row says so.
 - `AGENTS.md` Script Reference table (the Skill Index list is generated), plus `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for
   truncation after changing root instructions.

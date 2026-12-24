@@ -166,10 +166,12 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   title, its queries, what they return when the need is met and where it comes from, then what
   to do when one is not met. `"none"`, or no key, means no block. Reported, with nothing
   written: a malformed value (empty, `none` beside an id, a repeated id, a space), an id the
-  registry does not define, a registry need no skill names, a malformed entry, a skill with
-  only one org needs marker, a repeated one or the two out of order, a `from` folder that does not hold the file the item's type maps to (for a record,
-  a row of `<sobject>.csv` with those values), and a `scratch_feature` that no org definition
-  under `orgs/` lists. The registry names no build flag. The rules for what is a need are in
+  registry does not define, a registry need no skill names, a registry file that is not
+  `{"version": 1, "needs": {...}}` or writes a key twice, a malformed entry, a skill with
+  only one org needs marker, a repeated one or the two out of order, a `from` folder that
+  does not hold the file the item's type maps to (for a record, a row of `<sobject>.csv` with
+  those values), and a `scratch_feature` that no org definition under `orgs/` lists. The
+  registry names no build flag. The rules for what is a need are in
   `skills/skill-authoring/SKILL.md` → **Org needs**.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
