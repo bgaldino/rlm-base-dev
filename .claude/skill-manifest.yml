@@ -840,6 +840,12 @@ foundations:
       full_doors: "build"
       purpose: "Local build harness for prepare_rlm_org: profiling and test runs, .harness/runs artifacts, checkpoint resume, and the CCI Build Manager TUI including its scratch-org creation path"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/build-harness/references/build-location-and-preflight.md
+        - skills/build-harness/references/implementation-notes.md
+        - skills/build-harness/references/org-lifetime-and-parallel-runs.md
+        - skills/build-harness/references/run-artifacts-and-flakes.md
+        - skills/build-harness/references/snapshot-orgs.md
       provenance: hand-authored from scripts/build_harness
       tooling:
         - scripts/build_harness
@@ -1088,6 +1094,8 @@ foundations:
         - skills/mcp-integration/tool-design.md
         - skills/mcp-integration/salesforce-mcp-server.md
         - skills/mcp-integration/mcp-door.md
+        - skills/mcp-integration/references/build-surface.md
+        - skills/mcp-integration/references/verification-status.md
       related_skills:
         - product-catalog-modeling
       tooling:

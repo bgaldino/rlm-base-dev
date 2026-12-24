@@ -72,8 +72,8 @@ The core lookup: **when X changes, verify Y**.
 | **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible (gated: `scripts/ai/check_docs_entry_paths.py`, which also keeps a `git clone` command and the retired hosted-MCP product name to their allowed files) |
 | `unpackaged/**/classes/*.cls` behavior change | `docs/references/revenue-cloud-permissions.md` if the class is permission-gated — especially when its **destructive scope** grows |
 | A **product/SKU added** to any dataset | *Every* plan CSV that carries that SKU, and each of their READMEs — see below |
-| `scripts/build_harness/harness/` or `harness.py` | `skills/build-harness/SKILL.md`, `docs/guides/build-harness.md` |
-| `scripts/build_harness/tui/` or `tui-cci` | `scripts/build_harness/tui/README.md`, `skills/build-harness/SKILL.md` |
+| `scripts/build_harness/harness/` or `harness.py` | `skills/build-harness/SKILL.md` and its `references/` (module and test lists: `implementation-notes.md`), `docs/guides/build-harness.md` |
+| `scripts/build_harness/tui/` or `tui-cci` | `scripts/build_harness/tui/README.md`, `skills/build-harness/SKILL.md` and its `references/implementation-notes.md` |
 | **API version bump** for a new release | Every doc carrying a `vNN.0` **except the frozen corpora** (below) — and see *An API bump must not rewrite a verified capture*: a verified capture is provenance, not a version to retarget |
 
 ### Excluded from the sweep ≠ never updated

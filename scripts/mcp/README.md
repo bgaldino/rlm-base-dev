@@ -18,7 +18,7 @@ invocable, the server activations — comes from `unpackaged/post_mcp/`,
 `unpackaged/post_mcp_custom/` and `tasks/rlm_mcp.py`, orchestrated by the `prepare_mcp`
 flow. That activates the hosted Revenue Cloud servers the org is offered and builds the
 custom `RLMSalesTransactions` server; whether a hosted one is served depends on the org's
-permissions (SKILL.md, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
+permissions (`references/build-surface.md` in the skill, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
 to the hosted `revenue-cloud` server and the custom one: resolve an org, authenticate
 against the ECA, and present several servers to an agent as one connector.
 
@@ -29,8 +29,9 @@ until 2027-12-08. The hosted `revenue-cloud` server is a pilot being withdrawn. 
 using these scripts on orgs that have that surface; don't write new client code on
 `revenue-cloud` (`salesforce-mcp-server.md`, *What this means for the repo*).
 
-Read `skills/mcp-integration/SKILL.md` first — it covers the surface, why the
-clone invocable needs a 264 org, and the validation commands.
+Read `skills/mcp-integration/SKILL.md` first — it has the rules, the commands that stand
+the surface up, and the validation commands. `references/build-surface.md` beside it lists
+the surface layer by layer and says why the clone invocable needs a 264 org.
 
 ## Contents
 
