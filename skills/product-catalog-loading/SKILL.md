@@ -29,7 +29,7 @@ metadata:
 
 Use this skill when the model is decided and the records must get into an org, change there, be found by
 search, or be copied. What to model is [product-catalog-modeling](../product-catalog-modeling/SKILL.md); the
-mechanics of a plan file (`export.json`, externalIds, passes) are [sfdmu-data-plans](../sfdmu-data-plans/SKILL.md).
+mechanics of a plan file are [sfdmu-data-plans](../sfdmu-data-plans/SKILL.md).
 Claims carry `[Help: …]`, `[Dev guide: …]`, `[Repo: …]`, `[Measured: <date>, <release>, <org>]`,
 `[Platform behaviour, traced]` or `[inferred]`; `[Open: …]` names the check that would settle a point. What each tag
 and org kind proves: [source-tags.md](../product-catalog-modeling/references/source-tags.md).
@@ -104,9 +104,9 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
    the picklist loads without an error, and such a `Family` is not offered in the UI [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
    ([new values](references/plan-loading.md#new-family-and-unit-values)).
 3. Load and check as in [plan-loading.md](references/plan-loading.md#from-model-to-plan); load again only if its
-   step 5 directs it; the commands are there.
+   step 5 directs it; the commands follow step 6.
 4. Refresh the tables, rebuild the index, wait for both.
-5. Read back, then run **Validate Product Definition** and configure one bundle (see [Validation Checks](#validation-checks)).
+5. Read back, then run **Validate Product Definition** and configure one bundle ([checks](#validation-checks)).
 
 One pass is enough for the QuantumBit plan [Measured: 2026-11-23, 264, fresh ent-sb0 scratch org]. The eight PCM load facts, in short (b and c are
 general SFDMU behaviour, seen on a PCM plan); read
@@ -160,7 +160,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]), GET and compare,
   Full rebuild, wait, search. Only Picklist and Boolean fields can be filterable
   [Help: `ind.product_catalog_configure_search_options`].
-- "Copy this bundle ten times with new names." → ten deep clone calls, each logged and read back; codes and dates by a later update.
+- "Copy this bundle ten times." → ten deep clone calls, each logged and read back; codes and dates updated later.
 
 ## Validation Checks
 
@@ -233,7 +233,7 @@ the time `T0` (UTC) before the write.
   ([`search-index.md`](references/search-index.md#indexed-search-and-guided-selection)).
 - **A browsing or qualification change.** Wait for: the table refresh when qualification rows changed; after a flow change, clear cached
   page data [inferred]. Run `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
-  [Measured: 2026-12-24, 264, Enterprise default build, selections unchanged] and compare flow, procedure and qualification on or off with your intent; check both are active, and look at Browse Catalogs
+  (to `<tmp>/unpackaged/unpackaged/settings/ProductDiscovery.settings`) [Measured: 2026-12-24, 264, Enterprise default build, flow and on/off changed] and compare flow, procedure and qualification on or off with your intent; check both are active, and look at Browse Catalogs
   ([fields and queries](references/browsing-setup.md#after-any-of-these-changes)). What you can't check is "unverified: human must read back".
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:

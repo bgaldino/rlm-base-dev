@@ -15,12 +15,19 @@ Then open the setting again, open Browse Catalogs and compare what it lists and 
 What a command can read back:
 
 - **The selections:** `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`, then
+  open `<tmp>/unpackaged/unpackaged/settings/ProductDiscovery.settings` (`unpackaged` twice, and not the `.settings-meta.xml` name this repo uses) and
   compare `discoverProductsFlowNameOrgValue` (the custom flow), `prodDiscQualificationOrgValue` (the qualification procedure) and
   `prodDiscQualEnabledOrgValue` (qualification on or off) with what you selected [Dev guide: `meta-productdiscoverysettings`]. This repo's own values are in
   `unpackaged/pre/2_settings/ProductDiscovery.settings-meta.xml`: the flow by API name, the procedure by label.
   The three values matched the Setup page on an org that held the shipped selections; the page shows the flow's label, not its API name
   [Measured: 2026-12-24, 264, Enterprise default build]. Keep `--target-metadata-dir`: without it, the retrieve in a copy of
-  this repo's folder layout was refused as a conflict with a local copy of that settings file (same day and org). [Open: change both selections in Setup, retrieve again and compare]
+  this repo's folder layout was refused as a conflict with a local copy of that settings file (same day and org).
+  - **After a change:** the retrieve returned the new values after a deploy that changed the flow and turned qualification off, and after a flow picked by hand
+    in Setup [Measured: 2026-12-24, 264, Enterprise default build]. [Open: select a different qualification procedure, retrieve again and compare]
+  - **Read the flow from the retrieve, not the page.** With the standard flow (`revenue_products__DiscoverProducts`) stored while another active flow overrides it,
+    the page showed an empty flow name (same run). What an empty flow selection stores is not measured.
+  - **A partial deploy:** a settings file holding only the flow and the qualification on/off field left every other retrieved field unchanged, the Default Catalog
+    included (same run). The Index and Search, Price Book Filtering, PCM Cache and List Price from Cache toggles were off, so whether they survive one when on is not measured.
 - **The flow is active:** `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = '<flow>'` returns one row with `IsActive` true.
 - **The procedure is active:** `SELECT VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>'` shows `IsActive` true on
   the version you activated. The settings file holds the procedure's label, so look the API name up first:
