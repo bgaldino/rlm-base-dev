@@ -85,7 +85,7 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
    child failed in the measured shapes [Repo: `ramped-quotes/references/bundle-children-lifecycle.md` → Amend and cancel limitation].
 9. **Amending or cancelling assets whose order is still fulfilling may be limited by in-flight fulfillment.** A plain
    amendment was accepted with the Point of No Return flag on the step [Measured: 2026-11-13, 264, scratch, one org];
-   enforcement was not tested, so a "no change after step X" rule needs its own validation `[inferred]`; see
+   the state and its enforcement were not tested, so a "no change after step X" rule needs its own validation `[inferred]`; see
    `rlm-business-apis` → `backdated-asset-lifecycle.md` and
    [dro-plans → updates-and-runtime.md](../dro-plans/references/updates-and-runtime.md).
 
@@ -126,7 +126,7 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
 
 ## Sub-files
 
-Besides the six in the table above:
+Besides the six above:
 
 - [amendments-and-attributes.md](references/amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's.
 - [prices-renewals-credits.md](references/prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model; also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
@@ -146,14 +146,14 @@ activate. Check:
 
 `change-policy-mapping.md` has the volume-band question this raises.
 
-Modeling patterns that depend on these behaviours (tier as attribute or products, a temporary price
-with a booked revert, an early-termination fee): `product-catalog-modeling` → `commercial-patterns.md`.
+Modeling patterns that depend on these behaviours (tier as attribute or products, temporary price
+with a booked revert, early-termination fee): `product-catalog-modeling` → `commercial-patterns.md`.
 
 **"Cancel the support add-on but keep the device."** If the add-on is a bundle component,
 cancelling it from its own asset is refused, but an amendment of the bundle can do it two ways.
 Cancelling an optional add-on there (uncheck it in the configurator) ends its asset. Setting its line
 to −n leaves the asset at 0, still listed on later amendments. Both were measured on Term Defined
-add-ons only, and both gave a credit (Quick Rule 3). An evergreen add-on's cancellation or removal to 0
+add-ons only and gave a credit (Quick Rule 3). An evergreen add-on's cancellation or removal to 0
 is **Open** (a one-lot partial reduction is measured, Quick Rule 6), and cancelling a required add-on
 wasn't tried. Decide in the plan whether it must be its own line.
 
@@ -168,7 +168,7 @@ pick one in the plan and measure it.
 A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
 opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships actions for both: a Renewal Quantity on the asset (it
 applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
-([what each does, and builds without the flag](references/cancel-swap-and-linking.md#opt-in-actions-for-renewal-quantity-and-linking)).
+[Measured: 2026-11-30, 264] ([what each does, and builds without the flag](references/cancel-swap-and-linking.md#opt-in-actions-for-renewal-quantity-and-linking)).
 
 **"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
 revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
