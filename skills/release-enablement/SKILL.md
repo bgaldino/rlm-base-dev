@@ -199,7 +199,7 @@ The auto-gen uses the H2 + H3 structure literally. Section headers must match th
 | 262 (Summer '26) | Prior GA reference; index no longer in-tree (see note below) | n/a | <!-- staleness: allow -->
 | 264 (Winter '27) | Current release (`salesforce_release_active` in `.claude/skill-manifest.yml`) | [`docs/salesforce/264/feature-index.md`](../../docs/salesforce/264/feature-index.md) |
 
-The 260 and 262 feature indexes were removed ([what the repo keeps](references/new-release-and-history.md#what-the-repo-keeps)).
+The 260 and 262 indexes were removed; for what is left, read [the list](references/new-release-and-history.md#what-the-repo-keeps).
 
 The feature index for each release is the **authoring input**. It contains a per-area table of new features with: name, tier (GA/Beta/Pilot), one-paragraph description, source page references. **Exception — 264:** its index is built from the Help corpus only (feature, area/status, description, article links, labelled New or Expanded). It has no tier column. Its Release note column and **Release-Note Cross-Reference** section map it against the captured 264 Revenue release notes (`docs/salesforce/264/release-notes/`). The notes label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; confirm every tier on a live org at GA before authoring. Authoring an exercise means working through that area's row in the feature index and turning each row into a Feature N section in the area's `.md` file.
 

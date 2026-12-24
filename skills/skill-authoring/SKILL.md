@@ -80,12 +80,12 @@ agent that can read repository files.
 
 **Write procedures against a placeholder, and give the reader a way to fill it in**: a query that finds
 `<Version>`, the discriminator instead of a list of models, a **Discovery** section near the top. A real
-name is never the instruction. It belongs in a clearly-labelled example, in a "what this repo ships
-today" table (marked as a snapshot that will age, with the discovery command that supersedes it), or in
+name is never the instruction. It belongs in a clearly-labelled example, a "what this repo ships
+today" table (marked as a snapshot that will age, with the discovery command that supersedes it) or
 the record of a deliberate, genuinely repo-specific policy decision.
 
 **Scope the claim, too**: "only one X may be active" is not "only one X per family may be active". The do and
-don't table and the model to copy are in `references/structure.md`.
+don't table and the model to copy are in `structure.md`.
 
 ## Entry Conditions
 
@@ -127,13 +127,14 @@ sub-files do not need it.
   adjacent skills where scopes overlap; keep procedures in the body. **Put what sets the skill apart in the
   first 90 characters**, in a user's words, not "Revenue Cloud" or a list of verbs; keep the other trigger
   words after them.
-- Only plain or quoted single-line strings and folded or literal blocks pass the gate.
+- Only plain or quoted single-line strings and folded or literal blocks pass the gate (exact limits:
+  `front-matter.md`).
 
 ### Index metadata
 
 A `metadata` map after `name` and `description` generates the `AGENTS.md` list, the router and each
-skill's **Needs** line. `references/front-matter.md` has an example, each key's values and what the
-generator refuses.
+skill's **Needs** line. `front-matter.md` has an example, each key's values, what the generator
+refuses and the full rules for doors.
 
 - Every skill: `area` (router section), `title`, `router` (the "I need to..." cell), `min_door` (what a
   person needs to read the skill and plan from it) and `full_doors` (the doors it works fully in). The doors:
@@ -145,12 +146,13 @@ generator refuses.
   something a consumer may rely on, PATCH for fixes.
 - Double-quote every value except `area`, each on one line. Never edit between generated markers.
 
-**Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first pass; read the skill to
+**Choosing doors**: `scripts/ai/propose_skill_doors.py` prints a first pass; read the skill to
 correct it. `full_doors` is `build` when any step needs `cci`, the build harness or another build-only
 tool with no stated alternative; `workstation` when every such step has a stated non-`cci` alternative,
 or the skill needs only `sf`, Python or repository files; `knowledge` when it needs none of them. A step
 that follows a `build` skill or runs `scripts/ai/pr_gate.py` is a build step unless it names an
-alternative. Labels never overstate.
+alternative; a "see also" pointer is not a step. `build` implies `workstation`: never list both.
+Labels never overstate.
 
 ### Org needs
 
@@ -165,7 +167,7 @@ A license or feature the skill is about is a need when one query can show it. Ap
 no query shows stay in the skill's own steps. Keep a need coarse. Each id is
 defined once in `config/org_needs.json`, with a `basis` (`measured` or `derived`) and never a build flag;
 the generator writes its queries as a row of the skill's org needs block. Read
-`references/front-matter.md` before adding or changing one: when to write `"none"`, the format.
+`front-matter.md` before editing one: when to write `"none"`, the format.
 
 ### Instruction body
 
@@ -189,7 +191,7 @@ List **offline checks** (no org needed) first. **Org read-backs** prove that a w
 Where that is field values on records found by equality filters, known before the write, give the bullet
 an expected-state check with `scripts/verify_org_state.py`. The write's own success response is never the
 read-back. Where no query can read the value back, say so and tell the agent to label the result
-"unverified: human must read back". Read `references/org-read-back.md` before
+"unverified: human must read back". Read `org-read-back.md` before
 writing one: the script's command and limits, a worked example, the generator's checks.
 
 ### Source tags and open items
@@ -209,16 +211,16 @@ state what it showed with a `[Measured: …]` tag.
 ## Progressive Disclosure: When to Split Sub-Files
 
 Split when the skill is hard to scan, its body is over 18,000 characters
-(`python scripts/ai/check_skill_size.py`; the gate only prints a notice), only some tasks need the
+(`scripts/ai/check_skill_size.py`; the gate only prints a notice), only some tasks need the
 content, it is reference-heavy or changes on a different cadence, or a Cursor rule or another skill needs
-to point at that topic. `references/structure.md` has every reason and rule.
+to point at that topic. `structure.md` has every reason and rule.
 
 1. Place it in `references/` (directly when possible); a worked example goes in `examples/`, a template or
    data file in `assets/`, a script in `scripts/`. Only `SKILL.md`, an optional `README.md` and `tests/` may
    sit beside them. Avoid nested reference chains.
 2. Link it from the parent `SKILL.md` with a clear "read this when..." condition, and describe it in
    its sub-file list, the only registry. Write the filename as a code span or a Markdown link. Then run
-   `python scripts/ai/generate_skill_manifest.py`.
+   `generate_skill_manifest.py`.
 3. Mark a generated sub-file as generated, with its refresh command. Start any sub-file of more than 500
    lines with a `## Contents` list.
 4. After you shorten or split a skill, run
@@ -228,15 +230,14 @@ to point at that topic. `references/structure.md` has every reason and rule.
 
 ## Registration Checklist
 
-Read `references/registration.md` when you add or retire a skill, add a sub-file or a script folder, edit an
+Read `registration.md` when you add or retire a skill, add a sub-file or a script folder, edit an
 index file or a manifest entry, or change the required skill structure. Always:
 
 - Symlink the whole skill directory, relatively, never a copy; when retiring one, remove both links.
-- Never add a router row or an `AGENTS.md` list entry by hand. Give a new *directory* of
+- Never hand-edit router rows, the `AGENTS.md` list or the manifest's `related_skills`. Give a new *directory* of
   helper scripts one **Script Reference** row in `skills/README.md`.
 - Do not describe a skill's needs anywhere else in prose, a declared org need included; point at the Needs line
   and `setup-tiers`. Keep every file a reader needs in order to plan inside the skill's folder.
-- In the manifest, never edit `related_skills` by hand.
 
 ## Sub-files
 

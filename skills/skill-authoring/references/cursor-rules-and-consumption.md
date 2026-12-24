@@ -106,7 +106,7 @@ Before committing a new or materially changed skill:
 4. **Its needs are honest.** A step that runs a repository script needs the repository's files
    (plugin or clone); a step that runs `cci` or the build harness, with no stated
    alternative, needs a clone with the build toolchain. The rule is under
-   [Index metadata](../SKILL.md#index-metadata), and
+   [Index metadata](front-matter.md#index-metadata), and
    `python scripts/ai/propose_skill_doors.py` gives a first pass.
 
 These are static checks. They do not show that a client discovers the installed skill; record a

@@ -222,7 +222,7 @@ When the branch has been **rebased onto (or merged with) main's tip**,
 merge-base" is **empty** and the Step 1 intersection finds nothing — even though the
 branch's own commits may have **reverted main content the branch inherited**. A clean
 Step 1 result here means "no concurrent main-side changes," **not** "no regression."
-That happened on PR #182 ([incident](references/branch-scope-check.md#step-0-the-incident-behind-the-revert-check)).
+To see how that goes wrong, read [PR #182](references/branch-scope-check.md#step-0-the-incident-behind-the-revert-check).
 
 Catch it by diffing the branch against main directly and ranking by **deletions**
 (removed ≫ added is the revert signature):
