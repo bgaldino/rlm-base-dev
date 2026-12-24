@@ -1920,6 +1920,38 @@ def test_writes_are_all_or_nothing():
         after = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
         check("the same run without the failure writes both, so the failed one had both to write",
               code == 0 and after[0] != before[0] and after[1] != before[1], out)
+    with TemporaryDirectory() as root:
+        block_tree(root, body="# S\n\nIntro.\n")
+        before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        real, moved = os.replace, []
+
+        def fails_on_the_second(temp, target):
+            moved.append(Path(target).name)
+            if len(moved) == 2:
+                raise OSError("operation not permitted")
+            real(temp, target)
+
+        gen.os.replace = fails_on_the_second
+        try:
+            code, out = index_run("--root", root)
+        finally:
+            gen.os.replace = real
+        partly = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        check("a file that cannot be replaced stops the run, which names what was replaced and "
+              "what was not, and does not say nothing was written",
+              code == 1 and "Nothing written" not in out and "updated" not in out
+              and "[ERROR] operation not permitted. Replaced: .claude/skill-manifest.yml. "
+                  "Not replaced: AGENTS.md, skills/README.md, skills/s/SKILL.md. " in out
+              and "may be out of step until the next run" in out and len(moved) == 2, out)
+        check("the first file is replaced, the second is as it was, neither is empty and no "
+              "temporary file is left",
+              partly[1] != before[1] and partly[0] == before[0] and all(partly)
+              and leftovers(root) == [], leftovers(root))
+        code, out = index_run("--root", root)
+        check("the next run finishes it, and a check then finds every file current",
+              code == 0 and skill_text(root) == after[0]
+              and index_read(root, ".claude/skill-manifest.yml") == after[1]
+              and index_run("--check", "--root", root)[0] == 0, out)
 
 
 def test_org_needs_region_edge_cases():
@@ -1980,6 +2012,6 @@ def test_org_needs_region_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=428)
+    harness = Harness("generate_skill_manifest", expected=431)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

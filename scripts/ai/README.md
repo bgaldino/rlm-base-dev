@@ -176,9 +176,11 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   `skills/skill-authoring/SKILL.md` → **Org needs**.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
-comments. It encodes every output and stages it beside its target before it replaces any
-file, so a run that fails on the way leaves the manifest, `AGENTS.md`, the router and every
-`SKILL.md` as they were. Covered by `tests/test_generate_skill_manifest.py`.
+comments. It leaves no file empty or half-written: it encodes every output and stages it
+beside its target before it replaces any file, so a failure up to there leaves the manifest,
+`AGENTS.md`, the router and every `SKILL.md` as they were. A failure while it replaces them
+can leave some replaced and some not; the run names both and exits 1, and a rerun finishes
+it. Covered by `tests/test_generate_skill_manifest.py`.
 
 **Data source:** `.claude/skill-manifest.yml`
 **Used by:** `skills/pmos-integration/SKILL.md`, `pr_gate.py`

@@ -99,6 +99,10 @@ Each SKILL.md must also hold a `## Validation Checks` section and, exactly when 
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
 Headings in code fences and HTML comments do not count. A missing or misplaced section is
 reported with the metadata problems, and then nothing is written, the manifest included.
+When it does write, no file is left empty or half-written: every output is encoded and
+staged before any file is replaced, so a failure up to there leaves all of them as they
+were. A failure while the files are being replaced can leave some replaced and some not;
+the run names both and exits 1, and the next run finishes it (see write_all).
 `writes_org` is read and checked here but is not copied into the indexes or the manifest.
 
 A skill may also declare what an org must hold before its commands and scripts run:
@@ -1705,14 +1709,25 @@ def _stage(temp: Path, target: Path, data: bytes) -> None:
         shutil.copymode(target, temp)
 
 
+class PartlyWritten(Exception):
+    """A file could not be moved into place. `replaced` were, in order; `pending` were not."""
+
+    def __init__(self, cause: OSError, replaced: list[str], pending: list[str]) -> None:
+        super().__init__(str(cause))
+        self.replaced, self.pending = replaced, pending
+
+
 def write_all(root: Path, outputs: list[tuple[str, str]]) -> None:
-    """Write every output, or none of them.
+    """Write every output, leaving no file empty or half-written.
 
     Every text is encoded before any file is touched, and each is then staged in a
     temporary file beside its target. Only when all of them are on disk is each moved over
-    its target. So a text that does not encode, or a file that cannot be staged, raises
-    with every target as it was. Opening a target for writing would empty it first, and a
-    failure after that would leave it empty and the files before it already rewritten.
+    its target, in the order given. A text that does not encode, or a file that cannot be
+    staged, raises with every target as it was. A move that fails raises PartlyWritten:
+    the files before it are replaced and the rest are not, so the generated files can be
+    out of step until the next run, which finishes the job. Several files cannot be
+    replaced as one, so there is no undo. (Opening a target for writing would empty it
+    first, and a failure after that would leave it empty.)
     """
     encoded = [(Path(os.path.realpath(root / rel)), text.encode("utf-8"))
                for rel, text in outputs]
@@ -1722,8 +1737,12 @@ def write_all(root: Path, outputs: list[tuple[str, str]]) -> None:
             temp = target.with_name(f".{target.name}.generated-tmp")
             staged.append((temp, target))
             _stage(temp, target, data)
-        for temp, target in staged:
-            os.replace(temp, target)
+        for done, (temp, target) in enumerate(staged):
+            try:
+                os.replace(temp, target)
+            except OSError as exc:
+                names = [rel for rel, _ in outputs]
+                raise PartlyWritten(exc, names[:done], names[done:]) from exc
     finally:
         for temp, _ in staged:
             temp.unlink(missing_ok=True)
@@ -1764,6 +1783,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check:
         try:
             write_all(args.root, [(rel, new) for rel, _, new in drift])
+        except PartlyWritten as exc:
+            print(f"[ERROR] {exc}. Replaced: {', '.join(exc.replaced) or 'none'}. Not replaced: "
+                  f"{', '.join(exc.pending)}. The generated files may be out of step until the "
+                  f"next run: fix the cause and run this again.")
+            return 1
         except (OSError, UnicodeEncodeError) as exc:
             print(f"[ERROR] Nothing written: {exc}")
             return 1
