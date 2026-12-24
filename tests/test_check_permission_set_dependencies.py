@@ -69,6 +69,64 @@ class PermissionSetDependencies(unittest.TestCase):
     def test_no_account_passes(self):
         self.assertEqual(check(perm("Opportunity", allowRead=True)), [])
 
+    def test_entitlement_read_needs_account_read(self):
+        found = check(perm("Entitlement", allowRead=True))
+        self.assertEqual(len(found), 1)
+        self.assertIn("grants Entitlement read without Account read", found[0])
+        self.assertEqual(check(perm("Entitlement", allowRead=True), perm("Account", allowRead=True),
+                               perm("Contact", allowRead=True)), [])
+
+    def test_entitlement_view_all_needs_account_view_all(self):
+        contact = perm("Contact", allowRead=True)
+        entitlement = perm("Entitlement", allowRead=True, viewAllRecords=True)
+        found = check(entitlement, perm("Account", allowRead=True), contact)
+        self.assertEqual(len(found), 1)
+        self.assertIn("grants Entitlement view all without Account view all", found[0])
+        self.assertEqual(check(entitlement, contact,
+                               perm("Account", allowRead=True, viewAllRecords=True)), [])
+
+    def test_contract_line_item_read_needs_service_contract_read(self):
+        found = check(perm("ContractLineItem", allowRead=True))
+        self.assertEqual(len(found), 1)
+        self.assertIn("grants ContractLineItem read without ServiceContract read", found[0])
+        self.assertEqual(check(perm("ContractLineItem", allowRead=True),
+                               perm("ServiceContract", allowRead=True)), [])
+
+    def test_contract_line_item_view_all_needs_service_contract_view_all(self):
+        line = perm("ContractLineItem", allowRead=True, viewAllRecords=True)
+        found = check(line, perm("ServiceContract", allowRead=True))
+        self.assertEqual(len(found), 1)
+        self.assertIn("grants ContractLineItem view all without ServiceContract view all", found[0])
+        self.assertEqual(check(line, perm("ServiceContract", allowRead=True, viewAllRecords=True)), [])
+
+    def test_modify_all_counts_as_view_all(self):
+        line = perm("ContractLineItem", allowRead=True, modifyAllRecords=True)
+        self.assertEqual(len(check(line, perm("ServiceContract", allowRead=True))), 1)
+        self.assertEqual(check(line, perm("ServiceContract", allowRead=True, modifyAllRecords=True)), [])
+
+    def test_every_pair_in_the_tables(self):
+        """Each pair fails with its one parent short of the level, and passes with it granted."""
+        read, view_all = {"allowRead": True}, {"allowRead": True, "viewAllRecords": True}
+        cases = [(c, p, "read", read, {}) for t in (cpd.REQUIRES, cpd.REQUIRES_READ_ONLY)
+                 for c, parents in t.items() for p in parents]
+        cases += [(c, p, "view all", view_all, read) for c, parents in cpd.REQUIRES.items()
+                  for p in parents]
+        for child, parent, level, enough, short in cases:
+            with self.subTest(child=child, parent=parent, level=level):
+                message = f"grants {child} {level} without {parent} {level}."
+                failing = check(perm(child, **enough), perm(parent, **short))
+                passing = check(perm(child, **enough), perm(parent, **enough))
+                self.assertEqual(sum(message in m for m in failing), 1)
+                self.assertEqual(sum(message in m for m in passing), 0)
+
+    def test_read_only_pair_does_not_ask_for_view_all(self):
+        self.assertEqual(check(perm("ProductComponentGroup", allowRead=True, viewAllRecords=True),
+                               perm("Product2", allowRead=True)), [])
+
+    def test_parent_reached_only_through_a_multi_parent_lookup_is_not_required(self):
+        found = check(perm("BillingBatchScheduler", allowRead=True, viewAllRecords=True))
+        self.assertEqual(found, [])
+
     def test_deleted_and_untracked_files_are_handled(self):
         ps = "p.permissionset-meta.xml"
         with tempfile.TemporaryDirectory() as d:
