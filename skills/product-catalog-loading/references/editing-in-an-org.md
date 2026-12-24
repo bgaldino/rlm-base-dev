@@ -4,7 +4,9 @@
 > replacing an attribute assignment, setting up a dynamic group,
 > variation parents or category disqualification, or changing a product image. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
 > `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. Moved from `product-catalog-modeling` unchanged.
-> After any edit here, do the matching check in [Org read-back](../SKILL.md#org-read-back).
+> [Org read-back](../SKILL.md#org-read-back) has a check for a picklist default move and for a one-field edit. For the other edits here, wait for the
+> refresh the recipe names, then query the records you created, changed or deleted and compare them with what you intended; what you
+> can't read back is "unverified: human must read back".
 
 ## Adding attributes to an existing product
 

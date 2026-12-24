@@ -74,7 +74,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 - **DO NOT** reload a plan over edits made on the org without weighing the loss. A qb-pcm reload works, but its Upsert resets every qb-pcm
   record to the plan's values ([product images](references/editing-in-an-org.md#product-images)); one record is an edit, not a reload.
 - **DO NOT** loop deep clone without a log per product. A loop is not atomic: a failure midway leaves the earlier clones
-  [Dev guide: `connect-resources-deep-clone`] (the loop itself is `[inferred]`).
+  [Dev guide: `connect-resources-deep-clone`] [Platform behaviour, traced] (the loop itself is `[inferred]`).
 - **DO NOT** change a plan's `Upsert` to `Insert` with `deleteOldData: true` without explicit user approval (`AGENTS.md`).
 
 ## Entry Conditions
@@ -100,7 +100,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 1. Settle the model and run the modeling skill's
    [Validation Checks](../product-catalog-modeling/SKILL.md#validation-checks) on the CSVs.
 2. Compare the plan's distinct `Family` and `QuantityUnitOfMeasure` values with the org's picklist values: a value outside
-   the picklist loads without an error but is not offered in the UI's Family picklist
+   the picklist loads without an error, and such a `Family` is not offered in the UI [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
    ([new values](references/plan-loading.md#new-family-and-unit-values)).
 3. Load, check, and load again only if step 5 of [plan-loading.md](references/plan-loading.md#from-model-to-plan) directs it; the commands
    are there.
@@ -153,7 +153,8 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   [catalog-measured-behavior.md](../product-catalog-modeling/references/catalog-measured-behavior.md#categories-and-products).
 - "Child lookups load blank in my new PCM plan." → [facts (b)–(d)](references/plan-loading.md#pcm-load-facts-264), then
   `sfdmu-data-plans`.
-- "Make a custom Product2 field filterable." → GET the index configuration, PUT the whole list with the new entry, GET and compare,
+- "Make a custom Product2 field filterable." → GET the index configuration, PUT the whole list with the new entry (a facet needs a
+  non-null `facetDisplayRank`), GET and compare,
   Full rebuild, wait, search. Only Picklist and Boolean fields can be filterable
   [Help: `ind.product_catalog_configure_search_options`].
 - "Copy this bundle ten times with new names." → ten deep clone calls, each logged and read back; codes and dates by a later update.

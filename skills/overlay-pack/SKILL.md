@@ -156,7 +156,7 @@ Every step must be safe to run twice:
 
 - **Data plans:** Upsert on stable externalIds; status objects take `skipExistingRecords: true`, or the second load
   sends `Status = Draft` to Active records and is refused (`sfdmu-data-plans`).
-- **Catalog:** run `scripts/check_classification_attrs.py` after the PCM load and follow `plan-loading.md` step 5
+- **Catalog:** run `scripts/check_classification_attrs.py` after the PCM load and follow `product-catalog-loading` → `plan-loading.md` step 5
   for any second pass; extract only after the check exits 0.
 - **Procedure overlays:** skip the save when no step is new or changed.
 - **CML:** `import_cml` re-creates the model's constraint records on every load: count that as designed. A changed model
@@ -208,7 +208,7 @@ python3 <pack>/tools/gate.py --org <cci_alias>
 | 1 on a deploy | Read the component failures; fix the metadata or deploy its dependency first. |
 | 1 on a `run` step | Read the step's log. For a data plan, follow `sfdmu-data-plans` (never switch to Insert + `deleteOldData`). |
 | `fresh` timed out | Run `check_decision_table_freshness` and read which table is Stale and why (`decision-tables`). |
-| Place says it can't find a newly loaded product | Wait for the search index after `rebuild_search_index` (`product-catalog-loading` → `plan-loading.md`, PCM load fact f). |
+| Place says it can't find a newly loaded product | Wait for the search index after `rebuild_search_index` (`plan-loading.md`, load fact f). |
 | A fix in the pack isn't picked up | The resume reused the stage: add `--restage`. |
 | A CCI step runs the wrong code or finds no project | The Foundations path is a worktree; point it at a regular checkout. |
 

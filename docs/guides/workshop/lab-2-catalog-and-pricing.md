@@ -91,7 +91,7 @@ because you have to ask "why this way?" of every choice.
 
 ```text
 Use the product-catalog-modeling skill (SKILL.md "The modeling decisions",
-bundles-and-cardinality.md, attributes-and-classifications.md). Read only. Review how
+modeling-decisions.md, bundles-and-cardinality.md, attributes-and-classifications.md). Read only. Review how
 QB-COMPLETE is modeled in datasets/sfdmu/qb/en-US/qb-pcm/ as if it were a design handed
 to you: bundle type, component groups with min/max, default components and quantities,
 which choices are attributes versus components, and the selling models. For each choice,
@@ -100,7 +100,7 @@ about it, what the asset and an amendment will carry) and one thing you would ch
 Do not change an org or any file. Cite the files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `product-catalog-modeling/SKILL.md` and `bundles-and-cardinality.md`.
+**Paste (chat users):** `product-catalog-modeling/SKILL.md`, `modeling-decisions.md` and `bundles-and-cardinality.md`.
 Also paste the QB-COMPLETE rows of `qb-pcm/ProductComponentGroup.csv` and
 `ProductRelatedComponent.csv`, or run the discovery SOQL from the skill's `discovery-queries.md`.
 

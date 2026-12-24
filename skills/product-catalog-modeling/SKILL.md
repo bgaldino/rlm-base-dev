@@ -26,7 +26,7 @@ metadata:
 Use this skill to decide **how** a set of things a business sells becomes PCM records:
 which are products, attributes or bundle components, how
 they are grouped and counted, sold over time, and organized for browsing. It guides no load, deploy or record edit: those, the search index and cloning are
-[product-catalog-loading](../product-catalog-loading/SKILL.md). Schema: `revenue-cloud-data-model`; configuration rules: `constraint-models`.
+[product-catalog-loading](../product-catalog-loading/SKILL.md). Browsing changes made in Setup, and their check: `discovery-and-clone.md`. Schema: `revenue-cloud-data-model`; configuration rules: `constraint-models`.
 
 Every product claim carries its source: `[Help: <article>]`, `[Dev guide: <article>]`, `[Repo: <file>]`,
 `[Measured: <date>, 264, <org>]`, `[Platform behaviour, traced]` (or `traced in part`) or `[inferred]`; `[Open: …]` names the
@@ -113,7 +113,7 @@ read-only queries (product shapes, classifications and attributes, one bundle, s
 
 ## The modeling decisions
 
-Trade-offs, full effects and sources are in [`modeling-decisions.md`](references/modeling-decisions.md); read the row there before
+Trade-offs, full effects, sources and the `IsAssetizable` row are in [`modeling-decisions.md`](references/modeling-decisions.md); read the row there before
 you commit to a choice.
 
 | Choice | When | Downstream effect |
