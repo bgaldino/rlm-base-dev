@@ -30,7 +30,7 @@ anything.
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
 | `workstation` | Open only when all of these are present: the `sf` CLI with an unexpired org listed, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
-| `build` | A clone of this repository with CumulusCI found: the place builds run from (a regular git clone with a `.git` directory, not a git worktree; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
+| `build` | A clone of this repository with CumulusCI found: the place builds run from (a regular git clone with a `.git` directory, not a git worktree or a plugin's copy; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
 
 ## Quick Rules
 
@@ -140,10 +140,15 @@ Run these yourself, in order, and write down yes or no for each.
      checkout's configuration: say to run from the main checkout. The repository files are
      still there, so `workstation` is unaffected.
    - a `cumulusci.yml` without that marker is another project's clone, not this repository's.
+   - a copy a client keeps for a plugin is never a clone, even with a `.git` directory: its
+     resolved path contains `plugins/cache`, `plugins/marketplaces` or `.tmp/marketplaces`.
+     The client replaces it on update, so nobody should build or work there.
    Report build as not open when the current folder is not in a clone (partly when `cci`
    works, closed when it does not), however you got there. If the repository root from
    check 3 is itself in a clone, the next step is to `cd` to that clone (give its path) and
-   run from there. If a clone is found, is `cci` on PATH, and does `cci version` print a line
+   run from there. If it is in a plugin's copy, never send the person into it: they work from
+   their own folder and run its scripts by full path, and to build they follow `toolchain` and
+   use a clone of their own. If a clone is found, is `cci` on PATH, and does `cci version` print a line
    containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
@@ -172,7 +177,7 @@ Run it by its full path from the person's own working folder:
 python3 /path/to/setup-tiers/scripts/detect_doors.py
 ```
 
-Replace the path with where this skill's folder is installed. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step. It prints a table of door,
+Replace the path with where this skill's folder is installed. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step, and a plugin's copy gives none: the next step is the person's own folder. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
 yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
 Python gets its own step, and it and the missing-files step name the `setup` skill; only a missing `sf` also gets the install page straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the `setup` skill's sign-in; a failed `sf org list` goes to `troubleshooting` only. Only the current folder's checkout can open the build door, so neither a plugin's files nor the script's own clone hide or stand in for it. It never raises: a missing tool, a timeout or unreadable output becomes
@@ -231,7 +236,7 @@ tools and never starts a real process: no tools, `sf` with an empty list (unconf
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
 search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (workstation still open, build `partly`), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
-clone, `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
+clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
 and has no install or login argument.
 
 Review checks before you answer: you ran only the hand checks or the script, you took no

@@ -528,6 +528,87 @@ def test_current_folder_decides_where_builds_run():
         check("an unreadable folder in a worktree is never build yes", out["build"]["state"] == "partly", out)
 
 
+def _repo_copy(folder, git):
+    """The files the detector looks at, at `folder`, with or without a .git folder."""
+    (folder / "sub").mkdir(parents=True)
+    (folder / "cumulusci.yml").write_text("")
+    (folder / "scripts").mkdir()
+    (folder / "scripts" / "verify_org_state.py").write_text("")
+    if git:
+        (folder / ".git").mkdir()
+    return folder
+
+
+def test_a_plugin_copy_is_never_a_clone():
+    """The folders each client was measured to make: Codex keeps .git in its cache copy, and both
+    clients keep a full clone of the marketplace. None is a place to build from."""
+    run = runner(sf_orgs(1))
+    tools = (("with cci", only("sf", "python3", "cci"), "partly"),
+             ("without cci", only("sf", "python3"), "no"))
+    with TemporaryDirectory() as root:
+        base = Path(root)
+        own = base / "own"
+        own.mkdir()
+        name = Path("rlm-base") / "revenue-cloud-foundations"
+        copies = (
+            ("Codex plugin copy", base / ".codex" / "plugins" / "cache" / name / "local", True),
+            ("Codex marketplace clone", base / ".codex" / ".tmp" / "marketplaces" / "rlm-base", True),
+            ("Claude Code plugin copy", base / ".claude" / "plugins" / "cache" / name / "abc123", False),
+            ("Claude Code marketplace clone", base / ".claude" / "plugins" / "marketplaces" / "rlm-base", True))
+        for label, folder, git in copies:
+            _repo_copy(folder, git)
+            for tool, which, state in tools:
+                for place, cwd in (("the person's own folder", own), ("that folder", folder),
+                                   ("a subfolder of it", folder / "sub")):
+                    out = det(which=which, run=run, cwd=cwd, repo_root=folder)
+                    b = out["build"]
+                    check(f"{label} {tool}, run from {place}: build is {state}, with no cd into the copy",
+                          b["state"] == state and str(folder.resolve()) not in b["next"]
+                          and "validate_setup" not in b["next"], b)
+                    check(f"{label} {tool}, run from {place}: the next step is the person's own folder, then a clone",
+                          b["next"] == dd.NEXT_BUILD_PLUGIN and "your own folder" in b["next"]
+                          and "toolchain" in b["next"], b)
+                    check(f"{label} {tool}, run from {place}: the why names the plugin's copy",
+                          "plugin" in b["why"], b)
+                    check(f"{label} {tool}, run from {place}: its files still open workstation",
+                          out["workstation"]["state"] == "yes", out["workstation"])
+        clone = _repo_copy(base / "clone", True)
+        for tool, which, inside in (("with cci", tools[0][1], "yes"), ("without cci", tools[1][1], "partly")):
+            b = det(which=which, run=run, cwd=clone / "sub", repo_root=clone)["build"]
+            check(f"a real clone {tool}, run from inside it: build is {inside}", b["state"] == inside, b)
+            b = det(which=which, run=run, cwd=own, repo_root=clone)["build"]
+            check(f"a real clone {tool}, run from another folder: the cd step names the clone",
+                  dd.NEXT_CD % shlex.quote(str(clone.resolve())) in b["next"], b)
+            for label, folder, _ in copies:
+                b = det(which=which, run=run, cwd=clone / "sub", repo_root=folder)["build"]
+                check(f"a real clone {tool}, script in the {label}: build is {inside}", b["state"] == inside, b)
+        b = det(which=tools[0][1], run=run, cwd=copies[0][1], repo_root=clone)["build"]
+        check("script in a real clone, current folder in a plugin copy: the cd step names the real clone",
+              b["state"] == "partly" and "plugin" in b["why"]
+              and b["next"] == dd.NEXT_CD % shlex.quote(str(clone.resolve())), b)
+        worktree = _repo_copy(base / "worktree", False)
+        (worktree / ".git").write_text("gitdir: elsewhere")
+        b = det(which=tools[0][1], run=run, cwd=worktree, repo_root=copies[0][1])["build"]
+        check("script in a plugin copy, current folder in a worktree: still sent to the main checkout",
+              b["state"] == "partly" and "main checkout" in b["why"] and b["next"] == dd.NEXT_BUILD, b)
+        other = base / "other-project"
+        (other / ".git").mkdir(parents=True)
+        (other / "cumulusci.yml").write_text("")
+        b = det(which=tools[0][1], run=run, cwd=other, repo_root=copies[0][1])["build"]
+        check("script in a plugin copy, current folder in another project's clone: neither is a build root",
+              b["state"] == "partly" and "not this repository's" in b["why"]
+              and b["next"] == dd.NEXT_BUILD_PLUGIN, b)
+        link = base / "link"
+        link.symlink_to(copies[0][1])
+        b = det(which=tools[0][1], run=run, cwd=link, repo_root=link)["build"]
+        check("a link to a plugin copy is still a plugin copy", b["next"] == dd.NEXT_BUILD_PLUGIN, b)
+        for parts in (("plugins", "x", "cache"), ("my-plugins", "cache"), ("plugins", "cache2"),
+                      ("marketplaces",), ("work", "marketplaces")):
+            near = _repo_copy(base.joinpath("near", *parts) / "clone", True)
+            b = det(which=tools[0][1], run=run, cwd=near, repo_root=near)["build"]
+            check("a clone under %s is an ordinary clone" % "/".join(parts), b["state"] == "yes", b)
+
+
 def test_repo_files_and_build_cap():
     py = ("sf", "python3", "cci")
     run = runner(sf_orgs(1))
@@ -695,6 +776,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=178)
+    harness = Harness("detect_doors", expected=295)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

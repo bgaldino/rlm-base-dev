@@ -234,6 +234,11 @@ python <install folder>/scripts/verify_org_state.py --target-org <sf-alias> --ex
 PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help
 ```
 
+Do not build from the plugin's copy or from the client's clone of the marketplace, though both can
+look like a clone: Codex keeps a `.git` folder in the first, and both clients in the second
+[Measured: 2026-12-24, Codex CLI `0.179.0`; the Claude Code marketplace folder looked at the same day].
+To build, use [a clone](#use-a-clone) of your own. `setup-tiers`' script says so when it finds either.
+
 The harness finds its run files only from the folder they were written under, so keep
 working from one folder, or set `RLM_OUTPUT_ROOT` to one; a `step` or `unapply` saves back
 to the manifest file it was given, wherever it is. Output files (run manifests,
