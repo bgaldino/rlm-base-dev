@@ -197,7 +197,7 @@ the flows call.
 
 **"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
 revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
-amendment inherit them. Renew the root with a start and an end date (an end date alone is refused), so each lot renews at its own price
+amendment inherit them. Renew the root with a start and an end date (an end date alone is refused [Measured: 2026-12-24, 264, entr1_1208 org, from the Renew Asset screen]), so each lot renews at its own price
 plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
 activates, amend the root dated on the renewal start and set the support lines' new
 `UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from
@@ -225,7 +225,7 @@ holds both.
   `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
   and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
   for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
-  date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime), or without one the
+  date part of the `renewEndDate` passed to `initiateRenewal` (optional, but the platform refused it without a renewal start date in one screen run; sent as a datetime), or without one the
   renewal order line's `OrderItem.EndDate`. Expect exactly the rows and end dates that operation changes (no missing, no duplicate), a new
   period's `Quantity` equal to the line's `EndQuantity` (on an amendment the line's `Quantity` is the delta, so +1 on
   quantity 1 gives a period of 2), its `Mrr` for the whole asset rather than the line delta, by the measured rule for

@@ -95,7 +95,7 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 
 ## Permission set
 
-`RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend and renew actions.
+`RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend, renew and cancel actions.
 
 ## Components
 

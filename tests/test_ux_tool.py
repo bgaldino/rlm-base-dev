@@ -2034,3 +2034,15 @@ def test_insert_action_blank_visibility_omits_right_value_and_round_trips():
     # An org page with the blank rule reads back as the same patch entry.
     out = refresh_insert_action({"actions": [entry]}, PagePair(root, root, "", ""))["actions"]
     assert out == [entry]
+
+
+def test_insert_action_null_visibility_value_is_blank_not_none():
+    from scripts.ux._patch_ops import _apply_insert_action
+    import logging
+    import xml.etree.ElementTree as ET
+
+    entry = {"name": "Nul", "visibility": [{"field": "Record.Parent.Name", "operator": "EQUAL", "value": None}]}
+    root = _actions_page(_action("Edit"))
+    _apply_insert_action(root, {"after": "Edit", "actions": [entry]}, logging.getLogger("t"))
+    xml = ET.tostring(root, encoding="unicode")
+    assert "None" not in xml and "rightValue" not in xml

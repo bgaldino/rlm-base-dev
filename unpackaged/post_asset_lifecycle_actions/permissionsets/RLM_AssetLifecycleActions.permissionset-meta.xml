@@ -10,7 +10,7 @@
       flow runs as the user whose change triggered it. Asset read is for the asset
       pickers and the renewal step's read of each line's source asset, plus the Account
       read the platform requires before it grants Asset read and the Contact read that
-      in turn depends on. Editing the quote and its lines, and the Amend and Renew
+      in turn depends on. Editing the quote and its lines, and the Amend, Renew and Cancel
       actions, still run with the user's own object access.
     -->
     <classAccesses>

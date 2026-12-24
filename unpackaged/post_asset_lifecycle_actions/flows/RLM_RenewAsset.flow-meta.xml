@@ -180,7 +180,7 @@
             <isRequired>false</isRequired>
             <validationRule>
                 <errorMessage>&lt;p&gt;Enter a renewal start date when you set an end date.&lt;/p&gt;</errorMessage>
-                <formulaExpression>NOT(ISBLANK({!Renew_Start_Date}))</formulaExpression>
+                <formulaExpression>OR(ISBLANK({!Renew_End_Date}), NOT(ISBLANK({!Renew_Start_Date})))</formulaExpression>
             </validationRule>
         </fields>
         <fields>

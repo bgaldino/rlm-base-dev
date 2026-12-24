@@ -16,7 +16,7 @@ All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagg
   statements about amendment quotes in [`verification.md`](verification.md) and
   [`change-policy-mapping.md`](change-policy-mapping.md) are for that case. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `quantityChange` is required for a quantity amendment ("Missing required input parameter: quantityChange").
-- Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date is refused (below).
+- Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date string is refused (below); a Flow Date variable passed to the standard action was accepted [Measured: 2026-12-24, 264, entr1_1208 org].
 - A contract id the asset does not belong to is refused for both actions; the asset must hold an Asset Contract
   Relationship to it. The rule covers amend, renew and cancel, and is skipped when the contract id is blank or for a
   transfer [Platform behaviour, traced].

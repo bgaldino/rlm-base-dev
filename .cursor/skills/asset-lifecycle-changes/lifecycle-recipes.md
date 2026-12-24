@@ -7,7 +7,7 @@ dates. Tags: `[Measured: <date>, <release>, <org shape>]`.
 
 - **Invocable date format.** `initiateAmendment` takes `amendStartDate` as `yyyy-MM-dd'T'HH:mm:ss`; a plain date is
   refused with `INVALID_DATE_FORMAT` [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Lifecycle invocables
-  need the same format.
+  need the same format when the date is sent as a string; a Flow Date variable passed to the action was accepted [Measured: 2026-12-24, 264, entr1_1208 org].
 - **A renewal with a new ramp schedule must start inside the asset lifecycle.** `initiateRenewal` with
   `rampOptionsDetails` and a start after the asset end is refused ("Select a renewal start date between the asset's
   lifecycle start and end date") [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Ramp options on renew are supported only for an early
