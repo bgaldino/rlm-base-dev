@@ -9,11 +9,11 @@
 
 | Step | How |
 |---|---|
-| A copy of the browse flow, with its component properties | Deployable `Flow` metadata. **View Product Prices** is the input `displayPrice` on its `runtime_revenue_products:prdLstContainer` component |
+| A copy of the browse flow, with its component properties | Deployable `Flow` metadata. **View Product Prices** is the input `displayPrice` on its `runtime_revenue_products:prdLstContainer` component. This repo's flow does not set it, so add it to the copy to turn prices off |
 | **Run Qualification Procedure** on that component | An input in the same flow, `enableQualification`. Flow Builder shows it on by default, and this repo's flow does not set it |
 | The selected flow, the selected procedure, qualification on or off | Deployable settings: [Select the flow and the procedure](#select-the-flow-and-the-procedure). Setup works too |
 | Default Catalog | The `configure_product_discovery_settings` task. The settings field holds a record id, so a file with a fixed value does not carry over to another org |
-| Price Book Filtering, Product Catalog Management Cache, List Price from Cache, Partial Search, Index and Search | The same task, one option each, off unless asked for; `index_and_search` turns on Partial Search too. No settings field was found for the first four; Index and Search was not in that comparison [Repo: `tasks/rlm_configure_product_discovery_settings.py`] |
+| Price Book Filtering, Product Catalog Management Cache, List Price from Cache, Partial Search, Index and Search | The same task, one option each. A run turns on only those you ask for and never turns one off: use Setup for that, though Index and Search may not stay off [Repo: `datasets/search_index/README.md`]. `index_and_search` turns on Partial Search too. No settings field was found for the first four; Index and Search was not in that comparison [Repo: `tasks/rlm_configure_product_discovery_settings.py`] |
 
 **Every run of that task also sets the Default Catalog**, to `QuantumBit Software` unless you pass `-o default_catalog "<your catalog>"`, even when you only want a toggle
 [Repo: `cumulusci.yml`, `robot/rlm-base/tests/setup/configure_product_discovery_settings.robot`]. In an org with another default catalog, name yours or use Setup.
@@ -23,8 +23,9 @@ The two input names, the default and the catalog id were read on an org, and a f
 
 ## Select the flow and the procedure
 
-The build already selects this repo's flow and procedure. To select your own, deploy a settings file with only those fields: it changes the fields it
-names and leaves the rest alone ([what was measured](#after-any-of-these-changes)).
+The build already selects this repo's flow and procedure. To select your own, deploy a settings file with only those fields. It changes the fields it
+names; in the measured runs every other retrieved field, the Default Catalog and four of the five toggles above stayed as they were, and Index and Search
+was not tried ([details](#after-any-of-these-changes)).
 
 1. **Check that both exist and are active.** A deploy accepts a name that does not exist, with no error: the build's only settings deploy that
    names this repo's flow and procedure succeeded before either was created, and the org holds both names [Measured: 2026-12-24, 264, Enterprise default build]. The flow query must return one row, the
@@ -42,7 +43,8 @@ names and leaves the rest alone ([what was measured](#after-any-of-these-changes
    The procedure must use the context definition selected on the settings page [Help: `ind.qocal_set_up_product_discovery`]: `prodDiscBrowseContextDefOrgValue` in the retrieve
    of step 2, `RLM_ProductDiscoveryContext` in this repo.
 2. **Save the current values** with the retrieve under [What a command can read back](#after-any-of-these-changes), so you can put every field you change back by repeating steps 3 to 5 with its saved value. Use a different
-   `<tmp>` folder for each retrieve, so the second does not replace the first.
+   `<tmp>` folder for each retrieve, so the second does not replace the first. If no procedure was selected before, there is no value to deploy back, and clearing the
+   procedure in Setup saves nothing: the way back is to turn qualification off, in Setup or with `<prodDiscQualEnabledOrgValue>false</prodDiscQualEnabledOrgValue>` in the file.
 3. **Write two files** in a new folder outside the repo's package folders. The flow goes in by API name, the procedure by label.
 
    `<dir>/package.xml`:
