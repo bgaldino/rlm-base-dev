@@ -61,6 +61,7 @@ CCI output, then follow the matching link in the table below.
 | 24 (prepare_constraints) | Constraints + CML import | [Constraints / CML Errors](#constraints--cml-errors) |
 | 30 (prepare_ux) | UX assembly + deploy | [UX Assembly Errors](feature-and-transaction-errors.md#ux-assembly-errors) |
 | 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](pricing-and-rating-errors.md#decision-table-errors) |
+| *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
 | *(post-build, runtime)* | Place, quote-to-order and order API errors | [Quote and Order API Errors](feature-and-transaction-errors.md#quote-and-order-api-errors) |
 
 ### Sub-files by domain
@@ -70,7 +71,7 @@ above resolve inside it.
 
 | Sub-file | Read when |
 |----------|-----------|
-| `data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11) |
+| `data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11), or Claude Code refuses a raw `sf` command |
 | `permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
 | `pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |

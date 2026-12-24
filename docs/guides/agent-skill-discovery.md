@@ -240,6 +240,51 @@ to the manifest file it was given, wherever it is. Output files (run manifests,
 read-back receipts) hold org record data and show up as untracked files if your folder is
 a git repository.
 
+## With Salesforce's own plugin installed
+
+Salesforce's `salesforce-development` plugin can be installed beside this library. In Claude Code it then
+refuses some raw `sf` commands, before `sf` starts, until one of its own skills for that command has been loaded.
+Some skills here give such commands, so your agent can meet a refusal partway through one. These are the commands:
+
+- `sf data create`, `update`, `delete`, `upsert` and `import`
+- `sf apex run` (anonymous Apex) and `sf apex run test`
+- `sf project retrieve`
+- `sf project generate manifest`
+
+What to expect:
+
+- **What to do:** have the agent load the skill the refusal names, then run the same command again. If it stops at
+  the refusal, tell it: "Load the skill the refusal named, then run the command again." The rule agents follow is in
+  [`troubleshooting`](../../skills/troubleshooting/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command).
+- **Loading a skill of this library does not count**, and one of the plugin's skills covers only its own commands,
+  so a second refusal can follow for another command.
+- **Not refused:** `sf data query` (it runs, with a line of advice), and `sf` calls that this repository's scripts
+  and CumulusCI tasks make themselves.
+- **In Codex** these commands run. The plugin adds a line of advice, if you have trusted its hooks.
+- **Deploys and deletes have separate checks.** In Claude Code, and in Codex once you have trusted its hooks, the
+  plugin also looks at `sf project deploy` and `sf project delete`. It can stop them on a production org, and on any org it cannot reach or identify (an expired
+  sign-in, or no target org). Loading a skill does not clear those checks, and the setting below does not change
+  them. Your agent should tell you what the message says and wait for your answer.
+
+The plugin's setting for this is **Skills-first enforcement**, or the `SF_PLUGIN_SKILLS_FIRST` environment
+variable, which wins over it:
+
+| Value | Effect in Claude Code on the commands listed above |
+|---|---|
+| `enforce` (the default) | Refused until one of the plugin's skills for that command is loaded |
+| `advisory` | They run, with a line of advice |
+| `off` | They run, with no advice from this check |
+
+It is a guard of that plugin, so the value is your choice. This library recommends none, and its skills never change it.
+
+What the [`setup`](../../skills/setup/SKILL.md) skill leaves to the plugin when both are installed is in
+[its own page](../../skills/setup/salesforce-plugin.md).
+
+[Measured: 2026-12-23, plugin 2.11.0, Claude Code `2.1.353` and Codex CLI `0.179.0`, Linux containers with no org signed
+in and scripted replies in place of a model. Loading the named skill when asked, then running the same command again, was
+also seen once with a live model, for `sf apex run` in Claude Code. From the plugin's own check run alone: that the
+variable wins, and the Codex advice for all but one command. Read in its source: the deploy and delete checks.]
+
 ## Use a clone
 
 A clone is the route for building orgs and for contributing. Clone the full
