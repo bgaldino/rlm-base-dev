@@ -190,7 +190,8 @@ with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag 
 a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
 (it stays on the asset until cleared, so it applies again at the next renewal),
 Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), and Add Filtered Assets on
-a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
+a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended). The same flag also adds Amend, Renew and Cancel
+quick actions on the Asset record page, shown on root assets only (not yet measured live)
 [Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
 the flows call.
 
