@@ -208,7 +208,7 @@ python3 <pack>/tools/gate.py --org <cci_alias>
 | 1 on a deploy | Read the component failures; fix the metadata or deploy its dependency first. |
 | 1 on a `run` step | Read the step's log. For a data plan, follow `sfdmu-data-plans` (never switch to Insert + `deleteOldData`). |
 | `fresh` timed out | Run `check_decision_table_freshness` and read which table is Stale and why (`decision-tables`). |
-| Place says it can't find a newly loaded product | Wait for the search index after `rebuild_search_index` (`plan-loading.md`, load fact f). |
+| Place can't find a newly loaded product | Wait for the search index after `rebuild_search_index` (`product-catalog-loading` → `plan-loading.md`, fact f). |
 | A fix in the pack isn't picked up | The resume reused the stage: add `--restage`. |
 | A CCI step runs the wrong code or finds no project | The Foundations path is a worktree; point it at a regular checkout. |
 

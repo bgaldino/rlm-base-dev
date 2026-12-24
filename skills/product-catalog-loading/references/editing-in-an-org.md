@@ -3,9 +3,10 @@
 > Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when giving attributes to a product that has none, moving a picklist default,
 > replacing an attribute assignment, setting up a dynamic group,
 > variation parents or category disqualification, or changing a product image. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
-> `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. Moved from `product-catalog-modeling` unchanged.
-> [Org read-back](../SKILL.md#org-read-back) has a check for a picklist default move and for a one-field edit. For the other edits here, wait for the
-> refresh the recipe names, then query the records you created, changed or deleted and compare them with what you intended; what you
+> `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. The sections below moved from `product-catalog-modeling` unchanged.
+> [Org read-back](../SKILL.md#org-read-back) has a check for a picklist default move and for a hand edit of a record. For the other edits here, wait for the
+> refresh the recipe names (for qualification or disqualification rows, the one in
+> [`qualification-table-refresh.md`](../../decision-tables/references/qualification-table-refresh.md)), then query the records you created, changed or deleted and compare them with what you intended; what you
 > can't read back is "unverified: human must read back".
 
 ## Adding attributes to an existing product

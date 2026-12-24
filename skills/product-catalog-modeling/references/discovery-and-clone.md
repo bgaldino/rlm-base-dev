@@ -9,8 +9,9 @@ selection and product deep clone moved to `product-catalog-loading`. Modeling th
 Tags follow [`SKILL.md`](../SKILL.md) and the canonical set in [skill-authoring](../../skill-authoring/SKILL.md). `[Platform behaviour, traced]` marks traced platform behaviour, and `[Open: ...]` names the check that settles a claim.
 
 Some passages below are changes a person makes in Setup (a copy of the browse flow, Product Discovery Settings, a qualification procedure).
-Each changes the org. Wait for: a decision table refresh when qualification rows changed (see **Data changes need a refresh** below), and
-clear cached page data after changing the selected flow. Then open the setting again, open Browse Catalogs and compare what it lists with what you intended.
+Each changes the org. Wait for: a decision table refresh when qualification rows changed (see **Data changes need a refresh** below).
+After changing the selected flow, clear cached page data; restoring the original flow needed that, so expect the same the other way [inferred].
+Then open the setting again, open Browse Catalogs and compare what it lists and shows, prices included, with what you intended.
 
 ## Which surface does what
 

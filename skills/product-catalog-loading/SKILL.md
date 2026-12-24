@@ -154,7 +154,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
 - "Child lookups load blank in my new PCM plan." → [facts (b)–(d)](references/plan-loading.md#pcm-load-facts-264), then
   `sfdmu-data-plans`.
 - "Make a custom Product2 field filterable." → GET the index configuration, PUT the whole list with the new entry (a facet needs a
-  non-null `facetDisplayRank`), GET and compare,
+  non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]), GET and compare,
   Full rebuild, wait, search. Only Picklist and Boolean fields can be filterable
   [Help: `ind.product_catalog_configure_search_options`].
 - "Copy this bundle ten times with new names." → ten deep clone calls, each logged and read back; codes and dates by a later update.
