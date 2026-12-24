@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **302** Markdown files under `skills/`
+- Skills inventoried: **313** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -77,6 +77,7 @@
 - `skills/cci-orchestration/references/feature-flags.md`
 - `skills/cci-orchestration/references/flows-reference.md`
 - `skills/cci-orchestration/references/org-cleanup.md`
+- `skills/cci-orchestration/references/project-configuration.md`
 - `skills/cci-orchestration/references/tasks-reference.md`
 - `skills/collections/SKILL.md`
 - `skills/collections/references/building-collections-uis.md`
@@ -113,6 +114,9 @@
 - `skills/decision-tables/references/refresh-permissions.md`
 - `skills/df-workshop-setup/SKILL.md`
 - `skills/doc-consistency/SKILL.md`
+- `skills/doc-consistency/references/api-version-sweep.md`
+- `skills/doc-consistency/references/change-map-skills-scripts-setup.md`
+- `skills/doc-consistency/references/doc-layers.md`
 - `skills/doc-consistency/references/erd-count-drift.md`
 - `skills/document-generation/SKILL.md`
 - `skills/document-generation/references/architecture-and-tokens.md`
@@ -157,6 +161,10 @@
 - `skills/mcp-integration/references/verification-status.md`
 - `skills/odt-authoring/SKILL.md`
 - `skills/overlay-pack/SKILL.md`
+- `skills/overlay-pack/references/component-check.md`
+- `skills/overlay-pack/references/loader-behaviour.md`
+- `skills/overlay-pack/references/manifest-format.md`
+- `skills/overlay-pack/references/rerun-and-idempotency.md`
 - `skills/pde-org-build/SKILL.md`
 - `skills/pmos-integration/SKILL.md`
 - `skills/pricing-debug/SKILL.md`
@@ -300,6 +308,8 @@
 - `skills/sfdmu-data-plans/references/plan-dependency-graph.md`
 - `skills/sfdmu-data-plans/references/reload-and-status-objects.md`
 - `skills/sfdmu-data-plans/references/self-lookup-and-multipass.md`
+- `skills/sfdmu-data-plans/references/v5-bugs.md`
+- `skills/sfdmu-data-plans/references/validation-tools.md`
 - `skills/skill-authoring/SKILL.md`
 - `skills/skill-authoring/references/cursor-rules-and-consumption.md`
 - `skills/todo-tracker/SKILL.md`
@@ -317,6 +327,7 @@
 - `skills/transaction-line-editor/references/ui-checks.md`
 - `skills/troubleshooting/SKILL.md`
 - `skills/troubleshooting/references/data-and-deploy-errors.md`
+- `skills/troubleshooting/references/environment-and-auth-errors.md`
 - `skills/troubleshooting/references/feature-and-transaction-errors.md`
 - `skills/troubleshooting/references/large-deal-preprocess-reference.md`
 - `skills/troubleshooting/references/permissions-and-context-errors.md`

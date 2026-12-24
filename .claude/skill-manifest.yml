@@ -545,7 +545,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
@@ -554,6 +554,7 @@ foundations:
         - skills/cci-orchestration/references/common-workflows.md
         - skills/cci-orchestration/references/custom-task-authoring.md
         - skills/cci-orchestration/references/org-cleanup.md
+        - skills/cci-orchestration/references/project-configuration.md
       provenance: hand-authored + auto-generated reference
       auto_generated_subfiles:
         - skills/cci-orchestration/references/tasks-reference.md
@@ -951,6 +952,8 @@ foundations:
         - skills/sfdmu-data-plans/references/plan-dependency-graph.md
         - skills/sfdmu-data-plans/references/reload-and-status-objects.md
         - skills/sfdmu-data-plans/references/self-lookup-and-multipass.md
+        - skills/sfdmu-data-plans/references/v5-bugs.md
+        - skills/sfdmu-data-plans/references/validation-tools.md
 
     - id: overlay-pack
       path: skills/overlay-pack/SKILL.md
@@ -958,6 +961,11 @@ foundations:
       full_doors: "build"
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/overlay-pack/references/component-check.md
+        - skills/overlay-pack/references/loader-behaviour.md
+        - skills/overlay-pack/references/manifest-format.md
+        - skills/overlay-pack/references/rerun-and-idempotency.md
       related_skills:
         - decision-tables
         - implementation-planning
@@ -1001,6 +1009,7 @@ foundations:
         - skills/troubleshooting/references/permissions-and-context-errors.md
         - skills/troubleshooting/references/pricing-and-rating-errors.md
         - skills/troubleshooting/references/usage-and-billing-errors.md
+        - skills/troubleshooting/references/environment-and-auth-errors.md
       related_skills:
         - decision-tables
         - expression-sets
@@ -1050,6 +1059,9 @@ foundations:
       consumed_by_pmos: []
       sub_skills:
         - skills/doc-consistency/references/erd-count-drift.md
+        - skills/doc-consistency/references/api-version-sweep.md
+        - skills/doc-consistency/references/change-map-skills-scripts-setup.md
+        - skills/doc-consistency/references/doc-layers.md
 
     - id: skill-authoring
       path: skills/skill-authoring/SKILL.md
