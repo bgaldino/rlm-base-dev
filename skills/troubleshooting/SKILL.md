@@ -62,6 +62,7 @@ CCI output, then follow the matching link in the table below.
 | 30 (prepare_ux) | UX assembly + deploy | [UX Assembly Errors](references/feature-and-transaction-errors.md#ux-assembly-errors) |
 | 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors) |
 | *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
+| *(post-build, runtime)* | A quote or order price is wrong, missing or stale | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
 | *(post-build, runtime)* | Place, quote-to-order and order API errors | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
 
 ### Sub-files by domain

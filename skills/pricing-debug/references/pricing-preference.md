@@ -1,56 +1,14 @@
-# Pricing preference, the procedure plan cache and the persisted waterfall
+# Pricing Debug: Pricing Preference and the Persisted Waterfall
 
-Day-2 facts a partner needs after the first build: how to make a deployed procedure take effect, how to stop or force
-repricing on a transaction type, and where the stored waterfall can be read. Companion to
-[`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) (versions, plans, symptoms) and
+Day-2 facts a partner needs after the first build: how to stop or force
+repricing on a transaction type, and where the stored waterfall can be read. How to make a deployed procedure take effect is in
+[*After a deploy*](../../pricing-procedures/references/operations-and-troubleshooting.md#after-a-deploy-cycle-the-plan-version-then-refresh-the-tables). Companion to
+[`../../pricing-procedures/references/operations-and-troubleshooting.md`](../../pricing-procedures/references/operations-and-troubleshooting.md) (versions, plans),
+[`symptoms.md`](symptoms.md) (symptoms) and
 [`runtime-and-observability.md`](runtime-and-observability.md) (waterfall call shapes). Source tags are defined in
 `skills/skill-authoring/SKILL.md`.
 
-## 1. After a deploy: cycle the plan version, then refresh the tables
-
-An active plan version that references the expression set locks it from Metadata API updates, so the version must be
-deactivated for the deploy [Repo: skills/pricing-wiring/SKILL.md]. Whether a procedure plan is also read through
-a cache, what keys it, how long an entry lives and what evicts it is not documented in the Help or developer-guide
-snapshot for this release, so none of that is stated here; only its existence is open (see the [Open] below).
-
-Recipe after deploying or editing a procedure that an active plan version runs:
-
-1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), run `deactivate_expression_sets`, deploy, then set `IsActive = true` again. The deploy needs the plan version inactive, and without it
-   fails with a generic "unexpected error"; the expression-set version gate (`deactivate_expression_sets`) is a second gate.
-   Deploy with `activate_and_deploy_expression_sets`: it substitutes the `__LOOKUPID_*__` placeholders a raw deploy of a shipped procedure fails on,
-   flips the tracked Draft versions to Active and reads each version back. With the `approvals` flag on it also adds the approval steps to the
-   default pricing procedure: run `apply_context_approvals` first, or pass `-o apply_overlay false` for an org without approvals. `deploy_expression_sets` keeps the Draft statuses, so after
-   `deactivate_expression_sets` the procedure stays inactive and reactivating the plan does not restore it. Both tasks cover `force-app` only;
-   deploy a feature-bundle procedure with that bundle's own task and activate its version
-   [Repo: skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml].
-2. Refresh the decision tables the procedure reads after the activation rather than before, so the refreshed lookups
-   are read by the plan version that is live [inferred]. (The decision-tables timing rule concerns source data, not
-   plan activation: `../../decision-tables/SKILL.md`.)
-3. Price one line and read its waterfall (section 3) to confirm the new step ran.
-
-Query to find the version to cycle:
-
-```bash
-sf data query -o <sf_alias> -q "SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion"
-```
-
-Activating the shipped plan version and forcing a reprice changed nothing visible, because the plan runs the same
-pricing procedure as the default (21 waterfall elements before and after, counted on the pricing run made for that
-comparison) [Measured: 2026-11-28, 264, scratch], so that comparison cannot tell a cached plan from a fresh one.
-
-[Open: whether a plan cache exists and whether cycling the plan version evicts it. (1) Give the plan a procedure whose output
-differs (a step that sets a visible value) and price a quote line with the plan version active as the baseline. (2) Deactivate the plan
-version, deploy a visible change to that step, reactivate. (3) Price once with Force: the new value means no cache survived the cycle; the
-old value means a cache survived it. (4) To test eviction separately, change only data the procedure reads (a decision-table row, then a
-refresh) without cycling the plan, and price with Force: the old value means data changes do not evict it.]
-
-A related cache is documented for a pricing procedure with parallel execution on: custom tag mappings are cached when
-the procedure is activated, so deactivate and reactivate the procedure after modifying a custom tag mapping in a rule library version
-[Help: ind.pricing_procedure_plan_limits]. Decision-table
-lookups in the shipped procedures have a shorter note in
-[`elements/decision-table-lookups.md`](elements/decision-table-lookups.md#plan-cache-after-a-deploy).
-
-## 2. Pricing preference: Force, System, Skip
+## 1. Pricing preference: Force, System, Skip
 
 The preference decides whether Place Sales Transaction runs the price calculation step. It is set in two places and
 they take the same three values: `Force`, `Skip` and `System`.
@@ -94,7 +52,7 @@ they take the same three values: `Force`, `Skip` and `System`.
   segment's unedited lines can keep their clone-time price (edited lines and their dependents re-run); see
   [`../../ramped-quotes/references/pitfalls.md`](../../ramped-quotes/references/pitfalls.md).
 
-## 3. Reading a saved line's waterfall
+## 2. Reading a saved line's waterfall
 
 The waterfall stored for a priced line may not be reachable by SOQL or a report; no queryable object was found in this repo's searches of the Help and developer-guide snapshots [inferred]
 [Open: run `sf sobject list -o <sf_alias> | rg -i waterfall` and describe each hit; a queryable object with line-level rows means SOQL works, no hit means the API is the only read]. Three surfaces read it:
@@ -103,7 +61,7 @@ The waterfall stored for a priced line may not be reachable by SOQL or a report;
   `GET /connect/core-pricing/waterfall/<ref>/<executionId>` (the record id of the line, or an execution key, returns an
   explainability error) [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]. A 264 org built
   from main returned a 22-element waterfall for a freshly placed quote line; this count comes from a separate run from
-  the 21 in section 1 and the two are not compared [Measured: 2026-11-28, 264, scratch]. Persistence must be on (Salesforce Pricing Setup > Price Waterfall Persistence)
+  the 21 in [*After a deploy*](../../pricing-procedures/references/operations-and-troubleshooting.md#after-a-deploy-cycle-the-plan-version-then-refresh-the-tables) and the two are not compared [Measured: 2026-11-28, 264, scratch]. Persistence must be on (Salesforce Pricing Setup > Price Waterfall Persistence)
   [Help: ind.pricing_set_price_waterfall_persistence].
 - **Operations Console.** A pricing API execution log shows its status on the Details and Debug Details tabs; deleting
   the log record leaves the API execution details in the Price Waterfall view of the pricing procedure

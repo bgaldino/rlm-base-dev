@@ -148,7 +148,7 @@ The Help basic setup, with the owner of each step:
 6. Clone a procedure, configure its elements, Simulate, activate, point Revenue Settings at
    it ([`../pricing-procedures/SKILL.md`](../pricing-procedures/SKILL.md)).
 7. Waterfall, price logs, page layouts, sharing, pricing actions
-   ([`../pricing-procedures/references/runtime-and-observability.md`](../pricing-procedures/references/runtime-and-observability.md),
+   ([`../pricing-debug/references/runtime-and-observability.md`](../pricing-debug/references/runtime-and-observability.md),
    [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md),
    [`pricing-actions.md`](references/pricing-actions.md)).
 

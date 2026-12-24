@@ -79,6 +79,7 @@ setup can run, see [Get set up](#get-set-up) below.
 | Configure how a price is calculated | Choose and order pricing elements (discounts, aggregates, revision, and others) | [Pricing procedures](../../skills/pricing-procedures/SKILL.md) |
 | Wire recipes, procedures and lookup mappings in this repository's build | Sequence the layers (CCI tasks, flows, datasets) so a pricing change lands in dependency order | [Pricing wiring](../../skills/pricing-wiring/SKILL.md) |
 | Edit a pricing, rating or qualification procedure | Read, change and activate an expression set | [Expression sets](../../skills/expression-sets/SKILL.md) |
+| Find out why a price is wrong, missing or stale | Read the stored line, the waterfall and the lookups, and name the cause before changing anything | [Pricing debug](../../skills/pricing-debug/SKILL.md) |
 | Fix a price that disagrees with its source data | Check whether a lookup is stale, refresh it, confirm | [Decision tables](../../skills/decision-tables/SKILL.md) |
 | Feed more data into pricing | Extend a context definition and its mappings | [Context Service](../../skills/context-service/SKILL.md) |
 

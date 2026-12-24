@@ -56,7 +56,7 @@ dynamic input parameters. The Builder offers lookup, hide-waterfall and compound
   pricing, and the ramp step under a separate ListGroup for ramped amendments. [Repo]
 - Help: "If the pricing procedure uses delta pricing and you enable Compound Uplift, the Price Revision element reprices every line in the ramp group each time it runs, regardless of the delta pricing setting. This behavior applies only to lines that use Compound Uplift. Delta pricing behaves normally for lines that do not use it." [Help: ind.pricing_use_the_price_revision_element_in_a_pricing_procedure.htm]
 - Delta pricing applies only under the conditions in [runtime and
-  observability](../runtime-and-observability.md#delta-pricing); when it doesn't,
+  observability](../../../pricing-debug/references/runtime-and-observability.md#delta-pricing); when it doesn't,
   every line reruns [Platform behaviour, traced]. Two Place PATCHes with System pricing re-applied
   the compound uplift to the stored `NetUnitPrice` of the uplifted ramp lines after the first
   segment (untouched lines in both PATCHes, and in the 2026-11-12 PATCH the patched line as well),

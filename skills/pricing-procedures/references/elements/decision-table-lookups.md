@@ -156,7 +156,7 @@ feature-bundle procedure with that bundle's own task; with the `approvals` flag 
 `apply_context_approvals` first or pass `-o apply_overlay false`), then reactivate the plan version
 [Repo: skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml]; then refresh the decision tables. Whether a plan cache also
 exists is the Open in the recipe below. The full recipe is in
-[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
+[`../operations-and-troubleshooting.md`](../operations-and-troubleshooting.md#after-a-deploy-cycle-the-plan-version-then-refresh-the-tables).
 Wiring order: [`../../../pricing-wiring/SKILL.md`](../../../pricing-wiring/SKILL.md).
 
 ## Open questions

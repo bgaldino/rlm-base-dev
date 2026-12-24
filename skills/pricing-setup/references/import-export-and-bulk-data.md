@@ -93,7 +93,7 @@ What a pricing data pack loads for each extra currency, for example EUR next to 
 
 ## Bulk price edits
 
-Pricing adjustment batch jobs (list-view/related-list bulk edits of PBEs, tiers and adjustments, 200 records per batch, logs and rerun): see [pricing adjustment batch jobs](../../pricing-procedures/references/runtime-and-observability.md#pricing-adjustment-batch-jobs). Not repeated here.
+Pricing adjustment batch jobs (list-view/related-list bulk edits of PBEs, tiers and adjustments, 200 records per batch, logs and rerun): see [pricing adjustment batch jobs](../../pricing-debug/references/runtime-and-observability.md#pricing-adjustment-batch-jobs). Not repeated here.
 
 ## [Repo] How this repo loads pricing data
 

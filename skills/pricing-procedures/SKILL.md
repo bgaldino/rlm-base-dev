@@ -1,15 +1,16 @@
 ---
 name: pricing-procedures
 description: >-
-  Configure, verify, and troubleshoot Revenue Cloud pricing procedure elements
-  (Aggregate Price, discounts, Price Revision, DDS, Proration, and others), their
-  ordering, discovery procedures, and day-2 pricing operations. Use expression-sets
-  for generic CRUD and overlays, pricing-wiring for build sequencing.
+  Configure and verify Revenue Cloud pricing procedure elements (Aggregate Price,
+  discounts, Price Revision, DDS, Proration, and others), their ordering, element
+  errors, discovery procedures, versions, activation and procedure plans. Use
+  pricing-debug to find why a price is wrong or what a run did, expression-sets for
+  generic CRUD and overlays, pricing-wiring for build sequencing.
 metadata:
   area: configuration
   title: "Pricing Procedures"
-  router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
-  version: "2.0.0"
+  router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans"
+  version: "3.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -106,8 +107,8 @@ The neighbouring skills own the mechanics this one builds on:
 |---|---|
 | Configure or fix one element (fields, parameters, limits, errors) | Its file in [Element catalog](#element-catalog) |
 | Add, move or remove elements; any ordering error; stale or lagging values | [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md) |
-| Which procedure is configured, Simulate/activate, procedure plans, output resolution, symptoms without an error. Which procedure actually executed: the Operations Console log in [`runtime-and-observability.md`](references/runtime-and-observability.md) | [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md) |
-| Headless pricing without a quote (inputs, helper script), waterfall, price logs, Operations Console, execution messages, PST order, parallel execution, Apex hooks, limits | [`runtime-and-observability.md`](references/runtime-and-observability.md) |
+| Which procedure is configured, Simulate/activate, procedure plans, output resolution, symptoms without an error. Which procedure actually executed: the Operations Console log in [`runtime-and-observability.md`](../pricing-debug/references/runtime-and-observability.md) | [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md) |
+| Headless pricing without a quote (inputs, helper script), waterfall, price logs, Operations Console, execution messages, PST order, parallel execution, Apex hooks, limits | [`runtime-and-observability.md`](../pricing-debug/references/runtime-and-observability.md) |
 | Prices shown while browsing products (Product Discovery) | [`discovery-procedures.md`](references/discovery-procedures.md) |
 | Export/import/overlay/activate mechanics, Connect errors | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md) |
 | Recipe-table mappings, procedure-plan overlays, build flow order | [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md) |
@@ -340,10 +341,10 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   procedure and Revenue Settings, Simulate/activate/versions, procedure plans (summary),
   output resolution, context tag mapping, decision-table sync, and a symptom table for
   cases with no error.
-- [`runtime-and-observability.md`](references/runtime-and-observability.md) — headless API check,
+- [`runtime-and-observability.md`](../pricing-debug/references/runtime-and-observability.md) — headless API check,
   waterfall/logs/decision explainer, Operations Console, batch jobs, execution messages,
   Place Sales Transaction order, parallel execution, Apex hooks, runtime guardrails, limits.
-- [`pricing-preference-and-plan-cache.md`](references/pricing-preference-and-plan-cache.md) — cycling the plan version after a
+- [`pricing-preference.md`](../pricing-debug/references/pricing-preference.md) — cycling the plan version after a
   deploy, PricingPreference Force/System/Skip, and reading a saved line's waterfall.
 - [`discovery-procedures.md`](references/discovery-procedures.md) — Product Discovery pricing
   procedures and the discovery-only elements.

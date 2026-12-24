@@ -31,5 +31,5 @@ Pricing runs through the mapped context and results are stored on the object. [H
 ## Verify
 
 Check the run in the waterfall/logs
-([runtime-and-observability.md](../../pricing-procedures/references/runtime-and-observability.md)); then follow
+([runtime-and-observability.md](../../pricing-debug/references/runtime-and-observability.md)); then follow
 [Verify in pricing-actions.md](../references/pricing-actions.md#verify).

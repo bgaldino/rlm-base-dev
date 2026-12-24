@@ -127,7 +127,7 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 | Rehearse or debug a demo in the editor or configurator | Yes | [`runtime-behavior.md`](references/runtime-behavior.md); click paths in [`qb-demo-script`](../qb-demo-script/SKILL.md) |
 | Explain amendment, renewal or cancellation line display | Yes | [`runtime-behavior.md`](references/runtime-behavior.md); asset data in [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) |
 | Build a group ramp (API or UI) and check uplift | No | [`ramped-quotes`](../ramped-quotes/SKILL.md), `ramped-quotes/references/ui-group-ramp.md` |
-| Fix a wrong price, DDS or header-distribution procedure | No | [`pricing-procedures`](../pricing-procedures/SKILL.md), [`pricing-setup`](../pricing-setup/SKILL.md) |
+| Fix a wrong price, DDS or header-distribution procedure | No | [`pricing-debug`](../pricing-debug/SKILL.md) to find the cause, then [`pricing-procedures`](../pricing-procedures/SKILL.md), [`pricing-setup`](../pricing-setup/SKILL.md) |
 | Change bundle rules or why the configurator rejects a choice | No | [`constraint-models`](../constraint-models/SKILL.md) |
 | Write or fix a Robot keyword that drives the editor | Partly | [`robot-testing`](../robot-testing/SKILL.md); live verification is required (AGENTS.md DO NOT 9) |
 | Capture page edits made in an org back into templates | No | `repo-integration/references/ux-assembly-retrieve.md` (`ux_tool.py capture-drift`, `apply-drift`) |
@@ -264,5 +264,5 @@ default). Apply the discount from Manage Header Adjustment, then click Reprice A
 which Help requires where Delta Pricing is on (Help:
 `ind.qocal_use_delta_pricing_for_quotes_and_orders`; every repo build enables it, and it applies
 only when all its conditions hold, see [runtime and
-observability](../pricing-procedures/references/runtime-and-observability.md#delta-pricing))
+observability](../pricing-debug/references/runtime-and-observability.md#delta-pricing))
 [Help: ind.qocal_header_adjustments_use] [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml].

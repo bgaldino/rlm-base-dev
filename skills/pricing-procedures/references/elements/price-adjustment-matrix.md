@@ -173,7 +173,7 @@ read by a matrix step carries the matrix type and a price-valued table carries t
 The matrix route to a term discount applied nothing over a CSV table whose rows the repo toolkit loaded before it scoped the upload to a version, and worked over an SObject-sourced table [Measured: 2026-11-29, 264, fresh scratch, one org]; a zone-uplift matrix over a CSV table built and filled in Setup also priced (term bands were not tried over it) [Measured: 2026-11-29, 264, fresh scratch, a second org]. Those toolkit rows belonged to no file-import version; the uploader now loads into the version, and its rows answer the lookup API (a matrix over them was not re-run) [Measured: 264 scratch org, 2026-11-30]. See
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
 Plan-cache and refresh steps after changing the procedure:
-[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
+[`../operations-and-troubleshooting.md`](../operations-and-troubleshooting.md#after-a-deploy-cycle-the-plan-version-then-refresh-the-tables).
 
 ## Troubleshooting
 | Symptom | Cause | Fix |

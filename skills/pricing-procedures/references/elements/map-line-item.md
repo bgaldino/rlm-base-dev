@@ -23,7 +23,7 @@ priced and persisted. Used for Advanced Detail Line Pricing.
   element runs with it on unless the setting is turned off. What the element does under delta
   pricing was not established (not measured); turn the setting off for that use case, or compare
   against a Force reprice before relying on it. Conditions: [runtime and
-  observability](../runtime-and-observability.md#delta-pricing).
+  observability](../../../pricing-debug/references/runtime-and-observability.md#delta-pricing).
 
 ## Configuration
 
@@ -78,7 +78,7 @@ and raise `sectionCount`. [Help]
 
 - Second element, immediately after Pricing Setting (or Discovery Settings in a discovery procedure). [Help]
 - Use an [Assignment](./assignment.md) element after it to initialize the tags it maps. [Help limits]
-- Turn **parallel execution** off (an org-wide setting in Salesforce Pricing Setup, not a per-procedure one; see [runtime-and-observability](../runtime-and-observability.md) → Parallel execution); the element does not support it. [Help limits] In the platform's parallel-execution scheduler the Map Line Item step is skipped when the task graph is built (treated as a prerequisite outside the graph), so it adds no dependencies to other steps. [Platform behaviour, traced]
+- Turn **parallel execution** off (an org-wide setting in Salesforce Pricing Setup, not a per-procedure one; see [runtime-and-observability](../../../pricing-debug/references/runtime-and-observability.md) → Parallel execution); the element does not support it. [Help limits] In the platform's parallel-execution scheduler the Map Line Item step is skipped when the task graph is built (treated as a prerequisite outside the graph), so it adds no dependencies to other steps. [Platform behaviour, traced]
 - Overlay form: `placement.afterStep = Mapcontexttagstocommonpricingvariables`. [Repo]
 - Behavior: if a detail item exists the value is written to the detail, otherwise to the line item. Map line-to-detail; never write the custom detail field directly. [Help limits]
 
@@ -92,7 +92,7 @@ and raise `sectionCount`. [Help]
 - Save-time validation, each an unsaveable error [Platform behaviour, traced]: `Provide valid context tags for the Line Item variable in Map Line Item element.` (no input section maps the Pricing Setting's `LineItemId` variable); `Specify a context tag for the Price Waterfall variable in the Map Line Item element when price waterfall is enabled and setup in the Pricing Settings element.`; `Make sure that the context tags used in your variables are associated with the accurate mapped node.`; `Make sure that the data types of your variables match.` Checked in that order, one error per save, and only when the Pricing Setting step is named exactly `PricingSetting`; otherwise they are skipped (the shipped default procedure names it `Mapcontexttagstocommonpricingvariables`).
 - Price Propagation and Map Line Item cannot coexist in one procedure; the platform rejects the save. [Platform behaviour, traced]
 - Mapping count limits: 70 by default, 100 max (`ind.pricing_limits.htm`; table in
-  [`../runtime-and-observability.md`](../runtime-and-observability.md) → *Pricing limits*). [Help] The platform enforces the org limit at save: (count of `section-N-input1` + `section-N-output` parameters) / 2 must not exceed it, else `The limit of {0} mappings that can be added to the Map Line Item element was reached in the org. Delete some mappings and try again.` [Platform behaviour, traced]. The org value matches Help: default 70, min 1, max 100, API 256+ [Platform behaviour, traced].
+  [`../../../pricing-debug/references/runtime-and-observability.md`](../../../pricing-debug/references/runtime-and-observability.md) → *Pricing limits*). [Help] The platform enforces the org limit at save: (count of `section-N-input1` + `section-N-output` parameters) / 2 must not exceed it, else `The limit of {0} mappings that can be added to the Map Line Item element was reached in the org. Delete some mappings and try again.` [Platform behaviour, traced]. The org value matches Help: default 70, min 1, max 100, API 256+ [Platform behaviour, traced].
 - Author `sectionJsonStringN` **unescaped** in Connect payloads. Documented UI path is paste of the JSON. Overlay mechanics: [`toolkit-quick-start-and-examples.md`](../../../expression-sets/references/toolkit-quick-start-and-examples.md) → *Map Line Item — special case*; unescape provenance: [`expression-set-connect-api-reference.md`](../../../../docs/references/expression-set-connect-api-reference.md) → *Map Line Item to Detail Item*.
 
 ## Metadata shape

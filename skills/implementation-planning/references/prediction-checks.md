@@ -175,8 +175,8 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
     Order-lens row is enough `[inferred]` from the one tag measured; don't add rows for every
     declared tag: one with no row on either lens passed (one org). A field-less row leaves the value
     empty on Order output, so for a tag whose value the procedure reads, map a real field on the
-    Order-lens object (`Order` for a header tag, `OrderItem` for a line tag) (`pricing-procedures` →
-    `operations-and-troubleshooting.md`; `context-service` → `authoring-and-lifecycle.md`;
+    Order-lens object (`Order` for a header tag, `OrderItem` for a line tag) (`pricing-debug` →
+    `symptoms.md`; `context-service` → `authoring-and-lifecycle.md`;
     `rlm-business-apis` → `backdated-asset-lifecycle.md`).
 13. **Assert a refusal where its message appears, and on each path decide whether it appears at
     all.** Place returned success for a configuration it then logged as an error; the message can

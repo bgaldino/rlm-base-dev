@@ -140,7 +140,7 @@ org or any file. Cite the files you used and mark anything you inferred.
 ```
 
 **Paste (chat users):** `pricing-setup/SKILL.md`, `pricing-setup/references/price-adjustment-schedules.md`,
-and from `pricing-procedures/elements/`: `attribute-based-price.md`, `bundle-based-price.md`
+and from `pricing-procedures/references/elements/`: `attribute-based-price.md`, `bundle-based-price.md`
 and `volume-and-tier-discount.md`.
 
 **Write your predictions down before you measure.** Use a table: line, quantity, list,
