@@ -222,7 +222,7 @@ is a failure to investigate. Exceptions and unmeasured cases (merged lines, part
   the target date and `BilledAmount` rose.
 - **On-demand generation.** Don't poll `InvoiceBatchRun`. Wait for: the rows of
   `SELECT Id, Status, Balance FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>` to number exactly the invoices the due
-  schedules should add (about two minutes), none `... In Progress`; compare the lines as above.
+  schedules should add (about two minutes), none `... In Progress`; compare the lines as above and record `Balance` without comparing it.
 - **Draft to posted.** Wait for: each invoice, polled by Id, to read `Posted` (about two minutes). Compare the lines as above; record `Balance` without comparing it.
 - **Void, correct, rebill.** Record each schedule's `NextBillingDate`. Wait for: `Voided` (about two minutes). `Balance` is 0, one `Posted` `CreditMemo` with
   that `ReferenceEntityId` equals the invoice's `TotalAmountWithTax`, and `NextBillingDate` moved back. Then check the rebill as on-demand generation.
@@ -231,8 +231,8 @@ is a failure to investigate. Exceptions and unmeasured cases (merged lines, part
   Compare the net per period, not each added row: recorded `Quantity` plus the signed change (it is a delta). Price, frequency and
   end-date changes have their own comparison in the full item.
 - **Billing Forecast run.** Count the schedules in `PendingForecast` first. Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
-  (stop after five minutes). `TotalForecastLines` equals the run's `BillingForecast` rows and each `ChargeAmount` its schedule's `BillingPeriodAmount`;
-  0 lines with any pending is not success.
+  (stop after five minutes). `TotalForecastLines` equals the run's `BillingForecast` rows and each `ChargeAmount` its schedule's `BillingPeriodAmount`,
+  to the currency's precision, and the forecast schedules read `Forecasted`; 0 lines with any pending is not success.
 - **Invoice document.** Wait for: `DocumentGenerationProcess.Status` `Success` (`Failure` or `Blocked` is a stop; five minutes at most). Then download the
   `ContentVersion` file and apply the PDF checks in [invoicing.md](references/invoicing.md).
 - **Tax.** No tested read-back: label the result "unverified: human must read back" unless you query `InvoiceLineTax` and compare it with what you intended.

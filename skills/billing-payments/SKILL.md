@@ -46,8 +46,8 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
    [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0].
 3. **A payment run takes only items that are Ready for Processing on Open schedules**
    [Help: ind.billing_payment_batch_run_overview]. Route items to different runs with
-   `PaymentRunMatchingValue`, stamped when the item is created
-   ([Payment runs](references/payments-and-credits.md#payment-runs)).
+   `PaymentRunMatchingValue`, stamped when the item is created [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]; its picklist ships
+   empty, so add the values first ([Payment runs](references/payments-and-credits.md#payment-runs)).
 4. **Apply the payment first, then write off the rest** under its own reason code. A payment applied after the write-off was
    refused [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. The platform ships the Reason Code picklist
    empty [Measured: 2026-11-27, 264, fresh scratch build, API 68.0], so add the value first (a build with `collections` on adds "Bad Debt") ([steps](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).
@@ -126,7 +126,8 @@ A snapshot; the files are the source [Repo]:
 - Aging and journals on the Billing UI: `unpackaged/post_billing_ui/`, deployed by `deploy_post_billing_ui`
   (its generator script is a one-shot bootstrap; do not re-run it).
 - One credit and one payment applied at Line Level were run end to end in the quote-to-cash chain (2026-11-26;
-  `docs/guides/quote-to-cash-runbook.md`).
+  `docs/guides/quote-to-cash-runbook.md`). Treat any other procedure as not run here unless its passage carries a dated
+  `[Measured: …]` tag or says the harness measured it.
 
 ## Discovery
 
@@ -171,8 +172,9 @@ from the invoice page is `collections`.
   `cli verify` checks this by id at either level (both measured on 264), and at Header Level
   skips the invoice line balances, write-offs and credit-memo refunds, which are unmeasured there
   (`scripts/txn_data_harness/verify.py` docstring).
-- Each source record has the journals its rules should give, when ledger rules are on:
-  `sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"`.
+- Journals exist, when ledger rules are on:
+  `sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"`. It reads at most 20 rows, so it doesn't
+  prove a count or that each source record has its journals; for that use **Ledger rules** below.
 - `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
 
 ### Org read-back
