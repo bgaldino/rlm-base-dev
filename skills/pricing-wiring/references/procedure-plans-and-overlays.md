@@ -4,6 +4,10 @@
 > runs: [`../../pricing-procedures/references/operations-and-troubleshooting.md`](../../pricing-procedures/references/operations-and-troubleshooting.md).
 
 ## Overlay contract
+
+Repo examples: `tasks/rlm_create_procedure_plan_def.py`, `tasks/rlm_apply_procedure_plan_overlay.py`,
+`datasets/procedure_plan_overlays/`.
+
 Procedure-plan overlays should be JSON-driven and reusable across feature
 packs. Treat the JSON as the behavioral contract and keep the task generic.
 
