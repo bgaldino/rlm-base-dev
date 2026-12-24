@@ -52,7 +52,7 @@ client smoke tests below; they do not establish native client discovery.
 
 1. **Discovery from repository entry points**
    - Parse the entry point's YAML frontmatter. Check that `name` matches the
-     directory and that both fields meet the [constraints](../SKILL.md#discovery-metadata). Read the
+     directory and that both fields meet the [constraints](front-matter.md#discovery-metadata). Read the
      description alone to confirm it identifies when to choose this skill.
    - For a **top-level skill**: confirm the generated `AGENTS.md` Skill Index lists its
      name and the router links it (`generate_skill_manifest.py --check` and the skill
