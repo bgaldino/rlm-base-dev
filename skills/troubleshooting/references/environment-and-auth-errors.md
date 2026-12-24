@@ -27,7 +27,7 @@ CCI and `sf` CLI maintain **separate org registries** with different aliases.
 |------|-------------|---------|
 | `cci` (`--org`) | Short alias | `beta` |
 | `sf` (`--target-org`) | Project-prefixed | `rlm-base__beta` |
-| `sf` (`--target-org`) | Username (always works) | `test-abc123@example.com` |
+| `sf` (`--target-org`) | Username (of an org `sf` is logged in to) | `test-abc123@example.com` |
 
 **Common mistakes:**
 - Using CCI alias `beta` with `sf` CLI → **fails** (use `rlm-base__beta`)
@@ -42,8 +42,12 @@ direct REST API calls via `requests`.
 # Find the right identifier
 cci org list              # shows CCI aliases
 sf org list               # shows sf aliases (rlm-base__* prefix)
-cci org info beta         # shows username, instance URL
+sf org display --target-org rlm-base__beta   # shows username, instance URL
 ```
+
+Do not use `cci org info` for this check: when the scratch org behind the alias has expired or was never
+created, it creates a new, unbuilt one under that alias. `sf org display` needs an alias or username that `sf org list` shows. An org
+added with `cci org connect` is logged in to CCI only; `cci org list` shows its username, and `sf` needs its own login to that org.
 
 ---
 

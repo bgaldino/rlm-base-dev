@@ -12,7 +12,8 @@ Scratch org configs in `orgs/` (organized into subfolders). Key orgs:
 
 ## Common feature flags
 
-47 boolean flags control which features are deployed. Common flags:
+Boolean flags control which features are deployed. The full list, with the current count, defaults and uses, is in the
+generated [`feature-flags.md`](feature-flags.md). Common flags:
 
 | Flag | Default | Purpose |
 |------|---------|---------|
@@ -54,16 +55,26 @@ These anchors are referenced with `*name` in task/flow options.
 
 ## Custom task classes
 
-This project has 40 Python files in `tasks/` defining 49+ custom CCI task
-classes. They fall into these categories:
+The Python files in `tasks/` define this project's custom CCI task classes. The table lists the main ones by category, with the
+base class each `class` statement names. It is not complete: the **Class** line of each custom task in the generated
+[`tasks-reference.md`](tasks-reference.md) names the class that task runs.
 
-| Category | Classes | Base Class |
+| Category | Classes | Base class |
 |----------|---------|------------|
-| SFDMU data ops | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | `SFDXBaseTask` |
-| REST/Connect API | `RefreshDecisionTable`, `ExtendStandardContext`, `ManageContextDefinition`, `ManageDecisionTables`, `ManageExpressionSets`, `ManageTransactionProcessingTypes` | `SFDXBaseTask`, `BaseTask` or `BaseSalesforceTask` |
+| SFDMU data ops | `LoadSFDMUData`, `ExtractSFDMUData`, `TestSFDMUIdempotency` | `SFDXBaseTask`, `BaseSalesforceTask` (both) |
+| SFDMU data ops | `DeleteSFDMUData` | `BaseSalesforceTask` |
+| REST/Connect API | `ExtendStandardContext`, `ManageContextDefinition` | `SFDXBaseTask`, `BaseSalesforceTask` (both) |
+| REST/Connect API | `RefreshDecisionTable` | `SFDXBaseTask` |
+| REST/Connect API | `ManageDecisionTables` | `BaseTask` |
+| REST/Connect API | `ManageExpressionSets`, `ManageTransactionProcessingTypes` | `BaseSalesforceTask` |
 | Tooling API | `ManageFlows` | `BaseSalesforceTask` |
-| Metadata deploy | `AssembleAndDeployUX`, `StampGitCommit`, `CleanupSettingsForDev`, `FixDocumentTemplateBinaries`; `DeployWithFragments`, `DeployWithAwsAccountId` (deploy-zip transforms) | `SFDXBaseTask`; `Deploy` |
-| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseTask` |
+| Metadata deploy | `AssembleAndDeployUX`, `StampGitCommit` | `SFDXBaseTask` |
+| Metadata deploy | `CleanupSettingsForDev` | `BaseSalesforceTask` |
+| Metadata deploy | `FixDocumentTemplateBinaries` | `BaseSalesforceApiTask` |
+| Metadata deploy (deploy-zip transforms) | `DeployWithFragments`, `DeployWithAwsAccountId` | `Deploy` |
+| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseSalesforceTask` |
 | Local-only (no org) | `ValidateSetup` | `BaseTask` |
-| Community/PRM | `DeployNetworkMetadata`, `DeployNetworkMetadataWithFragments` | yes |
-| CML (Constraints) | `ExportCML`, `ImportCML`, `ValidateCML` | `SFDXBaseTask` |
+| Community/PRM | `DeployNetworkMetadata` | `Deploy` |
+| Community/PRM | `DeployNetworkMetadataWithFragments` | `DeployWithFragments`, `DeployNetworkMetadata` (both) |
+| CML (Constraints) | `ExportCML`, `ImportCML` | `CMLBaseTask` (in `tasks/rlm_cml.py`, a `BaseSalesforceTask`) |
+| CML (Constraints) | `ValidateCML` | `BaseTask` |

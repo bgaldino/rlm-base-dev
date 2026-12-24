@@ -545,7 +545,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.1.0"
+      version: "2.1.1"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"

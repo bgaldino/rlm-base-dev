@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -87,7 +87,7 @@ cci flow run <flow_name> --org <alias>  # run a flow against an org
 
 ```bash
 cci org list                            # list all configured orgs
-cci org info <alias>                    # show org details (username, instance)
+sf org display --target-org <sf_alias_or_username>  # org details (never cci org info: see below)
 cci org scratch <config> <alias>        # create a scratch org
 cci org connect <alias>                 # connect to a persistent org (sandbox/prod)
 cci org default <alias>                 # set the default org
@@ -113,9 +113,8 @@ alias formats. This is the most common source of "org not found" errors.
 
 ### How it works
 
-When CCI creates a scratch org (`cci org scratch`) or connects a persistent
-org (`cci org connect`), it registers the org with `sf` CLI using a
-**prefixed alias**: `<project_name>__<cci_alias>`.
+When CCI creates a scratch org, it registers the org with `sf` CLI using a
+**prefixed alias**: `<project_name>__<cci_alias>`. `cci org connect` does not.
 
 For this project (`rlm-base`):
 
@@ -145,10 +144,8 @@ cci org list
 # List SF CLI orgs (shows sf aliases with rlm-base__ prefix)
 sf org list
 
-# Get full details for a CCI org (shows username, instance URL, etc.)
-cci org info beta
-
-# Get SF CLI details
+# Get an org's username, instance URL, etc. Never cci org info: if the
+# scratch org is expired or not created yet, it creates one
 sf org display --target-org rlm-base__beta
 ```
 
@@ -167,16 +164,17 @@ sf org display --target-org rlm-base__beta
 
 ### Connected (non-scratch) orgs
 
-Orgs connected via `cci org connect <alias>` follow the same prefix
-pattern. The username is typically the user's actual Salesforce login
-(e.g., `user@company.com`), not a generated test address.
+`cci org connect <alias>` logs in to CCI only; `sf` needs its own login.
+`cci org list` shows the username, typically a real login
+(`user@company.com`), not a generated one.
 
 ```bash
-# Connect a sandbox
-cci org connect my-sandbox
+# Sandbox
+cci org connect my-sandbox --sandbox
+sf org login web --alias rlm-base__my-sandbox -r https://test.salesforce.com
 
-# CCI uses: --org my-sandbox
-# SF CLI uses: --target-org rlm-base__my-sandbox
+# CCI: --org my-sandbox
+# SF CLI: --target-org rlm-base__my-sandbox
 #   or: --target-org user@company.sandbox.com
 ```
 
@@ -228,7 +226,7 @@ anchors: they are the `sets` of `config/access_catalog.yml`, which a step names 
 
 ### 5. Tasks (`tasks`)
 
-~197 custom task definitions using this naming convention:
+Custom task definitions use this naming convention:
 - `insert_qb_{plan}_data` / `insert_quantumbit_{plan}_data` — load a data plan
 - `delete_qb_{plan}_data` / `delete_quantumbit_{plan}_data` — delete plan data
 - `extract_qb_{plan}_data` — extract from org to CSV

@@ -40,6 +40,11 @@ sf data query -q "SELECT Id FROM Organization LIMIT 1" --target-org USERNAME_OR_
 cci org info CCI_ALIAS
 ```
 
+> **Run `cci org info` only against an org the `sf` command above has just reached**, here and in the
+> rest of this page. If the scratch org behind the alias has expired or was never created, it creates a
+> new one. This page uses it because it tests CumulusCI's own authentication; to check an org's state, use
+> `sf org display --target-org <sf_alias_or_username>`.
+
 If `sf` succeeds and `cci` fails, it's this bug — **do not delete or recreate the org.**
 (Note: `cci org remove SCRATCH_ALIAS` runs `sf org delete scratch -p` and **deletes** the
 org — never use it to "refresh" a token.)
