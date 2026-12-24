@@ -814,7 +814,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
         The Connect API PATCH wipes existing hydration details when a traversal rule is sent
         without hydrationDetails, which is how _translate_mapping_rules builds it.
-        Bypassing PATCH entirely for these rules makes re-runs idempotent: if the
+        Leaving these rules out of an existing definition's PATCH makes re-runs idempotent: if the
         ContextAttributeMapping already has both hops, we skip without touching anything; if it has
         the rule's first hop alone, we add the second; if it is bound to anything else, we leave it
         and log a warning naming both. Existing hydration is read from ``detail``

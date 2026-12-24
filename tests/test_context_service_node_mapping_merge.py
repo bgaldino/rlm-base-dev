@@ -259,18 +259,19 @@ class CreateFlowTraversalTest(unittest.TestCase):
                          [("Quote", "OpportunityId"), ("Opportunity", "Name")])
 
 
-class AdditiveFlowSnapshotTest(unittest.TestCase):
-    """What the additive flow hands to the merge."""
+class FlowSnapshotTest(unittest.TestCase):
+    """What the additive and create flows hand to the merge."""
 
     def setUp(self):
         self.task = ManageContextDefinition.__new__(ManageContextDefinition)
         self.task.logger = logging.getLogger("test")
 
-    def test_updates_after_the_traversal_step_use_a_fresh_snapshot(self):
+    def _snapshot_given_to_later_updates(self, run):
         # The merge re-sends siblings from the snapshot it is given. One taken
         # before the traversal step has the row without its hydration, and a row
         # re-sent without hydration loses it.
         self.task.options = {"context_definition_id": "11OCTX"}
+        self.task._translate_mapping_rules = lambda *a, **k: None
         self.task._validate_plan = lambda *a: None
         state = {"version": 0}
         self.task._fetch_context_definition = lambda cid: dict(state)
@@ -280,11 +281,18 @@ class AdditiveFlowSnapshotTest(unittest.TestCase):
         seen = []
         self.task._apply_context_mapping_updates = (
             lambda cid, payload, dry_run, detail=None: seen.append(detail["version"]))
-        self.task._run_plan_for_context({
-            "mappingRules": [TraversalHydrationRerunTest.RULE],
-            "contextMappingUpdates": {"contextMappings": []},
-        })
-        self.assertEqual(seen, [1])
+        run({"mappingRules": [TraversalHydrationRerunTest.RULE],
+             "contextMappingUpdates": {"contextMappings": []}})
+        return seen
+
+    def test_additive_flow_uses_a_fresh_snapshot(self):
+        self.assertEqual(
+            self._snapshot_given_to_later_updates(self.task._run_plan_for_context), [1])
+
+    def test_create_flow_uses_a_fresh_snapshot(self):
+        self.assertEqual(self._snapshot_given_to_later_updates(
+            lambda plan: self.task._run_create_flow(
+                "11OCTX", "Ctx", plan, dry_run=False, activate=False, verify=False)), [1])
 
 
 if __name__ == "__main__":
