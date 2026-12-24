@@ -140,13 +140,13 @@ updates: org builds use `manage_context_definition`, and never wire `apply_conte
 ## Examples
 
 ```bash
-# Extend a standard context, then apply a plan to it
+# Extend a standard context, then apply a plan
 cci task run extend_context_sales_transaction --org beta
 cci task run apply_context_constraint_engine_node_status --org beta
 
-# Preflight a plan before applying: offline lint, then dry-run, then verify
+# Preflight a plan before applying
+python scripts/context_service/definition/validate_context_plan.py datasets/context_plans/PrmPricing/manifest.json
 PLAN=datasets/context_plans/PrmPricing/manifest.json
-python scripts/context_service/definition/validate_context_plan.py $PLAN
 cci task run manage_context_definition --org beta -o plan_file $PLAN -o validate_only true
 cci task run manage_context_definition --org beta -o plan_file $PLAN -o verify true
 

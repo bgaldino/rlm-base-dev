@@ -30,6 +30,11 @@ generated list; all in group *Revenue Lifecycle Management*):
 `deactivate_before: false` is the default in `rlm_context_service.py:160-162`. The `manage_context_definition`
 option reference is `docs/references/context-service-utility.md`.
 
+```bash
+# Extend a standard context (adds a custom, auto-upgradable layer)
+cci task run extend_context_sales_transaction --org beta
+```
+
 ## Active plans
 
 The 9 active plans under `datasets/context_plans/` (`Approvals`, `Billing`,
