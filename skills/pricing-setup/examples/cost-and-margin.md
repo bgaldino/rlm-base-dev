@@ -105,7 +105,8 @@ formula field.
   [Measured: 2026-11-11, 264, scratch] A $50/month line totals $50, and the quote total counts it for one period next
   to term lines at their full term. For a "full commitment" deal size or margin, such as
   monthly support counted over a comparison horizon, follow [full-term-value.md](full-term-value.md);
-  don't change the Evergreen term count, which changes every Evergreen line's price.
+  don't raise the Evergreen term count, in the procedure constant or in Pricing Setup: it reprices every Evergreen line
+  that takes its count from there.
 - **Lines without a cost entry** are skipped by the filter, so they show no margin. They
   aren't zero-margin.
 - **Table freshness:** a cost change without a refresh leaves the old cost. A quote priced

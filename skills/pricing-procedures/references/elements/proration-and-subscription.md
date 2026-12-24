@@ -291,7 +291,9 @@ Two such copies, same line, with an end date and no term unit [Measured: 2026-12
   `TotalAmount`, with status Completed and an empty `pricingProcessErrors`; `NetTotalPrice` still came back as 3,198.
   Copy A did the same for a line with no end date and no term (field at 0). The code (`INVALID_PRORATION_PERIOD`,
   `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build]
-  - Term Defined and Evergreen lines weren't run, and may lose more totals. In the shipped procedure those that are
+  - Term Defined and Evergreen lines weren't run here. An earlier headless run on a Term Defined line also showed the code
+    only in the waterfall ([runtime](../../../pricing-debug/references/runtime-and-observability.md)); which totals went
+    blank wasn't recorded, and there may be more of them. In the shipped procedure those that are
     prorated go through two Subscription Price steps on `PricingTermCount`: one writes `ItemNetTotalPrice`, the other
     `TotalLineAmount`. A One Time line has only the second kind, on a constant 1. [Repo]
   - These copies weren't placed on a quote. On a Term Defined line, Place returned `END_DATE_MISSING` to the caller

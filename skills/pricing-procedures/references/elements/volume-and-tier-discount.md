@@ -169,8 +169,8 @@ of that export.
   | 10 | 14,391.00 (unit 1,439.10) | 15,110.55 (unit 1,511.055) |
   | 25 | 33,978.75 (unit 1,359.15) | 36,217.35 (unit 1,448.694) |
 
-  The lookup and Tier layers have no Slab/Range handling; it appears only in a separate contract-pricing path,
-  which this run did not cover [Platform behaviour, traced].
+  No Slab/Range handling was found in the lookup or Tier layers; it appears only in a separate contract-pricing path
+  [Platform behaviour, traced], which this run did not cover.
 - [Platform behaviour, traced] Volume (`VolumeDiscount`) uses the generic single-outcome path: exactly one
   matching row (zero rows: no change, `IsContracted` false; two or more: error).
   Override replaces unit price, Amount subtracts from the input unit price, Percentage

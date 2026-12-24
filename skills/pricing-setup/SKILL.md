@@ -167,7 +167,7 @@ offer, and a CPI renewal uplift: [`worked-examples.md`](references/worked-exampl
 Before calling a setup change done:
 
 - [ ] Salesforce Pricing is on and the right users hold Design Time / Run Time.
-- [ ] The records you created are active and within their validity dates.
+- [ ] The records you created are active and within their validity dates (a volume tier schedule stays inactive: [price-adjustment-schedules](references/price-adjustment-schedules.md)).
 - [ ] Every decision table that reads them was refreshed after the change.
 - [ ] The tables the procedure needs are mapped in the default recipe of its subtype.
 - [ ] Simulate returns the expected values, and a real quote re-prices to them.
