@@ -87,7 +87,7 @@ cci flow run <flow_name> --org <alias>  # run a flow against an org
 
 ```bash
 cci org list                            # list all configured orgs
-sf org display --target-org rlm-base__<alias>  # org details (never cci org info: see below)
+sf org display --target-org <sf_alias_or_username>  # org details (never cci org info: see below)
 cci org scratch <config> <alias>        # create a scratch org
 cci org connect <alias>                 # connect to a persistent org (sandbox/prod)
 cci org default <alias>                 # set the default org
@@ -146,7 +146,7 @@ cci org list
 sf org list
 
 # Get an org's username, instance URL, etc. Never cci org info: if the
-# scratch org is expired or not created yet, it creates a new one
+# scratch org is expired or not created yet, it creates one
 sf org display --target-org rlm-base__beta
 ```
 

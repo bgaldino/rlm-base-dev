@@ -56,7 +56,7 @@ These anchors are referenced with `*name` in task/flow options.
 ## Custom task classes
 
 The Python files in `tasks/` define this project's custom CCI task classes. The table lists the main ones by category, with the
-base class each `class` statement names. It is not complete: the **Class** line of each task in the generated
+base class each `class` statement names. It is not complete: the **Class** line of each custom task in the generated
 [`tasks-reference.md`](tasks-reference.md) names the class that task runs.
 
 | Category | Classes | Base class |

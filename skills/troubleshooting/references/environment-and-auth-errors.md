@@ -46,7 +46,8 @@ sf org display --target-org rlm-base__beta   # shows username, instance URL
 ```
 
 Do not use `cci org info` for this check: when the scratch org behind the alias has expired or was never
-created, it creates a new, unbuilt one under that alias.
+created, it creates a new, unbuilt one under that alias. `sf org display` needs an alias or username that `sf org list` shows. An org
+added with `cci org connect` is logged in to CCI only; `cci org list` shows its username, and `sf` needs its own login to that org.
 
 ---
 
