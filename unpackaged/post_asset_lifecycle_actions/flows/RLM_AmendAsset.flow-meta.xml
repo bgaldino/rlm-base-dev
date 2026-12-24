@@ -24,7 +24,7 @@
         <inputParameters>
             <name>amendStartDate</name>
             <value>
-                <elementReference>Start_Date_Text</elementReference>
+                <elementReference>Amendment_Start_Date</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
@@ -95,12 +95,6 @@
         <valueField>Id</valueField>
     </dynamicChoiceSets>
     <environments>Default</environments>
-    <formulas>
-        <description>The action takes yyyy-MM-dd'T'HH:mm:ss; the screen collects a Date.</description>
-        <name>Start_Date_Text</name>
-        <dataType>String</dataType>
-        <expression>TEXT({!Amendment_Start_Date}) &amp; &quot;T00:00:00&quot;</expression>
-    </formulas>
     <interviewLabel>RLM Amend Asset {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM Amend Asset</label>
     <processMetadataValues>

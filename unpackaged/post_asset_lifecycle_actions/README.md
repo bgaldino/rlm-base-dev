@@ -40,7 +40,7 @@ Three small screen flows, one per action, each run from the asset's own record p
 Each also offers an optional **Opportunity**: the open opportunities of the asset's account. Leave it blank to follow the org's Create Quotes Without Opportunity setting.
 
 - **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flexipage patch shows the three actions only when `Asset.RLM_Is_Root_Asset__c` (a formula, `ISBLANK(ParentId)`) is true. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen.
-- Dates are sent as `yyyy-MM-dd'T'00:00:00`. The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
+- The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
 - Do not reprice a renewal or cancellation quote after its order is activated.
 - Not yet measured live: these flows were assembled and checked offline only. Record results here once run against an org.
 

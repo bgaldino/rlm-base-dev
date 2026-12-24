@@ -24,13 +24,13 @@
         <inputParameters>
             <name>renewStartDate</name>
             <value>
-                <elementReference>Start_Date_Text</elementReference>
+                <elementReference>Renew_Start_Date</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
             <name>renewEndDate</name>
             <value>
-                <elementReference>End_Date_Text</elementReference>
+                <elementReference>Renew_End_Date</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
@@ -95,17 +95,6 @@
         <valueField>Id</valueField>
     </dynamicChoiceSets>
     <environments>Default</environments>
-    <formulas>
-        <description>The action takes yyyy-MM-dd'T'HH:mm:ss; blank when the date was left empty, so the platform applies its own default.</description>
-        <name>Start_Date_Text</name>
-        <dataType>String</dataType>
-        <expression>IF(ISBLANK({!Renew_Start_Date}), NULL, TEXT({!Renew_Start_Date}) &amp; &quot;T00:00:00&quot;)</expression>
-    </formulas>
-    <formulas>
-        <name>End_Date_Text</name>
-        <dataType>String</dataType>
-        <expression>IF(ISBLANK({!Renew_End_Date}), NULL, TEXT({!Renew_End_Date}) &amp; &quot;T00:00:00&quot;)</expression>
-    </formulas>
     <interviewLabel>RLM Renew Asset {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM Renew Asset</label>
     <processMetadataValues>

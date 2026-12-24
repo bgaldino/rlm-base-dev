@@ -24,7 +24,7 @@
         <inputParameters>
             <name>cancelStartDate</name>
             <value>
-                <elementReference>Cancel_Date_Text</elementReference>
+                <elementReference>Cancel_Date</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
@@ -89,12 +89,6 @@
         <valueField>Id</valueField>
     </dynamicChoiceSets>
     <environments>Default</environments>
-    <formulas>
-        <description>The action takes yyyy-MM-dd'T'HH:mm:ss; the screen collects a Date.</description>
-        <name>Cancel_Date_Text</name>
-        <dataType>String</dataType>
-        <expression>TEXT({!Cancel_Date}) &amp; &quot;T00:00:00&quot;</expression>
-    </formulas>
     <interviewLabel>RLM Cancel Asset {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM Cancel Asset</label>
     <processMetadataValues>
