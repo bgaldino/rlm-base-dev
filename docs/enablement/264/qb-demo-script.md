@@ -695,7 +695,7 @@ img-PLACEHOLDER-contracts-advanced-approvals
 - The 262 features whose tier is still unconfirmed (Approval Preview Enhancements, Responsive & Maximized Quoting UX, Increased Display Count of Attributes, Deep Clone Enhancements, Quote Extensibility Enhancements, Future-Dated/Backdated Amendments, RCB-cross-listed items)
 - Verbatim 260 sections marked "carry over — verify": Q-Rack 750 detail, Services Project, RMI dashboards, Standard Payments & Collections flow
 
-**Image substitution:** All `[img-PLACEHOLDER-*]` markers must be replaced with real Slack file IDs at canvas-publish time. Recommended: capture screenshots against a 264 demo org built with the build harness (`python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`) with full feature flags, upload via Slack file upload API, substitute the markers via search-replace.
+**Image substitution:** All `[img-PLACEHOLDER-*]` markers must be replaced with real Slack file IDs at canvas-publish time. Recommended: capture screenshots against a 264 demo org built with the build harness (`python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`; the org lasts one day unless you raise `days`, see `docs/guides/build-harness.md`) with full feature flags, upload via Slack file upload API, substitute the markers via search-replace.
 
 **Skill that produced this:** `skills/qb-demo-script/SKILL.md` (Foundations, generation mode = `regenerate`).
 

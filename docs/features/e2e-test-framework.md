@@ -123,7 +123,8 @@ tasks/
    ```bash
    python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
    ```
-   The report it prints at the end shows the org's CCI alias; pass that to `--org` below. To use plain
+   The report it prints at the end shows the org's CCI alias; pass that to `--org` below.
+   The org lasts one day unless you raise `days` in a copy of the scenarios file. To use plain
    CumulusCI, which can't resume, run `cci flow run prepare_rlm_org --org <alias>` on a scratch org
    you created.
 

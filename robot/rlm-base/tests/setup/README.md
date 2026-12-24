@@ -48,7 +48,7 @@ creates a scratch org, builds it, and can `resume` a build that fails at one of 
 python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
 
-With plain CumulusCI, which can't resume, it is `cci flow run prepare_rlm_org --org my-scratch`.
+The org lasts one day unless you raise `days`. With plain CumulusCI, which can't resume, it is `cci flow run prepare_rlm_org --org my-scratch`.
 
 ### Via Robot Framework directly
 

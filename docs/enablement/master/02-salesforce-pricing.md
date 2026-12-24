@@ -9,7 +9,7 @@ authors:
 data_shape: qb
 scenario_anchor: infinitech-cloud-deal
 prerequisites:
-  - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
+  - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`, a one-day org unless you raise `days`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
   - "QuantumBit catalog + pricing data loaded (`qb=true`, `prepare_pricing_data` flow run)"
   - "QuantumBitBundle CML constraint model active (default in QB orgs)"
   - "Standard Price Book; Attribute and Bundle Price Adjustment Schedules active (the volume schedule, Standard Price Adjustment Tier, stays Inactive by design)"
