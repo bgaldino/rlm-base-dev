@@ -323,10 +323,9 @@ Verification and class sweeps remain the agent's job.
 
 ## AI Agent Skill Index
 
-Skills are plain-markdown guides, one `SKILL.md` per directory under `skills/`, readable by any agent.
-**Pick one by task in the router, [`skills/README.md`](skills/README.md)**
-("I need to…" → skill), or by its `description`; read it before using its tools. Every
-top-level skill, by area:
+Skills are plain-markdown guides under `skills/`, readable by any agent.
+**Pick one by task in the router, [`skills/README.md`](skills/README.md)**, or by its
+`description`; read it before using its tools. Every top-level skill, by area:
 
 <!-- BEGIN GENERATED: skill index (scripts/ai/generate_skill_manifest.py; edit each skill's SKILL.md metadata) -->
 
@@ -354,19 +353,19 @@ in their parent `SKILL.md`.
 
 ### Script Reference
 
-Helper scripts are documented, with options and examples, in the skill that owns them. Find
-the owner in [skills/README.md](skills/README.md#script-reference) and read that skill rather than
-guessing flags.
+Find the skill that owns a helper script in [skills/README.md](skills/README.md#script-reference)
+and read it rather than guessing flags.
 
 Before changing a context definition or chaining Context Service calls, read `context-service`.
 On an *active* version many modifications and deletions are blocked (`RECORD_UPDATE_FAILED`):
-deactivate first. On any version, active or not, a PATCH of `context-node-mappings` silently removes
-the sibling attribute mappings it does not repeat. By default a runtime `contextId` is a
+deactivate first. A PATCH that succeeds can still clear what it leaves out: an attribute mapping
+re-sent without `hydrationDetails` loses its field binding, and a mapping re-sent without `isDefault`
+stops being the default. Read back after each one. By default a runtime `contextId` is a
 request-scoped opaque handle that does not survive separate CLI calls. Persist is **async**: confirm
-via `AsyncOperationTracker`, not the returned `referenceId`.
+via `AsyncOperationTracker`, not the returned `referenceId`. `Completed` alone is not success:
+`errorNodes` in the row's `Response` must be empty.
 
-Every agent obeys `.cursor/rules/analysis-artifacts.mdc`; the rule-to-skill table
-is in `skills/README.md`.
+Every agent obeys `.cursor/rules/analysis-artifacts.mdc`.
 
 ## Documentation Conventions
 

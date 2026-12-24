@@ -282,17 +282,19 @@ Live-verified on an active version (v67.0).
 
 **Rule of thumb:** the platform lets you **INSERT** new artifacts on an
 active version (POST of nodes, attributes, mappings, tags, hydration-detail
-leaves), but **MODIFY / DELETE** an existing one is blocked — with three
-exceptions:
+leaves), but many calls that **MODIFY / DELETE** an existing one are blocked.
+Known exceptions:
 
 1. `SObject REST PATCH sobjects/ContextNodeMapping/{id}` is silently
    allowed (independent of the Connect PATCH block).
-2. The Connect node-mapping PATCH is not blocked — but its
-   whole-body-replace semantics turn a partial payload into a silent delete
-   of the omitted rows. This is worse than a hard block, and deactivating
-   first does not prevent it.
+2. The Connect node-mapping PATCH is not blocked. On v67.0 a partial payload was
+   recorded as a silent delete of the omitted rows. That did not reproduce on
+   264: no omitted row was lost, on an active or an inactive version. A row
+   re-sent without `hydrationDetails` did lose its field binding, with HTTP 200
+   [Measured: 2026-12-24, 264, scratch].
 3. `SObject REST DELETE sobjects/ContextAttributeMapping/{id}` (a leaf row) is
-   allowed.
+   allowed. On 264 so is deleting a `ContextNodeMapping`, and both deletes also
+   work through Connect [Measured: 2026-12-24, 264, scratch].
 
 **To add one attribute→field binding, prefer the granular op, not the PATCH.**
 `scripts/context_service/definition/mutate_context.py --add-mapping
@@ -359,11 +361,11 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   must be reflected in both `translate_mapping_rules` and the projection
   helpers.
 - **Active-version guard:** `_guard_active_for_patch` in `_apply.py` — covers
-  the two PATCH surfaces that are blocked on an active version: `IsTransient` on
-  `ContextAttribute` (SObject REST) and `context-mappings` (Connect). It
-  deactivates first when `deactivate_before=True` was passed to `apply_plan`, and
-  otherwise raises. It does not cover the `context-node-mappings` PATCH, which
-  deactivating does not make safe; the sibling merge above does that.
+  two PATCH surfaces that are blocked on an active version: `IsTransient` on
+  `ContextAttribute` (SObject REST) and `context-mappings` (Connect). On an active
+  version it deactivates first when `deactivate_before=True` was passed to
+  `apply_plan`, and otherwise raises. It does not cover the
+  `context-node-mappings` PATCH, which is allowed on an active version.
 - **Destructive-PATCH block:** in `_apply_mapping_updates` (`_apply.py`), a
   non-empty shape-check `violations` list on `verb == "PATCH"` raises
   `ContextClientError` before `self.t.request(verb, …)` — refusing to fire a
