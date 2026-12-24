@@ -5,7 +5,9 @@ want to name it to the person as an option.
 
 The `salesforce-development` plugin from Salesforce's sf-skills collection checks and updates the `sf` CLI
 too. It is installed when `salesforce-development:platform-environment-validate` is in your own list of
-skills, in Claude Code and in Codex. Use it for the `sf` part, and do the rest here:
+skills, in Claude Code and in Codex. That collection has setup and login commands of its own; the `setup` skill
+exists for what they do not cover: Python, managed computers, this library's files, and a closing check. Use the
+plugin for the `sf` part, and do the rest here:
 
 | Part | Who does it |
 |---|---|
@@ -36,7 +38,8 @@ name in your reply.
 **Tell the person once** that in Claude Code the plugin, by default, blocks some raw `sf` commands until its own
 skill for that command has run: `sf data` commands that write, `sf apex run`, `sf project retrieve` and
 `sf project generate manifest`. Some skills in this library use them. The setting is its **Skills-first enforcement** option, or the `SF_PLUGIN_SKILLS_FIRST` environment variable.
-It is a guard, so changing it is their decision: do not change it or suggest turning it off.
+It is a guard, so changing it is their decision: do not change it or suggest turning it off. Beside step 5's
+query a "skills-first" advisory may appear. It blocks nothing; carry on.
 
 **When it is not installed**, do not install it unasked. In step 6 you may name it as one option for
 someone who also develops on Salesforce: it brings many skills, and also hooks, MCP servers and that guard. The

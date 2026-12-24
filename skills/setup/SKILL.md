@@ -28,13 +28,8 @@ approves each install and does the signing in. It works on macOS and Linux. At t
 `workstation` door of [`setup-tiers`](../setup-tiers/SKILL.md) is open, or you have said
 which part is still missing and what works without it.
 
-It is not the build setup. A person who wants to build orgs goes on to
-[`toolchain`](../toolchain/SKILL.md) from the last step.
-
-This skill is local to this library. Salesforce's own sf-skills collection has setup and login
-commands of its own; this one exists for what they do not cover: Python, managed computers, this
-library's files, and a closing check. When Salesforce's plugin is installed, this skill uses it for the
-`sf` part: see [below](#when-salesforces-own-plugin-is-installed).
+When Salesforce's own plugin is installed, this skill uses it for the `sf` part and does the rest itself: see
+[below](#when-salesforces-own-plugin-is-installed).
 
 ## Quick Rules
 
@@ -85,7 +80,6 @@ library's files, and a closing check. When Salesforce's plugin is installed, thi
 ## Starting from only a link
 
 For a session that began with the repository's link: no copy of this library, and perhaps no folder.
-You may be reading this on the web, or in a copy that was installed a moment ago.
 
 If you have no shell, or run in the cloud and not on the person's computer, install nothing: it would not
 reach their computer, and the sign-in needs their browser. Read and plan from the skills on the web, and say so.
@@ -95,11 +89,11 @@ reach their computer, and the sign-in needs their browser. Read and plan from th
    If their app chooses the folder, have them open it there. Run every command from it: the scripts write
    their files to the current folder.
 2. **A copy of this library.** Without one, do step 2 below first, then add it, after a yes, the way
-   `references/installs.md` says: [the plugin](references/installs.md#this-librarys-plugin) in Claude Code or Codex,
+   `installs.md` says: [the plugin](references/installs.md#this-librarys-plugin) in Claude Code or Codex,
    [the skill files or a clone](references/installs.md#this-library-in-another-client) in another client. On a managed computer install nothing, and read the skills on the web.
 3. **Go on from the new copy, in this session.** Open its `skills/setup/SKILL.md` by its full path and
    start at step 1. You cannot start the skill by name yet: a skill installed during a session is not in
-   that session's list. `references/installs.md` says when it will be. If no copy was added (the person said no, a
+   that session's list ([when it will be](references/installs.md)). If no copy was added (the person said no, a
    managed computer, no Git), go on from the web at step 1, with the hand checks in place of the detector, and do not
    propose it again.
 
@@ -137,7 +131,7 @@ Then act on what is missing, in this order:
 | `sf` or Python missing | Step 2, then step 3 |
 | The repository's files missing ("only the skill files are installed") | Step 2, then step 3, which proposes the plugin, or a clone in a client without one |
 | No unexpired org returned | Step 4 |
-| `sf org list` failed or timed out | Step 4, "The list failed". A failed list says nothing about sign-ins |
+| `sf org list` failed or timed out | Step 4, "the list failed". A failed list says nothing about sign-ins |
 
 ### 2. Is this a managed workstation?
 
@@ -164,19 +158,17 @@ Read [`installs.md`](references/installs.md) and take the **first route that fit
 | Repository files, in Claude Code or Codex | This library's plugin, if it is not installed yet, there is no clone, and Git works |
 | Repository files, in another client | A clone, only if the person wants the skills that run scripts, has none yet, and Git works. Otherwise go on, and name the gap in step 6 |
 
-The repository's files are the scripts, docs and data that many skills run or read. The detector
-looks for them from its own real folder upward, so it finds them in a plugin copy and in a clone, and
-you never propose the plugin there. In Claude Code and Codex a clone is only for people who want to build
+The detector finds the repository's files in a plugin copy and in a clone: never propose the plugin there.
+In Claude Code and Codex a clone is only for people who want to build
 orgs: propose it only then, through [`toolchain`](../toolchain/SKILL.md).
 
 No admin rights and no Python: do not look for another way in. Go on without it, and say in step 6
 that skills which run Python scripts will not work yet.
 
-Docker being installed does not change the route. A container is not the simpler choice here;
-`references/installs.md` says why.
+Docker being installed does not change the route ([why](references/installs.md#why-a-container-is-not-offered)).
 
-If your client's sandbox or its approval prompt blocks the install, stop and give the person the
-exact command to run in their own terminal. After each install, run step 1 again. An install is done
+If your client's sandbox or approval prompt blocks the install, stop and give the person the
+exact command for their own terminal. After each install, run step 1 again. An install is done
 when `sf --version` (or `python3 --version`) prints a version, or the detector finds the repository's
 files, not when the installer says so.
 
@@ -190,21 +182,17 @@ if [ "$rc" -eq 0 ]; then printf '%s\n' "$out" | grep -E '^ {4}"[a-zA-Z]+": \[|"(
 else echo "sf org list failed: $rc"; fi
 ```
 
-`--all` matters: without it the CLI leaves out scratch orgs that have ended. One org can appear in more
-than one group. Each `isExpired` mark belongs to the alias on the line directly above it. A mark right after a
-group's own line, or a second mark in a row, is an org with no alias. Other orgs with no alias do not show at all, and an empty list is not proof
-that nothing is signed in (a scratch org is dropped when its dev hub cannot be reached). So if the
-org they want is not listed, ask the person to run `sf org list --all` in their own terminal and
+Keep `--all`. One org can appear in more than one group. Each `isExpired` mark belongs to the alias on the line
+directly above it; a mark with no alias above it is an org with no alias
+([how to tell, and what the list leaves out](references/connect-troubleshooting.md#reading-the-list)). An empty or partial list
+is not proof: if the org they want is not listed, ask the person to run `sf org list --all` in their own terminal and
 look before you propose signing in.
 
 - **It is listed and not expired:** confirm the alias with them and go to step 5.
 - **It is marked `"isExpired": true`:** a scratch org that has ended. It cannot be reopened. Ask for
   another org.
-- **The person sees it, but with no alias:** it is signed in already. Have them give it one in their own
-  terminal, `sf alias set <alias>=<username>`, so the username stays out of the chat. Then step 5.
-- **The list failed:** do not sign in on a guess. Have the person run `sf org list --all` in their own
-  terminal and tell you the error, without names or addresses. If it works there, your sandbox is what
-  stops it: they run the `sf` commands. If it fails there too, treat it like a failed query in step 5.
+- **The person sees it, but with no alias, or the list failed:** do not sign in on a guess. Read
+  [`connect-troubleshooting.md`](references/connect-troubleshooting.md#the-list-does-not-settle-it) first.
 - **It is not there:** sign in.
 
 **Sign in.** Ask for two things: the org's URL (`https://<name>.my.salesforce.com`, shown in Setup, My
@@ -223,26 +211,17 @@ It waits up to five minutes (the CLI's own limit is two), so give the command th
 background. The browser must be on the same computer as the CLI: the sign-in comes back to
 `localhost:1717`.
 
-| It says | Do |
-|---|---|
-| `LightningDomain`, "Invalid instance URL" | The address ends in `lightning.force.com`. Change it to `.my.salesforce.com` |
-| `AuthTimeoutError` | Nobody finished in the browser in time. Offer to run it again |
-| `CannotOpenBrowserError` | No browser here (a remote shell, a container). Run setup on the computer that has the browser |
-| Port 1717 in use | Another sign-in is still waiting. Ask the person to finish or close it |
-| Blocked by your sandbox | Give the person the command to run in their own terminal |
-| The browser says the app is blocked or needs approval | The org's admin has to allow the Salesforce CLI. Stop there |
+**If it fails or does not finish**, read [what each error means](references/connect-troubleshooting.md#the-sign-in-fails)
+before you run it again: `LightningDomain`, `AuthTimeoutError`, `CannotOpenBrowserError`, port 1717 in use, a sandbox
+block, or a browser page saying the app is blocked or needs approval.
 
 ### 5. Run the read-only check, and say which org it is
 
-**The check** is one query. It is the first live call, so it proves the sign-in works, and it tells
-you which kind of org this is:
+**The check** is one query. It proves the sign-in works and tells you which kind of org this is:
 
 ```sh
 sf data query --target-org <alias> --result-format csv --query "SELECT IsSandbox, OrganizationType, TrialExpirationDate FROM Organization"
 ```
-
-With Salesforce's own plugin installed, a "skills-first" advisory may appear beside it. It blocks
-nothing; carry on.
 
 Read the answer in this order and take the first line that fits:
 
@@ -254,20 +233,15 @@ Read the answer in this order and take the first line that fits:
 | Anything else | **Treat it as production** |
 
 `IsSandbox` alone is not enough: a scratch org answered `false`, with an expiry date
-[Measured: 2026-12-23, 264, enterprise scratch]. The last line is deliberately cautious: some
-long-lived demo orgs land there, and the person can tell you so.
+[Measured: 2026-12-23, 264, enterprise scratch]. The last line is cautious on purpose: a
+long-lived demo org can land there, and the person can say so.
 
 Say it plainly, with how you can tell: "Connected to `<alias>`. This is a **production** org: it is
 not a sandbox and has no expiry date. I will only read from it unless you ask for a change."
 
-If the query fails, read the error before you act on it:
-
-- **The sign-in is refused** (an expired or invalid token, or no authorization found): offer the
-  sign-in of step 4 again, with the same alias and the org's URL.
-- **The network, a proxy or a certificate:** signing in again will not help. If your sandbox has no
-  network, give the person the command to run in their own terminal. For a certificate error, see
-  [`managed-workstations.md`](../toolchain/references/managed-workstations.md).
-- **Anything else** (maintenance, a user with no API access): report it, without any username, org id or URL, and stop.
+If the query fails, read the error, and then [what to do for each kind](references/connect-troubleshooting.md#the-check-fails),
+before you act on it. Only a refused sign-in is a reason to sign in again; a network, proxy or certificate error is not.
+Report an error without any username, org id or URL.
 
 **Then the scripts.** With Python and the repository's files, show that they work together too. This
 is the [`decision-tables`](../decision-tables/SKILL.md) skill's list, and it only reads:
@@ -277,9 +251,8 @@ python3 <repository root>/scripts/decision_tables/list_decision_tables.py --targ
 ```
 
 It prints a count, such as `42 decision table(s), 8 usageType(s):`. `(no decision tables found)` also
-means the scripts work; the org has none, or the user cannot see them. If it fails while the query
-above worked, the connection is fine: the org may not have Revenue Cloud, or the user may lack access
-to it [inferred]. Report the error the same way, and do not change permissions to get past it.
+means the scripts work. If it fails while the query above worked, the connection is fine:
+[report it](references/connect-troubleshooting.md#the-scripts-check-fails), and do not change permissions to get past it.
 
 Without Python or the files, leave this out and say so. The query was the check.
 
@@ -292,10 +265,9 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 3. The check you ran and what it returned.
 4. What they can do now: skills whose Needs line stops at the CLI, Python and the repository's files
    (see [`setup-tiers`](../setup-tiers/SKILL.md) → Reporting). Offer one read-only first task.
-   Some skills list what they need in the org, with the queries to run, as **Org needs** under
-   their Needs line (a skill with no such block has not been checked for this, unless its front
-   matter says `org_needs: "none"`): run those queries before you use such a skill, or when the
-   person asks what this org supports.
+   Before you use a skill with an **Org needs** block under its Needs line, or when the person asks what this
+   org supports, run that block's queries. A skill with no such block has not been checked for this, unless
+   its front matter says `org_needs: "none"`.
 5. Anything still missing, and what that rules out. After an install of this library, when its
    skills will be in the list (`references/installs.md`).
 6. What the `build` door would add: creating and building orgs, loading data and running `cci`
@@ -304,8 +276,7 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 
 ## When Salesforce's own plugin is installed
 
-The `salesforce-development` plugin from Salesforce's sf-skills collection checks and updates the `sf` CLI
-too. When it is installed, read [`salesforce-plugin.md`](references/salesforce-plugin.md) before you use it. In short:
+**Read [`salesforce-plugin.md`](references/salesforce-plugin.md) before you use the `salesforce-development` plugin.** In short:
 
 - **It can check, install and update `sf`.** Its scan contacts the default org, if one is set, and can print
   that org's name: find out first, and ask.
@@ -317,15 +288,16 @@ too. When it is installed, read [`salesforce-plugin.md`](references/salesforce-p
 
 ## Sub-files
 
-- [`installs.md`](references/installs.md): read before proposing any install. The commands for each route, what
-  each one puts on the computer, how to remove it, PATH after a TAR install, and why a container
-  is not offered.
+- [`installs.md`](references/installs.md): read before proposing any install: each route's commands, what it puts
+  on the computer, how to remove it, and PATH after a TAR install.
+- [`connect-troubleshooting.md`](references/connect-troubleshooting.md): read when step 4 or 5 does not go as written: a
+  failed list, an org with no alias, a sign-in that fails, a query or script that fails.
 - [`salesforce-plugin.md`](references/salesforce-plugin.md): read when Salesforce's own `salesforce-development`
   plugin is installed. Which part it does, what its scan contacts and writes, and the commands it blocks.
 
 ## Examples
 
-Two more, for proposing an install, are at the end of [`installs.md`](references/installs.md#examples).
+Two more, on proposing an install, are in [`installs.md`](references/installs.md#examples).
 
 **Everything is there.** The detector says `workstation` is `yes`. "You have the CLI, Python and the
 files, so there is nothing to install. Which of these orgs do you want to use?" Then steps 5 and 6.
