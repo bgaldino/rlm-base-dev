@@ -1,6 +1,6 @@
 # Asset Lifecycle Actions
 
-Opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycle_actions` at the end of `prepare_quantumbit` when both `quantumbit` and `asset_lifecycle_actions` are on. `asset_lifecycle_actions` is off by default, so a default build ships none of this. Each one covers something the standard UI does not; the gap and the measurements behind it are in the VOC batch evidence (todo 451) and todo 565.
+Opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycle_actions` at the end of `prepare_quantumbit` when both `quantumbit` and `asset_lifecycle_actions` are on. `asset_lifecycle_actions` is off by default, so a default build ships none of this. Each one covers something the standard UI does not (the Asset-record actions fill the gap of acting from the asset's own page, with a choice of opportunity, rather than from the Managed Asset Viewer); the gap and the measurements behind it are in the VOC batch evidence (todo 451) and todo 565.
 
 | Action | Where | What it does |
 |--------|-------|--------------|

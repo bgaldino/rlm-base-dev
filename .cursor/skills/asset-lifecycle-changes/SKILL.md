@@ -197,7 +197,7 @@ the flows call.
 
 **"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
 revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
-amendment inherit them. Renew the root with an end date, and give the renewal start date too (an end date alone is refused [Measured: 2026-12-24, 264, entr1_1208 org, from the Renew Asset screen]), so each lot renews at its own price
+amendment inherit them. Renew the root with an end date, and give the renewal start date too (as in the dated renewal in verification.md; an end date alone is refused [Measured: 2026-12-24, 264, entr1_1208 org, from the Renew Asset screen]), so each lot renews at its own price
 plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
 activates, amend the root dated on the renewal start and set the support lines' new
 `UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from

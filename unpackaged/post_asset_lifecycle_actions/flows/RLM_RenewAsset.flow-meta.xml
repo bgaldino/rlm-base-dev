@@ -166,7 +166,7 @@
             <dataType>Date</dataType>
             <fieldText>Renewal Start Date</fieldText>
             <fieldType>InputField</fieldType>
-            <helpText>&lt;p&gt;Optional. Leave blank to start the renewal when the asset&apos;s term ends. Required when an end date is entered; for an on-time renewal with a custom end date, use the day after the term ends. An early start was refused for a bundle with usage-based components.&lt;/p&gt;</helpText>
+            <helpText>&lt;p&gt;Optional. Leave blank to start the renewal when the asset&apos;s term ends. Required when an end date is entered; the platform's default start is the day after the term ends. An early start was refused for a bundle with usage-based components.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>false</isRequired>
         </fields>
