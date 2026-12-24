@@ -308,7 +308,7 @@ validation errors; and the transaction tracks its updates. Force pricing, Repric
 request reprice every line [Platform behaviour, traced]. Under delta pricing, unchanged lines are
 skipped unless they depend on a changed line or the step always runs (aggregation, discount
 distribution, compound uplift in Price Revision) [Platform behaviour, traced]. The repo enables it
-in `config/project-scratch-def.json` and most `orgs/*.json` (not dev-mfg or the TFID shapes), and
+in `config/project-scratch-def.json` and most `orgs/*.json` (not the TFID shapes), and
 `prepare_rlm_org` deploys it as true from the pre settings bundle on every build, including shapes
 whose definition does not set it, so an org built by `prepare_rlm_org` has it on [Repo]. Its
 documented default is false [Metadata API: `meta-revenuemanagementsettings`], so an org that does

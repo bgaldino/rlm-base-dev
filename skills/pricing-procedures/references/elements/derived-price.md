@@ -174,7 +174,7 @@ Snapshot. Discover with
 
 ## Auto-added derived assets re-add themselves
 
-With the org preference `enableAutoAddDerivedAsset` on, a Place Sales Transaction call (without `SkipConfiguration`) or a configurator run that adds a contributor line re-adds the derived-asset lines, as AMEND quantity 0 lines, including on new sales. Removing the line once does not hold: it returns on the next such call; turning the preference off stops it [Platform behaviour, traced]. This repo's scratch shapes set it on (all but `dev-mfg`) [Repo: `orgs/ent.json`]. Not re-measured per org; check the preference before debugging a line that keeps returning.
+With the org preference `enableAutoAddDerivedAsset` on, a Place Sales Transaction call (without `SkipConfiguration`) or a configurator run that adds a contributor line re-adds the derived-asset lines, as AMEND quantity 0 lines, including on new sales. Removing the line once does not hold: it returns on the next such call; turning the preference off stops it [Platform behaviour, traced]. This repo's scratch shapes set it on (the TFID shapes have no settings) [Repo: `orgs/ent.json`]. Not re-measured per org; check the preference before debugging a line that keeps returning.
 
 ## Open questions
 - Behavior of the repo default procedure if derived pricing were re-added is untested.

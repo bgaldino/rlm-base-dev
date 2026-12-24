@@ -11,23 +11,21 @@ the `orgs/tfid/*` files point at Trialforce templates you cannot create orgs fro
 access to them. The instance-pinned and template rows in the tables below are for maintainers.
 
 Most files are wired to a CCI org alias under `orgs:` in `cumulusci.yml`
-(`cci org scratch <alias> <name>`). Three are not: `feature.json` and `release.json` (CumulusCI's
-built-in org names), and `dev-mfg.json`, which is used ad hoc via the `sf` CLI
-(`sf org create scratch -f orgs/<file>.json`):
+(`cci org scratch <alias> <name>`). Two are not: `feature.json` and `release.json`, CumulusCI's
+built-in org names:
 
 | File | Wired to a CCI alias? |
 |------|----------------------|
-| `beta.json`, `dev.json`, `ent.json` | Yes (`beta`, `dev`, `ent`) |
+| `beta.json`, `dev.json`, `ent.json`, `ent-mfg.json` | Yes (`beta`, `dev`, `ent`, `ent-mfg`) |
 | `orgs/internal/*.json` | Yes (`dev-r0`, `dev-r1`, `dev-sb0`, `ent-r0`, `ent-r1`, `ent-sb0`, `ent-sdb*`, `ent-datacloud`) |
 | `feature.json`, `release.json` | Not under `orgs:` — these are CumulusCI's built-in org names, resolved by convention |
-| `dev-mfg.json` | **No** — ad hoc only |
 
 ## Which shape to use
 
 Most shapes share `ent.json`'s Revenue Cloud settings and differ only in edition, a feature or two,
 or a pinned `instance`. Every `orgs/internal/*.json` file except `ent-datacloud` and `ent-sdb39` is
-its base file (`ent.json` or `dev.json`) plus `instance`. `ent-datacloud` and `dev-mfg` carry
-different *settings*, not just features, so don't treat either as "ent plus a feature". Compare any
+its base file (`ent.json` or `dev.json`) plus `instance`. `ent-datacloud` carries
+different *settings*, not just features, so don't treat it as "ent plus a feature". Compare any
 two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)`.
 
 | Shape | Edition | Differs from `ent.json` (ignoring `instance`) | Use it when |
@@ -40,7 +38,21 @@ two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)
 | `ent-sdb39` | Enterprise | Pins an `instance`; adds `LargeTransactionPilot` | Comparing large deals with the pilot. A `large_stx` build doesn't need it. Without it, large-deal pricing fails; whether the pilot changes that is untested. The build never bills large deals, with or without it ([build guide](../docs/guides/prepare-rlm-org-build-guide.md), Large Sales Transaction). |
 | `ent-datacloud` | Enterprise | No `instance`; adds `CustomerDataPlatform`, `CustomerDataPlatformLite` and `customerDataPlatformSettings`; **lacks** `agentPlatformSettings`, `industriesSettings` and `omniStudioSettings` | Data Cloud (Data 360) work. |
 | `dev-r0`, `dev-r1`, `dev-sb0` | Developer | As `dev`; each pins an `instance` | The `dev` shape on a particular instance. |
-| `dev-mfg` (ad hoc) | Enterprise | A Manufacturing feature set (`IndustriesManufacturing*`, `IndustriesMfgRebates`, `IndustriesMfgTargets`, analytics, AI providers), several `ent` features dropped, `enableOptionalPricebook: true` (`ent` has false), and most `revenueManagementSettings` absent (no group ramp, ramp deals, transaction processor, advanced create-orders-from-quote), plus no agent-platform, industries, OmniStudio, Omni-Channel, forecasting, email-template or security settings | The manufacturing (mfg) work only. |
+| `ent-mfg` (`ent-mfg.json`) | Enterprise | Adds `IndustriesManufacturing`, `IndustriesManufacturingCmty`, `IndustriesMfgRebates` and `IndustriesMfgTargets`; same settings | Manufacturing (mfg) work only. See [The manufacturing shape](#the-manufacturing-shape). |
+
+## The manufacturing shape
+
+`ent-mfg` is `ent.json` plus four Manufacturing features. A feature can only be chosen when the org is
+created, so sales agreements, rebates and account targets need this shape.
+
+## Building on the release before the Dev Hub's
+
+A shape that pins no `instance` gives an org on its Dev Hub's release. While the Dev Hub is one release ahead
+of this repo's active release (`salesforce_release_active` in `.claude/skill-manifest.yml`), add
+`"release": "previous"` to the shape in a scratch copy, and don't commit it: the Salesforce CLI's definition
+schema allows the option only during a release transition period. For a build harness run, make that edit in
+the build's own clone, because the harness reads the shape from the working tree. Check what you got with
+`sf org display --target-org <sf_alias>` (`Api Version`).
 
 ## The Unified Promotions settings
 
@@ -49,7 +61,7 @@ Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on the
 `enableGlobalPromotionsForRevenueCloud`, `enableGlobalPromotionsEvaluation`,
 `enableGlobalPromotionsProductCatalogManagement`), the same four that
 `unpackaged/post_promotions_settings` deploys. The fields can be set only on an org that has that feature
-[Platform behaviour, traced], so `dev-mfg.json`, which does not list it, does not set them.
+[Platform behaviour, traced].
 
 With the settings on, a new org has the standard permission sets `PromotionDesignerBasic`,
 `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; without them it has only

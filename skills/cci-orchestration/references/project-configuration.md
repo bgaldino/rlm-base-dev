@@ -6,7 +6,7 @@ anchor's name, or the task class that already does a job. The generated referenc
 ## Scratch org definitions
 
 Scratch org configs in `orgs/` (organized into subfolders). Key orgs:
-- `beta` / `dev` / `ent` — standard development (root)
+- `beta` / `dev` / `ent` / `ent-mfg` — standard development (root)
 - `orgs/internal/` — sandbox-derived shapes (dev-sb0, dev-r1, ent-sb0, etc.)
 - `orgs/tfid/` — Trialforce-based orgs (tfid-cdo, tfid-cdo-rlm, tfid-pde, tfid-sdo, tfid-qb-tso, etc.)
 
