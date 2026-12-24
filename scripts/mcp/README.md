@@ -29,8 +29,9 @@ until 2027-12-08. The hosted `revenue-cloud` server is a pilot being withdrawn. 
 using these scripts on orgs that have that surface; don't write new client code on
 `revenue-cloud` (`salesforce-mcp-server.md`, *What this means for the repo*).
 
-Read `skills/mcp-integration/SKILL.md` first — it covers the surface, why the
-clone invocable needs a 264 org, and the validation commands.
+Read `skills/mcp-integration/SKILL.md` first — it has the rules, the commands that stand
+the surface up, and the validation commands. `references/build-surface.md` beside it lists
+the surface layer by layer and says why the clone invocable needs a 264 org.
 
 ## Contents
 

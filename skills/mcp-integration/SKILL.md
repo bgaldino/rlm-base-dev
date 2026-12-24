@@ -47,9 +47,10 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login, `mcp_multiplex_proxy.py`,
   `write_connector_config.py`). See `scripts/mcp/README.md`. Standing it up needs a full
   clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
-  CLI. What it ships, layer by layer, is in [build-surface.md](references/build-surface.md). Its ECA deploy is refused on an org created on
-  264.15 or later (Quick Rule 1). From *Standing It Up* on, the sections are about
-  this path unless they name the Salesforce MCP Server.
+  CLI. What it ships, layer by layer, is in
+  [build-surface.md](references/build-surface.md). Its ECA deploy is refused on an org
+  created on 264.15 or later (Quick Rule 1). From *Standing It Up* on, the sections are
+  about this path unless they name the Salesforce MCP Server.
 
 Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
@@ -225,13 +226,13 @@ python3 scripts/mcp/mcp_multiplex_proxy.py --prime
 
 Client environment variables, and the steps without the custom server, are in
 [`build-surface.md`](references/build-surface.md#client-environment). Nothing here seeds demo data; that needs judgement
-about the existing catalog.
+about the existing catalog, since a QuantumBit-loaded org already has most of it.
 
 ## Connecting a Client
 
-The endpoint is on `api.salesforce.com`, never the My Domain host, and needs an ECA token: a Salesforce CLI
-token gets **401**. An active `McpServerAccess` row does not mean the server is served; verify with an MCP
-`initialize` plus `tools/list`. **Before connecting a client, or when an endpoint refuses one, read
+The endpoint is on `api.salesforce.com`, never the My Domain host, and needs an ECA token with the
+`mcp_api` scope: a Salesforce CLI token gets **401**. An active `McpServerAccess` row does not mean the server is
+served; verify with an MCP `initialize` plus `tools/list`. **Before connecting a client, or when an endpoint refuses one, read
 [`build-surface.md`](references/build-surface.md#gateway-endpoints)**: endpoint forms, ECA settings and each client's
 callback URL.
 
@@ -256,9 +257,9 @@ sf project retrieve start --metadata ExtlClntAppOauthSettings:RLM_McpClient_oaut
 `McpServerDefinition` entity at all, which means it lacks the MCP feature.
 
 **Read [`verification-status.md`](references/verification-status.md) when** a run warns about an unresolved identifier or
-lists a server as `NOT OFFERED`, the gateway answers 500, the clone class fails with `Type is not visible` (two
-Revenue settings are off, not a permission problem), or `sf org create scratch` reports
-`ProblemDeployingSettings` (it still exits 0, with those settings dropped).
+lists a server as `NOT OFFERED`, the gateway answers 500, the clone class fails with `Type is not visible`
+(`enableCoreCPQ` or `enableTransactionCloning` is off, not a permission problem), or `sf org create scratch` on a
+264 dev hub reports `ProblemDeployingSettings` (it still exits 0, with the whole `RevenueManagementSettings` block dropped).
 
 ### Org read-back
 

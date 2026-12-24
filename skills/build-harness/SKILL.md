@@ -96,8 +96,8 @@ Start harness and TUI builds from the main checkout or from a regular `git clone
 worktree: CumulusCI resolves past it to the enclosing checkout and builds that code, or finds no project.
 `cci project info` looks normal there, so check that `test -d .git` succeeds in the folder you start from.
 
-Before any org is created or resumed, the harness checks this and the scenario's flags. **When a run stops
-with target `project_root_flags` or `flag_rules`, read
+Before any org is created or resumed, the harness checks this and the scenario's flags. **When `run` or `resume`
+stops with target `project_root_flags` or `flag_rules`, read
 [`build-location-and-preflight.md`](references/build-location-and-preflight.md)** for the cause and whether to retry.
 
 ### Run every scenario in the matrix
@@ -121,7 +121,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ### Keep an org for a multi-day build
 
 - An org's lifetime is fixed when it is created. Harness CLI: the scenario's `days` (`1` in every shipped
-  scenario). TUI: prefilled with `30`, editable in the wizard. `run` and `resume` have no `--days` option.
+  scenario). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
 - For a longer-lived org, set a larger `days` in a copy of the scenarios file and pass `--scenarios-file <copy>`
   to `run` and to `resume`.
 - `--keep-orgs` only skips the delete after a success; it does not lengthen the org's life. Pass it on `resume`
@@ -136,8 +136,9 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 Concurrent runs are supported for Robot output only. SFDMU loads, the settings files under
 `unpackaged/pre/2_settings/` and `unpackaged/post_ux/` are still shared, so overlapping runs can collide there.
-Give each run its own `--run-id` and each scenario its own `org_alias_prefix`: the alias ends in the last 12
-characters of the run id, so two runs of one scenario whose ids end alike build the same org.
+Give each run its own `--run-id` and each scenario its own `org_alias_prefix` (or none, so the default
+`harness-<scenario_id>` applies). The alias ends in the last 12 characters of the run id (every `run-` removed,
+lowercased), so two runs of one scenario whose ids match there, ignoring case, build the same org.
 **Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
 before starting a second run**, for the commands and naming rules.
 
@@ -198,8 +199,8 @@ python -m venv .harness/tui-venv
 
 ## Run Artifacts to Inspect
 
-Start with `.harness/runs/<run_id>/run_summary.json` and `report.md`, then the failed scenario's
-`scenarios/<scenario_id>/scenario.log`, `step_results.jsonl` and `robot_results/`. For the full list, and
+`.harness/runs/<run_id>/` holds a CLI run's `run_summary.json` and `report.md`; its `scenarios/<scenario_id>/` holds
+`scenario.log`, `step_results.jsonl` and `robot_results/` (the last Robot-backed step only). For the full list, and
 the TUI's files, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#run-artifacts-to-inspect).
 
 ## Resume and Failure Policy
@@ -234,10 +235,11 @@ Failure classes are heuristic:
 
 ### Resumable UI flakes on fresh orgs
 
-A Robot-backed step can fail on a freshly created org and pass on `resume` with no change. Resume once before
-investigating; if the same step fails again, open its Robot log and treat it as a real failure. **When a
-Robot-backed step fails, compare it with the known cases in
-[`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
+Two Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change:
+`enable_document_builder_toggle` and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
+compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
+For those, resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure.
+Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two builds wrote the same `output.xml`.
 
 ---
 
