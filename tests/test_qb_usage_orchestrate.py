@@ -17,6 +17,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -85,10 +86,10 @@ class FakeOrg:
         self.sleeps.append(seconds)
 
 
-def run(fake, passes=4, quiet_window=60):
+def run(fake, passes=4, quiet_window=60, org_check=None):
     qb.sf_query = fake.query
     qb.sf_apex = fake.apex
-    qb.usage_tools_problems = fake.needs
+    qb.usage_tools_problems = org_check or fake.needs
     qb.time = types.SimpleNamespace(sleep=fake.sleep)
     out = io.StringIO()
     error = None
@@ -339,6 +340,25 @@ found, err, sf = problems(HAS_CLASS, ACTIVE, flow="it's")
 check("a flow name is quoted as a SOQL literal",
       "WHERE ApiName = 'it\\'s'" in sf.commands[1][4], sf.commands[1][4])
 
+found, err, _ = problems([], ACTIVE)
+check("a sentence does not claim more than the read shows",
+      "was found in this org" in found[0] and "this user cannot see it" in found[0], str(found))
+found, err, _ = problems(HAS_CLASS, [])
+check("for the flow too",
+      "was found in this org" in found[0] and "this user cannot see it" in found[0], str(found))
+
+found, err, sf = problems(HAS_CLASS, [], flow="ns__My_Flow")
+check("a namespaced flow name the read does not find is a warning, not a stop",
+      found == [] and "warning" in err and "ns__My_Flow" in err and "not been verified" in err,
+      f"{found} {err!r}")
+found, err, sf = problems(HAS_CLASS, [{"ApiName": "ns__My_Flow", "IsActive": True}],
+                          flow="ns__My_Flow")
+check("a namespaced flow name the read finds says nothing", found == [] and err == "",
+      f"{found} {err!r}")
+found, err, sf = problems([], [], flow="ns__My_Flow")
+check("and a missing class still stops beside it",
+      len(found) == 1 and "no Apex class" in found[0] and "warning" in err, f"{found} {err!r}")
+
 print("a read that fails is reported and not counted")
 found, err, _ = problems("sObject type 'ApexClass' is not supported", ACTIVE)
 check("a failed class read leaves nothing in the list", found == [], str(found))
@@ -381,5 +401,40 @@ check("the default flow and where it comes from",
 check("and orchestrate's Apex names the same two",
       needs.USAGE_CLASS in qb.START_ORCH and f"'{needs.DEFAULT_FLOW}'" in qb.START_ORCH,
       qb.START_ORCH)
+
+print("orchestrate with the real check, end to end")
+
+
+def run_with_real_check(classes, flows):
+    """cmd_orchestrate with the real check; only `sf data query` (subprocess.run) is faked."""
+    fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
+    sf = FakeSf(classes, flows)
+    err = io.StringIO()
+    real_run, subprocess.run = subprocess.run, sf
+    try:
+        with contextlib.redirect_stderr(err):
+            code, out, _ = run(fake, passes=1, org_check=needs.usage_tools_problems)
+    finally:
+        subprocess.run = real_run
+    return code, out, err.getvalue(), fake, sf
+
+
+code, out, err, fake, sf = run_with_real_check("no auth", "no auth")
+check("two failed reads: it says so twice and carries on to send its Apex",
+      code == 0 and fake.apex_runs == 1 and err.count("could not check") == 2,
+      f"code={code} apex_runs={fake.apex_runs}\n{err}")
+check("the reads went out with the environment orchestrate's other reads use",
+      len(sf.envs) == 2 and all(e and e.get("SF_TEMP_SHOW_SECRETS") == "true" for e in sf.envs),
+      str([sorted(e or {})[:3] for e in sf.envs]))
+
+code, out, err, fake, sf = run_with_real_check(HAS_CLASS, INACTIVE)
+check("an inactive flow: a warning, and it carries on to send its Apex",
+      code == 0 and fake.apex_runs == 1 and "warning" in err and "Nothing was started" not in out,
+      f"code={code} apex_runs={fake.apex_runs}\n{err}\n{out}")
+
+code, out, err, fake, sf = run_with_real_check([], ACTIVE)
+check("a class the read does not find: exit 3, its sentence, no Apex",
+      code == 3 and fake.apex_runs == 0 and "no Apex class RLM_UsageOrchestrationController" in out
+      and "Nothing was started." in out, f"code={code} apex_runs={fake.apex_runs}\n{out}")
 
 sys.exit(harness.finish())

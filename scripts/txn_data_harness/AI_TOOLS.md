@@ -91,8 +91,9 @@ Invokes `RLM_UsageOrchestrationController.startOrchestration(...)` via
 anonymous Apex to start `RLM_OrchestrateUsageManagement` (or another flow
 via `--flow-name`). Before it sends the Apex it reads the org for that class
 and for the flow; if either is missing it says which, starts nothing and
-exits 1. A read that fails ("could not check") or a flow with no active
-version (a warning) is reported and the command carries on. The job runs asynchronously, processes **every** usage
+exits 1. A read that fails ("could not check"), a flow with no active
+version, or a namespaced flow name (`ns__Flow`) the read does not find
+(both warnings) is reported and the command carries on. The job runs asynchronously, processes **every** usage
 product in the org, and typically takes ~15 minutes. Fires and exits — no
 polling. Run **once per batch** after `usage`-stage scenarios finish, then
 monitor in Setup → Monitor Workflow Services and verify rated output by

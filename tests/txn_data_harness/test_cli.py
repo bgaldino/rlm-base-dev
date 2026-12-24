@@ -207,6 +207,30 @@ def test_rate_carries_on_when_the_org_could_not_be_read(monkeypatch, capsys) -> 
     assert "Nothing was started." not in captured.err
 
 
+def test_rate_stops_on_what_the_real_check_does_not_find(monkeypatch, capsys) -> None:
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command[:3])
+        return type("Proc", (), {
+            "returncode": 0,
+            "stdout": json.dumps({"status": 0, "result": {"records": [], "totalSize": 0}}),
+            "stderr": "",
+        })()
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+
+    exit_code = cli.main(["rate", "--org", "sf-alias"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert commands == [["sf", "data", "query"], ["sf", "data", "query"]]
+    assert "ERROR: rate: no Apex class RLM_UsageOrchestrationController was found" in captured.err
+    assert "ERROR: rate: no flow RLM_OrchestrateUsageManagement was found" in captured.err
+    assert "Nothing was started." in captured.err
+    assert "Kicking off" not in captured.out
+
+
 def test_rate_refuses_a_bad_flow_name_before_it_reads_the_org(monkeypatch, capsys) -> None:
     seen = _rate_stubs(monkeypatch, [])
 
