@@ -92,7 +92,7 @@ why `--bind-extra-lines` is off by default.
 A `UsageModelType = Pack` product draws down against an anchor's wallet and cannot
 stand alone — activation fails with *"the usage product is missing a binding
 instance"*. Bind it to an anchor asset that already exists on the account, or, when the anchor is
-bound to an account, contract or custom object, to that same target with `--binding-target`
+bound to the account, to the account too with `--binding-target account`
 ([binding-targets.md](binding-targets.md)):
 
 ```bash
@@ -152,7 +152,7 @@ python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
 | `--selling-model` | Pick the PricebookEntry by model **NAME** (e.g. `Term Monthly`) or TYPE. A type matching several entries is **rejected as ambiguous** rather than guessed |
 | `--link-commitment ANCHOR_SKU` | Post-assetization `UsageCmtAssetRelatedObj` link — **required** for a commitment to affect rating |
 | `--anchor-sku ANCHOR_SKU` | Bind to an existing anchor asset (a Pack needs this or `--binding-target`) |
-| `--binding-target account\|ID` | Bind to the quote's own account, or to a contract or `BindingObjectCustomExt` record id, so assets share one wallet. See [binding-targets.md](binding-targets.md) |
+| `--binding-target account\|ID` | Bind to the quote's own account, or to a contract or `BindingObjectCustomExt` record id, so assets share one wallet (sharing measured on an account only). See [binding-targets.md](binding-targets.md) |
 | `--allow-existing-asset` | Proceed when the account already has an asset for the SKU; the poll then requires a **new** asset id |
 | `--with-sku SKU` | Additional product on the **same** quote. **Not** for Commit products — those need a separate sale plus `--link-commitment` |
 | `--billing-frequency` | Mandatory for TermDefined/Evergreen (default `Monthly`) |

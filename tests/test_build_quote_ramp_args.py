@@ -173,13 +173,14 @@ expect("scoped to this target and this asset",
        any("BindingObjectId = '001A'" in q and "SourceAssetId IN ('02iA')" in q for q in queries), True)
 
 
-def built_with(target):
-    """(target sent with the quote, target the usage check is given) for one build_one run."""
+def built_with(target, model="Anchor"):
+    """(target sent with the quote, target the usage check is given) for one build_one run, or
+    None if build_one refused it before creating the opportunity."""
     seen = {}
     stubs = {
-        "sf_query": lambda org, soql: [],
-        "create_opportunity": lambda *a, **k: {"ACCOUNT_ID": "001A", "OPP_ID": "006A", "CURRENCY": "USD",
-                                               "SKU0_SELLING_MODEL": "TermDefined"},
+        "sf_query": lambda org, soql: [{"UsageModelType": model}] if "FROM Product2" in soql else [],
+        "create_opportunity": lambda *a, **k: seen.update(created=True) or {
+            "ACCOUNT_ID": "001A", "OPP_ID": "006A", "CURRENCY": "USD", "SKU0_SELLING_MODEL": "TermDefined"},
         "place_quote": lambda org, ids, *a, **k: seen.update(sent=ids.get("BINDING_TARGET_ID", "")) or "0Q0",
         "wait_for_quote": lambda *a: "Completed", "create_order": lambda *a: "801A",
         "wait_for_calculation": lambda *a: ("Completed", None), "activate_order": lambda *a: {},
@@ -194,6 +195,8 @@ def built_with(target):
             setattr(bq, name, stub)
         with contextlib.redirect_stdout(io.StringIO()):
             bq.build_one("x", "A", args)
+    except bq.StepError:
+        return "refused late" if seen.get("created") else None
     finally:
         for name, fn in real.items():
             setattr(bq, name, fn)
@@ -203,5 +206,9 @@ def built_with(target):
 expect("'account' becomes the quote's own account id, sold and checked", built_with("account"), ("001A", "001A"))
 expect("a record id is sold and checked as given", built_with(CONTRACT), (CONTRACT, CONTRACT))
 expect("no option sells and checks an unbound asset", built_with(""), ("", ""))
+expect("a commitment product is refused before the opportunity exists",
+       [built_with("account", m) for m in ("Commit", "CommitmentQuantity", "CommitmentSpend")], [None] * 3)
+expect("a pack can be bound to the account", built_with("account", "Pack"), ("001A", "001A"))
+expect("a commitment without the option still sells", built_with("", "Commit"), ("", ""))
 
 sys.exit(harness.finish())

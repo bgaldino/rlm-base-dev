@@ -115,8 +115,8 @@ consumption quietly drains the anchor's grant at the anchor's undiscounted rate.
 >       WHERE DeveloperName = 'Commitment_based_Rate_Adjustment'"
 > ```
 
-**A Pack product needs an anchor** it can draw against. If the anchor is bound to an account,
-contract or custom object, bind the pack to that same target with `--binding-target` instead
+**A Pack product needs an anchor** it can draw against. If the anchor is bound to the
+account, bind the pack to the account too, with `--binding-target account`
 ([binding targets](../../skills/usage-consumption/references/binding-targets.md)):
 
 ```bash

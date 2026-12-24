@@ -326,15 +326,14 @@ at a glance which is which.
 than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and verified.
 `QB-TOKENS-PACK` and `QB-DAT-THPT` both use `GrantBindingType = Target` with
 `GrantBindingTargetType = Product` (`qb-rating/UsagePrdGrantBindingPolicy.csv`). Binding to an
-**account** is scenario 10; a **contract** or **custom object** target works the same way and is
-listed below.
+**account** is scenario 10; a **contract** or **custom object** target is listed below.
 
 ### Built and demoable today — no scenario written
 
 | Permutation | Where the setup already is |
 |---|---|
 | **Multicurrency commitments** | All 6 commit SKUs (`QB-CMT-TKN-FLAT/EACH/TIER/BND`, `QB-QTY-CMT`, `QB-MTY-CMT`) carry `PricebookEntry` rows in **7/7** currencies. Build is complete; only USD/GBP/AUD have been exercised at runtime. Only the 4 token SKUs can demo consumption: `QB-QTY-CMT` and `QB-MTY-CMT` sell but never rate (scenario 9) |
-| **Binding target types `Contract` / `Custom`** (a wallet per contract, or per tenant) | Scenario 10 with a `Contract` or `BindingObjectCustomExt` record id as the `--binding-target`. One `QB-DB` on each rated 625.00 USD on the standard profile (600.00 storage + 25.00 CPU), 264, 2026-12-24. No design-time row is needed, a product can carry only one, and the platform writes the target's rates itself. A fresh org has no `BindingObjectCustomExt`, so create one named after the tenant first |
+| **Binding target types `Contract` / `Custom`** (a wallet per contract, or per tenant) | Scenario 10 with a `Contract` or `BindingObjectCustomExt` record id as the `--binding-target`. One `QB-DB` on each rated 625.00 USD on the standard profile (600.00 storage + 25.00 CPU), 264, 2026-12-24; two assets sharing one was run only on an account. No design-time row is needed, a product can carry only one, and the platform writes the target's rates itself. A fresh org has no `BindingObjectCustomExt`, so create one named after the tenant first |
 
 ### Built and silently active — never isolated or asserted
 

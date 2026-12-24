@@ -122,10 +122,8 @@ verify              → amount = qty × rate, commitment before grant
 
 Usage needs an asset carrying entitlements, and the interesting cases are
 **backdated** so a period has closed. `scripts/build_quote_to_asset.py` produces that
-state reproducibly. Read the sub-file before touching quote creation — it records
-which v67.0 endpoints are gone and the billing-frequency rule for TermDefined lines
-([billing-setup](../billing-setup/SKILL.md) item 3). Use Place, as the script
-does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
+state reproducibly. Read the sub-file before touching quote creation. Use Place, as
+the script does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
 
 ### 2. Record usage
 

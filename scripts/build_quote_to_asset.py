@@ -1012,6 +1012,14 @@ def build_one(org, account, args):
             "(Account Utilities / RLM_AccountUtilities), or pass "
             "--allow-existing-asset to require a NEW asset id instead.")
 
+    # Before the Opportunity is inserted: the platform refuses a bound commitment line only
+    # when the quote is placed.
+    if args.binding_target and any(
+            (r["UsageModelType"] or "").startswith("Commit") for r in sf_query(
+                org, f"SELECT UsageModelType FROM Product2 WHERE StockKeepingUnit = {soql_str(args.sku)}")):
+        raise StepError(f"{args.sku} is a commitment product, which can't have a binding target; "
+                        "drop --binding-target and link it with --link-commitment")
+
     skus = [args.sku] + list(args.with_sku or [])
     ids = create_opportunity(org, account, skus, args.start,
                              args.end, args.billing_timing, args.selling_model,

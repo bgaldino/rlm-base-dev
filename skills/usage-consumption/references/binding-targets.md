@@ -16,7 +16,7 @@ and `QB-DAT-THPT` (a Pack), USD, one closed month of usage.
 | Design time | `UsagePrdGrantBindingPolicy` (`GrantBindingType`, `GrantBindingTargetType`) | Whether a line *must* have a target |
 | Runtime | `QuoteLineItem.BindingInstanceTargetId` | The actual target: an account, contract, `BindingObjectCustomExt`, asset or quote line |
 
-The runtime value takes effect whatever the policy says:
+In every combination run, the runtime value took effect whatever the policy said:
 
 | Design-time policy | Runtime target | Result |
 |--------------------|----------------|--------|
@@ -24,13 +24,13 @@ The runtime value takes effect whatever the policy says:
 | Self | the quote's account, a contract, a custom object | Activates, and the binding is used. No matching policy row is needed |
 | Target / Product (a Pack) | an account | Activates, and the binding is used |
 | Target / Account | none | The quote and order are created, then **activation fails**: "missing a binding instance". The account isn't filled in for you |
-| any | another account | Refused when the quote is placed: the target must match the quote's account |
+| Self | another account | Refused when the quote is placed: the target must match the quote's account |
 
 The quote line's *Manage Usage Resources* window also offers every type whatever the policy
 [Measured: 2026-07-25, built TSO org], so a rep can bind a Self product by accident, for good.
 
 So a non-Product target needs no new data in the `qb-rating` plan. Changing a product's policy to
-Target only adds the requirement; it breaks every sale that doesn't pass a target.
+Target only adds the requirement: a sale that doesn't pass a target then fails at activation.
 
 **One policy per product.** A second `UsagePrdGrantBindingPolicy` row for the same product is
 refused, whatever its type ("Select a Product that's not already associated with another Usage
@@ -43,7 +43,7 @@ and `Self` refuses one.
 |---|---|---|
 | Rates | `AssetRateCardEntry`, on the asset | `BindingObjectRateCardEntry`, on the target, with `SourceAssetId` naming the asset. **No** `AssetRateCardEntry` |
 | Policies | `BindingObjUsageRsrcPlcy` on the asset | `BindingObjUsageRsrcPlcy` on the target, created once for the first asset |
-| Wallet | One `UsageEntitlementAccount` per asset | One per target, shared by every asset bound to it |
+| Wallet | One `UsageEntitlementAccount` per asset | One per target. Two assets and a pack shared it on an account; sharing on a contract or custom object was not run |
 | Rated rows | One `UsageRatableSummary` per asset, resource and period, `AssetId` set | One per **target**, resource and period, **`AssetId` empty** |
 
 The platform writes the rate, policy and wallet rows when the order is activated. Don't seed them.
@@ -59,6 +59,10 @@ transfer against its 100 GB grant rated 50 GB.
 anchor asset and resource, with `AssetId` set. In the 40 TB case the rows were 10 TB for 150.00
 and 30 TB for 450.00 although both assets used 30 TB, so don't expect an even split; only the sum
 matches the rated row.
+
+**Currency.** `BindingObjectRateCardEntry` has no `CurrencyIsoCode`; the currency is its
+`RateUnitOfMeasureId`. One `QB-DB` bound to a GBP account got GBP rate units, and its rated rows and
+billing items came out in GBP: 40 TB at 11.22 = 448.80 and 5,000 minutes at 0.0037 = 18.50.
 
 Where the target id appears: `BindingInstanceTargetId` on `QuoteLineItem`, `OrderItem`, `Asset`
 and `AssetStatePeriod` (empty for Self), and `GrantBindingTargetId` on
@@ -129,10 +133,12 @@ rates, Usage Management picks the cheapest, and a later asset or pack overrides 
 
 ## Not measured
 
+- More than one asset, or a pack, on a contract or custom object.
 - Completing a sale with the target picked in the quote line UI (these ran through Place Sales
   Transaction), and access for users other than an admin.
 - A commitment linked to an anchor that is itself bound to an account, contract or custom object.
 - Amending, renewing or cancelling one of several assets that share a wallet.
 - Different negotiated rates on one target.
 - Invoicing a shared wallet.
+- Currencies other than USD and GBP, and a non-USD wallet shared by more than one asset.
 - Reloading `qb-rates` while `BindingObjectRateCardEntry` rows exist.
