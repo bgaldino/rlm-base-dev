@@ -5,8 +5,8 @@ description: >-
   Cloud: apply cash or credit to an invoice, unapply it, payment runs, saved payment
   methods, retries, lockbox matching, refunds, credit memos, debit memos and turning one
   into an invoice, legal entities, accounting periods, general ledger accounts and rules,
-  and transaction journals. Use when taking or applying a payment, crediting or writing off
-  an invoice, asking why a payment run charged or skipped an item, closing or reopening an
+  and transaction journals. Use when taking or applying a payment, crediting an invoice
+  or writing off what a payment left, asking why a payment run charged or skipped an item, closing or reopening an
   accounting period, or finding a missing or doubled journal. Invoice runs, previews, voids
   and tax: billing-operations. Dunning and overdue accounts: collections. Billing
   frequency, policies, treatments and payment terms: billing-setup. Schema:
@@ -42,7 +42,7 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
    level, payments first or credits first, and the match rules are Billing Settings, and
    they change what a balance means [Help: ind.billing_setup_payments_configure] [Help: ind.billing_setup_credit_memos_payments_application_rules]
    ([payments-and-credits.md](references/payments-and-credits.md)). Line Level is the default.
-2. **At Line Level, apply to invoice lines, not to the invoice.** The apply call refused an invoice id as `appliedToId`
+2. **At Line Level, apply to invoice lines, not to the invoice.** The payment apply call refused an invoice id as `appliedToId`
    [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0].
 3. **A payment run takes only items that are Ready for Processing on Open schedules**
    [Help: ind.billing_payment_batch_run_overview]. Route items to different runs with
@@ -50,7 +50,7 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
    ([Payment runs](references/payments-and-credits.md#payment-runs)).
 4. **Apply the payment first, then write off the rest** under its own reason code. A payment applied after the write-off was
    refused [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. The platform ships the Reason Code picklist
-   empty, so add the value first ([steps](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).
+   empty [Measured: 2026-11-27, 264, fresh scratch build, API 68.0], so add the value first (a build with `collections` on adds "Bad Debt") ([steps](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).
 5. **Legal entity is the accounting key.** It is required for financial accounting, it
    selects tax treatments when a tax policy says Legal Entity, and every journal and
    accounting period hangs on it [Help: ind.billing_legal_entity_default]
@@ -58,7 +58,7 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
 6. **A close checks the order of periods, not whether the work in them is finished.** It did not refuse a draft invoice dated
    in the period [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Count the open work first
    ([What a close checks](references/accounting.md#what-a-close-checks)).
-7. **Every matching ledger rule posts.** Rules of equal priority add up, so each invoice line can get several pairs of journals
+7. **Matching ledger rules of equal priority all post.** They add up, so each invoice line can get several pairs of journals
    [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. Give them different priorities, or criteria that exclude each other
    ([rules and journals](references/accounting.md#chart-of-accounts-rules-and-journals)).
 8. **Read back each stage before the next**: payments, then credits, then journals; see [Org read-back](#org-read-back).
@@ -67,15 +67,17 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
 
 - **DO NOT** write off, void or delete as a shortcut for a wrong amount. Each has its own
   effect on credits, tax and journals ([payments-and-credits.md](references/payments-and-credits.md)).
-- **DO NOT** leave a collection plan's promise items open once the customer has paid another way: a run charged such an item in full, also
-  when every invoice on the plan was settled [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Cancel the open items
+- **DO NOT** leave a collection plan's promise items open once the customer has paid another way: a run sent the gateway
+  such an item's full amount, also when every invoice on the plan was settled (a test adapter that declined every charge; no money moved)
+  [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. Cancel the open items
   ([Payment runs](references/payments-and-credits.md#payment-runs)).
 - **DO NOT** take a successful HTTP status from the rule-based apply call as proof. With nothing eligible it answered 2xx with `isSuccess` false
   [Measured: 2026-11-26, 264, scratch, API 68.0].
 - **DO NOT** use one unfiltered ledger rule for application rows (`PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`): an unapply then posted in
   the same direction as the apply. Split the rules by `Type`
   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
-- **DO NOT** demonstrate the ledger on the rules this repo loads as they are: three active invoice line rules of priority 1 overlap
+- **DO NOT** demonstrate the ledger on the rules this repo loads as they are: three active invoice line rules of priority 1 for the US entity overlap
+  [Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]
   ([What the repo ships](references/accounting.md#what-the-repo-ships)).
 - **DO NOT** state a number, amount, count or elapsed time for any stage as fact unless a
   `[Measured: ...]` tag covers it, and then quote its date and release. Otherwise say "not
@@ -92,7 +94,7 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
 | Legal entities, accounting periods, ledger accounts, journals | [accounting.md](references/accounting.md) |
 | Check that balances agree with their applications; an invoice's balance on a past date | `billing-operations` → [verification.md](../billing-operations/references/verification.md) |
 | Schedules, invoice runs, previews, voiding and rebilling an invoice, tax engines and treatments | [billing-operations](../billing-operations/SKILL.md) |
-| Collection plans, promises to pay, dunning, late fees, disputes, collections permissions and dashboards | `collections` (Billing collections; Collections and Recovery is a different product) |
+| Collection plans, promises to pay, dunning, late fees, disputes, the write-off quick action and console, collections permissions and dashboards | `collections` (Billing collections; Collections and Recovery is a different product) |
 | Billing frequency, policies, treatments, milestones, payment terms | `billing-setup` |
 | Credit values after an amendment, cancellation or backdated change | `asset-lifecycle-changes`; `rlm-business-apis` → `backdated-asset-lifecycle.md` |
 | Payments and credits on demo invoices in bulk | `txn-data-harness` (settlement stages) |
@@ -121,7 +123,8 @@ A snapshot; the files are the source [Repo]:
   rules, accounting periods) and `qb-tax/README.md` (legal entities).
 - Payments metadata: the `prepare_payments` flow (webhook site, payment settings, refund UI).
   The Apply Payment flow and quick action ship in `unpackaged/post_billing/`.
-- Aging and journals on the Billing UI: `unpackaged/post_billing_ui/`, deployed by `deploy_post_billing_ui`.
+- Aging and journals on the Billing UI: `unpackaged/post_billing_ui/`, deployed by `deploy_post_billing_ui`
+  (its generator script is a one-shot bootstrap; do not re-run it).
 - One credit and one payment applied at Line Level were run end to end in the quote-to-cash chain (2026-11-26;
   `docs/guides/quote-to-cash-runbook.md`).
 
@@ -150,7 +153,7 @@ Confirm a field that errors with `sf sobject describe --sobject <Object> --targe
 ## Examples
 
 **"The customer short-paid; write off the rest."** Add the reason code and its ledger rule, apply the payment to the invoice's
-lines, then write off the remainder, and wait for `WriteOffStatus`
+lines, then write off the remainder, and wait for `WriteOffStatus` `Completed` with `Balance` 0
 ([steps and measurement](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).
 
 **"Close December."** Count drafts, unprocessed and unapplied payments and unbilled schedules by legal entity, decide on each,
@@ -159,6 +162,8 @@ check that the previous period is closed and a next one exists, then close and w
 
 **Routing.** "Why was this account not invoiced?" is `billing-operations`; "why did the run not charge this
 invoice?" is this skill; "send a reminder for the overdue invoice" is `collections`.
+"Write off what is left after a short payment", its API call and its journals are this skill; a collector writing off an overdue balance
+from the invoice page is `collections`.
 
 ## Validation Checks
 

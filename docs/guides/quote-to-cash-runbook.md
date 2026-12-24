@@ -16,7 +16,7 @@ prerequisites, flags and the full cleanup recipes; this page is the procedure.
 What the verifier checks, and the formulas, are in the `billing-operations`
 skill: [`verification.md`](../../skills/billing-operations/references/verification.md).
 
-> **Working with a coding agent?** Use the [txn-data-harness](../../skills/txn-data-harness/SKILL.md) skill and the [billing-operations](../../skills/billing-operations/SKILL.md) skill. Each skill's "Needs" line says what its
+> **Working with a coding agent?** Use the [txn-data-harness](../../skills/txn-data-harness/SKILL.md) skill, the [billing-operations](../../skills/billing-operations/SKILL.md) skill and, for the credit and payment stages, the [billing-payments](../../skills/billing-payments/SKILL.md) skill. Each skill's "Needs" line says what its
 > steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 >
