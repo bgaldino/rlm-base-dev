@@ -47,9 +47,10 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login, `mcp_multiplex_proxy.py`,
   `write_connector_config.py`). See `scripts/mcp/README.md`. Standing it up needs a full
   clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
-  CLI. Its ECA deploy is refused on an org created on
-  264.15 or later (Quick Rule 1). From *The Surface* on, the sections are about this
-  path unless they name the Salesforce MCP Server.
+  CLI. What it ships, layer by layer, is in
+  [build-surface.md](references/build-surface.md). Its ECA deploy is refused on an org
+  created on 264.15 or later (Quick Rule 1). From *Standing It Up* on, the sections are
+  about this path unless they name the Salesforce MCP Server.
 
 Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
@@ -85,8 +86,8 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
    (`salesforce-mcp-server.md`).
 4. **The clone invocable is one class at API 68.0.** `unpackaged/post_mcp_custom` carries the
    async-capable copy (tracker contract); the baseline is release 264, so there is no
-   version gate or overlay. It does not compile on an older org. See *Release Skew*
-   below for the pre-264 history.
+   version gate or overlay. It does not compile on an older org. The pre-264
+   history is in [build-surface.md](references/build-surface.md#release-skew--history-of-the-clone-invocable).
 5. **`configure_mcp_servers` resolves prerequisites before writing.** A missing clone
    invocable fails the task with nothing modified, and an `McpServerAccess` linked to the
    wrong server (`McpServerId` must be null for hosted, the definition id for custom)
@@ -160,9 +161,9 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 8. **DO NOT** commit a re-retrieved ECA without stripping `OrgId`, `consumerKey` and
    `oauthLink` first.
 9. **DO NOT** treat an active `McpServerAccess` row as proof a server is served (see
-   *Gateway Endpoints*).
+   *Connecting a Client*).
 10. **DO NOT** leave a custom-server tool without a binding. The gateway then fails the
-    whole server with a 500, not just that tool (*Verification Status*).
+    whole server with a 500, not just that tool ([verification-status.md](references/verification-status.md#verification-status)).
 11. **DO NOT** write new client code or tools that depend on `headless-360` (retires
     2027-03-08), on the hosted `revenue-cloud` server (Revenue Cloud MCP pilot, being withdrawn), or
     on a new ECA with the `mcp_api` scope (refused from 264.15). Target the Salesforce MCP Server
@@ -172,23 +173,6 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 12. **DO NOT** add a scratch feature to request the Headless Toolkit, or look for one in
     internal support tooling. Its org permission opts out of scratch features and is set by the edition
     licence.
-
-## The Surface
-
-| Layer | Artifact | Where it lives | Applied by |
-|---|---|---|---|
-| Client identity | `ExternalClientApplication RLM_McpClient` + 4 OAuth/policy components | `unpackaged/post_mcp/` | `deploy_post_mcp` |
-| Custom tool backing | `ApexClass RLM_CloneSalesTransaction` (+ `RLM_CloneSalesTransactionTest`), 68.0, with the tracker contract | `unpackaged/post_mcp_custom/classes/` | `deploy_post_mcp_custom` |
-| Invocable access | `RLM_McpSalesTransactions` permission set | `unpackaged/post_mcp_custom/permissionsets/` | `deploy_post_mcp_custom` |
-| Hosted servers | `McpServerAccess` activations | `tasks/rlm_mcp.py` → `CORE_HOSTED`, `PLATFORM_HOSTED` | `configure_mcp_servers` |
-| Custom server (optional, `mcp_custom_server`) | `McpServerDefinition RLMSalesTransactions` (label `rlm-sales-transactions`) + 2 tools + 2 API bindings + its access | `tasks/rlm_mcp.py` → `CUSTOM_TOOLS` | `configure_mcp_servers` |
-| Per-person auth | PKCE login | `scripts/mcp/mcp_auth.py` | one browser click |
-| Connector | multiplex proxy + connector config (direct HTTP entry, no proxy, without the custom server) | `scripts/mcp/mcp_multiplex_proxy.py`, `write_connector_config.py` | local |
-
-The custom server's two tools demonstrate both binding styles: `placeSalesTransaction`
-binds `CONNECT` → `revenue-transactionmanagement`, and `cloneSalesTransaction` binds `CLASSIC` →
-`/actions/custom/apex/RLM_CloneSalesTransaction`. A tool needs `@McpIntegration` to be
-bound as `CONNECT`; clone does not carry it, which is why it goes through an invocable.
 
 ## The Salesforce MCP Server (264.15 and later)
 
@@ -210,18 +194,6 @@ strength of it.
 `tool-design.md` covers how to design an invocable as a tool (one intent, a confirm input
 for destructive writes, readable errors), the three binding styles (`CONNECT`, `CLASSIC`,
 `API_CATALOG` with `aa:apex-<Class>`), and the tool flags a server definition can set.
-
-## Release Skew — History of the Clone Invocable
-
-Before the baseline reached 264 the class existed in two copies, because 262 / v67.0
-lacks the async members (`input.contextId`, `output.trackerId`, `output.trackerUrl`)
-and ConnectApi **input** representations reject `JSON.serialize` and
-`JSON.deserialize`, so no single source compiled on both. The copies were collapsed
-into the single 68.0 class, now in `unpackaged/post_mcp_custom/`; the overlay directory,
-`DeployMcpOverlay`, `deploy_post_mcp_264` and the parity test are gone. The class
-therefore needs a 264 org. Do not backport it to 262 by adding a second copy without
-a caller who still needs one — a null `trackerId` invites a caller, especially an LLM
-driving this as an MCP tool, to poll a handle that will never exist.
 
 ## Standing It Up
 
@@ -252,60 +224,17 @@ python3 scripts/mcp/mcp_auth.py login
 python3 scripts/mcp/mcp_multiplex_proxy.py --prime
 ```
 
-Without the custom server, `export RLM_MCP_CUSTOM_SERVER=0` (before or after the `eval`;
-`env` does not pin the server list) and skip the login and the proxy:
-`write_connector_config.py <sf-alias>` writes a direct HTTP entry and the client logs in.
+Client environment variables, and the steps without the custom server, are in
+[`build-surface.md`](references/build-surface.md#client-environment). Nothing here seeds demo data; that needs judgement
+about the existing catalog, since a QuantumBit-loaded org already has most of it.
 
-Env vars: `RLM_MCP_ORG`, `RLM_MCP_ECA`, `RLM_MCP_PROFILES`, `RLM_MCP_STATE`,
-`RLM_MCP_AUTH_DIR`, `RLM_MCP_CUSTOM_SERVER`; `env` also exports `SF_INSTANCE`, `SF_CID`
-and `SF_USER_ID`. Relative `RLM_MCP_PROFILES`, `RLM_MCP_STATE` and `RLM_MCP_AUTH_DIR`
-paths resolve against the repo root. `write_connector_config.py` replaces only the
-`revenue-cloud` entry of an existing `.mcp.json`. Nothing here seeds demo data; that needs judgement about the
-existing catalog, since a QuantumBit-loaded org already has most of it.
+## Connecting a Client
 
-## Gateway Endpoints
-
-Default (org-pinned), verified 2026-10-17 on a production My Domain for
-`platform/headless-360`, `industries/revenue-cloud` and `custom/<name>`:
-
-```
-https://api.salesforce.com/platform/mcp/v1/d/<My Domain prefix>/<namespace>/<server>
-# custom server: .../d/<prefix>/custom/RLMSalesTransactions
-```
-
-- Legacy forms: `/v1/<ns>/<server>` and `/v1/sandbox/<ns>/<server>`.
-- Enhanced domains add an org-type label (sandbox, scratch, develop, demo,
-  trailblaze, ...) that is **not** part of the prefix. Scratch orgs use either
-  `.scratch.` or `.sandbox.`.
-- Non-production types fall back to the legacy base (sandbox/scratch to `/sandbox`)
-  because pinned routing is unverified there. `mcp_org.gateway_bases` implements this;
-  `SF_MCP_BASE` (first) or `SF_MCP_BASES` overrides it, but only while `SF_INSTANCE` names the same org, so an
-  override eval'd for one org does not follow the shell to another (`SF_CSEC` is scoped
-  the same way). Re-run `mcp_org.py env` after changing orgs; it unsets an `SF_MCP_SERVERS`
-  or `SF_MCP_BASE` left from the previous org.
-- A Salesforce CLI token gets **401**; an ECA token with the `mcp_api` scope is required,
-  and for the Salesforce MCP Server the ECA is the one agent registration creates.
-- A Tooling `McpServerAccess` row with `Active=true` does **not** mean the server is
-  served. Some servers need org permissions (for example the Revenue Cloud MCP pilot permission, for `revenue-cloud`).
-  Verify with an MCP `initialize` plus `tools/list`.
-
-## ECA Settings and Client Connections
-
-ECA settings that matter: PKCE required; consumer secret optional; JWT-based access
-tokens for named users **on**; client credentials, auth-code-and-credentials, device,
-JWT bearer and token exchange **off**; refresh token rotation on. `client_credentials`
-in the scripts is explicit opt-in (`SF_AUTH_MODE=client_credentials`) and needs that
-flow enabled on the ECA.
-
-| Client | Callback / how |
-|---|---|
-| Claude Code | `claude mcp add --transport http --client-id <consumer key> --callback-port <port> <name> <url>`; callback `http://localhost:<port>/callback` |
-| Claude Desktop / claude.ai | `https://claude.ai/api/mcp/auth_callback` |
-| Cursor | `cursor://anysphere.cursor-mcp/oauth/callback` |
-| MCP Inspector | `http://localhost:6274/oauth/callback/debug` |
-
-The shipped ECA registers only the localhost `/callback`, `localhost:1717` and claude.ai
-callbacks. Add others only for clients actually used.
+The endpoint is on `api.salesforce.com`, never the My Domain host, and needs an ECA token with the
+`mcp_api` scope: a Salesforce CLI token gets **401**. An active `McpServerAccess` row does not mean the server is
+served; verify with an MCP `initialize` plus `tools/list`. **Before connecting a client, or when an endpoint refuses one, read
+[`build-surface.md`](references/build-surface.md#gateway-endpoints)**: endpoint forms, ECA settings and each client's
+callback URL.
 
 ## Validation Checks
 
@@ -326,6 +255,11 @@ sf project retrieve start --metadata ExtlClntAppOauthSettings:RLM_McpClient_oaut
 
 `configure_mcp_servers` fails fast with a legible message when the org has no
 `McpServerDefinition` entity at all, which means it lacks the MCP feature.
+
+**Read [`verification-status.md`](references/verification-status.md) when** a run warns about an unresolved identifier or
+lists a server as `NOT OFFERED`, the gateway answers 500, the clone class fails with `Type is not visible`
+(`enableCoreCPQ` or `enableTransactionCloning` is off, not a permission problem), or `sf org create scratch` on a
+264 dev hub reports `ProblemDeployingSettings` (it still exits 0, with the whole `RevenueManagementSettings` block dropped).
 
 ### Org read-back
 
@@ -358,129 +292,10 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
 - **Gateway behaviour** (`tools/list` returns the tools, a call succeeds): not readable from the task
   or these queries. It needs a signed-in client; report it as unverified: human must read back.
 
-## Verification Status
-
-**`RLM_CloneSalesTransaction` passes its tests, 6/6, on a 264 demo org (2026-10-17).**
-`RunSpecifiedTests` on the deploy ran 0 tests there, so they were run separately with
-`sf apex run test`.
-
-- `configure_mcp_servers` on that org created the `RLMSalesTransactions` server, both
-  tools, both bindings and the access row, and the gateway's `tools/list` on
-  `.../d/<prefix>/custom/RLMSalesTransactions` returned both tools. `tools/call` on
-  `placeSalesTransaction` was not run (it writes a transaction).
-- **A CONNECT identifier is the API's `<api-domain>-<api-sub-domain>`, lowercased**,
-  and only operations whose OpenAPI `x-sfdc` block declares an MCP integration are
-  listed. [Platform behaviour, traced] 264 re-catalogued place from
-  `industries-revenue` to Revenue/TransactionManagement, so the binding is
-  `revenue-transactionmanagement`. The old identifier now fails with
-  `No "industries-revenue" identifier found for source "CONNECT"` — the pilot permission is not the
-  cause (it gates the hosted `revenue-cloud` server, not this lookup). A wrong
-  operation on a valid identifier fails differently, and lists the valid operations:
-  `No operation "<op>" found for identifier "<id>" ... Valid operations ... [...]`.
-  Use that to discover operations, as with `revenue-price` and
-  `revenue-productcatalogmanagement`.
-- **A tool with no binding makes the gateway answer 500 for the whole server**
-  ("An error occurred while retrieving server ..."). For that reason the task deletes
-  a tool whose binding it cannot create, and an unbound tool on the server that
-  `CUSTOM_TOOLS` does not define; a bound one it does not define is kept, with a warning. `placeSalesTransaction` is the reason the
-  server exists: the hosted `revenue-cloud` server exposes only a limited place
-  operation, and the full Place Sales Transaction API is marked for MCP, which makes
-  a CONNECT binding possible. [Platform behaviour, traced]
-- **An identifier the org does not resolve is a warning, not a failure.** The task
-  removes that tool, skips any other tool bound to the same identifier, and still
-  serves the rest of the server, so `prepare_rlm_org` with `mcp` on is not stopped at
-  step 36 by a catalog it cannot change. Any other binding failure still fails the
-  task. Re-run it once the org resolves the identifier; it creates only what is missing.
-- **An org bound under `industries-revenue` by an earlier run is rebound, not failed.**
-  `LEGACY_BINDINGS` in `tasks/rlm_mcp.py` lists bindings that no longer resolve; the
-  task deletes such a binding and creates the current one (`ToolId` is unique, so it
-  cannot add a second). A binding to anything else not expected still fails the task.
-- **Direct mode (custom server off) is not verified live.** Only the shape of the
-  `.mcp.json` HTTP entry is tested; Claude Code's own OAuth (metadata discovery, the
-  `mcp_api` scope, a public client) against the gateway has not been run. The verified
-  client path is the proxy, with the custom server on.
-- **A hosted server the org is not offered is reported, not fatal.** The platform refuses a
-  registered one the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available
-  to your org") and reads a `McpServerAccess` name it does not register as a custom server
-  (`McpServerId is required for custom server access records`), which fails the task.
-  [Repo: tasks/rlm_mcp.py] [Platform behaviour, traced]
-  `configure_mcp_servers` lists the not-entitled ones under "NOT OFFERED on this org", configures the
-  others and exits 0; any other rejection still fails. Reactivating a disabled record
-  treats the same marks the same way. [Repo: tasks/rlm_mcp.py] Whether the platform refuses
-  a reactivation with those marks is not measured. [inferred] `-o operation list` writes nothing, so it cannot tell a refused
-  server from one not yet created: it names a missing hosted server as possibly not
-  offered, and the default run settles which. [Repo: tasks/rlm_mcp.py] The registered standard names are
-  `<apiDomainName>_<serverName>`: `revenue_revenue_cloud` (domain `revenue` on 264),
-  `industries_revenue_cloud_billing`, `industries_revenue_configurator`.
-  [Platform behaviour, traced] On 262 revenue-cloud is taken
-  to register under domain `industries`. [inferred] [Open: create the industries_revenue_cloud
-  access record on a 262 org and confirm it is accepted, not read as a custom server] A fresh 264 scratch org
-  rejects all three registered names with FUNCTIONALITY_NOT_ENABLED "This MCP server doesn't
-  exist or isn't available to your org" and a wrong name with "McpServerId is required".
-  [Measured: 2026-11-28, 264, fresh scratch org] The rejection text does not show which check
-  fired. [Measured: 2026-11-28, 264, fresh scratch org] The rejection is read to come from
-  per-server org-access checks. [Platform behaviour, traced] The 264 Help, developer-guide and
-  release-note snapshots carry no MCP content. [Measured: 2026-11-28, case-insensitive
-  `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] The `revenue-cloud`
-  check needs Revenue Cloud quoting and either the Revenue Cloud MCP pilot permission or
-  Slack for Revenue; `revenue-cloud-billing` needs invoicing and the pilot permission.
-  [Platform behaviour, traced] `revenue-cloud-billing` also targets internal
-  environments only, so a customer or scratch org is not offered it even with the pilot permission
-  (`salesforce-mcp-server.md`). [Platform behaviour, traced]
-- Upgraded orgs: lookup is by `DeveloperName`, so a 262 org upgraded to 264 keeps its old
-  `industries_revenue_cloud` record and the default run creates `revenue_revenue_cloud`
-  beside it. `-o operation list` labels the old record "pre-264 name; superseded by
-  revenue_revenue_cloud". [Repo: tasks/rlm_mcp.py]
-- [Open: gateway path of revenue-cloud on 264. Client tooling keeps `industries/revenue-cloud`
-  (`HOSTED_SERVER` in `scripts/mcp/mcp_org.py`), verified only 2026-10-17 with no release
-  named; if the path follows the registered domain it is `revenue/revenue-cloud`. Settle on a
-  264 org with the pilot permission: activate `revenue_revenue_cloud`, then call
-  `https://api.salesforce.com/platform/mcp/v1/d/<My Domain prefix>/revenue/revenue-cloud` and
-  `.../industries/revenue-cloud` with a bearer token and compare status codes (401/200 vs 404);
-  change `HOSTED_SERVER` and the README to the one that answers.]
-- Pre-264 orgs: the `_preflight_custom` check refuses before any write, `dry_run`
-  included, because the 68.0 class cannot exist there. Pass `-o custom_server False`
-  to configure only the hosted servers, and `-o api_version <n>` for the org's release:
-  the task registers `industries_revenue_cloud` below 68.0 and `revenue_revenue_cloud` at
-  68.0 and above (`core_hosted` in `tasks/rlm_mcp.py`). [Repo: tasks/rlm_mcp.py] The
-  pre-264 name is not read from 262 source or measured on a pre-264 org. [inferred]
-
-The class does not compile until `RevenueManagementSettings.enableCoreCPQ` and
-`enableTransactionCloning` are **on** — `ConnectApi.CloneSalesTransactionConnect` is
-invisible otherwise, and it fails as `Type is not visible`, which reads like a permission
-problem and is not one (`RevenueLifecycleManagementUserPsl` does not fix it).
-`prepare_rlm_org` sets both through `unpackaged/pre/1_settings/RevenueManagement`
-(deployed by `prepare_core`, step 1) and the scratch definitions under `orgs/`, so this
-only bites a bare org. On a **264** org,
-note that a scratch create from `config/project-scratch-def.json` currently leaves
-`RevenueManagementSettings` entirely unapplied — see *Scratch Orgs on a 264 Dev Hub*.
-
-## Scratch Orgs on a 264 Dev Hub
-
-`sf org create scratch` against a 264 dev hub reports
-`status: 68, code: ProblemDeployingSettings` and this error:
-
-```
-[Error] RevenueManagement : Error parsing file: Element {}enableScaleAttributes
-        invalid at this location in type DeclarativeMetadataForSettings
-```
-
-The org is still created and **the shell exit code is 0**, so a harness that gates on the
-exit code alone treats it as good. The failure is per settings file, not global —
-`Order`, `Quote`, and `IndustriesPricing` all applied on the org used here — but the whole
-`RevenueManagementSettings` block is dropped, which is what silently left `enableCoreCPQ`
-false and produced the `Type is not visible` diagnosis above.
-
-`enableScaleAttributes` is declared in `config/project-scratch-def.json`, 14 files under
-`orgs/`, and `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`. Deploying
-that last file to a 264 org fails with the same parse error, so **build step 1 is exposed
-too** — `cleanup_settings_for_dev` does not strip this field. The one 262-built org
-checked is unaffected and does not carry the field in its retrieved settings at all,
-consistent with 264 having dropped it. This is a 264-cutover item, not an MCP one; it is
-recorded here because it is what the MCP Apex failure turned out to be.
-
 ## Related
 
+- [build-surface.md](references/build-surface.md) — read before editing the `mcp` flag surface or connecting a client: artifacts, client environment, endpoints, ECA settings
+- [verification-status.md](references/verification-status.md) — read when a run warns, or a server or the clone class fails
 - [tool-design.md](tool-design.md) — designing and binding a server tool
 - [salesforce-mcp-server.md](salesforce-mcp-server.md) — the Salesforce MCP Server, the Headless Toolkit and registered agents
 - [mcp-door.md](mcp-door.md) — reading and writing an org through the connector alone, with no local toolchain

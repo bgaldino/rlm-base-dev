@@ -1308,6 +1308,7 @@ STDLIB_SUITES = [
     "tests/test_check_docs_entry_paths.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_packaging.py",
+    "tests/test_check_skill_size.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
