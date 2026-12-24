@@ -5,7 +5,7 @@ payments, credit memos, refunds, write-offs and payment schedules agree with the
 applied to them. Parent: [SKILL.md](../SKILL.md). What the application levels do and how
 they were measured is in [payments-and-credits.md](../../billing-payments/references/payments-and-credits.md) →
 *Measured: Line Level application*, and for Header Level in the harness's
-`docs/contracts-billing-settlement.md` → *Header Level*
+`scripts/txn_data_harness/docs/contracts-billing-settlement.md` → *Header Level*
 [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md]; this page does not
 repeat it.
 
@@ -145,7 +145,7 @@ posting and two credit memos applied to one line:
   rollups 0, and the credit memo lines kept `NetCreditsApplied` 0.
 
 [Measured: 2026-11-28, 264, scratch org, API 68.0, Line Level], each in the harness's
-`docs/contracts-billing-settlement.md` under the section named:
+`scripts/txn_data_harness/docs/contracts-billing-settlement.md` under the section named:
 
 - *Negative invoice lines*: a negative line converted whole adds back through
   `ConvertedNegAmount` on the line and `TotalConvertedNegAmount` on the invoice.
@@ -159,7 +159,7 @@ posting and two credit memos applied to one line:
 
 Not measured, so outside the allow-list: unapplied rows other than the measured reversed
 pair (an unapply is always whole; `cli unapply` and the measurements are in
-`docs/contracts-billing-settlement.md` → *Unapply* and → *Header Level*), an invoice
+`scripts/txn_data_harness/docs/contracts-billing-settlement.md` → *Unapply* and → *Header Level*), an invoice
 whose own evidence shows both levels, write-offs at Header Level or with more than one
 write-off credit memo, header-level refund rows (`CreditMemoRefund`), a partly converted
 negative line or one with a tax part, how `NetPaymentCreditApplied` and adjustments

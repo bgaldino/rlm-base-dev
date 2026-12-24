@@ -94,7 +94,7 @@ The class does not compile until `RevenueManagementSettings.enableCoreCPQ` and
 `enableTransactionCloning` are **on** — `ConnectApi.CloneSalesTransactionConnect` is
 invisible otherwise, and it fails as `Type is not visible`, which reads like a permission
 problem and is not one (`RevenueLifecycleManagementUserPsl` does not fix it).
-`prepare_rlm_org` sets both through `unpackaged/pre/1_settings/RevenueManagement`
+`prepare_rlm_org` sets both through `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`
 (deployed by `prepare_core`, step 1) and the scratch definitions under `orgs/`, so this
 only bites a bare org. On a **264** org,
 note that a scratch create from `config/project-scratch-def.json` currently leaves
