@@ -246,11 +246,12 @@ datasets/sfdmu/qb/en-US/qb-tax/README.md, billing-setup/references/shipped-billi
 **One shipped rule posts invoice line charges.** For `InvoiceLine` on the US entity the plan loads USD Revenue Rule Active at priority 1 (debit 1100, credit 4100), and
 loads USD Invoice Line Hardware (1100, 4100) and the SaaS deferred revenue rule (1100, 2200) Inactive
 [Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. After that load, a one-line posted invoice got one debit and one credit for its line, both from USD
-Revenue Rule [Measured: 2026-12-24, 264, default harness build]. Those two rules have the same priority as the general one and no criteria records, so on a build that loaded all
-three Active each wrote its own pair on every line [Measured: 2026-12-24, 264, default harness build]. USD Intercompany Revenue Rule is Active at priority 2 and wrote nothing in
-either case.
+Revenue Rule [Measured: 2026-12-24, 264, default harness build]. Those two rules have the same priority as the general one and no criteria records, so on another build,
+which loaded all three Active, each wrote its own pair on all six posted lines [Measured: 2026-12-24, 264, a second default harness build, read back in a data audit]. USD Intercompany
+Revenue Rule is Active at priority 2 and wrote nothing on either build [Measured: 2026-12-24, 264, both builds].
 
-- **The deferred revenue split is not shipped.** No active rule in the sample data credits 2200, and there is no tested recipe for one here. The shipped rules have no criteria records, so
+- **Every US invoice line credits 4100 for now, hardware and subscriptions included, and nothing credits 2200.** This is intended until a split with filter criteria is
+  designed. There is no tested recipe for one here. The shipped rules have no criteria records, so
   setting the SaaS rule Active adds a second pair to every line [inferred].
 - **An org that holds all three rules Active**: set USD Invoice Line Hardware and the SaaS deferred revenue rule Inactive. Where nobody has changed the billing data since the
   build, loading the plan again (`insert_billing_data`) does the same: it changed the two statuses and nothing else in the plan's objects, and a second load changed nothing

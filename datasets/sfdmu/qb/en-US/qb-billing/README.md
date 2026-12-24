@@ -257,7 +257,7 @@ One rule posts invoice line charges: `USD Revenue Rule` (priority 1, debit 1100,
 | `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` | 1 | Inactive | 1100 / 2200 | Loaded Inactive |
 | `USD Intercompany Revenue Rule` | 2 | Active | 1240 / 4240 | `USD Revenue Rule` matches every US invoice line at a higher precedence |
 
-**Do not set the two Inactive rules back to Active as they are.** Rules of the same priority all post, and this plan loads no `BillingBatchFilterCriteria` rows, so nothing tells the three apart: with all three Active, every invoice line got three debit and credit pairs. The cost is that the build has no deferred revenue example; that needs rules with filter criteria that exclude each other, which this plan does not ship.
+**Do not set the two Inactive rules back to Active as they are.** Rules of the same priority all post, and this plan loads no `BillingBatchFilterCriteria` rows, so nothing tells the three apart: with all three Active, every invoice line got three debit and credit pairs. The cost: until a split with filter criteria is designed, every US invoice line, hardware and subscriptions included, credits 4100 revenue, and nothing credits 2200 deferred revenue. This is intended.
 
 `Status` loads through the plan's Upsert on `Name`, so a reload also sets the two rules Inactive on an org that holds them Active. A reload writes the plan's other values too (see [Idempotency](#idempotency)), so on an org with edited billing data or closed periods, change the two rules by hand instead. Journals already posted stay as they were.
 
@@ -360,7 +360,7 @@ qb-billing/
 
 ## Idempotency
 
-Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
+Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values, where the platform allows it. On a ledger rule it refuses to change the accounts while the rule is Active [Measured: 2026-12-24, 264, manufacturing scratch org, `mfg-billing` reload], and `LegalEntityId` and `TransactionType` are not updateable [Repo: scripts/erd/schema_diff/264-schema.json]. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
 
 The Apex activation scripts filter on `Status != 'Active'`, making them idempotent.
 
@@ -439,4 +439,4 @@ for large deals. Standard orders (`IsLargeDeal = false`) are untouched.
 
 1. **Simplify activation**: The 3-pass SFDMU activation + 2 Apex activation scripts is complex — consider whether the Apex scripts alone could handle all activation, reducing to a simpler 1-pass SFDMU plan
 2. **LegalEntity field gap**: Same missing geo/email fields as qb-tax — coordinate update across both plans
-3. **Investigate `skipExistingRecords` behavior**: PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem use `skipExistingRecords: true`. This prevents overwriting existing records but may silently skip new records added to the CSV if any existing record is already present. The exact SFDMU v5 behavior of `skipExistingRecords` — whether it skips the entire object or only matched records — needs verification. If it skips the whole object when any record exists, new CSV rows will never load after initial install.
+3. **Corrections behind `skipExistingRecords`**: PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem use `skipExistingRecords: true`. SFDMU skips only a CSV row that matches a record in the org, so a new row still loads [SFDMU 5.8.0 source, read 2026-12-24; not run with a new row in this plan]. A correction to a record that already exists does not land in Pass 1, so apply it another way.
