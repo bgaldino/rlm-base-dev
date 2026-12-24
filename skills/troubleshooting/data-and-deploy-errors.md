@@ -157,9 +157,9 @@ more `salesforce-development:` skills to load first.
 own skills for that command is loaded. Loading a skill of this library does not count. The setting behind it is described in
 [the install guide](../../docs/guides/agent-skill-discovery.md#with-salesforces-own-plugin-installed).
 
-**Not this section:** a refused `sf project deploy` or `sf project delete`. That is the plugin's separate check, mainly
-for production orgs, and its message can name a skill too. Do not run the command again: tell the person what the
-message says and let them decide [Read: 2026-12-23, the plugin's source].
+**Not this section:** a refused `sf project deploy` or `sf project delete`. The plugin checks those
+separately: it can stop them on a production org, or on an org it cannot reach or identify, and its message can name
+a skill too. Tell the person what the message says, and do not run the command again until they answer [Read: 2026-12-23, the plugin's source].
 
 **Fix:**
 
@@ -168,10 +168,12 @@ message says and let them decide [Read: 2026-12-23, the plugin's source].
 2. Run the refused command again as it was, against the same org, and go on with the skill you were following,
    its org read-back included. The load clears the plugin's check only: a write that needs the person's OK still needs it.
 3. A later refusal for another kind of command names another skill. Do the same. What you loaded lasts for the
-   session, a resumed one too; a new session, `/clear` or a compaction forgets it.
+   session, a resumed one too; a new session, `/clear` or a compaction forgets it. A subagent does not have it in later
+   prompts: there, load the skill in the subagent.
 
 **Do not** change the plugin's setting, and do not rewrite the command or wrap it in a script to get it past the
-check. If the named skill cannot be loaded, or the command is still refused after the load, stop and tell the person.
+check. If the named skill cannot be loaded, or the message still names the skill you loaded, stop and tell the person.
+A line with several `sf` commands can be refused once for each kind, naming a different skill each time.
 
 [Measured: 2026-12-23, plugin 2.11.0, Claude Code `2.1.353`, no org signed in: once with a live model, for
 `sf apex run`, which loaded the named skill when asked, reran the command unchanged and reached `sf`. The list of
