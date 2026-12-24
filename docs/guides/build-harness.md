@@ -120,7 +120,11 @@ isolated yet.
   raise `days` (30 at most) on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
 - **It asks nothing.** `run` starts creating the org and building at once.
 - **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
-  under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`.
+  under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
+  `checkpoint.json` in that scenario folder, the build stopped before its first step ended: it can't
+  resume, so start a new `run`. Before you commit anything, check that a stopped data load left no access
+  token in a tracked file:
+  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run).
 
 ## Commands
 
