@@ -131,7 +131,7 @@ when the upgrade fails or leaves an older version (Python 3.10, pipx 1.21+), or 
 ### `NonScratchOrgError` ("This command works with only scratch orgs")
 
 A scratch-only `sf` command (`sf org create user`, `sf org generate password`; the `create_personas_sales_rep_user` task) fails on an
-org you created as a scratch org, mostly Enterprise "ent" shapes: an SF CLI bug writes `"isScratch": false` to the local auth file.
+org you created as a scratch org, commonly on Enterprise "ent" shapes: an SF CLI bug writes `"isScratch": false` to the local auth file.
 `prepare_rlm_org` repairs it by itself (`prepare_core` step 1). Outside the flow run
 `cci task run fix_scratch_org_identity --org <cci_alias>`, which is safe to repeat and never tags a real non-scratch org. Cause and what the
 task checks: [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#nonscratchorgerror-this-command-works-with-only-scratch-orgs).
