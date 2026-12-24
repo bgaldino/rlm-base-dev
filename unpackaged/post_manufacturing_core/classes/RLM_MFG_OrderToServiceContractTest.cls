@@ -96,9 +96,10 @@ private class RLM_MFG_OrderToServiceContractTest {
     }
 
     // Apex cannot write QuoteLineItem.NetUnitPrice and nothing prices these quotes, so every
-    // line buildScenario() inserts is unpriced. These tests therefore cover the refusal; creating
-    // contracts from a priced quote needs a run in an org. The lines do carry a UnitPrice, so
-    // the tests also show that the action does not fall back to it.
+    // line buildScenario() inserts is unpriced. These tests therefore cover only the refusal.
+    // No Apex test here covers successful creation: that needs a priced quote on an org, checked
+    // by hand. The lines do carry a UnitPrice, so the tests also show that the action does not
+    // fall back to it.
     @isTest
     static void unpricedLine_isRefusedAndWritesNothing() {
         Id orderId = buildScenario(1);
@@ -111,7 +112,11 @@ private class RLM_MFG_OrderToServiceContractTest {
         Test.stopTest();
 
         Assert.isNotNull(message, 'An unpriced quote line must be refused with the class exception');
-        Assert.isTrue(message.contains('has not been priced'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains('without a net unit price'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains('If this is a new sale, price the quote'),
+            'Pricing the quote is advised for a new sale only: ' + message);
+        Assert.isTrue(message.contains('do not reprice that quote after its order is activated'),
+            'The message warns about lines that change an existing asset: ' + message);
         Assert.isTrue(message.contains(line.Id), 'The message names the quote line: ' + message);
         Assert.isTrue(message.contains('Generator Service Contract'), 'The message names the product: ' + message);
         assertNothingWritten();

@@ -4,7 +4,7 @@ public with sharing class RLM_MFG_OrderToServiceContract {
     private static final String MAINTENANCE_VISIT_TOKEN = 'Maintenance Visit';
     private static final Integer ENTITLEMENT_NAME_MAX = 80;
 
-    @InvocableMethod(label='Create Service Contracts from Order' description='Creates one service contract with entitlements and a contract line item per covered-asset parent quote line on the related quote. Takes one order per call.' category='Service Contract')
+    @InvocableMethod(label='Create Service Contracts from Order' description='Creates one service contract with entitlements and a contract line item per covered-asset parent quote line on the related quote. Takes one order per call. Every service contract quote line needs a net unit price.' category='Service Contract')
     public static List<Result> createServiceContracts(List<Request> requests) {
         // One request per call, on purpose: the callers are screen flows, which send one.
         // A flow that runs for many records sends one request per record in a single call,
@@ -69,10 +69,10 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         }
         if (!linesWithoutPrice.isEmpty()) {
             throw new RLM_MFG_OrderToServiceContractException(
-                'No net unit price on service contract quote line: ' + String.join(linesWithoutPrice, ', ')
-                + '. Nothing was created. Either the line has not been priced (price the quote and try again),'
-                + ' or it changes an existing asset and its price is on the quote line details, which this'
-                + ' action does not read.');
+                'Service contract quote lines without a net unit price: ' + String.join(linesWithoutPrice, ', ')
+                + '. Nothing was created. If this is a new sale, price the quote and try again. If a line renews'
+                + ' or changes an existing asset, its price may be on the quote line details, which this action'
+                + ' does not read; do not reprice that quote after its order is activated.');
         }
 
         Set<Id> parentIds = new Set<Id>();
