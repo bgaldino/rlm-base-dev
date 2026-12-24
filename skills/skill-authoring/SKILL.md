@@ -223,7 +223,7 @@ metadata:
   min_door: "knowledge"
   full_doors: "workstation"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.0.0"
+  version: "1.0.0"
   writes_org: "true"
   org_needs: "usage-tools,qb-catalog"
 ```
