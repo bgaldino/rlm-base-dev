@@ -135,3 +135,57 @@ def test_step_rejects_run_only_flags(flag) -> None:
         cli.parse_args(argv)
 
     assert exc.value.code == 2
+
+
+def _rate_stubs(monkeypatch, problems):
+    """Stub the org check and `sf apex run` for `cli rate`; returns what each was called with."""
+    seen = {"checks": [], "apex": []}
+
+    def check(org, flow):
+        seen["checks"].append((org, flow))
+        return list(problems)
+
+    def run(command, **kwargs):
+        seen["apex"].append(command)
+        return type("Proc", (), {"returncode": 0, "stdout": "started\n", "stderr": ""})()
+
+    monkeypatch.setattr(cli, "usage_tools_problems", check)
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    return seen
+
+
+def test_rate_checks_the_org_then_starts_the_flow(monkeypatch, capsys) -> None:
+    seen = _rate_stubs(monkeypatch, [])
+
+    exit_code = cli.main(["rate", "--org", "sf-alias"])
+
+    assert exit_code == 0
+    assert seen["checks"] == [("sf-alias", "RLM_OrchestrateUsageManagement")]
+    assert len(seen["apex"]) == 1 and seen["apex"][0][:3] == ["sf", "apex", "run"]
+
+
+def test_rate_checks_for_the_flow_it_was_given(monkeypatch) -> None:
+    seen = _rate_stubs(monkeypatch, [])
+
+    assert cli.main(["rate", "--org", "sf-alias", "--flow-name", "My_Flow"]) == 0
+    assert seen["checks"] == [("sf-alias", "My_Flow")]
+
+
+def test_rate_stops_before_any_apex_when_the_org_lacks_what_it_calls(monkeypatch, capsys) -> None:
+    seen = _rate_stubs(monkeypatch, ["this org has no Apex class X, which this command calls."])
+
+    exit_code = cli.main(["rate", "--org", "sf-alias"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert seen["apex"] == []
+    assert "ERROR: rate: this org has no Apex class X" in captured.err
+    assert "Nothing was started." in captured.err
+    assert "Kicking off" not in captured.out
+
+
+def test_rate_refuses_a_bad_flow_name_before_it_reads_the_org(monkeypatch, capsys) -> None:
+    seen = _rate_stubs(monkeypatch, [])
+
+    assert cli.main(["rate", "--org", "sf-alias", "--flow-name", "bad name"]) == 1
+    assert seen["checks"] == [] and seen["apex"] == []

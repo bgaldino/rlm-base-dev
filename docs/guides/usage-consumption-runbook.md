@@ -174,6 +174,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
 > | `1` | **Not ready.** Either journals are still pending, or aggregation finished while rating jobs are still running |
 > | `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded (see the ⛔ below) |
+> | `3` | Nothing was started: the org has no `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or no active `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one that is missing |
 >
 > So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
 > failed run — it means *come back and check*, which is why it is not `0`. The contract is

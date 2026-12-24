@@ -1002,6 +1002,9 @@ CHECKS = [
                   # harness_suites (tests/build_harness/test_execution.py), and
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
+                  # tests/test_qb_usage_orchestrate.py reads the registry: the names
+                  # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
+                  "config/org_needs.json",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
                   "scripts/ui_check/ui_check.py",

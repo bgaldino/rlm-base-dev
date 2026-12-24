@@ -8,10 +8,15 @@ seconds apart, with Create_Liable_Summary_v4 last. On 2026-12-07 orchestrate exi
 gap between two steps: every job so far was Completed and the liable-summary job did not exist
 yet. These checks script the SOQL rows (sf_query, sf_apex and time.sleep are stubbed) for that
 gap and for the cases around it.
+
+It also covers the check orchestrate makes before it sends any Apex
+(scripts/usage_tools_check.py): the org must hold the class it calls and an active version
+of the flow it starts. `sf` is stubbed there too.
 """
 import contextlib
 import importlib.util
 import io
+import json
 import sys
 import types
 from pathlib import Path
@@ -42,10 +47,12 @@ class FakeOrg:
     `fail_batch` makes every BatchJob query fail as sf_query does: [].
     """
 
-    def __init__(self, journals, jobs, fail_batch=False):
+    def __init__(self, journals, jobs, fail_batch=False, missing=()):
         self.journals = list(journals)
         self.jobs = list(jobs)
         self.fail_batch = fail_batch
+        self.missing = list(missing)
+        self.needs_checks = []
         self.batch_soql = []
         self.sleeps = []
         self.apex_runs = 0
@@ -70,6 +77,10 @@ class FakeOrg:
         self.apex_runs += 1
         return ["ORCH: ok"]
 
+    def needs(self, org, *args, **kwargs):
+        self.needs_checks.append(org)
+        return list(self.missing)
+
     def sleep(self, seconds):
         self.sleeps.append(seconds)
 
@@ -77,6 +88,7 @@ class FakeOrg:
 def run(fake, passes=4, quiet_window=60):
     qb.sf_query = fake.query
     qb.sf_apex = fake.apex
+    qb.usage_tools_problems = fake.needs
     qb.time = types.SimpleNamespace(sleep=fake.sleep)
     out = io.StringIO()
     error = None
@@ -204,5 +216,165 @@ fake = FakeOrg(journals=[3, 2, 1], jobs=[WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1)
 check("pending journals on the last pass exit 1", code == 1, out)
 check("without querying BatchJob", fake.batch_soql == [], "\n".join(fake.batch_soql))
+
+print("orchestrate checks the org before it sends anything")
+fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
+code, out, _ = run(fake, passes=1)
+check("a run with nothing missing asked once, for the org it was given",
+      fake.needs_checks == ["x"] and code == 0, f"{fake.needs_checks} code={code}")
+
+fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE],
+               missing=["this org has no Apex class X, which this command calls."])
+code, out, error = run(fake, passes=1)
+check("a missing class exits 3", code == 3 and error is None, f"code={code} error={error}")
+check("names what is missing and says nothing was started",
+      "this org has no Apex class X" in out and "Nothing was started." in out, out)
+check("and sends no Apex and reads no journal",
+      fake.apex_runs == 0 and fake.sleeps == [] and "pass " not in out,
+      f"apex_runs={fake.apex_runs} sleeps={fake.sleeps}\n{out}")
+
+print("the check itself: scripts/usage_tools_check.py")
+from scripts import usage_tools_check as needs  # noqa: E402
+
+# The queries a skill's Org needs block prints for the `usage-tools` need, built by the
+# generator from the registry, so the check and the block cannot drift apart unnoticed.
+gen_spec = importlib.util.spec_from_file_location(
+    "generate_skill_manifest", REPO / "scripts/ai/generate_skill_manifest.py")
+gen = importlib.util.module_from_spec(gen_spec)
+sys.modules[gen_spec.name] = gen
+gen_spec.loader.exec_module(gen)
+registry = json.loads((REPO / "config/org_needs.json").read_text(encoding="utf-8"))
+PRINTED = [query for query, _ in gen._need_queries(registry["needs"]["usage-tools"])]
+
+
+class FakeSf:
+    """Answers `sf data query --json` from a map of object name to rows, a failure or an error.
+
+    A list is the rows of a successful read. A string is the message of a failed read
+    (exit 1, the JSON `sf` prints for a failure). An exception is raised, as when `sf`
+    cannot be run.
+    """
+
+    def __init__(self, classes, flows):
+        self.answers = {"ApexClass": classes, "FlowDefinitionView": flows}
+        self.commands = []
+        self.envs = []
+
+    def __call__(self, command, capture_output=False, text=False, env=None):
+        self.commands.append(command)
+        self.envs.append(env)
+        soql = command[command.index("-q") + 1]
+        answer = next(a for name, a in self.answers.items() if f"FROM {name} " in soql)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, str):
+            return types.SimpleNamespace(
+                returncode=1, stderr="",
+                stdout=json.dumps({"status": 1, "name": "Error", "message": answer}))
+        return types.SimpleNamespace(
+            returncode=0, stderr="",
+            stdout=json.dumps({"status": 0, "result": {"records": answer,
+                                                       "totalSize": len(answer)}}))
+
+
+def problems(classes, flows, flow=None, env=None):
+    sf = FakeSf(classes, flows)
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        found = (needs.usage_tools_problems("an-org", env=env, run=sf) if flow is None
+                 else needs.usage_tools_problems("an-org", flow, env=env, run=sf))
+    return found, err.getvalue(), sf
+
+
+HAS_CLASS = [{"Name": "RLM_UsageOrchestrationController"}]
+ACTIVE = [{"ApiName": "RLM_OrchestrateUsageManagement", "IsActive": True}]
+INACTIVE = [{"ApiName": "RLM_OrchestrateUsageManagement", "IsActive": False}]
+
+found, err, sf = problems(HAS_CLASS, ACTIVE, env={"A": "b"})
+check("class present and flow active: nothing missing, nothing on stderr",
+      found == [] and err == "", f"{found} {err!r}")
+check("two reads, each a plain `sf data query` against the org given, as JSON",
+      [c[:4] for c in sf.commands] == [["sf", "data", "query", "-q"]] * 2
+      and all(c[5:] == ["--target-org", "an-org", "--json"] for c in sf.commands),
+      str(sf.commands))
+check("the queries are the ones the Org needs block prints",
+      len(PRINTED) == 2 and [c[4] for c in sf.commands] == PRINTED,
+      f"{[c[4] for c in sf.commands]}\n{PRINTED}")
+check("the caller's environment reaches both reads", sf.envs == [{"A": "b"}] * 2, str(sf.envs))
+
+found, err, _ = problems([], ACTIVE)
+check("no class: one sentence that names it and where it comes from",
+      len(found) == 1 and "no Apex class RLM_UsageOrchestrationController" in found[0]
+      and "unpackaged/post_utils" in found[0], str(found))
+
+found, err, _ = problems(HAS_CLASS, [])
+check("no flow: one sentence that names it and where it comes from",
+      len(found) == 1 and "no flow RLM_OrchestrateUsageManagement" in found[0]
+      and "force-app" in found[0], str(found))
+
+found, err, _ = problems(HAS_CLASS, INACTIVE)
+check("a flow with no active version is a problem too",
+      len(found) == 1 and "no active version" in found[0] and "force-app" in found[0], str(found))
+
+found, err, _ = problems([], [])
+check("both missing: two sentences, the class first",
+      len(found) == 2 and "Apex class" in found[0] and "no flow" in found[1], str(found))
+
+found, err, sf = problems(HAS_CLASS, [], flow="My_Flow")
+check("another flow name is the one looked for",
+      "WHERE ApiName = 'My_Flow'" in sf.commands[1][4], sf.commands[1][4])
+check("and its sentence does not claim this repository ships it",
+      len(found) == 1 and "no flow My_Flow" in found[0] and "force-app" not in found[0]
+      and "Revenue Cloud Base Foundations" not in found[0], str(found))
+
+found, err, sf = problems(HAS_CLASS, [{"ApiName": "My_Flow", "IsActive": True}], flow="My_Flow")
+check("another flow that is active: nothing missing", found == [], str(found))
+
+found, err, sf = problems(HAS_CLASS, ACTIVE, flow="it's")
+check("a flow name is quoted as a SOQL literal",
+      "WHERE ApiName = 'it\\'s'" in sf.commands[1][4], sf.commands[1][4])
+
+print("a read that fails is reported and not counted")
+found, err, _ = problems("sObject type 'ApexClass' is not supported", ACTIVE)
+check("a failed class read leaves nothing in the list", found == [], str(found))
+check("and says on stderr that it could not check, with the cause",
+      "could not check" in err and "is not supported" in err, err)
+
+found, err, _ = problems(HAS_CLASS, "INVALID_TYPE: FlowDefinitionView")
+check("a failed flow read leaves nothing in the list either",
+      found == [] and "could not check" in err and "INVALID_TYPE" in err, f"{found} {err}")
+
+found, err, _ = problems("no auth", [])
+check("a failed class read does not hide a missing flow",
+      len(found) == 1 and "no flow" in found[0] and "could not check" in err, f"{found} {err}")
+
+found, err, _ = problems(FileNotFoundError("sf"), FileNotFoundError("sf"))
+check("`sf` that cannot be run is two could-not-check lines, not a crash",
+      found == [] and err.count("could not check") == 2, f"{found} {err}")
+
+
+class NotJson:
+    """A read that exits 0 but prints no result, as a wrapper or a warning-only run can."""
+
+    def __call__(self, command, capture_output=False, text=False, env=None):
+        return types.SimpleNamespace(returncode=0, stderr="", stdout="Warning: something\n")
+
+
+err = io.StringIO()
+with contextlib.redirect_stderr(err):
+    found = needs.usage_tools_problems("an-org", run=NotJson())
+check("output with no result is could not check, never read as no rows",
+      found == [] and err.getvalue().count("could not check") == 2, f"{found} {err.getvalue()}")
+
+print("the names are the ones the registry gives the usage-tools need")
+look_for = registry["needs"]["usage-tools"]["look_for"]
+check("the class and where it comes from",
+      {"apex_class": needs.USAGE_CLASS, "from": needs.USAGE_CLASS_SOURCE} in look_for,
+      str(look_for))
+check("the default flow and where it comes from",
+      {"flow": needs.DEFAULT_FLOW, "from": needs.DEFAULT_FLOW_SOURCE} in look_for, str(look_for))
+check("and orchestrate's Apex names the same two",
+      needs.USAGE_CLASS in qb.START_ORCH and f"'{needs.DEFAULT_FLOW}'" in qb.START_ORCH,
+      qb.START_ORCH)
 
 sys.exit(harness.finish())
