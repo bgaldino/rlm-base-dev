@@ -1109,7 +1109,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         for mapping in mappings or []:
             if not isinstance(mapping, dict):
                 continue
-            for node_map in mapping.get("contextNodeMappings", []):
+            for node_map in mapping.get("contextNodeMappings") or []:
                 if not isinstance(node_map, dict):
                     continue
                 node_name = node_map.get("contextNodeName")

@@ -969,18 +969,16 @@ def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
 
 def _node_mapping_ids(mappings: List[Any]) -> set:
     """The ids of the existing node mappings that a ``contextMappings`` payload writes to."""
-    return {n["contextNodeMappingId"] for n in _existing_node_maps(mappings)}
+    return {n["contextNodeMappingId"] for mapping in mappings for n in _node_maps(mapping)
+            if n.get("contextNodeMappingId")}
 
 
-def _existing_node_maps(mappings: List[Any]) -> List[Dict[str, Any]]:
-    """The entries of a ``contextMappings`` payload that name an existing node mapping."""
-    out = []
-    for mapping in mappings:
-        node_maps = mapping.get("contextNodeMappings") if isinstance(mapping, dict) else None
-        if isinstance(node_maps, dict):
-            node_maps = node_maps.get("contextNodeMappings")
-        out += [n for n in node_maps or [] if isinstance(n, dict) and n.get("contextNodeMappingId")]
-    return out
+def _node_maps(mapping: Any) -> List[Dict[str, Any]]:
+    """The node mappings of one ``contextMappings`` entry, bare or in the PATCH's wrapper."""
+    node_maps = mapping.get("contextNodeMappings") if isinstance(mapping, dict) else None
+    if isinstance(node_maps, dict):
+        node_maps = node_maps.get("contextNodeMappings")
+    return [n for n in node_maps or [] if isinstance(n, dict)]
 
 
 def _attribute_rows(node_map: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1001,19 +999,29 @@ def _sends_a_binding(row: Dict[str, Any]) -> bool:
 def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -> None:
     """Raise if a payload's row would clear a stored binding, or if that cannot be told.
 
-    ``detail`` is the definition read with its stored bindings. Every id that the payload
-    gives must be one that the read has, in the same form: there is no matching of other
-    forms, because a row that is not recognised would be sent without a check.
+    ``detail`` is the definition read with its stored bindings. The node mapping, row and
+    attribute ids that the payload gives must be ones that the read has, in the same form:
+    there is no matching of other forms, because a row that is not recognised would be sent
+    without a check.
     """
     existing = _existing_node_mapping_children(detail)
     attributes = set(_payload.collect_context_indexes(detail)[1].values())
 
     def unknown(what: str) -> None:
         raise _client.ContextClientError(
-            f"The plan names {what}, which the definition read does not have, so what it is bound to "
-            f"cannot be told. None of these mapping updates was sent. Use the id exactly as the read returns it.")
+            f"The plan names {what}, which the mappings in the definition read do not show, so what it is "
+            f"bound to cannot be told. None of these mapping updates was sent. Use the id exactly as the read "
+            f"returns it, for a mapped attribute the one under attributeMappings.")
 
-    for node_map in _existing_node_maps(mappings):
+    for mapping in mappings:
+        # New ones go out as a POST, which cannot touch a row that exists; a mix would be a PATCH.
+        if len({bool(n.get("contextNodeMappingId")) for n in _node_maps(mapping)}) > 1:
+            raise _client.ContextClientError(
+                f"The plan lists node mappings with and without a contextNodeMappingId in one entry for "
+                f"{mapping.get('name') or mapping.get('contextMappingId')}. None of these mapping updates was "
+                f"sent. Give the new node mappings an entry of their own.")
+
+    for node_map in (n for mapping in mappings for n in _node_maps(mapping) if n.get("contextNodeMappingId")):
         nm_id = node_map["contextNodeMappingId"]
         if nm_id not in existing:
             unknown(f"ContextNodeMapping {nm_id}")
@@ -1027,8 +1035,9 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 unknown(f"ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id}")
             if attribute_id and attribute_id not in attributes and attribute_id not in by_attribute:
                 unknown(f"ContextAttribute {attribute_id} on ContextNodeMapping {nm_id}")
-            current = by_row[row_id] if row_id else by_attribute.get(attribute_id)
-            if current and _binding_of(current) and not _sends_a_binding(row):
+            for current in (by_row.get(row_id), by_attribute.get(attribute_id)):
+                if not current or not _binding_of(current) or _sends_a_binding(row):
+                    continue
                 hops = current.get("contextAttrHydrationDetailList")
                 raise _client.ContextClientError(
                     f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "

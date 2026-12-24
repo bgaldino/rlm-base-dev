@@ -393,8 +393,10 @@ class HiddenSiblingTest:
     def test_a_plans_own_row_without_a_binding_is_refused_when_one_is_stored(self):
         empty = {"hydrationDetails": {"contextAttrHydrationDetails": []}}  # a hidden binding, re-shaped
         by_attribute = {"contextAttributeMappingId": None}  # names the attribute, not its row
+        unbound = next(i for i, r in FakePlatform().node_mappings["11bItem"]["rows"].items() if not r["hops"])
         for hidden, more in (((), {}), ({"Covered_Asset__c"}, {}), ({"Covered_Asset__c"}, empty),
                              ({"Covered_Asset__c"}, by_attribute),
+                             ({"Covered_Asset__c"}, {"contextAttributeMappingId": unbound}),
                              ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": [{}]}}),
                              ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": [None]}}),
                              ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": {
@@ -419,6 +421,26 @@ class HiddenSiblingTest:
                 with self.assertRaisesRegex(FAILURES, name):
                     self.own_row(platform, before=[first], **more)
                 self.assertEqual(platform.writes, [])
+
+    def test_a_list_with_and_without_node_mapping_ids_is_refused(self):
+        # It would go out as one PATCH, with the entry that has no id unchecked.
+        platform = FakePlatform(hidden={"Covered_Asset__c"})
+        with self.assertRaisesRegex(FAILURES, "without a contextNodeMappingId.*QuoteMap"):
+            self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+                {"name": "QuoteMap", "contextNodeMappings": [
+                    {"contextNodeMappingId": "11bItem", "contextNodeId": "11oItem", "sObjectName": "QuoteLineItem"},
+                    {"contextNodeId": "11oItem", "sObjectName": "QuoteLineItem", "attributeMappings": [
+                        {"contextAttributeId": "11nCovered", "contextInputAttributeName": "Covered"}]}]}]}})
+        self.assertEqual(platform.writes, [])
+
+    def test_a_context_mapping_that_reads_back_without_node_mappings_does_not_matter(self):
+        platform = FakePlatform()
+        detail = platform.detail()
+        detail["contextDefinitionVersionList"][0]["contextMappings"].append(
+            {"name": "Shell", "contextMappingId": "11jShell", "contextNodeMappings": None})
+        platform.detail = lambda: copy.deepcopy(detail)
+        self.apply(platform, self.PLAN)
+        self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
 
     def test_a_plans_own_row_that_replaces_a_hidden_binding_is_named(self):
         # As copied from a read that shows the first of two hops.
