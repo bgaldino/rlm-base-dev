@@ -2,7 +2,7 @@
 # Test script for prepare_rlm_org flow with dev scratch org
 # This script will create a dev scratch org and run the prepare_rlm_org flow
 
-set -e  # Exit on error
+set -eo pipefail  # Exit on error, including a failure on the left of a pipe
 
 echo "=========================================="
 echo "RLM Base - Testing prepare_rlm_org Flow"
@@ -57,11 +57,16 @@ cci flow run "$FLOW_NAME" --org "$SCRATCH_ORG_ALIAS" 2>&1 | tee flow-output.log 
     echo "  - Set tso: false (if not Trialforce Source Org)"
     echo "  - Set qbrix: false (if xDO licenses not available)"
     echo ""
+    echo "If the scratch org was created, delete it with:"
+    echo "  cci org scratch_delete $SCRATCH_ORG_ALIAS"
+    echo ""
+    exit 1
 }
 
 echo ""
 echo "Step 4: Checking org info..."
-cci org info "$SCRATCH_ORG_ALIAS" || echo "Could not get org info"
+# Not `cci org info`: for a config with no live org, that command creates one.
+sf org display --target-org "rlm-base__$SCRATCH_ORG_ALIAS" || echo "Could not get org info"
 
 echo ""
 echo "=========================================="
