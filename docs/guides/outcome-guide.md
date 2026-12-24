@@ -101,12 +101,14 @@ setup can run, see [Get set up](#get-set-up) below.
 |---|---|---|
 | Orchestrate fulfillment of an order | Design decomposition, steps and dependencies; load them as data | [DRO plans](../../skills/dro-plans/SKILL.md) |
 | Decide how a line is billed | Choose billing frequency, advance or arrears treatment, milestones and payment terms | [Billing setup](../../skills/billing-setup/SKILL.md) |
-| Run billing after setup and read it back | Explain schedules, invoice runs and previews, tax, payments, credits and the ledger, and what to query to confirm each | [Billing operations](../../skills/billing-operations/SKILL.md) |
+| Run invoicing after billing setup and read it back | Explain schedules, invoice runs and previews, and tax, and what to query to confirm each | [Billing operations](../../skills/billing-operations/SKILL.md) |
+| Take payments, credit or write off an invoice, and close the books | Explain payment runs, application rules, refunds, memos, write-offs, period close and the ledger, and what to query to confirm each | [Billing payments](../../skills/billing-payments/SKILL.md) |
 | Set up and read back collections | Explain collection plans, promises to pay, dunning, late fees and disputes, the specialist permissions, and read plans back without mistaking a refused read for zero | [Collections](../../skills/collections/SKILL.md) |
 
 Billing is split on purpose: **billing setup** decides how a line bills;
-**billing operations** covers what happens once billing runs (invoices, tax, payments,
-credits). **Collections** (Revenue Cloud Billing collections, not the FSC/Automotive
+**billing operations** covers what happens once billing runs (schedules, invoices, tax);
+**billing payments** covers settling and accounting for those invoices (payments, credits,
+write-offs, period close, the ledger). **Collections** (Revenue Cloud Billing collections, not the FSC/Automotive
 Collections and Recovery product) covers recovering what is overdue: plans, promises,
 dunning, late fees and disputes.
 
@@ -203,8 +205,9 @@ Chain skills in this order. Each step names the decision or proof it produces.
 7. [Billing setup](../../skills/billing-setup/SKILL.md) and
    [rate management](../../skills/rate-management/SKILL.md):
    decide how lines bill and usage is rated.
-8. [Billing operations](../../skills/billing-operations/SKILL.md):
-   decide the operate side (invoice runs, tax, payments, ledger).
+8. [Billing operations](../../skills/billing-operations/SKILL.md) and
+   [billing payments](../../skills/billing-payments/SKILL.md):
+   decide the operate side (invoice runs and tax; payments and the ledger).
 9. [SFDMU data plans](../../skills/sfdmu-data-plans/SKILL.md):
    decide how the catalog and pricing data will be loaded (plans, operations, externalIds); [overlay pack](../../skills/overlay-pack/SKILL.md)
    when the build repeats on a private pack.
@@ -215,8 +218,9 @@ Chain skills in this order. Each step names the decision or proof it produces.
 2. [Advanced approvals](../../skills/advanced-approvals/SKILL.md): submit, review and recall.
 3. [DRO plans](../../skills/dro-plans/SKILL.md): fulfillment configuration for the order, and the
    runtime plan to verify.
-4. [Billing setup](../../skills/billing-setup/SKILL.md) and
-   [billing operations](../../skills/billing-operations/SKILL.md): bill the order and read it back.
+4. [Billing setup](../../skills/billing-setup/SKILL.md),
+   [billing operations](../../skills/billing-operations/SKILL.md) and
+   [billing payments](../../skills/billing-payments/SKILL.md): bill the order, take the payment and read both back.
 5. [Collections](../../skills/collections/SKILL.md): recover what is overdue.
 
 **Prove quote to cash on a scratch org**

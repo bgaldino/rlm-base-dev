@@ -30,8 +30,8 @@ Use this skill when a commercial source says how customers are billed ("annually
 advance", "services in milestones", "Net 45") and you must turn that into Revenue Cloud
 records and line values. The objects are in `revenue-cloud-data-model` → `references/domains/billing.md`. Each
 `[Measured: Mn]` tag is a row in [measured-264.md](references/measured-264.md), measured on 264 between 2026-11-10 and
-2026-11-18; a dated tag is a later measurement. Read the scope before generalising. After setup (invoice runs, tax, payments, credits, ledger):
-[billing-operations](../billing-operations/SKILL.md).
+2026-11-18; a dated tag is a later measurement. Read the scope before generalising. After setup: invoice runs and tax in
+[billing-operations](../billing-operations/SKILL.md); payments, credits and the ledger in [billing-payments](../billing-payments/SKILL.md).
 
 ## Quick Rules
 

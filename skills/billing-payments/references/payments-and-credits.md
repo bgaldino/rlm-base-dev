@@ -1,4 +1,4 @@
-# Billing Operations — Payments, Refunds, Memos and Write-offs
+# Billing Payments — Payments, Refunds, Memos and Write-offs
 
 Read this when configuring payment collection, application rules, refunds, credit or debit
 memos or write-offs. Collections (plans, promises to pay, dunning, late fees, disputes) is its own
@@ -77,7 +77,7 @@ From Setup, Billing Settings [Help: ind.billing_setup_payments_configure] [Help:
   with the default flow used to apply the credit memo to invoices.
 - Credit, Payment and Refund Application Level: **Line Level** (default) or **Header
   Level**. Decide this early [inferred]: it changes where balances live and how header tax works
-  ([tax.md](tax.md)) [Help: ind.billing_setup_header_tax_enable].
+  ([tax.md](../../billing-operations/references/tax.md)) [Help: ind.billing_setup_header_tax_enable].
 - Rule-Based Credit and Payment Application, with an order and rules (below).
 - Level 2 and Level 3 data support ([below](#level-2-and-level-3-card-data)), Share Payment Accounts.
 
@@ -478,7 +478,7 @@ billed; after posting it read Ready within seconds [Measured: 2026-12-11, 264.15
   [Help: ind.billing_debit_memo_consideration_and_result].
 
 **On its own.** Send the memo to the Invoice Ingestion API; the fields are in
-[scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md#ingestion-debit-memo-to-invoice). It made a Draft invoice for the
+[scheduler-and-invoice-measured.md](../../billing-operations/references/scheduler-and-invoice-measured.md#ingestion-debit-memo-to-invoice). It made a Draft invoice for the
 memo's amount and moved the memo to Draft Invoice Generated [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; posting such an
 invoice moved the memo to Posted Invoice Generated [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. For a conversion by hand, Help
 has you select Manually Processed on the memo, which sets Posted Invoice Generated

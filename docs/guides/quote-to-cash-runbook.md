@@ -353,5 +353,6 @@ Linked, not repeated here:
 - **Renewals**: the [`renewal-asset-creation`](../../skills/renewal-asset-creation/SKILL.md)
   skill.
 - **Billing behaviour behind each stage**: the
-  [`billing-operations`](../../skills/billing-operations/SKILL.md) and
+  [`billing-operations`](../../skills/billing-operations/SKILL.md),
+  [`billing-payments`](../../skills/billing-payments/SKILL.md) and
   [`billing-setup`](../../skills/billing-setup/SKILL.md) skills.

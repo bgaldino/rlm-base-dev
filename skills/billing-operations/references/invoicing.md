@@ -60,6 +60,28 @@ as an admin, from an autolaunched flow with no Apex:
 
 Read back: [SKILL.md](../SKILL.md) → *Org read-back*.
 
+### Standalone schedule payload
+
+Don't expect `BillingType__std` or `BillingTypePicklistTiming__std` to set Advance or
+Arrears in a Create Standalone Billing Schedules payload: the action rejects both
+(`Invalid tag attribute name key`) [Measured: 2026-11-26, 264, scratch]. Timing comes only
+from the billing treatment sent as `BillingTreatmentId__std`, which also sets the group's
+Billing Type [Measured: 2026-11-26, 264, scratch]. `LegalEntityId__std` sets the group's
+legal entity and `BillingTerm__std` is accepted, and a shipping address tag
+(`ShippingCity__std` alone suffices) is required or the action fails with
+`REQUIRED_FIELD_MISSING: shippingAddress` [Measured: 2026-11-26, 264, scratch]. The
+Billing UI's Create Billing Schedule Group modal sends the legal entity, the treatment
+(the legal entity's treatment in the charge currency for the chosen timing; one-time: see
+[billing-setup](../../billing-setup/references/treatment-selection.md#the-create-billing-schedule-group-modal)) and the
+shipping city, but no billing term (it has no input for one). Account sent: the account
+page the modal opened on when it is the billing account's own or is linked to it through
+`AccountBillingAccount`; a page account that is not found, unreadable, not linked (link
+deleted) or whose link read is refused refuses create; with no page account, the billing
+account's own account, else its oldest link (create refuses when it has neither).
+Shipping city: that account's shipping city, else the billing city the caller submitted,
+which the modal reads from that same account [Repo:
+unpackaged/post_billing_ui/classes/RLM_BillingScheduleGroupService.cls].
+
 ## Choose how invoices are produced
 
 - Invoice batch run: regular cycle for many accounts (a scheduler; parallel; processed by
@@ -218,7 +240,7 @@ Documented or traced; no recovery was run here.
 - **A suspension has no reason or fee.** The Suspend Billing action takes the account and the two dates [Dev guide: actions-obj-blng-svc-suspend-billing]; the Connect
   request takes the account or schedule group and the same dates [Dev guide: connect-requests-suspend-billing-entity-input]. Keep the reason on your own record, such
   as the dispute case [inferred]. Charge a suspension fee as a debit memo [Help: ind.billing_debit_memo_explain]. A run bills a memo only with a schedule's invoice, so while the
-  whole account is suspended, turn the memo into an invoice by ingestion instead ([payments-and-credits.md](payments-and-credits.md#from-debit-memo-to-invoice)) [inferred].
+  whole account is suspended, turn the memo into an invoice by ingestion instead ([payments-and-credits.md](../../billing-payments/references/payments-and-credits.md#from-debit-memo-to-invoice)) [inferred].
   [Open: suspend an account, post a fee memo, run a batch, and read the memo's status]
 - **Catch-up bill run** advances next billing date, billed and pending amounts for
   transactions a legacy system already billed. It runs with the Once frequency and needs a
@@ -300,7 +322,7 @@ tax is voided or adjusted at the engine and the credit memo status follows the e
 response ([tax.md](tax.md)) [Help: ind.billing_invoices_void]. Limits: void in reverse
 chronological order, starting with the most recent invoice; an invoice partly or fully
 settled by credit memos, payments or write-offs can't be voided, so correct a settled
-invoice with a credit memo or write-off ([payments-and-credits.md](payments-and-credits.md))
+invoice with a credit memo or write-off ([payments-and-credits.md](../../billing-payments/references/payments-and-credits.md))
 [Help: ind.billing_invoices_void]. Delete is for Draft or Canceled invoices with Billing
 Operations User; other statuses need a cloned Billing Admin set with the Delete Invoice and
 Invoice Lines permission, and Help warns of data integrity issues

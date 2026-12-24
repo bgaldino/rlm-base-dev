@@ -72,7 +72,8 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 |-------------|-------|-------|-------------|
 | Model, build, run or verify **Advanced Approvals**: sign-off matrices, cumulative levels, chains, submit/review/recall, the shipped quote approval | Advanced Approvals | knowledge → build | [advanced-approvals/SKILL.md](advanced-approvals/SKILL.md) |
 | Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests | Asset Lifecycle Changes | knowledge → workstation | [asset-lifecycle-changes/SKILL.md](asset-lifecycle-changes/SKILL.md) |
-| Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger | Billing Operations | knowledge → workstation | [billing-operations/SKILL.md](billing-operations/SKILL.md) |
+| Run and verify **invoicing and tax after billing setup**: billing schedules, invoice runs and previews, invoice documents, void and rebill, tax engines and treatments, balance checks | Billing Operations | knowledge → workstation | [billing-operations/SKILL.md](billing-operations/SKILL.md) |
+| **Settle and account for invoices**: payments and payment runs, application rules, refunds, credit and debit memos, write-offs, legal entities, period close, ledger rules and journals | Billing Payments | knowledge → workstation | [billing-payments/SKILL.md](billing-payments/SKILL.md) |
 | Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships | Billing Setup | knowledge → workstation | [billing-setup/SKILL.md](billing-setup/SKILL.md) |
 | Run **collections** on Billing: collection plans and items, promises to pay, dunning, late fees, disputes, write-offs, the specialist permission model and personas, the repo's collections tier and dashboard, reading collections data safely | Collections | knowledge → workstation | [collections/SKILL.md](collections/SKILL.md) |
 | Create/modify `.docx` templates + DocumentTemplate lifecycle | Document Generation | knowledge → build | [document-generation/SKILL.md](document-generation/SKILL.md) |
@@ -182,7 +183,7 @@ Route by the prefix of a 264 Help article id (`docs/salesforce/264/help/articles
 | `ind.product_` | [product-catalog-modeling]; configurator rules: [constraint-models] |
 | `ind.qocal_` | [transaction-line-editor], [quote-negotiation-rounds], [asset-lifecycle-changes], [ramped-quotes] as the topic fits; API calls: [rlm-business-apis] |
 | `ind.billing_` setup (policies, treatments, milestones, terms) | [billing-setup] |
-| `ind.billing_` runtime (invoicing, tax, payments, memos) | [billing-operations]; `ind.billing_collections_*`, dunning, disputes: [collections] |
+| `ind.billing_` runtime | Invoicing and tax: [billing-operations]; payments, memos, accounting periods and the ledger: [billing-payments]; `ind.billing_collections_*`, dunning, disputes: [collections] |
 | `ind.rm_` (rate management) | [rate-management] |
 | `ind.um_` (usage management) | [usage-consumption] (setup: `usage-setup.md`; demos: `SKILL.md`) |
 | `ind.dro_` | [dro-plans] |
@@ -217,6 +218,7 @@ Cross-cutting topics:
 [rlm-business-apis]: rlm-business-apis/SKILL.md
 [billing-setup]: billing-setup/SKILL.md
 [billing-operations]: billing-operations/SKILL.md
+[billing-payments]: billing-payments/SKILL.md
 [collections]: collections/SKILL.md
 [usage-consumption]: usage-consumption/SKILL.md
 [rate-management]: rate-management/SKILL.md

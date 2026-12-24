@@ -112,7 +112,7 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 | Create SFDMU data plans | No | Use `sfdmu-data-plans/SKILL.md`. |
 | Use general Revenue Cloud REST APIs | Maybe | Use `rlm-business-apis/SKILL.md` for API reference. |
 | Build a **backdated** Quote→Order→**Asset** chain for usage rating | No | This harness ends at a current-dated invoice and its settlement; it does not backdate. Use `usage-consumption/references/building-usage-assets.md`. |
-| Configure billing settings, payment gateways, or application rules | No | Use `billing-operations/SKILL.md`; the harness only reads the application level. |
+| Configure billing settings, payment gateways, or application rules | No | Use `billing-payments/SKILL.md`; the harness only reads the application level. |
 | Record or rate usage against assets | No | Use `skills/usage-consumption/SKILL.md`. |
 
 ## Workflow

@@ -59,7 +59,7 @@ Read this to map a collections concept to an object, field or picklist. Parent:
   Apply Failed, Canceled, Approval Pending, Deferred Payment, Payment Waived Off. `Pending` is not one.
   [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]
 - `PaymentSchedule` has no `Name` column. [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]
-- A posted invoice also gets an automatic Draft payment schedule (see `billing-operations` →
+- A posted invoice also gets an automatic Draft payment schedule (see `billing-payments` →
   `payments-and-credits.md`); do not mistake those for promises: filter on Type.
 - A user sees schedules only with Payment Operations or Payment Admin
   [Help: ind.billing_collection_plan_payment_promise_collect]; the specialist set reads and writes
@@ -70,7 +70,7 @@ Read this to map a collections concept to an object, field or picklist. Parent:
 - **A promise can be charged after the customer paid.** Once a schedule that references the collection plan is Open and its item Ready for Processing, a payment
   run sends the gateway the item's full amount even if every invoice on the plan is settled. The repo's flow creates that kind of schedule, in Draft. An item whose schedule references a
   settled invoice is canceled instead [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. What to do:
-  [payment runs](../../billing-operations/references/payments-and-credits.md#payment-runs).
+  [payment runs](../../billing-payments/references/payments-and-credits.md#payment-runs).
 
 ## Invoice facts a collections figure rests on
 

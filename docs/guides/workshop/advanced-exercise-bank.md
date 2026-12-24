@@ -931,7 +931,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### U5. Plan a collections workshop
 
 - **Level / time:** Advanced, 60 min
-- **Skills:** `collections`, `billing-operations`
+- **Skills:** `collections`, `billing-operations`, `billing-payments`
 - **Outcome:** a one-page plan with data and permissions prepared.
 
 ```text
