@@ -117,10 +117,15 @@ tasks/
 
 2. **Chrome browser** installed (headless or headed mode).
 
-3. **A provisioned org** with `prepare_rlm_org` completed and `qb=true`:
+3. **A provisioned org** with `prepare_rlm_org` completed and `qb=true` (the default). The
+   [build harness](../guides/build-harness.md#before-the-first-build) creates the org and builds it,
+   and can `resume` a failed build:
    ```bash
-   cci flow run prepare_rlm_org --org beta
+   python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
    ```
+   Its report prints the org's CCI alias as `org_alias`; pass that to `--org` below. To use plain
+   CumulusCI, which can't resume, run `cci flow run prepare_rlm_org --org <alias>` on a scratch org
+   you created.
 
 ### Required Org State
 

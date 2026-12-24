@@ -39,10 +39,16 @@ cci task run enable_constraints_settings --org my-scratch
 cci task run configure_revenue_settings --org my-scratch
 cci task run configure_core_pricing_setup --org my-scratch
 cci task run configure_product_discovery_settings --org my-scratch
-
-# As part of the full org build
-cci flow run prepare_rlm_org --org my-scratch
 ```
+
+The full org build runs them too. The [build harness](../../../../docs/guides/build-harness.md#before-the-first-build)
+creates a scratch org, builds it, and can `resume` a build that fails at one of these steps:
+
+```bash
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+```
+
+With plain CumulusCI, which can't resume, it is `cci flow run prepare_rlm_org --org my-scratch`.
 
 ### Via Robot Framework directly
 

@@ -102,6 +102,19 @@ so concurrent runs (each with its own `--run-id`) do not share Robot's
 `export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
 
+## Before the first build
+
+- **Start from the root of a regular `git clone`**, not a git worktree or a zip download.
+- **Use a Python that has PyYAML.** `harness.py` stops with `No module named 'yaml'` without it. The
+  `.venv` from [local installation, Step 6](local-installation.md#step-6--create-and-activate-a-virtual-environment-venv)
+  has it: activate that venv, or write `.venv/bin/python` where the commands say `python`. The
+  [Docker image](../../docker/README.md) has it too.
+- **Log in to a Dev Hub and make it the default** ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
+- **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
+  take an org you already have. The report printed at the end shows the alias as `org_alias`: that is the
+  CCI alias, and the Salesforce CLI alias is `rlm-base__<org_alias>`.
+- **It asks nothing.** `run` starts creating the org and building at once.
+
 ## Commands
 
 ### Run every scenario in the matrix

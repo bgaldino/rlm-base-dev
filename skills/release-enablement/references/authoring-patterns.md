@@ -221,7 +221,7 @@ The base template covers frontmatter, but authoring practice has converged on th
 - `status`: `outline` → `draft` → `review` → `final`. Match the document_version progression.
 - `last_updated`: ISO date — bump on every meaningful edit.
 - `sources`: list every file path / URL that informed the doc, including section page numbers when known. The auto-gen reads this list for the "Sources" footer.
-- `prerequisites`: org-level setup the reader must have done before starting any feature in this exercise. List `cci flow run prepare_rlm_org` first.
+- `prerequisites`: org-level setup the reader must have done before starting any feature in this exercise. List the full org build first: the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`).
 - `data_shape`: `qb` for QuantumBit (current default), `mfg` for Manufacturing-shape, `q3` for the q3 shape. Affects which dataset README to look up product names from.
 
 ---

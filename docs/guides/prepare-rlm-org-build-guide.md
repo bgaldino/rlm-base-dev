@@ -121,8 +121,10 @@ The 36 steps of `prepare_rlm_org` can be understood as eight logical phases. Eac
 
 ```bash
 export RLM_AWS_ACCOUNT_ID=<your-12-digit-account-id>   # e.g. in your shell profile, never in the repo
-cci flow run prepare_rlm_org --org beta
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
+
+The variable reaches the build the same way through a bare `cci flow run prepare_rlm_org --org <alias>`.
 
 Under Docker, `./docker/rlm` and `docker/compose.yaml` forward `RLM_AWS_ACCOUNT_ID` from your shell when it is set, so export it before starting the container (for `./docker/rlm up`, before `up`; a running container keeps the environment it started with). The dev container reads it from the editor's own environment instead (`remoteEnv` in `.devcontainer/devcontainer.json`). An editor started from the Dock or a launcher does not see variables from your shell profile, so start the editor from a shell where the variable is exported (for example `code .` or `cursor .`), then rebuild or reopen the container.
 
@@ -270,26 +272,44 @@ A typical `prepare_rlm_org` run with a full demo configuration (QuantumBit data 
 
 ## Running the Build
 
-```bash
-# Full build against a scratch org named "beta"
-cci flow run prepare_rlm_org --org beta
+Build a new org with the [build harness](build-harness.md). It creates the scratch org itself, records
+each step, and can `resume` a failed or interrupted build:
 
+```bash
+# Creates an ent scratch org and runs the full build on it, with the default flags
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+```
+
+Read [Before the first build](build-harness.md#before-the-first-build) for what it needs. The org lasts
+[one day](org-operations.md#create-a-scratch-org) unless you raise `days`.
+
+To use plain CumulusCI instead, create the org and run the flow yourself. This run can't resume: after a
+failure it starts again from the first step.
+
+```bash
+cci org scratch ent <alias>
+cci flow run prepare_rlm_org --org <alias>
+```
+
+Other commands you may need:
+
+```bash
 # Check which flags are active
 cci project info
 
-# Run one sub-flow on its own, for example to re-run the constraints step
-cci flow run prepare_constraints --org beta
+# Run one sub-flow on its own on a built org, for example to re-run the constraints step
+cci flow run prepare_constraints --org <alias>
 ```
 
 Feature flags are not command-line options: `cci flow run ... -o <flag> <value>` fails
 with "-o option for flows should contain __", because a flow's `-o` takes only
 `task_name__option_name`. To change a flag, edit `project.custom` in `cumulusci.yml`
-(and revert the edit afterwards if you do not want it permanent), or build through
-the [build harness](build-harness.md), the `./tui-cci` Build Manager or
-`./docker/rlm build --lite`, which apply flag overrides for one build without
-editing the file.
+(and revert the edit afterwards if you do not want it permanent), or set it for one
+build without editing the file: in the `flag_overrides` of a
+[harness scenario](build-harness.md#scenario-model), in the `./tui-cci` Build Manager,
+or with `./docker/rlm build --lite`.
 
-When the flow finishes, [verify the org](org-operations.md#verify-your-org).
+When the build finishes, [verify the org](org-operations.md#verify-your-org).
 
 ---
 

@@ -200,17 +200,30 @@ In order:
 
 1. **Set up the workstation** with one of the paths above, then confirm it with
    `cci task run validate_setup` (no org needed).
-2. **Get an org.** Either build a scratch org from this repository (log in to a Dev Hub,
-   then `cci org scratch ent <alias>`), or connect an org spun from a Trialforce template.
-3. **Build it** (scratch org): `cci flow run prepare_rlm_org --org <alias>`, roughly 45 to 75
-   minutes for a full configuration [inferred]. A spun org already carries the build; run the
-   post-spin checks instead.
+2. **Get an org.** Either log in to a Dev Hub, so that step 3 can create a scratch org, or
+   connect an org spun from a Trialforce template.
+3. **Build it** (scratch org). From the root of your clone, run the
+   [build harness](docs/guides/build-harness.md#before-the-first-build):
+
+   ```bash
+   python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+   ```
+
+   It creates the scratch org and builds it, roughly 45 to 75 minutes for a full configuration
+   [inferred]. It records each step and can `resume` a failed or interrupted build. The org
+   lasts [one day](docs/guides/org-operations.md#create-a-scratch-org) unless you raise `days`.
+
+   To use plain CumulusCI instead, create the org with `cci org scratch ent <alias>`, then run
+   `cci flow run prepare_rlm_org --org <alias>`. That run can't resume: after a failure it
+   starts again from the first step.
+
+   A spun org already carries the build; run the post-spin checks instead.
 4. **Verify it** with [Verify your org](docs/guides/org-operations.md#verify-your-org).
 5. **Learn, maintain and extend** with the [skills](#start-with-a-skill),
    the [data plans](docs/guides/data-plans.md) and the [outcome guide](docs/guides/outcome-guide.md).
 
-Steps 2 to 4 are in the [org quick start](docs/guides/org-operations.md#quick-start). For repeatable
-builds with progress reporting and resume support, use the [build harness](docs/guides/build-harness.md).
+Steps 2 to 4 are in the [org quick start](docs/guides/org-operations.md#quick-start). The other
+harness scenarios, resuming and reports are in the [build harness guide](docs/guides/build-harness.md).
 
 ### macOS Environment Setup
 
