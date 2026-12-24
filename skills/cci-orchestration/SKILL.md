@@ -281,7 +281,7 @@ prepare_rlm_org
 ├── 30. prepare_ux [child steps gated on ux]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables
-├── 35. empty_recycle_bin (scratch orgs only)
+├── 35. purge_recycle_bin (scratch orgs only)
 ├── 36. prepare_mcp [child steps gated on mcp; custom server on mcp_custom_server]
 ├── 37. stamp_git_commit
 └── 38. wait_for_org_readiness (waits for the async work of steps 27 and 33)

@@ -3,17 +3,31 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**52 flows** across **5 groups**.
+**53 flows** across **6 groups**.
 
 ---
 
 ## Contents
 
+- [Data Maintenance](#data-maintenance)
 - [Data Management - Extract](#data-management---extract)
 - [Data Management - Idempotency](#data-management---idempotency)
 - [RLM Administration](#rlm-administration)
 - [Revenue Lifecycle Management](#revenue-lifecycle-management)
 - [UX Personalization](#ux-personalization)
+
+## Data Maintenance
+
+### `purge_recycle_bin`
+
+Permanently purges the whole Recycle Bin, every object, without a preview, on scratch orgs only. On any other org this flow skips its step and purges nothing, although CumulusCI still reports the flow as completed. It exists for the build (prepare_rlm_org step 35). To look first, or to purge any other org, run the empty_recycle_bin task: it previews, and purges with -o execute true. The scratch-org guard is on this flow's own step, because CumulusCI ignores a condition on a flow step.
+
+**Steps:**
+
+1. **task** `empty_recycle_bin`  `when: org_config.scratch`
+   - `execute`: `True`
+
+---
 
 ## Data Management - Extract
 
@@ -740,7 +754,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 30. **flow** `prepare_ux`
 32. **flow** `prepare_scratch`
 33. **flow** `refresh_all_decision_tables`
-35. **task** `empty_recycle_bin`  `when: org_config.scratch`
+35. **flow** `purge_recycle_bin`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`
 38. **task** `wait_for_org_readiness`

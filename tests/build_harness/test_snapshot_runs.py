@@ -23,6 +23,7 @@ from scripts.build_harness.harness.config import (
     SNAPSHOT_DEFINITION_FILENAME,
     SNAPSHOT_FLOW,
     Step,
+    evaluate_when,
     load_cci,
     load_prepare_steps,
     prepare_scenario_project_root,
@@ -259,9 +260,20 @@ class TestRepairFlow:
         # The stamp must keep naming the commit the snapshot's org was built from.
         assert "stamp_git_commit" not in names
 
-    def test_no_step_sets_options(self, cci) -> None:
-        # The harness runs `cci task run <name>`, so options on a step would be dropped.
-        assert not [s for s in cci["flows"][SNAPSHOT_FLOW]["steps"].values() if "options" in s]
+    @pytest.mark.parametrize("flow", [SNAPSHOT_FLOW, BUILD_FLOW])
+    def test_no_step_sets_options(self, cci, flow) -> None:
+        with_options = [n for n, s in cci["flows"][flow]["steps"].items() if "options" in s]
+        assert not with_options, (
+            f"{flow} steps {with_options} set options. The harness and the TUI run each step as its own "
+            "`cci task|flow run <name>` command and drop step options: put the task in a flow that sets them."
+        )
+
+    def test_recycle_bin_purge_is_skipped_on_a_persistent_org(self, cci) -> None:
+        # CumulusCI ignores `when` on a flow step, so the guard on this flow's own step is the only one.
+        [step] = load_prepare_steps(cci, "purge_recycle_bin")
+        assert (step.target_type, step.target_name) == ("task", "empty_recycle_bin")
+        for scratch in (True, False):
+            assert evaluate_when(step.when, {}, "org", org_is_scratch=scratch) is scratch
 
     def test_guards(self, cci) -> None:
         when = {step.target_name: step.when for step in load_prepare_steps(cci, SNAPSHOT_FLOW)}

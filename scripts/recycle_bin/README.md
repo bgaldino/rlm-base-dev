@@ -28,4 +28,7 @@ because the purge is permanent. Use `--exclude` to leave objects alone.
 
 Exit codes: 0 done / nothing to do / dry run, 1 some records not purged, 2 usage,
 auth or API error. Tests: `python tests/test_empty_recycle_bin.py`.
-CCI task `empty_recycle_bin` (`tasks/rlm_empty_recycle_bin.py`) wraps it and runs as step 35 of `prepare_rlm_org`, before `stamp_git_commit`.
+CCI task `empty_recycle_bin` (`tasks/rlm_empty_recycle_bin.py`) wraps it and, like the script,
+only previews unless it is told to purge (`-o execute true`). Step 35 of `prepare_rlm_org`, before `stamp_git_commit`,
+is the flow `purge_recycle_bin`, which passes `execute: true` and purges scratch orgs only. On any other org
+the flow skips its step and purges nothing, although CumulusCI still reports it as completed: use the task there.
