@@ -1,8 +1,8 @@
 ---
 name: product-catalog-loading
 description: >-
-  Load a product catalog into an org, edit it there, rebuild the catalog search index and
-  clone products (deep clone) in Revenue Cloud Product Catalog Management (PCM), and read
+  Load a product catalog into an org, edit it there, rebuild the catalog search index,
+  set up browsing and qualification, and clone products (deep clone) in Revenue Cloud Product Catalog Management (PCM), and read
   each change back. Covers turning a catalog model into a data plan, load order, the
   classification attribute check and when a second pass is needed, attributes and picklist
   defaults changed on a live org, product images (DisplayUrl), searchable and filterable
@@ -14,7 +14,7 @@ description: >-
 metadata:
   area: configuration
   title: "Product Catalog Loading"
-  router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, the search index and facets, product deep clone, reading each back"
+  router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification set up in Setup, the search index and facets, product deep clone, reading each back"
   version: "1.0.0"
   writes_org: "true"
   min_door: "knowledge"
@@ -53,8 +53,8 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 6. **Deep clone copies one product per call** and accepts only a new `Name`; change the code, active flag and dates
    afterwards [Dev guide: `connect-resources-deep-clone`, `connect-requests-deep-clone-input`]
    ([deep-clone.md](references/deep-clone.md)).
-7. **Read every write back** (see [Org read-back](#org-read-back)). A plan's exit 0, a flow's success and one Place that
-   works are not the check.
+7. **Read every write back** ([Org read-back](#org-read-back)): a plan's exit 0, a flow's success or one Place that
+   works is not the check.
 
 ## DO NOT
 
@@ -85,6 +85,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 | Explain a value, parent or lookup a PCM load left wrong or blank | Yes | [PCM load facts](references/plan-loading.md#pcm-load-facts-264). |
 | Give attributes to a product, move a picklist default, set up variation parents or category disqualification, change an image in an org | Yes | [editing-in-an-org.md](references/editing-in-an-org.md). |
 | Make a field searchable or filterable, rebuild the index, set up guided selection | Yes | [search-index.md](references/search-index.md). |
+| Change how reps browse, or which qualification procedure runs | Yes | [browsing-setup.md](references/browsing-setup.md). |
 | Copy a product | Yes | [deep-clone.md](references/deep-clone.md). |
 | Copy a quote | No | `quote-negotiation-rounds`. |
 | Decide product, attribute or component, cardinality, selling model, categories | No | `product-catalog-modeling`. |
@@ -102,8 +103,8 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 2. Compare the plan's distinct `Family` and `QuantityUnitOfMeasure` values with the org's picklist values: a value outside
    the picklist loads without an error, and such a `Family` is not offered in the UI [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
    ([new values](references/plan-loading.md#new-family-and-unit-values)).
-3. Load, check, and load again only if step 5 of [plan-loading.md](references/plan-loading.md#from-model-to-plan) directs it; the commands
-   are there.
+3. Load and check as in [plan-loading.md](references/plan-loading.md#from-model-to-plan); load again only if its
+   step 5 directs it.
 4. Refresh the tables, rebuild the index, wait for both.
 5. Read back, then run **Validate Product Definition** and configure one bundle (see [Validation Checks](#validation-checks)).
 
@@ -141,6 +142,8 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   disqualification, or changing a product image or its host.
 - [`search-index.md`](references/search-index.md): read when changing what search matches or filters, choosing Full or Partial,
   waiting for a rebuild, restoring a configuration, or setting up guided selection.
+- [`browsing-setup.md`](references/browsing-setup.md): read when changing the browse flow, Product Discovery Settings or the
+  qualification procedure, or listing products elsewhere.
 - [`deep-clone.md`](references/deep-clone.md): read when copying products: the API and its limits, what can be customized, and how
   a product clone differs from a quote clone.
 
@@ -157,7 +160,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]), GET and compare,
   Full rebuild, wait, search. Only Picklist and Boolean fields can be filterable
   [Help: `ind.product_catalog_configure_search_options`].
-- "Copy this bundle ten times with new names." → ten deep clone calls, each logged and read back; codes and dates by a later update.
+- "Copy this bundle ten times." → ten deep clone calls, each logged and read back; codes and dates by a later update.
 
 ## Validation Checks
 
@@ -228,6 +231,10 @@ the time `T0` (UTC) before the write.
   the new configuration should make findable or no longer findable. A search that ran before the rebuild
   finished proves nothing; otherwise label it "unverified: human must read back"
   ([`search-index.md`](references/search-index.md#indexed-search-and-guided-selection)).
+- **A browsing or qualification change.** Wait for: the table refresh when qualification rows changed; after a flow change, clear cached
+  page data. Run `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
+  and compare the selected flow and procedure with your intent; then check that both are active, and look at Browse Catalogs
+  ([fields and queries](references/browsing-setup.md#after-any-of-these-changes)). What you can't check is "unverified: human must read back".
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then

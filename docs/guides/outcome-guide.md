@@ -68,7 +68,7 @@ setup can run, see [Get set up](#get-set-up) below.
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
 | Turn commercial offerings into a product catalog | Decide product vs attribute vs component, bundle shape, selling models, catalogs | [Product catalog modeling](../../skills/product-catalog-modeling/SKILL.md) |
-| Load the catalog, change it in an org, index it or copy a product | Load a plan and check it, edit records, rebuild the search index, deep clone, and read each change back | [Product catalog loading](../../skills/product-catalog-loading/SKILL.md) |
+| Load the catalog, change it or how reps browse it in an org, index it or copy a product | Load a plan and check it, edit records, rebuild the search index, deep clone, and read each change back | [Product catalog loading](../../skills/product-catalog-loading/SKILL.md) |
 | Control what can be configured together | Write or debug bundle rules and explain why a rule did not take effect | [Constraint models](../../skills/constraint-models/SKILL.md) |
 | Write or fix a data plan | Author or review an SFDMU data plan with safe reload behavior | [SFDMU data plans](../../skills/sfdmu-data-plans/SKILL.md) |
 

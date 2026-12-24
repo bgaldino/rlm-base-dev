@@ -47,7 +47,7 @@ Other changes since the tag are in the commit log until the next release section
 | [setup](../../skills/setup/SKILL.md) | Connecting an org with the Salesforce CLI, installing only what is missing (asking first), and one read-only check | New |
 | [setup-tiers](../../skills/setup-tiers/SKILL.md) | Which setups a person has, which skills they can use, and the next step for a missing setup | New |
 | [billing-payments](../../skills/billing-payments/SKILL.md) | Payments, credits, write-offs, period close and the ledger, split out of billing-operations | New |
-| [product-catalog-loading](../../skills/product-catalog-loading/SKILL.md) | Loading a catalog, editing it in an org, the search index and product deep clone, split out of product-catalog-modeling | New |
+| [product-catalog-loading](../../skills/product-catalog-loading/SKILL.md) | Loading a catalog, editing it in an org, browsing and qualification changes made in Setup, the search index and product deep clone, split out of product-catalog-modeling | New |
 
 ### Behavior changes and things to know
 
@@ -55,7 +55,7 @@ Other changes since the tag are in the commit log until the next release section
 |---|---|
 | The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. Nothing is left at the old path: a script or a web link to a file on `main` there no longer resolves |
 | `billing-operations` now covers schedules, invoicing and tax; payments, credits, write-offs, period close and the ledger moved to the new skill `billing-payments`, with the files `payments-and-credits.md` and `accounting.md` | Ask for `billing-payments` by name in saved prompts, and change notes and bookmarks that link those two files: nothing is left at the old path |
-| `product-catalog-modeling` now covers the design of a catalog and how reps browse it; loading, record edits in an org, the search index and product deep clone moved to the new skill `product-catalog-loading` | Ask for `product-catalog-loading` by name in saved prompts. The files `catalogs-and-loading.md` and `discovery-and-clone.md` keep their place and point to what moved |
+| `product-catalog-modeling` now covers the design of a catalog and how reps browse it; loading, record edits in an org, browsing and qualification changes made in Setup, the search index and product deep clone moved to the new skill `product-catalog-loading` | Ask for `product-catalog-loading` by name in saved prompts. The files `catalogs-and-loading.md` and `discovery-and-clone.md` keep their place and point to what moved |
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
 | A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
 | The new `utils` flag (on by default) controls the optional demo and admin tools in `unpackaged/post_utils` and their permission sets, whatever `quantumbit` or `tso` says | Nothing for a default build. A build with `quantumbit` and `tso` off now gets the tools, the Account page's Add Usage and View Usage tabs among them; set `utils: false` to leave them out |

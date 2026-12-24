@@ -8,10 +8,8 @@ selection and product deep clone moved to `product-catalog-loading`. Modeling th
 
 Tags follow [`SKILL.md`](../SKILL.md) and the canonical set in [skill-authoring](../../skill-authoring/SKILL.md). `[Platform behaviour, traced]` marks traced platform behaviour, and `[Open: ...]` names the check that settles a claim.
 
-Some passages below are changes a person makes in Setup (a copy of the browse flow, Product Discovery Settings, a qualification procedure).
-Each changes the org. Wait for: a decision table refresh when qualification rows changed (see **Data changes need a refresh** below).
-After changing the selected flow, clear cached page data: prices came back after that when the original flow was restored, so do the same the other way [inferred].
-Then open the setting again, open Browse Catalogs and compare what it lists and shows, prices included, with what you intended.
+This file describes what each choice does. The steps that change an org (a copy of the browse flow, Product Discovery Settings, a
+qualification procedure) and the check after them are in [`browsing-setup.md`](../../product-catalog-loading/references/browsing-setup.md) in `product-catalog-loading`.
 
 ## Which surface does what
 
@@ -50,11 +48,8 @@ configurator when a product is added. The closest setup is **Hide Add for Config
 Configure button, so the rep has to go through Configure. It covers the product list only, not Quick Add or API lines. [inferred]
 
 **Objects other than quote and order.** Browse Catalogs works on quotes and orders, and an account page has **View
-Catalogs**. [Help: `ind.qocal_discover_and_configure_products`] On other objects, such as an opportunity, put the Product List Page in a custom component, subscribe to the `productDiscovery_notification` message
-channel and write the records yourself. [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`]
-Set its target object (**Add Products To**) to None, since it accepts only Quote, Order or None [Platform behaviour, traced], and give it a
-**Custom Action Label**. [Help: `ind.product_catalog_product_discovery_component_properties`] [Open: run it on an opportunity page: do products list,
-does the message carry product and price book entry ids; control: the same component on a quote]
+Catalogs**. [Help: `ind.qocal_discover_and_configure_products`] Other objects, such as an opportunity, need a custom component that writes the records
+[Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`] ([steps](../../product-catalog-loading/references/browsing-setup.md#browse-products-on-another-object)).
 For an opportunity, adding the products on a quote and syncing is the supported route
 ([quote-negotiation-rounds](../../quote-negotiation-rounds/SKILL.md#final-round-to-order)).
 
@@ -81,10 +76,7 @@ How additional fields render:
 
 ### Add fields to a custom browse flow
 
-Additional fields in a flow are a Text collection of `Product2.<field>` names passed to the
-component. [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`]
-Only one override per standard flow is allowed, so remove `overriddenFlow` when you copy a shipped
-flow. [Measured: 2026-11-26, 264, scratch]
+Steps: [`browsing-setup.md`](../../product-catalog-loading/references/browsing-setup.md#add-fields-to-a-custom-browse-flow).
 
 ## Browse Catalogs: prices and selling-model choice
 
@@ -92,17 +84,14 @@ flow. [Measured: 2026-11-26, 264, scratch]
 Product Discovery Settings. App Builder page properties do not reach it. [Measured: 2026-11-26, 264, scratch]
 [Platform behaviour, traced]
 
-1. Save a copy of the shipped Discover Products flow (`RLM_DiscoverProducts` in this repo).
-2. On the product list screen component, turn off **View Product Prices**. To hide the quote-line
-   panel's amounts too, turn off **View Line Item Price** and **View Total Price**.
-3. Remove the flow override link from the copy (one override per standard flow), activate it, and
-   select it under Product Discovery Settings, Select a Custom Flow.
+Prices are hidden by a copy of that flow with its price properties off
+([steps](../../product-catalog-loading/references/browsing-setup.md#hide-prices-in-browse-catalogs)).
 
 Measured results [Measured: 2026-11-26, 264, scratch]:
 
-- With the copy selected, list prices disappeared on every product card (all categories, bundles
-  and simple products) and the buying-options control disappeared with them. With all three
-  toggles off, the quote-line panel also showed no amounts.
+- With the copied flow selected and **View Product Prices** off, list prices disappeared on every product card (all categories, bundles
+  and simple products) and the buying-options control disappeared with them. With **View Line Item Price**
+  and **View Total Price** off too, the quote-line panel also showed no amounts.
 - A product added from the price-hidden list still priced correctly on the quote line.
 - The Configure action from the price-hidden list still opened the configurator **with** prices.
   The configurator has its own `showPrices` setting. [Help: `ind.product_configurator_flow_header`]
@@ -148,8 +137,8 @@ flag blocks category assignment itself (refusal message in `selling-models-and-l
   Whether a product with no category link is then listed was not traced.
 - Price Book Filtering (264) narrows listing, search and guided selection to the transaction's price
   book, but still lists from catalogs. [Help: `ind.product_catalog_turn_on_price_book_filtering`]
-- To give reps "any active product on this price book", put every product in a catch-all category and
-  turn on Price Book Filtering. [inferred] Products flagged **Sell only with other products** cannot be
+- What gives reps "any active product on this price book" is a catch-all category that holds every product, with
+  Price Book Filtering on. [inferred] Products flagged **Sell only with other products** cannot be
   assigned to a category, so this route does not reach them. [Measured: 2026-11-11, 264, scratch]
 
 - With **Sell only with other products** off, an active product with a standard price book entry and no
@@ -178,7 +167,7 @@ Qualification rules decide which products and categories a transaction may see; 
 
 - **Components:** criteria objects (the shipped qualification and disqualification objects or your own),
   a context definition, decision tables (usage Product Qualification and Product Category Qualification) [Help: `ind.product_catalog_create_dt_for_product`],
-  and a qualification procedure; test with Simulate, then activate. [Help: same article, `ind.product_catalog_simulate_and_activate_a_qualification_rule_procedure`]
+  and a qualification procedure. [Help: same article]
 - **Default and precedence:** no rule means qualified; qualification beats disqualification on categories. [Help: same article]
   IsQualified counts as qualified when True or Null and disqualified when False, so a product with no
   row at all stays qualified. [Help: `ind.product_catalog_attribute_mapping_in_qualification_rule_procedures`] A product that has qualification rows but
@@ -190,13 +179,13 @@ Qualification rules decide which products and categories a transaction may see; 
   (Category **disqualification** rows need an element the shipped procedure lacks: [`editing-in-an-org.md`](../../product-catalog-loading/references/editing-in-an-org.md#category-disqualification).)
   Where it must hold for API or imported lines, add your own check on save. [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
   Quick Add's search request carried the account, price book and currency but no transaction id (same run), so a rule that
-  reads a quote field is expected to let every product through there. [inferred] For such rules turn off **Show product
-  quick add**. [Open: a rule keyed on a quote field: compare Quick Add with Browse Catalogs]
+  reads a quote field is expected to let every product through there. [inferred] Such rules need **Show product
+  quick add** off ([steps](../../product-catalog-loading/references/browsing-setup.md#run-a-qualification-procedure)). [Open: a rule keyed on a quote field: compare Quick Add with Browse Catalogs]
   The configurator evaluates qualification from a user context passed by the Data Manager and returns
   `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`, `ind.product_configurator_data_types_for_configurator_user_interface`] Qualification does
   not apply within product details when the configurator calls product discovery for them. [Help: `ind.product_catalog_product_catalog_management_limits`]
-- **Setup order:** select the procedure under Product Discovery Settings (org-wide) and enable **Run qualification
-  procedure** on the component. Only Product Qualification procedures are listed there; Category Qualification procedures are not supported, so put category-level elements inside a Product Qualification procedure. [Help: `ind.qocal_set_up_product_discovery`] [Help: `ind.product_catalog_product_discovery_component_properties`]
+- **One procedure, org-wide:** the selection in Product Discovery Settings takes a Product Qualification procedure only, so category-level elements
+  live inside one. [Help: `ind.qocal_set_up_product_discovery`] Steps: [`browsing-setup.md`](../../product-catalog-loading/references/browsing-setup.md#run-a-qualification-procedure).
 - **Needs an account** on the transaction; without one qualification is probably skipped. [inferred]
 - **Data changes need a refresh:** the procedure reads decision tables, which must be refreshed after rows change
   ([decision-tables](../../decision-tables/references/lifecycle-and-refresh.md)). Rows are explicit per product and region, which is
