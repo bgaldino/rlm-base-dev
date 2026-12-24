@@ -152,8 +152,8 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 - Empty CSVs: must have `excluded: true` in export.json to prevent destructive delete
 - After extraction, run `scripts/post_process_extraction.py` to add the `$$` columns SFDMU v5 doesn't write
 - A variant plan (q3, mfg, qb/ja) that keys an object, or a parent it references, differently from its qb/en-US sibling lists the
-  object in the plan's top-level `"$ownSchemaObjects": [...]`, or distinct rows collapse on reload after an extraction
-  ([why, and how the `$$` value is built](references/csv-locations-and-remedies.md#composite-key-values-and-variant-plans)).
+  object in the plan's top-level `"$ownSchemaObjects": [...]` (with a `$comment_ownSchemaObjects` saying why), or distinct
+  rows collapse on reload after an extraction ([why, and the `$$` value's form](references/csv-locations-and-remedies.md#composite-key-values-and-variant-plans)).
 
 ## Review Checklist
 
@@ -180,9 +180,9 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 | The catalog after a layered or partly failed load | `python scripts/sfdmu_product_view.py capture`, then `compare` (exit 1 on any difference) |
 
 A plan outside the repo is skipped and the README check can still pass with zero plans checked: read the "Checked N" count.
-After a load run in the plan directory, delete its `reports/`, which isn't gitignored. Read
-[`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, to capture a
-new release's snapshot, or to check a plan kept outside the repo.
+After a load run in the plan directory, delete `reports/` (not gitignored). Read
+[`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new
+release's snapshot, or a plan kept outside the repo.
 
 ## Validation Checks
 

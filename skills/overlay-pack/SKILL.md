@@ -128,7 +128,7 @@ stage. Read [`loader-behaviour.md`](references/loader-behaviour.md) before writi
 | Option | Does |
 |--------|------|
 | `--org <cci alias>` | Target org; the sf alias is derived from it. |
-| `--from <id>`, `--to <id>`, `--only <layer,...>` | Run a slice of the steps, or only these layers within it; an unknown id is refused. |
+| `--from <id>`, `--to <id>`, `--only <layer,...>` | Run a slice of the steps, or only these layers in it; an unknown step id is refused. |
 | `--dry-run` | Print each resolved step and run nothing. |
 | `--restage` | Restage before a `--from` resume, to pick up pack edits. |
 | `verify` | The on-org half of the deploy check for every `deploy` step, without deploying. Exits 1 on a missing member. |

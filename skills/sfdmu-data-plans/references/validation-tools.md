@@ -53,5 +53,5 @@ same record, run the layering check (no org needed; exit 1 on a finding its know
 
 ```bash
 python scripts/ai/check_sfdmu_layering.py            # check
-python scripts/ai/check_sfdmu_layering.py --list     # every shared conflict, known or not
+python scripts/ai/check_sfdmu_layering.py --list     # every shared and intra-shape conflict, known or not
 ```
