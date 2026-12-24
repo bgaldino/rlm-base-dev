@@ -175,6 +175,12 @@ When `mappingType` is `CONTEXT`, the utility:
 2. Adds `contextAttrContextHydrationDetails` with the source attribute and parent mapping IDs.
 3. Sets `MappedContextDefinition` on the `ContextNodeMapping` sObject record to the context definition's developer name (e.g. `RLM_SalesTransactionContext`). This makes the UI show **"Context Definition"** as the Mapping Source. The Connect API `PATCH /context-mappings` endpoint silently ignores `mappedContextDefinitionName`, so the task uses the sObject REST API (`PATCH /sobjects/ContextNodeMapping/{id}`) to set this field.
 
+### Refused Requests
+
+The task fails, with a non-zero exit, on the first request the platform refuses, and names the request and the platform's message. Earlier requests of the run stay applied. If the run had deactivated the definition (`deactivate_before`), the message names it, because it may still be inactive.
+
+A plan can be applied again as long as it uses the sections that look for what already exists: `contextNodeDefinitions`, `contextMappings`, `contextAttributesByName`, `mappingRules` and `contextTagsByName`. `contextNodes`, `contextTags` and node mappings inside `contextMappingUpdates` are sent as written, and the platform refuses a node, a tag or a node mapping that is already there (`DUPLICATE_VALUE`). A second run of such a plan fails, so use those sections once, or use the others instead.
+
 ### Verification Mode
 
 Set `verify` to log the key changes after updates:
