@@ -23,7 +23,7 @@ metadata:
 <!-- END GENERATED: needs -->
 
 API v68.0 (Winter '27 / Release 264). Endpoint counts for the 9 domains under `docs/api/`, and
-which entries are retained or external rather than re-extracted from the 264 developer guide:
+which entries are retained or external, not re-extracted from the 264 developer guide:
 `docs/api/README.md`.
 Check `.claude/skill-manifest.yml` (`salesforce_release_active`) for the active release; while
 that release is pre-GA, treat a live org as ground truth over the docs.
@@ -62,7 +62,7 @@ that release is pre-GA, treat a live org as ground truth over the docs.
 The standard lifecycle: Create Quote → Add Line Items → Configure → Price → Place Order → Create Assets, then Amend / Renew /
 Cancel.
 
-Key endpoints (request shapes: the reference doc):
+Key endpoints (request shapes: reference doc):
 - `POST /connect/rev/sales-transaction/actions/place` — Place Sales Transaction (the current quote/order entry point; supersedes the v63-deprecated `/commerce/quotes/actions/place` and `/commerce/sales-orders/actions/place`, kept only for backward compatibility and capped at 300 line items)
 - `POST /connect/rev/sales-transaction/actions/clone` — Clone a sales transaction
 - `POST /connect/revenue-management/assets/actions/amend`
@@ -81,8 +81,8 @@ record list"), so include the Quote record (a PATCH on it) alongside the line PA
 
 **Picklist attributes in a Place PATCH** (configuration rules off) applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
 
-**Line discounts in a Place PATCH** (Force pricing, configuration Skip) [Measured: 2026-11-12, 264, scratch, customised
-pricing procedures]:
+**Line discounts in a Place PATCH** (Force pricing, configuration Skip, customised pricing
+procedures) [Measured: 2026-11-12, 264, scratch]:
 
 - `DiscountAmount` is **per unit**: on a line with a quantity above 1 it lowered `NetUnitPrice`
   by the amount sent, not the line total by it.
@@ -110,8 +110,8 @@ behaviour, invoice/credit-memo verification and the verifier `scripts/backdated_
 platform refusal on an order line), the response reported `isSuccess` false there, but the header was still committed, with
 no lines; a direct order Place with a line starting before the order start is refused [Measured: 2026-11-26, 264.12.x
 (USA796), ent-sb0 harness build]. Whether a quote line can start before its quote is Open. Not every refusal leaves a header; with one failing line
-of two, neither line was committed but the header was [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build;
-in-process].
+of two, neither line was committed but the header was (in-process) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
+build].
 
 **Amend, renew and cancel inputs beyond the dev guide.** `initiateAmendment` also takes `amendOpportunityId`, and
 `amendRecordId` as an input (adds the assets to an open quote). A swap of a bundle child, or of a usage-based asset, is refused. A Term Defined cancel counts
@@ -227,6 +227,6 @@ Open `docs/api/index.html` in a browser for a searchable reference of every docu
 
 ## Postman Collection
 
-`postman/` holds the full Agentforce Revenue Management collection. It follows the
-264 (v68.0) guide and has been run against a live 264 org, where four write calls could not be confirmed
+`postman/` has the full Agentforce Revenue Management collection. It follows the
+264 (v68.0) guide and has been run against a live org built on 264, where four write calls could not be confirmed
 (`postman/README.md` names them and says what else failed there).
