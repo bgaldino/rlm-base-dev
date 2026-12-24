@@ -278,8 +278,10 @@ Active-version behavior: **a change is BLOCKED**. Changing `description`, or mov
 `isDefault` to another mapping, on an active version fails with
 `RECORD_UPDATE_FAILED: "Cannot modify/delete an active context definition"`.
 Deactivate first. Sending `isDefault: true` again for the mapping that is already the
-default succeeds on an active version and changes nothing, which is how a plan that
-sets it can be applied twice [Measured: 2026-12-24, 264, scratch].
+default succeeds on an active version and changes nothing
+[Measured: 2026-12-24, 264, scratch]. The CCI task sends it, so a plan that sets it can
+be applied twice. The script's active-version guard refuses every such PATCH before
+sending it, unless it is told to deactivate first (`--deactivate-first`).
 
 **Send `isDefault` on every PATCH of the default mapping.** On an inactive version, a
 body that left it out returned HTTP 200 and cleared the default; activating the
@@ -492,7 +494,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   must be reflected in both `translate_mapping_rules` and the projection
   helpers.
 - **Active-version guard:** `_guard_active_for_patch` in `_apply.py` — covers
-  two PATCH surfaces that are blocked on an active version: `IsTransient` on
+  two PATCH surfaces where an active version refuses a change: `IsTransient` on
   `ContextAttribute` (SObject REST) and `context-mappings` (Connect). On an active
   version it deactivates first when `deactivate_before=True` was passed to
   `apply_plan`, and otherwise raises. It does not cover the

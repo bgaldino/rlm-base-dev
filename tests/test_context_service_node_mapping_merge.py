@@ -594,7 +594,8 @@ class RefusedRequestTest(unittest.TestCase):
             return response
 
         org = _FakeOrg(refuse_at=5, refusal=page)
-        with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*11OCTX.*deactivated 11OCTX and"):
+        with self.assertRaisesRegex(
+                CumulusCIException, "(?s)GET .*11OCTX.*HTTP 200.*maintenance.*deactivated 11OCTX and"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
     def test_a_refusal_names_every_definition_the_run_left_inactive(self):

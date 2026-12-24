@@ -583,11 +583,16 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT)
         try:
             response = requests.request(method, url, **kwargs)
-            body = (response.json() if response.text else {}) if response.ok else None
-        except requests.RequestException as error:  # an answer that is not JSON included
+        except requests.RequestException as error:
             raise self._refused(f"{method.upper()} {url} failed: {error}") from error
-        if response.ok and not _is_refusal(body):
-            return body
+        body = None
+        if response.ok:
+            try:
+                body = response.json() if response.text else {}
+                if not _is_refusal(body):
+                    return body
+            except requests.JSONDecodeError:
+                pass  # not an answer of this API: refused below, with its text
         refused = self._refused(
             f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
         )
