@@ -63,11 +63,12 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
       non-taxable `TaxTreatment`; tax-on Posted also requires an active **taxable** one.
 12. **Settlement continues past the Posted invoice on every kind:** `invoice_posted → credit_applied →
     payment_applied`, driven by a scenario `settlement:` block. Batches with more than one transaction on an account
-    must run `--concurrency 1` (`cli run` refuses otherwise). At most one credit and one payment are created per run.
-    The block is fixed once a settlement step records it: new options = a new run. The org's Application Level
-    (Billing Settings) puts the payment on invoice lines (Line Level) or the invoice (Header Level). A refused write
-    is resent by a rerun and normally refused again; after a lost response a write is never re-sent. Read
-    [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails; some need a new run.
+    must run `--concurrency 1` (`cli run` refuses otherwise). At most one credit and one payment per run. The block is
+    fixed once a settlement step records it: new options = a new run. The org's Application Level (Billing Settings)
+    puts the payment on invoice lines (Line Level) or the invoice (Header Level). A refused write is resent by a rerun
+    and normally refused again; after a lost response a write is never re-sent. Read
+    [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails; some failures need a
+    new run.
 13. **New-product and new-account scaffolds** (more: `scenario-kinds.md`):
     - After creating Product2/PBE rows, run an incremental refresh of `Price_Book_Entry_Decision_Table_v2` before
       Place, a Force Place or the configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0
@@ -75,7 +76,7 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
     - A direct-placed order needs the account's addresses and a contact before activation; do not require
       `Order.BillToContactId`.
     - The Account/Contact duplicate rule blocks `sf data create record` on generic names. Use distinctive names, or
-      REST with the header `Sforce-Duplicate-Rule-Header: allowSave=true` (scratch orgs only; never on a real org).
+      REST with header `Sforce-Duplicate-Rule-Header: allowSave=true` (scratch orgs only; never on a real org).
     - A new `TransactionProcessingType` is not in the `Quote.TransactionType` picklist for some minutes; wait or
       retry.
 
@@ -130,7 +131,7 @@ cleanup steps (recipes: `docs/guides/txn-data-harness.md`), files, and `scripts/
 quote-to-asset chains. In order: confirm the `sf` alias, `cli plan`, one smoke `cli run --concurrency 1`, `cli inspect`,
 SOQL by manifest ids, `cli verify` for payments or credits. Scale only after the smoke run verifies cleanly, raising
 `--concurrency` gradually. `cli step` continues a partial run; pass `--account` for older manifests or if ambiguity
-would be risky. Before adding a quote-creation path to either tool, read that script's docstring; use Place, not direct
+is risky. Before adding a quote-creation path to either tool, read that script's docstring; use Place, not direct
 `QuoteLineItem` DML.
 
 ## Cleanup
@@ -138,7 +139,7 @@ would be risky. Before adding a quote-creation path to either tool, read that sc
 Delete by manifest ids, child → parent: assets/orders, quote, opportunity. Revert activated orders to Draft
 first. Posted invoices and BillingSchedules are not cleanly deletable; settlement payments, credit memos and
 their applications have no probed delete, void or cancel path (`cli unapply` reverses the applications). Tell the user
-first.
+before cleanup.
 
 ## Examples
 
