@@ -129,7 +129,7 @@ The toolkit's file-level reference and provenance: `scripts/renewal_assets/READM
 | A usage-rating demo (assets with usage wallets/buckets) | No → `build_quote_to_asset.py` directly (it verifies usage buckets by default — `--verify-usage` is a `build_renewal_buckets.py` flag, not one this script takes); see `usage-consumption/SKILL.md` |
 | Seed transaction/invoice demo data (stops before assets) | No → `txn-data-harness/SKILL.md` |
 | Prep a DF Hands-On workshop clone | No → `df-workshop-setup/SKILL.md` |
-| Renew, amend or cancel the assets once they exist (credits, renewal timing, Opportunity linking, stacked renewals) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md` |
+| Renew, amend or cancel the assets once they exist (credits, Opportunity linking, stacked renewals, timing) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md`; timing: `lifecycle-recipes.md` |
 
 ## Workflow
 
@@ -206,7 +206,7 @@ sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-
 Scripts compile and the driver's plan is deterministic offline:
 ```bash
 python -m py_compile scripts/build_quote_to_asset.py scripts/renewal_assets/build_renewal_buckets.py
-python tests/test_renewal_bucket_planner.py   # offline unit tests for the planner functions
+python tests/test_renewal_bucket_planner.py   # offline planner unit tests
 python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
     --accounts "A,B" --skus "QB-DB,QB-DAT-THPT" --per-bucket 2 \
     --far-bucket-days 180 --selling-model "Term Annual" --today 2026-09-10 --dry-run
