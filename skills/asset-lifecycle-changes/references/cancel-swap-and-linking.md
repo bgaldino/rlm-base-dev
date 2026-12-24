@@ -156,6 +156,18 @@ Read quote values before activation for cancellations as well as renewals.
 - **Partial transfer of a bundle** needs every component on Proportional quantity scale; Constant or null components are
   refused with "Transfer the entire quantity of the bundle".
 
+## Opt-in actions for renewal quantity and linking
+
+A renewal proposes the asset's own quantity, and the standard Amend creates its own quote
+with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships both as actions
+([unpackaged/post_asset_lifecycle_actions/README.md](../../../unpackaged/post_asset_lifecycle_actions/README.md)):
+a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
+(it stays on the asset until cleared, so it applies again at the next renewal),
+Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), and Add Filtered Assets on
+a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
+[Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
+the flows call.
+
 ## A renewal keeps its selling model
 
 A renewal stays on the asset's price book entry and selling model, and the request has no input to change them [Platform behaviour, traced]. To move a termed asset to
