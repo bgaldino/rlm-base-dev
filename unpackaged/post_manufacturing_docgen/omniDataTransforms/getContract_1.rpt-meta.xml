@@ -73,21 +73,6 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>3cc124cc-868a-40ab-9365-ca5de059c3a7</globalKey>
-        <inputFieldName>Contract:Name</inputFieldName>
-        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
-        <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
-        <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>ContractName</outputFieldName>
-        <outputObjectName>json</outputObjectName>
-        <requiredForUpsert>false</requiredForUpsert>
-        <transformValuesMappings>{ }</transformValuesMappings>
-        <upsertKey>false</upsertKey>
-    </omniDataTransformItem>
-    <omniDataTransformItem>
-        <disabled>false</disabled>
-        <filterGroup>0.0</filterGroup>
         <globalKey>aaec6b22-3dbc-4489-9369-1a26d9514fa9</globalKey>
         <inputFieldName>Contract:Account:ShippingStreet</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
@@ -125,7 +110,7 @@
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>getContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldFormat>Integer</outputFieldFormat>
+        <outputFieldFormat>Number</outputFieldFormat>
         <outputFieldName>Items:DiscountValue</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
