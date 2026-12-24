@@ -1,4 +1,4 @@
-# Catalog, loading and discovery: measured behavior (264)
+# Catalog and discovery: measured behavior (264)
 
 > Sub-file of [`SKILL.md`](../SKILL.md). `[M]` = `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`.
 > Extends [`catalogs-and-loading.md`](catalogs-and-loading.md) and
@@ -38,28 +38,10 @@ Set the unit of measure Type, and set its scale (required). Both Designtime and 
 permission sets are needed; PST prices the unrounded entry. A quantity in (0,1) is promoted to 1 in
 the configurator solver (see constraint-models). [M]
 
-## Classification-based dynamic group
+## Records you create or deploy
 
-Use relationship type "Bundle to Product Classification Component", set `Product2.BasedOnId`, and add
-the catalog, category and category-product rows. Refresh the price book entry and qualification
-decision tables before the configurator opens. 1..1 groups shift the Add button. [M]
-
-## Variation parents
-
-`ProductClass` is not writable; create parents with New Variation Parent. Deploy the attribute
-fields and a permission set before the `ProductAttributeSet`; the set's item field is the bare field
-name. Parents (not only variations) need a price book entry and a selling model option, plus the
-refreshed price book entry, product qualification and category qualification tables, before Browse
-Catalogs lists them with pricing on. Attribute values carry no image, Product Variants has display
-limits (use a custom widget for more), and the header has no image input. [M]
-
-## Category disqualification
-
-Needs a `ProductCategoryDisqual` row, a decision table of usage `ProductCategoryQualification` and an
-`EvaluateCategoryDisqualification` element (the shipped procedure lacks it). Rows go on every leaf
-category (no parent cascade) and effective dates are required. Get Categories
-`qualificationProcedureName` takes the procedure label. Qualification table rules:
-[decision-tables](../../decision-tables/references/qualification-table-refresh.md#qualification-rule-behavior). [M]
+Classification-based dynamic groups, variation parents and category disqualification moved to `product-catalog-loading`:
+[`editing-in-an-org.md`](../../product-catalog-loading/references/editing-in-an-org.md#classification-based-dynamic-group).
 
 ## Search index, facets and deep clone
 

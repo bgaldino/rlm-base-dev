@@ -20,12 +20,12 @@ metadata:
 # Product Catalog Modeling — From Offer to PCM Model
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Use this skill to decide **how** a set of things a business sells becomes PCM records:
 which are products, attributes or bundle components, how
-they are grouped and counted, sold over time, and organized for browsing. It writes nothing to an org: loading the result, editing it there, the search index and cloning are
+they are grouped and counted, sold over time, and organized for browsing. It guides no load, deploy or record edit: those, the search index and cloning are
 [product-catalog-loading](../product-catalog-loading/SKILL.md). Schema: `revenue-cloud-data-model`; configuration rules: `constraint-models`.
 
 Every product claim carries its source: `[Help: <article>]`, `[Dev guide: <article>]`, `[Repo: <file>]`,
@@ -74,7 +74,7 @@ fresh builds ([source-tags.md](references/source-tags.md)).
 - **DO NOT** set a component selling model on a configurable bundle's components, or,
   under a new static bundle, a parent selling model other than None or any component selling
   model. [Help: ind.product_catalog_product_relationships.htm; ind.product_catalog_add_components_to_a_static_product_bundle.htm]
-  The platform rejected the configurable case but accepted a static one with both models set [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org],
+  The platform rejected the configurable case but accepted a static one with both models and both options set [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org],
   so don't rely on it to stop you ([measured rules](references/selling-models-and-lifecycle.md#measured-component-selling-model-rules)).
 - **DO NOT** override a price-impacting attribute in a bundle context. The attribute-based
   adjustment stops applying. [Help: ind.pricing_attribute_based_pricing_limits.htm]
@@ -167,8 +167,8 @@ Read the one your decision needs:
   price, early-termination fee, one-time charges on renewal.
 - [`modeling-decisions.md`](references/modeling-decisions.md): read for a decision's trade-off, evidence and sources.
 - [`discovery-queries.md`](references/discovery-queries.md): read when querying an org's catalog.
-- [`catalog-measured-behavior.md`](references/catalog-measured-behavior.md): read when a new product will not list, configure or place, category
-  listings omit products, or you set up variation parents or category disqualification.
+- [`catalog-measured-behavior.md`](references/catalog-measured-behavior.md): read when a new product will not list, configure or place, or category
+  listings omit products.
 - [`attribute-measured-behavior.md`](references/attribute-measured-behavior.md): read when an attribute default is too long, Number values show
   `x.0`, picklist exclusions or display order misbehave, or labels differ between configurator and line editor.
 - [`verified-behavior.md`](references/verified-behavior.md): read when searching, sorting or translating catalog data through the APIs, or testing a

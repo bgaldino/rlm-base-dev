@@ -13,7 +13,7 @@ CSV, so you can see whether a build needs a second load.
 
 Exit 0 when every CSV row exists in the org and `AttributeNameOverride`, `IsRequired`,
 `DefaultValue`, `Description` and `HelpText` (the fields an insert copies from the attribute
-definition, per the trace in attributes-and-classifications.md, and an update does not) match the
+definition, per the trace in plan-loading.md, and an update does not) match the
 CSV. Exit 1 on a missing row or a difference in
 those fields. Exit 2 when the comparison can't be trusted: a query or `sf` error or unexpected
 payload, an unreadable CSV or unwritable --json file, a duplicate key in the CSV, or an org key
@@ -48,7 +48,7 @@ FIELDS = [
     "StepValue", "ValueDescription",
 ]
 # Fields an insert copies from the attribute definition and an update does not (fact a, traced in
-# attributes-and-classifications.md); a difference here is what a second load would correct.
+# plan-loading.md); a difference here is what a second load would correct.
 KEY_FIELDS = ("AttributeNameOverride", "IsRequired", "DefaultValue", "Description", "HelpText")
 # Integer-typed fields (sobject describe: int); the org returns 1.0 where the CSV holds 1.
 # MinimumValue, MaximumValue, StepValue and DefaultValue are strings, so they compare exactly.

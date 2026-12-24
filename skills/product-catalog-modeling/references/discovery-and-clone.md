@@ -8,6 +8,9 @@ selection and product deep clone moved to `product-catalog-loading`. Modeling th
 
 Tags follow [`SKILL.md`](../SKILL.md) and the canonical set in [skill-authoring](../../skill-authoring/SKILL.md). `[Platform behaviour, traced]` marks traced platform behaviour, and `[Open: ...]` names the check that settles a claim.
 
+Some passages below are changes a person makes in Setup (a copy of the browse flow, Product Discovery Settings, a qualification procedure).
+Each is a write to the org: afterwards open the setting again, then open Browse Catalogs and compare what it lists with what you intended.
+
 ## Which surface does what
 
 | Surface | Reads | Controlled by |
@@ -182,7 +185,7 @@ Qualification rules decide which products and categories a transaction may see; 
 - **Where it applies:** disqualified products do not appear in Browse Catalogs and, per Help, cannot be added. [Help: `ind.product_catalog_qualification_rules`]
   Measured, Place Sales Transaction does not enforce the rule: with the shipped procedure, Quick Add and Browse Catalogs both hid products
   that had a product or category **qualification** row but did not match it, but a Place call saved them, with catalog validation and configuration rules off and on.
-  (Category **disqualification** rows need an element the shipped procedure lacks: [`catalog-measured-behavior.md`](catalog-measured-behavior.md#category-disqualification).)
+  (Category **disqualification** rows need an element the shipped procedure lacks: [`editing-in-an-org.md`](../../product-catalog-loading/references/editing-in-an-org.md#category-disqualification).)
   Where it must hold for API or imported lines, add your own check on save. [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
   Quick Add's search request carried the account, price book and currency but no transaction id (same run), so a rule that
   reads a quote field is expected to let every product through there. [inferred] For such rules turn off **Show product

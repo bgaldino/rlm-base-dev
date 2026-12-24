@@ -23,6 +23,10 @@ metadata:
 
 # Product Catalog Loading — Load, Edit, Index and Clone
 
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
+
 Use this skill when the model is decided and the records must get into an org, change there, be found by
 search, or be copied. What to model is [product-catalog-modeling](../product-catalog-modeling/SKILL.md); the
 mechanics of a plan file (`export.json`, externalIds, passes) are [sfdmu-data-plans](../sfdmu-data-plans/SKILL.md).
@@ -33,7 +37,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 ## Quick Rules
 
 1. **Derive a new plan from the QuantumBit one.** Copy `datasets/sfdmu/qb/en-US/qb-pcm/`, cut it to your
-   objects and keep its externalIds ([From model to plan](references/plan-loading.md#from-model-to-plan)).
+   objects and keep its externalIds unless you have a reason in `sfdmu-data-plans` terms ([From model to plan](references/plan-loading.md#from-model-to-plan)).
 2. **After a PCM load, run `scripts/check_classification_attrs.py` and follow
    [`plan-loading.md`](references/plan-loading.md#from-model-to-plan) step 5.** On the measured plan, the first insert left
    classification attributes' `AttributeNameOverride` and `IsRequired` at the attribute definition's values rather than the
@@ -67,9 +71,10 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
   since the org was created, so an org that already had one passes at once.
 - **DO NOT** start a second rebuild to hurry the first: starting one cancels any rebuild in progress
   [Help: `ind.product_catalog_index_the_product_catalog`].
-- **DO NOT** reload a plan to change one record on an org with hand edits: an Upsert resets every record of the plan to the
-  plan's values.
-- **DO NOT** loop deep clone without a log per product. A loop is not atomic: a failure midway leaves the earlier clones.
+- **DO NOT** reload a plan over edits made on the org without weighing the loss. A qb-pcm reload works, but its Upsert resets every qb-pcm
+  record to the plan's values ([product images](references/editing-in-an-org.md#product-images)); one record is an edit, not a reload.
+- **DO NOT** loop deep clone without a log per product. A loop is not atomic: a failure midway leaves the earlier clones
+  [Dev guide: `connect-resources-deep-clone`] (the loop itself is `[inferred]`).
 - **DO NOT** change a plan's `Upsert` to `Insert` with `deleteOldData: true` without explicit user approval (`AGENTS.md`).
 
 ## Entry Conditions
@@ -78,7 +83,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 |---|---|---|
 | Turn a decided model into a PCM plan and load it | Yes | [plan-loading.md](references/plan-loading.md), then `sfdmu-data-plans` for the plan's mechanics. |
 | Explain a value, parent or lookup a PCM load left wrong or blank | Yes | [PCM load facts](references/plan-loading.md#pcm-load-facts-264). |
-| Give attributes to a product, move a picklist default, change an image in an org | Yes | [editing-in-an-org.md](references/editing-in-an-org.md). |
+| Give attributes to a product, move a picklist default, set up variation parents or category disqualification, change an image in an org | Yes | [editing-in-an-org.md](references/editing-in-an-org.md). |
 | Make a field searchable or filterable, rebuild the index, set up guided selection | Yes | [search-index.md](references/search-index.md). |
 | Copy a product | Yes | [deep-clone.md](references/deep-clone.md). |
 | Copy a quote | No | `quote-negotiation-rounds`. |
@@ -96,19 +101,20 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
    [Validation Checks](../product-catalog-modeling/SKILL.md#validation-checks) on the CSVs.
 2. Compare the plan's distinct `Family` and `QuantityUnitOfMeasure` values with the org's picklist values: a value outside
    the picklist loads without an error but is not offered in the UI's Family picklist
-   ([Family](../product-catalog-modeling/references/catalogs-and-loading.md#product-family-is-a-contract)).
-3. Load, check, and only if step 5 directs it load again: the commands are in
-   [plan-loading.md](references/plan-loading.md#from-model-to-plan).
+   ([new values](references/plan-loading.md#new-family-and-unit-values)).
+3. Load, check, and load again only if step 5 of [plan-loading.md](references/plan-loading.md#from-model-to-plan) directs it; the commands
+   are there.
 4. Refresh the tables, rebuild the index, wait for both.
 5. Read back, then run **Validate Product Definition** and configure one bundle (see [Validation Checks](#validation-checks)).
 
-One pass is enough for the QuantumBit plan [Measured: 2026-11-23, 264, fresh ent-sb0 scratch org]. The eight PCM load facts, in short; read
+One pass is enough for the QuantumBit plan [Measured: 2026-11-23, 264, fresh ent-sb0 scratch org]. The eight PCM load facts, in short (b and c are
+general SFDMU behaviour, seen on a PCM plan); read
 [the full table](references/plan-loading.md#pcm-load-facts-264) before acting on one:
 
 | Fact | What it is about |
 |---|---|
 | a | First insert leaves classification attribute values at the definition's |
-| b | A `Readonly` anchor with no CSV, reached through a `$$` column, leaves lookups unresolved |
+| b | A `Readonly` anchor with no CSV, reached through a `$$` column, left lookups unresolved (one plan; cause open) |
 | c | A repeated object needs `useSeparatedCSVFiles: true` to get its own pass 2 data |
 | d | A category code that collides across levels makes a category its own parent |
 | e | A configurator test must place the quote with configuration rules on |
@@ -121,17 +127,18 @@ Several PCM lookups are create-only, so a partial failure needs a delete before 
 
 ### Change it in an org
 
-Write the expected state first, make the edit, then compare. A change to product fields, attribute value overrides or
-category assignments needs an index rebuild, Full or Partial; a `DisplayUrl` change made on the record showed at once with none
-[Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]. Which changes need a Full one:
-[search-index.md](references/search-index.md#indexed-search-and-guided-selection).
+Write the expected state first, make the edit, then compare. Many catalog changes need an index rebuild afterwards, some of them a Full one
+[Help: `ind.product_catalog_index_products`]; the lists are in
+[search-index.md](references/search-index.md#indexed-search-and-guided-selection). A `DisplayUrl` change on the record showed at once on Browse Catalogs cards
+and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org].
 
 ## Sub-files
 
 - [`plan-loading.md`](references/plan-loading.md): read when writing, loading or checking a PCM plan: the seed plan and its object
-  order, the bounded second-pass rule, the commands, load facts (a) to (h), what an insert does to attribute values.
+  order, the bounded second-pass rule, the commands, load facts (a) to (h), new `Family` and unit values, what an insert does to attribute values.
 - [`editing-in-an-org.md`](references/editing-in-an-org.md): read when giving attributes to a product that has none, moving a
-  picklist default, replacing an attribute assignment, or changing a product image or its host.
+  picklist default, replacing an attribute assignment, setting up a classification-based dynamic group, variation parents or category
+  disqualification, or changing a product image or its host.
 - [`search-index.md`](references/search-index.md): read when changing what search matches or filters, choosing Full or Partial,
   waiting for a rebuild, restoring a configuration, or setting up guided selection.
 - [`deep-clone.md`](references/deep-clone.md): read when copying products: the API and its limits, what can be customized, and how
@@ -142,6 +149,8 @@ category assignments needs an index rebuild, Full or Partial; a `DisplayUrl` cha
 - "Place says *Could not find product with ID* for a product I just loaded." → the decision-table
   refresh and the search index rebuild after the load: the catalog cannot be browsed until both finish [Owner, 2026-11-29]
   ([fact f](references/plan-loading.md#pcm-load-facts-264)); `cci task run wait_for_org_readiness` waits for both to finish.
+  Which tables a new product needs before it can be placed, listed or configured:
+  [catalog-measured-behavior.md](../product-catalog-modeling/references/catalog-measured-behavior.md#categories-and-products).
 - "Child lookups load blank in my new PCM plan." → [facts (b)–(d)](references/plan-loading.md#pcm-load-facts-264), then
   `sfdmu-data-plans`.
 - "Make a custom Product2 field filterable." → GET the index configuration, PUT the whole list with the new entry, GET and compare,
@@ -206,9 +215,14 @@ the time `T0` (UTC) before the write.
   none for the PUT (a second GET read right after showed it), then the rebuild, which is asynchronous:
   run `cci task run wait_for_org_readiness --org <cci_alias>` (it counts only builds finished after
   `rebuild_search_index`'s saved request time; `check_search_index_readiness` is not the wait, since a built
-  org already reads Ready). It works on CCI orgs only, and can hold or fail on an unrelated stale decision table; for those cases, and off CCI, where you
-  poll the index build logs against the rebuild request's server time, see
-  [`search-index.md`](references/search-index.md#indexed-search-and-guided-selection). `check_org_readiness` is not that wait: it counts any build since the org was created. Compare the second GET with the
+  org already reads Ready). It also waits on the flow's decision tables
+  (through `RLM_DecisionTableManagerController`, which every build deploys), fails when
+  none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
+  lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
+  Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
+  until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
+  the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
+  the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Compare the second GET with the
   full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
   the new configuration should make findable or no longer findable. A search that ran before the rebuild
   finished proves nothing; otherwise label it "unverified: human must read back"

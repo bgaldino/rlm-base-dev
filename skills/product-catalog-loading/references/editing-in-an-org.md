@@ -1,7 +1,8 @@
 # Editing Catalog Records in an Org
 
 > Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when giving attributes to a product that has none, moving a picklist default,
-> replacing an attribute assignment, or changing a product image. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
+> replacing an attribute assignment, setting up a dynamic group,
+> variation parents or category disqualification, or changing a product image. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
 > `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. Moved from `product-catalog-modeling` unchanged.
 > After any edit here, do the matching check in [Org read-back](../SKILL.md#org-read-back).
 
@@ -47,6 +48,29 @@ classification `DefaultValue`, or both; not measured.]
 
 An attribute assignment's `AttributeDefinitionId` cannot be repointed (delete and recreate to change which attribute it carries) [M]. `AttributeCategoryId` is create-only too; a classification attribute's overrides such as `AttributeNameOverride` and `IsRequired` update in place (both in [`plan-loading.md`](plan-loading.md#loading-attributes)). Conditions can be repointed, `Code` is the stable key, and a
 picklist's `DataType` is editable only in Draft. [M]
+
+## Classification-based dynamic group
+
+Use relationship type "Bundle to Product Classification Component", set `Product2.BasedOnId`, and add
+the catalog, category and category-product rows. Refresh the price book entry and qualification
+decision tables before the configurator opens. 1..1 groups shift the Add button. [M]
+
+## Variation parents
+
+`ProductClass` is not writable; create parents with New Variation Parent. Deploy the attribute
+fields and a permission set before the `ProductAttributeSet`; the set's item field is the bare field
+name. Parents (not only variations) need a price book entry and a selling model option, plus the
+refreshed price book entry, product qualification and category qualification tables, before Browse
+Catalogs lists them with pricing on. Attribute values carry no image, Product Variants has display
+limits (use a custom widget for more), and the header has no image input. [M]
+
+## Category disqualification
+
+Needs a `ProductCategoryDisqual` row, a decision table of usage `ProductCategoryQualification` and an
+`EvaluateCategoryDisqualification` element (the shipped procedure lacks it). Rows go on every leaf
+category (no parent cascade) and effective dates are required. Get Categories
+`qualificationProcedureName` takes the procedure label. Qualification table rules:
+[decision-tables](../../decision-tables/references/qualification-table-refresh.md#qualification-rule-behavior). [M]
 
 ## Product images
 

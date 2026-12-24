@@ -54,7 +54,7 @@ cci task run wait_for_org_readiness --org <cci_alias>   # waits for both to fini
 | **(d)** A generated category code that collided across levels made a category its own parent. [Measured: 2026-11, 264, org kind not recorded] | See [*Coding categories*](../../product-catalog-modeling/references/catalogs-and-loading.md#coding-categories). |
 | **(e)** A configurator test of a bundle must place the quote with configuration rules on. [Measured: 2026-11, 264, org kind not recorded] | See `constraint-models`. |
 | **(f)** Place Sales Transaction answered "Could not find product with ID …" for newly loaded products until `refresh_all_decision_tables` and `rebuild_search_index` had run and the index build had finished, minutes later. [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] | After a load that adds products, run both, then retry Place until the error stops. The message is raised when the product lookup in the configurator step does not return the product; qualification procedures that read decision tables run there unless the recipe is the transaction recipe, so a stale table is plausible, not shown. No search-index dependence was found. [Platform behaviour, traced in part] The measured wait for both stays; the catalog cannot be browsed until both finish [Owner, 2026-11-29]. `wait_for_org_readiness` (the last `prepare_rlm_org` step) waits for both: every table `refresh_all_decision_tables` refreshes for the current flags built in this org, with no refresh running and none Stale or Failed, and no index build in flight with a completed one built in this org. `check_search_index_readiness` can't confirm this rebuild on an org that already had one: it reads Ready once any build has completed since the org was created (`tasks/rlm_rebuild_search_index.py`). |
-| **(g)** A `Family` value outside the org's picklist is stored through the API but not offered in the UI. [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] | Deploy the picklist value with the plan; see [Family](../../product-catalog-modeling/references/catalogs-and-loading.md#product-family-is-a-contract). |
+| **(g)** A `Family` value outside the org's picklist is stored through the API but not offered in the UI. [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] | Deploy the picklist value with the plan; see [below](#new-family-and-unit-values). |
 | **(h)** On `ProductRelatedComponent`, `ParentProductRole` and `ChildProductRole` are not writable, `MinQuantity` must be at least 1 when given, and `QuantityScaleMethod` rejects the string `None`. [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] | Carry `QuantityScaleMethod` in the CSV for rows that must keep it: an Upsert with it blank cleared `Proportional` on editable rows [Measured: 2026-11-16, 264, scratch]. See [`bundles-and-cardinality.md`](../../product-catalog-modeling/references/bundles-and-cardinality.md#two-kinds-of-cardinality) and [quantity scaling](../../product-catalog-modeling/references/bundles-and-cardinality.md#quantity-scaling-and-lifecycle). |
 
 In this repo `prepare_product_data` runs `insert_quantumbit_pcm_data` once.
@@ -84,6 +84,24 @@ python scripts/sfdmu_product_view.py capture --target-org <sf_alias> --shape <qb
 After the load, re-run the Discovery queries in [`discovery-queries.md`](../../product-catalog-modeling/references/discovery-queries.md) and
 compare against the CSVs, especially `ProductClassificationAttr.AttributeNameOverride` and
 `IsRequired` (fact a) and `ProductCategory.ParentCategory.Code` (fact d).
+
+## New Family and unit values
+
+**Add new Family and unit values to their picklists as part of the load, or map the
+source's values onto existing ones.** The `Family` picklist is unrestricted, so a load stores any value
+through the API, but a value that is not one of the org's picklist values is not offered in
+the UI's Family picklist. [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
+`QuantityUnitOfMeasure` likewise stored units that are not among its picklist values (the UI
+wasn't checked). [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] A clean load is therefore no check on these values;
+compare the plan's distinct `Family` and `QuantityUnitOfMeasure` values with the org's
+picklist values before loading. Add a new Family value to the `Product2Family`
+standard value set (a metadata deploy) in the same change as the plan that uses it. In this
+repo that file is `force-app/main/default/standardValueSets/Product2Family.standardValueSet-meta.xml`;
+it lists the values the QuantumBit plan uses and no `None` value; the q3 and mfg PCM plans load values it does
+not list. Deploying the set without `None` took it out of what the org offers: the value left
+`Product2.Family`'s picklist values and a retrieve of the set no longer listed it, while a
+product holding it kept the stored value `None`. Whether the value is deleted or only made
+inactive was not checked. [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org] [Repo: that file; datasets/sfdmu/q3/en-US/q3-pcm/Product2.csv; datasets/sfdmu/mfg/en-US/mfg-pcm/Product2.csv]
 
 ## Loading attributes
 

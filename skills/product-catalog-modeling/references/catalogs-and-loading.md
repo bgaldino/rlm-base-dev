@@ -82,21 +82,8 @@ no-operating-system products that once carried a literal `None`.
 A literal `None` is a value, not an absence: a filter for blank does not match it, so leave
 Family blank on a product that has none.
 
-**Add new Family and unit values to their picklists as part of the load, or map the
-source's values onto existing ones.** The `Family` picklist is unrestricted, so a load stores any value
-through the API, but a value that is not one of the org's picklist values is not offered in
-the UI's Family picklist. [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
-`QuantityUnitOfMeasure` likewise stored units that are not among its picklist values (the UI
-wasn't checked). [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] A clean load is therefore no check on these values;
-compare the plan's distinct `Family` and `QuantityUnitOfMeasure` values with the org's
-picklist values before loading. Add a new Family value to the `Product2Family`
-standard value set (a metadata deploy) in the same change as the plan that uses it. In this
-repo that file is `force-app/main/default/standardValueSets/Product2Family.standardValueSet-meta.xml`;
-it lists the values the QuantumBit plan uses and no `None` value; the q3 and mfg PCM plans load values it does
-not list. Deploying the set without `None` took it out of what the org offers: the value left
-`Product2.Family`'s picklist values and a retrieve of the set no longer listed it, while a
-product holding it kept the stored value `None`. Whether the value is deleted or only made
-inactive was not checked. [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org] [Repo: that file; datasets/sfdmu/q3/en-US/q3-pcm/Product2.csv; datasets/sfdmu/mfg/en-US/mfg-pcm/Product2.csv]
+A `Family` value outside the org's picklist still loads through the API, but the UI doesn't offer it. How to add values with a load, and what
+retiring one does: [`plan-loading.md`](../../product-catalog-loading/references/plan-loading.md#new-family-and-unit-values).
 
 ## Loading the plan
 
