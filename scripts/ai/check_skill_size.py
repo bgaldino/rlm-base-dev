@@ -6,7 +6,8 @@ every use. The body is the text after the front matter's closing `---`; its size
 characters, not bytes or lines (dense lines make a short file long). Sub-files beside SKILL.md
 are not measured: an agent opens those only when a step sends it there.
 
-Report only: without `--fail-over` it exits 0 whatever it finds. It is not a `pr_gate.py` check.
+Report only: without `--fail-over` it exits 0 whatever it finds. `pr_gate.py` runs it that way and
+shows its last line, a WARN naming the over-long bodies, as a notice.
 
 Usage:
     python scripts/ai/check_skill_size.py                      # table; marks bodies over the default limit
@@ -66,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     print("|---|---|---|---|")
     for chars, lines, name in rows:
         print(f"| `{name}` | {chars} | {lines} | {'yes' if chars > limit else 'no'} |")
+    long = [f"{name} ({chars})" for chars, _, name in rows if chars > limit]
+    if long:
+        print(f"\nWARN {len(long)} SKILL.md bodies over {limit} characters; move reference text to "
+              f"references/: {', '.join(long)}")
     return 1 if over and args.fail_over is not None else 0
 
 

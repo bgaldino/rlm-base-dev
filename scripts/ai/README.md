@@ -495,7 +495,8 @@ and `outputStyles`, any path at the repository root, other than `skills/` itself
 `workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `SKILL.md`), and, through the zip
 builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` even when the
 file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing
-from disk or replaced by a folder in the skill tree. Exit 1 names each
+from disk or replaced by a folder in the skill tree. At a skill's root it allows only `SKILL.md`, `README.md` and the
+folders `references/`, `scripts/`, `assets/`, `examples/` and `tests/`. Exit 1 names each
 problem.
 
 ```bash
@@ -535,7 +536,8 @@ rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expressio
 
 Prints the size of every skill's `SKILL.md` body, largest first: the characters after the front
 matter's closing `---` (not bytes or lines). Sub-files are not measured. It marks bodies over
-`DEFAULT_LIMIT` and exits 0: it only reports, and is not a `pr_gate.py` check. To bring a body
+`DEFAULT_LIMIT` and exits 0. The `skill_size` pr_gate check runs it and shows its WARN
+line, which names the over-long bodies; that never fails the gate. To bring a body
 down, move reference material into a sub-file under the skill's `references/` folder and list it in
 `SKILL.md` (`skill-authoring`).
 
@@ -965,7 +967,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
 `docs_entry_paths` about one (measured 2026-12-19).
 
-Verified by `tests/test_pr_gate.py` (974 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (977 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

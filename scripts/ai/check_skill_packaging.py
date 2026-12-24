@@ -7,7 +7,8 @@ agree with each other. A plugin that ships hooks or an MCP server would install 
 skills, so those keys are refused, and so is any file or folder at the repository root that a
 plugin install activates on its own. No manifest may pin `version`: a pinned version keeps every
 installed user on the cached copy until it changes, and with none the commit is the version.
-A symlink or missing file inside a skill is refused here too, as the zip build would.
+A symlink or missing file inside a skill is refused here too, as the zip build would, and so is
+anything at a skill's root other than SKILL.md, README.md and the folders in SKILL_FOLDERS.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -16,6 +17,7 @@ Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,6 +33,10 @@ PLUGIN_FILES = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 MARKET_FILE = ".claude-plugin/marketplace.json"
 SKILLS_SH_FILE = "skills.sh.json"
 FORBIDDEN_KEYS = ("hooks", "mcpServers", "commands", "agents", "lspServers", "outputStyles")
+# What a skill folder may hold beside SKILL.md: a sub-file goes in references/, a worked example in
+# examples/, a template to copy or a data file in assets/. A folder inside one of these is fine.
+SKILL_ROOT_FILES = ("SKILL.md", "README.md")
+SKILL_FOLDERS = ("references", "scripts", "assets", "examples", "tests")
 # Paths a plugin install picks up with no manifest key, so one at the repository root would be
 # activated for every user. This is the set Claude Code's documentation names as of 2026-12-18,
 # not a guarantee about later versions. A root `settings.json` is not in that documentation, so
@@ -57,6 +63,26 @@ def load(root: Path, rel: str, problems: list):
         problems.append(f"{rel}: must be a JSON object")
         return None
     return data
+
+
+def layout_problems(root: Path) -> list:
+    """One line per entry at a skill's root that the layout does not allow. Reads git's list
+    (untracked files included, ignored ones not), so a stray local cache is not a finding."""
+    skills = SKILLS_PATH[2:].rstrip("/")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+         "--", skills], capture_output=True, text=True, env=env, check=True).stdout
+    found = set()
+    for rel in filter(None, listed.split("\0")):
+        parts = rel.split("/")
+        if len(parts) == 3 and parts[2] not in SKILL_ROOT_FILES:
+            found.add(f"{rel}: not allowed at a skill's root; put a sub-file in "
+                      f"{skills}/{parts[1]}/references/ (allowed: {', '.join(SKILL_ROOT_FILES)})")
+        elif len(parts) > 3 and parts[2] not in SKILL_FOLDERS:
+            found.add(f"{'/'.join(parts[:3])}/: not an allowed skill folder "
+                      f"(allowed: {', '.join(SKILL_FOLDERS)}); group files inside references/ instead")
+    return sorted(found)
 
 
 def check(root: Path) -> list:
@@ -124,7 +150,8 @@ def check(root: Path) -> list:
                             "of 2026-12-18)")
     try:
         zipper.refuse_links_and_gaps(root)
-    except ValueError as exc:
+        problems += layout_problems(root)
+    except ValueError as exc:  # a link or gap, or a tree git cannot list: fix that first
         problems.append(f"{SKILLS_PATH}: {exc}")
 
     sh = load(root, SKILLS_SH_FILE, problems)

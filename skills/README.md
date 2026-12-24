@@ -221,7 +221,7 @@ and existing skills are being migrated to add them incrementally:
 5. **Examples** — concrete usage patterns
 6. **Validation Checks** — commands and review checks to run before commit/PR, with
    an **Org read-back** subsection when the skill guides writes to an org
-7. **Sub-files** — detailed reference split into separate files (read on demand)
+7. **Sub-files** — detailed reference split into separate files in `references/` (read on demand)
 
 For the full lifecycle checklist, read `skill-authoring/SKILL.md`.
 

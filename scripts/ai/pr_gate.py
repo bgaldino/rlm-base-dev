@@ -483,6 +483,14 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="skill_size",
+        # A size never fails the gate: the script exits 0, and its one WARN line, which names
+        # the over-long bodies, is surfaced as a notice.
+        cmd=["python", "scripts/ai/check_skill_size.py"],
+        triggers=["scripts/ai/check_skill_size.py", "skills/"],
+        deps=[], gating=True, pass_notice="WARN ",
+    ),
+    dict(
         name="doc_snapshot_footers",
         cmd=["python", "scripts/doc_snapshot/check.py", "--active"],
         # Every captured article of the active release must end with the source-attribution

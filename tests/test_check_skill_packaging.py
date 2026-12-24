@@ -197,6 +197,28 @@ def test_git_symlink_mode_reported():
            "alpha/fake.md", mutate_tree=tracked_link)
 
 
+def test_skill_root_layout():
+    def add(rel):
+        def make(root):
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x\n")
+        return make
+    for rel in ("skills/alpha/notes.md", "skills/alpha/data.json"):
+        expect(f"{rel} at a skill's root", f"{rel}: not allowed at a skill's root", mutate_tree=add(rel))
+    expect("a folder outside the allowed set", "skills/alpha/elements/: not an allowed skill folder",
+           mutate_tree=add("skills/alpha/elements/x.md"))
+    for rel in ("skills/alpha/README.md", "skills/README.md", "skills/alpha/references/elements/x.md",
+                *(f"skills/alpha/{folder}/x.md" for folder in csp.SKILL_FOLDERS)):
+        found = problems(mutate_tree=add(rel))
+        check(f"{rel} is allowed", found == [], found)
+
+    def ignored(root):
+        (root / ".gitignore").write_text("__pycache__/\n")
+        add("skills/alpha/__pycache__/x.pyc")(root)
+    check("an ignored local folder is not a finding", problems(mutate_tree=ignored) == [])
+
+
 def test_type_confused_values_never_raise():
     for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
         for key in ("name", "version", "skills"):

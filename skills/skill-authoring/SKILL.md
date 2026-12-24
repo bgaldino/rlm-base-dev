@@ -489,21 +489,25 @@ Split a sub-file when any of these are true:
 
 Sub-file rules:
 
-1. Place the file under the parent skill directory unless it is a shared docs
-   artifact that already belongs elsewhere.
+1. Place the file in the parent skill's `references/` folder: a worked example in `examples/`, a
+   template to copy or a data file in `assets/`, a script in `scripts/`. Only `SKILL.md`, an
+   optional `README.md` and these folders (plus `tests/`) may sit at a skill's root;
+   `check_skill_packaging.py` fails anything else. A shared docs artifact stays where it is.
 2. Link the sub-file from the parent `SKILL.md` with a clear "read this when..."
    condition.
 3. Describe it in the parent `SKILL.md`'s own sub-file list. That list is the
    only registry — `AGENTS.md` carries no second-level index, so a sub-file that
    is not described by its parent is effectively undiscoverable. **Write the
-   filename as a code span (`` `sub-file.md` ``) or a Markdown link** — those are
+   filename as a code span (`` `references/sub-file.md` ``) or a Markdown link** — those are
    the two forms `analyze_agent_tooling.py check` recognizes as registration, so
    a name mentioned only in running prose fails the gate. A path relative to the
    skill directory, to `skills/`, or to the repo root all work, as does a
-   glob (`` `domains/*.md` ``) for a whole sub-directory.
-4. Keep sub-files one level deep when possible. Avoid nested reference chains.
+   glob (`` `references/domains/*.md` ``) for a whole sub-directory.
+4. Keep sub-files directly in `references/` when possible; a group folder inside it, such as
+   `references/elements/`, is fine. Avoid nested reference chains.
 5. If a sub-file is generated, mark it as generated and document the command
    that refreshes it.
+6. Start a sub-file of more than 500 lines with a `## Contents` list of its sections.
 
 ---
 
