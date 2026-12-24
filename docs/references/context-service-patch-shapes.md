@@ -137,11 +137,13 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 }
 ```
 
-**Node-mapping shell required fields:** `contextNodeId`, `contextNodeMappingId`
-(for PATCH), `sObjectName` are required on **every** node mapping. Omitting a
+**Node-mapping shell fields:** send `contextNodeId`, `contextNodeMappingId`
+(for PATCH) and `sObjectName` on every node mapping. Omitting a
 genuinely-required field raises
 `INVALID_DEFINITION: "Invalid mapping for given context"` (a generic message
-that *does not name the missing field*).
+that *does not name the missing field*). The platform does not need `sObjectName`
+in one case: a PATCH of `CONTEXT` rows without it succeeded on an active version
+[Measured: 2026-12-24, 264, scratch]. The script's pre-flight still asks for it there.
 
 The fourth, `mappedContextNodeId`, was recorded on v67.0 as required for a child
 node mapping. On 264 a PATCH of an existing node mapping succeeded without it: on a
@@ -272,9 +274,14 @@ for attribute-mapping edits. The typical fields:
 }
 ```
 
-Active-version behavior: **BLOCKED**. Setting `isDefault` or `description` on an
-active version fails with `RECORD_UPDATE_FAILED: "Cannot modify/delete an active
-context definition"`. Deactivate first [Measured: 2026-12-24, 264, scratch].
+Active-version behavior: **a change is BLOCKED**. Changing `description`, or moving
+`isDefault` to another mapping, on an active version fails with
+`RECORD_UPDATE_FAILED: "Cannot modify/delete an active context definition"`.
+Deactivate first. Sending `isDefault: true` again for the mapping that is already the
+default succeeds on an active version and changes nothing
+[Measured: 2026-12-24, 264, scratch]. The CCI task sends it, so a plan that sets it can
+be applied twice. The script's active-version guard refuses every such PATCH before
+sending it, unless it is told to deactivate first (`--deactivate-first`).
 
 **Send `isDefault` on every PATCH of the default mapping.** On an inactive version, a
 body that left it out returned HTTP 200 and cleared the default; activating the
@@ -396,7 +403,7 @@ Every row was measured on an active version [Measured: 2026-12-24, 264, scratch]
 |---|---|---|
 | Connect `PATCH context-mappings/{id}/context-node-mappings` | ALLOWED | Omitted rows are kept; a row re-sent without `hydrationDetails` loses its binding. Recorded on v67.0 as deleting omitted rows ([details](#connect-patch-context-mappingsidcontext-node-mappings)). |
 | Connect `PATCH context-node-mappings/{id}/context-attribute-mappings` | ALLOWED | Input name, or hydration on a row that has none. Cannot re-point a row bound to an SObject field. |
-| Connect `PATCH context-definitions/{id}/context-mappings` (mapping metadata) | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first, and send `isDefault`. |
+| Connect `PATCH context-definitions/{id}/context-mappings` (mapping metadata) | BLOCKED for a change | `RECORD_UPDATE_FAILED`. Deactivate first, and send `isDefault`. Re-sending `isDefault: true` for the current default is accepted. |
 | SObject REST `PATCH sobjects/ContextAttribute/{id}` (`IsTransient`) | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
 | SObject REST `PATCH` of a tag's `Title` or a mapping's `Description` | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
 | SObject REST `PATCH sobjects/ContextNodeMapping/{id}` (`MappedContextDefinition`) | ALLOWED | Silent success. |
@@ -487,7 +494,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   must be reflected in both `translate_mapping_rules` and the projection
   helpers.
 - **Active-version guard:** `_guard_active_for_patch` in `_apply.py` — covers
-  two PATCH surfaces that are blocked on an active version: `IsTransient` on
+  two PATCH surfaces where an active version refuses a change: `IsTransient` on
   `ContextAttribute` (SObject REST) and `context-mappings` (Connect). On an active
   version it deactivates first when `deactivate_before=True` was passed to
   `apply_plan`, and otherwise raises. It does not cover the

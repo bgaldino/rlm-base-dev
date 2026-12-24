@@ -19,23 +19,64 @@ from tasks.soql_utils import option_flag, option_text, project_api_version, soql
 from cumulusci.core.keychain import BaseProjectKeychain
 from cumulusci.tasks.salesforce import BaseSalesforceTask
 from cumulusci.tasks.sfdx import SFDXBaseTask
-from cumulusci.core.exceptions import TaskOptionsError
+from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 
 # Bootstrap the repo's scripts/ dir onto sys.path so the toolkit's sibling-merge
 # helpers resolve when this task module is imported by CCI. Sharing them keeps
 # the two context-node-mappings PATCH paths from drifting.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 from context_service._apply import (  # noqa: E402  (after the path bootstrap above)
+    _connect_rules,
     _existing_node_mapping_children,
     _existing_sobject_hydration,
     _match_traversal,
     _merge_existing_attribute_mappings,
+    _record_id,
+)
+from context_service.definition.validate_context_plan import (  # noqa: E402
+    PlanResult,
+    _validate_mapping_rules,
 )
 
 _REQUEST_TIMEOUT = 30  # seconds — prevents hangs on slow networks or CI
 
 
+class ContextRequestRefused(CumulusCIException):
+    """The platform refused or never answered a request, so the plan was not (fully) applied."""
+
+    # True when the answer was that the record asked for does not exist.
+    not_found = False
+
+
+def _is_refusal(body: Any) -> bool:
+    """True when a 2xx response body still reports a failure.
+
+    Connect answers ``isSuccess: false`` (a GET of an unknown definition does, with HTTP 200),
+    SObject REST ``success: false``, and an error list has an ``errorCode`` per entry.
+    """
+    return any(
+        isinstance(entry, dict)
+        and (entry.get("isSuccess") is False or entry.get("success") is False or bool(entry.get("errorCode")))
+        for entry in (body if isinstance(body, list) else [body])
+    )
+
+
+def _check_mapping_rules(plan: Dict[str, Any]) -> None:
+    """Raise for a mapping rule the offline validator rejects, as the script does before it applies.
+
+    Such a rule would be skipped or half applied. Checked before the first request, so a mistake
+    in the plan does not stop a run part-way.
+    """
+    result = PlanResult(path="")
+    _validate_mapping_rules(plan, result, str(plan.get("developerName") or plan.get("contextDefinitionId") or "plan"))
+    if result.errors:
+        raise TaskOptionsError("\n".join(f"{issue.location}: {issue.message}" for issue in result.errors))
+
+
 class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
+    # The definitions this run deactivated and has not activated again, for the refusal message.
+    _deactivated_ids: tuple = ()
+
     task_options = {
         "access_token": {
             "description": "The access token for the org. Defaults to the project default",
@@ -135,7 +176,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if not isinstance(plan, dict):
             raise TaskOptionsError("plan_file must contain a JSON object")
 
+        plans = [plan]
         if isinstance(plan.get("contexts"), list):
+            plans = []
             for context_plan in plan["contexts"]:
                 if not isinstance(context_plan, dict):
                     raise TaskOptionsError("Each contexts entry must be an object")
@@ -145,13 +188,15 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                         nested_plan = json.load(nested)
                     if not isinstance(nested_plan, dict):
                         raise TaskOptionsError(f"planFile must contain a JSON object: {plan_path}")
-                    merged = {**nested_plan, **context_plan}
-                    self._run_plan_for_context(merged)
-                else:
-                    self._run_plan_for_context(context_plan)
-            return
+                    context_plan = {**nested_plan, **context_plan}
+                plans.append(context_plan)
 
-        self._run_plan_for_context(plan)
+        # Every context's rules, before the first context is changed.
+        if self._flag("translate_plan", True):
+            for context_plan in plans:
+                _check_mapping_rules(context_plan)
+        for context_plan in plans:
+            self._run_plan_for_context(context_plan)
 
     def _run_plan_for_context(self, plan: Dict[str, Any]):
         # Every boolean option, before this context's first request.
@@ -160,6 +205,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         activate = self._flag_or_plan("activate", plan.get("activate"))
         verify = self._flag("verify")
         deactivate_before = self._flag_or_plan("deactivate_before", plan.get("deactivateBefore", "false"))
+        translate_plan = self._flag("translate_plan", True)
         context_id = self.options.get("context_definition_id") or plan.get("contextDefinitionId")
         developer_name = self.options.get("developer_name") or plan.get("developerName")
         if not context_id:
@@ -186,8 +232,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
         self.logger.info(f"Using ContextDefinitionId: {context_id}")
 
-        translate_plan = self._flag("translate_plan", True)
-
         self._validate_plan(context_id, plan)
         if validate_only:
             self.logger.info("Validation only; skipping API updates.")
@@ -195,6 +239,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
         if deactivate_before and self._is_context_active(context_id):
             self._set_context_active(context_id, False, dry_run)
+            if not dry_run:
+                self._deactivated_ids += (context_id,)
 
         # Snapshot before changes; re-fetch after mutations for accurate verification.
         detail = self._fetch_context_definition(context_id)
@@ -244,10 +290,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     sobject_rules.append(rule)
 
             if sobject_rules:
-                # Exclude traversal rules from the Connect API PATCH — the PATCH wipes existing
-                # hydration details on re-runs. Traversal rules are handled by _apply_traversal_hydration.
-                traversal_rules = [r for r in sobject_rules if isinstance(r, dict) and r.get("childSObjectField")]
-                patch_rules = [r for r in sobject_rules if not (isinstance(r, dict) and r.get("childSObjectField"))]
+                # Traversal rules are bound by _apply_traversal_hydration; the Connect write takes
+                # one only to create its node mapping.
+                traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
+                patch_rules = _connect_rules(sobject_rules, detail)
                 if patch_rules:
                     translated = self._translate_mapping_rules(patch_rules, detail)
                     if translated:
@@ -349,9 +395,12 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         elif plan.get("contextNodes"):
             self._post_context_nodes(context_id, plan["contextNodes"], dry_run)
 
-        # 2. Create context mapping entities.
+        # 2. Create context mapping entities. In dry_run there is no definition to filter against.
         if plan.get("contextMappings"):
-            filtered = self._filter_existing_mappings(context_id, plan["contextMappings"])
+            filtered = (
+                plan["contextMappings"] if dry_run
+                else self._filter_existing_mappings(context_id, plan["contextMappings"])
+            )
             if filtered:
                 self._post_context_mappings(context_id, filtered, dry_run)
 
@@ -522,24 +571,55 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         }
         return url, headers
 
-    def _make_request(self, method, url, dry_run=False, **kwargs) -> Optional[Dict[str, Any]]:
+    def _make_request(self, method, url, dry_run=False, **kwargs) -> Any:
+        """Send one request and return its parsed body; raise ``ContextRequestRefused`` if refused.
+
+        Every caller relies on the raise: a refusal that is only logged lets a build step pass
+        with nothing applied.
+        """
         if dry_run:
             self.logger.info(f"[dry-run] {method.upper()} {url} {kwargs.get('json')}")
             return {}
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT)
-        response = requests.request(method, url, **kwargs)
+        try:
+            response = requests.request(method, url, **kwargs)
+        except requests.RequestException as error:
+            raise self._refused(f"{method.upper()} {url} failed: {error}") from error
+        body = None
         if response.ok:
-            if response.text:
-                return response.json()
-            return {}
-        self.logger.error(f"Failed {method.upper()} request to {url}: {response.text}")
-        return None
+            try:
+                body = response.json() if response.text else {}
+                if not _is_refusal(body):
+                    return body
+            except requests.JSONDecodeError:
+                pass  # not an answer of this API: refused below, with its text
+        refused = self._refused(
+            f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
+        )
+        refused.not_found = response.status_code == 404 or (
+            isinstance(body, dict) and body.get("isSuccess") is False
+        )
+        raise refused
+
+    def _refused(self, message: str) -> ContextRequestRefused:
+        if self._deactivated_ids:
+            message += (
+                f"\nThis run deactivated {', '.join(self._deactivated_ids)} and has not confirmed "
+                "activating it again; check that it is active."
+            )
+        return ContextRequestRefused(message)
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers("connect/context-definitions")
-        response = self._make_request("get", url, headers=headers)
-        if not response:
-            return self._resolve_context_definition_id_fallback(developer_name)
+        try:
+            response = self._make_request("get", url, headers=headers)
+        except ContextRequestRefused:
+            self.logger.warning("Cannot list context definitions; looking up '%s' directly.", developer_name)
+            context_id = self._resolve_context_definition_id_fallback(developer_name)
+            if not context_id:
+                # Not the same as "does not exist": the caller would create a duplicate.
+                raise
+            return context_id
         if isinstance(response, list):
             self.logger.warning("Unexpected list response for context definitions; cannot resolve by name.")
             return self._resolve_context_definition_id_fallback(developer_name)
@@ -550,12 +630,15 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
     def _resolve_context_definition_id_fallback(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers(f"connect/context-definitions/{developer_name}")
-        response = self._make_request("get", url, headers=headers)
-        # The API returns a stub dict with isSuccess:false for unknown definitions;
-        # treat that as "not found" to avoid using the developer name as a false ID.
-        if isinstance(response, dict) and response.get("isSuccess") is not False:
-            return response.get("contextDefinitionId")
-        return None
+        # The API answers an unknown name with HTTP 200 and a stub whose isSuccess is false and
+        # whose id is the name itself. Any other refusal says nothing about whether it exists.
+        try:
+            response = self._make_request("get", url, headers=headers)
+        except ContextRequestRefused as refused:
+            if refused.not_found:
+                return None
+            raise
+        return response.get("contextDefinitionId") if isinstance(response, dict) else None
 
     def _post_context_nodes(self, context_id: str, payload: Dict[str, Any], dry_run: bool):
         url, headers = self._build_url_and_headers(
@@ -812,12 +895,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         """Create ContextAttributeMapping + ContextAttrHydrationDetail for relationship-traversal
         mapping rules entirely via the SObject REST API.
 
-        The Connect API PATCH wipes existing hydration details when a traversal rule is sent
-        without hydrationDetails, which is how _translate_mapping_rules builds it.
-        Leaving these rules out of an existing definition's PATCH makes re-runs idempotent: if the
-        ContextAttributeMapping already has both hops, we skip without touching anything; if it has
-        the rule's first hop alone, we add the second; if it is bound to anything else, we leave it
-        and log a warning naming both. Existing hydration is read from ``detail``
+        Re-runs are idempotent: if the ContextAttributeMapping already has both hops, we skip
+        without touching anything; if it has the rule's first hop alone, we add the second; if it
+        is bound to anything else, we leave it and log a warning naming both. A request the
+        platform refuses, or a create that returns no id, raises. Existing hydration is read from ``detail``
         (the Connect GET), because a SOQL list of ContextAttrHydrationDetail returns no rows even
         when they exist (measured on 264, API v68.0, 2026-12-24).
 
@@ -860,8 +941,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
             if not node_mapping_id:
                 self.logger.warning(
-                    "Cannot resolve node mapping for %s (mapping=%s, node=%s); skipping",
+                    "Cannot resolve node mapping for %s (mapping=%s, node=%s); skipping%s",
                     attr_name, mapping_name, node_name,
+                    " (a dry run creates none; a real run binds it if it creates one)" if dry_run else "",
                 )
                 continue
 
@@ -898,10 +980,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 )
                 if dry_run:
                     continue
-                keeper_id = (cam_resp or {}).get("id") or (cam_resp or {}).get("Id") if isinstance(cam_resp, dict) else None
-                if not keeper_id:
-                    self.logger.warning("Failed to create ContextAttributeMapping for %s", attr_name)
-                    continue
+                keeper_id = self._created_id(cam_resp, "ContextAttributeMapping", attr_name)
 
             hd_url, hd_headers = self._build_url_and_headers("sobjects/ContextAttrHydrationDetail")
             existing = existing_hydration.get(keeper_id)
@@ -935,11 +1014,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 )
                 if dry_run:
                     continue
-                parent_id = (parent_resp or {}).get("id") or (parent_resp or {}).get("Id") if isinstance(parent_resp, dict) else None
-                if not parent_id:
-                    self.logger.warning("Failed to get parent hydration detail ID for %s", attr_name)
-                    continue
-            self._make_request(
+                parent_id = self._created_id(parent_resp, "first-hop ContextAttrHydrationDetail", attr_name)
+            child_resp = self._make_request(
                 "post", hd_url, headers=hd_headers,
                 json={
                     "ContextAttributeMappingId": keeper_id,
@@ -949,6 +1025,17 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 },
                 dry_run=dry_run,
             )
+            if not dry_run:
+                self._created_id(child_resp, "second-hop ContextAttrHydrationDetail", attr_name)
+
+    def _created_id(self, response: Any, what: str, attr_name: str) -> str:
+        """The id of a row a traversal rule just created; without one the rule is not applied."""
+        record_id = _record_id(response)
+        if not record_id:
+            raise self._refused(
+                f"No id returned for the {what} of {attr_name}, so its traversal is not bound: {response}"
+            )
+        return record_id
 
     def _is_context_active(self, context_id: str) -> bool:
         detail = self._fetch_context_definition(context_id)
@@ -1490,6 +1577,13 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     )
                     continue
             else:
+                if attr_mapping_id and (not requested_input or rule.get("childSObjectField")):
+                    # Nothing to bind here, and the platform clears the binding of a row re-sent
+                    # without hydration. Left out, the row keeps what it has.
+                    self.logger.info(
+                        f"Leaving existing attribute mapping for {mapping_name} -> {node_name}.{attr_name}"
+                    )
+                    continue
                 # For SOBJECT mappings, allow updates to align with desired hydration details.
                 if attr_mapping_id and requested_input == existing_input_name:
                     self.logger.info(
@@ -1728,6 +1822,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         payload = {"isActive": "true"}
         self._make_request("patch", url, headers=headers, json=payload, dry_run=dry_run)
+        self._deactivated_ids = tuple(i for i in self._deactivated_ids if i != context_id)
 
     @abstractmethod
     def get_keychain_class(self):

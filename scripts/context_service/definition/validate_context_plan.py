@@ -354,17 +354,18 @@ def _validate_mapping_rules(plan: Dict[str, Any], result: PlanResult, loc: str):
             if not rule.get("sObject"):
                 result.add(Severity.ERROR, "SOBJECT rule missing required 'sObject'", rloc)
             # sObjectField may be legitimately absent (e.g. transient attributes).
-            if rule.get("childSObjectField") and not rule.get("childSObject"):
-                result.add(
-                    Severity.ERROR,
-                    "traversal rule has 'childSObjectField' without 'childSObject'",
-                    rloc,
-                )
-            if rule.get("childSObjectField"):
+            if rule.get("childSObject") or rule.get("childSObjectField"):
+                for req in ("sObjectField", "childSObject", "childSObjectField"):
+                    if not rule.get(req):
+                        result.add(
+                            Severity.ERROR,
+                            f"traversal rule missing '{req}'",
+                            rloc,
+                        )
                 result.add(
                     Severity.INFO,
-                    "relationship-traversal rule (childSObjectField set) — applied via "
-                    "SObject REST, not the Connect PATCH",
+                    "relationship-traversal rule (childSObject set) — applied via "
+                    "SObject REST in a step of its own",
                     rloc,
                 )
         else:  # CONTEXT

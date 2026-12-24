@@ -876,8 +876,10 @@ CHECKS = [
         cmd=["python", "tests/test_context_service_node_mapping_merge.py"],
         # tasks/rlm_context_service.py imports cumulusci and requests unconditionally (as
         # extend_stdctx_recovery's module does), and borrows the sibling-merge helpers from
-        # scripts/context_service/_apply.py, so a change to either side runs this suite.
+        # scripts/context_service/_apply.py and the mapping-rule check from the offline
+        # validator, so a change to any of them runs this suite.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
+                  "scripts/context_service/definition/validate_context_plan.py",
                   "tests/test_context_service_node_mapping_merge.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),

@@ -8,6 +8,8 @@ with base Python:
     python tests/test_context_payload.py
 
 Exits 0 when all checks pass, 1 otherwise.
+Run it as a script, not under pytest: the checks record a failure without raising, and the
+harness's exit hook reports a pytest run as ABORTED.
 
 Why these two modules: both are **import-only** (no CLI, no network) and carry
 the drift-prone shaping logic. ``_payload`` is a byte-parity port of the CCI
@@ -810,6 +812,29 @@ def test_context_rule_carries_the_node_mappings_sobject_name():
     node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
     check("an SObject rule without an sObject gets no fallback name",
           not node_map["sObjectName"])
+
+
+def test_a_mapped_attribute_is_not_sent_without_its_binding():
+    # The platform clears the binding of a row re-sent without hydration (measured on 264,
+    # API v68.0, 2026-12-24), and a rule that names no field has none to send.
+    def translate(rule, mapped=True):
+        rows = [{"contextAttributeName": "Total", "contextAttributeId": "11nT",
+                 "contextAttributeMappingId": "11RT"}] if mapped else []
+        detail = {"contextDefinitionVersionList": [{
+            "contextNodes": [{"name": "Line", "contextNodeId": "11oL", "attributes": [
+                {"name": "Total", "contextAttributeId": "11nT"}]}],
+            "contextMappings": [{"name": "M", "contextMappingId": "11jM", "contextNodeMappings": [
+                {"contextNodeName": "Line", "contextNodeId": "11oL", "contextNodeMappingId": "11bL",
+                 "sObjectName": "OrderItem", "attributeMappings": rows}]}]}]}
+        return _payload.translate_mapping_rules([rule], detail)[0]
+
+    rule = {"mappingName": "M", "contextNode": "Line", "contextAttribute": "Total", "sObject": "OrderItem"}
+    traversal = dict(rule, sObjectField="Product2Id", childSObject="Product2", childSObjectField="Name")
+    check("a rule without a field leaves a mapped attribute out", translate(rule) is None)
+    check("so does a traversal rule, whose binding is a separate step", translate(traversal) is None)
+    check("a rule with a field still sends the row", translate(dict(rule, sObjectField="TotalPrice")) is not None)
+    check("a rule without a field still maps an attribute that is not mapped",
+          translate(rule, mapped=False) is not None)
 
 
 # ----------------------------------------------------------------------

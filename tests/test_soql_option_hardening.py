@@ -5,6 +5,8 @@ Invariant: task options that reach SOQL are escaped or whitelisted, and an accep
     python tests/test_soql_option_hardening.py
 
 Needs `requests` (rlm_cml imports it) and a real CumulusCI install (the stdctx task subclasses its base classes); run it with the repo .venv interpreter.
+Run it as a script, not under pytest: the checks record a failure without raising, and the
+harness's exit hook reports a pytest run as ABORTED.
 
 Covers the pack 457 class sweep of tasks no flow calls: tasks/soql_utils.py, manage_decision_tables
 (sort_by / sort_order / limit), export_cml (developer_name, version), manage_transaction_processing_types
@@ -1236,7 +1238,8 @@ check("context: a blank activate / deactivate_before falls back to the plan's ow
       err is None and ("activate", False) in calls and ("deactivate", False) in calls, repr((err, calls)))
 err, calls = ctx_run({"validate_only": " true "}, PLAN)
 check("context: a padded validate_only validates and stops", err is None and calls[-1] == "validate", repr((err, calls)))
-RULES_PLAN = {**PLAN, "mappingRules": [{"mappingType": "SOBJECT", "contextNode": "N"}]}
+RULES_PLAN = {**PLAN, "mappingRules": [{"mappingType": "SOBJECT", "mappingName": "M", "contextNode": "N",
+                                       "contextAttribute": "A", "sObject": "Quote"}]}
 for options in ({}, {"translate_plan": "  "}, {"translate_plan": None}, {"translate_plan": " on "}):
     err, calls = ctx_run(options, RULES_PLAN)
     check(f"context: translate_plan {options.get('translate_plan', '<unset>')!r} is true (its default): "

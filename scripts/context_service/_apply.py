@@ -397,7 +397,9 @@ class ContextApplier:
             node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
             if not node_mapping_id:
                 self.log(f"Cannot resolve node mapping for {attr_name} "
-                         f"(mapping={mapping_name}, node={node_name}); skipping.")
+                         f"(mapping={mapping_name}, node={node_name}); skipping"
+                         + (" (a dry run creates none; a real run binds it if it creates one)."
+                            if self.dry_run else "."))
                 continue
             prepared.append({
                 "attr_name": attr_name, "node_mapping_id": node_mapping_id,
@@ -874,7 +876,7 @@ class ContextApplier:
 
         if sobject_rules:
             traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
-            patch_rules = [r for r in sobject_rules if not r.get("childSObjectField")]
+            patch_rules = _connect_rules(sobject_rules, detail)
             if patch_rules:
                 translated, side_effects = _payload.translate_mapping_rules(
                     patch_rules, detail, logger=self.log
@@ -955,6 +957,23 @@ def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
             if m_name and n_name and n_map_id:
                 index[(m_name, n_name)] = n_map_id
     return index
+
+
+def _connect_rules(
+    sobject_rules: List[Dict[str, Any]], detail: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """The SObject rules that go in the Connect node-mapping write.
+
+    A traversal rule is bound by :meth:`ContextApplier._apply_traversal_hydration`, which
+    needs the node mapping to exist. So one whose node mapping does not exist yet goes in
+    the write too, which creates the node mapping with the attribute mapped but not bound.
+    """
+    existing = _index_node_mapping_ids(detail)
+    return [
+        r for r in sobject_rules
+        if not r.get("childSObjectField")
+        or (r.get("mappingName"), r.get("contextNode")) not in existing
+    ]
 
 
 def _soql_in(values) -> str:
@@ -1100,11 +1119,18 @@ def _existing_sobject_hydration(
     }
 
 
-def _describe_hydration(entry: Dict[str, Any]) -> str:
-    """``Quote.OpportunityId -> Opportunity.Name`` for one GET-shape hydration entry."""
-    text = f"{entry.get('sObjectDomain')}.{entry.get('queryAttribute')}"
-    children = entry.get("childDetails") or []
-    return f"{text} -> {_describe_hydration(children[0])}" if children else text
+def _describe_hydration(entries: List[Dict[str, Any]]) -> str:
+    """``Quote.OpportunityId -> Opportunity.Name`` for GET-shape hydration entries.
+
+    Every entry and every child is named, so a binding with more than the one chain a
+    rule can ask for never reads as equal to it.
+    """
+    def one(entry: Dict[str, Any]) -> str:
+        text = f"{entry.get('sObjectDomain')}.{entry.get('queryAttribute')}"
+        children = entry.get("childDetails") or []
+        return f"{text} -> {_describe_hydration(children)}" if children else text
+
+    return " and ".join(one(entry) for entry in entries)
 
 
 def _match_traversal(
@@ -1119,7 +1145,7 @@ def _match_traversal(
     naming both bindings>)``.
     """
     hop = existing[0]
-    current = _describe_hydration(hop)
+    current = _describe_hydration(existing)
     first = f"{s_object}.{s_object_field}"
     wanted = f"{first} -> {child_s_object}.{child_s_object_field}"
     if current.casefold() == wanted.casefold():
@@ -1361,7 +1387,9 @@ def _project_attribute_mapping_for_patch(row: Dict[str, Any]) -> Dict[str, Any]:
 # ``INVALID_DEFINITION: "Invalid mapping for given context"`` — which does not
 # name the missing field. Detecting client-side saves a round-trip.
 #
-# These three are required on **every** node mapping (root or child).
+# This check asks for all three on **every** node mapping (root or child). That is
+# stricter than the platform in one case: a PATCH of CONTEXT rows without
+# ``sObjectName`` was accepted (measured on 264, API v68.0, 2026-12-24).
 _NODE_MAPPING_PATCH_REQUIRED = frozenset({
     "contextNodeId",
     "contextNodeMappingId",
