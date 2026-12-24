@@ -80,7 +80,7 @@ The toolkit's file-level reference and provenance: `scripts/renewal_assets/READM
      null it [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
    - **Renewal term error.** `initiateRenewal` returns `INVALID_API_INPUT` ("... must have values for RenewalTermUnit and
      RenewalTerm") for a Term Defined asset with a null `RenewalTerm` whose contract has no `RenewalTerm2`
-     (co-term contracts skip this check). Set the contract's `RenewalTerm2` and unit, or both asset fields: 12 and Months
+     (traced: co-term contracts skip this check). Set the contract's `RenewalTerm2` and unit, or both asset fields: 12 and Months
      cleared it [Measured: 2026-12-18, as above; one asset], but on a yearly model use 1 and Annual [inferred].
    - **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
      6 Months renewed for 6 years. For a shorter or odd length pass both dates, and set both
@@ -167,7 +167,7 @@ was refused on one 264 build and accepted on a later one ([Renewal stacking](../
 **Auto-renew template.** It renews for a full term [Platform behaviour, traced]. In a billing org its renewal order does
 not activate without the account's billing and shipping address and a bill-to contact, and the template's own activation
 step still faulted [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Before enabling
-auto-renew, verify the configured default workflow user and its InitiateRenewal API permission set. Read [auto-renew-template.md](references/auto-renew-template.md) before you enable, copy
+auto-renew, verify the configured default workflow user and its InitiateRenewal API permission set [Help]. Read [auto-renew-template.md](references/auto-renew-template.md) before you enable, copy
 or demo it, and for a one-month extension.
 
 ## Examples
