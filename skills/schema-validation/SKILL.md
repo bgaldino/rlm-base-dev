@@ -12,6 +12,7 @@ metadata:
   router: "Validate / refresh / certify the ERD against orgs and the platform's schema definitions"
   min_door: "workstation"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Schema Validation & ERD Refresh

@@ -166,7 +166,7 @@ Something is a need when both are true:
 A license or feature the skill is about is a need when one query can show it. Applied state and a setting
 no query shows stay in the skill's own steps. Keep a need coarse. Each id is
 defined once in `config/org_needs.json`, with a `basis` (`measured` or `derived`) and never a build flag;
-the generator writes its queries as a row of the skill's org needs block. Read
+the generator writes its queries to the skill's `references/org-needs.md`. Read
 `front-matter.md` before adding or editing one: when to write `"none"`, the format.
 
 ### Instruction body
@@ -312,7 +312,7 @@ Also review:
 - A skill whose guidance writes to an org sets `writes_org: "true"`, and its
   `### Org read-back` gives the query, what to wait for and the comparison.
 - A skill that declares `org_needs`: each need passes both rules in [Org needs](#org-needs),
-  or is a license or feature one query shows, and each query in its block was run on an org,
+  or is a license or feature one query shows, and each of its queries was run on an org,
   or its need's basis is `derived` and its row says so.
 - `AGENTS.md` (its Skill Index list is generated): `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for

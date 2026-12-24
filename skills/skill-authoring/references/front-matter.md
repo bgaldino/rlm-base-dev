@@ -126,7 +126,7 @@ from `min_door` and `full_doors`; never edit between the markers. A skill with n
 `mcp_measured` and `org_needs` (when set) are also copied into the skill's manifest entry.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes, the
-per-skill Needs lines and org needs blocks, and the manifest; `--check`, and `skill_manifest.py --check`
+per-skill Needs lines and org needs files, and the manifest; `--check`, and `skill_manifest.py --check`
 in the PR gate, fail when any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
 
 ## Org needs
@@ -143,13 +143,16 @@ state (an overlay applied, a job patched, a procedure active) and a setting no q
 in the skill's own steps. Keep a need coarse: about one per part of a build that skills lean on,
 with one to three things to look for. It is a spot check that the part is there, not a list of
 its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
-has looked. Skills gain the key area by area.
+has looked. Skills gain the key area by area. A skill that only reads an org (no `writes_org`)
+may declare the key too, by the same two rules. It is optional there: most such skills run
+nothing against an org.
 
 | Skill | `org_needs` | Why |
 |---|---|---|
-| `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and stops with instructions when there is none |
+| `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
+| `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline comes from (a fresh build) is applied state |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
@@ -166,13 +169,16 @@ Each id is defined once in `config/org_needs.json`, and only while a skill names
 - Never a build flag. Which flags deploy a folder is in `cumulusci.yml`, and a hand-kept copy
   of that goes stale.
 
-The generator writes a block right after the Needs region, between
-`<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`; never edit
-between the markers, and a skill with only one of them is refused. It holds each need's
-queries, what they return when the need is met, where the need comes from, and what an agent
-does when one is not met: report it and let the person choose. The block stands without the registry, so it still works in a skills-only install. A
-skill with `"none"` or no key has no block. A met need shows the thing exists, not that the
-skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
+The generator writes the block to the skill's `references/org-needs.md`, whole, and one
+**Org needs** line that points to it, inside the Needs region under the Needs line. The table
+does not sit in the body, because it costs 1,000 characters or more and the pointer about 100.
+Never edit the file or the line, and never write a `references/org-needs.md` of your own:
+the generator refuses one it did not write, one in a skill that declares no need (delete it
+when the key goes), and a `SKILL.md` that still holds an org needs marker. The block holds
+each need's queries, what they return when the need is met, where the need comes from, and
+what an agent does when one is not met: report it and let the person choose. It stands without
+the registry, so it still works in a skills-only install. A skill with `"none"` or no key has
+no file and no line. A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
 264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
 queries were not. [Open: run a block's queries as a user without admin permissions, on an org
 this repository did not build, and on a build without the optional bundles]

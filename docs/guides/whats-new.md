@@ -28,13 +28,14 @@ Other changes since the tag are in the commit log until the next release section
   you have, lists the skills you can use, and names the next step for each one you lack.
   It installs nothing and signs in to nothing.
 - **Some skills say what the org must hold.** Under its Needs line a skill can carry an
-  **Org needs** block: things in the org that its commands and scripts read, call or depend
-  on, each with where it comes from and the read-only queries that show whether it is there.
-  It is a spot check to run before the skill's first command, not a list of everything the
-  skill touches. The first skills to carry one are `txn-data-harness`, `promotions` and
-  `document-generation`, and `setup` says when to run the queries. A skill with no block has
-  not been checked for this, unless its front matter says `org_needs: "none"`. The needs are
-  defined once, in `config/org_needs.json`.
+  **Org needs** line that points to its `references/org-needs.md`: things in the org that its
+  commands and scripts read, call or depend on, each with where it comes from and the
+  read-only queries that show whether it is there. It is a spot check to run before the
+  skill's first command, not a list of everything the skill touches. The first skills to
+  carry one are `txn-data-harness`, `promotions` and `document-generation`, and `setup` says
+  when to run the queries. A skill with no such line has not been checked for this, unless
+  its front matter says `org_needs: "none"`. The needs are defined once, in
+  `config/org_needs.json`.
 - **Building an org is now the advanced path.** The setup guides start from an org you were
   given: [connect it](org-operations.md#connect-an-org-you-were-given) with the Salesforce
   CLI alone. [Local installation](local-installation.md) and the

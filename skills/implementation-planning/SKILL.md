@@ -17,6 +17,7 @@ metadata:
   router: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Implementation Planning — From a Commercial Source to a Revenue Cloud Build Plan

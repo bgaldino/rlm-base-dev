@@ -31,7 +31,7 @@
 #     sub_skills and related_skills (the
 #     other skills its Markdown links to), and adds an entry for a new skill
 #     folder; purpose and every other field stay hand-written. It also writes each
-#     skill's Needs line and org needs block (from its SKILL.md metadata and
+#     skill's Needs line and org needs file (from its SKILL.md metadata and
 #     config/org_needs.json), the AGENTS.md skill list and the router. There is no cliTools field: nothing reads one.
 #     `skill_manifest.py --check` fails while the list is out of date.
 #   - version is copied from the SKILL.md `metadata:` map ("MAJOR.MINOR.PATCH").
@@ -377,6 +377,7 @@ foundations:
       path: skills/implementation-planning/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): concept mapping, repo-vs-live knowledge sources, golden tests, build order, acceptance chain, phases, sessions, skill gaps, prediction ledger"
       consumed_by_pmos: []
       provenance: routes to this repo's domain skills and the 264 Help snapshot; its measured claims are the owning skills' measurements, cited there; scripts/ledger.py is covered by tests/test_implementation_planning_ledger.py
@@ -507,7 +508,7 @@ foundations:
 
     - id: txn-data-harness
       path: skills/txn-data-harness/SKILL.md
-      version: "1.3.1"
+      version: "1.3.2"
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"
@@ -517,6 +518,7 @@ foundations:
         - skills/txn-data-harness/references/scenario-kinds.md
         - skills/txn-data-harness/references/settlement.md
         - skills/txn-data-harness/references/workflow-and-commands.md
+        - skills/txn-data-harness/references/org-needs.md
       related_skills:
         - billing-setup
       tooling:
@@ -697,6 +699,7 @@ foundations:
         - skills/promotions/references/matching-and-tie-rules.md
         - skills/promotions/references/post-spin-runbook.md
         - skills/promotions/references/promotion-execution-and-side-panel.md
+        - skills/promotions/references/org-needs.md
       related_skills:
         - pricing-procedures
         - pricing-setup
@@ -1139,6 +1142,7 @@ foundations:
       path: skills/schema-validation/SKILL.md
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Validate/refresh/certify erd-data.json against live orgs + the platform schema definitions; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
       consumed_by_pmos: []
       sub_skills:
@@ -1231,6 +1235,7 @@ foundations:
         - skills/document-generation/references/dynamic-images.md
         - skills/document-generation/references/quote-line-attributes-and-rep-access.md
         - skills/document-generation/references/large-files-and-limits.md
+        - skills/document-generation/references/org-needs.md
       related_skills:
         - salesforce-contracts
       tooling:
