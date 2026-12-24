@@ -9,7 +9,7 @@ This validates this repo's context **plan** format (the JSON consumed by
 It is a static, offline check (no org, no network), modeled on
 ``scripts/validate_sfdmu_v5_datasets.py`` (offline validator) and
 ``scripts/ai/query_erd.py`` (describe/inspect CLI). See the context-service
-skill (``.cursor/skills/context-service/SKILL.md``) for the grounding.
+skill (``skills/context-service/SKILL.md``) for the grounding.
 
 Checks performed
 ----------------
@@ -354,17 +354,18 @@ def _validate_mapping_rules(plan: Dict[str, Any], result: PlanResult, loc: str):
             if not rule.get("sObject"):
                 result.add(Severity.ERROR, "SOBJECT rule missing required 'sObject'", rloc)
             # sObjectField may be legitimately absent (e.g. transient attributes).
-            if rule.get("childSObjectField") and not rule.get("childSObject"):
-                result.add(
-                    Severity.ERROR,
-                    "traversal rule has 'childSObjectField' without 'childSObject'",
-                    rloc,
-                )
-            if rule.get("childSObjectField"):
+            if rule.get("childSObject") or rule.get("childSObjectField"):
+                for req in ("sObjectField", "childSObject", "childSObjectField"):
+                    if not rule.get(req):
+                        result.add(
+                            Severity.ERROR,
+                            f"traversal rule missing '{req}'",
+                            rloc,
+                        )
                 result.add(
                     Severity.INFO,
-                    "relationship-traversal rule (childSObjectField set) — applied via "
-                    "SObject REST, not the Connect PATCH (which rejects traversals)",
+                    "relationship-traversal rule (childSObject set) — applied via "
+                    "SObject REST in a step of its own",
                     rloc,
                 )
         else:  # CONTEXT

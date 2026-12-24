@@ -8,9 +8,9 @@ feature flag, which is off by default, or its tasks run individually.
 and a client does not need them to reach it. That server authenticates a registered
 agent, created in the org's Headless Toolkit app, and the client connects to the server's
 endpoint itself. Setup is in
-[salesforce-mcp-server.md](../../.cursor/skills/mcp-integration/salesforce-mcp-server.md);
+[salesforce-mcp-server.md](../../skills/mcp-integration/references/salesforce-mcp-server.md);
 using the connector once it is set up is in
-[mcp-door.md](../../.cursor/skills/mcp-integration/mcp-door.md).
+[mcp-door.md](../../skills/mcp-integration/references/mcp-door.md).
 
 What these scripts set up is the client side of the surface the build's `mcp` flag
 creates. The org side — the `RLM_McpClient` External Client Application, the clone
@@ -18,7 +18,7 @@ invocable, the server activations — comes from `unpackaged/post_mcp/`,
 `unpackaged/post_mcp_custom/` and `tasks/rlm_mcp.py`, orchestrated by the `prepare_mcp`
 flow. That activates the hosted Revenue Cloud servers the org is offered and builds the
 custom `RLMSalesTransactions` server; whether a hosted one is served depends on the org's
-permissions (SKILL.md, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
+permissions (`references/build-surface.md` in the skill, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
 to the hosted `revenue-cloud` server and the custom one: resolve an org, authenticate
 against the ECA, and present several servers to an agent as one connector.
 
@@ -29,8 +29,9 @@ until 2027-12-08. The hosted `revenue-cloud` server is a pilot being withdrawn. 
 using these scripts on orgs that have that surface; don't write new client code on
 `revenue-cloud` (`salesforce-mcp-server.md`, *What this means for the repo*).
 
-Read `.cursor/skills/mcp-integration/SKILL.md` first — it covers the surface, why the
-clone invocable needs a 264 org, and the validation commands.
+Read `skills/mcp-integration/SKILL.md` first — it has the rules, the commands that stand
+the surface up, and the validation commands. `references/build-surface.md` beside it lists
+the surface layer by layer and says why the clone invocable needs a 264 org.
 
 ## Contents
 
@@ -63,7 +64,7 @@ clone invocable needs a 264 org, and the validation commands.
 The custom `RLMSalesTransactions` server is a stopgap, so it is optional at both ends. The
 hosted `revenue-cloud` server it pairs with is a pilot being withdrawn in favour of the
 Salesforce MCP Server, which needs a registered agent rather than this ECA (see
-`.cursor/skills/mcp-integration/salesforce-mcp-server.md`). On the org, set the
+`skills/mcp-integration/references/salesforce-mcp-server.md`). On the org, set the
 `mcp_custom_server` flag to `false` (only the ECA and hosted activations are built). On
 the workstation, export `RLM_MCP_CUSTOM_SERVER=0` before running
 `write_connector_config.py` or the proxy. With one server and PKCE, `.mcp.json` is an HTTP entry

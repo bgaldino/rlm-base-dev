@@ -5,7 +5,7 @@
 **Needs:** you can start with no clone and no build tools: an exercise's prompt goes to
 an assistant that has the skill files, and most org checks are a click path or a query in
 an org you own. Each exercise names its skills, and each skill's Needs line says what its
-steps ask for; the [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill
+steps ask for; the [`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill
 says what your setup can run. The exercises also cite repository files outside
 the skills (data plans, guides and the Help snapshot): a zip or installer install does not
 have them, so read or paste them from GitHub, or use a plugin install or a clone.
@@ -75,7 +75,7 @@ the files, tag each claim, mark anything inferred.
   assistant or into the repository. Use QuantumBit names and your own invented numbers.
 - Never post an invoice. Draft and preview only. `[Repo: billing-operations/SKILL.md]`
 - Never refresh decision tables in a loop. One refresh, then wait and poll. The platform
-  limits refreshes per hour. `[Repo: decision-tables/SKILL.md]`
+  limits refreshes per hour. `[Repo: decision-tables/references/lifecycle-and-refresh.md]`
 - Promotions are not part of the standard build. They are an on-demand runbook after the
   org exists. `[Repo: promotions/SKILL.md]`
 - A feature that is off by default in the build is marked "off by default". Check the
@@ -266,20 +266,20 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### P1. Read a pricing waterfall
 
 - **Level / time:** Advanced, 45 min
-- **Skills:** `pricing-procedures` (`runtime-and-observability.md`), `pricing-setup`
+- **Skills:** `pricing-debug` (`runtime-and-observability.md`), `pricing-setup`
 - **Outcome:** the ordered list of adjustments behind one net price, from the waterfall.
 
 ```text
 Outcome: For one quote line, retrieve the price waterfall and explain each step in
   order, from list price to net price.
-Skill:   use the pricing-procedures skill (runtime-and-observability.md).
+Skill:   use the pricing-debug skill (runtime-and-observability.md).
 Scope:   read only. Only reads and the documented waterfall call on an org I own.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** read `QuoteLineItem.PriceWaterfallIdentifier`. It has the form
   `<ref>:<executionId>`. Split at the last colon and call
-  `GET /connect/core-pricing/waterfall/<ref>/<executionId>` `[Repo: pricing-procedures/SKILL.md]`.
+  `GET /connect/core-pricing/waterfall/<ref>/<executionId>` `[Repo: pricing-debug/SKILL.md]`.
 - **A strong answer includes:** the waterfall setting must be on, and `price_water_fall`
   must be mapped in both the Pricing Setting and the Map Line Item element; with an
   active procedure plan the waterfall is truncated (off by default in this build).
@@ -291,7 +291,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### P2. Diagnose a zero price after reprice
 
 - **Level / time:** Advanced, 45 min
-- **Skills:** `asset-lifecycle-changes`, `troubleshooting` (`pricing-and-rating-errors.md`), `pricing-procedures` (`operations-and-troubleshooting.md`)
+- **Skills:** `asset-lifecycle-changes`, `troubleshooting` (`pricing-and-rating-errors.md`), `pricing-debug` (`symptoms.md`)
 - **Outcome:** ranked causes of a zero net price, each with its test.
 - **Note:** this is a lifecycle topic; see also Assets and lifecycle (A1 to A5).
 
@@ -390,7 +390,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### P6. Price revision: CPI against flat uplift
 
 - **Level / time:** Advanced, 45 min
-- **Skills:** `pricing-wiring` (`price-revision-cpi.md`), `pricing-procedures` (`elements/price-revision.md`)
+- **Skills:** `pricing-wiring` (`price-revision-cpi.md`), `pricing-procedures` (`references/elements/price-revision.md`)
 - **Outcome:** predicted renewal prices under two policies, then measured.
 
 ```text
@@ -435,9 +435,9 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   Mappings tab.
 - **A strong answer includes:** extend, do not clone, the standard definition; the field
   needs a node attribute and a mapping; `IsActive` is on the version and deactivation is
-  blocked while consumers are active; modifying an existing node on an active version
-  fails, inserts apply in place.
-- **Go further:** why a runtime `contextId` cannot be reused across separate CLI calls.
+  blocked while consumers are active; many edits and deletes on an active version
+  are blocked, inserts apply in place.
+- **Go further:** why a runtime `contextId` cannot, by default, be reused across separate CLI calls.
 
 ---
 
@@ -460,7 +460,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** Lab 3.1 is prediction-only, so first build a group ramp on
-  `TEST-SUB` following `ramped-quotes/ui-group-ramp.md`. Compare the group records you
+  `TEST-SUB` following `ramped-quotes/references/ui-group-ramp.md`. Compare the group records you
   see in the quote.
 - **A strong answer includes:** structure depends on `enableGroupRampMultiSchedulePref`
   (the repository default is on, giving a `RampScheduleGroup` parent plus segment
@@ -486,7 +486,7 @@ Proof:   cite the files, tag each claim, mark my arithmetic as inferred.
 ```
 
 - **Verify in an org:** Lab 3.1 is prediction-only, so first build a group ramp on
-  `TEST-SUB` following `ramped-quotes/ui-group-ramp.md`. The skill's worked case is 5
+  `TEST-SUB` following `ramped-quotes/references/ui-group-ramp.md`. The skill's worked case is 5
   then 3 percent giving `ApplUnitPriceUpliftPct` of 8.15 (NetUnitPrice base times 1.0815) `[Repo: compound-uplift.md]`.
   By the same rule your 4 then 6 gives 1.04 times 1.06 = 1.1024 `[inferred]`. Check
   `QuoteLineItem.UnitPriceUplift`, `RampUpliftType` on the group, and `RampIdentifier`.
@@ -931,7 +931,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### U5. Plan a collections workshop
 
 - **Level / time:** Advanced, 60 min
-- **Skills:** `collections`, `billing-operations`
+- **Skills:** `collections`, `billing-operations`, `billing-payments`
 - **Outcome:** a one-page plan with data and permissions prepared.
 
 ```text
@@ -1084,19 +1084,19 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### X3. Troubleshooting ladder from an error text
 
 - **Level / time:** Advanced, 45 min
-- **Skills:** `troubleshooting`, `pricing-procedures` (`operations-and-troubleshooting.md`)
+- **Skills:** `troubleshooting`, `pricing-debug` (`symptoms.md`)
 - **Outcome:** an ordered ladder for three symptoms.
 
 ```text
 Outcome: For (a) a plausible wrong price with no error, (b) "Price revision applied
   twice", (c) "We couldn't find the default pricing procedure", give the most likely
   cause, the confirming check and the fix.
-Skill:   use troubleshooting and pricing-procedures.
+Skill:   use troubleshooting and pricing-debug.
 Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** the symptom table in `operations-and-troubleshooting.md` section 9.
+- **Verify in an org:** the symptom table in `pricing-debug` (`symptoms.md`).
 - **A strong answer includes:** (a) a stale decision table, (b) an active procedure plan
   (off by default here), (c) the procedure selection; run `cci task run validate_setup -o auto_fix false -o auto_fix_robot false`
   first (the plain task can install Robot packages) (without CumulusCI, check `sf --version`, `sf plugins` and

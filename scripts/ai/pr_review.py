@@ -13,7 +13,7 @@ threads**:
 
 The *judgment* half stays with the agent: verify each finding against the code,
 classify it real / partial / false-positive, and sweep the whole class before
-resolving (see AGENTS.md and .cursor/skills/audit-review/SKILL.md).
+resolving (see AGENTS.md and skills/audit-review/SKILL.md).
 
 Tool-agnostic: shells out to the authenticated ``gh`` CLI. Repo defaults to the
 current checkout (``gh repo view``); override with ``--repo owner/name`` to run

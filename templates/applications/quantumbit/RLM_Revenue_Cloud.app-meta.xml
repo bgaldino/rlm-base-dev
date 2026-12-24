@@ -406,7 +406,7 @@
     </actionOverrides>
     <brand>
         <headerColor>#0070D2</headerColor>
-        <logo>RLM_quantumBit_logo_sq</logo>
+        <logo>RLM_Brand_Logo_Square</logo>
         <logoVersion>1</logoVersion>
         <shouldOverrideOrgTheme>false</shouldOverrideOrgTheme>
     </brand>

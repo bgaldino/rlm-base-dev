@@ -8,7 +8,7 @@ query/inspect → persist back to SObjects). These complement the CCI tasks
 work that does not fit the "apply-a-plan-to-an-org" task mold.
 
 Full guidance lives in the **context-service skill**:
-`.cursor/skills/context-service/SKILL.md` (+ `data-model-and-api.md`,
+`skills/context-service/SKILL.md` (+ `data-model-and-api.md`,
 `authoring-and-lifecycle.md`, `runtime-and-persistence.md`).
 
 **How these fit the lifecycle** (what to reach for, and when):
@@ -339,7 +339,7 @@ python scripts/context_service/definition/delete_context.py --target-org rlm-bas
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown
 
-# strip every custom (__c) artifact, deactivating first (deletes are blocked while active)
+# strip every custom (__c) artifact, deactivating first (the script refuses it while active)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown \
   --deactivate-first --confirm-delete
@@ -362,13 +362,16 @@ opaque platform error mid-teardown), all **live-verified** on v67.0:
   (`baseReference` set) cannot be deleted; only custom (`baseReference: None`,
   the `__c` layer) artifacts are removable. The script refuses the target *and*
   refuses a cascade that would touch an inherited dependent.
-- **Active-state guard** — the platform blocks **every** structural delete
-  (whole-definition down to a single custom tag) while the version is active
-  (`RECORD_UPDATE_FAILED`: "Cannot modify/delete an active context definition").
+- **Active-state guard** — the script refuses **every** delete while the version is
+  active. The platform blocks most of them. On 264, deleting a node, attribute,
+  tag or mapping returned `RECORD_UPDATE_FAILED` ("Cannot modify/delete an active
+  context definition"), and deleting the whole definition returned
+  `DEPENDENCY_EXISTS`. Deleting a node mapping or an attribute mapping was allowed
+  [Measured: 2026-12-24, 264, scratch].
   Confirmed live: a custom leaf-tag DELETE was blocked while active and
   succeeded once deactivated. `--deactivate-first` deactivates then deletes in
   one run; otherwise an active definition is refused. (Note the asymmetry:
-  *adds* apply in-place on an active version, but *deletes* do not.)
+  *adds* apply in-place on an active version, but most *deletes* do not.)
 - **Dependents guard** — `--delete-artifact` refuses a target that still has
   custom dependents unless `--cascade` is given (then they delete first, in
   child→parent order).
@@ -407,8 +410,7 @@ python scripts/context_service/definition/mutate_context.py --target-org rlm-bas
 
 # bind an attribute to an SObject field on an existing node mapping
 # (a granular, sibling-safe insert → runs on the active version). This is the
-# sanctioned way to add a single mapping — especially to a ROOT node, which the
-# whole-body Connect PATCH cannot express (its mappedContextNodeId is null).
+# sanctioned way to add a single mapping, on a root or a child node.
 python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --add-mapping SalesTransaction.TotalCost__c QuoteEntitiesMapping RLM_TotalCost__c \
@@ -430,7 +432,7 @@ Two op-specific guards, both **live-verified** on v67.0:
   fine to an inherited attribute/node mapping).
 - **Active-state guard (per-op) — the insert-vs-modify/delete asymmetry.** The
   platform allows **inserting a new artifact** on an active version but blocks
-  **modifying or deleting an existing one** (`RECORD_UPDATE_FAILED` "Cannot
+  many **edits and deletes of an existing one**, the three below included (`RECORD_UPDATE_FAILED` "Cannot
   modify/delete an active context definition"). So the pure inserts — `--add-tag`
   and `--add-mapping` — run on an active version, while `--set-transient`,
   `--set-default-mapping`, and `--remove-tag` require `--deactivate-first` (pair
@@ -456,7 +458,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 > shapes are confirmed against the public REST references; the two PATCH bodies
 > (`attributes`, `write-through-tags`) are best-effort — re-verify
 > on a live org. Full narrative in
-> `.cursor/skills/context-service/runtime-and-persistence.md`.
+> `skills/context-service/references/runtime-and-persistence.md`.
 >
 > `examples/contextServiceLifecycle.apex` is a standalone, fill-in-the-placeholders
 > Apex script exercising the same lifecycle via `Context.IndustriesContext` — the
@@ -465,7 +467,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 
 The mechanism (request-scope, the gates, the Apex/Flow path, the dirty-persist
 `errorNodes` limit) is documented once in
-`.cursor/skills/context-service/runtime-and-persistence.md` — read it before using
+`skills/context-service/references/runtime-and-persistence.md` — read it before using
 these scripts. What's script-specific:
 
 - **Request-scope → `context_session.py` is the entry point.** A `contextId` is

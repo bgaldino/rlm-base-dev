@@ -4,7 +4,7 @@ Final verification of the captured Salesforce Help / Developer-Guide snapshots u
 `docs/salesforce/262/`, ahead of the Release 264 cutover. This is the known-good baseline the
 264 refresh (`revenue-cloud-docs` skill → *Refresh workflow* → `diff -u`) reads against.
 
-**Verified:** 2026-08-04 (todo pack 100). Owning skill: `.cursor/skills/revenue-cloud-docs/SKILL.md`.
+**Verified:** 2026-08-04 (todo pack 100). Owning skill: `skills/revenue-cloud-docs/SKILL.md`.
 
 ## State — Help and Industries complete + 0 errored; RLM dev-guide has 1 upstream-broken page
 

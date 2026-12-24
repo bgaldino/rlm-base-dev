@@ -89,6 +89,7 @@ the TUI falls back to the first shape in the list.
   - `cci org scratch <shape> <alias> --days <n>` registers the alias/config
   - `cci org info <alias>` forces org materialization before `prepare_core`
 - `prepare_rlm_org` execution uses top-level step parsing and `when` evaluation from the harness runner (`scripts/build_harness/harness.py` and `scripts/build_harness/harness/` modules).
+- Before it creates an org, the run checks the selected flags against `config/flag_rules.yml`. Flags that contradict each other end the run with the rule's message; a warning is only printed. The override (`flag_rules_allow`) is not a true/false flag, so set it in `cumulusci.yml` ([how](../../../docs/guides/build-harness.md#contradicting-flags)).
 - Flag groups and inline descriptions are sourced dynamically from `project.custom` comments/order in `cumulusci.yml`.
 - Step 2 pre-fills a valid, low-collision alias using `<shape>-tui-<4char>`.
 - If a run fails after scratch org creation, the TUI deletes that org by default (only if it was created in the current run). Set `delete_org_on_failure` to `false` in `settings.local.json` to preserve the org for inspection.

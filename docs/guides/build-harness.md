@@ -23,7 +23,7 @@ The harness is designed for both human operators and AI agents.
 - TUI launcher: `./tui-cci`
 - Artifacts root: `.harness/runs/<run_id>/`
 
-`harness.py` is the CLI entrypoint (`run`, `resume`, `report`, `prune`).
+`harness.py` is the CLI entrypoint (`run`, `resume`, `report`, `prune`, `profiles`).
 Execution, config loading, reporting, and provenance logic live under
 `scripts/build_harness/harness/` for easier maintenance.
 Notable shared modules:
@@ -36,11 +36,13 @@ Notable shared modules:
 Each scenario includes:
 
 - `scenario_id`
-- `org_shape` (`dev` or `ent`)
+- `org_shape` (a key of `orgs.scratch` in `cumulusci.yml`, such as `dev` or `ent`)
 - `org_alias_prefix`
 - `days`
 - `flag_overrides`
 - `notes`
+- `in_matrix` (optional, `true` when absent): `false` makes the scenario a [profile](#profiles), built only when named
+- `tested` (profiles): the date, commit and release of the last build that passed and was read back, or `null`. Filled in by hand
 
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
@@ -63,23 +65,52 @@ on exit 30. On `run` it is a failed
 scenario. For the TUI, `run_build` returns 20 and emits `run_failed`; the TUI app does not
 use that return value.
 
+### Contradicting flags
+
+After those two checks, and before an org is created or resumed, the harness and the TUI check the
+scenario's flags against the rules in `config/flag_rules.yml`. `check_flag_rules`, step 0 of
+`prepare_core`, makes the same check in a bare `cci flow run prepare_rlm_org`.
+
+- An **error** stops the build with target `flag_rules`: a step would fail, or the combination was
+  ruled out. `run` reports a failed scenario, `resume` exits 30, and `run_build` in the TUI returns 20.
+- A **warning** is printed and the build goes on: a flag is on, but all or part of what it does will
+  be missing. Not every such combination has a warning.
+
+Check the flags in `cumulusci.yml` without an org:
+
+```bash
+cci task run check_flag_rules
+```
+
+A bare `cci flow run` connects to its org before the first step, so run the task on its own first.
+The check does not cover a sub-flow run alone, such as `cci flow run prepare_billing`.
+
+To build past an error, name the rule in `flag_rules_allow`: in the scenario's `flag_overrides`, or
+under `project.custom` for a bare CCI run (one run only:
+`-o check_flag_rules__allow <rule-id>`, or `-o allow <rule-id>` on the task). Separate several ids
+with commas. There is no way to allow every rule at once, and an id that is not an error rule is
+itself an error. An allowed rule is still printed. The TUI only switches true/false flags, so there
+the key has to be set in `cumulusci.yml`.
+
+### Workspace
+
 The workspace (`scenarios/<scenario_id>/cci_project/`) links most repo entries
 to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
 so concurrent runs (each with its own `--run-id`) do not share Robot's
 `output.xml`. Other steps that write into linked repo folders (SFDMU
-`export.json`, `.forceignore`, site XML patches, `unpackaged/post_ux/`) are not
+`export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
 
 ## Commands
 
-### Run all scenarios
+### Run every scenario in the matrix
 
 ```bash
 python scripts/build_harness/harness.py run
 ```
 
-This creates one scratch org per scenario and, after each successful build, deletes it
+This creates one scratch org per scenario, leaving out the [profiles](#profiles), and, after each successful build, deletes it
 with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep the orgs of
 successful builds. Each shipped scenario creates a 1-day org, and `--keep-orgs` does not
 lengthen it.
@@ -96,6 +127,24 @@ Pass `--scenario` more than once to run several. To build one org you intend to 
 single scenario with `--keep-orgs`, and give it a larger `days` through a copy of the
 scenario file passed as `--scenarios-file <copy>`.
 
+### Profiles
+
+A profile is a named set of flags for a kind of org. It is built only when you name it:
+
+```bash
+python scripts/build_harness/harness.py profiles
+python scripts/build_harness/harness.py run --scenario ent-no-brand --keep-orgs
+```
+
+| Profile | Shape | What you get |
+|---|---|---|
+| `ent-no-brand` | `ent` | Every default capability and the qb sample products, with grey placeholder logos and unbranded pages |
+| `ent-baseline` | `ent` | Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components |
+| `cdo-template` | `tfid-cdo` | The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from that shape's template |
+
+`profiles` prints each one's flags and when it was last tested. For a build without the harness,
+`profiles --show <id>` prints the flags as lines to put under `project.custom` in `cumulusci.yml`.
+
 ### Create an org from a snapshot
 
 ```bash
@@ -111,7 +160,7 @@ worked. Instance targeting is not available on every dev hub, and these results 
 and are not confirmed on another dev hub or release.
 How to take the snapshot, what a snapshot loses, why an org from one fails and how to check the
 result:
-[build-harness skill → Start an org from a snapshot](../../.cursor/skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
+[build-harness skill → Start an org from a snapshot](../../skills/build-harness/references/snapshot-orgs.md#start-an-org-from-a-snapshot).
 
 ### Resume from checkpoint
 
@@ -324,8 +373,8 @@ Each run writes:
 
 - `0` - success
 - `10` - scenario/build failure
-- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check; the TUI app ignores the return value)
-- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` check failed)
+- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check or a broken flag rule; the TUI app ignores the return value)
+- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
 
 ## Agent Policy
 

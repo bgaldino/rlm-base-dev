@@ -1,13 +1,14 @@
 """Custom CumulusCI task that holds the build until the catalog can be transacted against.
 
-``prepare_rlm_org`` queues decision table refreshes (step 33, ``refresh_all_decision_tables``)
-and starts a Product Catalog search index build (step 34). Both run asynchronously and take
+``prepare_rlm_org`` starts a Product Catalog search index build (step 27.4, the last step of
+``prepare_pricing_discovery``) and queues decision table refreshes (step 33,
+``refresh_all_decision_tables``). Both run asynchronously and take
 a few minutes, and until both finish the catalog cannot be browsed: a Place Sales
 Transaction made right after a build is refused with INVALID_API_INPUT "Could not find
 product with ID" (todo 312). This task polls until both have finished, so a build that
-reports success is usable. It is step 38, run when ``quantumbit`` or ``tso`` is on: the
-decision table check reads ``RLM_DecisionTableManagerController``, which ``deploy_post_utils``
-deploys only under those flags.
+reports success is usable. It is step 38, on every build: the
+decision table check reads ``RLM_DecisionTableManagerController``, which
+``deploy_post_build_support`` deploys whatever the flags.
 
 - Decision tables: the task waits on the tables named in step 33's refresh steps (the
   ``RefreshDecisionTable`` tasks). It reads them from ``refresh_all_decision_tables`` in the
@@ -33,12 +34,12 @@ deploys only under those flags.
 - The search index is done when no build is in flight and the newest build finished since
   the org was created, on any snapshot that is not expired, completed and is on the active
   snapshot. A rebuild runs on a snapshot that is not active yet: one that ended any other way
-  fails the task, and one that completed is waited on until its snapshot is active. Step 34
+  fails the task, and one that completed is waited on until its snapshot is active. Step 27
   fails the build if it cannot start the index build (``rebuild_search_index`` defaults ``raise_on_failure`` to true).
   When it starts one, ``rebuild_search_index`` saves the server time of its request in the
   CCI org config, and only builds finished after it count: on a rerun against the same org an
   earlier build neither passes nor fails the wait. The org config reaches this task in the
-  same flow run and in a separate ``cci task run``, as the build harness runs each step.
+  same flow run and in a separate ``cci`` command, as the build harness runs each step.
   With no request time saved (the index rebuilt another way), any build finished since the
   org was created counts. If no build is in flight or finished, the task fails after a short
   grace rather than waiting out the timeout.
@@ -73,8 +74,10 @@ NO_INDEX_BUILD_GRACE_SECONDS = 120
 # Decision tables still pending with no refresh running and no change in what is pending
 # after this long: their queued refreshes have finished (or never started), so waiting will not help.
 STALE_IDLE_GRACE_SECONDS = 300
-# A probe that compiled but threw (a limit or row-lock error) is retried this many polls in a row before it fails the task.
-PROBE_FAILURES_TOLERATED = 2
+POLL_SECONDS = 10
+# A probe that compiled but threw (a limit or row-lock error) is retried this many polls in a row before it fails the task:
+# a minute at the default POLL_SECONDS.
+PROBE_FAILURES_TOLERATED = 6
 
 # The flow prepare_rlm_org step 33 runs, and the task class whose developerNames it refreshes.
 REFRESH_FLOW = "refresh_all_decision_tables"
@@ -176,7 +179,7 @@ def decision_table_state(result, expected, flow=REFRESH_FLOW):
     notes = {"skipped": [], "warned": []}
     if not result.get("compiled"):
         return FAILED, ("The decision table check did not compile, so RLM_DecisionTableManagerController "
-                        f"is not deployed (run deploy_post_utils): {result.get('compileProblem')}"), notes
+                        f"is not deployed (run deploy_post_build_support): {result.get('compileProblem')}"), notes
     message = result.get("exceptionMessage") or ""
     if TABLES_PREFIX not in message:
         return FAILED, f"The decision table check failed: {message or result}", notes
@@ -304,7 +307,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             "required": False,
         },
         "poll_seconds": {
-            "description": "Seconds between checks. Default: 30.",
+            "description": f"Seconds between checks. Default: {POLL_SECONDS}.",
             "required": False,
         },
         "refresh_flow": {
@@ -317,7 +320,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         import requests
 
         timeout = _option_seconds(self.options.get("timeout_seconds"), "timeout_seconds", 1200)
-        poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", 30)
+        poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", POLL_SECONDS)
         flow = option_text(self.options.get("refresh_flow"), "refresh_flow", TaskOptionsError) or REFRESH_FLOW
         api_version = project_api_version(self.project_config, CumulusCIException)
         base = f"{self.org_config.instance_url}/services/data/v{api_version}"
@@ -332,8 +335,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
                          f"flags: {', '.join(expected)}")
         probe = decision_table_probe(expected)
-        # Saved by rebuild_search_index (step 34) in the org config, so it reaches this task in the
-        # same flow run and in a separate `cci task run`, as the build harness runs each step.
+        # Saved by rebuild_search_index (step 27.4) in the org config, so it reaches this task in the
+        # same flow run and in a separate `cci` command, as the build harness runs each step.
         requested_at = (getattr(self.org_config, "config", None) or {}).get(REQUESTED_AT_KEY)
         if requested_at:
             self.logger.info(f"Counting only index builds finished after rebuild_search_index's request at {requested_at}.")

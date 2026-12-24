@@ -18,7 +18,7 @@ This plan is executed as **step 1** of the `prepare_rating` flow (when `rating=t
 | 7    | `activate_rating_records`             | Runs `activateRatingRecords.apex`                  |
 | 8    | `activate_rates`                      | Activates Draft RateCardEntry records via the REST Composite API |
 
-Steps 3, 4 and 6 are the q3 equivalents (they run only when `q3` is on and `qb` is off). Steps 7 and 8 run for either shape.
+Steps 3, 4 and 6 load the matching q3 plans on top (they run only when `qb` and `q3` are both on). Steps 7 and 8 activate the records of both.
 
 ### Task Definition
 
@@ -456,7 +456,7 @@ changed in 264 is *why*: through 262 `TransactionUsageEntitlement` carried
 no entitlement-level copy to repoint or to disagree with the PURP row, which is the
 same "one reference" conclusion reached from the other direction. Do not write SOQL or
 data plans against that field on 264 — see
-`.cursor/skills/revenue-cloud-data-model/domains/usage.md` for the verified TUE field
+`skills/revenue-cloud-data-model/references/domains/usage.md` for the verified TUE field
 list.
 
 ## File Structure
@@ -615,6 +615,8 @@ UsageResourceBillingPolicy and UsageResource load from this plan, not from qb-bi
 This plan is a prerequisite for:
 
 - **qb-rates** — RateCardEntry and RateAdjustmentByTier look up the UsageResource records created here. No rate object has a ProductUsageResource lookup in the 264 schema
+
+**Org-wide:** both delete tasks remove every record of their types. With `q3` on that includes q3's, so reload the q3 plans too (`prepare_rating` loads both).
 
 **Teardown order:** rates first is the usual order, but `delete_qb_rating_data` does not need it. Measured live on a 264 org (2026-11-24): `delete_qb_rating_data` succeeds with qb-rates data present and leaves every rate record in place. No rates record references anything `deleteQbRatingData.apex` deletes, since UsageResource stays in place.
 

@@ -29,7 +29,7 @@
 #                       1717 to log in — override only for non-login uses, e.g. a
 #                       second workspace or tests; 0 = random free port)
 #   ANTHROPIC_API_KEY forwarded to the AI assistant if set
-#   RLM_AWS_ACCOUNT_ID forwarded if set: deploy_quantumbit's AWS account id for
+#   RLM_AWS_ACCOUNT_ID forwarded if set: deploy_post_integrations' AWS account id for
 #                       SalesforceContractsExtCredentials (todo 481)
 set -euo pipefail
 

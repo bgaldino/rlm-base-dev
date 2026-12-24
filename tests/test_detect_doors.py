@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Offline checks for .cursor/skills/setup-tiers/scripts/detect_doors.py.
+"""Offline checks for skills/setup-tiers/scripts/detect_doors.py.
 
 The detector tells a person which "doors" (knowledge, workstation, build) their machine
 opens. It must never raise, never sign in or install, and never print org details, so each
@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from _harness import Harness  # noqa: E402
 
-SCRIPT = HERE.parent / ".cursor" / "skills" / "setup-tiers" / "scripts" / "detect_doors.py"
+SCRIPT = HERE.parent / "skills" / "setup-tiers" / "scripts" / "detect_doors.py"
 spec = importlib.util.spec_from_file_location("detect_doors", SCRIPT)
 dd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dd)
@@ -138,7 +138,7 @@ def test_workstation_states():
     check("an empty list is partly, never yes", w["state"] == "partly", w)
     check("the empty-list next sends the person to run sf org list and troubleshooting before login",
           "sf org list" in w["next"] and "troubleshooting" in w["next"]
-          and w["next"].index("troubleshooting") < w["next"].index("salesforce-development"), w["next"])
+          and w["next"].index("troubleshooting") < w["next"].index("`setup`"), w["next"])
     for label, sf in (("garbage output", "not json {"), ("a list", "[]"),
                       ("wrong shape", json.dumps({"result": 5})),
                       ("a null result", "null")):
@@ -158,7 +158,7 @@ def test_workstation_states():
     check("a failed org list says failed or unreadable",
           "sf org list failed or could not be read" in w["why"], w["why"])
     check("a failed org list is unknown: troubleshooting, not login",
-          "troubleshooting" in w["next"] and "salesforce-development" not in w["next"]
+          "troubleshooting" in w["next"] and "`setup`" not in w["next"]
           and "sign in" not in w["next"], w["next"])
     w = det(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
     check("sf, python and an org is yes", w["state"] == "yes", w)
@@ -196,21 +196,21 @@ def test_python_missing_and_expired_orgs():
     check("sf and an org without python is partly", w["state"] == "partly", w)
     check("the reason names Python", "Python" in w["why"], w["why"])
     check("the next step is the Python one", w["next"] == dd.NEXT_PYTHON + dd.AGAIN, w["next"])
-    check("the Python next names no sf pointer", "salesforce-development" not in w["next"], w["next"])
+    check("the Python next names no sf pointer", "salesforcecli" not in w["next"], w["next"])
     check("the Python next names no installer command",
           not any(t in dd.NEXT_PYTHON for t in ("brew", "pip", "apt", "pyenv")), dd.NEXT_PYTHON)
     w = det(which=only("sf"), run=runner(sf_orgs(0)))["workstation"]
     check("no org and no python names both next steps and both reasons",
-          "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"]
+          "sign in with this library's `setup` skill" in w["next"] and dd.NEXT_PYTHON in w["next"]
           and "no unexpired org was returned" in w["why"] and "Python is not on PATH" in w["why"], w)
     check("the run-again line is said once", w["next"].count("run this again") == 1, w["next"])
     w = det(which=only("python3"), run=nothing)["workstation"]
-    check("python without sf keeps the sf pointer", "salesforce-development" in w["next"]
+    check("python without sf keeps the sf pointer", "salesforcecli" in w["next"]
           and dd.NEXT_PYTHON not in w["next"], w["next"])
     w = det(which=nothing, run=nothing, repo_root=EMPTY_ROOT)["workstation"]
     check("nothing present is no", w["state"] == "no", w)
     check("neither tool names both next steps",
-          "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
+          "salesforcecli" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
     py = only("sf", "python3")
     w = det(which=py, run=runner(sf_scratch(True)))["workstation"]
     check("expired orgs say no unexpired org was returned", "no unexpired org was returned" in w["why"], w)

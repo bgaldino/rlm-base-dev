@@ -1,0 +1,380 @@
+"""config/flag_rules.yml: the check works, the shipped flag sets pass, and the rules match the repository.
+
+    python tests/test_flag_rules.py
+
+The last class scans what each flag set deploys for a name nothing in that set ships. It shows that a
+rule is still needed, and that no rule is missing. No org needed. The scan reads names only, so it cannot
+see a Setup page, a license, a record a data plan needs or what Apex does at run time.
+"""
+import collections
+import json
+import random
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from scripts.ux import _flags as ux  # noqa: E402
+from tasks import access_catalog as ac  # noqa: E402
+from tasks import flag_rules as fr  # noqa: E402
+
+CCI = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
+CUSTOM = CCI["project"]["custom"]
+FLAGS = sorted(name for name, value in CUSTOM.items() if isinstance(value, bool))
+RULES = {rule["id"]: rule for rule in fr.load_rules()}
+ERRORS = {name for name, rule in RULES.items() if rule["severity"] == "error"}
+SCENARIOS = json.loads((REPO / "scripts/build_harness/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
+ORG = {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"}
+
+
+def ids(rules):
+    return [rule["id"] for rule in rules]
+
+
+def broken(rule):
+    """The default flags changed only as far as the rule needs to be broken."""
+    wrong = {name: not value for name, value in rule["needs"].items() if name not in rule["when"]}
+    return {**CUSTOM, **wrong, **rule["when"]}
+
+
+class Check(unittest.TestCase):
+    def test_every_rule_fires_when_broken_and_only_then(self):
+        for name, rule in RULES.items():
+            with self.subTest(name):
+                result = fr.check(broken(rule))
+                self.assertIn(name, ids(result.errors if rule["severity"] == "error" else result.warnings))
+                self.assertEqual(result.failed, bool(result.errors))
+                for needed, value in rule["needs"].items():
+                    if needed not in rule["when"]:
+                        met = fr.check({**broken(rule), **rule["needs"]})
+                        self.assertNotIn(name, ids(met.errors + met.warnings))
+
+    def test_each_need_counts_on_its_own(self):
+        flags = {**CUSTOM, "prm_exp_bundle": True, "prm": True, "tso": False}
+        self.assertEqual(ids(fr.check(flags).warnings), ["prm-site-needs-prm-tso"])
+
+    def test_the_default_flags_break_no_rule(self):
+        self.assertEqual(fr.report(fr.check(CUSTOM)), "")
+
+    def test_every_shipped_scenario_and_profile_breaks_no_rule(self):
+        self.assertGreaterEqual({s["scenario_id"] for s in SCENARIOS},
+                                {"dev-lightweight", "ent-lightweight", "ent-no-brand", "ent-baseline", "cdo-template"})
+        for scenario in SCENARIOS:
+            with self.subTest(scenario["scenario_id"]):
+                self.assertLessEqual(set(scenario["flag_overrides"]), set(CUSTOM))
+                self.assertEqual(fr.report(fr.check({**CUSTOM, **scenario["flag_overrides"]})), "")
+
+    def test_a_flag_reads_as_a_step_condition_reads_it(self):
+        """By truth value, and a flag that is not set is off."""
+        self.assertEqual(ids(fr.check({"billing": True, "qb": True}).errors), ["billing-needs-tax"])
+        self.assertEqual(ids(fr.check({"billing": 1, "qb": 1, "tax": 1}).errors), [])
+
+    def test_q3_needs_qb_and_adds_to_it_without_a_warning(self):
+        without = {**CUSTOM, "q3": True, "qb": False}
+        self.assertEqual(ids(fr.check(without).errors), ["billing-needs-qb", "q3-needs-qb"])
+        self.assertEqual(ids(fr.check({**without, "billing": False, "ux": False}).errors), ["q3-needs-qb"])
+        self.assertEqual(fr.report(fr.check({**CUSTOM, "q3": True, "qb": True})), "")
+
+
+class Allow(unittest.TestCase):
+    FLAGS = {**CUSTOM, "billing": True, "tax": False, "qb": False}
+
+    def test_it_allows_the_named_rule_and_no_other(self):
+        self.assertEqual(ids(fr.check(self.FLAGS).errors), ["billing-needs-tax", "billing-needs-qb"])
+        result = fr.check({**self.FLAGS, "flag_rules_allow": " billing-needs-tax ,"})
+        self.assertEqual((ids(result.allowed), ids(result.errors)), (["billing-needs-tax"], ["billing-needs-qb"]))
+        self.assertTrue(result.failed)
+        both = fr.check({**self.FLAGS, "flag_rules_allow": "billing-needs-tax,billing-needs-qb"})
+        self.assertFalse(both.failed)
+        self.assertEqual(fr.report(both).count("ALLOWED "), 2, "an allowed rule is still printed")
+
+    def test_an_id_that_is_not_an_error_rule_fails_even_when_the_flags_are_fine(self):
+        for name in ("billing-needs-taxes", "all", "*", "clm-data-needs-clm"):
+            with self.subTest(name):
+                result = fr.check({**CUSTOM, "flag_rules_allow": name})
+                self.assertTrue(result.failed)
+                self.assertIn(f"names {name},", fr.report(result))
+
+    def test_the_option_replaces_the_key(self):
+        flags = {**self.FLAGS, "flag_rules_allow": "billing-needs-tax"}
+        self.assertEqual(ids(fr.check(flags, "billing-needs-qb").allowed), ["billing-needs-qb"])
+        self.assertEqual(ids(fr.check(flags, "").allowed), [])
+
+    def test_a_value_that_is_not_a_list_of_names_is_refused(self):
+        self.assertEqual(fr.parse_allow(["a", " b "]), ["a", "b"])
+        for value in (True, 3, {"a": 1}, [1]):
+            with self.subTest(value):
+                self.assertRaises(fr.FlagRulesError, fr.parse_allow, value)
+                result = fr.check({**CUSTOM, "flag_rules_allow": value})
+                self.assertTrue(result.failed)
+                self.assertIn("must be a comma-separated list", fr.report(result))
+
+    def test_the_hint_names_everything_the_build_needs_allowed(self):
+        text = fr.report(fr.check({**self.FLAGS, "flag_rules_allow": "billing-needs-tax"}))
+        self.assertIn('flag_rules_allow: "billing-needs-tax,billing-needs-qb"', text)
+        self.assertNotIn("To build this anyway", fr.report(fr.check({**CUSTOM, "flag_rules_allow": "nope"})))
+
+
+class RulesFile(unittest.TestCase):
+    def test_every_flag_and_step_a_rule_names_exists(self):
+        for name, rule in RULES.items():
+            with self.subTest(name):
+                self.assertLessEqual({*rule["when"], *rule["needs"]}, set(FLAGS))
+                flow, task = rule["fails_at"].split("/")
+                self.assertIn(task, [step.get("task") for step in CCI["flows"][flow]["steps"].values()])
+        self.assertEqual(CUSTOM["flag_rules_allow"], "")
+
+    def test_a_malformed_file_is_refused(self):
+        good = dict(RULES["billing-needs-tax"])
+        cases = {"no version": {"rules": [good]}, "twice": {"version": 1, "rules": [good, good]}}
+        for key, value in (("severity", "info"), ("basis", "guess"), ("when", {}), ("needs", {"tax": "yes"}),
+                           ("message", " "), ("extra", 1)):
+            cases[key] = {"version": 1, "rules": [{**good, key: value}]}
+        for label, data in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "rules.yml"
+                path.write_text(yaml.safe_dump(data), encoding="utf-8")
+                self.assertRaises(fr.FlagRulesError, fr.load_rules, path)
+        self.assertRaises(fr.FlagRulesError, fr.load_rules, REPO / "config" / "no_such_file.yml")
+
+
+class Wiring(unittest.TestCase):
+    def test_the_check_is_the_first_task_of_a_build(self):
+        self.assertEqual(next(iter(steps()))[:2], ("check_flag_rules", None))
+
+    def test_q3_data_loads_after_the_qb_data_and_never_without_it(self):
+        after = {  # each q3 load and the qb load it builds on
+            "insert_q3_pcm_data": "insert_quantumbit_pcm_data",
+            "insert_q3_pricing_data": "insert_quantumbit_pricing_data",
+            "insert_q3_dro_data_scratch": "insert_qb_dro_data",
+            "insert_q3_dro_data_prod": "insert_qb_dro_data",
+            "insert_q3_billing_data": "insert_billing_data",
+            "insert_q3_tax_data": "insert_tax_data",
+            "insert_q3_rating_data": "insert_qb_rating_entitlements_data",
+            "insert_q3_rating_entitlements_data": "insert_q3_rating_data",
+            "insert_q3_rates_data": "insert_qb_rates_data",
+        }
+        self.assertEqual(set(after), {name for name in CCI["tasks"] if name.startswith("insert_q3_")})
+        for scratch, absent in ((True, "insert_q3_dro_data_prod"), (False, "insert_q3_dro_data_scratch")):
+            def build(**flags):
+                return [task for task, when, _ in steps()
+                        if ac.evaluate_when(when, {**CUSTOM, **flags}, {**ORG, "scratch": scratch}) is True]
+            with self.subTest(scratch=scratch):
+                qb, both = build(), build(q3=True)
+                q3 = set(after) - {absent}
+                self.assertEqual([task for task in both if task not in q3], qb, "q3 only adds steps")
+                self.assertEqual(sorted(task for task in both if task in q3), sorted(q3), "each once")
+                for task in q3:
+                    self.assertLess(both.index(after[task]), both.index(task), task)
+                loads = set(after) | set(after.values()) | {"create_sequence_policies"}
+                self.assertFalse(loads & set(build(q3=True, qb=False)))
+                held = {"insert_tax_data", "insert_billing_data", "create_sequence_policies"}
+                self.assertLessEqual(held, set(qb))
+                self.assertFalse(held & set(build(q3=True, refresh=True)), "not on a refresh")
+                for flag in set(FLAGS) - {"q3"}:
+                    ran = set(build(**{"q3": True, flag: not CUSTOM[flag]}))
+                    for task in q3:
+                        due = after[task] in ran and (task != "insert_q3_billing_data" or "insert_q3_tax_data" in ran)
+                        self.assertEqual(task in ran, due, f"{task} with {flag} flipped")
+
+    def test_the_analytics_setting_deploys_only_with_analytics(self):
+        """The platform refused it with analytics off, which failed the bundle it shipped in."""
+        folders = {str(p.parent.parent.relative_to(REPO)) for root in ("unpackaged", "force-app")
+                   for p in (REPO / root).rglob("Analytics.settings-meta.xml")}
+        self.assertEqual(folders, {"unpackaged/post_quantumbit_analytics"})
+        whens = [when for _, when, options in steps() if options.get("path") in folders]
+        self.assertEqual(len(whens), 1)
+        self.assertFalse(runs(whens[0], {**CUSTOM, "analytics": False}))
+        self.assertTrue(runs(whens[0], CUSTOM))
+        self.assertFalse(runs(whens[0], {**CUSTOM, "quantumbit": False}))
+
+
+# -- the scan ---------------------------------------------------------------------------------
+
+#: Folders whose files other metadata names by file name.
+NAMED = {"flexipages", "classes", "flows", "permissionsets", "pages", "quickActions", "timelineObjectDefinitions",
+         "staticresources", "contentassets", "tabs", "customPermissions", "namedCredentials", "externalCredentials",
+         "messageChannels", "batchCalcJobDefinitions", "permissionsetgroups"}
+TEXT = {".xml", ".cls", ".js", ".html", ".page", ".yml", ".cmp", ".trigger", ".json"}
+APPS = REPO / "templates" / "applications"
+PAGES = REPO / "templates" / "flexipages"
+
+#: What the scan finds when the rule is broken.
+SCANNED = {
+    "ux-needs-billing": ({"billing_ui": False, "collections": False}, "templates/applications"),
+    "tso-needs-billing": ({"ux": False}, "unpackaged/post_tso/permissionsets"),
+    "tso-pages-need-payments": ({}, "templates/applications/tso"),
+    "billing-ui-pages-need-collections": ({}, "templates/flexipages/standalone/billing_ui"),
+    "asset-actions-need-utils": ({}, "unpackaged/post_asset_lifecycle_actions"),
+}
+#: Rules the scan cannot see, and why.
+NOT_SCANNED = {
+    "billing-needs-tax": "deploy_billing_id_settings looks up records the tax data creates",
+    "billing-needs-qb": "deploy_billing_id_settings looks up records the qb data creates",
+    "q3-needs-qb": "a decision about what q3 means; nothing fails",
+}
+#: Files that may name something their flag set does not deploy: test helpers that look the persona
+#: permission sets up by name at run time, so the deploy is not affected.
+ACCEPTED = {"RLM_BillingUITestUsers.cls", "RLM_DocGenTestUsers.cls"}
+
+
+def steps(flow="prepare_rlm_org"):
+    """(task, when, options) of every task step, in run order."""
+    for _, step in sorted(CCI["flows"][flow]["steps"].items(), key=lambda kv: float(kv[0])):
+        if step.get("flow"):
+            yield from steps(step["flow"])
+        elif step.get("task"):
+            options = (CCI["tasks"].get(step["task"]) or {}).get("options") or {}
+            yield step["task"], step.get("when"), {**options, **(step.get("options") or {})}
+
+
+def runs(when, flags):
+    return ac.evaluate_when(when, flags, ORG) is True
+
+
+def provided(path):
+    """The name other metadata uses for the component this file is, or None."""
+    parts = path.parts
+    if "objects" in parts:
+        sobject, rest = parts[parts.index("objects") + 1], parts[parts.index("objects") + 2]
+        if rest == "fields":
+            return f"{sobject}.{path.name.split('.')[0]}"
+        return sobject if rest.endswith("object-meta.xml") and sobject.endswith(("__c", "__mdt", "__e")) else None
+    for kind in ("lwc", "aura"):
+        if kind in parts:
+            return parts[parts.index(kind) + 1] if path.name.endswith("-meta.xml") else None
+    if path.parent.name == "quickActions":
+        return path.name.rsplit(".quickAction", 1)[0]
+    if path.name.endswith(".flexipage-meta.xml") or (path.name.endswith("-meta.xml") and path.parent.name in NAMED):
+        return path.name.split(".")[0]
+    return None
+
+
+def named(path, sobject):
+    """Every word, and every pair joined by a dot, in the file without its comments."""
+    if path.suffix not in TEXT or "__tests__" in path.parts or "staticresources" in path.parts:
+        return set()
+    text = re.sub(r"<!--.*?-->|/\*.*?\*/", "", path.read_text(encoding="utf-8", errors="replace"), flags=re.S)
+    if path.suffix == ".yml":
+        text = re.sub(r"(?m)(^|\s)#.*$", "", text)
+    if path.suffix in (".js", ".cls"):
+        text = re.sub(r"(?m)(^|\s)//.*$", "", text)
+    words = set(re.findall(r"\w+(?:\.\w+)?", text))
+    words |= {part for word in words for part in word.split(".")}
+    if sobject:  # a page names its fields as Record.X
+        words |= {f"{sobject}.{name}" for name in re.findall(r"Record\.(\w+__c)", text)}
+    own = path.parts[path.parts.index("objects") + 1] if "objects" in path.parts else \
+        path.name.split("-")[0] if path.name.endswith(".layout-meta.xml") else None
+    if own:  # a layout, list view or compact layout names its own object's fields without the object
+        words |= {f"{own}.{name}" for name in re.findall(r"<(?:field|fields|columns)>(\w+__c)<", text)}
+    if path.suffix == ".html":
+        words |= {re.sub(r"-(\w)", lambda m: m[1].upper(), tag) for tag in re.findall(r"<c-([\w-]+)", text)}
+    return words
+
+
+class Bundle:
+    def __init__(self, folder, page_objects=None):
+        self.ships, self.names = set(), collections.defaultdict(set)
+        for path in sorted(folder.rglob("*")):
+            if path.is_file() and path.suffix != ".md":
+                name = provided(path)
+                if name:
+                    self.ships.add(name)
+                for word in named(path, (page_objects or {}).get(path.name.split(".")[0])):
+                    self.names[word].add(str(path.relative_to(REPO)))
+
+
+class Scan(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        gates = {"unpackaged/pre": [None]}  # deploy_pre finds this folder by itself
+        for _, when, options in steps():
+            path = options.get("path")
+            if isinstance(path, str) and path.startswith(("unpackaged/", "force-app")) and (REPO / path).is_dir():
+                gates.setdefault(path.rstrip("/"), []).append(when)
+        gates.pop("unpackaged/post_ux", None)  # assembled below from templates, for each flag set
+        cls.bundles = [(lambda f, w=whens: any(runs(x, f) for x in w), Bundle(REPO / path))
+                       for path, whens in gates.items()]
+        objects = {p.name.split(".")[0]: found[1] for p in PAGES.rglob("*.flexipage-meta.xml")
+                   if (found := re.search(r"<sobjectType>(\w+)", p.read_text(encoding="utf-8")))}
+        pages = [((), PAGES / "base")]
+        pages += [(gate, PAGES / "standalone" / folder) for folder, gate in ux._STANDALONE_ORDER]
+        pages += [(gate, PAGES / "patches" / folder) for gate, folder in ux.FLEXIPAGE_PATCH_ORDER]
+        # As scripts/ux assembles them: one version of the main app, and the conditional apps.
+        apps = [(("tso",), "tso"), (("quantumbit", "!tso"), "quantumbit"), (("!quantumbit", "!tso"), "base"),
+                (ux.BILLING_CORE_GATE, "conditional/billing"), (("billing_ui",), "conditional/billing_ui"),
+                (("collections",), "conditional/collections")]
+        apps += [((*gate, "!tso"), f"patches/{folder}") for gate, folder in ux.APP_PATCH_ORDER]
+        pages += [(gate, APPS / folder) for gate, folder in apps]
+        other = REPO / "templates"
+        pages += [(gate, other / "layouts" / tier) for tier, gate in ux.LAYOUT_TIERS]
+        pages += [((), other / "objects/base"), (("billing",), other / "objects/billing"),
+                  (("collections",), other / "objects/collections"), ((), other / "profiles/base")]
+        cls.templates = [folder for _, folder in pages]
+        cls.bundles += [(lambda f, g=gate: f["ux"] and ux.gate_enabled(g, f), Bundle(folder, objects))
+                        for gate, folder in pages]
+        shipped = set().union(*(bundle.ships for _, bundle in cls.bundles))
+        # Short and plain words would match text that is not a reference.
+        cls.known = {name for name in shipped if len(name) > 7 and re.search(r"rlm|_", name, re.I)}
+
+    def missing(self, flags):
+        """{name: files} of the repository's components this flag set names and does not deploy."""
+        active = [bundle for on, bundle in self.bundles if on(flags)]
+        absent = self.known - set().union(*(bundle.ships for bundle in active))
+        found = {}
+        for bundle in active:
+            for name in bundle.names.keys() & absent:
+                files = {f for f in bundle.names[name] if Path(f).name not in ACCEPTED}
+                if files:
+                    found.setdefault(name, set()).update(files)
+        return found
+
+    def test_the_scan_still_sees_the_repository(self):
+        # A standalone or patch gate may have no folder; every other folder is named here.
+        optional = (PAGES / "standalone", PAGES / "patches")
+        moved = [str(f) for f in self.templates if not f.is_dir() and f.parent not in optional]
+        self.assertEqual(moved, [], "a template folder moved: follow it here")
+        self.assertGreater(len(self.known), 400)
+
+    def test_every_error_rule_is_scanned_or_says_why_not(self):
+        self.assertEqual(ERRORS, {*SCANNED, *NOT_SCANNED})
+
+    def test_every_scanned_rule_is_still_needed(self):
+        """If nothing is missing any more, the build was fixed and the rule should go."""
+        for name, (also, where) in SCANNED.items():
+            with self.subTest(name):
+                flags = {**broken(RULES[name]), **also}
+                self.assertEqual(ids(fr.check(flags).errors), [name])
+                files = set().union(set(), *self.missing(flags).values())
+                self.assertTrue([f for f in files if f.startswith(where)], sorted(files))
+                self.assertEqual(self.missing({**flags, **RULES[name]["needs"]}), {})
+
+    def test_no_rule_is_missing(self):
+        """Flag sets that obey the error rules must deploy everything they name. If this fails, fix the
+        build, or add a rule to config/flag_rules.yml."""
+        sets = [CUSTOM] + [{**CUSTOM, **s["flag_overrides"]} for s in SCENARIOS]
+        sets += [{**CUSTOM, name: not CUSTOM[name]} for name in FLAGS]
+        pick = random.Random(616)
+        while len(sets) < 400:
+            sets.append({**CUSTOM, **{name: pick.random() < 0.5 for name in FLAGS}})
+        checked = 0
+        for flags in sets:
+            if fr.check(flags).errors:
+                continue
+            checked += 1
+            found = self.missing(flags)
+            if found:
+                changed = {name: flags[name] for name in FLAGS if flags[name] != CUSTOM[name]}
+                self.fail(f"with {changed}: {({k: sorted(v) for k, v in found.items()})}")
+        self.assertGreater(checked, 60)
+        print(f"{checked} flag sets scanned")
+
+
+if __name__ == "__main__":
+    unittest.main()

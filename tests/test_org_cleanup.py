@@ -3099,7 +3099,7 @@ class PathsAndManifests(Base):
 
 
 class DocStaysInStep(Base):
-    DOC = (REPO / ".cursor" / "skills" / "cci-orchestration" / "org-cleanup.md").read_text()
+    DOC = (REPO / "skills" / "cci-orchestration" / "references" / "org-cleanup.md").read_text()
 
     def test_every_key_the_tool_reports_is_explained(self):
         plan = self.plan(FakeCli(self.home, cci=PrunePrediction.ORGS))

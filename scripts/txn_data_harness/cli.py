@@ -16,6 +16,7 @@ from typing import Optional
 
 import requests
 
+from ..usage_tools_check import usage_tools_problems
 from . import generate, lifecycle
 from .auth import SfApiError, SfCliError, SfRestClient
 from .cli_args import add_connection_args, add_generate_args, add_resume_args
@@ -159,6 +160,13 @@ def _cmd_rate(args: argparse.Namespace) -> int:
     via anonymous Apex (``sf apex run``). The job is asynchronous, runs ~15
     minutes, and rates every usage product in the org -- run it ONCE per batch
     of generated usage data, not per scenario.
+
+    Before any Apex is sent, two reads check that the org holds the class and the
+    flow (``scripts/usage_tools_check.py``). If a read does not find one (it is not
+    there, or the running user cannot see it) the command says which and returns 1
+    without starting anything. A read that fails, a flow
+    with no active version, or a namespaced flow name (``ns__Flow``) the read does
+    not find is reported and does not stop the command.
     """
     flow = args.flow_name
     if not _FLOW_NAME_RE.match(flow):
@@ -166,6 +174,12 @@ def _cmd_rate(args: argparse.Namespace) -> int:
             f"ERROR: --flow-name must match [A-Za-z0-9_]+ (got {flow!r})",
             file=sys.stderr,
         )
+        return 1
+    problems = usage_tools_problems(args.org, flow)
+    if problems:
+        for problem in problems:
+            print(f"ERROR: rate: {problem}", file=sys.stderr)
+        print("Nothing was started.", file=sys.stderr)
         return 1
     snippet = f"RLM_UsageOrchestrationController.startOrchestration('{flow}');\n"
     with tempfile.NamedTemporaryFile(

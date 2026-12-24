@@ -8,6 +8,8 @@ with base Python:
     python tests/test_context_payload.py
 
 Exits 0 when all checks pass, 1 otherwise.
+Run it as a script, not under pytest: the checks record a failure without raising, and the
+harness's exit hook reports a pytest run as ABORTED.
 
 Why these two modules: both are **import-only** (no CLI, no network) and carry
 the drift-prone shaping logic. ``_payload`` is a byte-parity port of the CCI
@@ -760,6 +762,79 @@ def test_tag_names_ignore_nameless_and_nondict_entries():
     attr = {"attributeTags": [{"name": "Real"}, {"noName": "x"}, "stray"]}
     check("attr_tag_names drops nameless and non-dict tag entries",
           _client.attr_tag_names(attr) == {"Real"})
+
+
+# ----------------------------------------------------------------------
+# translate_mapping_rules: CONTEXT rule on an existing node mapping
+# ----------------------------------------------------------------------
+
+def test_context_rule_carries_the_node_mappings_sobject_name():
+    # A CONTEXT rule names no sObject, and the pre-flight in _apply.py refuses a
+    # PATCH of an existing node mapping without one, so it comes from that mapping.
+    detail = {"contextDefinitionVersionList": [{
+        "contextNodes": [
+            {"name": "Source", "contextNodeId": "11oS", "attributes": [
+                {"name": "SAttr", "contextAttributeId": "11nS"}]},
+            {"name": "Target", "contextNodeId": "11oT", "attributes": [
+                {"name": "TNew", "contextAttributeId": "11nT"}]},
+        ],
+        "contextMappings": [
+            {"name": "SourceMapping", "contextMappingId": "11jS", "contextNodeMappings": [
+                {"contextNodeName": "Source", "contextNodeId": "11oS",
+                 "contextNodeMappingId": "11bS", "sObjectName": "Quote",
+                 "attributeMappings": [{"contextAttributeName": "SAttr",
+                                        "contextAttributeId": "11nS",
+                                        "contextAttributeMappingId": "11RS"}]}]},
+            {"name": "ContextMapping", "contextMappingId": "11jC", "contextNodeMappings": [
+                {"contextNodeName": "Target", "contextNodeId": "11oT",
+                 "contextNodeMappingId": "11bT", "sObjectName": "Target",
+                 "attributeMappings": []}]},
+        ],
+    }]}
+    rule = {"mappingName": "ContextMapping", "contextNode": "Target",
+            "contextAttribute": "TNew", "mappingType": "CONTEXT",
+            "sourceContextNode": "Source", "sourceContextAttribute": "SAttr"}
+    payload, _ = _payload.translate_mapping_rules([rule], detail, developer_name="Ctx")
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("a CONTEXT rule's PATCH carries the existing node mapping's sObjectName",
+          node_map["contextNodeMappingId"] == "11bT" and node_map["sObjectName"] == "Target")
+
+    payload, _ = _payload.translate_mapping_rules(
+        [dict(rule, sObject="Own")], detail, developer_name="Ctx")
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("a CONTEXT rule that names an sObject keeps it", node_map["sObjectName"] == "Own")
+
+    # An SObject rule that forgot its sObject must still reach the pre-flight
+    # without one: sent, it would clear the attribute's binding.
+    rule = {"mappingName": "SourceMapping", "contextNode": "Source",
+            "contextAttribute": "SAttr", "sObjectField": "Name"}
+    payload, _ = _payload.translate_mapping_rules([rule], detail)
+    node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+    check("an SObject rule without an sObject gets no fallback name",
+          not node_map["sObjectName"])
+
+
+def test_a_mapped_attribute_is_not_sent_without_its_binding():
+    # The platform clears the binding of a row re-sent without hydration (measured on 264,
+    # API v68.0, 2026-12-24), and a rule that names no field has none to send.
+    def translate(rule, mapped=True):
+        rows = [{"contextAttributeName": "Total", "contextAttributeId": "11nT",
+                 "contextAttributeMappingId": "11RT"}] if mapped else []
+        detail = {"contextDefinitionVersionList": [{
+            "contextNodes": [{"name": "Line", "contextNodeId": "11oL", "attributes": [
+                {"name": "Total", "contextAttributeId": "11nT"}]}],
+            "contextMappings": [{"name": "M", "contextMappingId": "11jM", "contextNodeMappings": [
+                {"contextNodeName": "Line", "contextNodeId": "11oL", "contextNodeMappingId": "11bL",
+                 "sObjectName": "OrderItem", "attributeMappings": rows}]}]}]}
+        return _payload.translate_mapping_rules([rule], detail)[0]
+
+    rule = {"mappingName": "M", "contextNode": "Line", "contextAttribute": "Total", "sObject": "OrderItem"}
+    traversal = dict(rule, sObjectField="Product2Id", childSObject="Product2", childSObjectField="Name")
+    check("a rule without a field leaves a mapped attribute out", translate(rule) is None)
+    check("so does a traversal rule, whose binding is a separate step", translate(traversal) is None)
+    check("a rule with a field still sends the row", translate(dict(rule, sObjectField="TotalPrice")) is not None)
+    check("a rule without a field still maps an attribute that is not mapped",
+          translate(rule, mapped=False) is not None)
 
 
 # ----------------------------------------------------------------------

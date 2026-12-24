@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!--
+      The administrator side of Revenue Cloud agent access: the one user permission
+      RevAgenticApiAdminAccess and nothing else. Assigned to the build user only
+      (prepare_agents); never to a persona.
+
+      No license element, by this repository's convention: the permission rides on the
+      Revenue Cloud permission set license (RevenueLifecycleManagementUserPsl), which
+      the user must already hold or the assignment is refused. No platform permission
+      set grants it. Deployed by deploy_agent_access (prepare_agents), gated on agents.
+    -->
+    <description>Administrator access to the Revenue Cloud agent tools. Requires the Revenue Cloud permission set license.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>RLM Agent Access Admin</label>
+    <userPermissions>
+        <enabled>true</enabled>
+        <name>RevAgenticApiAdminAccess</name>
+    </userPermissions>
+</PermissionSet>

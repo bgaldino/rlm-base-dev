@@ -1,12 +1,12 @@
 # Rule / Skill Coverage Matrix
 
 > **Auto-generated** by `scripts/ai/analyze_agent_tooling.py coverage`.
-> Do not edit manually — re-run the analyzer after changing `AGENTS.md`, `.cursor/rules/`, or `.cursor/skills/README.md`.
+> Do not edit manually — re-run the analyzer after changing `AGENTS.md`, `.cursor/rules/`, or `skills/README.md`.
 
 ## Summary
 
 - Cursor rule files found: **12**
-- Rules not listed in `.cursor/skills/README.md`: **0**
+- Rules not listed in `skills/README.md`: **0**
 - Recommended skill rules still missing: **6**
 - High-risk AGENTS.md paths lacking both a rule and analyzer check: **4**
 
@@ -17,10 +17,10 @@
 | `.cursor/rules/analysis-artifacts.mdc` | — | (stand-alone) | No | Yes | Repository Integration |
 | `.cursor/rules/apex-classes.mdc` | `unpackaged/**/*.cls`<br>`force-app/**/*.cls` | `apex-authoring/SKILL.md` | Yes | Yes | Apex |
 | `.cursor/rules/apex-scripts.mdc` | `scripts/apex/**/*.apex` | `troubleshooting/SKILL.md` | Yes | Yes | Apex |
-| `.cursor/rules/cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/custom-task-authoring.md` | Yes | Yes | CCI Orchestration |
+| `.cursor/rules/cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/references/custom-task-authoring.md` | Yes | Yes | CCI Orchestration |
 | `.cursor/rules/cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` | Yes | Yes | CCI Orchestration |
 | `.cursor/rules/context-plans.mdc` | `datasets/context_plans/**/*.json` | `context-service/SKILL.md` | Yes | Yes | Context Service |
-| `.cursor/rules/doc-review.mdc` | `cumulusci.yml`<br>`tasks/**/*.py`<br>`datasets/sfdmu/**/export.json`<br>`datasets/sfdmu/**/*.csv`<br>`robot/**/*.robot`<br>`.cursor/skills/**/*.md` | `doc-consistency/SKILL.md` | No | Yes | Doc Consistency |
+| `.cursor/rules/doc-review.mdc` | `cumulusci.yml`<br>`tasks/**/*.py`<br>`datasets/sfdmu/**/export.json`<br>`datasets/sfdmu/**/*.csv`<br>`robot/**/*.robot`<br>`skills/**/*.md` | `doc-consistency/SKILL.md` | No | Yes | Doc Consistency |
 | `.cursor/rules/lwc-components.mdc` | `unpackaged/**/lwc/**/*.html`<br>`unpackaged/**/lwc/**/*.js`<br>`force-app/**/lwc/**/*.html`<br>`force-app/**/lwc/**/*.js` | `lwc-authoring/SKILL.md` | Yes | Yes | Lightning Web Components |
 | `.cursor/rules/robot-tests.mdc` | `robot/**/*.robot`<br>`robot/**/*.py` | `robot-testing/SKILL.md` | Yes | Yes | Robot Testing |
 | `.cursor/rules/sfdmu-csv-data.mdc` | `datasets/sfdmu/**/*.csv` | `sfdmu-data-plans/SKILL.md` | Yes | Yes | SFDMU Data Plans |
@@ -42,7 +42,7 @@
 | `rlm-business-apis/SKILL.md` | `rlm-business-apis.mdc` | `postman/**`<br>`scripts/soql/**` | Business APIs | API collections and SOQL files benefit from endpoint/auth/query guardrails at edit time. |
 | `pmos-integration/SKILL.md` | `pmos-integration.mdc` | `.claude/skill-manifest.yml` | PMOS Integration | The cross-repo skill manifest is a single integration point with no auto-injected rule. |
 | `revenue-cloud-docs/SKILL.md` | `revenue-cloud-docs.mdc` | `docs/salesforce/**`<br>`docs/enablement/**` | Revenue Cloud Docs | Grounding product claims against Salesforce Help is high-risk but not file-triggered. |
-| `repo-integration/ux-assembly-retrieve.md` | `post-ux-generated-output.mdc` | `unpackaged/post_ux/**` | UX Assembly | `unpackaged/post_ux/` is generated output and should warn on any direct edit. |
+| `repo-integration/references/ux-assembly-retrieve.md` | `post-ux-generated-output.mdc` | `unpackaged/post_ux/**` | UX Assembly | `unpackaged/post_ux/` is generated output and should warn on any direct edit. |
 
 ### 3. High-risk paths from AGENTS.md that lack a rule or explicit analyzer check
 
@@ -55,5 +55,5 @@
 
 ## Notes
 
-- `Listed in skill README` is true when the rule filename is present in the File-Specific Rules table in `.cursor/skills/README.md`, which is the sole owner of that table. `AGENTS.md` only points at it and is not parsed here.
+- `Listed in skill README` is true when the rule filename is present in the File-Specific Rules table in `skills/README.md`, which is the sole owner of that table. `AGENTS.md` only points at it and is not parsed here.
 - High-risk path coverage is satisfied by either a matching `.cursor/rules/*.mdc` glob or an explicit analyzer/validator script listed in this report.

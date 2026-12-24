@@ -18,14 +18,14 @@ ends up with the same layered structure — not the same exact patch versions.
 > contributors replicating the setup on a second machine. This is the advanced
 > path: a clone with the build toolchain (`build`). If you only use the skills, or work in an org somebody else
 > built, you can start without it: see the [install guide](agent-skill-discovery.md)
-> and the [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill, which says
+> and the [`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill, which says
 > what your setup can run. For the very first
 > install steps (Homebrew, git, nvm, pyenv), follow the
 > [local installation guide](local-installation.md#macos-environment-setup-homebrew--pyenv--nvm)
 > (Steps 1–11). This doc describes the **target
 > architecture** and **ongoing maintenance** once those are in place.
 >
-> **AI agents:** read the [toolchain skill](../../.cursor/skills/toolchain/SKILL.md)
+> **AI agents:** read the [toolchain skill](../../skills/toolchain/SKILL.md)
 > before auditing or changing a workstation. It covers the read-only audit, the
 > safety rules, and cross-workstation verification.
 >
@@ -550,7 +550,7 @@ The script handles:
    also names [pipx's shared venv](#pipxs-shared-venv-is-on-another-python) when
    that is on another Python, which no pipx command moves. Before
    `pyenv uninstall` of an old patch, run the toolchain audit's two checks for it
-   (`.cursor/skills/toolchain/workstation-audit.md` §2):
+   (`skills/toolchain/references/workstation-audit.md` §2):
    `python3 scripts/ai/toolchain_audit.py --check older-patch-users --check pipx-shared-venv`
 6. `pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt`,
    with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject

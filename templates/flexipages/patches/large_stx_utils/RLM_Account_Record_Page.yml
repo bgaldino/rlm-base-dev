@@ -1,0 +1,11 @@
+feature: large_stx_utils
+feature_flag: large_stx
+# Adds the Set Up Quote screen action to the Account highlights panel, when utils is on.
+# Anchors after RLM_QuickQuote (inserted by the utils patch, which runs earlier) to produce the
+# desired order: Edit → QuickQuote → SetUpQuote → ResetAccount. With utils off that anchor does
+# not exist, so large_stx_no_utils places the action instead.
+patches:
+  - type: insert_action
+    after: "Account.RLM_QuickQuote"
+    actions:
+      - "Account.RLM_Set_Up_Quote"

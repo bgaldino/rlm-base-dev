@@ -24,6 +24,7 @@ from scripts.build_harness.harness.config import (
 )
 from scripts.build_harness.harness.execution import run_command_stream, verify_project_flags
 from scripts.build_harness.tui.state import BuildConfig, OrgShape, RunEvent, RunEventKind
+from tasks import flag_rules
 
 EventSink = Callable[[RunEvent], None]
 
@@ -136,6 +137,13 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
             emit(RunEvent(kind=RunEventKind.RUN_FAILED, payload={"message": flags_error.message}))
             # 20 = harness configuration error, as in harness.py; 2 is the generic failure.
             return 20
+        rules_result = flag_rules.check(effective_flags)
+        rules_report = flag_rules.report(rules_result)
+        if rules_result.failed:
+            emit(RunEvent(kind=RunEventKind.RUN_FAILED, payload={"message": rules_report}))
+            return 20
+        for line in rules_report.splitlines():
+            emit(RunEvent(kind=RunEventKind.COMMAND_OUTPUT, payload={"line": line}))
         create_cmd = [
             "cci",
             "org",

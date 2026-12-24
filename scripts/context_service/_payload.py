@@ -564,16 +564,17 @@ def translate_mapping_rules(
 ) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
     """Translate flat ``mappingRules`` into a nested ``contextMappings`` PATCH body.
 
-    Faithful port of ``_translate_mapping_rules`` (rlm_context_service.py:1279-1492)
-    with one purity change: where the task calls ``_set_mapped_context_definition``
+    Port of ``_translate_mapping_rules`` (rlm_context_service.py:1279-1492), which
+    does not fill in a CONTEXT rule's ``sObjectName`` as this does, and with one
+    purity change: where the task calls ``_set_mapped_context_definition``
     *inside* the loop (:1393-1406), this returns a **side-effect descriptor** in
     the second element of the tuple instead:
     ``{"type": "set_mapped_context_definition", "node_mapping_id", "developer_name"}``.
 
     Returns ``(payload_or_None, side_effects)``. The
     ``(mapping_id, node_id, sObject)`` grouping (:1463) is the DUPLICATE_VALUE
-    guard; traversal rules (``childSObjectField`` set) are excluded from the PATCH
-    (:1453) and handled by the orchestrator via SObject REST.
+    guard. A traversal rule (``childSObjectField`` set) maps an attribute that is not
+    mapped yet, without a binding; the orchestrator binds it via SObject REST.
     """
     if not isinstance(mapping_rules, list):
         raise ValueError("mappingRules must be a list")
@@ -686,6 +687,13 @@ def translate_mapping_rules(
                     logger(f"Existing attribute mapping differs for {mapping_name} -> {node_name}.{attr_name}; skipping update.")
                 continue
 
+        elif attr_mapping_id and (not requested_input or rule.get("childSObjectField")):
+            # Nothing to bind here, and the platform clears the binding of a row re-sent
+            # without hydration. Left out, the row keeps what it has.
+            if logger:
+                logger(f"Leaving existing attribute mapping for {mapping_name} -> {node_name}.{attr_name}")
+            continue
+
         context_attribute_mapping = {
             "contextAttributeId": attr_id,
             "contextInputAttributeName": attr_name,
@@ -738,7 +746,11 @@ def translate_mapping_rules(
                         {
                             "contextNodeId": node_id,
                             "contextNodeMappingId": (node_map_meta or {}).get("contextNodeMappingId"),
-                            "sObjectName": rule.get("sObject"),
+                            # A CONTEXT rule usually names no sObject, and the pre-flight in
+                            # _apply.py refuses a PATCH without one: keep the node mapping's own.
+                            "sObjectName": rule.get("sObject") or (
+                                (node_map_meta or {}).get("sObjectName")
+                                if mapping_type == "CONTEXT" else None),
                             "mappedContextNodeId": effective_mapped_node_id,
                             "attributeMappings": {
                                 "contextAttributeMappings": []
@@ -810,7 +822,7 @@ def _binding_mismatch(rule: Dict[str, Any], org_sobject: Optional[str],
     """True when a matched rule's org binding contradicts what the plan requested.
 
     Grounded in the canonical model (``docs/references/context-service-patch-shapes.md``,
-    ``.cursor/skills/context-service/data-model-and-api.md``): a hydration
+    ``skills/context-service/references/data-model-and-api.md``): a hydration
     detail's ``queryAttribute`` **is** the source SObject field API name, and
     there is ≤1 detail per attribute mapping — so a simple mapping's terminal
     field must equal the plan's ``sObjectField``. Deliberately lenient to avoid

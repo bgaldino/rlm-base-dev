@@ -65,8 +65,8 @@ The `prepare_billing_portal` flow runs the following numbered steps:
 1. Deploy `post_billing_portal` metadata — only when `billing_portal_deploy` is also true
 1. Publish Self-Service Billing Portal community
 1. Create the sample portal user (`create_billing_portal_sample_user`)
-1. Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_permission_set_licenses`)
-1. Assign it the `BillingExperienceCloudUser` permission set (`assign_permission_sets`)
+1. Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_org_access`, catalog set `billing_portal_licenses`)
+1. Assign it the `BillingExperienceCloudUser` permission set (`assign_org_access`, catalog set `billing_portal_permission_sets`)
 
 Steps 2-4 are skipped when `billing_portal_deploy` is false: the community is created from the standard template but no custom site content is deployed over it. Steps 6-8 also need `billing_portal_deploy` and the flags of the account they use (`qb`, `tax`, `sample_data`, and `refresh` off).
 
@@ -142,7 +142,7 @@ project_config:
     billing_portal_deploy: true  # Also deploy this bundle and publish with it applied; with qb, tax and sample_data on and refresh off, also create the sample portal user
 ```
 
-`prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `.cursor/skills/cci-orchestration/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle; no sample portal user is created then.
+`prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `skills/cci-orchestration/references/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle; no sample portal user is created then.
 
 ## Testing
 
@@ -173,5 +173,5 @@ git diff --stat unpackaged/post_billing_portal/force-app/main/default/networks/
 
 ## Related Documentation
 
-- [Repository Integration Skill](../../.cursor/skills/repo-integration/SKILL.md) - Feature integration patterns
+- [Repository Integration Skill](../../skills/repo-integration/SKILL.md) - Feature integration patterns
 - [`docs/guides/post-billing-portal.md`](../../docs/guides/post-billing-portal.md) - Short pointer to this README

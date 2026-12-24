@@ -9,7 +9,7 @@
 SFDMU v5 introduced breaking changes that affect how composite `externalId` definitions
 interact with data plans. The following adjustments document historical migration
 work. They do not guarantee that every shipped plan is safe to rerun in every org;
-read the per-plan README and the [live-org reloading guidance](../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
+read the per-plan README and the [live-org reloading guidance](../../skills/sfdmu-data-plans/references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 before reloading existing data.
 
 > **Historical record of pre-floor operation choices, not current authoring guidance.**
@@ -54,7 +54,7 @@ before reloading existing data.
 - CSV references updated; `BillingPolicy.DefaultBillingTreatment` reference simplified
 - **Pass 3 objectset_source fix**: BillingPolicy and BillingTreatment CSVs updated to use simplified externalId formats
 - **LegalEntity**: changed to `Readonly` — qb-tax (`prepare_tax`, step 12 of `prepare_rlm_org`, runs before `prepare_billing`, step 13) is now the authoritative source for LegalEntity data; qb-billing only resolves IDs
-- **SequencePolicy + SeqPolicySelectionCondition**: created via Connect API (`/connect/sequences/policy`) by `create_sequence_policies` task — standard REST/Bulk API silently fails for these objects (required fields `DateStampFormat` and `IncrementByNumber` are not createable via DML). Data sourced from `SequencePolicies.json` (policies with selection conditions inline); LegalEntity names are resolved to org IDs at task runtime. Not in SFDMU export.json.
+- **SequencePolicy + SeqPolicySelectionCondition**: created via Connect API (`/connect/sequences/policy`) by `create_sequence_policies` task. The dev guide documents creating both objects through the sObject API from API 67.0; this repo has not tried that on 67.0 or later. Data sourced from `SequencePolicies.json` (policies with selection conditions inline); LegalEntity names are resolved to org IDs at task runtime. Not in SFDMU export.json.
 - **BillingTreatments expanded**: Advance/Arrears pairs per legal entity region, plus a Milestone treatment (15 treatments in the current CSV)
 - **LegalEntities expanded**: 7 entities in the current qb-tax CSV (US, Canada, EU, UK, Australia, Switzerland, Japan) with corresponding LegalEntyAccountingPeriod coverage (588 rows)
 
@@ -225,4 +225,4 @@ Extract and idempotency tasks are grouped in CumulusCI for convenience:
 - **Data Management - Extract:** Tasks `extract_qb_*_data` (qb-pcm, qb-pricing, …). Each task runs the post-processor by default so output in `<timestamp>/processed/` is re-import-ready. The extract task and post-process script are **plan-agnostic**: each task uses its `pathtoexportjson` from `cumulusci.yml` (e.g. qb-rating → `datasets/sfdmu/qb/en-US/qb-rating`), and the standard shape/locale/plan layout writes to `datasets/sfdmu/extractions/<plan_name>/<timestamp>/`. Other plan depths need an explicit `extractions_base_dir` (or full `output_dir`); see the [data-plan directory guidance](../guides/data-plans.md#data-plan-directory-structure). Single-pass (flat `objects`) and multi-pass (`objectSets`) export.json formats are supported. Other data shapes (e.g. mfg) use the same pattern: place plans under `datasets/sfdmu/<shape>/<locale>/<plan-name>/` (e.g. `mfg/en-US/mfg-pcm`) and add matching anchors and tasks; the same tooling applies. List with `cci task list --group "Data Management - Extract"`.
 - **Data Management - Idempotency:** Tasks `test_qb_*_idempotency` for the same plans. Each loads the plan twice and asserts no record count increase. Options: `use_extraction_roundtrip` (when true, second run uses extract → post-process → load from processed); `persist_extraction_output` (when true with roundtrip, write extraction to `extractions/<plan>/<timestamp>` instead of temp). qb-pcm idempotency uses both by default. List with `cci task list --group "Data Management - Idempotency"`.
 
-**Flows:** `cci flow run run_qb_extracts --org <org>` runs all extract tasks; `cci flow run run_qb_idempotency_tests --org <org>` runs all idempotency tests. See the generated [task reference](../../.cursor/skills/cci-orchestration/tasks-reference.md) and [flow reference](../../.cursor/skills/cci-orchestration/flows-reference.md) for data management commands.
+**Flows:** `cci flow run run_qb_extracts --org <org>` runs all extract tasks; `cci flow run run_qb_idempotency_tests --org <org>` runs all idempotency tests. See the generated [task reference](../../skills/cci-orchestration/references/tasks-reference.md) and [flow reference](../../skills/cci-orchestration/references/flows-reference.md) for data management commands.

@@ -1,22 +1,21 @@
 # Cursor Adapter
 
-Cursor has native support for both the historical skill directory and
-file-pattern rule files in this repository.
+Cursor reads this repository's skills through directory links, and its
+file-pattern rule files directly.
 
 ## Instruction mapping
 
-- **Discovery coverage:** compatible skill roots may be scanned alongside
-  `.cursor/skills/`. In the Cursor desktop app (3.35.4, checked
-  2026-12-20) the agent listed each repository skill once; the Cursor Agent CLI was not
-  checked. Use the canonical catalog paths if needed. See the
+- **Discovery coverage:** the skills live in `skills/`. `.agents/skills/` and
+  `.claude/skills/` hold a link per skill, and Cursor may scan both. The Cursor desktop app
+  (3.35.4, checked 2026-12-23) lists each repository skill once; the entry opened came
+  from `.claude/skills/`, and one read-only invocation (`/toolchain verify`) worked. The Cursor Agent CLI's discovery is unchecked. Use the canonical catalog paths if needed. See the
   [discovery guide](../../docs/guides/agent-skill-discovery.md).
 - **Outside a clone:** the zip and the installer carry the skill files alone, not yet verified
   in Cursor. See the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** read and obey repo-root `AGENTS.md` as the canonical
   safety and project contract.
-- **Task-specific skills:** use `.cursor/skills/**` as plain Markdown skill
-  files. They are reusable by all tools even though Cursor can navigate them
-  directly.
+- **Task-specific skills:** use `skills/**` as plain Markdown skill
+  files. They are reusable by all tools.
 - **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor-specific
   auto-injection rules for matching file patterns.
 - **Cross-repo discovery:** use `.claude/skill-manifest.yml` and
@@ -29,7 +28,7 @@ file-pattern rule files in this repository.
 ## Authoritative files
 
 1. `AGENTS.md`
-2. Relevant `.cursor/skills/**` files
+2. Relevant `skills/**` files
 3. Relevant `.cursor/rules/*.mdc` files
 4. `.claude/skill-manifest.yml` for cross-repo skill resolution
 

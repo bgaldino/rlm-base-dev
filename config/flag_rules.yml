@@ -1,0 +1,159 @@
+# Flag sets a build cannot finish with (error) or that ask for something it will not fully do (warning).
+# Read by tasks/flag_rules.py: check_flag_rules (step 0 of prepare_core), the build harness and its
+# terminal UI. Tested by tests/test_flag_rules.py.
+#
+#   when      every flag listed has this value: the rule applies
+#   needs     every flag listed must then have this value
+#   fails_at  <flow>/<task>: the step that fails, or that is skipped (for a decided rule, the first step it is about)
+#   basis     measured (a build failed this way) | derived (read from the repository) | decided (a choice)
+#
+# Fix the build before adding a rule: a rule is for a pair of flags that nobody needs apart.
+# A rule can be overridden by name with project.custom.flag_rules_allow.
+version: 1
+rules:
+  # ── Errors: the build stops ────────────────────────────────────────────────
+  - id: billing-needs-tax
+    severity: error
+    when: {billing: true, refresh: false}
+    needs: {tax: true}
+    fails_at: prepare_billing/deploy_billing_id_settings
+    basis: derived
+    message: >-
+      Billing Settings names the legal entity and the tax treatment that the tax data creates.
+      Turn tax on, or turn billing off.
+
+  - id: billing-needs-qb
+    severity: error
+    when: {billing: true, refresh: false}
+    needs: {qb: true}
+    fails_at: prepare_billing/deploy_billing_id_settings
+    basis: derived
+    message: >-
+      Billing Settings names a billing treatment that the qb billing data creates.
+      Turn qb on, or turn billing off.
+
+  - id: ux-needs-billing
+    severity: error
+    when: {ux: true}
+    needs: {billing: true}
+    fails_at: prepare_ux/assemble_and_deploy_ux
+    basis: derived
+    message: >-
+      The Revenue Cloud app names billing and usage pages that are assembled only with billing.
+      Turn billing on, or turn ux off.
+
+  - id: tso-needs-billing
+    severity: error
+    when: {tso: true}
+    needs: {billing: true}
+    fails_at: prepare_tso/deploy_post_tso
+    basis: derived
+    message: >-
+      A template org permission set grants two invoice line fields that ship with billing.
+      Turn billing on, or turn tso off.
+
+  - id: tso-pages-need-payments
+    severity: error
+    when: {tso: true, ux: true}
+    needs: {payments: true}
+    fails_at: prepare_ux/assemble_and_deploy_ux
+    basis: derived
+    message: >-
+      The template org's app names the Payment page, which is assembled only with payments.
+      Turn payments on, or turn ux off.
+
+  - id: billing-ui-pages-need-collections
+    severity: error
+    when: {billing_ui: true, ux: true}
+    needs: {collections: true}
+    fails_at: prepare_ux/assemble_and_deploy_ux
+    basis: derived
+    message: >-
+      The billing account page names the Billing_Timeline timeline, which ships with collections.
+      Turn collections on, or turn billing_ui or ux off.
+
+  - id: asset-actions-need-utils
+    severity: error
+    when: {asset_lifecycle_actions: true, quantumbit: true}
+    needs: {utils: true}
+    fails_at: prepare_quantumbit/deploy_post_asset_lifecycle_actions
+    basis: derived
+    message: >-
+      An asset lifecycle flow uses the quote redirect component, which ships with utils.
+      Turn utils on, or turn asset_lifecycle_actions off.
+
+  - id: q3-needs-qb
+    severity: error
+    when: {q3: true}
+    needs: {qb: true}
+    fails_at: prepare_product_data/insert_q3_pcm_data
+    basis: decided
+    message: >-
+      The q3 data loads on top of the qb data, and no q3 step runs without it.
+      Turn qb on, or turn q3 off.
+
+  # ── Warnings: printed, and the build goes on ───────────────────────────────
+  - id: portal-needs-billing
+    severity: warning
+    when: {billing_portal: true}
+    needs: {billing: true}
+    fails_at: prepare_billing_portal/create_billing_portal
+    basis: derived
+    message: >-
+      No billing portal will be created: it needs billing on.
+
+  - id: clm-data-needs-clm
+    severity: warning
+    when: {clm_data: true}
+    needs: {clm: true}
+    fails_at: prepare_clm/insert_clm_data
+    basis: derived
+    message: >-
+      No contract sample data will load: it needs clm on.
+
+  - id: prm-site-needs-prm-tso
+    severity: warning
+    when: {prm_exp_bundle: true}
+    needs: {prm: true, tso: true}
+    fails_at: prepare_prm/deploy_post_prm
+    basis: derived
+    message: >-
+      The partner site content will not be deployed: it needs prm and tso on.
+
+  - id: search-needs-qb
+    severity: warning
+    when: {index_and_search: true}
+    needs: {qb: true}
+    fails_at: prepare_pricing_discovery/configure_search_index
+    basis: derived
+    message: >-
+      Product search will not be configured: it needs qb on.
+
+  - id: plan-active-needs-plans
+    severity: warning
+    when: {procedureplans_active: true}
+    needs: {procedureplans: true}
+    fails_at: prepare_procedureplans/activate_procedure_plan_version
+    basis: derived
+    message: >-
+      No procedure plan will be activated: none is created with procedureplans off.
+
+  - id: quote-tax-needs-tax
+    severity: warning
+    when: {quote_est_tax: true}
+    needs: {tax: true}
+    fails_at: prepare_tax/deploy_quote_est_tax_settings
+    basis: derived
+    message: >-
+      Estimated tax on quotes and orders will stay off: it needs tax on.
+
+  - id: constraint-models-without-engine
+    severity: warning
+    when: {constraints_data: true, qb: true}
+    needs: {constraints: true}
+    fails_at: prepare_constraints/deploy_post_constraints
+    basis: derived
+    message: >-
+      Constraint models will be imported without the post_constraints bundle (settings, fields and
+      triggers), its permission set and the context change, which need constraints on. Whether the
+      models then work is not known.

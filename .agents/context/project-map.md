@@ -65,9 +65,9 @@ python scripts/ai/generate_cci_reference.py
 
 Tracked generated references currently recorded in project memory:
 
-- `.cursor/skills/cci-orchestration/tasks-reference.md`
-- `.cursor/skills/cci-orchestration/flows-reference.md`
-- `.cursor/skills/cci-orchestration/feature-flags.md`
+- `skills/cci-orchestration/references/tasks-reference.md`
+- `skills/cci-orchestration/references/flows-reference.md`
+- `skills/cci-orchestration/references/feature-flags.md`
 
 ## External Systems
 

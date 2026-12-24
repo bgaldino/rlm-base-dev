@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
 generate_skill_manifest.py — regenerate the derived fields of the Foundations skill list,
-and the two skill indexes (AGENTS.md's list and the router in .cursor/skills/README.md).
+and the two skill indexes (AGENTS.md's list and the router in skills/README.md).
 
 `.claude/skill-manifest.yml` lists every skill under `foundations.skills`. Part of each
 entry can be read off the skill tree, and part is judgement only a person can supply.
 This script owns the first part and never touches the second:
 
-  Generated, from `.cursor/skills/<id>/` (the files git tracks or would add, so an
+  Generated, from `skills/<id>/` (the files git tracks or would add, so an
   ignored file never reaches the manifest; a plain directory walk outside a work tree):
     - one entry per skill folder that has a SKILL.md. A folder with no entry gets one,
       appended in id order, with `purpose` taken from its SKILL.md `description` and
       `consumed_by_pmos: []`;
-    - `path`, always `.cursor/skills/<id>/SKILL.md`;
+    - `path`, always `skills/<id>/SKILL.md`;
     - `version`, right after `path`: the SKILL.md `metadata:` map's `version`
       (`"MAJOR.MINOR.PATCH"`), removed when the skill has none. A skill whose entry has
       a non-empty `consumed_by_pmos` must have one; a missing or malformed version is
@@ -63,7 +63,7 @@ written after the other keys, two-space keys, one-line values:
       router: "Model **negotiation or bid rounds** as quote versions: ..."
       min_door: "knowledge"
       full_doors: "workstation"
-      index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+      index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
 
 `area` is a key of AREAS (below), `title` the router's Skill column and its sort key,
 `router` its "I need to..." cell, and the optional `index_note` follows the id in the
@@ -75,8 +75,8 @@ the setups it works fully in, comma-separated with no spaces, from `DOORS` (`kno
 every full door, and unless it is `knowledge` it must be a door `full_doors` opens (`build`
 opens `workstation`; `mcp` and `workstation` are separate routes): see parse_doors.
 The router's Needs column shows `min_door \u2192 full_doors` (one door when they are equal).
-`version`, `min_door`, `full_doors` and `mcp_measured` (when set) are copied into the
-skill's manifest entry. A generated `**Needs:**` line sits between
+`version`, `min_door`, `full_doors`, and `mcp_measured` and `org_needs` (when set) are copied
+into the skill's manifest entry. A generated `**Needs:**` line sits between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` markers on the lines
 after the SKILL.md's first `# ` heading (inserted when absent, rewritten when it differs).
 A heading-less SKILL.md, or one with only one marker, is refused. The heading, the markers
@@ -99,7 +99,36 @@ Each SKILL.md must also hold a `## Validation Checks` section and, exactly when 
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
 Headings in code fences and HTML comments do not count. A missing or misplaced section is
 reported with the metadata problems, and then nothing is written, the manifest included.
+When it does write, no file is left empty or half-written: every output is encoded and
+staged before any file is replaced, so a failure up to there leaves all of them as they
+were. A failure while the files are being replaced can leave some replaced and some not;
+the run names both and exits 1, and the next run finishes it (see write_all).
 `writes_org` is read and checked here but is not copied into the indexes or the manifest.
+
+A skill may also declare what an org must hold before its commands and scripts run:
+`org_needs: "usage-tools,qb-catalog"`, need ids comma-separated with no spaces, or `"none"`,
+which stands alone. Each id is defined once in `config/org_needs.json`: a `title`, a
+`look_for` list, a `source` phrase, a `basis` (`measured` or `derived`) and, when measured,
+`measured` (date, release, org shape). A `look_for` item is one of `apex_class`, `flow`,
+`permission_set`, `object`, `license` (an API name), `field` (`Object.Field`) or `record`
+(`{"sobject": ..., "where": {field: text}}`, text fields only: each value is compared as a
+quoted string), and says where it comes from: `from`, a folder
+in this repository, which must hold the matching file (`classes/<name>.cls`,
+`flows/<name>.flow-meta.xml`, `permissionsets/<name>.permissionset-meta.xml`,
+`objects/<name>/<name>.object-meta.xml`, `objects/<Object>/fields/<Field>.field-meta.xml`,
+or for a record a row of `<sobject>.csv` with those values); `scratch_feature`, which must be
+a feature of an org definition under `orgs/`; or neither, for a platform thing no file here
+provides, and then the need's basis must be `measured`. The registry names no build flag:
+which flags deploy a path is in `cumulusci.yml`. An unknown id, a need no skill names, a
+malformed entry and text that is not valid UTF-8 (an unpaired surrogate escape) are
+reported, and then nothing is written. A declaring skill gets a
+generated block right after its Needs region, between `<!-- BEGIN GENERATED: org needs -->`
+and `<!-- END GENERATED: org needs -->`: a table of each need's title, queries, what they
+return when the need is met and where it comes from, then what to do when one is not met.
+The row of a need whose basis is `derived` says its queries were not measured on an org.
+The block is complete without the registry. A skill that declares `"none"`, or drops the
+key, has no block (an existing one is removed). A skill with only one org needs marker, a
+repeated one or the two out of order is refused. The key is copied into the manifest entry.
 
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
@@ -113,11 +142,13 @@ regenerating fails the PR gate.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime
 import difflib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -131,7 +162,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyze_agent_tooling  # noqa: E402
 
 MANIFEST = ".claude/skill-manifest.yml"
-SKILLS_DIR = ".cursor/skills"
+SKILLS_DIR = "skills"
 
 _ENTRY = re.compile(r"^    - id:\s*(\S+)\s*(#.*)?$")
 _FIELD = re.compile(r"^      ([A-Za-z_][A-Za-z0-9_]*):(.*)$")
@@ -291,8 +322,9 @@ def _shape_problems(block: list[str], first_line: int) -> list[str]:
     return problems
 
 
-def _listed_files(root: Path) -> set[str] | None:
-    """Files under the skill tree that git tracks or would add, or None outside a work tree.
+def _listed_files(root: Path, under: str = SKILLS_DIR) -> set[str] | None:
+    """Files under `under` (the skill tree by default) that git tracks or would add, or None
+    outside a work tree.
 
     Asking git rather than walking the disk keeps ignored files (a `node_modules/`) out of
     the manifest, so a workstation and CI derive the same list. Untracked files that are
@@ -302,7 +334,7 @@ def _listed_files(root: Path) -> set[str] | None:
     try:
         out = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
-             "--exclude-standard", "--", SKILLS_DIR],
+             "--exclude-standard", "--", under],
             capture_output=True, text=True, env=env, check=True).stdout
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -316,7 +348,7 @@ def _listed_files(root: Path) -> set[str] | None:
 def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
     """The skill ids: each folder directly under the skill tree that has a SKILL.md."""
     if listed is not None:
-        return sorted({rel.split("/")[2] for rel in listed
+        return sorted({rel.split("/")[1] for rel in listed
                        if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
     return sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
 
@@ -440,18 +472,21 @@ def _skill_version(root: Path, skill_id: str, consumed: bool) -> str:
 
 
 #: The one-line manifest fields copied from a skill's `metadata:` map, in the order written.
-_GENERATED_FIELDS = ("version", "min_door", "full_doors", "mcp_measured")
+_GENERATED_FIELDS = ("version", "min_door", "full_doors", "mcp_measured", "org_needs")
 
 
 def _metadata_fields(root: Path, skill_id: str, consumed: bool) -> list[tuple[str, str]]:
     """The (key, value) pairs of `_GENERATED_FIELDS` the entry must carry. Raises ValueError
-    for a malformed version, or for door values that parse_doors refuses."""
+    for a malformed version, for door values that parse_doors refuses, or for an `org_needs`
+    value that parse_org_needs refuses."""
     version = _skill_version(root, skill_id, consumed)
     meta = skill_metadata(root / SKILLS_DIR / skill_id / "SKILL.md")
     min_door, full_doors = parse_doors(meta)
+    needs = parse_org_needs(meta)
     return [*([("version", version)] if version else []),
             ("min_door", min_door), ("full_doors", ",".join(full_doors)),
-            *([("mcp_measured", meta["mcp_measured"])] if meta.get("mcp_measured") else [])]
+            *([("mcp_measured", meta["mcp_measured"])] if meta.get("mcp_measured") else []),
+            *([("org_needs", ",".join(needs) or "none")] if needs is not None else [])]
 
 
 def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
@@ -473,8 +508,8 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
         out[1:1] = [f"      path: {expected_path}"]
         return _regenerate_entry(out, skill_id, root, listed)
 
-    # `version`, `min_door`, `full_doors` and `mcp_measured` (when set) sit right after `path`,
-    # copied from the SKILL.md metadata.
+    # `version`, `min_door`, `full_doors`, and `mcp_measured` and `org_needs` (when set) sit
+    # right after `path`, copied from the SKILL.md metadata.
     wanted = _metadata_fields(root, skill_id, _consumed(entry, by_key))
     after_path = by_key["path"][1]
     present = {key: by_key[key] for key in _GENERATED_FIELDS if key in by_key}
@@ -721,7 +756,7 @@ AREAS = {
 AREA_INTROS = {
     "integrations": [
         "Use these only when you have access to the corresponding private repository.",
-        "Public contributions follow [CONTRIBUTING.md](../../CONTRIBUTING.md); no private",
+        "Public contributions follow [CONTRIBUTING.md](../CONTRIBUTING.md); no private",
         "tracker or sibling clone is required.",
     ],
 }
@@ -738,8 +773,13 @@ _DOOR_NEEDS = {
                     "(plugin or clone)"),
     "build": "a full clone with the build toolchain (the `toolchain` skill)",
 }
-#: What `build` reads as in the `toolchain` skill's own Needs line, which cannot point at itself.
-_BUILD_SELF = "a full clone; this skill sets up the build toolchain"
+#: What a door reads as in the Needs line of the skill that opens it, which must not ask for
+#: what it is there to set up.
+_SELF_NEEDS = {
+    "toolchain": {"build": "a full clone; this skill sets up the build toolchain"},
+    "setup": {"workstation": ("the `sf` CLI, Python and the repository files (plugin or clone); "
+                              "this skill sets up what is missing")},
+}
 NEEDS_BEGIN = "<!-- BEGIN GENERATED: needs -->"
 NEEDS_END = "<!-- END GENERATED: needs -->"
 _METADATA_KEY = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$")
@@ -759,6 +799,8 @@ class Skill:
     min_door: str
     full_doors: tuple[str, ...]
     index_note: str = ""
+    #: The need ids it declares: None without the key, () for "none".
+    org_needs: tuple[str, ...] | None = None
 
 
 @dataclass
@@ -874,11 +916,11 @@ def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
                skill_id: str = "") -> str:
     """The generated "Needs" line for a skill's SKILL.md. `repo_url` is the manifest's.
 
-    The `toolchain` skill's line does not point at the `toolchain` skill. The link is to
+    A skill that opens a door says so instead (`_SELF_NEEDS`). The link is to
     `tree/main` on purpose: the public reading copy of the repository is the current line.
     Several full doors are joined with " or " in the order `full_doors` lists them.
     """
-    phrases = {**_DOOR_NEEDS, **({"build": _BUILD_SELF} if skill_id == "toolchain" else {})}
+    phrases = {**_DOOR_NEEDS, **_SELF_NEEDS.get(skill_id, {})}
     if full_doors == ("knowledge",):
         # `knowledge` stands alone (parse_doors refuses it beside another door), so a
         # knowledge-only skill has no setup and no paths outside its folder to name.
@@ -895,8 +937,9 @@ def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
 def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
-    Only the keys the indexes, the manifest's `version` and the section check
-    (`writes_org`, whose only value is "true") use are decoded; others must
+    Only the keys the indexes, the manifest's `version`, the section check
+    (`writes_org`, whose only value is "true") and the org needs block (`org_needs`) use are
+    decoded; others must
     still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
@@ -927,7 +970,8 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org", "mcp_measured"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org", "mcp_measured",
+                "org_needs"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])
@@ -937,10 +981,368 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
         # An empty `mcp_measured:` is still a key that is present: keep it, so parse_doors
         # refuses it the way it refuses a set one on a skill without an mcp door.
         out["mcp_measured"] = ""
+    if "org_needs" in found and not found["org_needs"]:
+        out["org_needs"] = ""  # present and empty: parse_org_needs refuses it
     if "writes_org" in found and out.get("writes_org") != "true":
         raise ValueError('metadata writes_org: the only value is "true"; omit the key '
                          "for a skill that does not guide writes to an org")
     return out
+
+
+# --- Org needs: what an org must hold before a skill's commands and scripts run -------------
+
+ORG_NEEDS = "config/org_needs.json"
+ORG_DEFINITIONS = "orgs"
+ORG_NEEDS_BEGIN = "<!-- BEGIN GENERATED: org needs -->"
+ORG_NEEDS_END = "<!-- END GENERATED: org needs -->"
+#: What the block calls this repository, before a need's `source` phrase and its paths.
+_PROJECT = "Revenue Cloud Base Foundations"
+_NEED_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_API_NAME = r"[A-Za-z][A-Za-z0-9_]*"
+#: look_for type -> (object queried, field matched, fields selected, file under `from`).
+#: A license has no file in a repository, so it takes `scratch_feature` or neither.
+_NAMED = {
+    "apex_class": ("ApexClass", "Name", "Name", "classes/{0}.cls"),
+    "flow": ("FlowDefinitionView", "ApiName", "ApiName, IsActive", "flows/{0}.flow-meta.xml"),
+    "permission_set": ("PermissionSet", "Name", "Name",
+                       "permissionsets/{0}.permissionset-meta.xml"),
+    "object": ("EntityDefinition", "QualifiedApiName", "QualifiedApiName",
+               "objects/{0}/{0}.object-meta.xml"),
+    "license": ("PermissionSetLicense", "DeveloperName", "DeveloperName", None),
+}
+LOOK_FOR_TYPES = (*_NAMED, "field", "record")
+_ORG_NEEDS_LEAD = ("**Org needs.** This skill's commands and scripts read, call or depend on each "
+                   "thing below, so check them before the first one runs. Each query is a read "
+                   "and runs with plain `sf data query` (no Tooling API flag).")
+_ORG_NEEDS_CLOSE = ("Fewer rows than shown, or `IsActive` false: the need is not met. Say which "
+                    "need and where it comes from, and do not run the steps that use it until "
+                    "the person chooses. A query that fails: could not tell; say so, and do not "
+                    "count it as present. Unless a row says otherwise, the queries were measured "
+                    "as an admin user; as another user, treat an empty result as could not tell. "
+                    "A met need shows the thing exists, not that the skill will work.")
+#: Ends the "When present" cell of a need whose basis is `derived`.
+_NOT_MEASURED = "; not measured on an org"
+
+
+def parse_org_needs(meta: dict[str, str]) -> tuple[str, ...] | None:
+    """The need ids a skill's metadata declares: None without the key, () for `"none"`.
+
+    Raises ValueError, naming the value, for an empty value, a malformed or repeated id, or
+    `none` beside another id.
+    """
+    if "org_needs" not in meta:
+        return None
+    raw = meta["org_needs"]
+    if raw == "none":
+        return ()
+    ids = tuple(raw.split(","))
+    for need in ids:
+        if not _NEED_ID.fullmatch(need):
+            raise ValueError(f"metadata org_needs {raw!r} holds {need!r}, which is not a need "
+                             f"id: write ids from {ORG_NEEDS} (lower-case letters, digits "
+                             f"and hyphens), comma-separated with no spaces, or \"none\"")
+    if "none" in ids:
+        raise ValueError(f"metadata org_needs {raw!r} lists none with a need: none means the "
+                         f"org must hold nothing a query can show, so it stands alone")
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"metadata org_needs {raw!r} repeats a need")
+    return ids
+
+
+def _look_for_kind(item: dict) -> str:
+    return next(key for key in item if key in LOOK_FOR_TYPES)
+
+
+def _look_for_problem(item: object, basis: object) -> str | None:
+    """Why one `look_for` item cannot be used, or None."""
+    if not isinstance(item, dict):
+        return "is not an object"
+    kinds = [key for key in item if key in LOOK_FOR_TYPES]
+    if len(kinds) != 1 or set(item) - {kinds[0], "from", "scratch_feature"}:
+        return (f"takes exactly one of {', '.join(LOOK_FOR_TYPES)}, and beside it at most "
+                f"`from` or `scratch_feature`")
+    kind, value = kinds[0], item[kinds[0]]
+    if kind == "record":
+        where = value.get("where") if isinstance(value, dict) else None
+        if (not isinstance(value, dict) or set(value) != {"sobject", "where"}
+                or not isinstance(value["sobject"], str)
+                or not re.fullmatch(_API_NAME, value["sobject"])
+                or not isinstance(where, dict) or not where
+                or not all(re.fullmatch(rf"{_API_NAME}(?:\.{_API_NAME})*", key)
+                           and isinstance(text, str) and text
+                           and not re.search(r"['\\`|\r\n]", text)
+                           for key, text in where.items())):
+            return ('record takes {"sobject": "<API name>", "where": {"<field>": "<text>"}}, '
+                    "with no quote, backslash, backtick, pipe or line break in the text")
+    elif kind == "field":
+        if not isinstance(value, str) or not re.fullmatch(rf"{_API_NAME}\.{_API_NAME}", value):
+            return "field takes `Object.Field`"
+    elif not isinstance(value, str) or not re.fullmatch(_API_NAME, value):
+        return f"{kind} takes one API name"
+    for key in ("from", "scratch_feature"):
+        if key in item and not (isinstance(item[key], str) and item[key].strip()):
+            return f"`{key}` must be a non-empty string"
+    if "from" in item and "scratch_feature" in item:
+        return "names both `from` and `scratch_feature`; give the one it comes from"
+    if "from" in item and kind == "license":
+        return "is a license, which no folder provides: use `scratch_feature`, or neither"
+    if "from" not in item and "scratch_feature" not in item and basis != "measured":
+        return ("names neither `from` nor `scratch_feature`, so nothing here can check it: "
+                'its need must have basis "measured"')
+    return None
+
+
+def _need_problems(need: object) -> list[str]:
+    """What is wrong with one registry entry's shape (not with where its things come from)."""
+    if not isinstance(need, dict):
+        return ["is not an object"]
+    problems = []
+    allowed = {"title", "look_for", "source", "basis", "measured"}
+    if set(need) - allowed:
+        problems.append(f"has unknown key(s) {', '.join(sorted(set(need) - allowed))}")
+    for key in ("title", "source"):
+        text = need.get(key)
+        if not isinstance(text, str) or not text.strip() or text.splitlines() != [text]:
+            problems.append(f"`{key}` must be one line of text")
+    basis = need.get("basis")
+    if basis not in ("measured", "derived"):
+        problems.append('`basis` must be "measured" or "derived"')
+    measured = need.get("measured")
+    if basis == "measured" and not (isinstance(measured, str) and measured.strip()
+                                    and measured.splitlines() == [measured]):
+        problems.append('a "measured" need gives `measured`: the date, release and org shape')
+    if basis == "derived" and "measured" in need:
+        problems.append('`measured` belongs only to a need whose basis is "measured"')
+    look_for = need.get("look_for")
+    if not isinstance(look_for, list) or not look_for:
+        return [*problems, "`look_for` must be a non-empty list"]
+    seen = []
+    for number, item in enumerate(look_for, start=1):
+        problem = _look_for_problem(item, basis)
+        if problem:
+            problems.append(f"look_for item {number} {problem}")
+            continue
+        key = (_look_for_kind(item), json.dumps(item[_look_for_kind(item)], sort_keys=True))
+        if key in seen:
+            problems.append(f"look_for item {number} repeats an earlier item")
+        seen.append(key)
+    return problems
+
+
+def _files_under(root: Path, folder: str) -> set[str]:
+    """Repo-relative files under `folder`: what git tracks or would add, or outside a work
+    tree every file on disk."""
+    listed = _listed_files(root, folder)
+    if listed is None:
+        listed = {path.relative_to(root).as_posix() for path in (root / folder).rglob("*")
+                  if path.is_file()} if (root / folder).is_dir() else set()
+    return listed
+
+
+def _scratch_features(root: Path) -> set[str]:
+    """Every feature named in the `features` list of an org definition under `orgs/`."""
+    features: set[str] = set()
+    for rel in sorted(_files_under(root, ORG_DEFINITIONS)):
+        if not rel.endswith(".json"):
+            continue
+        try:
+            listed = json.loads((root / rel).read_text(encoding="utf-8")).get("features")
+        except (OSError, ValueError, AttributeError):
+            continue  # not an org definition this check can read
+        if isinstance(listed, list):
+            features.update(item for item in listed if isinstance(item, str))
+    return features
+
+
+def _origin_problem(root: Path, item: dict, cache: dict) -> str | None:
+    """Why a `look_for` item does not come from where it says, or None.
+
+    `from` is a folder of this repository that must hold the file its type maps to; a
+    record's values must be one row of `<sobject>.csv` there. `scratch_feature` must be a
+    feature of an org definition. An item with neither is not checked here.
+    """
+    kind = _look_for_kind(item)
+    value = item[kind]
+    if "scratch_feature" in item:
+        if "features" not in cache:
+            cache["features"] = _scratch_features(root)
+        if item["scratch_feature"] not in cache["features"]:
+            return (f"scratch feature {item['scratch_feature']!r} is in no org definition "
+                    f"under {ORG_DEFINITIONS}/")
+        return None
+    if "from" not in item:
+        return None
+    folder = item["from"]
+    parts = folder.split("/")
+    if folder.startswith("/") or "\\" in folder or any(p in ("", ".", "..") for p in parts):
+        return f"`from` {folder!r} must be a folder path inside the repository, such as force-app"
+    if not (root / folder).is_dir():
+        return f"`from` {folder!r} is not a folder of this repository"
+    if ("from", folder) not in cache:  # a tuple, so a folder named `features` keeps its own key
+        cache["from", folder] = _files_under(root, folder)
+    files = cache["from", folder]
+    if kind == "record":
+        rel = f"{folder}/{value['sobject']}.csv"
+        if rel not in files:
+            return f"{rel} does not exist, so no file there provides the record"
+        try:
+            with open(root / rel, encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+        except (OSError, ValueError, csv.Error) as exc:
+            return f"{rel} cannot be read ({exc})"
+        if not any(all(row.get(key) == text for key, text in value["where"].items())
+                   for row in rows):
+            return f"{rel} has no row with {value['where']}"
+        return None
+    if kind == "field":
+        entity, name = value.split(".")
+        wanted = f"objects/{entity}/fields/{name}.field-meta.xml"
+    else:
+        wanted = _NAMED[kind][3].format(value)
+    if not any(rel.endswith("/" + wanted) for rel in files):
+        return f"no {wanted} under {folder}/ (renamed, moved or deleted?)"
+    return None
+
+
+def _no_repeated_keys(pairs: list[tuple[str, object]]) -> dict:
+    keys = [key for key, _ in pairs]
+    repeated = sorted({key for key in keys if keys.count(key) > 1})
+    if repeated:
+        raise ValueError(f"key {repeated[0]!r} appears twice in one object")
+    return dict(pairs)
+
+
+def _strings(value: object) -> Iterator[str]:
+    """Every string in a decoded JSON value, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def _encodes(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
+                    ) -> tuple[dict[str, dict], list[str]]:
+    """The registry's needs by id, and every problem with it and with the skills' use of it.
+
+    No registry file is an empty registry. `complete` is False when some skill could not be
+    read, and then a need no skill names is not reported, since the unread skill may name it.
+    """
+    declared = [(skill, need) for skill in skills for need in skill.org_needs or ()]
+    path = root / ORG_NEEDS
+    needs: dict[str, dict] = {}
+    if path.is_file():
+        try:
+            registry = json.loads(path.read_text(encoding="utf-8"),
+                                  object_pairs_hook=_no_repeated_keys)
+        except (OSError, ValueError) as exc:
+            return {}, [f"{ORG_NEEDS}: cannot be read ({exc})"]
+        # JSON can spell half of a surrogate pair (`\ud800`), which no file can hold.
+        if not all(_encodes(text) for text in _strings(registry)):
+            return {}, [f"{ORG_NEEDS}: holds text that is not valid UTF-8 (an unpaired "
+                        f"surrogate escape such as \\ud800)"]
+        if (not isinstance(registry, dict) or set(registry) != {"version", "needs"}
+                or type(registry["version"]) is not int or registry["version"] != 1
+                or not isinstance(registry["needs"], dict)):
+            return {}, [f'{ORG_NEEDS}: must be {{"version": 1, "needs": {{...}}}}']
+        needs = registry["needs"]
+    problems = []
+    cache: dict = {}
+    for need_id, need in needs.items():
+        found = _need_problems(need)
+        if not _NEED_ID.fullmatch(need_id) or need_id == "none":
+            found.insert(0, "is not a usable id (lower-case letters, digits and hyphens; "
+                            "not none)")
+        if not found:
+            found = [f"look_for item {number} {problem}"
+                     for number, item in enumerate(need["look_for"], start=1)
+                     if (problem := _origin_problem(root, item, cache))]
+        problems += [f"{ORG_NEEDS}: need {need_id!r} {problem}" for problem in found]
+    for skill, need_id in declared:
+        if need_id not in needs:
+            problems.append(f"{SKILLS_DIR}/{skill.id}/SKILL.md: metadata org_needs names "
+                            f"{need_id!r}, which {ORG_NEEDS} does not define")
+    if complete:
+        named = {need_id for _, need_id in declared}
+        problems += [f"{ORG_NEEDS}: need {need_id!r} is named by no skill; remove it, or "
+                     f"declare it in the skill that needs it" for need_id in needs
+                     if need_id not in named]
+    return needs, problems
+
+
+def _need_queries(need: dict) -> list[tuple[str, str]]:
+    """(query, what it returns when the need is met) for a need, in `look_for` order. Things
+    of one named type share a query."""
+    steps: list[tuple[str, object]] = []
+    grouped: dict[str, list[str]] = {}
+    for item in need["look_for"]:
+        kind = _look_for_kind(item)
+        if kind not in _NAMED:
+            steps.append((kind, item[kind]))
+        elif kind in grouped:
+            grouped[kind].append(item[kind])
+        else:
+            grouped[kind] = [item[kind]]
+            steps.append((kind, grouped[kind]))
+    queries = []
+    for kind, value in steps:
+        if kind == "record":
+            where = " AND ".join(f"{key} = '{text}'" for key, text in value["where"].items())
+            queries.append((f"SELECT Id FROM {value['sobject']} WHERE {where}",
+                            "at least 1 row"))
+        elif kind == "field":
+            entity, name = value.split(".")
+            queries.append(("SELECT QualifiedApiName FROM FieldDefinition WHERE "
+                            f"EntityDefinition.QualifiedApiName = '{entity}' AND "
+                            f"QualifiedApiName = '{name}'", "1 row"))
+        else:
+            sobject, key, select, _ = _NAMED[kind]
+            one = len(value) == 1
+            match = (f"= '{value[0]}'" if one
+                     else "IN (" + ",".join(f"'{name}'" for name in value) + ")")
+            rows = "1 row" if one else f"{len(value)} rows"
+            if kind == "flow":
+                rows += " with `IsActive` true" if one else ", each with `IsActive` true"
+            queries.append((f"SELECT {select} FROM {sobject} WHERE {key} {match}", rows))
+    return queries
+
+
+def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
+    """The lines between a skill's org needs markers: one table row per declared need, then
+    what to do when a need is not met. It names paths and scratch features, never a flag,
+    and says so in the row of a need whose queries were not measured (basis `derived`)."""
+    rows = []
+    for need_id in ids:
+        need = needs[need_id]
+        queries = _need_queries(need)
+        paths = list(dict.fromkeys(item["from"] for item in need["look_for"] if "from" in item))
+        features = list(dict.fromkeys(item["scratch_feature"] for item in need["look_for"]
+                                      if "scratch_feature" in item))
+        origin = need["source"]
+        if paths:
+            origin = f"{_PROJECT}: {origin} ({', '.join(f'`{p}`' for p in paths)})"
+        if features:
+            origin += ("; a scratch org gets it from the scratch feature"
+                       f"{'s' if len(features) > 1 else ''} "
+                       f"{', '.join(f'`{f}`' for f in features)}")
+        rows.append("| " + " | ".join(_cell(cell) for cell in (
+            need["title"], " and ".join(f"`{query}`" for query, _ in queries),
+            ", and ".join(present for _, present in queries)
+            + (_NOT_MEASURED if need["basis"] == "derived" else ""), origin)) + " |")
+    return [_ORG_NEEDS_LEAD, "", "| Need | Query | When present | Where it comes from |",
+            "|---|---|---|---|", *rows, "", _ORG_NEEDS_CLOSE]
 
 
 # A fence may sit in a list item: indented, or on the item's marker line.
@@ -1107,10 +1509,15 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
             problems.append(f"{rel}: metadata area {meta['area']!r} is not one of "
                             f"{', '.join(AREAS)}")
             continue
+        try:
+            org_needs = parse_org_needs(meta)
+        except ValueError as exc:
+            problems.append(f"{rel}: {exc}")
+            continue
         problems += [f"{rel}: {p}" for p in
                      section_problems(root / rel, meta.get("writes_org") == "true")]
         skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
-                            min_door, full_doors, meta.get("index_note", "")))
+                            min_door, full_doors, meta.get("index_note", ""), org_needs))
     return skills, problems
 
 
@@ -1198,6 +1605,36 @@ def _replace_needs(text: str, line: str) -> str:
     return "\n".join(lines[:heading + 1] + region + lines[heading + 1:])
 
 
+def _replace_org_needs(text: str, block: list[str] | None) -> str:
+    """text with the org needs region holding `block`: replaced between its markers, or
+    inserted right after the Needs region. With None, text without the region and the blank
+    line before it. Raises ValueError unless it has one of each marker, in order, or neither.
+    Call it on text that already holds its Needs region."""
+    lines = text.split("\n")
+    eol = "\r" if "\r\n" in text else ""
+    # A marker in a code fence or an HTML comment is an example, not the region.
+    content = [item.index for item in _content_lines(lines)]
+    begins = [i for i in content if lines[i].rstrip("\r") == ORG_NEEDS_BEGIN]
+    ends = [i for i in content if lines[i].rstrip("\r") == ORG_NEEDS_END]
+    if begins or ends:
+        if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
+            raise ValueError(f"needs exactly one `{ORG_NEEDS_BEGIN}` line followed by one "
+                             f"`{ORG_NEEDS_END}` line (found {len(begins)} and {len(ends)})")
+        if block is None:
+            start = begins[0] - (1 if begins[0] and not lines[begins[0] - 1].rstrip("\r") else 0)
+            return "\n".join(lines[:start] + lines[ends[0] + 1:])
+        return "\n".join(lines[:begins[0] + 1] + [line + eol for line in block]
+                         + lines[ends[0]:])
+    if block is None:
+        return text
+    after = next(i for i in content if lines[i].rstrip("\r") == NEEDS_END)
+    region = ["" + eol, ORG_NEEDS_BEGIN + eol, *(line + eol for line in block),
+              ORG_NEEDS_END + eol]
+    if after + 1 < len(lines) and lines[after + 1].rstrip("\r"):
+        region.append("" + eol)
+    return "\n".join(lines[:after + 1] + region + lines[after + 1:])
+
+
 def _foundations_repo_url(text: str) -> str:
     """The `repo_url` directly under the manifest's top-level `foundations:` section, or ""."""
     lines = text.splitlines()
@@ -1215,11 +1652,16 @@ def _foundations_repo_url(text: str) -> str:
 def render_indexes(root: Path) -> IndexResult:
     """Both indexes regenerated from the skills' metadata.
 
-    On any problem (missing or unreadable metadata, a missing or repeated marker) every
-    file's generated text is its current text, so nothing is written.
+    On any problem (missing or unreadable metadata, a missing or repeated marker, an org
+    need the registry does not define or cannot back) every file's generated text is its
+    current text, so nothing is written.
     """
     result = IndexResult()
-    skills, result.problems = index_skills(root, _listed_files(root))
+    listed = _listed_files(root)
+    skills, result.problems = index_skills(root, listed)
+    needs, needs_problems = check_org_needs(
+        root, skills, complete=len(skills) == len(_skill_ids(root, listed)))
+    result.problems += needs_problems
     for rel, content in ((AGENTS_INDEX, render_agents_index(skills)),
                          (ROUTER, render_router(skills))):
         try:
@@ -1248,13 +1690,62 @@ def render_indexes(root: Path) -> IndexResult:
         try:
             with open(root / rel, encoding="utf-8", newline="") as handle:
                 current = handle.read()
-            result.files[rel] = (current, _replace_needs(current, needs_line(
-                skill.min_door, skill.full_doors, repo_url=repo_url, skill_id=skill.id)))
+            block = None
+            if skill.org_needs and not needs_problems:
+                block = org_needs_block(skill.org_needs, needs)
+            result.files[rel] = (current, _replace_org_needs(_replace_needs(current, needs_line(
+                skill.min_door, skill.full_doors, repo_url=repo_url, skill_id=skill.id)), block))
         except (OSError, ValueError) as exc:
             result.problems.append(f"{rel}: {exc}")
     if result.problems:
         result.files = {rel: (old, old) for rel, (old, _) in result.files.items()}
     return result
+
+
+def _stage(temp: Path, target: Path, data: bytes) -> None:
+    """Put `data` in `temp`, beside `target`, with the target's permissions."""
+    temp.write_bytes(data)
+    if target.exists():
+        shutil.copymode(target, temp)
+
+
+class PartlyWritten(Exception):
+    """A file could not be moved into place. `replaced` were, in order; `pending` were not."""
+
+    def __init__(self, cause: OSError, replaced: list[str], pending: list[str]) -> None:
+        super().__init__(str(cause))
+        self.replaced, self.pending = replaced, pending
+
+
+def write_all(root: Path, outputs: list[tuple[str, str]]) -> None:
+    """Write every output, leaving no file empty or half-written.
+
+    Every text is encoded before any file is touched, and each is then staged in a
+    temporary file beside its target. Only when all of them are on disk is each moved over
+    its target, in the order given. A text that does not encode, or a file that cannot be
+    staged, raises with every target as it was. A move that fails raises PartlyWritten:
+    the files before it are replaced and the rest are not, so the generated files can be
+    out of step until the next run, which finishes the job. Several files cannot be
+    replaced as one, so there is no undo. (Opening a target for writing would empty it
+    first, and a failure after that would leave it empty.)
+    """
+    encoded = [(Path(os.path.realpath(root / rel)), text.encode("utf-8"))
+               for rel, text in outputs]
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for target, data in encoded:
+            temp = target.with_name(f".{target.name}.generated-tmp")
+            staged.append((temp, target))
+            _stage(temp, target, data)
+        for done, (temp, target) in enumerate(staged):
+            try:
+                os.replace(temp, target)
+            except OSError as exc:
+                names = [rel for rel, _ in outputs]
+                raise PartlyWritten(exc, names[:done], names[done:]) from exc
+    finally:
+        for temp, _ in staged:
+            temp.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1289,6 +1780,17 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check and indexes.problems:
         print("Nothing written: fix the problems above first.")
         return 1
+    if not args.check:
+        try:
+            write_all(args.root, [(rel, new) for rel, _, new in drift])
+        except PartlyWritten as exc:
+            print(f"[ERROR] {exc}. Replaced: {', '.join(exc.replaced) or 'none'}. Not replaced: "
+                  f"{', '.join(exc.pending)}. The generated files may be out of step until the "
+                  f"next run: fix the cause and run this again.")
+            return 1
+        except (OSError, UnicodeEncodeError) as exc:
+            print(f"[ERROR] Nothing written: {exc}")
+            return 1
     verb = "is out of date" if args.check else "updated"
     for rel, old, new in drift:
         if rel == MANIFEST:
@@ -1296,7 +1798,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"{', '.join(result.changed_ids) or 'none'}; "
                   f"added: {', '.join(result.added_ids) or 'none'})")
         elif rel.endswith("/SKILL.md"):
-            print(f"{rel}: Needs line {verb}")
+            print(f"{rel}: Needs line or org needs block {verb}")
         else:
             print(f"{rel}: skill index {verb}")
     if args.check:
@@ -1306,9 +1808,6 @@ def main(argv: list[str] | None = None) -> int:
                 old.splitlines(keepends=True), new.splitlines(keepends=True),
                 rel, f"{rel} (generated)", n=1))
         return 1
-    for rel, _, new in drift:
-        with open(args.root / rel, "w", encoding="utf-8", newline="") as handle:
-            handle.write(new)
     return 1 if problems else 0
 
 if __name__ == "__main__":

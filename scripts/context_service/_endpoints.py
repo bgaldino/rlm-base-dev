@@ -18,8 +18,10 @@ Notes / gotchas surfaced by the reference:
   -> definition.
 - ``ATTR_MAPPING_COLLECTION`` (context-node-mappings/{id}/context-attribute-mappings)
   writes ONE attribute mapping at a time and accepts ``hydrationDetails``
-  directly — a granular alternative to the whole-``context-mappings`` PATCH the
-  CCI task uses (which wipes hydration via isDeleteExistingHydrationDetail).
+  directly — a granular alternative to the ``context-node-mappings`` PATCH the
+  CCI task uses. Its PATCH cannot re-point a row bound to an SObject field, and it
+  refuses ``isDeleteExistingHydrationDetail`` as an unrecognized field
+  [Measured: 2026-12-24, 264, scratch].
 - ``NODE_CONFIGURE_RELATIONSHIP`` (since 61.0) attaches EXISTING nodes as
   children of a node — hierarchy assembly after node creation.
 - The node-mapping POST/PATCH body field ``mappedContextNodeId`` is NOT in the
@@ -120,11 +122,18 @@ TAG_ITEM = (
 # ALTERNATIVE to the SObject-REST ContextAttrHydrationDetail path _apply uses):
 #   sObjectDomain(opt), queryAttribute(opt), parentAttributeMappingId(req),
 #   parentDetailId(req), childDetails[](req, nested), contextAttrHydrationDetailId(update only)
+#   That is the reference's wording. On 264 the context-node-mappings PATCH took a
+#   two-hop body without the two parent ids, and refused childDetails as a plain list
+#   (wrap it, see below) [Measured: 2026-12-24, 264, scratch].
 
-# --- SObject-REST-only operations (Connect PATCH can't do these) ---------- #
-# MappedContextDefinition on a ContextNodeMapping; IsTransient on a
-# ContextAttribute; relationship-traversal hydration (ContextAttributeMapping +
-# ContextAttrHydrationDetail). Built via _client.sobjects_request(...).
+# --- Operations done through SObject REST ---------------------------------- #
+# MappedContextDefinition on a ContextNodeMapping and IsTransient on a
+# ContextAttribute (Connect PATCH can't do these). Relationship-traversal
+# hydration (ContextAttributeMapping + ContextAttrHydrationDetail) goes this way
+# too; the context-node-mappings PATCH also took both hops of an existing
+# two-hop mapping, with childDetails wrapped as
+# {"contextAttrHydrationDetails": [...]} [Measured: 2026-12-24, 264, scratch].
+# Built via _client.sobjects_request(...).
 SOBJECT_CONTEXT_NODE_MAPPING = "ContextNodeMapping"
 SOBJECT_CONTEXT_ATTRIBUTE = "ContextAttribute"
 SOBJECT_CONTEXT_ATTRIBUTE_MAPPING = "ContextAttributeMapping"

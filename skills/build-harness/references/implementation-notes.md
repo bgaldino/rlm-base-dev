@@ -1,0 +1,93 @@
+# Harness implementation notes
+
+Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before changing `scripts/build_harness/` or `tui-cci`.
+
+## Key modules
+
+- `scripts/build_harness/harness.py` - CLI entrypoint
+- `scripts/build_harness/harness/config.py` - CCI/scenario loading, flag composition, safe `when:` evaluation, scenario project materialization
+- `scripts/build_harness/harness/scenario_runner.py` - scenario execution and checkpointing
+- `scripts/build_harness/harness/execution.py` - subprocess execution and run ids
+- `scripts/build_harness/harness/failure.py` - transient/deterministic failure signatures
+- `scripts/build_harness/harness/provenance.py` - stamp parsing and provenance output
+- `scripts/build_harness/harness/reporting.py` - reports and analysis artifacts
+- `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
+- `scripts/build_harness/tui/` - Textual CCI Build Manager TUI
+
+## Scenarios and profiles
+
+A profile's `tested` field is filled in by hand, only after a build of it passed and was read back (date, commit, release). Until then it stays `null` and is listed as "not tested".
+
+The CLI materializes each scenario into `scenarios/<scenario_id>/cci_project/` with an override-aware `cumulusci.yml`, then runs CCI from that project root so nested `when:` checks see the scenario flags.
+
+## Current TUI fidelity behavior
+
+The TUI now materializes a per-run `cci_project/` via
+`prepare_scenario_project_root`, executes all `cci` subprocesses with `cwd`
+set to that workspace, and cleans it up with
+`cleanup_scenario_project_root` in `finally`. Step 3 overrides therefore affect
+actual CCI `when:` behavior, not just TUI display logic.
+
+## `when:` evaluation
+
+`harness/config.py::evaluate_when` implements a safe AST evaluator for the small CCI `when:` grammar observed in `cumulusci.yml`:
+
+- `project_config.project__custom__<flag>` references
+- `org_config.scratch` and `org_config.name`
+- `and`, `or`, `not`, parentheses
+- `==` and `!=` against string/boolean literals
+
+Unsupported expressions fail open (`True`) to avoid silently skipping steps, matching CCI's defensive behavior.
+
+The harness evaluates only the top-level `prepare_rlm_org` step `when:` itself, with the scenario's effective flags (`scenario_runner.py`, `tui/runner.py`). Everything inside a flow step is evaluated by CumulusCI from the workspace's generated `cumulusci.yml`; `verify_project_flags` confirms CumulusCI loaded those flags (see [Where to run a build](build-location-and-preflight.md#where-to-run-a-build)).
+
+## `tui-cci` wrapper behavior
+
+`./tui-cci` creates a cache-backed venv at
+`.harness/tui-venv` (repo-scoped), and supports
+`--upgrade` to force dependency refresh. It sets `TERM=xterm-256color` only
+for interactive TTY launches when `TERM` is missing or `dumb`, and always
+`cd`s to repo root before launching `python -m scripts.build_harness.tui`.
+Before launch it loads gitignored `.env.local` (dotenv: `KEY="value"`, `$VAR`
+expansion, no command substitution) for any variable the shell has not already
+set, so Chrome for Testing overrides apply even when the direnv hook never
+exported them. `harness.py` applies the same rules itself at startup
+(`tui/dotenv_local.py::apply_to_environ`), so a bare `harness.py run` also picks
+up `CHROME_BINARY` and `CHROMEDRIVER_PATH` from `.env.local`; values already
+exported win, and one invalid line rejects the whole file with a warning.
+
+## Scenario workspaces
+
+`prepare_scenario_project_root` creates a temporary `cci_project/` under a run-scoped directory (CLI scenario run dirs, or TUI workspace dirs under `.harness/tui-runs/`). It symlinks most repo entries, copies `scripts/` and `robot/`, and writes a generated `cumulusci.yml` with scenario/effective flags. The `robot/` copy leaves out the repo's `robot/rlm-base/results/` and links that path to `robot_results/` beside `cci_project/`, so Robot logs are private to the run and outlive `cci_project/` cleanup and the clean rebuild on resume. The CLI keeps `robot_results/` in the scenario run dir. The TUI (`tui/runner.py::_remove_workspace_dir`) discards it after a successful build; after a failed or cancelled build that wrote Robot output it keeps `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/`. Nothing prunes those folders. A Robot wrapper's error names `.../cci_project/robot/rlm-base/results/log.html`; the TUI deletes `cci_project/`, so open the sibling `robot_results/log.html` instead. The cleanup guard refuses to delete paths not named `cci_project`.
+
+## Tests to extend
+
+- `tests/build_harness/test_io.py` - JSON/JSONL/time/directory helpers
+- `tests/build_harness/test_failure.py` - failure signature classification
+- `tests/build_harness/test_config.py` - flags, aliases, safe `when:`, project materialization, cleanup guard
+- `tests/build_harness/test_execution.py` - subprocess streaming, cancellation, org existence checks, and the project-flag check
+- `tests/build_harness/test_provenance.py` - stamp parsing and provenance extraction
+- `tests/build_harness/test_reporting.py` - report composition and analysis artifact generation
+- `tests/build_harness/test_scenario_runner.py` - policy recommendations and scenario orchestration behavior
+- `tests/build_harness/test_tui_app.py` - TUI pure helpers and app-level behavior
+- `tests/build_harness/test_tui_launcher.py` - `tui-cci` launcher behavior
+- `tests/build_harness/test_tui_runner.py` - TUI build runner wiring and flag-group parser behavior
+- `tests/build_harness/test_harness_cli.py` - run/resume/report/prune/profiles CLI guardrails and path safety
+
+Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock subprocesses for TUI runner coverage instead of creating real orgs.
+
+## Create the TUI venv
+
+If the repo-scoped TUI venv is missing:
+
+```bash
+python -m venv .harness/tui-venv
+.harness/tui-venv/bin/python -m pip install -r scripts/build_harness/tui/requirements.txt
+.harness/tui-venv/bin/python -m pytest tests/build_harness/
+```
+
+## Known Follow-Ups
+
+- Operational hygiene: keep `.harness/runs/` pruning opt-in; avoid automatic deletion without explicit operator intent.
+- Open: the platform's maximum scratch-org duration is not recorded in this repo. `30` is the TUI's own cap and the `days` on every `cumulusci.yml` shape; whether a harness scenario with `days` above 30 is accepted has not been run.
+- Larger refactors should stay separate: `tui/app.py` decomposition and replacing remaining CLI `print()` calls with structured logging if that becomes useful.

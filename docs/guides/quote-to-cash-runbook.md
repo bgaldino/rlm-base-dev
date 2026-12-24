@@ -14,10 +14,10 @@ Everything here drives the
 and its read-only verifier (`cli verify`). Read the harness guide for
 prerequisites, flags and the full cleanup recipes; this page is the procedure.
 What the verifier checks, and the formulas, are in the `billing-operations`
-skill: [`verification.md`](../../.cursor/skills/billing-operations/verification.md).
+skill: [`verification.md`](../../skills/billing-operations/references/verification.md).
 
-> **Working with a coding agent?** Use the [txn-data-harness](../../.cursor/skills/txn-data-harness/SKILL.md) skill and the [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [txn-data-harness](../../skills/txn-data-harness/SKILL.md) skill, the [billing-operations](../../skills/billing-operations/SKILL.md) skill and, for the credit and payment stages, the [billing-payments](../../skills/billing-payments/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 >
 > Given an org somebody else built? Connect it first:
@@ -347,11 +347,12 @@ Linked, not repeated here:
 
 - **Backdated asset chains for usage rating** (a billing period already
   closed): `scripts/build_quote_to_asset.py`; see
-  [`usage-consumption/building-usage-assets.md`](../../.cursor/skills/usage-consumption/building-usage-assets.md).
-- **Usage rating**: the [`usage-consumption`](../../.cursor/skills/usage-consumption/SKILL.md)
+  [`usage-consumption/references/building-usage-assets.md`](../../skills/usage-consumption/references/building-usage-assets.md).
+- **Usage rating**: the [`usage-consumption`](../../skills/usage-consumption/SKILL.md)
   skill, and `cli rate` after a `usage_upload` run.
-- **Renewals**: the [`renewal-asset-creation`](../../.cursor/skills/renewal-asset-creation/SKILL.md)
+- **Renewals**: the [`renewal-asset-creation`](../../skills/renewal-asset-creation/SKILL.md)
   skill.
 - **Billing behaviour behind each stage**: the
-  [`billing-operations`](../../.cursor/skills/billing-operations/SKILL.md) and
-  [`billing-setup`](../../.cursor/skills/billing-setup/SKILL.md) skills.
+  [`billing-operations`](../../skills/billing-operations/SKILL.md),
+  [`billing-payments`](../../skills/billing-payments/SKILL.md) and
+  [`billing-setup`](../../skills/billing-setup/SKILL.md) skills.

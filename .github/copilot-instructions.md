@@ -13,15 +13,15 @@ AI agent instructions file. Read it for:
 ## Quick Start
 
 1. Read `AGENTS.md` at the repo root
-2. Find the relevant skill by task in the router, `.cursor/skills/README.md` (`AGENTS.md`'s Skill Index lists every skill by area)
+2. Find the relevant skill by task in the router, `skills/README.md` (`AGENTS.md`'s Skill Index lists every skill by area)
 3. Read that skill's `SKILL.md` for detailed guidance
-4. When creating, updating, registering, or testing skills, read `.cursor/skills/skill-authoring/SKILL.md`
-5. For a focused topic, use the skill's **sub-files** — each `SKILL.md` lists its own, which is the only registry (`AGENTS.md` carries no second-level index). E.g. Robot setup UI + shadow DOM (`.cursor/skills/robot-testing/setup-ui-shadow-dom.md`), UX assembly vs retrieve (`.cursor/skills/repo-integration/ux-assembly-retrieve.md`)
+4. When creating, updating, registering, or testing skills, read `skills/skill-authoring/SKILL.md`
+5. For a focused topic, use the skill's **sub-files** — each `SKILL.md` lists its own, which is the only registry (`AGENTS.md` carries no second-level index). E.g. Robot setup UI + shadow DOM (`skills/robot-testing/references/setup-ui-shadow-dom.md`), UX assembly vs retrieve (`skills/repo-integration/references/ux-assembly-retrieve.md`)
 6. Before a PR: follow **Pre-merge checklists for AI agents** in `AGENTS.md` (SFDMU, `cumulusci.yml`, merge diffs)
 
 If the person only wants to use the skills on an org somebody else built, do not start them
-on this repository's build toolchain. Read `.cursor/skills/setup-tiers/SKILL.md` to find out
-what their setup can run; the no-clone install routes are in
+on this repository's build toolchain. Read `skills/setup-tiers/SKILL.md` to find out
+what their setup can run, or `skills/setup/SKILL.md` to connect their org; the no-clone install routes are in
 `docs/guides/agent-skill-discovery.md`.
 
 ## Reviewing a pull request
@@ -37,6 +37,6 @@ nothing.** An empty review on a clean diff is a correct review.
 |------|---------|
 | `AGENTS.md` | Canonical AI agent instructions |
 | `REVIEW.md` | How pull requests get reviewed: severity rubric, defect classes, push discipline |
-| `.cursor/skills/*/SKILL.md` | Detailed per-topic guides (plain markdown) |
+| `skills/*/SKILL.md` | Detailed per-topic guides (plain markdown) |
 | `.cursor/rules/*.mdc` | Cursor-specific auto-injection rules |
 | `scripts/ai/` | AI utility scripts (ERD query, CCI reference generator) |

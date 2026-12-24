@@ -122,4 +122,4 @@ tasks:
 ```
 
 For detailed patterns and the full module index, read
-`.cursor/skills/cci-orchestration/custom-task-authoring.md`.
+`skills/cci-orchestration/references/custom-task-authoring.md`.

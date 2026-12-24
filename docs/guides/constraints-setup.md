@@ -5,16 +5,16 @@ This document describes the `prepare_constraints` flow, its dependencies, and ho
 ## Flow Order (prepare_constraints)
 
 The `prepare_constraints` flow runs ten steps grouped into two phases. The
-[generated flow reference](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_constraints)
+[generated flow reference](../../skills/cci-orchestration/references/flows-reference.md#prepare_constraints)
 provides the current ordering, task options, and guards.
 
 ### Phase 1: Metadata Setup (steps 1-4)
 
-These steps run when the `constraints` flag is `true`:
+These steps run when the `constraints` flag is `true`; step 1 also runs when only `constraints_data` is, because step 5 picks one of its records:
 
 | Step | Task | Condition | Purpose |
 |------|------|-----------|---------|
-| 1 | `insert_qb_transactionprocessingtypes_data` | `constraints` + `quantumbit` | Load TransactionProcessingType SFDMU records |
+| 1 | `insert_qb_transactionprocessingtypes_data` | `constraints` or `constraints_data` | Load TransactionProcessingType SFDMU records |
 | 2 | `deploy_post_constraints` | `constraints` | Deploy constraint-related metadata |
 | 3 | `assign_permission_sets` | `constraints` | Assign constraint permission sets |
 | 4 | `apply_context_constraint_engine_node_status` | `constraints` | Apply context attribute mappings |
@@ -44,8 +44,7 @@ There are no operations for retired models.
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `constraints` | `true` | Enable constraint metadata deployment (steps 1-4) |
-| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-10) |
-| `quantumbit` | `true` | QuantumBit-specific prerequisites (step 1) |
+| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-10, and step 1) |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 
 Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
@@ -153,14 +152,14 @@ Runs inside `prepare_revenue_settings` and automates general Revenue Settings pa
 - **Usage Rating Procedure** -- set to `RLM Default Rating Discovery Procedure` (combobox-recipe, `<li>`-scoped; page reload between Pricing and Usage Rating ensures clean dropdown state)
 - **Instant Pricing** toggle -- enabled (shadow DOM toggle via JavaScript)
 - **Create Orders Flow** -- set to `RLM_CreateOrdersFromQuote` (text input)
-- **Create Contracts Flow** -- optionally set to `RLM_CreateContractFromQuote` (text input, QuantumBit/TSO orgs)
-- **Manage Assets Flow** -- optionally set to `RLM_ARC_Assets` (text input, QuantumBit/TSO orgs)
+- **Create Contracts Flow** -- optionally set to `RLM_CreateContractFromQuote` (text input, when `utils` is on)
+- **Manage Assets Flow** -- optionally set to `RLM_ARC_Assets` (text input, when `utils` is on)
 
 All values are configurable via `cumulusci.yml` task options. All procedure field selectors are scoped to their parent `<li>` setup-assistant step, making it impossible to accidentally interact with the Asset Context field. The Asset Context field is **not** configured in this step; it is handled exclusively by `enable_constraints_settings`.
 
 ### reconfigure_pricing_discovery (step 27 of prepare_rlm_org)
 
-Runs inside `prepare_pricing_discovery`. Salesforce autoproc creates `Salesforce_Default_Pricing_Discovery_Procedure` in scratch orgs with an incorrect context definition. This Python CCI task performs a deactivate-reconfigure-reactivate cycle via REST API:
+Runs inside `prepare_pricing_discovery`. In some scratch orgs, Salesforce autoproc creates `Salesforce_Default_Pricing_Discovery_Procedure` with an incorrect context definition. Where it exists, this Python CCI task performs the deactivate-reconfigure-reactivate cycle below via REST API; where it does not, the task activates `RLM_DefaultPricingDiscoveryProcedure` instead:
 
 1. Deactivates the expression set version
 2. Updates the `ExpressionSetDefinitionContextDefinition` junction to point at `RLM_SalesTransactionContext`

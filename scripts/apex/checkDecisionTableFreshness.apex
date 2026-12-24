@@ -7,7 +7,7 @@
 // ⚠ This DELEGATES to RLM_DecisionTableManagerController rather than recomputing
 // anything. Two implementations of "is this table stale" would drift, and the one that
 // drifted would be trusted anyway. If this script will not compile, the controller is
-// not deployed — run `cci task run deploy_post_utils` first.
+// not deployed — run `cci task run deploy_post_build_support` first.
 //
 // PARAM_1 modes, comma- or space-separated:
 //   strict (or true) — FAIL when any table is stale. Default reports only: a build that

@@ -1,8 +1,95 @@
 feature: utils
-feature_flag: quantumbit
-# Adds the RLM QuickQuote flow action to the Account record page highlights panel.
+feature_flag: utils
+# Adds the RLM QuickQuote flow action to the Account record page highlights panel, and the two
+# facets the Usage tab's Add Usage and View Usage sub-tabs show, on every layout of the page. Their
+# components ship in unpackaged/post_utils. The sub-tabs themselves are in utils_standard and
+# utils_quantumbit: their identifiers differ, because the layouts already use different ones.
 patches:
   - type: insert_action
     after: "Edit"
     actions:
       - "Account.RLM_QuickQuote"
+  - type: insert_after_xml
+    anchor: |-
+      <name>Facet-j73ebqrdv3</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+    xml: |2
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>rlmUsageUploader</componentName>
+                      <identifier>rlm_usage_uploader</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>orchestrationFlowApiName</name>
+                          <value>RLM_OrchestrateUsageManagement</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageOrchestration</componentName>
+                      <identifier>c_rlmUsageOrchestration</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>cardTitle</name>
+                          <value>Usage</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>fieldSetName</name>
+                          <value>RLM_UsageDatatable</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>usageObject</name>
+                          <value>TransactionJournal</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageDataTable</componentName>
+                      <identifier>c_rlmUsageDataTable</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>cardTitle</name>
+                          <value>Usage Summaries</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>fieldSetName</name>
+                          <value>RLM_UsageDatatable</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>usageObject</name>
+                          <value>UsageSummary</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageDataTable</componentName>
+                      <identifier>c_rlmUsageDataTable2</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>cardTitle</name>
+                          <value>Liable Summaries</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>fieldSetName</name>
+                          <value>RLM_UsageDatatable</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>usageObject</name>
+                          <value>UsageBillingPeriodItem</value>
+                      </componentInstanceProperties>
+                      <componentName>rlmUsageDataTable</componentName>
+                      <identifier>c_rlmUsageDataTable3</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-76337227-a895-4263-8ab3-adb5a209009d</name>
+              <type>Facet</type>
+          </flexiPageRegions>

@@ -4288,7 +4288,9 @@ print("\nEvery root path a plugin install discovers selects skill_packaging")
 _csp_src = pathlib.Path(REPO, "scripts/ai/check_skill_packaging.py").read_text()
 _auto = ast.literal_eval(re.search(r"AUTO_DISCOVERED = (\(.*?\))", _csp_src, re.S).group(1))
 _sp = next(c for c in pr_gate.CHECKS if c["name"] == "skill_packaging")
-for _rel in _auto:
+# `skills` is the one path a plugin install discovers that is meant to be there, so the checker does
+# not refuse it and it is named here: an edit to the skill tree must select the packaging check too.
+for _rel in ("skills", *_auto):
     _probes = [_rel] if "." in os.path.basename(_rel) else [_rel, _rel + "/x"]
     check(f"a root {_rel} selects skill_packaging",
           all(pr_gate.selects(_sp, [p_]) for p_ in _probes), _probes)
@@ -4296,6 +4298,13 @@ for _rel in ("scripts/bin/x", "docs/SKILL.md", "tests/workflows/x", "docs/skills
              "src/hooks/hooks.json", "scripts/themes/x", "binary.txt", "commands.md"):
     check(f"the look-alike {_rel} does not select skill_packaging",
           not pr_gate.selects(_sp, [_rel]), _rel)
+
+# tests/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
+# that read: named_paths() keeps a slash-free name only when it is a root-level file, and `skills` is
+# a folder. So the selection is asserted here, with a path no narrower trigger would match.
+_sce = check_named("sfdmu_csv_expectation")
+check("any file under skills/ selects sfdmu_csv_expectation, whose suite walks that tree",
+      _sce is not None and pr_gate.selects(_sce, ["skills/probe/any.md"]))
 
 print("\nEvery file a check reads can select that check")
 # The absence hole one level up from a missing check: a check that runs, but not when the
@@ -4332,7 +4341,6 @@ NOT_INPUTS = {
         # surfaced locally and would not in CI.
         "../rlm-base-dev": "a local_path_hint resolved inside a throwaway temp tree",
         ".claude/skills": "a skill surface created inside a throwaway clone",
-        ".cursor/skills": "a skill surface created inside a throwaway clone",
     },
     "tests/test_claude_hooks.py": {
         # Rule 4's fixture clone (a temp `.agents/artifacts` with its own `.git`). They exist in
@@ -4651,13 +4659,13 @@ drift_code = "\n".join(ln for ln in drift_body.splitlines()
                        if not ln.lstrip().startswith("#"))
 check("the drift scope no longer includes hand-authored docs/references/",
       "docs/references/" not in drift_code,
-      "generate_cci_reference.py writes only to .cursor/skills/cci-orchestration/")
+      "generate_cci_reference.py writes only to skills/cci-orchestration/")
 # This check adjudicates hand edits to files that carry a "do not edit" banner, so each of
 # them has to be able to select it. Not reachable by the read-enumeration above: the scope
 # lives inside a cmd=None runtime branch, which is exactly where an ungated input hides.
 drift_check = check_named("cci_reference_drift")
 check("the cci_reference_drift check still exists under that name", drift_check is not None)
-drift_scope = [f".cursor/skills/cci-orchestration/{n}"
+drift_scope = [f"skills/cci-orchestration/references/{n}"
                for n in re.findall(r'"([^"]+\.md)"', drift_code)]
 check("the drift scope was parsed out of the function", len(drift_scope) == 3, drift_scope)
 unselecting = ([g for g in drift_scope if not pr_gate.selects(drift_check, [g])]
@@ -4673,7 +4681,7 @@ check("every generated file the drift check judges can select it", not unselecti
 real_run, real_git = pr_gate.run, pr_gate.git
 try:
     pr_gate.run = lambda cmd: (0, "regenerated", 0.0)
-    pr_gate.git = lambda argv, what: " M .cursor/skills/cci-orchestration/tasks-reference.md\n"
+    pr_gate.git = lambda argv, what: " M skills/cci-orchestration/references/tasks-reference.md\n"
     dirty_code, dirty_out, _ = pr_gate.run_cci_reference_drift()
     pr_gate.git = lambda argv, what: ""
     clean_code, _, _ = pr_gate.run_cci_reference_drift()
@@ -5342,7 +5350,9 @@ VERDICT_REGIONS = {
     # Repinned for the mirror_safety notice: a passing check may name one line of its output
     # (`pass_notice`), which the summary prints under its own heading. Display only; no booking or
     # return changed.
-    "the booking loop and main()'s return": ("1a2b9965b270", "which verdicts reach the exit code"),
+    # Repinned for skill_coverage: the loop hands resolve() the gate's --base, which that check
+    # compares with. The bookings and every return are untouched.
+    "the booking loop and main()'s return": ("ea51074d43d6", "which verdicts reach the exit code"),
 }
 observed = {
     "run()": fingerprint(body_of(gate_src, "def run(", "the command runner")),
@@ -6440,7 +6450,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 970
+EXPECTED = 980
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

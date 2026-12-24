@@ -7,7 +7,7 @@ when to run each part, and what still has to be prepared by hand.
 
 **Needs:** every `cci flow run` and `cci task run` step on this page needs a clone with
 the build toolchain (`build`), run from a regular clone, not a git worktree
-([build-harness](../../../.cursor/skills/build-harness/SKILL.md)). Fixture seeding alone also has a route without CumulusCI, under
+([build-harness](../../../skills/build-harness/SKILL.md)). Fixture seeding alone also has a route without CumulusCI, under
 [The fixtures](#the-fixtures): it needs the Salesforce CLI signed in to the org, Python
 with `requests` and the repository's files (`workstation`), and has been run that way as
 a dry run from a clone only. The `sf api request` check by hand needs only the Salesforce CLI
@@ -26,7 +26,7 @@ As written, all three need a clone with the build toolchain (`build`).
 
 | Part | Run it | Creates |
 |---|---|---|
-| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2), when `qb`, `quantumbit` and `approvals` are all on, since the Lab 3 approval workflow deploys only with `quantumbit` and `approvals`; the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: check it before capture as [below](#checking-the-index-rebuild) |
+| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2), when `qb` and `approvals` are both on, since the Lab 3 approval workflow deploys only with `approvals`; the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: check it before capture as [below](#checking-the-index-rebuild) |
 | `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
 | `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again). Any full decision table refresh also undoes it, so refresh first and run this once after. The readiness check [below](#checking-the-index-rebuild) then fails on that table, as intended |
 
@@ -39,10 +39,9 @@ Run the check after the flow, whose own refresh builds the default-pricing table
 cci task run wait_for_org_readiness --org <alias> -o refresh_flow prepare_partner_workshop
 ```
 
-It reads the tables through `RLM_DecisionTableManagerController`, which `deploy_post_utils`
-deploys only when `quantumbit` (in `prepare_quantumbit`) or `tso` (in `prepare_tso`) is on
-[Repo: `cumulusci.yml`, `tasks/rlm_wait_for_org_readiness.py`]; the workshop's approver step
-needs `quantumbit` anyway. On an org with neither, check the index with
+It reads the tables through `RLM_DecisionTableManagerController`, which `deploy_post_build_support`
+deploys on every build
+[Repo: `cumulusci.yml`, `tasks/rlm_wait_for_org_readiness.py`]. On an org without it, check the index with
 `check_search_index_readiness` or the snapshots read below, and the default-pricing tables'
 last refresh in Setup.
 
@@ -84,7 +83,7 @@ To add more approvers, name them: `cci task run assign_approver_group_members --
 -o param1 "user1@example.com,user2@example.com"`. The task passes the list base64-encoded, so
 any character in a username reaches the script intact. A member who is not an admin also needs
 the reviewer grants in the advanced-approvals skill
-([matrix-modeling.md](../../../.cursor/skills/advanced-approvals/matrix-modeling.md) §4),
+([matrix-modeling.md](../../../skills/advanced-approvals/references/matrix-modeling.md) §4),
 which this task does not give.
 
 ## The fixtures

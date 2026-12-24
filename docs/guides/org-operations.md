@@ -12,7 +12,7 @@ troubleshoot it. What you can run depends on what you have installed.
 | A clone of this repository with the build toolchain: CumulusCI and SFDMU (`build`) | Everything on this page | [Local installation](local-installation.md), then [Quick start](#quick-start) |
 
 Not sure which row you are in? Ask your agent to use the
-[`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill; it checks and tells you.
+[`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill; it checks and tells you.
 
 From [Quick start](#quick-start) down, every section uses `cci` commands and needs the
 build toolchain (`build`), unless it says otherwise: run those commands from the root of a
@@ -30,12 +30,16 @@ a deployment.
 - [Troubleshooting](#troubleshooting)
 
 For the full sequence, read the [build-process guide](prepare-rlm-org-build-guide.md).
-Use the generated [task reference](../../.cursor/skills/cci-orchestration/tasks-reference.md),
-[flow reference](../../.cursor/skills/cci-orchestration/flows-reference.md), and
-[feature flags](../../.cursor/skills/cci-orchestration/feature-flags.md) for options,
+Use the generated [task reference](../../skills/cci-orchestration/references/tasks-reference.md),
+[flow reference](../../skills/cci-orchestration/references/flows-reference.md), and
+[feature flags](../../skills/cci-orchestration/references/feature-flags.md) for options,
 flow definitions, and flag conditions.
 
 ## Connect an org you were given
+
+To have your agent do this with you, ask it to use the
+[`setup`](../../skills/setup/SKILL.md) skill: it installs only what is missing, asks before each
+install, and tells you whether the org is production. By hand:
 
 This needs the Salesforce CLI
 ([install page](https://developer.salesforce.com/tools/salesforcecli)) and the org's login
@@ -58,7 +62,7 @@ an agent's chat.
   line says what its steps use; the [example prompts](example-prompts.md) are grouped the
   same way.
 - Run anonymous Apex from the
-  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill,
+  [headless-org-operations](../../skills/headless-org-operations/SKILL.md) skill,
   which is written for a machine without this repository: it gives paste-ready snippets
   (refresh the Active decision tables, set the default app) to run with
   `sf apex run --file <file> --target-org <sf-alias>`. These write to the org; read the
@@ -122,7 +126,7 @@ Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
 `--keep-orgs` only stops the harness deleting the org after a successful build; it does
 not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
 raise `days` on the scenario and pass `--scenarios-file <copy>`; the
-[build-harness skill](../../.cursor/skills/build-harness/SKILL.md) has the recipe under
+[build-harness skill](../../skills/build-harness/SKILL.md) has the recipe under
 "Keep an org for a multi-day build". The Build Manager TUI defaults to 30 days.
 
 ### Deploy to an Existing Org
@@ -177,7 +181,7 @@ Which step needs what:
 from inside it. Ask whoever provisioned the org whether the post-spin checks were already
 run. If they were not:
 
-- **In the org.** A QuantumBit build puts two utilities on its Home page: **Decision
+- **In the org.** A build with `utils` on (the default) puts two utilities on its Home page: **Decision
   Tables** (refresh the tables shown, and read each one as Fresh, Stale, Not comparable or
   Unknown) and **Catalog Index** (build the search index). The workshop's
   [environment check](workshop/block-0-environment-check.md#refresh-decision-tables-and-build-the-catalog-index)
@@ -187,7 +191,7 @@ run. If they were not:
 - **Decision tables with the Salesforce CLI.** With the repository's files,
   `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
   ([toolkit](../../scripts/decision_tables/README.md)). Without them, the
-  [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) skill
+  [headless-org-operations](../../skills/headless-org-operations/SKILL.md) skill
   queues a refresh of the Active tables with anonymous Apex and gives a separate verify
   snippet; run it as a System Administrator, for the same reason. Neither covers the
   search index.
@@ -219,17 +223,17 @@ refresh clears this; an incremental one does not") needs a full refresh, but not
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
 type unless an admin turns on "Auto Select Refresh for Decision Tables" (Setup, Decision Tables,
 Settings), which hands the choice back to the request
-[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. [Open: does a non-incremental
+[Repo: skills/decision-tables/references/lifecycle-and-refresh.md]. [Open: does a non-incremental
 request then run full on a spun org? Settle it by turning the toggle on in a spun org, running
 `refresh_all_decision_tables`, then `check_decision_table_freshness`.] In 264 a refresh within a day of the template's last full sync can run incremental and
 leave the table Stale, so if it still reads Stale after the run above, rerun
 `refresh_all_decision_tables` once more than 24 hours after the table's last full sync
-[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
+[Repo: skills/decision-tables/references/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
 (40 Standard, 60 Advanced), and a refresh response other than Queued fails the task once every
 table has been tried, so do not loop the flow. Then continue with [Verify your org](#verify-your-org) from
 step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
 until an admin has run the rules once; see the
-[troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md) entry
+[troubleshooting skill](../../skills/troubleshooting/SKILL.md) entry
 "A non-admin's quote fails: Something went wrong while running configuration rules".
 
 ### Verify your org
@@ -247,8 +251,8 @@ runs with the Salesforce CLI, Python and the repository's files.
    ([data plans](data-plans.md)). A harness build is resumed with
    `harness.py resume --run-id <run_id> --scenario <scenario> --keep-orgs` instead.
 2. **Decision tables and the search index are ready.**
-   `cci flow run check_org_readiness --org <cci-alias>`. Steps 33 and 34 of the build queue the
-   decision-table refreshes and the index build, and step 38 (`wait_for_org_readiness`, run when `quantumbit` or `tso` is on) waits
+   `cci flow run check_org_readiness --org <cci-alias>`. Steps 27 and 33 of the build queue the
+   index build and the decision-table refreshes, and step 38 (`wait_for_org_readiness`) waits
    for both, so after a full build no table it waited on reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
    later load, a table can read Stale until its refresh finishes: after
    `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. It waits on the tables named in the flow's `refresh_dt_*` steps, the cost book table included; a table you mapped to a pricing recipe yourself is refreshed by the flow's `sync_pricing_data` step but not waited on until you add it, in `cumulusci.yml`, to the list of a `refresh_dt_*` step that runs for your flags. It passes a table whose refresh ended in `CompletedWithWarnings`, so check its log for "Refresh finished with warnings". A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.
@@ -273,7 +277,7 @@ cci task list
 
 Use the local build harness to profile, resume, and report on `prepare_rlm_org`
 runs across the standard `dev` and `ent` scratch org scenarios. A bare `run` builds
-every scenario and, by default, **deletes each org after a successful build**. To build one
+every scenario except the [profiles](build-harness.md#profiles) and, by default, **deletes each org after a successful build**. To build one
 org and keep it, name the scenario and pass `--keep-orgs`:
 
 ```bash
@@ -443,21 +447,23 @@ plan for scratch and non-scratch orgs. `insert_qb_dro_data` replaces
 `UserAndGroup.csv` with the target org's default user Name before loading. No
 separate scratch-specific **QuantumBit** DRO plan is required.
 
-For **Q3** (`dro=true`, `q3=true`, `qb=false`), the flow selects
-`insert_q3_dro_data_scratch` for scratch orgs and `insert_q3_dro_data_prod` for
-non-scratch orgs. The QB path takes precedence when `qb=true`. Both load the same
-q3-dro plan, which only sets the Q3 products' decomposition scope: the Q3 source org
-has no fulfillment design, so a Q3 org gets no step groups, steps or scenarios.
+With **Q3** on as well (`dro=true`, `qb=true`, `q3=true`), the flow then runs
+`insert_q3_dro_data_scratch` on scratch orgs and `insert_q3_dro_data_prod` on
+non-scratch orgs. Both load the same q3-dro plan, which only sets the Q3 products'
+decomposition scope: the Q3 source org has no fulfillment design, so the step groups,
+steps and scenarios on the org are the QuantumBit ones.
 
-A Q3 build keeps `quantumbit=true`. `create_tax_engine` (`prepare_tax` step 1) needs the
-`RLM_MockTax` named credential, and only the QuantumBit metadata deploys it. With
-`quantumbit=false` and `tax=true`, the build has no tax engine, and qb-tax's engine and taxable
-treatment are rejected.
+The Q3 data loads on top of the QuantumBit data. In every `prepare_*` flow the q3 steps run after
+the qb steps they build on, only with both `qb` and `q3` on. A full build with `q3` on and `qb` off
+stops at the flag check. Building past that check does not help: no Q3 data loads without `qb`.
 
-A Q3 build loads the qb tax and billing designs: `insert_tax_data` runs when `qb` or `q3` is on,
-and `insert_billing_data` when `qb` is on, or `q3` with `tax`. The q3-tax and q3-billing plans
-then only map the 78 Q3 products onto those policies, so `deploy_billing_id_settings` finds the
-qb record names it resolves. Billing on any build needs `tax=true`: qb-billing reads the legal
+`create_tax_engine` (`prepare_tax` step 1) needs the `RLM_MockTax` named credential. It ships in
+`unpackaged/post_integrations`, which `prepare_integrations` deploys before `prepare_tax` whenever
+`tax` is on, with or without `quantumbit`.
+
+The Q3 products use the qb tax and billing designs, which `insert_tax_data` and
+`insert_billing_data` load when `qb` is on. The q3-tax and q3-billing plans then only map the 78
+Q3 products onto those policies. Billing on any build needs `tax=true`: qb-billing reads the legal
 entities that qb-tax creates, and `deploy_billing_id_settings` resolves two qb-tax records, the
 'Default Legal Entity - US' entity and the 'Default Tax Policy' treatment. An org built before
 Q3 moved onto the qb tax and billing data carries q3's own tax and billing records
@@ -466,7 +472,7 @@ Q3 moved onto the qb tax and billing data carries q3's own tax and billing recor
 In `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`, an Apex
 update applies the workaround for the Release 260 ExecuteOnRuleId-on-insert bug.
 That step runs whenever `dro=true`. See the
-[generated flow](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_dro)
+[generated flow](../../skills/cci-orchestration/references/flows-reference.md#prepare_dro)
 for the complete sequence and conditions.
 
 ### Extract Rating Data
@@ -508,7 +514,7 @@ that fails leaves the working tree as it was. Community creation precedes the de
 site's placeholder.
 
 See the [task implementations](../../tasks/rlm_community.py) and the
-[generated PRM flow](../../.cursor/skills/cci-orchestration/flows-reference.md#prepare_prm)
+[generated PRM flow](../../skills/cci-orchestration/references/flows-reference.md#prepare_prm)
 for the full behavior and conditions.
 
 ## Troubleshooting

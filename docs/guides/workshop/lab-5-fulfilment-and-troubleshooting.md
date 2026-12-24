@@ -76,7 +76,7 @@ design decision, not a defect, but it must be a decision someone made.
 ## 5A Predict, then verify, the fulfillment plan (22 min)
 
 **Why:** the customer asks when the purchased service will be usable. Use
-[dro-plans](../../../.cursor/skills/dro-plans/SKILL.md) to trace sales lines to
+[dro-plans](../../../skills/dro-plans/SKILL.md) to trace sales lines to
 decomposition, then trace the live plan to its blocking manual work. A prediction
 that is wrong gives you a specific rule or source line to inspect.
 
@@ -114,7 +114,7 @@ and why. Read only: do not change the org or any file. Cite the files you used a
 anything inferred or measured on one org.
 ```
 
-- **Chat users paste, in this order:** `.cursor/skills/dro-plans/SKILL.md`,
+- **Chat users paste, in this order:** `skills/dro-plans/SKILL.md`,
   `examples-and-grounding.md`, the "Objects" table and "Key Object Groups" section of
   `datasets/sfdmu/qb/en-US/qb-dro/README.md`, then the small CSVs
   `ProductFulfillmentDecompRule.csv`, `ProductFulfillmentScenario.csv`,
@@ -169,8 +169,8 @@ refresh you would run. Do not change anything until I say go. Cite the sections 
 used.
 ```
 
-- **Paste:** `.cursor/skills/troubleshooting/SKILL.md`, `pricing-and-rating-errors.md`,
-  `.cursor/skills/decision-tables/SKILL.md`.
+- **Paste:** `skills/troubleshooting/SKILL.md`, `pricing-and-rating-errors.md`,
+  `skills/decision-tables/SKILL.md`.
 - **Verify:** Home → Decision Tables shows the table Stale, naming the object. The
   `DecisionTable.Status` field reads Active for every table, fresh or stale, so it cannot
   show this: use the page for freshness and the query for the sync dates and `RefreshStatus`.
@@ -181,7 +181,7 @@ used.
 - **Optional write path: fix, then restore.** Once your assistant has said what the refresh should change,
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
   Wait until the query above shows the later sync date after your refresh and `RefreshStatus` `Completed`
-  (Fresh alone doesn't show that). [The wait rule](../../../.cursor/skills/decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)
+  (Fresh alone doesn't show that). [The wait rule](../../../skills/decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)
   says when to stop instead: `Failed`, `CompletedWithWarnings`, or no result after about 10 minutes. Then reprice and
   confirm the new price. Restore the original entry price, refresh the same table once, wait the same way,
   then reprice and confirm the baseline again.
@@ -199,7 +199,7 @@ InProgress. Tell me which step blocks it and why, using only reads. Do not compl
 retry or edit any step. Mark which conclusions come from a measurement on one org.
 ```
 
-- **Verify:** use [troubleshooting](../../../.cursor/skills/troubleshooting/SKILL.md)
+- **Verify:** use [troubleshooting](../../../skills/troubleshooting/SKILL.md)
   to rank explanations, then run the step query in the
   [query pack](query-pack.md#fulfilment). Compare `State`, `ExecutionMessage` and
   `RetryAttempts` on every candidate blocker. Do not retry
@@ -227,7 +227,7 @@ give QB-API-PROD the same steps. Read only: do not change the org or any file. C
 files you used and mark anything inferred.
 ```
 
-- **Paste (chat users):** `.cursor/skills/dro-plans/SKILL.md`, then
+- **Paste (chat users):** `skills/dro-plans/SKILL.md`, then
   `ProductFulfillmentDecompRule.csv` from `datasets/sfdmu/qb/en-US/qb-dro/` and the
   `QB-API` and `QB-API-PROD` rows of `datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv`.
 - **Verify in the org:** run the decomposition-rule query in the

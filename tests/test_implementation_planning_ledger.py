@@ -1,4 +1,4 @@
-"""Tests for .cursor/skills/implementation-planning/scripts/ledger.py (standard library only).
+"""Tests for skills/implementation-planning/scripts/ledger.py (standard library only).
 
     python tests/test_implementation_planning_ledger.py
 
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = (Path(__file__).resolve().parent.parent
-          / ".cursor/skills/implementation-planning/scripts/ledger.py")
+          / "skills/implementation-planning/scripts/ledger.py")
 
 BLIND = """# Example on Revenue Cloud — Build Plan
 

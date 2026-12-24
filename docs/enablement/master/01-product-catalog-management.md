@@ -14,7 +14,7 @@ prerequisites:
   - "QuantumBitBundle + Server2 CML constraint models active (default in QB orgs with `constraints=true`, `constraints_data=true`)"
 sources:
   - "docs/enablement/master/qb-scenario-reference.md — canonical QB scenario reference"
-  - ".cursor/skills/release-enablement/authoring-patterns.md"
+  - "skills/release-enablement/references/authoring-patterns.md"
   - "docs/salesforce/260/revenue-cloud-spring-26-2026-01-15.pdf — master Help PDF § Product Catalog Management (pp 130–326)"
   - "docs/enablement/{248,252,254,256,258}/ — historical exercises (carry-forward references)"
 sections:
@@ -110,7 +110,7 @@ For the full scenario context — customer accounts, partner channel, multi-LE s
 - **How they relate** — bundle composition, component groups, derived/contributing relationships
 - **What rules govern them** — constraint rules (port/type), configuration flows, qualification rules
 
-The PCM data model has 11 core objects (Product2, ProductCategory, ProductClassification, AttributeDefinition, ProductRelatedComponent, ProductSellingModel, etc.) — see `.cursor/skills/revenue-cloud-data-model/domains/pcm.md` for the full schema.
+The PCM data model has 11 core objects (Product2, ProductCategory, ProductClassification, AttributeDefinition, ProductRelatedComponent, ProductSellingModel, etc.) — see `skills/revenue-cloud-data-model/references/domains/pcm.md` for the full schema.
 
 **Why this matters for Infinitech's deal:** every product on Infinitech's quote (QB-COMPLETE bundles, QB-QRack-750 servers, Professional Services, usage products) lives in PCM. The catalog admin's job is to model these well enough that downstream processes — Pricing, Configurator, Transaction, Invoicing — can do their jobs without hand-coding. A well-modeled catalog enables the rest of Revenue Cloud to "just work"; a poorly-modeled one causes ripple-effect issues for every quote, order, and invoice.
 

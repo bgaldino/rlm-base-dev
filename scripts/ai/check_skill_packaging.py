@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Check the plugin manifests and skills.sh.json against the skill tree.
 
-`.cursor/skills/` is the only copy of the skills. The Claude Code and Codex plugin manifests
+`skills/` is the only copy of the skills. The Claude Code and Codex plugin manifests
 and `skills.sh.json` must all point at it, with the repository root as the plugin, and must
 agree with each other. A plugin that ships hooks or an MCP server would install more than the
 skills, so those keys are refused, and so is any file or folder at the repository root that a
 plugin install activates on its own. No manifest may pin `version`: a pinned version keeps every
 installed user on the cached copy until it changes, and with none the commit is the version.
-A symlink or missing file inside a skill is refused here too, as the zip build would.
+A symlink or missing file inside a skill is refused here too, as the zip build would, and so is
+anything at a skill's root other than SKILL.md, README.md and the folders in SKILL_FOLDERS, a
+skill folder with no SKILL.md, and a file directly under `skills/` other than its README.md.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -16,6 +18,7 @@ Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,19 +28,23 @@ import build_skills_zip as zipper  # noqa: E402
 
 PLUGIN_NAME = "revenue-cloud-foundations"
 MARKETPLACE_NAME = "rlm-base"
-SKILLS_PATH = "./.cursor/skills/"
-SKILLS_SH = {"paths": ["./.cursor/skills"]}
+SKILLS_PATH = "./skills/"
+SKILLS_SH = {"paths": ["./skills"]}
 PLUGIN_FILES = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 MARKET_FILE = ".claude-plugin/marketplace.json"
 SKILLS_SH_FILE = "skills.sh.json"
 FORBIDDEN_KEYS = ("hooks", "mcpServers", "commands", "agents", "lspServers", "outputStyles")
+# What a skill folder may hold beside SKILL.md: a sub-file goes in references/, a worked example in
+# examples/, a template to copy or a data file in assets/. A folder inside one of these is fine.
+SKILL_ROOT_FILES = ("SKILL.md", "README.md")
+SKILL_FOLDERS = ("references", "scripts", "assets", "examples", "tests")
 # Paths a plugin install picks up with no manifest key, so one at the repository root would be
 # activated for every user. This is the set Claude Code's documentation names as of 2026-12-18,
 # not a guarantee about later versions. A root `settings.json` is not in that documentation, so
 # it is deliberately not listed. None exists on the real tree (checked 2026-12-18); a future one
-# must be a deliberate decision, not an accident. `skills/` is listed too: the plugin points at
-# .cursor/skills/ explicitly, and a root skills/ folder would be a second copy of the skills.
-AUTO_DISCOVERED = ("skills", "commands", "agents", "hooks/hooks.json", ".mcp.json",
+# must be a deliberate decision, not an accident. The root `skills/` folder is the one such path
+# that is meant to exist: it is the only copy of the skills, and the manifests name it.
+AUTO_DISCOVERED = ("commands", "agents", "hooks/hooks.json", ".mcp.json",
                    ".lsp.json", "output-styles", "workflows", "themes",
                    "monitors/monitors.json", "bin", "SKILL.md")
 
@@ -57,6 +64,32 @@ def load(root: Path, rel: str, problems: list):
         problems.append(f"{rel}: must be a JSON object")
         return None
     return data
+
+
+def layout_problems(root: Path) -> list:
+    """One line per entry that the layout does not allow, directly under skills/ or at a skill's
+    root, and per folder under skills/ with no SKILL.md. Reads git's list
+    (untracked files included, ignored ones not), so a stray local cache is not a finding."""
+    skills = SKILLS_PATH[2:].rstrip("/")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+         "--", skills], capture_output=True, text=True, env=env, check=True).stdout
+    entries = [rel.split("/") for rel in listed.split("\0") if rel]
+    have = {parts[1] for parts in entries if parts[2:] == ["SKILL.md"]}
+    found = {f"{skills}/{parts[1]}/: a skill folder needs a SKILL.md"
+             for parts in entries if len(parts) > 2 and parts[1] not in have}
+    for parts in entries:
+        rel = "/".join(parts)
+        if len(parts) == 2 and parts[1] != "README.md":
+            found.add(f"{rel}: only README.md and skill folders belong directly under {skills}/")
+        elif len(parts) == 3 and parts[2] not in SKILL_ROOT_FILES:
+            found.add(f"{rel}: not allowed at a skill's root; put a sub-file in "
+                      f"{skills}/{parts[1]}/references/ (allowed: {', '.join(SKILL_ROOT_FILES)})")
+        elif len(parts) > 3 and parts[2] not in SKILL_FOLDERS:
+            found.add(f"{'/'.join(parts[:3])}/: not an allowed skill folder "
+                      f"(allowed: {', '.join(SKILL_FOLDERS)}); group files inside references/ instead")
+    return sorted(found)
 
 
 def check(root: Path) -> list:
@@ -124,7 +157,8 @@ def check(root: Path) -> list:
                             "of 2026-12-18)")
     try:
         zipper.refuse_links_and_gaps(root)
-    except ValueError as exc:
+        problems += layout_problems(root)
+    except ValueError as exc:  # a link or gap, or a tree git cannot list: fix that first
         problems.append(f"{SKILLS_PATH}: {exc}")
 
     sh = load(root, SKILLS_SH_FILE, problems)

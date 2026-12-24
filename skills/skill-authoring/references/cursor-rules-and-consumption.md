@@ -1,0 +1,113 @@
+# Cursor Rules for File-Pattern Injection and Testing Non-Cursor Consumption
+
+How a Cursor rule points at a skill, how to test that other tools consume it, and how to
+check that it still works when installed without the repository. The first two sections moved
+here from `SKILL.md`.
+
+## Cursor Rules for File-Pattern Injection
+
+Add a Cursor rule when all of these are true:
+
+1. The guidance is useful exactly when editing a predictable file pattern.
+2. Forgetting the guidance commonly causes review churn or unsafe changes.
+3. The rule can be short and point to a canonical skill or `AGENTS.md` section.
+4. Non-Cursor agents have an equivalent readable source.
+
+Create `.cursor/rules/<topic>.mdc` with frontmatter like:
+
+```yaml
+---
+description: Short reminder for the rule picker
+globs:
+  - path/or/glob/**/*.ext
+alwaysApply: false
+---
+```
+
+Then include:
+
+- A short heading.
+- 3-6 quick checks.
+- A link to the canonical skill or `AGENTS.md` section.
+
+After adding a rule:
+
+1. Add it to the `skills/README.md` File-Specific Rules table, which is
+   the canonical list. `AGENTS.md` points at it and needs no edit.
+2. Confirm it does not replace the skill; it should only route or remind.
+
+---
+
+## Testing Non-Cursor Consumption
+
+Run these checks before committing a new or materially changed skill:
+
+Run `python scripts/ai/analyze_agent_tooling.py check` first. It gates discovery
+metadata, native link targets/Git modes, local navigation file targets and the
+root byte ceiling alongside the existing baseline checks. Stage new symlinks
+before checking their Git modes. See [scope and exclusions](../../../scripts/ai/README.md)
+for link syntax and private-reference handling. Static checks complement the
+client smoke tests below; they do not establish native client discovery.
+
+
+1. **Discovery from repository entry points**
+   - Parse the entry point's YAML frontmatter. Check that `name` matches the
+     directory and that both fields meet the [constraints](front-matter.md#discovery-metadata). Read the
+     description alone to confirm it identifies when to choose this skill.
+   - For a **top-level skill**: confirm the generated `AGENTS.md` Skill Index lists its
+     name and the router links it (`generate_skill_manifest.py --check` and the skill
+     index parity check enforce both).
+   - For a **sub-file**: confirm the parent `SKILL.md` describes it. That is the
+     only registry — `AGENTS.md` deliberately has no second-level index, so a
+     sub-file its parent omits cannot be found from any entry point. This is
+     enforced: `python scripts/ai/analyze_agent_tooling.py check` fails on any
+     sub-file its parent does not name.
+   - Confirm `skills/README.md` lists top-level skills.
+   - Confirm both native discovery link sets match the canonical skill
+     directories and resolve to them, including their supporting files.
+   - Confirm `.github/copilot-instructions.md` still points agents to
+     `AGENTS.md` and `skills/*/SKILL.md`.
+2. **Manifest resolution**
+   - Run `python scripts/ai/skill_manifest.py --check` when the manifest changes.
+   - Run `python scripts/ai/skill_manifest.py --list-skills foundations` and
+     confirm the new skill appears when it is manifest-registered.
+3. **Plain-file readability**
+   - Open the skill with `sed -n '1,160p' skills/<name>/SKILL.md` and
+     confirm a non-Cursor agent can understand the entry conditions, DO NOT
+     rules, examples, and validation checks without hidden Cursor context.
+4. **Rule parity**
+   - If a Cursor rule was added, confirm the rule points to the skill and the
+     same guidance is available outside Cursor.
+5. **Doc consistency**
+   - Follow `skills/doc-consistency/SKILL.md` before PR.
+
+---
+
+## Testing a no-clone install
+
+A skill reaches people three ways besides a clone: the skills zip, `npx skills add`, and a
+plugin. The zip carries the skill folders and `LICENSE.txt`, the installer the skill folders;
+neither carries `scripts/` or `docs/`. A plugin install is a copy of the whole repository, but
+not a clone to build from. The routes, and which have
+been tried in which client, are in the
+[install guide](../../../docs/guides/agent-skill-discovery.md); do not restate them in a skill.
+
+Before committing a new or materially changed skill:
+
+1. **Packaging.** `python scripts/ai/check_skill_packaging.py` passes: the plugin manifests and
+   `skills.sh.json` still point at `skills/`, and no skill holds a symlink.
+2. **The zip holds the skill.** Build one into a scratch folder with
+   `python scripts/ai/build_skills_zip.py --out <dir> --version test` and list it: the skill's
+   folder is there with every file its `SKILL.md` links to inside the folder. Only git-tracked
+   files are packed, so stage new files first.
+3. **It reads without the repository.** Open the packed `SKILL.md` alone. The Needs line names
+   what a reader needs; a link that leaves `skills/` is dead there, so anything the
+   reader must have to plan is in the folder, and the rest is named as a repository path.
+4. **Its needs are honest.** A step that runs a repository script needs the repository's files
+   (plugin or clone); a step that runs `cci` or the build harness, with no stated
+   alternative, needs a clone with the build toolchain. The rule is under
+   [Index metadata](front-matter.md#index-metadata), and
+   `python scripts/ai/propose_skill_doors.py` gives a first pass.
+
+These are static checks. They do not show that a client discovers the installed skill; record a
+client test in the install guide's verified table, not here.

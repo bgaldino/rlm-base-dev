@@ -17,9 +17,9 @@ Safety model (see ``_delete.py``):
   * **``baseReference`` guard.** Inherited (standard-base) artifacts cannot be
     deleted — the script refuses them up front with an actionable message
     instead of surfacing the opaque platform error.
-  * **Active-state guard (live-verified).** The platform blocks *every* delete
-    while the version is active. The script refuses up front and points you to
-    ``--deactivate-first`` (deactivate, then delete in one run).
+  * **Active-state guard (live-verified).** The platform blocks most deletes
+    while the version is active. The script refuses every delete then and points
+    you to ``--deactivate-first`` (deactivate, then delete in one run).
 
 Modes (mutually exclusive):
   --deactivate-only          Soft-disable the definition; delete nothing (DEFAULT
@@ -110,8 +110,8 @@ def main(argv=None) -> int:
     parser.add_argument("--cascade", action="store_true",
                         help="With --delete-artifact, also delete the target's custom dependents.")
     parser.add_argument("--deactivate-first", action="store_true",
-                        help="Deactivate the definition before deleting (deletes are "
-                             "blocked while active). Otherwise an active definition is refused.")
+                        help="Deactivate the definition before deleting. Without it, "
+                             "a delete on an active definition is refused.")
     parser.add_argument("--confirm-delete", action="store_true",
                         help="Actually perform the hard delete. Without it, delete modes "
                              "only PREVIEW the teardown plan (no mutation).")

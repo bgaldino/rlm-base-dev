@@ -4,7 +4,7 @@
 
 On Day 2 you plan a Revenue Cloud build from the QuantumBit Commercial Quoting & Costing
 Tool, a fictional workbook your facilitator shares. The
-[implementation-planning skill](../../../.cursor/skills/implementation-planning/SKILL.md)
+[implementation-planning skill](../../../skills/implementation-planning/SKILL.md)
 asks you intake questions, writes the plan, and stops for your approval before anything
 is built. Every file the plan and the build create goes into one folder, the **pack**.
 

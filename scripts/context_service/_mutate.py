@@ -32,23 +32,23 @@ Three properties make this distinct from a raw PATCH:
      creating a **new** ``ContextAttributeMapping`` (+ its
      ``ContextAttrHydrationDetail``) on an existing node mapping. The attribute
      and node it targets may be inherited (this is the additive-binding case
-     ``apply_context_plan.py`` reaches through the whole-body PATCH); no
+     ``apply_context_plan.py`` reaches through the node-mapping PATCH); no
      inheritance refusal. Sibling-loss-safe by construction — a granular POST
      touches only the one new row, never re-emitting siblings.
    * ``remove-tag`` delegates to :class:`_delete.ContextDeleter`, which refuses
      an inherited tag.
 
 2. **Op-specific active-state guard (the ADD-vs-MODIFY/DELETE asymmetry).** The
-   platform rule is literal in its own error text — "Cannot **modify/delete** an
-   active context definition": **adding a new child is allowed on an active
-   version; modifying or deleting an *existing* artifact is blocked.** So by wire
-   operation:
+   platform's error text reads "Cannot **modify/delete** an active context
+   definition", but not every endpoint enforces it: **adding a new child is
+   allowed on an active version; many edits and deletes of an *existing* artifact
+   are blocked.** By wire operation:
 
    * ``add-tag`` — POSTs a **new** child tag → **allowed on an active version**.
    * ``add-mapping`` — POSTs a **new** ``ContextAttributeMapping`` (+ hydration
      detail) via SObject REST → **allowed on an active version** (a pure insert,
      live-verified 2026-07-08). This is the granular, sibling-safe alternative
-     to the whole-body node-mapping PATCH.
+     to the ``context-node-mappings`` PATCH.
    * ``set-transient`` — an ``IsTransient`` SObject **PATCH of an existing
      attribute** → **BLOCKED on an active version** (``RECORD_UPDATE_FAILED``
      "Cannot modify/delete an active context definition"). Needs
@@ -89,9 +89,9 @@ from ._delete import ContextDeleter, DeletePreflightError, build_artifact_catalo
 # refuses_inherited: the op modifies an existing base artifact → block inherited.
 # requires_inactive: the op is blocked by the platform while the version active.
 #   Live-verified rule (v67.0): the platform allows *adding a new child* on an
-#   active version but blocks *modifying or deleting an existing artifact*
-#   ("Cannot modify/delete an active context definition"). So every op except
-#   the pure insert (add-tag) requires the version to be inactive.
+#   active version but blocks many edits and deletes of an existing artifact
+#   ("Cannot modify/delete an active context definition"), including the three
+#   marked below. The pure inserts (add-tag, add-mapping) run on an active one.
 OP_RULES = {
     "set-transient":       {"refuses_inherited": True,  "requires_inactive": True},
     "set-default-mapping": {"refuses_inherited": False, "requires_inactive": True},
@@ -370,9 +370,9 @@ class ContextMutator:
         mapping, by creating a new ``ContextAttributeMapping`` + its
         ``ContextAttrHydrationDetail`` via SObject REST.
 
-        This is the granular, **sibling-safe** alternative to the whole-body
-        Connect node-mapping PATCH (which re-emits every sibling and, on a root
-        node, tripped the ``mappedContextNodeId`` shape guard). A pure insert:
+        This is the granular, **sibling-safe** alternative to the Connect
+        ``context-node-mappings`` PATCH, for which the tool re-emits the custom
+        siblings. A pure insert:
         it never touches an existing row, so no siblings can be lost and it runs
         on an **active** version.
 
@@ -440,9 +440,12 @@ class ContextMutator:
                     f"{node_name}.{target['name']} on '{mapping_name}' is already "
                     f"bound to {current}, not the requested {requested_binding}. "
                     f"Rebinding an existing field is not supported by --add-mapping "
-                    f"(a pure insert). Remove the existing binding first "
-                    f"(deactivate + delete the ContextAttrHydrationDetail via "
-                    f"describe_context.py), then re-run --add-mapping."
+                    f"(a pure insert). If the mapping row is custom (no baseReference in "
+                    f"describe_context.py --json) and bound to one field of {sobject}, PATCH "
+                    f"QueryAttribute on its ContextAttrHydrationDetail via SObject REST; the "
+                    f"attribute stays bound throughout. For any other custom binding, delete that "
+                    f"record, then re-run --add-mapping; the attribute is unbound until the re-run. "
+                    f"Do not change an inherited binding."
                 )
         noop = complete  # complete AND matching, per the guard above
         repair = bool(existing and not complete)

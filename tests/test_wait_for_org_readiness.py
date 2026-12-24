@@ -6,7 +6,7 @@ started have both finished. What matters:
   current flags: when: conditions are evaluated, nested flows followed, step options win
   over task options, and names dedupe case-insensitively as the refresh task does;
 - a rebuild in flight is not done, even when an earlier build completed (the build starts
-  one at step 34 on an org that may already have one);
+  one at step 27.4 on an org that may already have one);
 - a build inherited from a template is not done, and a failed build fails at once rather
   than waiting out the timeout;
 - a running refresh, a table not built in this org, a Stale table or a Failed one is not
@@ -28,6 +28,7 @@ Stdlib plus jinja2 (a CumulusCI dependency). Run with: python tests/test_wait_fo
 """
 import importlib.util
 import json
+import re
 import sys
 import types
 import unittest
@@ -283,7 +284,7 @@ class DecisionTableState(unittest.TestCase):
         state, detail, _ = mod.decision_table_state(
             anon(compiled=False, problem="Invalid type: RLM_DecisionTableManagerController"), ["A"])
         self.assertEqual(state, mod.FAILED)
-        self.assertIn("deploy_post_utils", detail)
+        self.assertIn("deploy_post_build_support", detail)
 
     def test_any_other_exception_or_unreadable_output_fails(self):
         state, detail, _ = mod.decision_table_state(anon(message="System.LimitException: Too many SOQL queries"), ["A"])
@@ -507,8 +508,9 @@ class Polling(unittest.TestCase):
     """_run_task against canned responses, with sleep and the clock stubbed."""
 
     def run_task(self, dt_results, index_results, project=None, org_config=None, **options):
+        """The canned lists are written for a check every 30 seconds; poll_seconds=None is the task's default."""
         task = object.__new__(mod.WaitForOrgReadiness)
-        task.options = options
+        task.options = {"poll_seconds": "30", **options}
         task.org_config = org_config or types.SimpleNamespace(instance_url="https://x.example", access_token="t")
         task.project_config = project or project_refreshing("Price Book Entries", "Asset Rate")
         task.logger = unittest.mock.Mock()
@@ -533,11 +535,17 @@ class Polling(unittest.TestCase):
                 return _reply(next(dt))
             return _reply(next_index())
 
-        clock = iter(range(0, 100000, 30))
+        now = [0]    # a check takes no time; only the sleeps between checks move the clock
+        self.slept = []
+
+        def sleep(seconds):
+            self.slept.append(seconds)
+            now[0] += seconds
+
         requests = types.SimpleNamespace(get=fake_get, RequestException=_RequestException)
         with unittest.mock.patch.dict(sys.modules, {"requests": requests}), \
-             unittest.mock.patch.object(mod.time, "sleep"), \
-             unittest.mock.patch.object(mod.time, "monotonic", side_effect=lambda: next(clock)):
+             unittest.mock.patch.object(mod.time, "sleep", side_effect=sleep), \
+             unittest.mock.patch.object(mod.time, "monotonic", side_effect=lambda: now[0]):
             result = task._run_task()
         return result, calls
 
@@ -567,7 +575,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(sum(u.endswith("snapshots") for u in calls), 3)
 
     def test_a_rebuild_that_shows_up_after_an_earlier_build_read_done_is_waited_on(self):
-        # Rerun: the first poll sees only the earlier build; step 34's rebuild shows up later.
+        # Rerun: the first poll sees only the earlier build; step 27.4's rebuild shows up later.
         earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
         rebuilding = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         rebuilt = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("COMPLETED", "2026-10-28T10:00:00.000Z"))
@@ -668,12 +676,74 @@ class Polling(unittest.TestCase):
         result, _ = self.run_task([stale] * 9 + [_RequestException("reset")] * 4 + [running, DONE_TABLES], [BUILT])
         self.assertIn("elapsed_seconds", result)
 
-    def test_a_probe_that_throws_is_retried_a_couple_of_polls_then_fails(self):
+    def test_a_probe_that_throws_is_retried_for_a_minute_then_fails(self):
         limit = anon(message="System.LimitException: Too many SOQL queries: 101")
-        result, _ = self.run_task([limit, limit, DONE_TABLES, DONE_TABLES], [BUILT])
-        self.assertIn("elapsed_seconds", result)
+        result, _ = self.run_task([limit] * 6 + [DONE_TABLES], [BUILT], poll_seconds=None)
+        self.assertEqual(result, {"elapsed_seconds": 60})
         with self.assertRaisesRegex(Exception, "Too many SOQL"):
-            self.run_task([limit] * 10, [BUILT])
+            self.run_task([limit] * 20, [BUILT], poll_seconds=None)
+        self.assertEqual(sum(self.slept), 60)
+
+    def test_by_default_it_checks_every_10_seconds_for_up_to_20_minutes(self):
+        building = snapshots(log("IN_PROGRESS", None))
+        with self.assertRaisesRegex(Exception, "Still pending after 1200s"):
+            self.run_task([DONE_TABLES] * 200, [building], poll_seconds=None)
+        self.assertEqual(self.slept, [10] * 120)
+        for option, default in (("poll_seconds", "10"), ("timeout_seconds", "1200")):
+            self.assertIn(f"Default: {default}.", mod.WaitForOrgReadiness.task_options[option]["description"])
+
+    def test_no_build_step_or_task_sets_its_own_interval_or_limit(self):
+        import yaml
+        cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+        names = ("wait_for_org_readiness", "wait_for_snapshot_org_readiness")
+        options = [cci["tasks"][n].get("options") or {} for n in names]
+        options += [s.get("options") or {} for f in cci["flows"].values() for s in (f.get("steps") or {}).values()
+                    if s.get("task") in names]
+        self.assertEqual(len(options), 4)    # two tasks, each run by one step
+        self.assertFalse({"poll_seconds", "timeout_seconds"} & {k for o in options for k in o})
+
+    def test_the_index_build_starts_once_after_every_step_that_changes_what_it_indexes(self):
+        import json
+        import yaml
+        cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+
+        def walk(flow):
+            for number, step in sorted(cci["flows"][flow]["steps"].items(), key=lambda kv: float(kv[0])):
+                if step.get("flow"):
+                    yield from walk(step["flow"])
+                else:
+                    yield step["task"], step.get("when")
+
+        steps = list(walk("prepare_rlm_org"))
+        names = [task for task, _ in steps]
+        # Once and with no condition: the wait at the end expects a build whatever the flags.
+        self.assertEqual([when for task, when in steps if task == "rebuild_search_index"], [None])
+        self.assertEqual(names[-1], "wait_for_org_readiness")
+        # prepare_pricing_discovery ends with it, so the build harness times it inside step 27.
+        self.assertEqual(list(walk("prepare_pricing_discovery"))[-1][0], "rebuild_search_index")
+        started = names.index("rebuild_search_index")
+        for task in ("insert_quantumbit_pcm_data", "insert_quantumbit_pricing_data",
+                     "insert_qb_guidedselling_products_data", "configure_search_index",
+                     "configure_product_discovery_settings"):
+            self.assertNotIn(task, names[started:])
+            self.assertIn(task, names[:started])
+        # Every later step but the permission set assignments and table refreshes, by name. A step
+        # added there has to be judged: if it changes products or the index configuration, it
+        # belongs before the index build; if not, add it here.
+        later = [t for t in names[started + 1:]
+                 if t != "assign_permission_sets" and not t.startswith("refresh_dt_")]
+        self.assertEqual(later, [
+            "deploy_post_large_stx_settings", "deploy_post_large_stx", "seed_large_deal_billing_treatment",
+            "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
+            "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
+            "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
+            "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
+            "stamp_git_commit", "wait_for_org_readiness"])
+        plan = json.loads((REPO / cci["tasks"]["insert_scratch_data"]["options"]["pathtoexportjson"]
+                           / "export.json").read_text())
+        loaded = {re.search(r"\bFROM\s+(\w+)", o["query"], re.I).group(1)
+                  for group in [plan, *plan.get("objectSets", [])] for o in group.get("objects", [])}
+        self.assertEqual(loaded, {"Account", "Contact", "BillingAccount"})
 
     def test_a_verdict_read_from_the_probe_output_fails_at_once(self):
         # Every expected table inactive, or none readable: the next poll would say the same.
@@ -686,7 +756,7 @@ class Polling(unittest.TestCase):
 
     def test_a_probe_that_does_not_compile_fails_at_once(self):
         broken = anon(compiled=False, problem="Invalid type: RLM_DecisionTableManagerController")
-        with self.assertRaisesRegex(Exception, "deploy_post_utils"):
+        with self.assertRaisesRegex(Exception, "deploy_post_build_support"):
             self.run_task([broken, DONE_TABLES], [BUILT])
 
     def test_a_failed_index_build_fails_at_once(self):
@@ -749,14 +819,14 @@ class Polling(unittest.TestCase):
         pending = probe(table("Price Book Entries"), table("Asset Rate", "Stale", "In Progress"))
         with self.assertRaises(Exception) as caught:
             self.run_task([pending, DONE_TABLES], [BUILT, _Response("unavailable", status=503)],
-                          timeout_seconds="60", poll_seconds="30")
+                          timeout_seconds="30")
         self.assertIn("The last check failed", str(caught.exception))
         self.assertIn("503", str(caught.exception))
 
     def test_times_out_naming_only_what_is_pending(self):
         building = snapshots(log("IN_PROGRESS", None))
         with self.assertRaises(Exception) as caught:
-            self.run_task([DONE_TABLES] * 10, [building] * 10, timeout_seconds="90", poll_seconds="30")
+            self.run_task([DONE_TABLES] * 10, [building] * 10, timeout_seconds="90")
         self.assertIn("Search index", str(caught.exception))
         self.assertNotIn("Decision tables", str(caught.exception))
 

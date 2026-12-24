@@ -16,7 +16,7 @@ on:
       - "AGENTS.md"
       - ".github/copilot-instructions.md"
       - ".claude/skill-manifest.yml"
-      - ".cursor/skills/**"
+      - "skills/**"
       - ".cursor/rules/**"
       - ".agents/**"
       - "scripts/ai/**"

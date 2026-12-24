@@ -1,12 +1,12 @@
 # Data Plans
 
-[Home](../../README.md) · [Documentation](../index.md) · [Data-plan skill](../../.cursor/skills/sfdmu-data-plans/SKILL.md)
+[Home](../../README.md) · [Documentation](../index.md) · [Data-plan skill](../../skills/sfdmu-data-plans/SKILL.md)
 
 Run commands from the repository root. Validation reports are regenerable output:
 write them to a temporary directory and do not commit them.
 
-> **Working with a coding agent?** Use the [sfdmu-data-plans](../../.cursor/skills/sfdmu-data-plans/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [sfdmu-data-plans](../../skills/sfdmu-data-plans/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 
 - [SFDMU plans and validation](#sfdmu-data-plans)
@@ -22,7 +22,7 @@ Data plans provide the reference data loaded during org setup. This project uses
 > and the target org's existing data. Read the per-plan README before reloading.
 > `qb-pricing`, `qb-rates`, `qb-rating` and `qb-rating-entitlements` match existing rows
 > and delete nothing, so they reload a built org cleanly. Fields locked on
-> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
+> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../skills/sfdmu-data-plans/references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 > for these limitations and [Composite Key Optimizations](../../docs/references/sfdmu-composite-key-optimizations.md)
 > for migration history.
 
@@ -96,7 +96,7 @@ datasets/sfdmu/
 └── extractions/       # extract output: <plan-name>/<timestamp>/ and .../processed/
 ```
 
-**Examples:** `datasets/sfdmu/qb/en-US/qb-pcm`, `datasets/sfdmu/mfg/en-US/mfg-pcm`. The `mfg` plans are not part of the default build: no CCI task, flow or flag in `cumulusci.yml` loads them, so they are loaded by hand (see [`datasets/sfdmu/mfg/README.md`](../../datasets/sfdmu/mfg/README.md)). The `q3-*` plans (`q3-pcm`, `q3-pricing`, `q3-tax`, `q3-billing`, `q3-dro`, `q3-rating`, `q3-rating-entitlements`, `q3-rates`) are wired, but load only when `q3` is on and `qb` is off (defaults `q3: false`, `qb: true`); most also need their feature flags (`q3-tax`: `tax`; `q3-billing`: `billing` and `tax`; `q3-dro`: `dro`; `q3-rating` and `q3-rating-entitlements`: `rating`; `q3-rates`: `rating` and `rates`); the tax, billing, rating and rates loads also skip on `refresh`.
+**Examples:** `datasets/sfdmu/qb/en-US/qb-pcm`, `datasets/sfdmu/mfg/en-US/mfg-pcm`. The `mfg` plans are not part of the default build: no CCI task, flow or flag in `cumulusci.yml` loads them, so they are loaded by hand (see [`datasets/sfdmu/mfg/README.md`](../../datasets/sfdmu/mfg/README.md)). The `q3-*` plans (`q3-pcm`, `q3-pricing`, `q3-tax`, `q3-billing`, `q3-dro`, `q3-rating`, `q3-rating-entitlements`, `q3-rates`) load on top of the qb plans, when both `qb` and `q3` are on (defaults `qb: true`, `q3: false`); most also need their feature flags (`q3-tax`: `tax`; `q3-billing`: `billing` and `tax`; `q3-dro`: `dro`; `q3-rating` and `q3-rating-entitlements`: `rating`; `q3-rates`: `rating` and `rates`); the tax, billing, rating and rates loads also skip on `refresh`. The q3 `extract_*` tasks and most of the qb ones do not filter by data set, so from an org with both data sets keep only the rows of the plan you are refreshing.
 For this standard shape/locale/plan layout, `ExtractSFDMUData` defaults to
 `datasets/sfdmu/extractions/<plan-name>/<timestamp>/`, with post-processed CSVs
 under `processed/`. The default base is derived from the plan's directory depth:

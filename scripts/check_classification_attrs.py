@@ -2,7 +2,7 @@
 """Compare ProductClassificationAttr values in an org against a PCM plan's CSV (read-only).
 
 Checks whether a one-pass load left classification attributes at their attribute definition's
-values instead of the plan's (PCM load fact (a) in `product-catalog-modeling/catalogs-and-loading.md`,
+values instead of the plan's (PCM load fact (a) in `product-catalog-modeling/references/catalogs-and-loading.md`,
 observed on another plan: a second, update pass applied the plan's values). The QuantumBit qb-pcm
 plan matched 36 of 36 rows after one pass, so it needs no second load. This reads the org with one
 SOQL query (`sf data query`, no writes) and reports every row whose value differs from the plan

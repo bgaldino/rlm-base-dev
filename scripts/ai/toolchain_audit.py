@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the read-only toolchain audit (.cursor/skills/toolchain/workstation-audit.md).
+"""Run the read-only toolchain audit (skills/toolchain/references/workstation-audit.md).
 
 The audit's tables say what each check expects and where its fix is documented; the
 commands live here, keyed by section and check id, so nobody has to pick a command out

@@ -1,0 +1,80 @@
+# `cumulusci.yml` in this project: orgs, common flags, anchors and task classes
+
+Part of the `cci-orchestration` skill ([`SKILL.md`](../SKILL.md)). Read this to find a scratch org config, what a common flag does, an
+anchor's name, or the task class that already does a job. The generated references list every task, flow and flag.
+
+## Scratch org definitions
+
+Scratch org configs in `orgs/` (organized into subfolders). Key orgs:
+- `beta` / `dev` / `ent` / `ent-mfg` — standard development (root)
+- `orgs/internal/` — sandbox-derived shapes (dev-sb0, dev-r1, ent-sb0, etc.)
+- `orgs/tfid/` — Trialforce-based orgs (tfid-cdo, tfid-cdo-rlm, tfid-pde, tfid-sdo, tfid-qb-tso, etc.)
+
+## Common feature flags
+
+Boolean flags control which features are deployed. The full list, with the current count, defaults and uses, is in the
+generated [`feature-flags.md`](feature-flags.md). Common flags:
+
+| Flag | Default | Purpose |
+|------|---------|---------|
+| `qb` | `true` | Include QuantumBit product data |
+| `tso` | `false` | Trialforce Source Org mode |
+| `billing` | `true` | Enable billing features |
+| `rating` | `true` | Insert rating design-time data |
+| `rates` | `true` | Insert rate cards |
+| `ux` | `true` | Assemble/deploy dynamic UX |
+| `dro` | `true` | Dynamic Revenue Orchestration |
+| `constraints` | `true` | Constraint Builder |
+| `prm` | `true` | Partner Relationship Management |
+| `docgen` | `true` | Document Generation |
+| `utils` | `true` | Optional demo and admin tools (`post_utils`) |
+
+Flags are referenced in flow `when:` clauses:
+```yaml
+when: project_config.project__custom__billing
+```
+
+Compound conditions are supported:
+```yaml
+when: project_config.project__custom__billing and not project_config.project__custom__refresh
+when: org_config.scratch and not project_config.project__custom__tso
+```
+
+## YAML anchors
+
+The file uses YAML anchors (`&name`) extensively for:
+- **Repo-owned permission set lists** (`&ps_quantumbit`, `&ps_docgen`, etc.). The platform's licenses,
+  permission sets and groups are not anchors: they are the `sets` of `config/access_catalog.yml`, which a step
+  names with `task: assign_org_access` and `options: {access_set: <name>}`
+- **Decision table lists** (`&dt_rating_decision_tables`, etc.)
+- **Context definition settings** (`&sales_transaction_context_name`, etc.)
+- **Dataset paths** (`&quantumbit_product_dataset`, etc.)
+- **Sleep durations** (`&sleep_default`)
+
+These anchors are referenced with `*name` in task/flow options.
+
+## Custom task classes
+
+The Python files in `tasks/` define this project's custom CCI task classes. The table lists the main ones by category, with the
+base class each `class` statement names. It is not complete: the **Class** line of each custom task in the generated
+[`tasks-reference.md`](tasks-reference.md) names the class that task runs.
+
+| Category | Classes | Base class |
+|----------|---------|------------|
+| SFDMU data ops | `LoadSFDMUData`, `ExtractSFDMUData`, `TestSFDMUIdempotency` | `SFDXBaseTask`, `BaseSalesforceTask` (both) |
+| SFDMU data ops | `DeleteSFDMUData` | `BaseSalesforceTask` |
+| REST/Connect API | `ExtendStandardContext`, `ManageContextDefinition` | `SFDXBaseTask`, `BaseSalesforceTask` (both) |
+| REST/Connect API | `RefreshDecisionTable` | `SFDXBaseTask` |
+| REST/Connect API | `ManageDecisionTables` | `BaseTask` |
+| REST/Connect API | `ManageExpressionSets`, `ManageTransactionProcessingTypes` | `BaseSalesforceTask` |
+| Tooling API | `ManageFlows` | `BaseSalesforceTask` |
+| Metadata deploy | `AssembleAndDeployUX`, `StampGitCommit` | `SFDXBaseTask` |
+| Metadata deploy | `CleanupSettingsForDev` | `BaseSalesforceTask` |
+| Metadata deploy | `FixDocumentTemplateBinaries` | `BaseSalesforceApiTask` |
+| Metadata deploy (deploy-zip transforms) | `DeployWithFragments`, `DeployWithAwsAccountId` | `Deploy` |
+| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseSalesforceTask` |
+| Local-only (no org) | `ValidateSetup` | `BaseTask` |
+| Community/PRM | `DeployNetworkMetadata` | `Deploy` |
+| Community/PRM | `DeployNetworkMetadataWithFragments` | `DeployWithFragments`, `DeployNetworkMetadata` (both) |
+| CML (Constraints) | `ExportCML`, `ImportCML` | `CMLBaseTask` (in `tasks/rlm_cml.py`, a `BaseSalesforceTask`) |
+| CML (Constraints) | `ValidateCML` | `BaseTask` |

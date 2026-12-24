@@ -10,7 +10,7 @@ the README below and three changes for the sample portal user: the Network deplo
 from a 264 template.
 
 The flow below is a build step: it needs a clone with the build toolchain (`build`). If you
-were given an org and work with a coding agent, [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md)
+were given an org and work with a coding agent, [setup-tiers](../../skills/setup-tiers/SKILL.md)
 says what your setup can run.
 
 Deploy through the `prepare_billing_portal` flow. When `billing` and `billing_portal` are true, it

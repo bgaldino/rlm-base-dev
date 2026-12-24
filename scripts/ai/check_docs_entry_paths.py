@@ -33,7 +33,7 @@ GUIDES = "docs/guides"
 
 RETIRED_NAME = re.compile(r"headless[ \t]+360", re.IGNORECASE)   # read a line at a time
 RETIRED_NAME_ALLOWED = (
-    ".cursor/skills/mcp-integration/salesforce-mcp-server.md",  # the retirement timeline
+    "skills/mcp-integration/references/salesforce-mcp-server.md",  # the retirement timeline
     "scripts/ai/check_docs_entry_paths.py",
     "tests/test_check_docs_entry_paths.py",
 )
@@ -48,7 +48,7 @@ CLONE_ALLOWED = (
     "docs/guides/agent-skill-discovery.md",  # get the skills, including the clone route
     "docs/guides/local-installation.md",     # install the build toolchain
     "CONTRIBUTING.md",                       # fork and clone to contribute
-    ".cursor/skills/todo-tracker/SKILL.md",  # clones the maintainers' tracker, not this repo
+    "skills/todo-tracker/SKILL.md",  # clones the maintainers' tracker, not this repo
     # the Docker path is a build path, and its clone needs a Windows symlink setting
     "docs/guides/workshop/docker-path-for-windows.md",
 )

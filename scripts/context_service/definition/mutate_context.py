@@ -65,7 +65,7 @@ Examples
 
     # bind a header attribute to a Quote field on the SalesTransaction root node
     # (granular, sibling-safe — the fix for applying an additive mapping to a
-    #  root node; the whole-body PATCH path tripped the shape guard). Runs while
+    #  root node; the node-mapping PATCH path tripped the shape guard). Runs while
     #  the definition is active.
     python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \

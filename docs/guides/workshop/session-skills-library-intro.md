@@ -1,6 +1,6 @@
 # Intro: the skills library (Amsterdam 60 min, Paris 30 min)
 
-[Workshop index](README.md) · [Prep page](../partner-workshop-prep.md) · [Outcome guide](../outcome-guide.md) · [Skill catalog](../../../.cursor/skills/README.md)
+[Workshop index](README.md) · [Prep page](../partner-workshop-prep.md) · [Outcome guide](../outcome-guide.md) · [Skill catalog](../../../skills/README.md)
 
 **Goal:** by the end of this session you can say what the skills library is, what it is
 for and what it is not, who it is written for, which setup suits you, and
@@ -37,21 +37,21 @@ to right and tells you how to prove it.
 
 | Part | Where | What it is for |
 |---|---|---|
-| Skills (52 at this release) | `.cursor/skills/<name>/SKILL.md` and linked sub-files | One task area each: pricing setup, decision tables, ramped quotes, DRO plans, implementation planning, and so on |
-| Skill catalog (router) | `.cursor/skills/README.md` | "I need to…" → skill. The agent's index |
+| Skills (52 at this release) | `skills/<name>/SKILL.md` and linked sub-files | One task area each: pricing setup, decision tables, ramped quotes, DRO plans, implementation planning, and so on |
+| Skill catalog (router) | `skills/README.md` | "I need to…" → skill. The agent's index |
 | Outcome guide | `docs/guides/outcome-guide.md` | The people's index: start from the result you want |
 | Example prompts | `docs/guides/example-prompts.md` | Starters with the four-part shape (outcome, skill, scope, proof) |
 | Project rules | `AGENTS.md` | Safety rules every agent reads first |
 | What the skills point at | `datasets/`, `force-app/`, `scripts/`, `docs/` | The data plans, metadata, scripts and Help snapshots the skills cite. An agent that has these files (a plugin install or a clone) answers better than one given a pasted file |
 
-The `.cursor` folder name is historical. The skills are plain Markdown and work with
-any assistant that can read text. `.claude/skills/` and `.agents/skills/` are links to
-the same files, so coding agents find them natively in a clone.
+The skills are plain Markdown and work with any assistant that can read text.
+`.claude/skills/` and `.agents/skills/` hold links to the same files, so coding agents
+find them natively in a clone.
 
 ### Anatomy of a skill (show the decision-tables skill)
 
-Open [decision-tables/SKILL.md](../../../.cursor/skills/decision-tables/SKILL.md)
-and its linked [discovery.md](../../../.cursor/skills/decision-tables/discovery.md).
+Open [decision-tables/SKILL.md](../../../skills/decision-tables/SKILL.md)
+and its linked [discovery.md](../../../skills/decision-tables/references/discovery.md).
 
 1. **Front matter `description`.** How an agent decides the skill applies. Read it first.
 2. **Quick Rules.** The few rules that prevent most mistakes ("refresh after any
@@ -90,7 +90,7 @@ where to report a gap.
 |---|---|---|
 | Solution architect or functional consultant | Learn a feature, plan from a customer's source, check a design against the platform | Outcome guide, implementation-planning, product-catalog-modeling, pricing-setup |
 | Developer or technical architect | Build with a coding agent: data plans, procedures, Apex, LWC, APIs | rlm-business-apis, sfdmu-data-plans, expression-sets, apex-authoring |
-| Admin or support (day 2) | Keep a built org healthy: stale lookups, index, approvals, billing runs | decision-tables, troubleshooting, billing-operations, headless-org-operations |
+| Admin or support (day 2) | Keep a built org healthy: stale lookups, index, approvals, billing runs | decision-tables, troubleshooting, billing-operations, billing-payments, headless-org-operations |
 | Presales or SE | Prepare and run demos on a QuantumBit org | qb-demo-script, txn-data-harness, ramped-quotes |
 | Trainer or enablement lead | Re-run these labs with your teams | This workshop, example prompts, outcome guide |
 | Contributor | Fix a gap you found | skill-authoring, CONTRIBUTING.md |
@@ -99,12 +99,12 @@ where to report a gap.
 
 Every skill says under its title what it needs. There are four setups, each with a short
 label. The [discovery guide](../agent-skill-discovery.md) has the install routes; the
-[`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill tells you which setups you have.
+[`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill tells you which setups you have.
 
 | Setup | You need | Good for | Limits |
 |---|---|---|---|
 | **The skill files only** (`knowledge`) | Either a browser, GitHub access and a chat assistant your employer allows, pasting skills; or a coding agent (Claude Code, Cursor, Codex, Copilot) with the skills installed. No clone | Every lab: ask with a skill, then verify in the org UI. Reading and planning with a skill whose Needs line asks for nothing more | The assistant cannot see your org. Pasting gives partial context: paste linked files when asked. A zip or installer install has the skills only: the data plans, scripts and Help snapshot they cite are read on GitHub |
-| **A Salesforce MCP Server connector on a prepared org** (`mcp`) | The connector, set up for that org ([how](../../../.cursor/skills/mcp-integration/salesforce-mcp-server.md)) | Not used in these labs. Measured so far: two catalog reads that matched the `sf` CLI, and one record create ([the record](../../../.cursor/skills/mcp-integration/mcp-door.md)) | No lab or skill is verified through it. Do not plan a lab around it |
+| **A Salesforce MCP Server connector on a prepared org** (`mcp`) | The connector, set up for that org ([how](../../../skills/mcp-integration/references/salesforce-mcp-server.md)) | Not used in these labs. Measured so far: two catalog reads that matched the `sf` CLI, and one record create ([the record](../../../skills/mcp-integration/references/mcp-door.md)) | No lab or skill is verified through it. Do not plan a lab around it |
 | **The Salesforce CLI, a signed-in org and the repository's files** (`workstation`) | The Salesforce CLI signed in to your training org (only the `sf org login web` step of [org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template)), Python, and the repository's files from a plugin install or a clone | The connected-agent path: the agent runs the labs' queries and the harness fixtures a lab offers | The plugin, tried in Claude Code and the Codex CLI, is the only no-clone route to the repository's files; on another agent, use a clone. Read every command before it runs |
 | **A clone with the build toolchain** (`build`) | A clone, the toolchain in the `toolchain` skill ([local installation](../local-installation.md)) and a Dev Hub | Building orgs from scratch, facilitator fixtures, contributing | Not needed by attendees at this workshop |
 

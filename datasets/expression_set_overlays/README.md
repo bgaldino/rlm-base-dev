@@ -3,7 +3,8 @@
 Declarative JSON patches that add, remove, update or reorder steps and variables
 in an existing **expression set** (pricing procedure) version, without rewriting
 the whole definition. The overlay is merged into a live GET of the version and
-sent back as one Connect full-graph PATCH.
+sent back as one Connect full-graph PATCH. The build applies `approval_flags.json`
+another way: merged into the metadata package that activates the procedure (below).
 
 Not to be confused with `datasets/procedure_plan_overlays/`, which patches
 procedure plans (a different object, applied by `apply_procedure_plan_overlay`).
@@ -12,7 +13,7 @@ procedure plans (a different object, applied by `apply_procedure_plan_overlay`).
 
 | File | Target | What it adds | Runs |
 |------|--------|--------------|------|
-| `approval_flags.json` | `RLM_DefaultPricingProcedure_V1` | Per-line discount approval flags: resets every line to level 0 and a blank indicator, then sets level 1 Manager (15% to under 25%), 2 Director (25% to under 35%) or 3 VP (35% to under 100%) from `ItemDiscountPercentage`. Writes `RLM_Approval_Level_Calc__c` and `RLM_Approval__c` on QuoteLineItem, or on OrderItem when an Order is priced. 12 steps, 8 constants. | **In the build.** `apply_approval_flags_overlay` in the `prepare_approvals_pricing` flow (part of `prepare_rlm_org`), when the `quantumbit` and `approvals` flags are both on. |
+| `approval_flags.json` | `RLM_DefaultPricingProcedure_V1` | Per-line discount approval flags: resets every line to level 0 and a blank indicator, then sets level 1 Manager (15% to under 25%), 2 Director (25% to under 35%) or 3 VP (35% to under 100%) from `ItemDiscountPercentage`. Writes `RLM_Approval_Level_Calc__c` and `RLM_Approval__c` on QuoteLineItem, or on OrderItem when an Order is priced. 12 steps, 8 constants. | **In the build.** `activate_and_deploy_expression_sets` (`prepare_rlm_org` step 19) deploys the procedure with it, when the `approvals` flag is on. For an org already built: `apply_approval_flags_overlay`, in the `prepare_approvals_pricing` flow. |
 | `discount_distribution.json` | `RLM_DefaultPricingProcedure_V1` | Header-discount block: amount-based and percentage-based header discount and header price override `ListGroup`s, then the `DiscountDistributionService` element that spreads the header discount to lines. 10 steps, 4 `Constant_DDS_*` constants. | **Manual only.** Worked example; its steps already ship in the `force-app` procedure. |
 | `map_line_item.json` | `RLM_DefaultPricingProcedure_V1` | The `MapLineItemtoDetailItem` step for Advanced Detail Line Pricing. 1 step. | **Manual only.** Worked example; the step already ships in the `force-app` procedure. |
 
@@ -22,17 +23,24 @@ overlays, or on a clone that lacks those steps.
 
 ### When `approval_flags.json` runs
 
-It must run after the procedure exists and its context can carry the target
-fields, and before procedure plans are wired to the procedure:
+The context must carry the target fields before the steps that write them. In the
+build (`prepare_rlm_org` steps 18, 19 and 21):
 
-1. `activate_and_deploy_expression_sets` deploys and activates
-   `RLM_DefaultPricingProcedure`.
-2. `apply_context_approvals` maps the two `QuoteLineItem` fields into
+1. `apply_context_approvals` maps the approval fields into
    `RLM_SalesTransactionContext` (`datasets/context_plans/Approvals`). The
    fields themselves ship in `unpackaged/post_approvals`.
-3. `apply_approval_flags_overlay` applies this overlay.
-4. `prepare_procedureplans` runs afterwards, so the apply does not
-   cascade through procedure plans.
+2. `activate_and_deploy_expression_sets` merges this overlay into the
+   `RLM_DefaultPricingProcedure` it deploys, and activates it once. It supports
+   `addSteps` and `addVariables` only, and refuses an overlay whose steps are
+   already in the source file. It then compares the stored steps and variables
+   with the package. Its `apply_overlay` option follows the `approvals` flag.
+3. `prepare_procedureplans` runs afterwards.
+
+On an org already built without the steps, turn the `approvals` flag on, run
+`prepare_approvals` (the fields), then `cci flow run prepare_approvals_pricing`, which
+adds them: the context plan, then `apply_approval_flags_overlay`, which deactivates
+the procedure, applies this overlay through Connect and reactivates it. A rerun
+ends with the same steps and variables.
 
 The pricing engine writes both stored approval outputs on quote lines and order
 products in system context, so repricing users need only read access.
@@ -158,15 +166,17 @@ procedure:
 python tests/test_expression_set_schema.py
 ```
 
-That suite validates every `*.json` in this directory. Wire a new overlay into
-the build with a dedicated task in `cumulusci.yml` (copy
-`apply_approval_flags_overlay`), and add it to the table above.
+That suite validates every `*.json` in this directory. Give a new overlay
+a dedicated task in `cumulusci.yml` (copy `apply_approval_flags_overlay`), run it
+after `activate_and_deploy_expression_sets` and before `prepare_procedureplans`, and
+add it to the table above. `activate_and_deploy_expression_sets` takes one
+`overlay_file`, which the approval flags use.
 
 ## Related
 
 - Authoring rules (placement, dependency scopes, resets):
-  `.cursor/skills/expression-sets/authoring-and-overlays.md`; pricing element ordering
-  constraints: `.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md`
-- Skill entry point: `.cursor/skills/expression-sets/SKILL.md`
+  `skills/expression-sets/references/authoring-and-overlays.md`; pricing element ordering
+  constraints: `skills/pricing-procedures/references/procedure-anatomy-and-ordering.md`
+- Skill entry point: `skills/expression-sets/SKILL.md`
 - Toolkit guide: `scripts/expression_sets/README.md`
 - Connect API reference: `docs/references/expression-set-connect-api-reference.md`

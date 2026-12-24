@@ -18,7 +18,7 @@ alwaysApply: false
 That directory is fully regenerated on every `assemble_and_deploy_ux` run. Edit source templates here instead.
 
 ## Flexipages
-- **Base**: `templates/flexipages/base/` — 25 base flexipages
+- **Base**: `templates/flexipages/base/` — 28 base flexipages
 - **Standalone overrides**: `templates/flexipages/standalone/{feature}/` — complete page replacements
 - **Patches**: `templates/flexipages/patches/{feature}/` — YAML semantic patches applied on top of standalones/base
 - One canonical standalone per page — don't duplicate across features

@@ -4,16 +4,20 @@ This document describes the Permission Set Licenses (PSLs), Permission Set Group
 
 ---
 
-To check a built org against these lists, and to see what an org offers that they do not name, run
-`report_org_access`: see [Org Access Report](org-access-report.md).
+The platform's licenses, permission sets and groups below are named in the `sets` of
+[`config/access_catalog.yml`](../../config/access_catalog.yml), one set per assignment step, and assigned by
+`assign_org_access` by what the org has: a name the catalog lists as `when_available` is skipped on an org that
+lacks it, and any other missing name fails the step. The permission sets this repository deploys are still the
+`api_names` of their own steps in `cumulusci.yml`. To check a built org against both, and to see what an org
+offers that neither names, run `report_org_access`: see [Org Access Report](org-access-report.md).
 
 ## Permission Set Licenses (PSLs)
 
 PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets. One exception: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` is assigned to that user inside `prepare_billing` > `prepare_billing_portal` (build step 13.20.7), just before its permission set.
 
-### Core RLM PSLs (`rlm_psl_api_names`) -- Always Assigned
+### Core RLM PSLs (set `core_licenses`) -- Always Assigned
 
-Assigned unconditionally at `prepare_core` step 4 → `assign_permission_set_licenses` — build step 1.4 (25 licenses).
+Assigned unconditionally at `prepare_core` step 4 → `assign_org_access` — build step 1.4 (25 licenses).
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -43,15 +47,18 @@ Assigned unconditionally at `prepare_core` step 4 → `assign_permission_set_lic
 | `CollectionsAndRecoveryPsl` | Collections |
 | `RevPromotionsManagementPsl` | Promotions management |
 
-### `EinsteinAnalyticsPlusPsl` -- `analytics: true`
+### `EinsteinAnalyticsPlusPsl` (set `analytics_licenses`) -- Always Assigned
 
-Assigned at `assign_feature_psls` step 3 → `assign_permission_set_licenses` — build step 1.8.3 — when `analytics` is on
-(separate from the AI list because it is required for RLM_RMI PSG functionality, and
-`analytics` defaults to true; it is genuinely skipped with `analytics: false`).
+Assigned at `assign_feature_psls` step 3 → `assign_org_access` — build step 1.8.3 — on every build.
+`RLM_RCB` and `RLM_RMI` need it: on the standard scratch orgs measured, the platform adds the
+`UseTemplatedApp` permission to both groups, no member set's own license allows it, and without
+this license the org refuses both assignments. The core group step only logs that as a warning, and
+the build failed later, at `deploy_post_billing`. The `analytics` flag does not turn this license
+off; it gates `prepare_analytics` and the QuantumBit brand's Analytics setting.
 
-### CLM PSLs (`rlm_clm_psl_api_names`) -- `clm: true`
+### CLM PSLs (set `clm_licenses`) -- `clm: true`
 
-Assigned at `assign_feature_psls` step 1 → `assign_permission_set_licenses` — build step 1.8.1 (11 licenses). Several overlap with core PSLs; Salesforce deduplicates automatically.
+Assigned at `assign_feature_psls` step 1 → `assign_org_access` — build step 1.8.1 (11 licenses). Several overlap with core PSLs; Salesforce deduplicates automatically.
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -67,21 +74,20 @@ Assigned at `assign_feature_psls` step 1 → `assign_permission_set_licenses` �
 | `ObligationManagementUser` | Obligation tracking |
 | `OmniStudioDesigner` | OmniStudio (also in the core PSL list) |
 
-### Einstein / AI PSLs (`rlm_ai_psl_api_names`) -- `einstein: true`
+### Einstein / AI PSLs (set `einstein_licenses`) -- `einstein: true`
 
-Assigned at `assign_feature_psls` step 2 → `assign_permission_set_licenses` — build step 1.8.2 (3 active licenses).
+Assigned at `assign_feature_psls` step 2 → `assign_org_access` — build step 1.8.2 (4 licenses).
 
 | PSL API Name | Capability Area |
 |---|---|
 | `AgentforceServiceAgentBuilderPsl` | Agentforce builder |
 | `EinsteinGPTCopilotPsl` | Einstein Copilot |
 | `EinsteinGPTPromptTemplatesPsl` | Prompt templates |
+| `EinsteinGPTAiSkillsManagerPsl` | Managing AI skills in the org (assigned when the org has it) |
 
-> Several AI PSLs are commented out because they are unavailable on Enterprise dev scratch orgs (e.g., `RevenueIntelligencePsl`, `MySearchPsl`, `ScoringFrameworkPsl`).
+### Template org PSLs (set `tso_licenses`) -- every build, when available
 
-### TSO PSLs (`rlm_tso_psl_api_names`) -- `tso: true`
-
-Assigned in `assign_feature_psls` step 4 (23 licenses; `when tso`). These are Trialforce Source Org-specific licenses for Sales Cloud Unlimited, Einstein features, and engagement tools.
+Assigned in `assign_feature_psls` step 4 on every build, each license when the org has it (23 licenses). A Trialforce template org has them; the standard scratch shapes measured have none. These are licenses for Sales Cloud Unlimited, Einstein features, and engagement tools.
 
 | PSL API Name | Capability Area |
 |---|---|
@@ -109,17 +115,13 @@ Assigned in `assign_feature_psls` step 4 (23 licenses; `when tso`). These are Tr
 | `SalesCloudUnlimitedPsl` | Sales Cloud Unlimited |
 | `SalesEngagementBasicPsl` | Sales engagement |
 
-### Tableau PSLs (`rlm_tableaunext_psl_api_names`) -- Not Assigned by Default
-
-Defined as a YAML anchor (`TableauEinsteinUserPsl`) but not assigned in any standard flow. Available for org-specific overrides.
-
 ---
 
 ## Permission Set Groups (PSGs)
 
-PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; `tso` adds a second recalculate/assign pair at 1.11 and 1.12). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
+PSGs bundle multiple Salesforce-managed permission sets into capability-area groups. A few PSGs also include a repo-owned permission set from the same folder, which fills a field-access gap in the standard ones (see `RLM_RCB` below). The PSG metadata is deployed at `prepare_core` step 7 → `deploy_pre` (build step 1.7) from `unpackaged/pre/3_permissionsetgroups/`, recalculated at step 9, then assigned to the running user at step 10 (build steps 1.9 and 1.10; step 1.12 then assigns the template org permission sets directly on every build, each when the org has it). `RLM_RCB` is force-recalculated once more at `prepare_billing` step 17 (build step 13.17), after the billing settings add the Dispute fields its managed Billing Admin set grants; see the troubleshooting skill → *PSG reads "Updated" but its users lack fields*.
 
-### Core PSGs (`rlm_psg_api_names`) -- Always Assigned
+### Core PSGs (set `core_groups`) -- Always Assigned
 
 These 11 PSGs are assigned unconditionally. Together they provide admin-level access to all core RLM capabilities.
 
@@ -183,7 +185,7 @@ Billing super-user PSG covering invoicing, payments, credit memos, tax, collecti
 | `DecimalQuantityDesigntime` | Decimal quantity |
 
 Which Help persona each pricing set serves, plus record sharing for runtime users:
-[`org-enablement-and-permissions.md`](../../.cursor/skills/pricing-setup/org-enablement-and-permissions.md).
+[`org-enablement-and-permissions.md`](../../skills/pricing-setup/references/org-enablement-and-permissions.md).
 
 #### RLM_CFG -- Revenue Cloud Configurator (3 permission sets)
 
@@ -250,11 +252,11 @@ Which Help persona each pricing set serves, plus record sharing for runtime user
 
 #### RLM_QB_AI -- QuantumBit AI (empty)
 
-Placeholder PSG with no permission sets. AI permission sets are assigned separately via `rlm_ai_ps_api_names` when `einstein: true`.
+Placeholder PSG with no permission sets. AI permission sets are assigned separately via the `einstein_permission_sets` set when `einstein: true`.
 
-### RLM_TSO -- Trialforce Source Org PSG -- `tso: true`
+### Template org permission sets (set `tso_member_permission_sets`) -- every build, when available
 
-Assigned in `prepare_core` step 12 via `assign_permission_set_groups_tolerant` (preceded by a `recalculate_permission_set_groups` at step 11). Contains 50 permission sets spanning Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. This is the catch-all PSG for trial/demo orgs that bundles permissions unavailable on Enterprise dev scratch orgs.
+Assigned to the build user in `prepare_core` step 12 via `assign_org_access` on every build, each one when the org has it. These 50 platform permission sets span Sales Cloud Unlimited, Einstein AI, Tableau, CLM AI, Data Cloud, and engagement features. A Trialforce template org has them; a standard scratch shape has a few. They were the members of an `RLM_TSO` permission set group, which the repository no longer deploys; an org built earlier keeps that group until it is removed by hand.
 
 <details>
 <summary>Full list (50 permission sets)</summary>
@@ -262,16 +264,16 @@ Assigned in `prepare_core` step 12 via `assign_permission_set_groups_tolerant` (
 `AIAcceleratorPsl`, `AdvancedCsvDataImport`, `AnalyticsQueryService`, `CDPAdmin`, `CGAnalyticsAdmin`, `CLMAnalyticsAdmin`, `CallCoachingIncluded`, `CallCoachingUserPsl`, `ContractsAIClauseDesigner`, `ContractsAIRuntimeUser`, `DataCloudMtrcsVisualizationPsl`, `EinsteinActivityCaptureIncluded`, `EinsteinAgentCWU`, `EinsteinAnalyticsAdmin`, `EinsteinAnalyticsPlusAdmin`, `EinsteinAssistantPsl`, `EinsteinCopilotReviewMyDay`, `EinsteinDiscoveryInTableau`, `EinsteinGPTCallExplorerPsl`, `EinsteinGPTGetProductPricing`, `EinsteinGPTSalesCallSummaries`, `EinsteinGPTSalesEmails`, `EinsteinGPTSalesMiningPsl`, `EinsteinGPTSalesSummaries`, `EinsteinGPTSearchAnswers`, `EinsteinPredictionsManagerAdmin`, `EinsteinReplyRecommendations`, `EinsteinSearchAnswers`, `EinsteinSendMeetingRequestCopilot`, `EinsteinServiceInnovations`, `GenieAdmin`, `HighVelocitySalesCadenceCreatorIncluded`, `HighVelocitySalesQuickCadenceCreatorIncluded`, `HighVelocitySalesUserIncluded`, `InboxIncluded`, `MetadataStudioUser`, `NLPServicePsl`, `PipelineInspectionIncluded`, `PrismBackofficeUser`, `PrismPlaygroundUser`, `QueryForDataPipelines`, `SalesActionReviewBuyingCommittee`, `SalesCloudEinsteinIncluded`, `SalesCloudUnlimitedIncluded`, `SalesMeetingsIncluded`, `TableauEinsteinAdmin`, `TableauEinsteinAnalyst`, `TableauEinsteinIncludedAppBusinessUser`, `TableauIncludedAppManager`, `TableauUser`
 </details>
 
-### Copilot/Catalog PSGs (`rlm_tso_psg_api_names` / `rlm_ai_psg_api_names`)
+### Copilot/Catalog PSGs (sets `tso_platform_groups` / `agents_groups` / `unified_catalog_groups`)
 
-These Salesforce-managed PSGs are assigned in two contexts:
+These Salesforce-managed PSGs are assigned in these contexts:
 
 | PSG | Assigned When | Flow Step |
 |---|---|---|
 | `CopilotSalesforceUserPSG` | `tso: true` OR `agents: true` | `prepare_tso` step 1 / `prepare_agents` step 1 |
 | `CopilotSalesforceAdminPSG` | `tso: true` OR `agents: true` | `prepare_tso` step 1 / `prepare_agents` step 1 |
-| `UnifiedCatalogAdminPsl` | `tso: true` only | `prepare_tso` step 1 |
-| `UnifiedCatalogDesignerPsl` | `tso: true` only | `prepare_tso` step 1 |
+| `UnifiedCatalogAdminPsl` | every build, when the org has it and its license has a free seat (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
+| `UnifiedCatalogDesignerPsl` | every build, when the org has it (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
 
 ---
 
@@ -303,58 +305,63 @@ persona user instead. See the persona rows in the flow inventory below.
 
 | Permission Set | Feature Flag(s) | Flow / Step | What It Grants |
 |---|---|---|---|
-| `RLM_QuantumBit` | `quantumbit` | `prepare_quantumbit` step 4 | FLS on custom QB fields (Order, Quote, etc.); on a tso build `deploy_post_tso` replaces it with a copy that adds field permissions and grants to the `BillingSystemExtCredentials` and `SalesforceContractsExtCredentials` principals |
+| `RLM_QuantumBit` | *(none)* | `prepare_quantumbit` step 4, on every build | FLS on the fields `force-app` adds to Order, Quote and their lines, and on contract fields; on a tso build `deploy_post_tso` replaces it with a copy that adds field permissions and grants to the `BillingSystemExtCredentials` and `SalesforceContractsExtCredentials` principals |
 | `RLM_CALM_SObject_Access` | `quantumbit` + `calmdelete` | `prepare_quantumbit` step 12 | SObject access for CALM Delete operations |
-| `RLM_Approvals` | `quantumbit` + `approvals` | `prepare_approvals` step 3 (running user) · `prepare_personas` step 11 (salesrep user, when `personas` is on) | FLS on approval fields (read-only on both stored pricing outputs on quote lines and order products: the pricing engine writes them in system context, and user edit access would let a rep lower the level before submitting) + `RLM_AA_Submit_Approval` Apex class |
-| `RLM_DocGen` | `docgen` | `prepare_docgen` step 10 | FLS on seller/docgen fields (Quote, QuoteLineItem) |
+| `RLM_Approvals` | `approvals` | `prepare_approvals` step 3 (running user) · `prepare_personas` step 11 (salesrep user, when `personas` is on) | FLS on approval fields (read-only on both stored pricing outputs on quote lines and order products: the pricing engine writes them in system context, and user edit access would let a rep lower the level before submitting) + `RLM_AA_Submit_Approval` Apex class |
+| `RLM_ApprovalStatusEdit` | `tso` + `approvals` | `prepare_approvals` step 5 (running user) | Edit on `Quote.RLM_Approval_Status__c`, which `RLM_Approvals` gives read-only. It deploys with `approvals` on any build and is assigned only on a tso build. Someone with this set can mark a quote approved without an approval |
+| `RLM_DocGen` | `docgen` | `prepare_docgen` step 10 (running user) · `prepare_personas` step 17 (salesrep user, when `personas` is on) | Read on the seller, account name and sales rep name fields (Quote) and the product name (QuoteLineItem). The persona's own set does not name the Quote fields, because they ship only with `docgen` (the account name also with `approvals`) |
 | `RLM_Constraints` | `tso` + `constraints` | `prepare_constraints` step 3 | FLS on `RLM_ConstraintEngineNodeStatus__c` (3 objects) |
 | `RLM_PRM` | `prm` + `prm_exp_bundle` + `tso` | `prepare_prm` step 7 | FLS on partner/channel program fields |
 | `RLM_QuotingAgent` | `agents` | `prepare_agents` step 10 | Agent access to `RLM_Revenue_Quote_Management`; none while todo 538 excludes that agent from publish (a platform defect) |
 | `RLM_QuotingAssistant` | `agents` | `prepare_agents` step 10 | Agent access to `RLM_Quoting_Assistant`; none while todo 538 excludes that agent from publish (a platform defect) |
 | `RLM_BillingEmployeeAgent` | `agents` | `prepare_agents` step 10 | Agent access to `RLM_Billing_Employee_Assistance` |
 | `RLM_ApprovalAgent` | `agents` | `prepare_agents` step 10 | Agent access to `RLM_Approval_Agent` |
-| `RLM_UtilitiesPermset` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 6 (running user) — **not** assigned to the salesrep persona | `RLM_AccountUtilities` Apex class access. **Destructive** — that invocable deletes account-related orders, assets, contracts, invoices (posted ones only for a user with `BillingInvoiceSuperUser`), credit memos, Draft and Canceled debit memos, collection plans and disputes with their cases, **plus the account's entire usage graph** (usage summaries, ratable summaries, entitlements, entitlement buckets, and rated transaction journals with their record alerts). Every reset deletes the assets with their rate card entries, usage resource policies and commitment links; a contract it deletes takes its own policies, rate card entries and commitment links. Its Scope is Full by default, which also deletes the quotes and opportunities; Transactional keeps the account's opportunities and quotes, except quotes built on its assets (renewals and amendments), renewal opportunities, and an opportunity whose quotes are all deleted. **Admins only**: the class refuses a user without both Modify All Data and View All Data before it reads anything, and the Reset Account action is hidden from them on `RLM_Account_Record_Page`. Assigned on both flows because `deploy_post_utils` ships the whole surface — class, `Account.RLM_Reset_Account` quick action and its flows — to both. |
-| `RLM_ExpressionSetManager` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 5 | `RLM_ExpressionSetManagerController` Apex class access; object READ on `ExpressionSet` and READ+EDIT on `ExpressionSetVersion` (controller USER_MODE SOQL; no FLS — the selected fields are `permissionable=false`); `RLM_SessionId` Visualforce page access; **`ApiEnabled`** (broad — required for the `$Api.Session_ID` loopback to work against REST; a Named Credential is the scoped alternative). The controller also reads `ContextDefinition`, `ExpressionSetDefinition`, and the junction, but those are `IsCustomizable=false` platform entities — object perms on them are silently dropped and their read is platform/feature-governed (like `AsyncApexJob`). Grant set verified on a live scratch org (2026-07-22): deploys clean, file==org, all fields non-permissionable. |
-| `RLM_DecisionTableManager` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 7 (running user) · **`prepare_personas` step 9 (salesrep persona — non-admin)** | `RLM_DecisionTableManagerController` Apex class access, and nothing else. Deliberately narrow: the controller reads decision-table metadata and queues the platform's own refresh action — it deletes nothing, and Setup's Refresh button is a separate path with a different gate. **The Manager's Refresh still needs Modify All Data and Customize Application**: the controller checks both before it starts the refresh flow [Repo: `canRefreshTables`]. Without that check, Salesforce's own gate on the Refresh Decision Table action, which no permission set can narrow, would still refuse a user with neither permission: a `with sharing` class starting the bulk flow the same way queued nothing for that user [Measured: 2026-11-19, 264, scratch, one org]. Some other paths refreshed for a non-admin when measured, including the repo's contract- and order-activation flows, and the Connect refresh route has a different gate (decision-tables skill, rule 1). So for the salesrep persona the Manager is a read-only freshness view, with Refresh disabled and the reason shown. Object permissions on `DecisionTable` and friends are NOT granted and are not needed; they are setup entities whose read is platform-governed. Assigned to the persona because the component sits on the shared Home page, so withholding it leaves a visible section that errors. |
-| `RLM_RebuildSearchIndex` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 8 (running user) — **not** assigned to the salesrep persona | `RLM_RebuildSearchIndex` Apex class access; `RLM_SessionId` Visualforce page access; **`ApiEnabled`** (broad — same `$Api.Session_ID` loopback dependency as `RLM_ExpressionSetManager`, same Named Credential escape hatch). **No object permissions**, because the class runs no SOQL and no DML — its whole surface is one Connect callout to `/connect/pcm/index/deploy`. That callout carries the running user's session, so the endpoint applies that user's own catalog permissions; this set deliberately does not re-grant them, and a user without them gets `isSuccess=false` plus the endpoint's status code surfaced in the component rather than a silent no-op. Withheld from the persona because `ApiEnabled` is a broad system permission and a full catalog index rebuild is an admin operation — the same call already made for `RLM_ExpressionSetManager`. Before this set existed the class was granted in **no** permission set anywhere in the repo. |
-| `RLM_UsageUploader` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 9 (running user) · **`prepare_personas` step 14 (salesrep persona — non-admin)** | `RLM_UsageUploaderController` Apex class access. Inserts `TransactionJournal` for usage upload, reads usage-related objects. Controller uses `Security.stripInaccessible(CREATABLE, ...)` for DML security hardening. All 14 SOQL queries reachable from `@AuraEnabled` methods use **`WITH USER_MODE`** — live-verified on the `july28` v67.0 scratch org: deploys clean, all Apex tests pass in-org. `uploadUsage` additionally validates quantity/date inputs and confirms the requested usage resource belongs to the asset's product before inserting. **Object permissions**: `TransactionJournal` CREATE+READ (CREATE is the only incremental grant; READ overlaps with always-assigned `RLM_USG` PSG); READ on `Asset`, `UsageResource`, `ProductUsageResource`, `UnitOfMeasure`, `UnitOfMeasureClass`, `AssetRateCardEntry`, `RateAdjustmentByTier`, `TransactionUsageEntitlement`, `UsageEntitlementBucket`, `ProductUsageResourcePolicy`, `UsageOveragePolicy`, `Account`, `Contact`, `Product2`, `RateCard`, `RateCardEntry` (`ProductUsageResourcePolicy` and `UsageOveragePolicy` back the `getGrantsForAsset` overage lookup — without them its `WITH USER_MODE` query throws and the catch blanks `chargeForOverage`, shown as `N/A`; parent-lookup / relationship-traversal dependencies — `UnitOfMeasureClass` READ is required because `UsageResource.UnitOfMeasureClassId` is a traversal target even though the field itself is non-permissionable; `Contact` READ is required because on orgs with Person Accounts enabled, `Account` READ has an object-permission dependency on `Contact` READ — caught live on the `tcr_803` scratch org; all overlap with `RLM_USG` but retained for standalone functionality). **Field permissions**: FLS grants on every permissionable field the USER_MODE queries select or filter on — TransactionJournal create fields (editable) plus Asset (AccountId, Product2Id, LifecycleStartDate, LifecycleEndDate) and Product2 (UsageModelType) read fields. Most other queried objects (ProductUsageResource, UsageResource, AssetRateCardEntry, RateCardEntry, RateAdjustmentByTier, TransactionUsageEntitlement, UsageEntitlementBucket, ProductUsageResourcePolicy, UsageOveragePolicy) expose **zero permissionable fields** — object-level READ fully covers their queried fields per platform rules, so no `fieldPermissions` rows exist for them. TransactionJournal omits six fields: two required (ActivityDate, Status) and four non-permissionable (AccountId, ReferenceRecordId, UsageResourceId, UsageType). **No `pageAccesses` or `ApiEnabled`** — controller does not call `getApiSessionId()`. Before this set existed the controller was granted in **no** permission set anywhere in the repo, so its LWC component worked only for an admin. An earlier persona `System.runAs` walk saw `getRatesForAsset`'s `AssetRateCardEntry.RateCardEntryId` lookup throw "No such column" for a non-admin user. Not reproduced on 264 (todo 185, 2026-10-29): the salesrep persona, with this set, loads the asset's rate card and tiers and uploads usage from the Account page. Uploading also needs `UnitOfMeasure` row access, which `set_personas_org_wide_defaults` gives (see *Record sharing*). |
-| `RLM_UsageOrchestration` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 10 (running user) — **not** assigned to the salesrep persona, deliberately (arbitrary flow launch) | `RLM_UsageOrchestrationController` Apex class access. Starts client-specified autolaunched flows for usage orchestration. **Controller accepts a client-controlled flow API name and launches arbitrary autolaunched flows** — assign only to users who should have this broad capability. **No object or field permissions** (controller performs no SOQL/DML). **No `pageAccesses` or `ApiEnabled`**. Split from `RLM_UsageUploader` per #318 review to isolate the arbitrary-flow-launch capability from the usage-upload capability. Before this set existed the controller was granted in **no** permission set anywhere in the repo. |
-| `RLM_UsageDatatables` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 11 (running user) · **`prepare_personas` step 13 (salesrep persona — non-admin)** | Apex class access to `RLM_UsageDataController` plus **READ-only** object and field permissions on usage objects (`TransactionJournal`, `UsageSummary`, `UsageBillingPeriodItem`, `Asset`, `UnitOfMeasure`, `UsageEntitlementAccount`, `UsageEntitlementBucket`, `UsageResource`), `Account`, and `Contact` for the `rlmUsageDataTable` LWC component on Account record pages. For the salesrep persona the Usage Summaries and Liable Summaries tables show the account's data, but the **Usage** table (`TransactionJournal`) shows "No records found", even for journals the persona created: the persona sees `TransactionJournal` rows only with View All on the object, which the build doesn't grant (see *Record sharing*). |
-| `RLM_RenewalQuotes` | `tso`, `quantumbit` | `prepare_tso` step 4 / `prepare_quantumbit` step 14 (running user) · **`prepare_personas` step 12 (salesrep persona — non-admin)** | `RLM_RenewalAssetLock` Apex class access, Asset read, the Account read that Asset read depends on and the Contact read that Account read depends on, and nothing else. Generate Renewal Quote and Consolidate Renewals call that invocable to lock the root assets being renewed, so two renewals of them run one at a time; it changes nothing and returns nothing. Its query runs `WITH USER_MODE` and selects only `Id`, so Asset read (with the Account and Contact read the platform requires for it) is the whole object grant and no field permissions are needed. Assigned to the persona because both actions sit on the opportunity page that persona uses, so withholding it leaves visible actions that fault. |
-| `DRO_Integrations` | `quantumbit` + `dro` | `prepare_quantumbit` step 15 (running user) | Principal access to the `BillingSystemExtCredentials` external credential (principal `Billing System Principal`), which every named credential in `post_quantumbit` (`BillingSystemNC`, `LogisticsSystemNC`, `OrderFulfillmentSystemNC`, `OrderFulfillmentSystemNCcanned` and `RLM_MockTax`) shares, and nothing else. A DRO callout step on the mock provider (`BillingSystemNC`) failed with `SF_DRO_STEP_API_00124` without the grant [Measured: 2026-11-25, 264, scratch, one org]; a callout through the other three (not the tax credential) would likely fail the same way [inferred], though no shipped provider or Apex uses them. The user who needs it is likely the one who activates the order [inferred; the one measured run had one user, who both activated and held the grant]. Deployed from `unpackaged/post_quantumbit/` beside the credential, so default builds (tso off) get it. Personas get no Billing principal on either build: neither this set nor `RLM_QuantumBit` (which carries the grant on tso builds) is assigned to them. |
+| `RLM_AgentAccess` | `agents` | `prepare_agents` step 12 (running user) · `prepare_personas` step 16 (salesrep user, when `personas` is on) | The user permission `RevAgenticApiAccess` and nothing else: a user's agent can reach the Revenue Cloud agent tools. The user must hold the Revenue Cloud license (`RevenueLifecycleManagementUserPsl`) or the assignment is refused. No platform permission set grants it |
+| `RLM_AgentAccessAdmin` | `agents` | `prepare_agents` step 12 (running user) — **not** assigned to the salesrep persona | The user permission `RevAgenticApiAdminAccess` and nothing else: the administrator side of the same access. Same license requirement |
+| `RLM_UtilitiesPermset` | `utils` | `prepare_quantumbit` step 5 (running user) — **not** assigned to the salesrep persona | `RLM_AccountUtilities` Apex class access. **Destructive** — that invocable deletes account-related orders, assets, contracts, invoices (posted ones only for a user with `BillingInvoiceSuperUser`), credit memos, Draft and Canceled debit memos, collection plans and disputes with their cases, **plus the account's entire usage graph** (usage summaries, ratable summaries, entitlements, entitlement buckets, and rated transaction journals with their record alerts). Every reset deletes the assets with their rate card entries, usage resource policies and commitment links; a contract it deletes takes its own policies, rate card entries and commitment links. Its Scope is Full by default, which also deletes the quotes and opportunities; Transactional keeps the account's opportunities and quotes, except quotes built on its assets (renewals and amendments), renewal opportunities, and an opportunity whose quotes are all deleted. **Admins only**: the class refuses a user without both Modify All Data and View All Data before it reads anything, and the Reset Account action is hidden from them on `RLM_Account_Record_Page`. `deploy_post_utils` ships the whole surface under the same flag: class, `Account.RLM_Reset_Account` quick action and its flows. |
+| `RLM_ExpressionSetManager` | `utils` | `prepare_quantumbit` step 5 | `RLM_ExpressionSetManagerController` Apex class access; object READ on `ExpressionSet` and READ+EDIT on `ExpressionSetVersion` (controller USER_MODE SOQL; no FLS — the selected fields are `permissionable=false`); `RLM_SessionId` Visualforce page access; **`ApiEnabled`** (broad — required for the `$Api.Session_ID` loopback to work against REST; a Named Credential is the scoped alternative). The controller also reads `ContextDefinition`, `ExpressionSetDefinition`, and the junction, but those are `IsCustomizable=false` platform entities — object perms on them are silently dropped and their read is platform/feature-governed (like `AsyncApexJob`). Grant set verified on a live scratch org (2026-07-22): deploys clean, file==org, all fields non-permissionable. |
+| `RLM_DecisionTableManager` | `utils` | `prepare_quantumbit` step 5 (running user) · **`prepare_personas` step 9 (salesrep persona — non-admin)** | `RLM_DecisionTableManagerController` Apex class access, and nothing else. Deliberately narrow: the controller reads decision-table metadata and queues the platform's own refresh action — it deletes nothing, and Setup's Refresh button is a separate path with a different gate. **The Manager's Refresh still needs Modify All Data and Customize Application**: the controller checks both before it starts the refresh flow [Repo: `canRefreshTables`]. Without that check, Salesforce's own gate on the Refresh Decision Table action, which no permission set can narrow, would still refuse a user with neither permission: a `with sharing` class starting the bulk flow the same way queued nothing for that user [Measured: 2026-11-19, 264, scratch, one org]. Some other paths refreshed for a non-admin when measured, including the repo's contract- and order-activation flows, and the Connect refresh route has a different gate (decision-tables skill, `refresh-permissions.md`). So for the salesrep persona the Manager is a read-only freshness view, with Refresh disabled and the reason shown. Object permissions on `DecisionTable` and friends are NOT granted and are not needed; they are setup entities whose read is platform-governed. Assigned to the persona because the component sits on the shared Home page, so withholding it leaves a visible section that errors. |
+| `RLM_RebuildSearchIndex` | `utils` | `prepare_quantumbit` step 5 (running user) — **not** assigned to the salesrep persona | `RLM_RebuildSearchIndex` Apex class access; `RLM_SessionId` Visualforce page access; **`ApiEnabled`** (broad — same `$Api.Session_ID` loopback dependency as `RLM_ExpressionSetManager`, same Named Credential escape hatch). **No object permissions**, because the class runs no SOQL and no DML — its whole surface is one Connect callout to `/connect/pcm/index/deploy`. That callout carries the running user's session, so the endpoint applies that user's own catalog permissions; this set deliberately does not re-grant them, and a user without them gets `isSuccess=false` plus the endpoint's status code surfaced in the component rather than a silent no-op. Withheld from the persona because `ApiEnabled` is a broad system permission and a full catalog index rebuild is an admin operation — the same call already made for `RLM_ExpressionSetManager`. Before this set existed the class was granted in **no** permission set anywhere in the repo. |
+| `RLM_UsageUploader` | `utils` | `prepare_quantumbit` step 5 (running user) · **`prepare_personas` step 9 (salesrep persona — non-admin)** | `RLM_UsageUploaderController` Apex class access. Inserts `TransactionJournal` for usage upload, reads usage-related objects. Controller uses `Security.stripInaccessible(CREATABLE, ...)` for DML security hardening. All 14 SOQL queries reachable from `@AuraEnabled` methods use **`WITH USER_MODE`** — live-verified on the `july28` v67.0 scratch org: deploys clean, all Apex tests pass in-org. `uploadUsage` additionally validates quantity/date inputs and confirms the requested usage resource belongs to the asset's product before inserting. **Object permissions**: `TransactionJournal` CREATE+READ (CREATE is the only incremental grant; READ overlaps with always-assigned `RLM_USG` PSG); READ on `Asset`, `UsageResource`, `ProductUsageResource`, `UnitOfMeasure`, `UnitOfMeasureClass`, `AssetRateCardEntry`, `RateAdjustmentByTier`, `TransactionUsageEntitlement`, `UsageEntitlementBucket`, `ProductUsageResourcePolicy`, `UsageOveragePolicy`, `Account`, `Contact`, `Product2`, `RateCard`, `RateCardEntry` (`ProductUsageResourcePolicy` and `UsageOveragePolicy` back the `getGrantsForAsset` overage lookup — without them its `WITH USER_MODE` query throws and the catch blanks `chargeForOverage`, shown as `N/A`; parent-lookup / relationship-traversal dependencies — `UnitOfMeasureClass` READ is required because `UsageResource.UnitOfMeasureClassId` is a traversal target even though the field itself is non-permissionable; `Contact` READ is required because on orgs with Person Accounts enabled, `Account` READ has an object-permission dependency on `Contact` READ — caught live on the `tcr_803` scratch org; all overlap with `RLM_USG` but retained for standalone functionality). **Field permissions**: FLS grants on every permissionable field the USER_MODE queries select or filter on — TransactionJournal create fields (editable) plus Asset (AccountId, Product2Id, LifecycleStartDate, LifecycleEndDate) and Product2 (UsageModelType) read fields. Most other queried objects (ProductUsageResource, UsageResource, AssetRateCardEntry, RateCardEntry, RateAdjustmentByTier, TransactionUsageEntitlement, UsageEntitlementBucket, ProductUsageResourcePolicy, UsageOveragePolicy) expose **zero permissionable fields** — object-level READ fully covers their queried fields per platform rules, so no `fieldPermissions` rows exist for them. TransactionJournal omits six fields: two required (ActivityDate, Status) and four non-permissionable (AccountId, ReferenceRecordId, UsageResourceId, UsageType). **No `pageAccesses` or `ApiEnabled`** — controller does not call `getApiSessionId()`. Before this set existed the controller was granted in **no** permission set anywhere in the repo, so its LWC component worked only for an admin. An earlier persona `System.runAs` walk saw `getRatesForAsset`'s `AssetRateCardEntry.RateCardEntryId` lookup throw "No such column" for a non-admin user. Not reproduced on 264 (todo 185, 2026-10-29): the salesrep persona, with this set, loads the asset's rate card and tiers and uploads usage from the Account page. Uploading also needs `UnitOfMeasure` row access, which `set_personas_org_wide_defaults` gives (see *Record sharing*). |
+| `RLM_UsageOrchestration` | `utils` | `prepare_quantumbit` step 5 (running user) — **not** assigned to the salesrep persona, deliberately (arbitrary flow launch) | `RLM_UsageOrchestrationController` Apex class access. Starts client-specified autolaunched flows for usage orchestration. **Controller accepts a client-controlled flow API name and launches arbitrary autolaunched flows** — assign only to users who should have this broad capability. **No object or field permissions** (controller performs no SOQL/DML). **No `pageAccesses` or `ApiEnabled`**. Split from `RLM_UsageUploader` per #318 review to isolate the arbitrary-flow-launch capability from the usage-upload capability. Before this set existed the controller was granted in **no** permission set anywhere in the repo. |
+| `RLM_UsageDatatables` | `utils` | `prepare_quantumbit` step 5 (running user) · **`prepare_personas` step 9 (salesrep persona — non-admin)** | Apex class access to `RLM_UsageDataController` plus **READ-only** object and field permissions on usage objects (`TransactionJournal`, `UsageSummary`, `UsageBillingPeriodItem`, `Asset`, `UnitOfMeasure`, `UsageEntitlementAccount`, `UsageEntitlementBucket`, `UsageResource`), `Account`, and `Contact` for the `rlmUsageDataTable` LWC component on Account record pages. For the salesrep persona the Usage Summaries and Liable Summaries tables show the account's data, but the **Usage** table (`TransactionJournal`) shows "No records found", even for journals the persona created: the persona sees `TransactionJournal` rows only with View All on the object, which the build doesn't grant (see *Record sharing*). |
+| `RLM_RenewalQuotes` | `utils` | `prepare_quantumbit` step 5 (running user) · **`prepare_personas` step 9 (salesrep persona — non-admin)** | `RLM_RenewalAssetLock` Apex class access, Asset read, the Account read that Asset read depends on and the Contact read that Account read depends on, and nothing else. Generate Renewal Quote and Consolidate Renewals call that invocable to lock the root assets being renewed, so two renewals of them run one at a time; it changes nothing and returns nothing. Its query runs `WITH USER_MODE` and selects only `Id`, so Asset read (with the Account and Contact read the platform requires for it) is the whole object grant and no field permissions are needed. Assigned to the persona because both actions sit on the opportunity page that persona uses, so withholding it leaves visible actions that fault. |
+| `DRO_Integrations` | `dro` | `prepare_integrations` step 2, run as `prepare_quantumbit` step 15 (running user) | Principal access to the `BillingSystemExtCredentials` external credential (principal `Billing System Principal`), which both named credentials in `post_integrations` (`BillingSystemNC` and `RLM_MockTax`) share, and nothing else. A DRO callout step on the mock provider (`BillingSystemNC`) failed with `SF_DRO_STEP_API_00124` without the grant [Measured: 2026-11-25, 264, scratch, one org]. The user who needs it is likely the one who activates the order [inferred; the one measured run had one user, who both activated and held the grant]. Deployed from `unpackaged/post_integrations/` beside the credential, so default builds (tso off) get it. Personas get no Billing principal on either build: neither this set nor `RLM_QuantumBit` (which carries the grant on tso builds) is assigned to them. |
 | `RLM_AssetLifecycleActions` | `quantumbit` + `asset_lifecycle_actions` | `prepare_quantumbit` step 17 (running user only; not given to the salesrep persona, see the bundle README) | Read and edit on `Asset.RLM_Renewal_Quantity__c` and `Quote.RLM_Renewal_Quantity_Applied__c` (deployed through the Metadata API, so no profile has them), Apex class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read it depends on. The async renewal quantity flow runs as whoever's change priced the renewal quote, so that user needs the set |
 | `RLM_BillingUI` | `billing_ui` | `prepare_billing` step 14 (running user) | Apex class access for the Billing UI controllers, `RunFlow`, and **read-only** access to every object their USER_MODE queries read: billing objects (Invoice, Payment and payment schedules, Dispute, Debit/Credit Memo, Refund, Billing Schedule Group, Billing Milestone Plan, Billing Arrangement, Billing Account, Collection Plan, Transaction Journal and others), plus Account, Contact, Case, Product2, Asset State Period, Usage Resource, Unit of Measure, Legal Entity, Tax Treatment and General Ledger Account. `BillingTreatment` and `AttributeDefinition` are read dependencies (of Billing Milestone Plan and of Asset State Period Attribute). The set still grants Asset read, but no Billing UI query reads Asset since the invoice product summary's unused asset-name lookup was removed; whether to keep that grant is pending review. Read FLS on the permissionable fields those queries select, including `Task.ActivityDate` and `Task.WhatId` for the Collections Dashboard's plan tasks (the platform adds `Event.WhatId`; todo 435). Edit FLS on `InvoiceLine.RLM_Attributes__c` (saved by Invoice Product Summary) and on `Order.RLM_Billing_Arrangement__c` / `Order.RLM_Billing_Profile__c` (edited on the billing_ui Order record page). **Not self-sufficient by design:** the billing objects also need a billing role's user permissions (Billing Access, Milestone Billing Access), and the collections objects need the Collections and Recovery Specialist user permission, which the user license allows only with `BillingAdvancedPsl` (the billing personas get it from the standalone `RLM_BillingCollectionsRead` set, below). Without them a user with only this set reads them as "not supported". Those, Invoice edit and Dispute Item edit come from the role, not this set; `CoreCPQUser`, which the asset attribute query needs, comes from `RLM_BillingUIAssetAttributes` (next row). `RLM_BillingUIAccessTest` runs the controllers' reads as each managed billing role (Admin, Operations, Credit Memo Operations) and as Billing Operations plus the Collections and Recovery Specialist, each with this set. The Invoice Batch Run Monitor sits on the Invoice Batch Run page, which the managed Billing Operations set reads and the managed Billing Admin set does not: a Billing Admin persona gets that read from `RLM_BillingInvoiceDocuments` in its group (todo 292). |
 | `RLM_BillingUIAssetAttributes` | `billing_ui` | `prepare_billing` step 14 (running user), with `RLM_BillingUI` | `CoreCPQUser` only. Without it the user-mode Asset State Period Attribute query throws `ExternalObjectException` whenever attribute rows exist, and read on every attribute object does not help (measured on 264, todo 447). The user sees the Invoice Product Summary attribute columns come up empty with no error, and the line attribute save fail. It is a broad Revenue Cloud user permission, and it needs a license that allows it (the Billing license does), so it is kept out of `RLM_BillingUI`, which stays assignable to any user. The build assigns it to the running user only; give it to every billing user who works the Billing UI, alongside `RLM_BillingUI`. |
 | `RLM_CollectionsDashboard` | `billing_ui` | `prepare_billing` step 14 (running user), with `RLM_BillingUI` | Opens the Collections Dashboard for a collections user who does not hold `RLM_BillingUI`, together with the managed Billing Collections and Recovery Specialist set and nothing else (self-sufficient beside it, so the dashboard works with `billing_ui` on and `collections` off; `RLM_CollectionsUI` is not needed for it). Grants Apex class access to `RLM_CollectionsDashboardController` (the only class the `rlmCollectionsDashboard` component calls), the `RLM_Collections_Dashboard` tab set to Visible, and, read-only, every read the controller makes that the specialist set lacks: object read on `Case` and `Payment`; field read on `Case.AccountId`, `Case.Subject`, `Case.Description`, `Case.Reason`, `CollectionPlan.AccountId`, `CollectionPlan.Duedate`, `CollectionPlan.ClosedDate`, `CollectionPlan.DaysPastDue`, `CollectionPlanItem.InvoiceId`, `Task.ActivityDate` and `Task.WhatId` (the platform adds `Event.WhatId` with `Task.WhatId`, so the file lists it). Measured on 264 (2026-11-26, todo 435) as a Minimum Access user with the Billing and Billing Advanced licenses and only the specialist set and this set. `DebitMemo` is not granted, by owner decision: reading it needs the Manage Debit Memos user permission (measured), a manage permission too broad for a read-only collections role. The dashboard shows anything it could not read as not available, never as $0.00 or an empty "none", and says why: each unavailable card figure, payment promise summary, plan task list, my-plan list, progress panel and worklist tab carries a reason, `refused` (a USER_MODE refusal, "sObject type ... is not supported" or "No such column ...", measured on 264), shown as "You don't have access to ...", `failed` (any other error, and every failed call), shown as "... could not be loaded. Refresh the page to try again.", or `tooMany` (a read past its row bound: 10,000 rows, or what the call has left of its 50,000 query rows), shown as "Too many records to total here." for a figure or "... to list here." for a list, with the filters that narrow that section; the Total Balance says what it excludes and why (debit memos, refused, for this user). (`RLM_BillingUIAccessTest.collectionsUserCannotReadDebitMemos` pins the refusal, `RLM_CollectionsDashboardControllerTest.reasonFor_tellsARefusalFromAFailure` the reasons, `rlmCollectionsDashboard` Jest the display.) The page, its tab and this set ship together in `unpackaged/post_billing_ui`, because the controller and component do; the UX assembler adds the tab to the Billing - Collections console (`standard__CollectionConsole`) when `collections` is on too, so on an existing org deploy `deploy_post_billing_ui` before `assemble_and_deploy_ux`. A tab deployed through the Metadata API is hidden on every profile, so this set is what shows it. `RLM_BillingUIAccessTest.collectionsUserWithoutBillingUiCanRunTheDashboardReads` runs every controller read as that user; `RLM_CollectionsDashboardControllerTest` loads the dashboard as that user, with and without this set. |
 | `RLM_CollectionsUI` | `collections` | `prepare_collections` step 5 (running user) | **Read-only** access to `CollectionPlan`, to `BillingAccount` (the page's Billing Account field is a lookup, and its field grant has no effect for a user who cannot read the object; none of the managed collections sets grants `BillingAccount`, so this set does) and to all 18 permissionable `CollectionPlan` fields the Collection Plan record page (`RLM_Collection_Plan_Record_Page`) shows, so the page works with `collections` on and `billing_ui` off: AccountId, BillingAccountId, ClosedDate, CollectionPlanReasonId, CollectionPlanSegment, ContactId, DaysPastDue, Duedate, FirstCallDateTime, FirstEmailDateTime, FirstSmsDateTime, InitialDueAmount, IsClosed, PromiseToPayCount, RiskScore, Status, TotalTaxAmount and UsageType (AccountId, ClosedDate, DaysPastDue and Duedate overlap with `RLM_BillingUI`, which grants them for its controllers). `Name` and `TotalInvoiceBalance` need no grant (not permissionable). Measured on a 264 org: no managed billing role set grants any of the 18. The only other grants of AccountId, ClosedDate, DaysPastDue and Duedate are on five standard profiles (System Administrator, Standard User, Marketing User, Contract Manager and Solution Manager) and in `RLM_BillingUI`, so a Minimum Access user without `RLM_BillingUI` gets them only from this set. **Not self-sufficient by design:** the collections objects need the Billing Advanced license and the Collections and Recovery Specialist set. `RLM_CollectionsUIAccessTest` proves the grant as a Minimum Access user holding the Billing and Billing Advanced licenses plus the specialist set, and that the specialist set alone lacks it; `tests/test_collection_plan_page_fields.py` checks the page against the grants offline. Its `InitialDueAmount` read is also the field grant the standard Collections Specialist Console (a tab in the Billing - Collections app) needs for its Collection Progress chart. Help names the field on Collection Plan Item; on 264 it is on `CollectionPlan`. The managed specialist set grants no `InitialDueAmount`, so a collector who works that console holds this set beside it. |
 
-### Einstein / AI Permission Sets (`rlm_ai_ps_api_names`) -- `einstein: true`
+### Einstein / AI Permission Sets (set `einstein_permission_sets`) -- `einstein: true`
 
 Assigned by `assign_feature_permission_sets` steps 1–2 — build steps 1.16.1–1.16.2 — when `einstein` is on (`SalesCloudEinsteinAll` additionally requires a non-Developer-Edition org).
 
 | Permission Set | Purpose |
 |---|---|
 | `EinsteinGPTPromptTemplateManager` | Prompt template management |
+| `EinsteinGPTSkillManager` | Managing AI skills in the org (assigned when the org has it) |
 | `SalesCloudEinsteinAll` | Sales Cloud Einstein features |
 
-### TSO Permission Sets (`rlm_tso_ps_api_names`) -- `tso: true`
+### Promotions Permission Sets (set `promotions_permission_sets`) -- on demand
 
-Assigned in `prepare_tso` step 4.
+Assigned to the running user by `prepare_promotions` (on demand; no default build runs it), when the org has
+them. Both appear only once the Unified Promotions settings are on.
+
+| Permission Set | What It Grants |
+|---|---|
+| `PromotionDesignerBasic` | Create and manage promotions. Needs a promotions license that can have a single seat; with no free seat the step records a skip |
+| `RevPromotionsManagement` | Apply promotions on a quote or order (the line side panel's Promotions tab fails without it). Needs `RevPromotionsManagementPsl`, a core license |
+
+### TSO Permission Sets (set `tso_permission_sets`) -- `tso: true`
+
+Assigned in `prepare_tso` step 4 when `tso` is on, except `ERIBasic` and `EventMonitoringPermSet` (set `template_permission_sets`), which step 5 assigns on every build when the org has them.
 
 | Permission Set | Purpose |
 |---|---|
-| `ERIBasic` | ERI platform |
-| `RLM_UtilitiesPermset` | Account-reset utilities (`RLM_AccountUtilities` Apex class access; admins only) -- destructive; also clears the account's usage graph |
-| `RLM_ExpressionSetManager` | Expression Set Manager component (Apex class, object reads, `RLM_SessionId` page, `ApiEnabled`) |
-| `RLM_DecisionTableManager` | Decision Table Manager component (`RLM_DecisionTableManagerController` Apex class access only) |
-| `RLM_RebuildSearchIndex` | Rebuild Search Index component (Apex class, `RLM_SessionId` page, `ApiEnabled`; no object perms — the class runs no SOQL/DML) |
-| `RLM_UsageUploader` | Usage uploader component (Apex class + WITH USER_MODE SOQL, DML via Security.stripInaccessible; TransactionJournal CREATE + comprehensive field-level READ grants; no page/ApiEnabled) |
-| `RLM_UsageOrchestration` | Usage orchestration component (Apex class only; launches client-specified autolaunched flows — broad capability) |
-| `RLM_UsageDatatables` | Usage datatables viewer (Apex class + READ-only usage-object permissions for rlmUsageDataTable LWC) |
-| `RLM_RenewalQuotes` | Renewal quick actions (`RLM_RenewalAssetLock` Apex class access, Asset, Account and Contact read) |
-| `RLM_AssetLifecycleActions` | Asset lifecycle actions (`asset_lifecycle_actions`): renewal quantity fields, `RLM_ApplyRenewalQuantity` class access, Asset, Account and Contact read |
+| `ERIBasic` | ERI platform (step 5, every build, when available) |
 | `OrchestrationProcessManagerPermissionSet` | Orchestration process manager |
-| `EventMonitoringPermSet` | Event monitoring |
+| `EventMonitoringPermSet` | Event monitoring (step 5, every build, when available) |
 
 ### Deploy-Only Permission Sets (Not Explicitly Assigned)
 
@@ -363,7 +370,7 @@ These permission sets are stored as metadata in this repository but are not assi
 | Permission Set | Deployed From | Purpose |
 |---|---|---|
 | `RLM_QB_Admin_Class_Access` | `unpackaged/post_quantumbit/` | Apex class access for QB admin |
-| `RLM_Partner_Community_User_Perm_Set` | `unpackaged/post_prm/` | Partner community user FLS; read on the Quote and QuoteLineItem estimated-tax fields only with `quote_est_tax` and `tax`. `Quote.RLM_Approval_Status__c` is read-only and `ApiEnabled` is off; with the external-user check in `RLM_AA_Set_Quote_Status`, a partner cannot set a quote's approval status (todo 560; see the post_prm README) |
+| `RLM_Partner_Community_User_Perm_Set` | `unpackaged/post_prm/` | Partner community user FLS; read on the Quote and QuoteLineItem estimated-tax fields only with `quote_est_tax` and `tax`, and on the approval fields only with `approvals`. `Quote.RLM_Approval_Status__c` is read-only and `ApiEnabled` is off; with the external-user check in `RLM_AA_Set_Quote_Status`, a partner cannot set a quote's approval status (todo 560; see the post_prm README) |
 | `RLM_BillingCollectionsRead` | `unpackaged/post_personas/` | Read-only collection plans for the billing personas: assigned to a Billing Operations, Billing Admin or Credit Memo Operations user **next to** their persona group (see *Persona PSGs*). Needs `BillingAdvancedPsl` on the assignee |
 | `RLM_BillingInvoiceDocuments` | `unpackaged/post_personas/` | Not assigned to any user by the build: it is a component of the `RLM_Billing_Admin` and `RLM_Billing_Operations` persona groups. Invoice Batch Run read with View All (and its scheduler and run-criteria chain), Access Libraries, and the invoice data mappers' reads (Product2, UnitOfMeasure, three Account fields), for invoice documents; see [Billing personas and invoice documents](#billing-personas-and-invoice-documents) |
 | `RLM_BillingAccountFieldAccess` | `unpackaged/pre/3_permissionsetgroups/` | A component of `RLM_RCB` and of the billing persona groups (`RLM_Billing_Admin`, `RLM_Billing_Operations`, `RLM_Credit_Memo_Operations`), not assigned on its own; see the `RLM_RCB` table above |
@@ -379,17 +386,6 @@ bundle fails with "An internal server error occurred" (`PRODUCT_DISCOVERY_SERVIC
 264, TSO-shaped scratch build]. The Partner Community license refuses the sales rep's equivalents. Setup steps:
 [`unpackaged/post_prm/README.md`](../../unpackaged/post_prm/README.md#partner-users).
 
-### Tableau Permission Sets (`rlm_tableaunext_ps_api_names`) -- Not Assigned by Default
-
-Defined as a YAML anchor but not assigned in any standard flow. Available for org-specific overrides.
-
-| Permission Set |
-|---|
-| `TableauEinsteinAdmin` |
-| `TableauEinsteinBusinessUser` |
-| `TableauEinsteinAnalyst` |
-| `TableauSelfServiceAnalyst` |
-
 ---
 
 ## Assignment Order in `prepare_rlm_org`
@@ -400,43 +396,39 @@ The following table shows the sequence of all permission-related steps across th
 
 | Step | Flow/Task | What is Assigned | Condition |
 |---|---|---|---|
-| 1.4 | `prepare_core` > `assign_permission_set_licenses` | Core RLM PSLs (25) | Always |
+| 1.4 | `prepare_core` > `assign_org_access` | Core RLM PSLs (25) | Always |
 | 1.7 | `prepare_core` > `deploy_pre` | Deploy PSG metadata (`deploy_pre`) | Always |
-| 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | CLM PSLs (11) | `clm` |
-| 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | Einstein AI PSLs (3) | `einstein` |
-| 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | `EinsteinAnalyticsPlusPsl` | `analytics` |
-| 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_permission_set_licenses` | TSO PSLs (23) | `tso` |
+| 1.8.1 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | CLM PSLs (11) | `clm` |
+| 1.8.2 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Einstein AI PSLs (4) | `einstein` |
+| 1.8.3 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | `EinsteinAnalyticsPlusPsl` | Always |
+| 1.8.4 | `prepare_core` > `assign_feature_psls` > `assign_org_access` | Template org PSLs (23, each when the org has it) | -- |
 | 1.9 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate 11 core PSGs | Always |
-| 1.10 | `prepare_core` > `assign_permission_set_groups_tolerant` | Assign 11 core PSGs | Always |
-| 1.11 | `prepare_core` > `recalculate_permission_set_groups` | Recalculate `RLM_TSO` PSG | `tso` |
-| 1.12 | `prepare_core` > `assign_permission_set_groups_tolerant` | `RLM_TSO` PSG | `tso` |
-| 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_permission_sets` | `EinsteinGPTPromptTemplateManager` | `einstein` |
-| 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_permission_sets` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
+| 1.10 | `prepare_core` > `assign_org_access` | Assign 11 core PSGs | Always |
+| 1.12 | `prepare_core` > `assign_org_access` | Template org permission sets (50, each when the org has it) | -- |
+| 1.16.1 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager` | `einstein` |
+| 1.16.2 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `SalesCloudEinsteinAll` | `einstein` (non-Developer Edition) |
+| 1.16.3 | `prepare_core` > `assign_feature_permission_sets` > `assign_org_access` | `UnifiedCatalogAdminPsl` and `UnifiedCatalogDesignerPsl` (groups), each when the org has it | -- |
 | 4.8 | `prepare_payments` > `assign_permission_sets` | `RLM_Payments` | `payments` |
-| 7.2.3 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_Approvals` | `quantumbit` + `approvals` |
-| 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | `quantumbit` |
-| 7.5 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_ExpressionSetManager` | `quantumbit` |
-| 7.6 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_UtilitiesPermset` | `quantumbit` |
-| 7.7 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_DecisionTableManager` | `quantumbit` |
-| 7.8 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_RebuildSearchIndex` | `quantumbit` |
-| 7.9 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_UsageUploader` | `quantumbit` |
-| 7.10 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_UsageOrchestration` | `quantumbit` |
-| 7.11 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_UsageDatatables` | `quantumbit` |
+| 7.2.3 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_Approvals` | `approvals` |
+| 7.2.5 | `prepare_quantumbit` > `prepare_approvals` > `assign_permission_sets` | `RLM_ApprovalStatusEdit` | `tso` + `approvals` |
+| 7.4 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_QuantumBit` | *(none)* |
+| 7.5 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_ExpressionSetManager`, `RLM_UtilitiesPermset`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` (every set `post_utils` ships) | `utils` |
 | 7.12 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_CALM_SObject_Access` | `quantumbit` + `calmdelete` |
-| 7.14 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_RenewalQuotes` | `quantumbit` |
-| 7.15 | `prepare_quantumbit` > `assign_permission_sets` | `DRO_Integrations` | `quantumbit` + `dro` |
+| 7.15.2 | `prepare_quantumbit` > `prepare_integrations` > `assign_permission_sets` | `DRO_Integrations` | `dro` |
 | 7.17 | `prepare_quantumbit` > `assign_permission_sets` | `RLM_AssetLifecycleActions` | `quantumbit` + `asset_lifecycle_actions` |
 | 10.10 | `prepare_docgen` > `assign_permission_sets` | `RLM_DocGen` | `docgen` |
 | 13.14 | `prepare_billing` > `assign_permission_sets` | `RLM_BillingUI`, `RLM_BillingUIAssetAttributes`, `RLM_CollectionsDashboard` | `billing_ui` |
-| 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_set_licenses` | `BillingAdvancedExpCloudUserPsl`, to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
-| 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_sets` | `BillingExperienceCloudUser`, to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
+| 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingAdvancedExpCloudUserPsl` (set `billing_portal_licenses`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
+| 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_org_access` | `BillingExperienceCloudUser` (set `billing_portal_permission_sets`), to the sample portal user (alias `billport`), not the running user | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 14.5 | `prepare_collections` > `assign_permission_sets` | `RLM_CollectionsUI` | `collections` |
-| 20.1 | `prepare_tso` > `assign_permission_set_groups` | Copilot + Catalog PSGs (4) | `tso` |
-| 20.4 | `prepare_tso` > `assign_permission_sets` | TSO permission sets (11) | `tso` |
+| 20.1 | `prepare_tso` > `assign_org_access` | Copilot PSGs (2) | `tso` |
+| 20.4 | `prepare_tso` > `assign_org_access` | `OrchestrationProcessManagerPermissionSet` | `tso` |
+| 20.5 | `prepare_tso` > `assign_org_access` | `ERIBasic`, `EventMonitoringPermSet`, each when the org has it | -- |
 | 22.7 | `prepare_prm` > `assign_permission_sets` | `RLM_PRM` | `prm` + `prm_exp_bundle` + `tso` |
 | 22.10.3 | `prepare_prm` > `prepare_prm_pricing` > `assign_permission_sets` | `RLM_PRM_Pricing` | `prm` + `prm_pricing` |
-| 23.1 | `prepare_agents` > `assign_permission_set_groups` | Copilot PSGs (2) | `agents` |
+| 23.1 | `prepare_agents` > `assign_org_access` | Copilot PSGs (2) | `agents` |
 | 23.10 | `prepare_agents` > `assign_permission_sets` | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` | `agents` |
+| 23.12 | `prepare_agents` > `assign_permission_sets` | `RLM_AgentAccess`, `RLM_AgentAccessAdmin` (deployed by step 11, `deploy_agent_access`) | `agents` |
 | 24.3 | `prepare_constraints` > `assign_permission_sets` | `RLM_Constraints` | `tso` + `constraints` |
 | 25.1 | `prepare_guidedselling` > `assign_permission_sets` | `OmniStudioAdmin`, `ProductCatalogManagementAdministrator` | `guidedselling` |
 | 25.3 | `prepare_guidedselling` > `assign_permission_sets` | `RLM_Guided_Selling` | `guidedselling` |
@@ -444,12 +436,11 @@ The following table shows the sequence of all permission-related steps across th
 | 29.5 | `prepare_personas` > `assign_personas_sales_rep_psg` | `RLM_Sales_Representative` PSG (salesrep user) | `personas` |
 | 29.6 | `prepare_personas` > `assign_permission_sets` | `RLM_QuantumBit_Sales_Representative` (salesrep user). Among its grants: edit on Contract `BillingAddress`, `ContractTerm` and `ShippingAddress` and read on `EndDate`, which the quote's New Contract flow (`RLM_CreateContractFromQuote`, user context) writes or reads after the platform creates the contract (todo 518) | `personas` |
 | 29.7 | `prepare_personas` > `assign_permission_sets` | `RLM_LargeSalesTransaction` (salesrep user) | `personas` + `large_stx` |
-| 29.9 | `prepare_personas` > `assign_permission_sets` | **`RLM_DecisionTableManager` (salesrep user)** — the Manager sits on the shared Home page that persona sees, so without this it renders a section that errors on class access. Narrow: class access only, deletes nothing | `personas` + (`quantumbit` \| `tso`) |
+| 29.9 | `prepare_personas` > `assign_permission_sets` | Four `post_utils` sets (salesrep user). **`RLM_DecisionTableManager`** — the Manager sits on the shared Home page that persona sees, so without this it renders a section that errors on class access. Narrow: class access only, deletes nothing. `RLM_RenewalQuotes` — Generate Renewal Quote and Consolidate Renewals call `RLM_RenewalAssetLock`. Narrow: class access and Asset/Account/Contact read, changes nothing. `RLM_UsageDatatables` — the Account page's View Usage tables (`RLM_UsageDataController`); the Usage (`TransactionJournal`) table stays empty for the persona, see *Record sharing*. Narrow: class access and read on usage objects. `RLM_UsageUploader` — the Account page's Add Usage uploader (`RLM_UsageUploaderController`): user-mode `TransactionJournal` create. `RLM_UsageOrchestration` is not given to the persona | `personas` + `utils` |
 | 29.10 | `prepare_personas` > `assign_permission_sets` | `RLM_QuantumBitDemoSetup` (salesrep user) | `personas` + `quantumbit` |
-| 29.11 | `prepare_personas` > `assign_permission_sets` | `RLM_Approvals` (salesrep user) | `personas` + `quantumbit` + `approvals` |
-| 29.12 | `prepare_personas` > `assign_permission_sets` | `RLM_RenewalQuotes` (salesrep user) — Generate Renewal Quote and Consolidate Renewals call `RLM_RenewalAssetLock`. Narrow: class access and Asset/Account/Contact read, changes nothing | `personas` + (`quantumbit` \| `tso`) |
-| 29.13 | `prepare_personas` > `assign_permission_sets` | `RLM_UsageDatatables` (salesrep user) — the Account page's View Usage tables (`RLM_UsageDataController`); the Usage (`TransactionJournal`) table stays empty for the persona, see *Record sharing*. Narrow: class access and read on usage objects | `personas` + (`quantumbit` \| `tso`) |
-| 29.14 | `prepare_personas` > `assign_permission_sets` | `RLM_UsageUploader` (salesrep user) — the Account page's Add Usage uploader (`RLM_UsageUploaderController`): user-mode `TransactionJournal` create. `RLM_UsageOrchestration` is not given to the persona | `personas` + (`quantumbit` \| `tso`) |
+| 29.11 | `prepare_personas` > `assign_permission_sets` | `RLM_Approvals` (salesrep user) | `personas` + `approvals` |
+| 29.16 | `prepare_personas` > `assign_permission_sets` | `RLM_AgentAccess` (salesrep user) — the user side of Revenue Cloud agent tool access only; `RLM_AgentAccessAdmin` stays with the running user | `personas` + `agents` |
+| 29.17 | `prepare_personas` > `assign_permission_sets` | `RLM_DocGen` (salesrep user) — read on the Quote fields the quote documents print; a field the generating user cannot read comes out empty | `personas` + `docgen` |
 | 36.3 | `prepare_mcp` > `assign_permission_sets` | `RLM_McpSalesTransactions` (running user) — class access to `RLM_CloneSalesTransaction` only, so a non-admin user authorized on the MCP server can call the CLASSIC-bound clone tool. Every other MCP user needs it assigned separately (`sf org assign permset --on-behalf-of`) | `mcp` + `mcp_custom_server` |
 
 ---
@@ -700,15 +691,15 @@ longer be needed for the batch create; nothing watches for this.
 
 | Feature Flag | PSLs Assigned | PSGs Assigned | Permission Sets Assigned |
 |---|---|---|---|
-| *(always)* | Core RLM (25) | 11 core PSGs | -- |
-| `analytics` | `EinsteinAnalyticsPlusPsl` | -- | -- |
+| *(always)* | Core RLM (25); `EinsteinAnalyticsPlusPsl`; template org PSLs (23, when available) | 11 core PSGs; Unified Catalog (2, when available) | Template org sets (50, when available), `ERIBasic`, `EventMonitoringPermSet` (when available), `RLM_QuantumBit` |
 | `clm` | CLM (11) | -- | -- |
-| `einstein` | AI (3) | -- | `EinsteinGPTPromptTemplateManager`, `SalesCloudEinsteinAll` |
-| `tso` | TSO (23) | `RLM_TSO`, Copilot (2), Catalog (2) | `ERIBasic`, `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes`, `OrchestrationProcessManagerPermissionSet`, `EventMonitoringPermSet` |
-| `quantumbit` | -- | -- | `RLM_QuantumBit`, `RLM_ExpressionSetManager`, `RLM_UtilitiesPermset`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` |
+| `einstein` | AI (4) | -- | `EinsteinGPTPromptTemplateManager`, `EinsteinGPTSkillManager`, `SalesCloudEinsteinAll` |
+| `tso` | -- | Copilot (2) | `OrchestrationProcessManagerPermissionSet` |
+| `utils` | -- | -- | `RLM_UtilitiesPermset`, `RLM_ExpressionSetManager`, `RLM_DecisionTableManager`, `RLM_RebuildSearchIndex`, `RLM_UsageUploader`, `RLM_UsageOrchestration`, `RLM_UsageDatatables`, `RLM_RenewalQuotes` |
 | `quantumbit` + `calmdelete` | -- | -- | `RLM_CALM_SObject_Access` |
-| `quantumbit` + `approvals` | -- | -- | `RLM_Approvals` |
-| `quantumbit` + `dro` | -- | -- | `DRO_Integrations` |
+| `approvals` | -- | -- | `RLM_Approvals` |
+| `tso` + `approvals` | -- | -- | `RLM_ApprovalStatusEdit` |
+| `dro` | -- | -- | `DRO_Integrations` |
 | `quantumbit` + `asset_lifecycle_actions` | -- | -- | `RLM_AssetLifecycleActions` |
 | `docgen` | -- | -- | `RLM_DocGen` |
 | `tso` + `constraints` | -- | -- | `RLM_Constraints` |
@@ -720,13 +711,13 @@ longer be needed for the batch create; nothing watches for this.
 
 ## Implementation Notes
 
-1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at steps 10 and 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
+1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at step 10 and the template org permission sets at step 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 
-3. **Tolerant assignment** -- `assign_permission_set_groups_tolerant` extends the standard CCI `AssignPermissionSetGroups` task to tolerate warnings about permissions unavailable on the target org edition (e.g., Enterprise vs. Unlimited). Used for core PSGs and `RLM_TSO`.
+3. **Tolerant assignment** -- the core PSGs and the template org permission sets are assigned by `assign_org_access` with `tolerant: true`, which logs an assignment the org refuses (for example a group holding a permission unavailable on the target org edition, Enterprise vs. Unlimited) as a warning and continues. The persona group step still uses `assign_permission_set_groups_tolerant`, which extends the standard CCI `AssignPermissionSetGroups` task the same way.
 
 4. **Persona PSGs target end users** -- Deployed by `prepare_personas` (step 29 of `prepare_rlm_org` when the `personas` flag is on; also runnable standalone via `cci flow run prepare_personas`). Designed for end-user role assignment rather than admin provisioning.
 
 5. **Deploy-only permission sets** -- Several permission sets (e.g., agent permission sets) are deployed as metadata but not auto-assigned to the running user. They are available for manual assignment to specific users or inclusion in persona PSGs.
-6. **Persona assignments are not admin assignments** -- steps 29.5-29.14 assign to the salesrep user (29.5 through its task's `user_alias: salesrep`, the rest through flow options), so those grants land on a **non-admin** user. `RLM_UtilitiesPermset`, which is destructive, is not among them: the Account Reset is admin-only (todo 397), `prepare_personas` has no step 29.8, and the persona gets no reset grant.
+6. **Persona assignments are not admin assignments** -- steps 29.5-29.11, 29.16 and 29.17 assign to the salesrep user (29.5 through its task's `user_alias: salesrep`, the rest through flow options), so those grants land on a **non-admin** user. `RLM_UtilitiesPermset`, which is destructive, is not among them: the Account Reset is admin-only (todo 397), `prepare_personas` has no step 29.8, and the persona gets no reset grant.

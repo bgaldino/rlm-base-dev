@@ -1,9 +1,9 @@
 ---
 description: List, claim, release or close a durable todo pack in the artifacts tracker
-argument-hint: list | show <id> | claim <id> | release <id> | close <id>
+argument-hint: list | show <id> | claim <id> | release <id> | close <id> --pr <n> (or --no-pr)
 ---
 
-Operate the durable todo tracker, following `.cursor/skills/todo-tracker/SKILL.md`.
+Operate the durable todo tracker, following `skills/todo-tracker/SKILL.md`.
 
 Requested: **$ARGUMENTS**
 
@@ -34,9 +34,15 @@ Map the argument to a subcommand:
   log and linked PR for ongoing ownership and record the evidence and reason.
 - **`close <id>`** — **rewrite the body first**: replace *What and why* with an
   **Outcome** (what was delivered and where), keep *Already established*, and add
-  durable findings plus any follow-on work split out. Then `index.py close <id>`. It
-  refuses a pack with no `## Outcome` section — that refusal means the rewrite has
-  not been done, so do it rather than passing `--force`. Close on **agreed
+  durable findings plus any follow-on work split out. Then
+  `index.py close <id> --pr <n>`, naming the pull request that delivered the pack
+  (repeat `--pr` for several), or `--no-pr` when none did; one of the two is
+  required. If the request gives neither, take the PR from the pack's log and check
+  it on GitHub; never pass `--no-pr` just to get past the refusal. `close`
+  also refuses a pack with no `## Outcome` section, or with an unticked `- [ ]`
+  acceptance item (outside the log) that does not end in `→ NNN`, naming the other
+  pack that now owns it. Either refusal means the closeout is not finished, so
+  finish it rather than passing `--force`. Close on **agreed
   acceptance**: honor any user-required review, merge-approval, or landing gate;
   green checks alone do not satisfy those gates. When acceptance does not require
   landing, close on verified delivery and state that it is unmerged. `close`

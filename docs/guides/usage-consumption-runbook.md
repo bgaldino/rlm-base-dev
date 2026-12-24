@@ -6,8 +6,8 @@ org. Written for SEs and demo users driving the QuantumBit consumption story.
 - **What the scenarios are**, with verified arithmetic → [QB Consumption Demo Scenarios](qb-consumption-demo-scenarios.md)
 - **How to execute one**, start to finish → this document
 
-> **Working with a coding agent?** Use the [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [usage-consumption](../../skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 >
 > Given an org somebody else built? Connect it first:
@@ -174,6 +174,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
 > | `1` | **Not ready.** Either journals are still pending, or aggregation finished while rating jobs are still running |
 > | `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded (see the ⛔ below) |
+> | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
 > So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
 > failed run — it means *come back and check*, which is why it is not `0`. The contract is
@@ -260,7 +261,7 @@ product column too. The policy is per product *and* resource, not per resource.
 
 ## Step 5 — Reset
 
-**In the org (admins only).** The Reset Account action clears an account's
+**In the org (admins only; builds with `utils` on, the default).** The Reset Account action clears an account's
 orders, assets, contracts, invoices, quotes, opportunities **and its entire usage
 graph**. Its Transactional scope keeps the quotes and opportunities, except quotes
 built on its assets (renewals and amendments), renewal opportunities, and an
@@ -337,7 +338,7 @@ teardown is expected on a large graph and is real progress, not a failure.
 | Prices right in USD, wrong in another currency | A pricing lookup step missing `CurrencyIsoCode` |
 | `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | **Not supported by the platform:** Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says Consumption Management doesn't process monetary or quantity commitment products. Both model types hold every entitlement at `PENDING` with zero buckets while an `Anchor` on the same org reaches `PROCESSED`, so the asset looks fine and simply never rates (on 264: `CommitmentQuantity` re-measured 2026-12-07, `CommitmentSpend` 2026-08-14). Sell a token `Commit` product (`QB-CMT-TKN-*`) instead |
 
-Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/usage-and-billing-errors.md)
+Deeper diagnosis: [Troubleshooting skill](../../skills/troubleshooting/references/usage-and-billing-errors.md)
 → *Usage & Consumption Errors*.
 
 ## Reference
@@ -345,6 +346,6 @@ Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/u
 | Need | Where |
 |------|-------|
 | Scenario catalog + arithmetic | [qb-consumption-demo-scenarios.md](qb-consumption-demo-scenarios.md) |
-| Object/field model and platform rules | [`domains/usage.md`](../../.cursor/skills/revenue-cloud-data-model/domains/usage.md) |
-| Building assets, endpoint contracts | [`building-usage-assets.md`](../../.cursor/skills/usage-consumption/building-usage-assets.md) |
-| Verification layers, adding invariants | [`verification.md`](../../.cursor/skills/usage-consumption/verification.md) |
+| Object/field model and platform rules | [`domains/usage.md`](../../skills/revenue-cloud-data-model/references/domains/usage.md) |
+| Building assets, endpoint contracts | [`building-usage-assets.md`](../../skills/usage-consumption/references/building-usage-assets.md) |
+| Verification layers, adding invariants | [`verification.md`](../../skills/usage-consumption/references/verification.md) |

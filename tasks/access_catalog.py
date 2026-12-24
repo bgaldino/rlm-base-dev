@@ -26,6 +26,11 @@ ASSIGN_CLASSES = {
     "AssignPermissionSetGroupsTolerant": "group",
 }
 
+# `assign_org_access` takes its names from a set in the catalog (its `access_set` option), and
+# `recalculate_permission_set_groups` may too.
+SET_CLASS = "AssignOrgAccess"
+SET_OPTION = "access_set"
+
 RUNNING_USER = "(running user)"
 
 _FLAG = re.compile(r"project_config\.project__custom__([A-Za-z0-9_]+)")
@@ -137,15 +142,31 @@ def _task_kind(task_name, tasks) -> Optional[str]:
     return ASSIGN_TASKS.get(task_name)
 
 
+def _step_assigns(task_name, options, tasks, sets, where) -> Tuple[Optional[str], List[str]]:
+    """The kind and names one task step assigns: from its catalog set, else from its `api_names`."""
+    definition = (tasks or {}).get(task_name)
+    class_path = definition.get("class_path") if isinstance(definition, dict) else None
+    if class_path and str(class_path).rsplit(".", 1)[-1] == SET_CLASS:
+        set_name = options.get(SET_OPTION)
+        if not isinstance(set_name, str) or set_name.strip() not in (sets or {}):
+            raise CatalogError(f"{where}: {SET_OPTION} {set_name!r} is not a set in the access catalog")
+        chosen = sets[set_name.strip()]
+        return chosen["kind"], list(chosen["names"])
+    kind = _task_kind(task_name, tasks)
+    return kind, (_names(options.get("api_names"), where) if kind else [])
+
+
 def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
-                   org: Dict[str, Any], tasks: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                   org: Dict[str, Any], tasks: Optional[Dict[str, Any]] = None,
+                   sets: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Every (kind, name, assignee) the root flow would assign, with whether its steps run.
 
     Walks `root_flow` and the flows it calls. A step's condition is its own `when:` only: a `when:`
     on a step that calls a flow is dropped, as CumulusCI drops it. A name assigned by several steps is active if any of them runs,
     undetermined if none runs but one could not be told, and otherwise off. `tasks` is the
     project's task section: a task registered there on one of the assignment classes counts, and
-    its own options apply under the step's.
+    its own options apply under the step's. `sets` is the catalog's sets (`load_sets`): a step
+    of the set-driven task assigns the names of the set it names.
     """
     if root_flow not in flows:
         raise CatalogError(f"flow {root_flow!r} is not defined")
@@ -165,19 +186,26 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
                     walk(step["flow"], trail + (flow_name,))
                 continue
             state = evaluate_when(step.get("when"), flags, org)
-            kind = _task_kind(step.get("task"), tasks)
-            if not kind:
-                continue
             definition = (tasks or {}).get(step.get("task"))
             own = definition.get("options") if isinstance(definition, dict) else None
             options = {**(own or {}), **(step.get("options") or {})}
-            assignee = str(options.get("user_alias") or "").strip() or RUNNING_USER
-            for name in _names(options.get("api_names"), f"{flow_name}/{number}"):
-                entry = found.setdefault((kind, name, assignee), {
-                    "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
-                entry["runs"] = _or([entry["runs"], state])
-                if f"{flow_name}/{number}" not in entry["steps"]:
-                    entry["steps"].append(f"{flow_name}/{number}")
+            kind, names = _step_assigns(step.get("task"), options, tasks, sets, f"{flow_name}/{number}")
+            if not kind:
+                continue
+            # user_alias may name several users, as a list or a comma-separated string: one
+            # assignee each, as the assignment tasks read it.
+            aliases = options.get("user_alias")
+            if not isinstance(aliases, (list, tuple)):
+                aliases = [] if aliases is None else [aliases]
+            aliases = [part.strip() for item in aliases for part in str(item).split(",")]
+            assignees = list(dict.fromkeys(a for a in aliases if a)) or [RUNNING_USER]
+            for name in names:
+                for assignee in assignees:
+                    entry = found.setdefault((kind, name, assignee), {
+                        "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
+                    entry["runs"] = _or([entry["runs"], state])
+                    if f"{flow_name}/{number}" not in entry["steps"]:
+                        entry["steps"].append(f"{flow_name}/{number}")
     walk(root_flow, ())
     return sorted(found.values(), key=lambda e: (e["kind"], e["name"].lower(), e["assignee"]))
 
@@ -188,7 +216,7 @@ def load_catalog(data: Any) -> Dict[str, Dict[str, Dict[str, str]]]:
     """Validate the parsed catalog file. Returns {kind: {name: {"tier", "reason"}}}."""
     if not isinstance(data, dict) or data.get("version") != 1:
         raise CatalogError("access catalog must be a mapping with `version: 1`")
-    unknown = sorted(set(data) - {"version", *TIERS})
+    unknown = sorted(set(data) - {"version", "sets", *TIERS})
     if unknown:
         raise CatalogError(f"access catalog has unknown keys: {', '.join(unknown)}")
     out: Dict[str, Dict[str, Dict[str, str]]] = {k: {} for k in KINDS}
@@ -215,6 +243,80 @@ def load_catalog(data: Any) -> Dict[str, Dict[str, Dict[str, str]]]:
     return out
 
 
+def load_sets(data: Any, catalog) -> Dict[str, Dict[str, Any]]:
+    """Validate the catalog file's `sets`. Returns {set name: {"kind", "names"}}.
+
+    A set is the list of names one assignment step assigns. A name in a set is required unless the
+    catalog lists it as when_available; one the catalog calls implied or ignored cannot be in a set.
+    """
+    raw = data.get("sets") if isinstance(data, dict) else None
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise CatalogError("access catalog `sets` must be a mapping of set name to {kind, names}")
+    out: Dict[str, Dict[str, Any]] = {}
+    for set_name, body in raw.items():
+        if not isinstance(set_name, str) or not set_name.strip():
+            raise CatalogError(f"access catalog set name {set_name!r} must be text")
+        if not isinstance(body, dict) or body.get("kind") not in KINDS:
+            raise CatalogError(f"access catalog set {set_name} needs kind: one of {', '.join(KINDS)}")
+        unknown = sorted(set(body) - {"kind", "names"})
+        if unknown:
+            raise CatalogError(f"access catalog set {set_name} has unknown keys: {', '.join(unknown)}")
+        names = body.get("names")
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.strip() for n in names):
+            raise CatalogError(f"access catalog set {set_name} needs a list of names")
+        names = [n.strip() for n in names]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            raise CatalogError(f"access catalog set {set_name} lists a name twice: {', '.join(repeated)}")
+        for name in names:
+            tier = catalog[body["kind"]].get(name, {}).get("tier")
+            if tier in ("implied", "ignored"):
+                raise CatalogError(f"access catalog set {set_name} assigns {name}, which the catalog lists as {tier}")
+        key = set_name.strip()
+        if key in out:   # two keys that differ only in surrounding spaces would overwrite one another
+            raise CatalogError(f"access catalog defines the set {key} twice")
+        out[key] = {"kind": body["kind"], "names": names}
+    return out
+
+
+# --- assigning a set ---------------------------------------------------------------------------
+
+def bare_name(name: str) -> str:
+    """A name without its namespace prefix: `ns__Name` is `Name`."""
+    return name.split("__", 1)[1] if "__" in name else name
+
+
+def plan_assignments(kind: str, names: List[str], catalog, available: Dict[str, Dict[str, Any]],
+                     users: List[Tuple[str, str]], held: Dict[str, Iterable[str]]) -> Dict[str, List[Any]]:
+    """Decide, for one set and its users, what to insert and what to leave.
+
+    `available` is the org's items of that kind keyed by identity, each with `id` and `name`;
+    `users` is (label, user id) pairs; `held` maps a user id to the record ids it already holds.
+    Returns `assign` (one row per insert), `held` (already there), `skipped` (when_available names
+    the org lacks) and `missing` (required names the org lacks).
+    """
+    plan: Dict[str, List[Any]] = {"assign": [], "held": [], "skipped": [], "missing": []}
+    for name in names:
+        identities = resolve_name(name, available)
+        if not identities:
+            tier = catalog[kind].get(name, {}).get("tier")
+            plan["skipped" if tier == "when_available" else "missing"].append(name)
+            continue
+        for label, user_id in users:
+            have = set(held.get(user_id) or ())
+            rows = [{"name": name, "identity": key, "record_id": available[key]["id"],
+                     "user": label, "user_id": user_id} for key in identities]
+            already = [row for row in rows if row["record_id"] in have]
+            # Holding any item the name stands for satisfies it, as the report reads it: the others
+            # (same name, another namespace) are then left alone, not granted on top.
+            plan["held"].extend(already)
+            if not already:
+                plan["assign"].extend(rows)
+    return plan
+
+
 # --- the report --------------------------------------------------------------------------------
 
 def _state(entry, snapshot, catalog):
@@ -231,13 +333,32 @@ def _state(entry, snapshot, catalog):
     assigned = snapshot["assigned"].get(assignee)
     if assigned is None:
         return "no_such_user"
-    if any(identity in assigned[kind] for identity in identities):
+    # Per user, as the assign task decides it: each user of a shared alias must hold one of the
+    # items the name stands for, and they need not hold the same one.
+    if all(any(identity in holder[kind] for identity in identities) for holder in assigned.get("each") or [assigned]):
         return "assigned"
-    if kind == "license":
-        seats = available[name]
-        if seats.get("total") is not None and seats.get("used") is not None and seats["total"] - seats["used"] <= 0:
-            return "no_seat"
+    seats = snapshot["available"]["license"]
+    # Per user, as the assign task meets it: a user who lacks the name is blocked when every item
+    # it stands for needs a full license that user does not already hold (a held one costs no new
+    # seat). A seat state needs every such user blocked; one who could be assigned is not_assigned.
+    lacking = [holder for holder in assigned.get("each") or [assigned]
+               if not any(key in holder[kind] for key in identities)]
+
+    def blocked(holder):
+        options = [[name]] if kind == "license" else [available[key].get("licenses") or () for key in identities]
+        return all(any(_no_free_seat(seats.get(lic)) and lic not in holder["license"] for lic in needed)
+                   for needed in options)
+
+    if lacking and all(blocked(holder) for holder in lacking):
+        # As the assign task reads it: a when_available name with no free seat is a skip.
+        tier = catalog[kind].get(name, {}).get("tier")
+        return "skipped_no_seat" if tier == "when_available" else "no_seat"
     return "not_assigned"
+
+
+def _no_free_seat(seats) -> bool:
+    return bool(seats) and seats.get("total") is not None and seats.get("used") is not None \
+        and seats["total"] - seats["used"] <= 0
 
 
 def identity(name: str, namespace: Optional[str]) -> str:
@@ -257,12 +378,15 @@ def resolve_name(name: str, available: Dict[str, Dict[str, Any]]) -> List[str]:
     return sorted(key for key, meta in available.items() if meta.get("name") == name)
 
 
-def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, Any]) -> Dict[str, Any]:
+def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, Any],
+                 sets: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Compare what the flows assign with what the org offers and what the users hold.
 
     snapshot: {"available": {kind: {identity: {...}}}, "platform": {kind: [identities the platform
-               owns]}, "assigned": {assignee: {kind: [identities]}}}. See `identity`; an entry of
-               "available" may carry "name", its name without the namespace.
+               owns]}, "assigned": {assignee: {kind: [identities]}}}; an assignee that is an alias
+               several users share also has "each", one {kind: [identities]} per user. See `identity`; an entry of
+               "available" may carry "name", its name without the namespace, and for a permission set or
+               group "licenses", the permission set licenses it needs.
     """
     items = []
     named = {k: set() for k in KINDS}
@@ -278,6 +402,10 @@ def build_report(intent: Iterable[Dict[str, Any]], catalog, snapshot: Dict[str, 
         unnamed[kind] = sorted(
             name for name in snapshot["platform"][kind] if name not in named[kind] and name not in judged)
     named_as_written = {k: {e["name"] for e in items if e["kind"] == k} for k in KINDS}
+    # A set (load_sets) is what a step assigns, so a name in one is not stale when the step that
+    # names its set is under another flow than the one walked (an on-demand flow, for example).
+    for body in (sets or {}).values():
+        named_as_written[body["kind"]].update(body["names"])
     stale = sorted(
         f"{kind}:{name}" for kind in KINDS for name, meta in catalog[kind].items()
         if meta["tier"] == "when_available" and name not in named_as_written[kind])
@@ -303,6 +431,7 @@ def to_baseline(report: Dict[str, Any], label: str) -> Dict[str, Any]:
         "version": 1,
         "label": label,
         "skipped_absent": sorted({f"{i['kind']}:{i['name']}" for i in report["items"] if i["state"] == "skipped_absent"}),
+        "skipped_no_seat": sorted({f"{i['kind']}:{i['name']}" for i in report["items"] if i["state"] == "skipped_no_seat"}),
         "unnamed_available": {k: list(report["unnamed_available"][k]) for k in KINDS},
     }
 
@@ -323,8 +452,16 @@ def compare_baseline(report: Dict[str, Any], baseline: Any) -> Dict[str, List[st
         new += [f"{kind}:{n}" for n in sorted(after - before)]
         gone += [f"{kind}:{n}" for n in sorted(before - after)]
     before, after = set(baseline["skipped_absent"]), set(now["skipped_absent"])
-    return {"new_unnamed": new, "no_longer_unnamed": gone,
-            "newly_skipped": sorted(after - before), "no_longer_skipped": sorted(before - after)}
+    diff = {"new_unnamed": new, "no_longer_unnamed": gone,
+            "newly_skipped": sorted(after - before), "no_longer_skipped": sorted(before - after),
+            "newly_without_seat": [], "no_longer_without_seat": []}
+    # Optional: a baseline saved before the key existed says nothing about seats, so nothing is compared.
+    if "skipped_no_seat" in baseline:
+        if not isinstance(baseline["skipped_no_seat"], list):
+            raise CatalogError("access baseline's skipped_no_seat must be a list")
+        before, after = set(baseline["skipped_no_seat"]), set(now["skipped_no_seat"])
+        diff["newly_without_seat"], diff["no_longer_without_seat"] = sorted(after - before), sorted(before - after)
+    return diff
 
 
 def differs(diff: Dict[str, List[str]]) -> bool:

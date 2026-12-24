@@ -1,0 +1,36 @@
+feature: utils_quantumbit
+feature_flag: utils
+# Adds the Reset Account action (after QuickQuote, which the utils patch inserts first) and the
+# Usage tab's Add Usage and View Usage sub-tabs to the quantumbit Account page. The utils patch
+# adds the facet each sub-tab shows. The action ships in unpackaged/post_utils.
+# Applies to the quantumbit page only (quantumbit=true); the base and payments pages get the
+# sub-tabs from utils_standard, and the payments page the action from utils_payments.
+patches:
+  - type: insert_action
+    after: "Account.RLM_QuickQuote"
+    actions:
+      # Admins only, as RLM_AccountUtilities enforces: shown with Modify All Data and View All Data.
+      - name: "Account.RLM_Reset_Account"
+        visibility:
+          - field: "$Permission.StandardPermission.ModifyAllData"
+            operator: "EQUAL"
+            value: "true"
+          - field: "$Permission.StandardPermission.ViewAllData"
+            operator: "EQUAL"
+            value: "true"
+  - type: add_component
+    region: Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892
+    component: flexipage:tab
+    identifier: flexipage_tab
+    after_identifier: flexipage_tab11
+    properties:
+      body: Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5
+      title: Add Usage
+  - type: add_component
+    region: Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892
+    component: flexipage:tab
+    identifier: flexipage_tab4
+    after_identifier: flexipage_tab
+    properties:
+      body: Facet-76337227-a895-4263-8ab3-adb5a209009d
+      title: View Usage

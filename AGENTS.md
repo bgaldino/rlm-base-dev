@@ -8,7 +8,7 @@
 ## Agent Entry Points
 
 1. Read this file for universal rules; use the **AI Agent Skill Index** below
-   or [.cursor/skills/README.md](.cursor/skills/README.md) to select task guidance.
+   or [skills/README.md](skills/README.md) to select task guidance.
    Read a skill before using its tools, and follow its linked sub-files as needed.
 2. `CLAUDE.md` is a symlink to this file; edit `AGENTS.md` only for the shared
    contract. `.github/copilot-instructions.md` is a separate pointer to it.
@@ -19,9 +19,8 @@
    Governance companions: `LICENSE.txt` (Apache-2.0), `CODE_OF_CONDUCT.md`, `SECURITY.md`.
 5. [`.agents/README.md`](.agents/README.md) describes routing, model guidance and
    project context; its adapters do not override this contract. Native discovery
-   links under `.agents/skills/` and `.claude/skills/` share `.cursor/skills/`
-   content. [Discovery, no-clone installs](docs/guides/agent-skill-discovery.md);
-   `setup-tiers` says what a setup can run.
+   links under `.agents/skills/` and `.claude/skills/` point into `skills/`.
+   [Discovery, no-clone installs](docs/guides/agent-skill-discovery.md); `setup-tiers` says what a setup can run.
 
 ## Project Overview
 
@@ -60,17 +59,11 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
-Skills cite paths relative to the repository root, the folder that contains this
-file. In a plugin install that root is the install folder, a cache copy; in a skills-only
-install those files are absent and are read at
-`https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write with
-`output_root` in `scripts/_output_root.py`: under `RLM_OUTPUT_ROOT` if set, else your
-current folder if it is outside the repository root, else the repository root. A clone run
-from its own root or a folder inside it writes where it always did; run from any other
-folder, output goes to that folder. Run a
-script from your own folder by its full path; from inside a plugin cache copy with
-`RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there (a plugin
-copy is recognised by its `plugins/cache` path).
+Skills cite paths relative to the repository root, the folder that contains this file. In a
+plugin install that is the install folder, a cache copy: run its scripts from your own folder,
+by full path ([where their output goes](docs/guides/agent-skill-discovery.md#running-scripts-from-a-plugin-install)).
+A skills-only install holds the skill folders alone; read the other files at
+`https://github.com/bgaldino/rlm-base-dev/tree/main/`.
 
 ## DO NOT — Safety Guards
 
@@ -103,7 +96,7 @@ copy is recognised by its `plugins/cache` path).
    and keep the PR blocked (label `blocked: needs-live-verification`) until a
    live run passes. Exempt: comment/`[Documentation]`-only edits, and resource
    files with no behavioral change. See
-   `.cursor/skills/robot-testing/SKILL.md` → **Verification**.
+   `skills/robot-testing/SKILL.md` → **Verification**.
 10. **DO NOT** run a full org build (`prepare_rlm_org`, or any flow that builds
    an org from scratch) with a bare `cci flow run`, verification builds
    included. Run it through the build harness
@@ -111,7 +104,7 @@ copy is recognised by its `plugins/cache` path).
    records each step under `.harness/runs/<run_id>/` and can `resume` a failed
    or interrupted build. Ask before it creates a scratch org. Check an org's
    state with `sf org display`, never `cci org info`: for a config with no live
-   org, `cci org info` creates one. See `.cursor/skills/build-harness/SKILL.md`.
+   org, `cci org info` creates one. See `skills/build-harness/SKILL.md`.
 
 ## Org Identity: CCI vs SF CLI
 
@@ -171,7 +164,7 @@ gated `sfdmu-v5-optimization` initiative (live verification + per-operation appr
 resolves only when its parts are exactly the parent's `externalId` in the same pass;
 self-references and differently keyed parents fail. **Fix:** a single-field reference
 (`ParentGroup.Code`), or key the parent on those parts. `scripts/ai/check_sfdmu_layering.py`
-flags it. History and fixed versions: `.cursor/skills/sfdmu-data-plans/SKILL.md` → **v5 Bugs**.
+flags it. History and fixed versions: `skills/sfdmu-data-plans/SKILL.md` → **v5 Bugs**.
 
 ### CRITICAL — Insert + deleteOldData requires explicit approval
 
@@ -218,7 +211,7 @@ Before opening or updating a PR, **run `python scripts/ai/pr_gate.py --base orig
 Every selected check gates; missing dependencies fail rather
 than skip. Inspect every result, including skips. Run locally even though CI
 runs the same gate. Detailed procedures, generator behavior and enforcement
-history: [.cursor/skills/audit-review/merge-and-review-procedures.md](.cursor/skills/audit-review/merge-and-review-procedures.md).
+history: [skills/audit-review/references/merge-and-review-procedures.md](skills/audit-review/references/merge-and-review-procedures.md).
 
 **Before each push, docs-only included, run a blind review pass, then the gate on the final diff:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
@@ -253,12 +246,12 @@ decision to record, not a workaround.
    to catch shifted documentation citations.
 3. After renaming a task or changing its description, search `README.md` and
    `docs/` for the old name and repair stale references.
-4. For Python tasks, follow `.cursor/skills/cci-orchestration/custom-task-authoring.md`;
+4. For Python tasks, follow `skills/cci-orchestration/references/custom-task-authoring.md`;
    use `username` for CLI calls, never `access_token`.
 
 ### Documentation consistency
 
-Follow `.cursor/skills/doc-consistency/SKILL.md` and its change-surface map.
+Follow `skills/doc-consistency/SKILL.md` and its change-surface map.
 Update task names, feature flags, plan READMEs, generated references and skill
 indexes in the same change as their source.
 
@@ -268,7 +261,7 @@ This repo is published to a public mirror. Do not cite internal sources by name 
 PR body or commit message: core paths, repo or branch names, internal classes, methods and
 line numbers, gate names, GUS work items, chat links, internal tools. Keep the claim, tag it
 with the bare `[Platform behaviour, traced]`, and describe an internal gate by its effect
-(`.cursor/skills/skill-authoring/SKILL.md` → Source tags). The `mirror_safety` gate check
+(`skills/skill-authoring/SKILL.md` → Source tags). The `mirror_safety` gate check
 (`scripts/ai/check_mirror_safety.py`) enforces the structural patterns and, where the maintainer has the private denylist, internal repo and tool names; class and method names it cannot
 tell from public ones remain your check; PR bodies and commit messages are not scanned.
 
@@ -277,13 +270,13 @@ tell from public ones remain your check; PR bodies and commit messages are not s
 1. Before merging, run `python scripts/ai/check_branch_scope.py --pr <n>`.
    Rebuild a `FOREIGN` branch from the base; do not revert on top of it.
    A `STACKED` branch must not merge before its parent. Pass `--pr` for both
-   signals; see `.cursor/skills/audit-review/SKILL.md` → **Step −1**.
+   signals; see `skills/audit-review/SKILL.md` → **Step −1**.
 2. Before push, inspect the diff/stat against the PR's base (`origin/main` unless
    the PR targets a `preview/*` or `release/*` branch). Watch `orgs/`, `datasets/`, `unpackaged/post_ux/` and scratch
    data for unrelated changes inherited from another branch.
 3. Changes under `unpackaged/post_ux/` must come from `assemble_and_deploy_ux`
    or the UX drift flows, never manual XML edits; see
-   `.cursor/skills/repo-integration/ux-assembly-retrieve.md`.
+   `skills/repo-integration/references/ux-assembly-retrieve.md`.
 
 ---
 
@@ -323,93 +316,58 @@ review round with zero unresolved threads.**
 
 Use `python scripts/ai/pr_review.py` (`status` / `handle` / `verify`) or the `/pr-review <pr>`
 command; options, manual REST/GraphQL and pagination are in the
-[review procedures](.cursor/skills/audit-review/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
+[review procedures](skills/audit-review/references/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
 Verification and class sweeps remain the agent's job.
 
 ---
 
 ## AI Agent Skill Index
 
-Skills are plain-markdown guides, one `SKILL.md` per directory under `.cursor/skills/`, readable by any agent.
-**Pick one by task in the router, [`.cursor/skills/README.md`](.cursor/skills/README.md)**
-("I need to…" → skill), or by its `description`; read it before using its tools. Every
-top-level skill, by area:
+Skills are guides any agent can read.
+**Pick one by task in the router, [`skills/README.md`](skills/README.md)**, or by its
+`description`; read it before using its tools. Every top-level skill, by area:
 
 <!-- BEGIN GENERATED: skill index (scripts/ai/generate_skill_manifest.py; edit each skill's SKILL.md metadata) -->
 
 - **Knowledge and APIs:** `revenue-cloud-data-model`, `revenue-cloud-docs`, `rlm-business-apis`, `salesforce-contracts`
-- **Configuration and pricing:** `constraint-models`, `context-service`, `decision-tables`, `expression-sets`, `pricing-procedures`, `pricing-setup`, `pricing-wiring`, `product-catalog-modeling`, `promotions`
-- **Transactions, usage and documents:** `advanced-approvals`, `asset-lifecycle-changes`, `billing-operations`, `billing-setup`, `collections`, `document-generation`, `dro-plans`, `odt-authoring`, `quote-negotiation-rounds`, `ramped-quotes`, `rate-management`, `renewal-asset-creation`, `transaction-line-editor`, `txn-data-harness`, `usage-consumption`
-- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `setup-tiers`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
+- **Configuration and pricing:** `constraint-models`, `context-service`, `decision-tables`, `expression-sets`, `pricing-debug`, `pricing-procedures`, `pricing-setup`, `pricing-wiring`, `product-catalog-modeling`, `promotions`
+- **Transactions, usage and documents:** `advanced-approvals`, `asset-lifecycle-changes`, `billing-operations`, `billing-payments`, `billing-setup`, `collections`, `document-generation`, `dro-plans`, `odt-authoring`, `quote-negotiation-rounds`, `ramped-quotes`, `rate-management`, `renewal-asset-creation`, `transaction-line-editor`, `txn-data-harness`, `usage-consumption`
+- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/references/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/references/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `setup`, `setup-tiers`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
 - **Demos and enablement:** `df-workshop-setup`, `implementation-planning`, `qb-demo-script`, `release-enablement`
 - **Repository maintenance:** `audit-review`, `doc-consistency`, `skill-authoring`
 - **Maintainer integrations:** `pmos-integration`, `todo-tracker`
 
 <!-- END GENERATED: skill index -->
 
+A skill folder holds `SKILL.md`, an optional `README.md`, and only these folders: `references/`
+(sub-files), `examples/`, `assets/` (templates, data), `scripts/`, `tests/`. Keep the `SKILL.md`
+body under 18,000 characters by moving detail to `references/`; a new skill is for a different
+user question.
+
 Each skill needs **Quick Rules** and **Validation Checks**, with an **Org read-back** when
-it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); new ones
-also need **DO NOT**, **Entry Conditions** and **Examples**, and `metadata` front matter
-from which `python scripts/ai/generate_skill_manifest.py` writes this list, the router
-and the manifest (see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
+it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); optional `org_needs`
+there lists what an org must already hold; new ones also need **DO NOT**, **Entry Conditions** and
+**Examples**, and `metadata` front matter from which `python scripts/ai/generate_skill_manifest.py`
+writes this list, the router and the manifest (see `skill-authoring`). Sub-files are listed only
+in their parent `SKILL.md`.
 
 ### Script Reference
 
-Helper scripts are documented, with options and examples, in the skill that owns them.
-Read it rather than guessing flags:
+Find the skill that owns a helper script in [skills/README.md](skills/README.md#script-reference)
+and read it rather than guessing flags.
 
-| Scripts | Owning skill |
-|---------|--------------|
-| `scripts/docgen/*` (install its `requirements.txt` first) | `document-generation` |
-| `scripts/erd/*` | `schema-validation` |
-| `scripts/context_service/*` | `context-service` |
-| `scripts/expression_sets/*` | `expression-sets` |
-| `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
-| `scripts/ux/*` | `repo-integration` |
-| `scripts/renewal_assets/*` | `renewal-asset-creation` |
-| `scripts/decision_tables/*` | `decision-tables` |
-| `scripts/mcp/*` | `mcp-integration` |
-| `scripts/txn_data_harness/*` | `txn-data-harness` |
-| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
-| `scripts/run_as_probe.py` | `apex-security-hardening` |
-| `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
-| `scripts/ai/build_skills_zip.py`, `check_skill_packaging.py` | `skill-authoring` |
-| `.cursor/skills/setup-tiers/scripts/*` | `setup-tiers` |
-| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
-| `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
-| `scripts/df_workshop/*` | `df-workshop-setup` |
-| `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
-| `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
-| `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
-| `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |
-| `scripts/ai/pr_review.py` | **Responding to Automated PR Reviews**, above |
-| `scripts/ai/pr_gate.py`, `generate_cci_reference.py`, `check_plan_readme_consistency.py`, `generate_plan_readme.py`; `scripts/validate_sfdmu_v5_datasets.py` | **Pre-merge checklists**, above |
+Before changing a context definition or chaining Context Service calls, read `context-service`.
+On an *active* version many modifications and deletions are blocked (`RECORD_UPDATE_FAILED`):
+deactivate first. A PATCH that succeeds can still clear what it leaves out: an attribute mapping
+re-sent to `context-node-mappings` without `hydrationDetails` loses its field binding, and a context
+mapping re-sent without `isDefault` stops being the default. Read back after each. By default a
+runtime `contextId` is a request-scoped opaque handle that does not survive separate CLI calls.
+Persist is **async**: confirm via `AsyncOperationTracker`, not the returned `referenceId`.
+`Completed` alone is not success: `errorNodes` in the row's `Response` must be empty.
 
-Two Context Service rules are worth obeying without a second read (rationale in
-the skill): **modifying or deleting** an existing node, attribute, or tag on an
-*active* version is blocked (`RECORD_UPDATE_FAILED`) — deactivate first, though
-pure *inserts* apply in place. And a runtime `contextId` is **request-scoped** —
-an opaque handle that does not survive separate CLI calls, so chaining
-create → query → persist needs Apex or a single Flow. Persist is **async**:
-confirm via `AsyncOperationTracker`, not the returned `referenceId`.
-
-Every agent obeys `.cursor/rules/analysis-artifacts.mdc`; the rule-to-skill table
-is in `.cursor/skills/README.md`.
+Every agent obeys `.cursor/rules/analysis-artifacts.mdc` (rule table: `skills/README.md`).
 
 ## Documentation Conventions
 
-All `.md` files under `docs/` use **lower-kebab-case** filenames.
-Placement:
-
-| Directory | Content |
-|-----------|---------|
-| `docs/guides/` | How-to guides (constraints setup, docgen, build guides) |
-| `docs/references/` | Reference material (CCI tasks, permissions, decision tables) |
-| `docs/analysis/` | Technical analysis documents |
-| `docs/features/` | Feature design docs (UX assembly, E2E framework, etc.) |
-| `docs/api/` | API documentation and interactive viewers |
-| `docs/enablement/` | Hands-on exercises: `master/` (living source), `{version}/` (release extracts), `_template/` |
-| `docs/erds/` | ERD diagrams (Mermaid source + HTML viewer) |
-| `docs/salesforce/{version}/` | Per-release feature indexes and Help portal snapshots |
-
----
+All `.md` files under `docs/` use **lower-kebab-case** filenames; for folders, see
+[Where a new document goes](docs/index.md#where-a-new-document-goes).

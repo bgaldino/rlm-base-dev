@@ -21,11 +21,15 @@ must appear in it exactly once, and the text that replaces it.
 ``flag`` names one or more project custom flags ("quote_est_tax,tax"): the first is the
 feature, the rest what it needs, and a feature that's on without them is logged as a
 warning. With every one on, the text is spliced in, indented to the marker's column, and
-the result must parse as XML. Otherwise the bundle deploys unchanged, but the markers are
+the result must parse as XML (or as JSON, for a ``.json`` file). Otherwise the bundle deploys unchanged, but the markers are
 still checked, so a lost marker fails the deploy either way. A step that deploy_when
 skips deploys and checks nothing; the offline suite (tests/test_deploy_with_fragments.py)
 checks every marker on each gate run. The splice happens in the deploy zip; repo files
 are never modified.
+
+A fragment may name its own ``flag``, in the same form: it is then spliced in when those
+flags are on, whatever the task's ``flag`` and ``require_on`` say (deploy_post_prm's
+approval grants need approvals, its tax grants quote_est_tax and tax).
 
 ``deploy_when`` lets two flow steps share one task and one flag list: ``off`` deploys
 only while the flags aren't all on, ``on`` only once they are, ``always`` (the default)
@@ -39,6 +43,7 @@ requires an active tax policy, which Help says must exist first, and the partner
 require the fields the setting creates, so the two can't disagree.
 """
 import io
+import json
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -108,10 +113,11 @@ class SpliceFragmentsTransform(SourceTransform):
                     check_marker(data.decode("utf-8"), marker, path)
                     continue
                 text = splice(data.decode("utf-8"), marker, fragment, path)
+                kind, parse = ("JSON", json.loads) if path.endswith(".json") else ("XML", ET.fromstring)
                 try:
-                    ET.fromstring(text.encode("utf-8"))
-                except ET.ParseError as e:
-                    raise CumulusCIException(f"{path}: not well-formed XML after the splice: {e}")
+                    parse(text.encode("utf-8"))
+                except (ET.ParseError, ValueError) as e:
+                    raise CumulusCIException(f"{path}: not well-formed {kind} after the splice: {e}")
                 context.logger.info(f"Spliced a fragment into {path}")
                 data = text.encode("utf-8")
             out.writestr(info, data)
@@ -181,6 +187,15 @@ def parse_fragments(fragments):
     return parsed
 
 
+def split_fragments(project_config, fragments):
+    """``(fragments under the task's flag, [(on, fragments)] for those with a ``flag`` of their own)``."""
+    parsed = parse_fragments(fragments)
+    shared = [f for f, spec in zip(parsed, fragments) if "flag" not in spec]
+    own = [(all(flag_states(project_config, spec["flag"]).values()), [f])
+           for f, spec in zip(parsed, fragments) if "flag" in spec]
+    return shared, own
+
+
 class DeployWithFragments(Deploy):
     """Deploy ``path``, splicing fragments in at markers when the project flag ``flag`` is on."""
 
@@ -202,7 +217,8 @@ class DeployWithFragments(Deploy):
             "description": (
                 "List of {path, marker, text}: path is the file in the deploy package "
                 "(Metadata API layout), marker the text to replace (exactly once), and "
-                "text what replaces it"
+                "text what replaces it. An optional flag (same form as the task's) replaces "
+                "the task's flag and require_on for that fragment"
             ),
             "required": True,
         },
@@ -215,7 +231,7 @@ class DeployWithFragments(Deploy):
         value = self.options.get("deploy_when")
         self.deploy_when = "always" if value is None else value
         should_deploy(self.deploy_when, self.splice_on)  # validates the option early
-        self.fragments = parse_fragments(self.options.get("fragments"))
+        self.fragments, self.own_flag_fragments = split_fragments(self.project_config, self.options.get("fragments"))
         # The splice transform is added in _run_task, once require_on has been checked.
         self.base_transforms = list(self.transforms)
 
@@ -240,6 +256,8 @@ class DeployWithFragments(Deploy):
                                     "deploying the bundle unchanged")
                 apply = False
         self.transforms = with_splice(self.base_transforms, self.fragments, apply)
+        for on, fragments in self.own_flag_fragments:
+            self.transforms = with_splice(self.transforms, fragments, on)
         missing = missing_prerequisites(self.flag_states)
         if missing:
             self.logger.warning(f"{next(iter(self.flag_states))} is on but {', '.join(missing)} is off, "

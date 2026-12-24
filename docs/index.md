@@ -1,6 +1,6 @@
 # Documentation
 
-[Home](../README.md) · [Skill catalog](../.cursor/skills/README.md)
+[Home](../README.md) · [Skill catalog](../skills/README.md)
 
 ## Start here
 
@@ -10,7 +10,8 @@ Each skill's "Needs" line says what its steps ask for beyond that:
 | Goal | Guide |
 |---|---|
 | Install the skills in your coding agent, with no clone | [Use the skills in your coding agent](guides/agent-skill-discovery.md) |
-| Find out what your setup can run, and what the rest would take | [Setup tiers skill](../.cursor/skills/setup-tiers/SKILL.md) |
+| Connect your org and install only what is missing, with your agent running the steps | [Setup skill](../skills/setup/SKILL.md) |
+| Find out what your setup can run, and what the rest would take | [Setup tiers skill](../skills/setup-tiers/SKILL.md) |
 | Give your agent a first task | [Skills quick start](../README.md#start-with-a-skill) |
 | Find the skill for an outcome, and the order to chain them | [Outcome guide](guides/outcome-guide.md) |
 | Prepare for a partner enablement workshop (browser path: no install; connected-agent path: a clone) | [Partner workshop prep](guides/partner-workshop-prep.md) |
@@ -39,10 +40,10 @@ Building an org is the advanced path, and needs a clone with the build toolchain
 These references are generated from `cumulusci.yml`; use them for task options,
 flow ordering and feature-flag conditions.
 
-- [Tasks](../.cursor/skills/cci-orchestration/tasks-reference.md)
-- [Flows](../.cursor/skills/cci-orchestration/flows-reference.md)
-- [Feature flags](../.cursor/skills/cci-orchestration/feature-flags.md)
-- [Authoring custom tasks](../.cursor/skills/cci-orchestration/custom-task-authoring.md)
+- [Tasks](../skills/cci-orchestration/references/tasks-reference.md)
+- [Flows](../skills/cci-orchestration/references/flows-reference.md)
+- [Feature flags](../skills/cci-orchestration/references/feature-flags.md)
+- [Authoring custom tasks](../skills/cci-orchestration/references/custom-task-authoring.md)
 
 ## Primary Guides
 
@@ -51,7 +52,7 @@ flow ordering and feature-flag conditions.
 | [Dev Environment Setup](guides/dev-environment-setup.md) | Canonical local toolchain architecture — shell config layout, direnv `.envrc` per-project pinning, major-line update strategy, replication on new workstations |
 | [Constraints Utility Guide](../datasets/constraints/README.md) | CML constraint model export, import, validate -- architecture, workflows, polymorphic resolution |
 | [Constraints Setup](guides/constraints-setup.md) | `prepare_constraints` flow order, feature flags, deployment phases |
-| [CumulusCI Tasks Reference](../.cursor/skills/cci-orchestration/tasks-reference.md) | Generated CCI task reference; flow and feature flag references live alongside it |
+| [CumulusCI Tasks Reference](../skills/cci-orchestration/references/tasks-reference.md) | Generated CCI task reference; flow and feature flag references live alongside it |
 | [Decision Table Examples](references/decision-table-examples.md) | Comprehensive examples for Decision Table management tasks |
 | [Decision Table API Reference](references/decision-table-api-reference.md) | Programmatic management of Decision Table definitions and data |
 | [Expression Set API Reference](references/expression-set-connect-api-reference.md) | Setup and administration of Expression Sets and pricing procedures |
@@ -105,7 +106,7 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 
 | Document | Description |
 |----------|-------------|
-| [Composable Quote Approvals](features/composable-quote-approvals.md) | QuantumBit approval workflow and approval chains |
+| [Composable Quote Approvals](features/composable-quote-approvals.md) | The shipped quote approval workflow and its approval chains |
 | [Dynamic UX Assembly](features/dynamic-ux-assembly.md) | UX templates, feature patches, and metadata assembly |
 | [E2E Test Framework](features/e2e-test-framework.md) | End-to-end UI tests, shadow DOM handling, and debugging |
 | [Git Commit Stamping](features/git-commit-stamping.md) | Build provenance recorded in Salesforce orgs |
@@ -134,6 +135,22 @@ Use the checked-in Winter '27 references below for Release 264. Verify behavior 
 - [Salesforce Help — Winter '27 snapshot](salesforce/264/help/index.md)
 
 These are checked-in snapshots, not continuously updated documentation. Each index records its capture date, coverage, and capture errors.
+
+## Where a new document goes
+
+All `.md` files under `docs/` use **lower-kebab-case** filenames.
+Placement:
+
+| Directory | Content |
+|-----------|---------|
+| `docs/guides/` | How-to guides (constraints setup, docgen, build guides) |
+| `docs/references/` | Reference material (CCI tasks, permissions, decision tables) |
+| `docs/analysis/` | Technical analysis documents |
+| `docs/features/` | Feature design docs (UX assembly, E2E framework, etc.) |
+| `docs/api/` | API documentation and interactive viewers |
+| `docs/enablement/` | Hands-on exercises: `master/` (living source), `{version}/` (release extracts), `_template/` |
+| `docs/erds/` | ERD diagrams (Mermaid source + HTML viewer) |
+| `docs/salesforce/{version}/` | Per-release feature indexes and Help portal snapshots |
 
 ## Additional Resources
 

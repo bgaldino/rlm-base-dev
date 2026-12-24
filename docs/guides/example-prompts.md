@@ -1,7 +1,7 @@
 # Example Prompts: getting started with your coding agent
 
 [Home](../../README.md) · [Documentation index](../index.md)
-[Outcome guide](outcome-guide.md) · [Skill catalog](../../.cursor/skills/README.md)
+[Outcome guide](outcome-guide.md) · [Skill catalog](../../skills/README.md)
 
 Copy a prompt, change the parts in angle brackets, and give it to a coding agent that
 has the skills. Most prompts name the skill so the agent reads the right guide first.
@@ -54,7 +54,7 @@ for each setup I lack. Do not install anything or sign in.
 
 ```text
 Look through the skills you have (in a clone, read AGENTS.md and the skill catalog in
-.cursor/skills/README.md). I want to <describe your goal in one sentence>. Which skill
+skills/README.md). I want to <describe your goal in one sentence>. Which skill
 covers it, which other skills does it hand off to, and what does its Needs line say I
 need before I start? Do not change any files.
 ```
@@ -118,7 +118,7 @@ accepted and billed that way, and what happens if I leave it out?
 **Choose billing operations**
 
 ```text
-Use the billing-operations skill. List the choices I make on the operate side after
+Use the billing-operations and billing-payments skills. List the choices I make on the operate side after
 setup: how invoices are generated, how tax is calculated, how payments are applied,
 and how credits and write-offs work. For each, say what to query to confirm it.
 ```
@@ -215,7 +215,7 @@ orders. Tell me which checks still belong in the UI.
 ```
 
 With a browser and a chat assistant, paste the relevant
-[Advanced Approvals skill](../../.cursor/skills/advanced-approvals/SKILL.md).
+[Advanced Approvals skill](../../skills/advanced-approvals/SKILL.md).
 Ask the assistant to predict both chains and give you the click path and evidence
 to capture without making any writes. Create the same quote in the UI and use the
 [Lab 3 checks](workshop/lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).
@@ -227,10 +227,20 @@ Needs: the Salesforce CLI signed in to the org, plus Python and the repository's
 the workstation setup (`workstation`). An
 org you were given is enough: nothing here builds one. To sign in, see
 [Connect an org you were given](org-operations.md#connect-an-org-you-were-given). Where
-a skill's own Needs line asks for the build toolchain for a step (promotions, decision-tables and pricing-procedures do), ask
+a skill's own Needs line asks for the build toolchain for a step (promotions, decision-tables, pricing-procedures and pricing-debug do), ask
 the agent to stop at that step and tell you.
 
 State the org and what the agent may change. Use a scratch or sandbox org first.
+
+**Start from the repository's link**, with nothing installed and no clone: use the prompt in the README's
+[Set up with your agent](../../README.md#set-up-with-your-agent).
+
+**Connect your org** (you do not need the setup above for this one: it signs in, and may install the Salesforce CLI, Python or this library after asking)
+
+```text
+Use the setup skill to connect my org at <your org's URL>. Tell me what you find first,
+ask before you install anything, and stay read-only.
+```
 
 **Prove a quote reaches an invoice**
 
@@ -243,7 +253,7 @@ after I confirm, then verify the result with the queries the skill gives.
 **Explain a price that looks wrong**
 
 ```text
-Use the decision-tables and pricing-procedures skills on <my org>. Quote line <name>
+Use the pricing-debug and decision-tables skills on <my org>. Quote line <name>
 shows a price that does not match the price book. Check whether a lookup is stale,
 read-only first. Tell me what you found before you refresh or change anything.
 ```

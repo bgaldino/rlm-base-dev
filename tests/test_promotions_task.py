@@ -711,7 +711,7 @@ class FlowWiringTests(unittest.TestCase):
     def test_flow_runs_the_whole_setup_in_order(self):
         steps = self.cfg["flows"]["prepare_promotions"]["steps"]
         self.assertEqual([steps[k]["task"] for k in sorted(steps)],
-                         ["deploy_promotions_settings", "extend_context_promotions", "apply_context_promotions",
+                         ["deploy_promotions_settings", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
                           "create_promotions_rule_library", "manage_promotions"])
 
     def test_no_other_flow_references_the_flow_or_its_tasks(self):

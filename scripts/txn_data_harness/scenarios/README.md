@@ -631,6 +631,10 @@ per-scenario stage:
 python -m scripts.txn_data_harness.cli rate --org <sf-alias>
 ```
 
+`rate` first reads the org for the Apex class it calls and for the flow it
+starts; if it does not find one it names it, starts nothing and exits 1 (a
+namespaced `--flow-name` it does not find is only a warning).
+
 Run rating once after the batch of `usage`-stage scenarios completes; the
 example config above is at `scenarios/sales_txn_quote/12-usage-consumption.yaml`.
 

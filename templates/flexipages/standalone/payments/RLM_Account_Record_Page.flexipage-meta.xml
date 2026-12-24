@@ -16,21 +16,6 @@
                             <value>BillNow</value>
                         </valueListItems>
                         <valueListItems>
-                            <value>Account.RLM_Reset_Account</value>
-                            <visibilityRule>
-                                <criteria>
-                                    <leftValue>{!$Permission.StandardPermission.ModifyAllData}</leftValue>
-                                    <operator>EQUAL</operator>
-                                    <rightValue>true</rightValue>
-                                </criteria>
-                                <criteria>
-                                    <leftValue>{!$Permission.StandardPermission.ViewAllData}</leftValue>
-                                    <operator>EQUAL</operator>
-                                    <rightValue>true</rightValue>
-                                </criteria>
-                            </visibilityRule>
-                        </valueListItems>
-                        <valueListItems>
                             <value>Global.NewTask</value>
                         </valueListItems>
                         <valueListItems>
@@ -1449,6 +1434,108 @@
                 <identifier>runtime_industries_entitlement_walletStatementWrapper</identifier>
             </componentInstance>
         </itemInstances>
+        <name>Facet-1fae57a0-6690-43fe-9956-ad9c25559adb</name>
+        <type>Facet</type>
+    </flexiPageRegions>
+    <flexiPageRegions>
+        <itemInstances>
+            <componentInstance>
+                <componentName>runtime_industries_usage:grantsListView</componentName>
+                <identifier>runtime_industries_usage_grantsListView2</identifier>
+            </componentInstance>
+        </itemInstances>
+        <itemInstances>
+            <componentInstance>
+                <componentName>runtime_revenue_foundation:usageBasedPricingResources</componentName>
+                <identifier>runtime_revenue_foundation_usageBasedPricingResources2</identifier>
+            </componentInstance>
+        </itemInstances>
+        <name>Facet-6b5af307-42de-4969-8a20-7c303e02ea5b</name>
+        <type>Facet</type>
+    </flexiPageRegions>
+    <flexiPageRegions>
+        <itemInstances>
+            <componentInstance>
+                <componentName>runtime_industries_usage:policiesListView</componentName>
+                <identifier>runtime_industries_usage_policiesListView2</identifier>
+            </componentInstance>
+        </itemInstances>
+        <itemInstances>
+            <componentInstance>
+                <componentName>runtime_industries_usage:sourceAssetsListView</componentName>
+                <identifier>runtime_industries_usage_sourceAssetsListView2</identifier>
+            </componentInstance>
+        </itemInstances>
+        <itemInstances>
+            <componentInstance>
+                <componentName>runtime_industries_usage:commitmentMembershipListView</componentName>
+                <identifier>runtime_industries_usage_commitmentMembershipListView2</identifier>
+            </componentInstance>
+        </itemInstances>
+        <name>Facet-j73ebqrdv3</name>
+        <type>Facet</type>
+    </flexiPageRegions>
+    <flexiPageRegions>
+        <itemInstances>
+            <componentInstance>
+                <componentInstanceProperties>
+                    <name>body</name>
+                    <value>Facet-1fae57a0-6690-43fe-9956-ad9c25559adb</value>
+                </componentInstanceProperties>
+                <componentInstanceProperties>
+                    <name>title</name>
+                    <value>Wallets</value>
+                </componentInstanceProperties>
+                <componentName>flexipage:tab</componentName>
+                <identifier>flexipage_tab6</identifier>
+            </componentInstance>
+        </itemInstances>
+        <itemInstances>
+            <componentInstance>
+                <componentInstanceProperties>
+                    <name>body</name>
+                    <value>Facet-6b5af307-42de-4969-8a20-7c303e02ea5b</value>
+                </componentInstanceProperties>
+                <componentInstanceProperties>
+                    <name>title</name>
+                    <value>Rates &amp; Grants</value>
+                </componentInstanceProperties>
+                <componentName>flexipage:tab</componentName>
+                <identifier>flexipage_tab9</identifier>
+            </componentInstance>
+        </itemInstances>
+        <itemInstances>
+            <componentInstance>
+                <componentInstanceProperties>
+                    <name>body</name>
+                    <value>Facet-j73ebqrdv3</value>
+                </componentInstanceProperties>
+                <componentInstanceProperties>
+                    <name>title</name>
+                    <value>Policies</value>
+                </componentInstanceProperties>
+                <componentName>flexipage:tab</componentName>
+                <identifier>flexipage_tab11</identifier>
+            </componentInstance>
+        </itemInstances>
+        <name>Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892</name>
+        <type>Facet</type>
+    </flexiPageRegions>
+    <flexiPageRegions>
+        <itemInstances>
+            <componentInstance>
+                <componentInstanceProperties>
+                    <name>label</name>
+                    <value>Tabs</value>
+                </componentInstanceProperties>
+                <componentInstanceProperties>
+                    <name>tabs</name>
+                    <value>Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892</value>
+                </componentInstanceProperties>
+                <componentName>flexipage:tabset</componentName>
+                <identifier>flexipage_tabset3</identifier>
+            </componentInstance>
+        </itemInstances>
         <name>Facet-f1357937-6517-458d-aef6-4b7026da4f10</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -1627,7 +1714,7 @@
                 </componentInstanceProperties>
                 <componentInstanceProperties>
                     <name>title</name>
-                    <value>Standard.Tab.billingAndUsage</value>
+                    <value>Usage</value>
                 </componentInstanceProperties>
                 <componentName>flexipage:tab</componentName>
                 <identifier>flexipage_tab3</identifier>

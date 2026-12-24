@@ -439,7 +439,7 @@ def _discover_repo(
     # this one's manifest), accept a directory that looks like the right repo
     # even without the manifest file — we'll know it's the right repo because
     # the manifest declared its repo name, and we can sanity-check via a
-    # well-known marker (.claude/ or .cursor/).
+    # well-known marker (.claude/skills or a root skills/).
     repo_name = repo_section.get("name", "")
     declared_url = _declared_repo_url(repo_section)
     rejected: list[tuple[Path, str]] = []
@@ -448,21 +448,21 @@ def _discover_repo(
         """Whether ``cand`` carries the agent surface only this section's repo has.
 
         The manifest ships identically in both repos, so being the repo that
-        contains it cannot say which section it satisfies. Foundations has
-        ``.cursor/skills`` and PMOS does not; Foundations ALSO has
+        contains it cannot say which section it satisfies. Foundations has a
+        root ``skills`` folder and PMOS does not; Foundations ALSO has
         ``.claude/skills`` (discovery links), so PMOS's surface alone would
         match a Foundations checkout — PMOS requires the absence of Foundations'
-        too. The surface is only a first test: should PMOS grow ``.cursor/skills``
-        it would pass for Foundations here, which is why ``_identity_of`` still
+        too. The surface is only a first test: should PMOS grow a root
+        ``skills`` it would pass for Foundations here, which is why ``_identity_of`` still
         rejects a self root whose remote names a different repo. The names
         are matched literally, so a new section needs its surface added here or
         it simply gets no self-first treatment.
         """
-        has_cursor = (cand / ".cursor" / "skills").is_dir()
+        has_root_skills = (cand / "skills").is_dir()
         if repo_name == "pmos-revenue-cloud":
-            return (cand / ".claude" / "skills").is_dir() and not has_cursor
+            return (cand / ".claude" / "skills").is_dir() and not has_root_skills
         if repo_name == "rlm-base-dev":
-            return has_cursor
+            return has_root_skills
         return False
 
     # The repo containing this manifest is checked first for the section that
@@ -530,8 +530,8 @@ def _discover_repo(
                 rejected=rejected,
             )
         # Lenient match: the directory exists and carries a marker this repo
-        # section declares as distinctive of itself (Foundations ships
-        # .cursor/skills/, PMOS ships .claude/skills/). Declaring the marker in the manifest keeps
+        # section declares as distinctive of itself (Foundations names a
+        # skill folder under its root skills/, PMOS names .claude/skills/). Declaring the marker in the manifest keeps
         # this generic — a new repo needs no code change here. A section with no
         # `clone_markers` gets the strict match above and nothing else.
         markers = repo_section.get("clone_markers") or []
@@ -894,9 +894,9 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
     The path audit proves every declared path exists; it cannot see what is missing from
     a list. Sixteen skills had sub-files their entry never named, and that passed the
     audit for months. The generator derives ids, paths, versions, min_door, full_doors,
-    mcp_measured, sub_skills and related_skills from the skill tree, plus each skill's Needs
-    line, so comparing against its output catches an undeclared sub-file or skill the moment
-    it lands. It also generates the AGENTS.md skill list and the router from each SKILL.md's
+    mcp_measured, org_needs, sub_skills and related_skills from the skill tree, plus each
+    skill's Needs line and org needs block, so comparing against its output catches an
+    undeclared sub-file or skill the moment it lands. It also generates the AGENTS.md skill list and the router from each SKILL.md's
     metadata, so a skill missing from either, or stale in it, fails here too.
     """
     section = manifest.get("foundations", {})
@@ -905,7 +905,7 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
         return True  # the clone check already reported it
     root = Path(resolved.path)
     generator_path = Path(__file__).resolve().with_name("generate_skill_manifest.py")
-    if not (root / ".cursor" / "skills").is_dir() or not generator_path.is_file():
+    if not (root / "skills").is_dir() or not generator_path.is_file():
         print("  [INFO]  skill list not compared with the generator: no skill tree or "
               "no generate_skill_manifest.py beside this script")
         return True
@@ -947,7 +947,7 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
 #: Where a repo-relative path can start. Anything outside this is prose, not a path.
 _PATH_ROOTS = (
     ".agents/", ".claude/", ".cursor/", ".github/", "config/", "datasets/", "docs/",
-    "force-app/", "orgs/", "postman/", "robot/", "scripts/", "tasks/", "templates/",
+    "force-app/", "orgs/", "postman/", "robot/", "scripts/", "skills/", "tasks/", "templates/",
     "unpackaged/",
 )
 #: Root-level files the manifest legitimately names. Without these, a typo in a
@@ -1050,7 +1050,7 @@ def _audit_foundations(manifest: dict[str, Any]) -> bool:
             elif not exists(rel):
                 problems.append(f"skill {entry.get('id')}: missing {rel}")
 
-    on_disk = {p.parent.name for p in sorted(root.glob(".cursor/skills/*/SKILL.md"))}
+    on_disk = {p.parent.name for p in sorted(root.glob("skills/*/SKILL.md"))}
     for name in sorted(on_disk - declared):
         problems.append(f"{name}: has a SKILL.md but is not declared — agents cannot discover it")
 

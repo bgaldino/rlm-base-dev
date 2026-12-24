@@ -84,8 +84,8 @@ Scope: read only.
 Proof: cite files, tag claims, mark inferred.
 ```
 
-- **Paste:** `.cursor/skills/billing-setup/SKILL.md`, `shipped-billing.md` and
-  `.cursor/skills/billing-operations/SKILL.md`.
+- **Paste:** `skills/billing-setup/SKILL.md`, `shipped-billing.md` and
+  `skills/billing-operations/SKILL.md`.
 - **Verify in the org:** open the order → Order Products and read Billing Frequency and
   Billing Treatment (the treatment may be empty on this build; that is itself a finding
   to ask the skill about). Then:
@@ -127,7 +127,7 @@ Scope: read only; I will click.
 Proof: cite files, tag claims, mark inferred.
 ```
 
-- **Paste:** `.cursor/skills/billing-operations/SKILL.md` and `invoicing.md`.
+- **Paste:** `skills/billing-operations/SKILL.md` and `invoicing.md`.
 - **Do it:** on the Infinitech account, open **Generate Invoices**
   (under **Show more actions** if hidden). Set the target date and invoice date to
   today, and confirm **Status = Draft** before choosing **Generate**. Wait for the
@@ -210,8 +210,8 @@ Scope: read only.
 Proof: cite files, tag claims, mark inferred.
 ```
 
-- **Paste:** `.cursor/skills/usage-consumption/SKILL.md`,
-  `.cursor/skills/rate-management/SKILL.md`, and only the "The one thing to know
+- **Paste:** `skills/usage-consumption/SKILL.md`,
+  `skills/rate-management/SKILL.md`, and only the "The one thing to know
   first" section of [the usage runbook](../usage-consumption-runbook.md). Do not paste
   or follow its steps 1–4: they record usage and run org-wide orchestration, which this
   lab and the workshop rules forbid.
@@ -224,7 +224,7 @@ Proof: cite files, tag claims, mark inferred.
   SELECT Name, Type, EffectiveFrom, EffectiveTo FROM RateCard
   ```
 
-  (Field names for rate card entries: check `domains/usage.md` in the data-model skill
+  (Field names for rate card entries: check `references/domains/usage.md` in the data-model skill
   or ask your assistant to describe `RateCardEntry`.)
 
   ![Usage resources](img/lab4-usage-resources-list.png)

@@ -1,13 +1,13 @@
 # What's New
 
-[Home](../../README.md) · [Documentation index](../index.md) · [Skill catalog](../../.cursor/skills/README.md)
+[Home](../../README.md) · [Documentation index](../index.md) · [Skill catalog](../../skills/README.md)
 
 A living page: newest release first. Each section lists what changed for people who already know
 the previous release. For the full history, see the repository's commit log.
 
 ## After 264.14 (not yet tagged)
 
-Scope: what changed on `main` after the `264.14` tag in how you get and use the skills.
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, and some changes to the build's step order.
 Other changes since the tag are in the commit log until the next release section is written.
 
 ### Highlights
@@ -17,15 +17,24 @@ Other changes since the tag are in the commit log until the next release section
   each route carries and what has been verified. The plugin has been tried in Claude Code
   and the Codex CLI; the zip in Claude Code, Codex and GitHub Copilot; the
   installer in a clean container, where the GitHub Copilot CLI listed every skill, and per
-  project, where Claude Code and Codex did.
+  project, where Claude Code and Codex did. Those runs predate the move to `skills/` below; the
+  guide lists [what has been checked since](agent-skill-discovery.md#since-the-move-to-skills).
 - **Every skill says what it needs.** A "Needs" line under each skill's title, and a Needs
-  column in the [skill catalog](../../.cursor/skills/README.md), name the setup a skill
+  column in the [skill catalog](../../skills/README.md), name the setup a skill
   asks for: the skill files only (`knowledge`), a Salesforce MCP Server connector on a
   prepared org (`mcp`), the Salesforce CLI, Python and the repository's files
   (`workstation`), or a clone with the build toolchain (`build`).
 - **A skill that tells you what you can run.** `setup-tiers` checks which of those setups
   you have, lists the skills you can use, and names the next step for each one you lack.
   It installs nothing and signs in to nothing.
+- **Some skills say what the org must hold.** Under its Needs line a skill can carry an
+  **Org needs** block: things in the org that its commands and scripts read, call or depend
+  on, each with where it comes from and the read-only queries that show whether it is there.
+  It is a spot check to run before the skill's first command, not a list of everything the
+  skill touches. The first skills to carry one are `txn-data-harness`, `promotions` and
+  `document-generation`, and `setup` says when to run the queries. A skill with no block has
+  not been checked for this, unless its front matter says `org_needs: "none"`. The needs are
+  defined once, in `config/org_needs.json`.
 - **Building an org is now the advanced path.** The setup guides start from an org you were
   given: [connect it](org-operations.md#connect-an-org-you-were-given) with the Salesforce
   CLI alone. [Local installation](local-installation.md) and the
@@ -35,14 +44,37 @@ Other changes since the tag are in the commit log until the next release section
 
 | Skill | What it covers | Status |
 |---|---|---|
-| [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) | Which setups a person has, which skills they can use, and the next step for a missing setup | New |
+| [setup](../../skills/setup/SKILL.md) | Connecting an org with the Salesforce CLI, installing only what is missing (asking first), and one read-only check | New |
+| [setup-tiers](../../skills/setup-tiers/SKILL.md) | Which setups a person has, which skills they can use, and the next step for a missing setup | New |
+| [billing-payments](../../skills/billing-payments/SKILL.md) | Payments, credits, write-offs, period close and the ledger, split out of billing-operations | New |
 
 ### Behavior changes and things to know
 
 | Change | What to do |
 |---|---|
+| The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. Nothing is left at the old path: a script or a web link to a file on `main` there no longer resolves |
+| `billing-operations` now covers schedules, invoicing and tax; payments, credits, write-offs, period close and the ledger moved to the new skill `billing-payments`, with the files `payments-and-credits.md` and `accounting.md` | Ask for `billing-payments` by name in saved prompts, and change notes and bookmarks that link those two files: nothing is left at the old path |
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
 | A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
+| The new `utils` flag (on by default) controls the optional demo and admin tools in `unpackaged/post_utils` and their permission sets, whatever `quantumbit` or `tso` says | Nothing for a default build. A build with `quantumbit` and `tso` off now gets the tools, the Account page's Add Usage and View Usage tabs among them; set `utils: false` to leave them out |
+| With `utils` off, the quote-to-opportunity sync and renewal-close flows are absent, so activating an order no longer updates its opportunity from the quote or closes a renewal opportunity; Asynchronous Opportunity Sync is not turned on; the contract and asset flows in Revenue Settings are left as they are; and the account reset, usage, Home page, quick quote and renewal actions are not on the pages | Keep `utils` on where people order from renewal quotes or run the demo scripts. `asset_lifecycle_actions` needs it on |
+| What the build itself uses (the build stamp type, the readiness check's class, the bulk decision table refresh flow) moved to `unpackaged/post_build_support`, which every build deploys, and every build now ends with the readiness wait | Run `deploy_post_build_support`, not `deploy_post_utils`, before `check_decision_table_freshness` or `deploy_post_commerce` on an org this repository did not build |
+| The `approvals` flag (on by default) now works by itself: it no longer needs `quantumbit` | Nothing for a default build. A build with `quantumbit` off now gets the quote approval (fields, flows, **Submit for Approval**, the approval level steps in the default pricing procedure, and `RLM_Approvals` for the running user and the sales rep persona); set `approvals: false` to leave it out |
+| With `approvals` off, no page, permission set or partner site page names an approval field or flow | Nothing for the users the build assigns: with `approvals` on, they keep the field access they had. The approval field grants left `RLM_QuantumBit_Sales_Representative` and the template org's copy of `RLM_QuantumBit`, so give `RLM_Approvals` to anyone else you assigned either set. Edit on the quote's approval status is now in a new set, `RLM_ApprovalStatusEdit`, which a template build assigns to the running user |
+| A build with `personas` on and `docgen` off no longer fails when it deploys the personas | Nothing for the users the build assigns: with `docgen` on, the sales rep persona user now also gets `RLM_DocGen` and keeps the field access it had. Read on the account name, sales rep name and seller fields of the quote left `RLM_QuantumBit_Sales_Representative`, so give `RLM_DocGen` to anyone else you assigned that set. On an existing org, run `prepare_personas`, not only `deploy_post_personas`, or the persona user loses that access |
+| `quantumbit` is now only the QuantumBit brand. With it off and the other flags at their defaults, a build has the same data, tools and approvals and a page for everything the app opens (the Account page is laid out differently: it has the usage tabs, but not everything the QuantumBit layout has, for example the Preview Invoices, Suspend Billing, Resume Billing and Create Credit Memo actions, the settlement card and the Slack tab), without the QuantumBit theme, the demo setup guide on the Home page, the flow that sets an opportunity's currency from its account, the CALM delete permission set, the rest of `unpackaged/post_quantumbit` that no build step uses, and the two org settings (Lightning preview and Analytics) that brand turns on | Nothing for a default build. Set `quantumbit: false` for an org with your own brand; the logos are then plain grey placeholders. `asset_lifecycle_actions` still needs `quantumbit` |
+| A build now checks its feature flags against each other first (`config/flag_rules.yml`) and stops if it could not finish with them, for example `billing` on with `tax` off, or `ux` on with `billing` off. It also warns about some combinations where a flag that is on does nothing, or only part of its work. The harness and the Build Manager check before they create an org; a bare `cci flow run prepare_rlm_org` checks as its first step | Nothing for a default build. See [Contradicting flags](build-harness.md#contradicting-flags) for the check on its own and the override. A build with `q3` on and `qb` off is refused too (next row) |
+| The `q3` flag now adds the Q3 data to the QuantumBit data. Before, the Q3 plans loaded only with `qb` off, so `q3` with `qb` on loaded nothing extra | Nothing for a default build (`q3` is off). To get the Q3 products, set `q3: true` and keep `qb` on. There is no Q3-only build any more: with `qb` off no Q3 data loads, and the flag check stops the build |
+| A build with `quantumbit` on and `analytics` off no longer deploys the brand's CRM Analytics setting, which the platform refused, failing `deploy_quantumbit`. The setting moved to `unpackaged/post_quantumbit_analytics` | Nothing for a default build. Where you run `deploy_quantumbit` by hand for that setting, run `deploy_quantumbit_analytics_settings` too |
+| A build with `analytics` off now assigns the build user the CRM Analytics Plus license too. Without it the org refused the core groups `RLM_RCB` and `RLM_RMI`, and `deploy_post_billing` failed. The flag still gates turning CRM Analytics on and the brand's Analytics setting | Nothing for a default build. An org without that license cannot be built by turning `analytics` off |
+| `python scripts/qb_usage.py orchestrate` and `python -m scripts.txn_data_harness.cli rate` read the org before they send any Apex: for the class `RLM_UsageOrchestrationController` (from the optional tools, so absent with `utils` off) and for the flow they start | Nothing on an org that has both. Where a read does not find one (it is not there, or the running user cannot see it) the command now names it, starts nothing, and exits 3 (`orchestrate`) or 1 (`rate`); before, a missing class was an Apex compile error and a missing flow a failed Apex run. A read that fails, a flow with no active version, or a namespaced `rate --flow-name` the read does not find is reported and the command carries on |
+| The build harness has three named profiles, `ent-no-brand`, `ent-baseline` and `cdo-template`, and a `profiles` command that lists them | Build one by name: `python scripts/build_harness/harness.py run --scenario <profile> --keep-orgs`. A run without `--scenario` does not build them |
+| Two content assets were renamed: `RLM_QuantumBit` is now `RLM_Brand_Logo` (the logo on the quote document page), and `RLM_quantumBit_logo_sq` is now `RLM_Brand_Logo_Square` (the Revenue Cloud app logo). The static resource `RLM_quantumBit_logo_sq`, which product images use, and the permission set `RLM_QuantumBit` keep their names | If your own page, app or theme names one of the two old assets, change it to the new name: a new org does not have the old ones. An existing org keeps them, but needs the new ones before you redeploy document generation or the pages: run `deploy_quantumbit` if it has the QuantumBit brand, otherwise `deploy_post_brand_placeholders`, never both. Whichever image is deployed first stays: on an org that has the grey placeholders, deploying a brand later does not change the logos. The two assets have to be deleted first, and deleting them while a page and the app name them is not measured, so a new build with the brand on is the sure way ([your own logos](lightning-themes.md#brand-images-with-neutral-names)) |
+| The product images the `qb` data names moved from `unpackaged/post_quantumbit` to `unpackaged/post_qb_images`, which deploys when `qb` is on | On an existing org, run `deploy_post_qb_images` where you ran `deploy_quantumbit` for the product images |
+| The build assigns the permission sets of `unpackaged/post_utils` in one step for the running user (`prepare_quantumbit` step 5) and one for the sales rep persona (`prepare_personas` step 9), not one step per set. The same users get the same sets | Nothing for a build. `prepare_quantumbit` steps 6 to 11 and 14 and `prepare_personas` steps 12 to 14 are gone, with their `ps_*` lists in `cumulusci.yml` (`ps_utils` and `ps_utils_persona` replace them), so change anything of yours that names one |
+| The build starts the product search index build earlier: `rebuild_search_index` is now the last step of `prepare_pricing_discovery`, which runs before the personas, pages and sample accounts, not a step of its own near the end (34). The wait at the end of the build still covers it. Steps 35 to 38 keep their numbers | If you added a step after step 27 that loads or changes products, move it before step 27, or run `rebuild_search_index` after it. Running `prepare_pricing_discovery` on its own now also starts an index build |
+| The build adds the approval steps to the default pricing procedure when it first activates it, instead of deactivating and reactivating it afterwards. Step 18 of `prepare_rlm_org` is now `apply_context_approvals` and step 19 is `activate_and_deploy_expression_sets`; `prepare_approvals_pricing` is no longer in the build. The other steps keep their numbers. The build should be shorter by that second activation; this has not been measured | Nothing for a build. If you skip or configure `prepare_approvals_pricing` in your own copy of `prepare_rlm_org`, change that. On an org already built, `prepare_approvals_pricing` still adds the steps (with the flag on, after `prepare_approvals`). If you run `activate_and_deploy_expression_sets` yourself with `approvals` on, run `apply_context_approvals` first, or pass `-o apply_overlay false` to leave the steps out |
+| The readiness wait at the end of a build (`wait_for_org_readiness`, and `wait_for_snapshot_org_readiness` for an org from a snapshot) checks every 10 seconds, not every 30. Its 20-minute limit is unchanged | Nothing. Pass `-o poll_seconds 30` to a task run for the old interval |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
 
 ## 264.14
@@ -72,46 +104,48 @@ Scope: everything since the `264.4.11` tag (Release 264, Winter '27).
 
 ### New and expanded skills
 
-Skills live under `.cursor/skills/`. **New** means not present at `264.4.11`.
+At `264.14` the skills lived under `.cursor/skills/`; the links below point to `skills/`, where they are now.
+**New** means not present at `264.4.11`.
 
 | Skill | What it covers | Status |
 |---|---|---|
-| [advanced-approvals](../../.cursor/skills/advanced-approvals/SKILL.md) | Approval workflows, matrices, Smart Approvals, headless testing | New |
-| [apex-authoring](../../.cursor/skills/apex-authoring/SKILL.md) | Sharing, bulk-safe SOQL and DML, test patterns | New |
-| [asset-lifecycle-changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md) | Amend, swap, cancel, renew and roll back sold assets | New |
-| [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) | Invoices, tax, payments, credits, refunds, ledger | New |
-| [billing-setup](../../.cursor/skills/billing-setup/SKILL.md) | Billing frequency, policies, treatments, milestones, payment terms | New |
-| [collections](../../.cursor/skills/collections/SKILL.md) | Collection plans, promises, dunning, disputes, persona access | New |
-| [dro-plans](../../.cursor/skills/dro-plans/SKILL.md) | Order fulfillment decomposition and plan authoring | New |
-| [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) | Paste-ready Apex to operate a built org without a checkout | New |
-| [implementation-planning](../../.cursor/skills/implementation-planning/SKILL.md) | Plan an implementation from a customer's commercial source | New |
-| [lwc-authoring](../../.cursor/skills/lwc-authoring/SKILL.md) | Lightning web components: accessibility, errors, Jest | New |
-| [mcp-integration](../../.cursor/skills/mcp-integration/SKILL.md) | MCP servers, client app, gateway endpoints, client tooling | New |
-| [overlay-pack](../../.cursor/skills/overlay-pack/SKILL.md) | Layering a private build's data and metadata on a base build | New |
-| [pricing-procedures](../../.cursor/skills/pricing-procedures/SKILL.md) | Pricing procedure elements, ordering, day-2 operations | New |
-| [pricing-setup](../../.cursor/skills/pricing-setup/SKILL.md) | Pricing enablement, price books, recipes, revision policies | New |
-| [product-catalog-modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md) | Turning offerings into a catalog model | New |
-| [promotions](../../.cursor/skills/promotions/SKILL.md) | Create, activate, apply and revert a Unified Promotion (on demand) | New |
-| [quote-negotiation-rounds](../../.cursor/skills/quote-negotiation-rounds/SKILL.md) | Quote negotiation rounds | New |
-| [rate-management](../../.cursor/skills/rate-management/SKILL.md) | Rate cards and rate management | New |
-| [salesforce-contracts](../../.cursor/skills/salesforce-contracts/SKILL.md) | Salesforce Contracts (CLM) | New |
-| [toolchain](../../.cursor/skills/toolchain/SKILL.md) | Set up, audit and update a local developer toolchain | New |
-| [transaction-line-editor](../../.cursor/skills/transaction-line-editor/SKILL.md) | The transaction line editor | New |
+| [advanced-approvals](../../skills/advanced-approvals/SKILL.md) | Approval workflows, matrices, Smart Approvals, headless testing | New |
+| [apex-authoring](../../skills/apex-authoring/SKILL.md) | Sharing, bulk-safe SOQL and DML, test patterns | New |
+| [asset-lifecycle-changes](../../skills/asset-lifecycle-changes/SKILL.md) | Amend, swap, cancel, renew and roll back sold assets | New |
+| [billing-operations](../../skills/billing-operations/SKILL.md) | Invoices, tax, payments, credits, refunds, ledger (payments, credits, refunds and the ledger are now in [billing-payments](../../skills/billing-payments/SKILL.md)) | New |
+| [billing-setup](../../skills/billing-setup/SKILL.md) | Billing frequency, policies, treatments, milestones, payment terms | New |
+| [collections](../../skills/collections/SKILL.md) | Collection plans, promises, dunning, disputes, persona access | New |
+| [dro-plans](../../skills/dro-plans/SKILL.md) | Order fulfillment decomposition and plan authoring | New |
+| [headless-org-operations](../../skills/headless-org-operations/SKILL.md) | Paste-ready Apex to operate a built org without a checkout | New |
+| [implementation-planning](../../skills/implementation-planning/SKILL.md) | Plan an implementation from a customer's commercial source | New |
+| [lwc-authoring](../../skills/lwc-authoring/SKILL.md) | Lightning web components: accessibility, errors, Jest | New |
+| [mcp-integration](../../skills/mcp-integration/SKILL.md) | MCP servers, client app, gateway endpoints, client tooling | New |
+| [overlay-pack](../../skills/overlay-pack/SKILL.md) | Layering a private build's data and metadata on a base build | New |
+| [pricing-debug](../../skills/pricing-debug/SKILL.md) | Why a price is wrong: symptoms, waterfall, price logs, headless checks | New |
+| [pricing-procedures](../../skills/pricing-procedures/SKILL.md) | Pricing procedure elements, ordering, versions and plans | New |
+| [pricing-setup](../../skills/pricing-setup/SKILL.md) | Pricing enablement, price books, recipes, revision policies | New |
+| [product-catalog-modeling](../../skills/product-catalog-modeling/SKILL.md) | Turning offerings into a catalog model | New |
+| [promotions](../../skills/promotions/SKILL.md) | Create, activate, apply and revert a Unified Promotion (on demand) | New |
+| [quote-negotiation-rounds](../../skills/quote-negotiation-rounds/SKILL.md) | Quote negotiation rounds | New |
+| [rate-management](../../skills/rate-management/SKILL.md) | Rate cards and rate management | New |
+| [salesforce-contracts](../../skills/salesforce-contracts/SKILL.md) | Salesforce Contracts (CLM) | New |
+| [toolchain](../../skills/toolchain/SKILL.md) | Set up, audit and update a local developer toolchain | New |
+| [transaction-line-editor](../../skills/transaction-line-editor/SKILL.md) | The transaction line editor | New |
 
 Skills that grew materially:
 
 | Skill | What was added |
 |---|---|
-| [constraint-models](../../.cursor/skills/constraint-models/SKILL.md) | Authoring and diagnosis guidance |
-| [ramped-quotes](../../.cursor/skills/ramped-quotes/SKILL.md) | Group ramps versus line ramps, a UI runbook, uplift checks |
-| [cci-orchestration](../../.cursor/skills/cci-orchestration/SKILL.md) | Evidence-gated cleanup of CCI and `sf` orgs and aliases |
-| [decision-tables](../../.cursor/skills/decision-tables/SKILL.md) | Freshness checks, Manager filtering, refresh guidance |
-| [troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md) | More build and runtime failure patterns |
-| [txn-data-harness](../../.cursor/skills/txn-data-harness/SKILL.md) | Billing verification and settlement commands (see below) |
-| [sfdmu-data-plans](../../.cursor/skills/sfdmu-data-plans/SKILL.md) | Layering rules, release audit, current bug status |
-| [expression-sets](../../.cursor/skills/expression-sets/SKILL.md) | Submit-then-wait handling for long-running tools |
-| [document-generation](../../.cursor/skills/document-generation/SKILL.md) | Template and output guidance |
-| [rlm-business-apis](../../.cursor/skills/rlm-business-apis/SKILL.md) | Backdated asset lifecycle and more API coverage |
+| [constraint-models](../../skills/constraint-models/SKILL.md) | Authoring and diagnosis guidance |
+| [ramped-quotes](../../skills/ramped-quotes/SKILL.md) | Group ramps versus line ramps, a UI runbook, uplift checks |
+| [cci-orchestration](../../skills/cci-orchestration/SKILL.md) | Evidence-gated cleanup of CCI and `sf` orgs and aliases |
+| [decision-tables](../../skills/decision-tables/SKILL.md) | Freshness checks, Manager filtering, refresh guidance |
+| [troubleshooting](../../skills/troubleshooting/SKILL.md) | More build and runtime failure patterns |
+| [txn-data-harness](../../skills/txn-data-harness/SKILL.md) | Billing verification and settlement commands (see below) |
+| [sfdmu-data-plans](../../skills/sfdmu-data-plans/SKILL.md) | Layering rules, release audit, current bug status |
+| [expression-sets](../../skills/expression-sets/SKILL.md) | Submit-then-wait handling for long-running tools |
+| [document-generation](../../skills/document-generation/SKILL.md) | Template and output guidance |
+| [rlm-business-apis](../../skills/rlm-business-apis/SKILL.md) | Backdated asset lifecycle and more API coverage |
 
 ### Build and org setup
 
@@ -144,9 +178,9 @@ Other build changes:
 - A [build harness](build-harness.md) profiles builds, checkpoints steps and resumes after a
   failure. A terminal UI helps create scratch orgs.
 - `validate_setup` checks the toolchain, including the SFDMU floor, with no org needed.
-- The [toolchain skill](../../.cursor/skills/toolchain/SKILL.md) and `scripts/bash/update-toolchain.sh`
+- The [toolchain skill](../../skills/toolchain/SKILL.md) and `scripts/bash/update-toolchain.sh`
   set up and update a workstation. Browser-driven suites use Chrome for Testing; see
-  [robot testing](../../.cursor/skills/robot-testing/SKILL.md).
+  [robot testing](../../skills/robot-testing/SKILL.md).
 - The [Docker README](../../docker/README.md) was corrected after a container assessment.
 - Browser-driven setup steps now fail on a login page instead of passing, and wait out
   spinners and in-app prompts.
@@ -178,7 +212,7 @@ Other build changes:
 | Ramps | Group-ramp build and backdated-change verification; see the ramped-quotes skill |
 | Contracts | CLM clause sets task, contract creation by sales reps, Context Service for Contracts |
 | Usage and rating | Overage resolved against the entitlement's own policy period; bucket readers pick the covering bucket; rating entitlements data plans |
-| MCP | Opt-in `mcp` flag, client app, hosted server activations, optional custom server; see [mcp-integration](../../.cursor/skills/mcp-integration/SKILL.md) |
+| MCP | Opt-in `mcp` flag, client app, hosted server activations, optional custom server; see [mcp-integration](../../skills/mcp-integration/SKILL.md) |
 | Headless operations | Paste-ready Apex for decision-table refresh, default app and Einstein settings |
 | Promotions | An on-demand runbook and task; never in a default build |
 | Documents | Sales rep quote documents fill totals and line names; billing personas generate invoice PDFs |
@@ -214,7 +248,7 @@ and the schema (ERD) was recaptured from a fresh 264 build and split per domain.
 ### Quality and safety
 
 - Apex entry points were hardened with `USER_MODE` and self-sufficient permission sets; see
-  [apex-security-hardening](../../.cursor/skills/apex-security-hardening/SKILL.md). A run-as probe
+  [apex-security-hardening](../../skills/apex-security-hardening/SKILL.md). A run-as probe
   shows what one user can see and write.
 - The pre-merge gate (`scripts/ai/pr_gate.py`) grew: skill staleness, the safety guards, offline
   release audit, layering, and LWC Jest suites.
@@ -245,7 +279,7 @@ and the schema (ERD) was recaptured from a fresh 264 build and split per domain.
 ### Upgrading from 264.4.11
 
 1. Run `cci task run validate_setup` (SFDMU 5.6.4 or later is required).
-2. Update your toolchain with the [toolchain skill](../../.cursor/skills/toolchain/SKILL.md).
+2. Update your toolchain with the [toolchain skill](../../skills/toolchain/SKILL.md).
 3. Replace any removed task, flow or flag in your own flows and scratch definitions (table above).
 4. Rebuild with `cci flow run prepare_rlm_org`; qb and q3 data reload in place.
 5. Check [known limitations](known-limitations-264.md) before promising a feature in a demo.

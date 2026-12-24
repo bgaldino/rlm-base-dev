@@ -10,7 +10,7 @@ Repo **plan JSON** consumed by `manage_context_definition` / `apply_context_*`
 (class `rlm_context_service.ManageContextDefinition`) and `ExtendStandardContext`.
 This is our additive format — **not** the MDAPI `.contextDefinition` file format
 (reference-only, pre-264 copies in `docs/references/context-definitions/`, never
-deployed), and not a Salesforce-native artifact. Full guidance: `.cursor/skills/context-service/SKILL.md`
+deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-service/SKILL.md`
 (+ `data-model-and-api.md` for the authoritative schema).
 
 ## Always
@@ -18,8 +18,8 @@ deployed), and not a Salesforce-native artifact. Full guidance: `.cursor/skills/
 - **Lint before applying** (offline, no org):
   `python scripts/context_service/definition/validate_context_plan.py <manifest.json>` — must be 0 errors.
 - If you add/rename a recognized key, update the schema table in
-  `.cursor/skills/context-service/data-model-and-api.md` in the same change
-  (per `.cursor/skills/doc-consistency/SKILL.md`).
+  `skills/context-service/references/data-model-and-api.md` in the same change
+  (per `skills/doc-consistency/SKILL.md`).
 
 ## Format is additive-only
 
@@ -30,24 +30,26 @@ deployed), and not a Salesforce-native artifact. Full guidance: `.cursor/skills/
   step — `scripts/context_service/definition/delete_context.py`, not the plan
   format. Deactivate before definition teardown; granular leaf-delete behavior is
   endpoint-specific, so check the active-version matrix in
-  `.cursor/skills/context-service/authoring-and-lifecycle.md` first.
+  `skills/context-service/references/authoring-and-lifecycle.md` first.
 - The plan format is **design-time only** — it defines a Context *Definition*.
   Runtime *hydration* (loading records into a context instance) and *persistence*
   (writing values back) are **not** expressed in a plan; they are handled at
   runtime by the consuming engines, and can be exercised for
   debugging/validation by the runtime helper scripts
   (`context_session.py`, `build_hydration_data.py`, …) — see
-  `.cursor/skills/context-service/runtime-and-persistence.md`.
+  `skills/context-service/references/runtime-and-persistence.md`.
 - `deactivate_before` defaults to `false`; **adding new** attributes/tags/nodes
   applies in place on an active version. But many **modify existing** operations
   (flipping `isTransient`, re-pointing the default mapping) are blocked while
   active (`RECORD_UPDATE_FAILED` "Cannot modify/delete an active context
-  definition", live-verified), and one Connect PATCH path is silently
-  destructive if it omits siblings. Set `deactivate_before: true` for a plan that
+  definition", live-verified). Set `deactivate_before: true` for a plan that
   edits existing artifacts, or use
   `scripts/context_service/definition/mutate_context.py --deactivate-first --reactivate`
   for a one-off. See the skill before assuming any endpoint's active-version
-  behavior.
+  behavior. Deactivating does not protect a hand-written Connect PATCH: on any
+  version, an attribute mapping sent to `context-node-mappings` without
+  `hydrationDetails` loses its field binding, with HTTP 200
+  [Measured: 2026-12-24, 264, scratch].
 
 ## Canonical enums (platform schema, v67.0)
 
@@ -78,8 +80,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `.cursor/skills/
   one plan, supply both: the attribute in `contextAttributesByName` (`nodeName`)
   and the bind in `mappingRules` (`contextNode`).
 - **Relationship traversals** (`childSObject` / `childSObjectField`) are applied
-  via **SObject REST**, not the Connect PATCH (the PATCH rejects traversals and
-  wipes existing hydration on re-run). The task routes these automatically.
+  via **SObject REST**, in a step of their own. The task routes these automatically.
 - CONTEXT-to-CONTEXT rules need `sourceContextNode` / `sourceContextAttribute`
   (+ `mappedContextDefinitionName`); at most **2 distinct referenced definitions**
   (validator ERROR beyond that). A *referenced definition* is another whole

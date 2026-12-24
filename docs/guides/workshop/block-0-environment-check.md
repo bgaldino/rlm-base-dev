@@ -40,7 +40,7 @@ If the login fails, raise your hand now. Do not wait until Lab 1.
 Do this first, before any lab. Your org was copied from a template, and a copy keeps the
 template's last decision-table refresh and catalog search index, not its own. Until you
 refresh, prices can be wrong without any error, and Browse Catalogs may not find
-products ([decision-tables](../../../.cursor/skills/decision-tables/SKILL.md);
+products ([decision-tables](../../../skills/decision-tables/SKILL.md);
 [org operations](../org-operations.md), "Use an org spun from a Trialforce template").
 
 1. Open the **Home** tab. In the utilities accordion, expand **Decision Tables**.
@@ -60,15 +60,15 @@ not keep pressing it.
 
 ## Find the skills and check your setup
 
-1. Open the [skill catalog](../../../.cursor/skills/README.md) on GitHub. It answers "I
+1. Open the [skill catalog](../../../skills/README.md) on GitHub. It answers "I
    need to…" with a skill.
-2. Open [`revenue-cloud-data-model/SKILL.md`](../../../.cursor/skills/revenue-cloud-data-model/SKILL.md)
+2. Open [`revenue-cloud-data-model/SKILL.md`](../../../skills/revenue-cloud-data-model/SKILL.md)
    and select **Raw**. That plain text is what you paste into a chat assistant.
 3. **Agent users:** install the skills with a route that needs no clone
    ([discovery guide](../agent-skill-discovery.md)). Ask your agent "Which skills do you
    see?" and check that it lists them.
 4. **Agent users, check your setup:** ask your agent to use the
-   [`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../.cursor/skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available) yourself. It reports
+   [`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill, or do its [hand check](../../../skills/setup-tiers/SKILL.md#hand-checks-when-python-is-not-available) yourself. It reports
    what your setup can run and installs nothing. This replaces looking for each tool by
    hand.
 
@@ -77,7 +77,7 @@ not keep pressing it.
 CLI with an org listed, Python and the repository's files (`workstation`). It does not
 show which org: confirm yourself that the `sf` alias and org ID are those of your
 assigned training org, without displaying or copying credentials. Check
-that the agent can find [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
+that the agent can find [txn-data-harness](../../../skills/txn-data-harness/SKILL.md)
 and can read its help. Do not write with the harness in Block 0; you review and
 approve a specific plan in [Lab 3](lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).
 If that setup is not ready, take the browser/UI path and keep the same checks.

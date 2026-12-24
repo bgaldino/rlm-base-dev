@@ -1,7 +1,7 @@
 # Partner Workshop Prep: learn Revenue Cloud with the skills library
 
 [Home](../../README.md) · [Documentation index](../index.md)
-[Example prompts](example-prompts.md) · [Outcome guide](outcome-guide.md) · [Skill catalog](../../.cursor/skills/README.md)
+[Example prompts](example-prompts.md) · [Outcome guide](outcome-guide.md) · [Skill catalog](../../skills/README.md)
 
 This page prepares you for a hands-on Revenue Cloud enablement workshop built on the
 skills library in this repository. It is a living page: the facilitators keep it
@@ -50,10 +50,10 @@ or posts invoices.
 
 ## Using the skills without a checkout
 
-Skills live in [`.cursor/skills/`](../../.cursor/skills/README.md). Each skill is one
+Skills live in [`skills/`](../../skills/README.md). Each skill is one
 folder with a `SKILL.md` and linked sub-files, readable on GitHub.
 
-- Find the right skill in the [skill catalog](../../.cursor/skills/README.md) or the
+- Find the right skill in the [skill catalog](../../skills/README.md) or the
   [outcome guide](outcome-guide.md).
 - With a chat assistant: open the `SKILL.md` on GitHub, copy its text into the
   conversation, then ask your question. A pasted skill gives a partial answer: skills
@@ -67,20 +67,20 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
   facilitators before relying on a skill that runs a script; the connected-agent path
   needs a full checkout.
 - To see what your setup can run, ask the agent to use the
-  [`setup-tiers`](../../.cursor/skills/setup-tiers/SKILL.md) skill.
+  [`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill.
 
 ## Skills the labs use
 
 | Area | Skills |
 |---|---|
-| Learn the platform | [revenue-cloud-data-model](../../.cursor/skills/revenue-cloud-data-model/SKILL.md), [revenue-cloud-docs](../../.cursor/skills/revenue-cloud-docs/SKILL.md), [pricing-procedures](../../.cursor/skills/pricing-procedures/SKILL.md) |
-| Catalog and pricing | [product-catalog-modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md), [pricing-setup](../../.cursor/skills/pricing-setup/SKILL.md), [decision-tables](../../.cursor/skills/decision-tables/SKILL.md), [constraint-models](../../.cursor/skills/constraint-models/SKILL.md) |
-| Create a repeatable test transaction | [transaction data harness](../../.cursor/skills/txn-data-harness/SKILL.md) and the [workshop fixture](workshop/README.md#plan-and-run-a-harness-fixture) |
-| Quote to order, and change | [transaction-line-editor](../../.cursor/skills/transaction-line-editor/SKILL.md), [ramped-quotes](../../.cursor/skills/ramped-quotes/SKILL.md), [advanced-approvals](../../.cursor/skills/advanced-approvals/SKILL.md), [asset-lifecycle-changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md) |
-| Usage, rating and billing | [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md), [rate-management](../../.cursor/skills/rate-management/SKILL.md), [billing-setup](../../.cursor/skills/billing-setup/SKILL.md), [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) |
-| Fulfillment and troubleshooting | [dro-plans](../../.cursor/skills/dro-plans/SKILL.md), [troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md) |
-| Planning an implementation | [implementation-planning](../../.cursor/skills/implementation-planning/SKILL.md) |
-| Contributing to the library | [skill-authoring](../../.cursor/skills/skill-authoring/SKILL.md), [CONTRIBUTING](../../CONTRIBUTING.md) |
+| Learn the platform | [revenue-cloud-data-model](../../skills/revenue-cloud-data-model/SKILL.md), [revenue-cloud-docs](../../skills/revenue-cloud-docs/SKILL.md), [pricing-procedures](../../skills/pricing-procedures/SKILL.md) |
+| Catalog and pricing | [product-catalog-modeling](../../skills/product-catalog-modeling/SKILL.md), [pricing-setup](../../skills/pricing-setup/SKILL.md), [decision-tables](../../skills/decision-tables/SKILL.md), [constraint-models](../../skills/constraint-models/SKILL.md) |
+| Create a repeatable test transaction | [transaction data harness](../../skills/txn-data-harness/SKILL.md) and the [workshop fixture](workshop/README.md#plan-and-run-a-harness-fixture) |
+| Quote to order, and change | [transaction-line-editor](../../skills/transaction-line-editor/SKILL.md), [ramped-quotes](../../skills/ramped-quotes/SKILL.md), [advanced-approvals](../../skills/advanced-approvals/SKILL.md), [asset-lifecycle-changes](../../skills/asset-lifecycle-changes/SKILL.md) |
+| Usage, rating and billing | [usage-consumption](../../skills/usage-consumption/SKILL.md), [rate-management](../../skills/rate-management/SKILL.md), [billing-setup](../../skills/billing-setup/SKILL.md), [billing-operations](../../skills/billing-operations/SKILL.md), [billing-payments](../../skills/billing-payments/SKILL.md) |
+| Fulfillment and troubleshooting | [dro-plans](../../skills/dro-plans/SKILL.md), [troubleshooting](../../skills/troubleshooting/SKILL.md) |
+| Planning an implementation | [implementation-planning](../../skills/implementation-planning/SKILL.md) |
+| Contributing to the library | [skill-authoring](../../skills/skill-authoring/SKILL.md), [CONTRIBUTING](../../CONTRIBUTING.md) |
 
 You do not need to read them beforehand. Skim the [outcome guide](outcome-guide.md)
 if you want a feel for what the library covers.

@@ -34,7 +34,7 @@ shows what happens on your release. When they disagree, the org is right and the
 disagreement is worth reporting.
 
 **Follow the sub-files.** A `SKILL.md` is an entry point. The detail sits in sub-files it
-links to: for example `ramped-quotes/compound-uplift.md` or `dro-plans/updates-and-runtime.md`.
+links to: for example `ramped-quotes/references/compound-uplift.md` or `dro-plans/references/updates-and-runtime.md`.
 When an answer cites a file you did not read, read it.
 
 **Stay read only until you know the answer.** Ask for read-only first. Change an org only
@@ -46,7 +46,7 @@ hold a measurement. See "Report a gap" at the end.
 
 ## Where the library is
 
-The skill router is `.cursor/skills/README.md` ("I need to..." leads to a skill). The
+The skill router is `skills/README.md` ("I need to..." leads to a skill). The
 people's index is `docs/guides/outcome-guide.md`. Starter prompts are in
 `docs/guides/example-prompts.md`. The Help snapshot for the release is under
 `docs/salesforce/264/help/articles/`, reached through the `revenue-cloud-docs` skill.
@@ -56,7 +56,7 @@ the skills by any route in the
 [discovery guide](../agent-skill-discovery.md). A zip or installer install has the skill folders only, so read
 the other paths on GitHub, or use a plugin install or a clone, which have them. The
 [exercise bank](advanced-exercise-bank.md) says which exercises need more, and the
-[`setup-tiers`](../../../.cursor/skills/setup-tiers/SKILL.md) skill says what your setup can run. Each skill's
+[`setup-tiers`](../../../skills/setup-tiers/SKILL.md) skill says what your setup can run. Each skill's
 Needs line says what its steps ask for.
 
 Training orgs carry release 264 and QuantumBit sample data (QB-COMPLETE, QB-API, QB-DB,
@@ -117,7 +117,7 @@ You keep a built org healthy and diagnose when it is not.
 |---|---|---|---|---|
 | 1 | `decision-tables` | Stale lookups, refresh rules, limits | [P3](advanced-exercise-bank.md#p3) | You predict the quote price before and after a refresh |
 | 2 | `troubleshooting` | The ladder from a symptom to a build step | [X3](advanced-exercise-bank.md#x3) | You rank causes for three symptoms |
-| 3 | `pricing-procedures` (`operations-and-troubleshooting.md`) | The symptom table | [P2](advanced-exercise-bank.md#p2) | You diagnose a zero price without changing anything |
+| 3 | `pricing-debug` (`symptoms.md`) | The symptom table | [P2](advanced-exercise-bank.md#p2) | You diagnose a zero price without changing anything |
 | 4 | `billing-operations` | Billing runs, draft against posted | [U4](advanced-exercise-bank.md#u4) | You inspect a draft invoice and never post it |
 | 5 | `collections` | Plans, permissions, the empty picklists | [U5](advanced-exercise-bank.md#u5) | You can state what must be seeded |
 | 6 | `headless-org-operations` | Paste-ready scripts without a checkout | [X2](advanced-exercise-bank.md#x2) | You can review a refresh script |
@@ -154,7 +154,7 @@ cross-domain.
 | Step | Skill | What you learn | Exercise | You have it when |
 |---|---|---|---|---|
 | 1 | `pricing-procedures` | Which procedure ran | [X1](advanced-exercise-bank.md#x1) | You prove it without relying on the name |
-| 2 | `pricing-procedures` | Reading a waterfall | [P1](advanced-exercise-bank.md#p1) | Your steps reconcile with the net price |
+| 2 | `pricing-debug` | Reading a waterfall | [P1](advanced-exercise-bank.md#p1) | Your steps reconcile with the net price |
 | 3 | `decision-tables` | Staleness and quotes in flight | [P3](advanced-exercise-bank.md#p3) | You predict the price at each stage |
 | 4 | `pricing-procedures` | Ordering rules | [P5](advanced-exercise-bank.md#p5) | You judge a change legal or not |
 | 5 | `expression-sets` | Tracing variables | [P4](advanced-exercise-bank.md#p4) | You find a writer and readers |

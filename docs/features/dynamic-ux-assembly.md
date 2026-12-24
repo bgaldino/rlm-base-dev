@@ -61,9 +61,9 @@ To skip UX during testing, pass `ux=false` to the flow or set it in your org def
 ```
 templates/
 ├── flexipages/
-│   ├── base/                           # 25 base flexipages (moved from force-app/main/default/flexipages/)
+│   ├── base/                           # 28 base flexipages (most moved from force-app/main/default/flexipages/)
 │   │   ├── RLM_Quote_Record_Page.flexipage-meta.xml
-│   │   └── ... (24 others)
+│   │   └── ... (27 others)
 │   ├── standalone/                     # Feature-specific pages (new pages or non-additive overrides)
 │   │   ├── billing/                    # 17 billing pages (billing schedules, invoice, usage policies, utility bar)
 │   │   ├── billing_ui/                 # 9 pages for the custom billing console (billing_ui=true; the Collections Dashboard page ships in unpackaged/post_billing_ui with its tab)
@@ -71,11 +71,13 @@ templates/
 │   │   ├── constraints/                # RLM_Asset_Action_Source_Record_Page
 │   │   ├── payments/                   # RLM_Account_Record_Page (payments override) + 2 others
 │   │   ├── prm_pricing/                # 2 Channel Program record pages
-│   │   └── quantumbit/                 # 4 QB pages (Account override, default home page, transaction journal, usage summary)
+│   │   └── quantumbit/                 # RLM_Account_Record_Page (its own layout, quantumbit=true)
 │   └── patches/                        # YAML patch files for additive/positional changes
 │       ├── approvals/                  # RLM_Quote_Record_Page
 │       ├── asset_lifecycle_actions/    # Asset, Opportunity and Quote record pages
-│       ├── billing/                    # RLM_Account_Record_Page, RLM_Billing_Account_Record_Page
+│       ├── billing/                    # RLM_Billing_Account_Record_Page
+│       ├── billing_standard/           # RLM_Account_Record_Page, billing=true and quantumbit=false
+│       ├── billing_quantumbit/         # RLM_Account_Record_Page, billing=true and quantumbit=true
 │       ├── billing_ui/                 # 3 pages (billing account, collections account, order)
 │       ├── billing_core/               # 2 pages (billing schedule group, collections account): the platform's billing
 │       │                               #   components, when billing=true and billing_ui=false
@@ -84,12 +86,19 @@ templates/
 │       ├── constraints/                # RLM_Product_Record_Page
 │       ├── docgen/                     # RLM_Quote_Record_Page
 │       ├── guidedselling/              # RLM_Product_Record_Page
-│       ├── large_stx/                  # Account, Order and Quote record pages
+│       ├── large_stx/                  # Order and Quote record pages
+│       ├── large_stx_utils/            # RLM_Account_Record_Page, utils=true (after the QuickQuote action)
+│       ├── large_stx_no_utils/         # RLM_Account_Record_Page, utils=false
 │       ├── personas/                   # RLM_Quote_Record_Page
-│       ├── prm_pricing/                # RLM_Account_Record_Page, RLM_Quote_Record_Page
+│       ├── prm_pricing/                # RLM_Quote_Record_Page
+│       ├── prm_pricing_standard/       # RLM_Account_Record_Page, same gate and quantumbit=false
+│       ├── prm_pricing_quantumbit/     # RLM_Account_Record_Page, same gate and quantumbit=true
 │       ├── quantumbit/                 # RLM_Home_Page_Default
 │       ├── tso/                        # RLM_Billing_Home_Page, RLM_Collections_Account_Record_Page
-│       └── utils/                      # Account, Opportunity and Quote record pages
+│       ├── utils/                      # 5 pages: Account, Asset, Opportunity and Quote record pages, Home page
+│       ├── utils_standard/             # RLM_Account_Record_Page, base and payments pages (quantumbit=false)
+│       ├── utils_payments/             # RLM_Account_Record_Page, payments page (payments=true, quantumbit=false)
+│       └── utils_quantumbit/           # RLM_Account_Record_Page, quantumbit page (quantumbit=true)
 ├── layouts/
 │   ├── base/                           # 18 base layouts (moved from force-app/main/default/layouts/)
 │   ├── billing/                        # 3 billing-specific layouts
@@ -131,7 +140,7 @@ templates/
 
 There is no `templates/flexipages/standalone/tso/`. The `tso` tier exists in the
 standalone order (`_STANDALONE_ORDER`) but no directory backs it, so it contributes
-nothing; the `utils` tier is in the order too (gated on `quantumbit`) with no
+nothing; the `utils` tier is in the order too (gated on `utils`) with no
 directory. TSO flexipage behavior is the two patches in `patches/tso/` plus the TSO
 application template.
 
@@ -149,7 +158,7 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
+`quantumbit → utils → utils_standard → utils_payments → utils_quantumbit → asset_lifecycle_actions → guidedselling → billing → billing_standard → billing_quantumbit → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → prm_pricing_standard → prm_pricing_quantumbit`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -162,17 +171,41 @@ Account page has two patches because its Billing tab is laid out differently wit
 `billing_core_quantumbit` puts the components above that page's sub-tabs, `billing_core_standard`
 before the first related list of the base and payments pages.
 
+Only the `utils` patches place a component `unpackaged/post_utils` ships: no template outside them
+names one, so a build with `utils` off assembles pages that need none of them
+(`tests/test_ux_tool.py` checks both). The Account page has three more patch directories because its
+base, payments and quantumbit sources are laid out differently: `utils_standard` adds the Add Usage
+and View Usage sub-tabs of the base and payments pages, `utils_payments` the payments page's Reset
+Account action, and `utils_quantumbit` both on the quantumbit page. The facets those sub-tabs show
+are the same on every layout, so the `utils` patch adds them once. The Usage tab's other sub-tabs
+(wallets, rates and grants, policies) are platform components, in every layout whatever the flags.
+
+For the same reason the statement action (`billing_standard`, `billing_quantumbit`) and the Partner
+Info section (`prm_pricing_standard`, `prm_pricing_quantumbit`) each have one Account patch per layout.
+
+A build with `quantumbit` off gets every page the app opens: the Home, Transaction Journal and
+Usage Summary pages are base pages, and only the demo setup guide on the Home page comes from the
+`quantumbit` patch. `tests/test_ux_tool.py` assembles the flags that change a page (`PAGE_FLAG_CHANGES` names the two cases left out), with
+`quantumbit` on and off, and checks that every page an app or object names is in the output, that
+every facet a page uses is defined in it, and that no patch misses its anchor.
+
 **Tier gates**: each standalone directory and patch directory is keyed by a
 *gate*, the flags that must all be true for it to be assembled. A gate mirrors
 the `when:` of the `cumulusci.yml` steps that deploy the metadata the tier
 references, so a page never names a field, action or page the build did not
-deploy. Most gates are the tier's own flag; three are compound:
+deploy. Most gates are the tier's own flag; these mirror more than one flag:
 
 | Tier | Gate | Deploy steps it mirrors |
 |---|---|---|
-| `approvals` (patch) | `quantumbit and approvals` | `prepare_approvals` → `deploy_post_approvals` |
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
+| `prm_pricing_standard`, `prm_pricing_quantumbit` (patches) | the same, and `quantumbit` off or on | `deploy_post_prm_pricing`; the Account page's layout |
 | `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
+
+The `approvals` patch is gated on its own flag, as `prepare_approvals` deploys
+`unpackaged/post_approvals/`. It adds everything on the Quote page that names something from
+that bundle: the submit action, the approval fields and the approval workflow component (whose
+`flowApiName` is `RLM_Quote_Smart_Approval`). The base page keeps the Approvals tab with the
+platform's own components.
 
 The `docgen` patch adds only the docgen action (`Quote.RLM_Create_Proposal`).
 The approval action and approval-tracking fields it once also inserted live in
@@ -249,6 +282,10 @@ No patching — layouts are copied as-is.
 - `tso=true` → `templates/applications/tso/`
 - `quantumbit=true` → `templates/applications/quantumbit/`
 - fallback → `templates/applications/base/`
+
+All three name the content asset `RLM_Brand_Logo_Square` as the app logo. Every build has it: from
+the brand bundle, or with no brand on from `unpackaged/post_brand_placeholders`
+([Lightning themes](../guides/lightning-themes.md#brand-images-with-neutral-names)).
 
 Non-TSO builds then apply the `actionOverrides` patches in
 `templates/applications/patches/{feature}/`, in the order and with the gates of

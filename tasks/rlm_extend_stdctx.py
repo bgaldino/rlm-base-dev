@@ -341,7 +341,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                 f"display Name but a different developerName — a developerName lookup "
                 f"can never resolve that second case. Inspect the org's "
                 f"ContextDefinition via the Connect API "
-                f"(.cursor/skills/context-service/SKILL.md); if no record with "
+                f"(skills/context-service/SKILL.md); if no record with "
                 f"developerName '{developer_name}' exists, search by Name instead."
             )
         if reason == "missing_id":

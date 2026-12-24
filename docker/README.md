@@ -90,7 +90,7 @@ The credential is piped straight host→container (never written to host disk or
 shown in a terminal), used by `sf`, and shredded. Drop `--devhub` (and use a
 different alias) to import a regular org you want to customize.
 
-`rlm build` creates a scratch org and runs the full 37-step `prepare_rlm_org`
+`rlm build` creates a scratch org and runs the full 36-step `prepare_rlm_org`
 flow. It can take a while. If a step fails (usually transient), just run
 `./docker/rlm resume` to continue from where it stopped.
 
@@ -132,7 +132,7 @@ deploys metadata **and** data, so point it at a dev/test org, not production.
 ```
 
 `rlm ask` / `rlm assist` launch a bundled **Claude Code** agent that reads this
-repo's `CLAUDE.md` and `.cursor/skills/`, so it already knows the project's
+repo's `CLAUDE.md` and `skills/`, so it already knows the project's
 conventions (SFDMU rules, pricing wiring, UX assembly, etc.). The image carries the
 repository and the toolchain, so a skill can run every step here; to use the same
 skills without the image, see the
@@ -192,7 +192,7 @@ Claude Code is already installed. In the container's terminal (attached shell or
 the IDE's integrated terminal):
 
 ```bash
-claude                 # interactive agent, grounded in CLAUDE.md + .cursor/skills
+claude                 # interactive agent, grounded in CLAUDE.md + skills
 rlm ask "..."          # one-shot
 ```
 

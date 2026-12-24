@@ -2,8 +2,8 @@
 
 This document covers the automated setup of Salesforce Revenue Cloud Document Generation (DocGen) in RLM environments, including both OmniDataTransform and Context Service template approaches, deployment quirks, and the post-deploy binary fix.
 
-> **Working with a coding agent?** Use the [document-generation](../../.cursor/skills/document-generation/SKILL.md) skill. Each skill's "Needs" line says what its
-> steps ask of your setup, and [setup-tiers](../../.cursor/skills/setup-tiers/SKILL.md) checks what
+> **Working with a coding agent?** Use the [document-generation](../../skills/document-generation/SKILL.md) skill. Each skill's "Needs" line says what its
+> steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
 > yours has.
 
 The CumulusCI tasks on this page need a clone with the build toolchain (`build`).
@@ -153,9 +153,9 @@ Both Quote Proposal templates (`RLM_QuoteProposal` and `RLM_QuoteProposal_CS`) i
 
 **CS template (`RLM_QuoteProposal_CS`):** The Context Service API does not support relationship traversal in `sObjectField`. Ten formula fields (`RLM_Seller_CompanyName__c` through `RLM_Seller_Country__c`) are deployed on the Quote object under `unpackaged/post_docgen/objects/Quote/fields/`. The `QuoteDocGenMapping` references these as direct `sObjectField` values, so no traversal is needed in the context plan.
 
-The `RLM_DocGen` permission set (deployed in step 10 of `prepare_docgen`) grants `readable: true` on all 13 formula fields.
+The `RLM_DocGen` permission set (deployed in step 6 of `prepare_docgen`, assigned in step 10) grants `readable: true` on all 13 formula fields. Step 10 assigns it to the running user, and `prepare_personas` step 17 assigns it to the sales rep persona user when `personas` is on. Give it to anyone else who generates quote documents.
 
-**Field access of the generating user.** The extract mappers of `RLM_QuoteProposal` and `RLM_Sales_Proposal_Document` read with the field access of the user who generates: a field that user cannot read comes out as an empty token, with no error (measured on 264). The sales rep persona set `RLM_QuantumBit_Sales_Representative` therefore grants read on `Quote.GrandTotal` and `QuoteLineItem.RLM_ProductName__c`, which the rep's `RLM_Sales_Representative` group does not; when a mapper starts reading a new field, check that the rep can read it.
+**Field access of the generating user.** The extract mappers of `RLM_QuoteProposal` and `RLM_Sales_Proposal_Document` read with the field access of the user who generates: a field that user cannot read comes out as an empty token, with no error (measured on 264). The sales rep persona set `RLM_QuantumBit_Sales_Representative` therefore grants read on `Quote.GrandTotal` and `QuoteLineItem.RLM_ProductName__c`, which the rep's `RLM_Sales_Representative` group does not. It does not grant the Quote formula fields, because they ship in `unpackaged/post_docgen` (the account name in `unpackaged/post_approvals` too) and the persona set also deploys with `docgen` off: the rep reads those through `RLM_DocGen`. When a mapper starts reading a new field, check that the rep can read it, and grant a field that ships only in `post_docgen` in `RLM_DocGen`.
 
 ### Address Format
 

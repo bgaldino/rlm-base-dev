@@ -5,7 +5,7 @@ built org without deleting anything, how to add a new shape, and the guardrails 
 destructive tasks that remain. This is the design record for the reload-safe conversions
 of the qb pricing, rates and rating plans (PRs #659, #662) and the q3 plans (#666, #670,
 #671). Plan-authoring rules live in the
-[sfdmu-data-plans skill](../../.cursor/skills/sfdmu-data-plans/SKILL.md); this page explains
+[sfdmu-data-plans skill](../../skills/sfdmu-data-plans/SKILL.md); this page explains
 the model behind them.
 
 ## The problem this solved
@@ -163,14 +163,17 @@ them.
   qb/ja assumes a JPY-corporate org. Its rates are wrong on a USD-corporate org, and the other
   shapes' rates are wrong on a JPY-corporate one.
 
-**What this means for layering.** qb and q3 are reload-safe on their own builds; mfg and
-qb/ja are not yet (see *Destructive operations
-that remain*). Loading a second shape into the same org is not safe either. Where the shapes
-differ on a shared record, the second load changes the first shape's data. For example:
+**What this means for layering.** q3 on qb is the one supported pair: a build with `qb` and `q3` on
+loads the qb plans, then the q3 plans on top (todo 621). q3 writes qb's own values into the records
+they share (todo 325), currency rates included (todo 328), so qb's data shouldn't change. That is
+checked offline by `check_sfdmu_layering.py`, and live only for five q3 plans loaded by hand onto a
+finished qb org (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
+rather than reload it.
 
-- q3 after qb writes qb's own values into the records they share (todo 325), currency rates
-  included (todo 328); a q3-on-qb build is the live check. A q3 org built before todo 325
-  has the old selling models and units, so rebuild it rather than reload it.
+qb and q3 are reload-safe; mfg and qb/ja are not yet (see *Destructive operations
+that remain*). Loading either of those into an org with another shape is not safe either. Where the
+shapes differ on a shared record, the second load changes the first shape's data. For example:
+
 - mfg after qb renames the US legal entity's company, clears the fulfillment steps' usage
   type and the price book's cost book, and moves `EACH` out of its class. It also adds a second
   GL account for five codes, because mfg keys accounts on `Name` and qb on `AccountingCode`,
@@ -181,7 +184,7 @@ differ on a shared record, the second load changes the first shape's data. For e
   (todo 327), and qb/ja against the others changes both (todo 212).
 
 Reconciling those values, or giving one shape distinct keys, is the precondition for loading
-two shapes into one org. q3 used to carry its own tax and billing objects too, including two
+two shapes into one org, and q3 met it first. q3 used to carry its own tax and billing objects too, including two
 legal entities under qb's names with Canada in USD rather than qb's CAD. They could not coexist
 with qb's, because a legal entity's currency can't be changed. q3 now maps onto qb's instead.
 
@@ -231,8 +234,9 @@ alignment doesn't drop the extra key part.
    match its parent's composite key, and no `Insert` or `deleteOldData`.
 3. **Gate the plans on the shape's flag** in `cumulusci.yml`, and give each one a
    `test_<shape>_<plan>_idempotency` task.
-4. **If the shape reuses another's design, load that design on this shape's builds too.**
-   `insert_tax_data` runs for qb or q3, for example. Check every later step that resolves
+4. **If the shape reuses another's design, make it depend on that shape.** The q3 steps run only
+   with `qb` and `q3` both on, after the qb steps, and `config/flag_rules.yml` stops a build with
+   `q3` on and `qb` off. Check every later step that resolves
    records by name (Billing Settings, sequence policies) against what the build actually
    loaded.
 5. **Verify on a fresh build of the shape.** The checks are no rejected rows, each plan
@@ -246,8 +250,8 @@ alignment doesn't drop the extra key part.
 
 | Operation | Status | Guardrail |
 |---|---|---|
-| `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide |
-| `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order |
+| `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` on, reload both shapes afterwards |
+| `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
 | mfg plans | 11 `Insert` or `deleteOldData` declarations across mfg-aaf, mfg-configflow, mfg-dro and mfg-pricing. mfg-dro's `FulfillmentWorkspaceItem` delete is unscoped, so each load deletes every item in the org, qb's included (`check_sfdmu_layering.py` lists it) | converted with the mfg series (todo 111). qb-dro dropped its own copy of that delete (todo 326); todo 331 found that none of them needs to stay (see below) |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
 
@@ -295,5 +299,6 @@ The rules for anything that stays destructive:
 | qb-rating, qb-rating-entitlements | built `ent-sb0` scratch orgs, 2026-10-30 to 11-02 | 0 diff on reload; Active records untouched |
 | qb-pricing, qb-rates | a fresh `ent-sb0` build, 2026-11-02 | 0 diff; idempotency tasks pass |
 | every q3 plan | two fresh `ent-sb0` q3 builds, 2026-11-03 | no rejected rows apart from the expected `ProrationPolicy` duplicate (see *Shape ownership*); all 8 `test_q3_*` idempotency tasks pass |
+| q3-pcm, q3-pricing, q3-rating, q3-rating-entitlements and q3-rates, loaded by hand onto a qb org | a fresh `ent-sb0` qb build, 2026-11-04 | no rejected rows apart from the expected `ProrationPolicy` duplicate; the qb records both shapes write kept qb's values, except the currency rates that todo 328 then aligned; the qb pcm, pricing, rating, entitlements, rates, tax and billing idempotency tasks still pass |
 | qb-tax and qb-billing, with the q3 mapping plans | fresh `ent-sb0` q3 and qb builds, 2026-11-03 | Billing Settings deploys on q3; qb tax and billing idempotency pass |
 | product view, q3 on qb (`sfdmu_product_view.py`) | a fresh q3 build and a qb build with q3 layered on, 2026-11-05 | q3's 78 products: 0 differences after the layered org's q3-pcm was reloaded (before, one: DS001's processor override). qb's 314 products: once product images (`displayUrl`) were captured, 155 differ, all of them image paths that a qb-pcm reload on that org had blanked. That was an intra-qb defect, not layering (todo 336, fixed in #680: qb-pcm now carries the images); after a qb-pcm reload with the fix, qb's 314 products show 0 differences against a fresh qb build. Against a pre-#675 q3 build, the tool shows #675's intended changes: the Processor attribute moved to qb's category, and SUBTYPE001's Name became 'Subscription Tier' (its label unchanged) |

@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Documentation](../index.md)
 
-Use the [skill catalog](../../.cursor/skills/README.md) to find task guidance and
+Use the [skill catalog](../../skills/README.md) to find task guidance and
 [AGENTS.md](../../AGENTS.md) for source-of-truth and generated-file rules.
 The map shows selected paths, not every directory in the repository. It is the layout
 of a clone; a skills-only install carries the skill folders alone
@@ -11,15 +11,16 @@ of a clone; a skills-only install carries the skill folders alone
 
 ```
 rlm-base-dev/
-├── .cursor/skills/             # The skills library: one folder per skill (the one copy; edit here)
+├── skills/                     # The skills library: one folder per skill (the one copy; edit here)
 │   ├── README.md               # Skill catalog and router
 │   ├── setup-tiers/            # Finds out what a setup can run; ships its own detector script
 │   └── ...                     # One folder per skill, each with a SKILL.md
-├── .agents/skills/             # Links into .cursor/skills/ for Codex and compatible clients
-├── .claude/skills/             # Links into .cursor/skills/ for Claude Code
+├── .agents/skills/             # Links into skills/ for Codex and compatible clients
+├── .claude/skills/             # Links into skills/ for Claude Code
+├── .cursor/                    # Cursor rules/ and commands/
 ├── .claude-plugin/             # Claude Code plugin: plugin.json and marketplace.json
 ├── .codex-plugin/              # Codex plugin manifest (plugin.json)
-├── skills.sh.json              # Points the `npx skills add` installer at .cursor/skills/
+├── skills.sh.json              # Points the `npx skills add` installer at skills/
 ├── force-app/                  # Main Salesforce metadata (source format)
 │                               # NOTE: flexipages/, layouts/, and certain object/*.object-meta.xml
 │                               #       have been moved to templates/ — those paths are forceignored
@@ -27,7 +28,7 @@ rlm-base-dev/
 │   ├── flexipages/             # See docs/features/dynamic-ux-assembly.md
 │   │   ├── base/               # Base flexipages, including RLM_Order_Record_Page (moved from force-app)
 │   │   ├── standalone/         # One canonical version per page, one feature dir per page
-│   │   │   ├── quantumbit/     # QB-core pages (Account, Home, Transaction Journal, Usage Summary)
+│   │   │   ├── quantumbit/     # The QuantumBit Account page
 │   │   │   ├── billing/        # Billing + usage/rating object pages (assembled when billing=true)
 │   │   │   └── ...             # billing_ui, collections, constraints, payments, prm_pricing
 │   │   └── patches/            # YAML semantic patch files per feature (additive component changes)
@@ -50,23 +51,32 @@ rlm-base-dev/
 │   ├── pre/                    # Pre-deployment metadata
 │   │   ├── 5_decisiontables/   # Decision tables (structural edits to active ones: deactivate_changed_decision_tables)
 │   │   └── 6_fields/           # Custom fields core context plans map before the first procedure deploy
+│   ├── post_agent_access/      # Revenue Cloud agent tool access permission sets (prepare_agents step 11)
 │   ├── post_approvals/         # Approvals metadata
+│   ├── post_badger/            # Badger theme and logos, the manufacturing brand (no build step deploys it yet)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
 │   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 12)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions
+│   ├── post_brand_placeholders/ # Grey logos for a build with no brand (quantumbit off)
+│   ├── post_build_support/     # What the build itself uses: build stamp type, readiness controller, bulk refresh flow (every build)
 │   ├── post_commerce/          # Commerce metadata
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
+│   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
+│   ├── post_mfg_images/        # Product images the manufacturing data names (no build step deploys it yet)
 │   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_promotions_settings/ # Unified Promotions settings (on-demand prepare_promotions)
+│   ├── post_qb_images/         # Product images the qb data names (prepare_product_data, qb flag)
+│   ├── post_quantumbit/        # QuantumBit theme, brand images and demo-only metadata (quantumbit flag)
+│   ├── post_quantumbit_analytics/ # The brand's CRM Analytics setting (quantumbit and analytics flags)
 │   ├── post_tso/               # TSO-specific metadata
 │   ├── post_ux/                # Assembled UX output (git-tracked); regenerated by assemble_and_deploy_ux — do not edit directly
-│   └── post_utils/             # Utility metadata
+│   └── post_utils/             # Optional demo and admin tools (flag utils)
 ├── tasks/                      # Custom CumulusCI Python task modules
 │   ├── rlm_cml.py              # CML constraint utility (ExportCML, ImportCML, ValidateCML)
 │   ├── rlm_sfdmu.py            # SFDMU data loading tasks
@@ -186,7 +196,7 @@ rlm-base-dev/
 │   │   ├── git-commit-stamping.md
 │   │   └── headless-configurator-context-plan.md
 │   └── salesforce/             # Salesforce Help and developer documentation snapshots (Markdown)
-├── config/                     # Access catalog and per-shape baselines read by report_org_access
+├── config/                     # Access catalog (assign_org_access, report_org_access), per-shape baselines, feature flag rules (check_flag_rules), org needs registry (generate_skill_manifest.py)
 ├── orgs/                       # Scratch org definitions
 ├── cumulusci.yml               # CumulusCI configuration
 ├── sfdx-project.json           # Salesforce DX configuration

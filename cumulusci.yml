@@ -45,6 +45,10 @@ orgs:
     ent:
       config_file: orgs/ent.json
       days: 30
+    ent-mfg:
+      # ent plus the Manufacturing features.
+      config_file: orgs/ent-mfg.json
+      days: 30
     ent-r0:
       config_file: orgs/internal/ent-r0.json
       days: 30
@@ -95,7 +99,7 @@ project:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
     qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses)
-    tso: false                # Trialforce Source Org (set true when targeting a TSO scratch org)
+    tso: false                # Trialforce Source Org: Copilot groups, the post_tso bundle, the orchestration process manager permission set, the PRM site bundle (with prm_exp_bundle). Template licenses are assigned on any build, when the org has them.
     pde: false                # Partner Development Environment (DE, no qbrix or custom UX)
     trial: false              # Public Trial org (EE, no qbrix or custom UX)
     refresh: false            # Data refresh mode — skips insert steps during re-runs
@@ -106,7 +110,7 @@ project:
     billing_portal: false     # Self-Service Billing Portal community
     billing_portal_deploy: true  # Deploy post_billing_portal site content (requires billing_portal)
     payments: true            # Payments
-    approvals: true           # Approvals
+    approvals: true           # Quote approvals (post_approvals): fields, flows, submit action, permission sets, the approval level steps in the default pricing procedure. Needs no other flag; its alert definitions load with qb
     tax: true                 # Tax engine
     quote_est_tax: false      # Estimated tax on quotes and orders; needs tax (turned on after the tax engine). Off: a price-lowering Sales Price Amendment fails with it on
     calmdelete: true          # CALM Delete
@@ -131,25 +135,26 @@ project:
     # ── AI & Analytics ─────────────────────────────────────────────────────────
     einstein: true            # Einstein AI
     agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py omits an on-disk bundle that cannot compile from publish, activation and deactivation. RLM_Quoting_Assistant and RLM_Revenue_Quote_Management are excluded for now (todo 538, a platform publish defect).
-    analytics: true           # Enable CRM Analytics (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
+    analytics: true           # Enable CRM Analytics, and the QuantumBit brand's Analytics setting. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
 
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
     constraints: true         # Constraint Builder
     constraints_data: true    # Constraint Builder sample data
     breconfig: false          # Business Rules Engine configuration
+    utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling
-    index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the step 34 index rebuild. Opt-in: products loaded or edited after step 34 don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
+    index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the build's index rebuild (step 27.4). Opt-in: products loaded or edited after it don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
-    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit): Amend Assets on Opportunity, Add Filtered Assets on Quote, Amend/Renew/Cancel on the Asset record, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset field and a Quote field and an after-save Quote flow
+    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, Amend/Renew/Cancel on the Asset record, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
     mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; not activated by the build): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
-    q3: false                 # Q3 data
-    quantumbit: true          # QuantumBit app deployment
+    q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
+    quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
     sample_data: true         # Sample data
@@ -157,268 +162,97 @@ project:
     # ── Deployment Options ─────────────────────────────────────────────────────
     personas: true            # Persona profiles and permission set groups (post_personas)
     locale: en_US             # Default locale
+    flag_rules_allow: ""      # Ids of error rules in config/flag_rules.yml to build past, comma-separated. Empty: check_flag_rules (prepare_core step 0) stops a build whose flags contradict each other
 
 #------------------------------#
 # PERMISSION SETS AND LICENSES #
 #------------------------------#
-# These sections define the permission sets and licenses that will be assigned
-# based on the target org type and available features
-# Each section is defined as a YAML anchor (&) for reuse throughout the file
+# The permission sets this repository deploys, one YAML anchor (&) per feature, assigned by the
+# step that follows their deploy. The platform's licenses, permission sets and groups are not
+# listed here: assign_org_access reads them from the sets in config/access_catalog.yml and
+# assigns by what the org has.
 
-    rlm_psl_api_names: &rlm_psl_api_names
-      # Core RLM permission set licenses
-      - BREDesigner
-      - BRERuntime
-      - CorePricingDesignTime
-      - DataProcessingEnginePsl
-      - DecimalQuantityDesigntimePsl
-      - DecimalQuantityRuntimePsl
-      - DocGenDesignerPsl
-      - DocumentBuilderUserPsl
-      - DynamicRevenueOrchestratorUserPsl
-      - IndustriesConfiguratorPsl
-      - Microsoft365WordPsl
-      - OmniStudioDesigner
-      - ProductCatalogManagementAdministratorPsl
-      - ProductDiscoveryUserPsl
-      - RatingDesignTimePsl
-      - RatingRunTimePsl
-      - RevenueLifecycleManagementUserPsl
-      - RevLifecycleMgmtBillingPsl
-      - UsageDesignTimePsl
-      - UsageRunTimePsl
-      - WalletManagementUserPsl
-      - BillingAdvancedPsl
-      - IndustriesARCPsl
-      - CollectionsAndRecoveryPsl
-      - RevPromotionsManagementPsl
-
-    rlm_ai_psg_api_names: &rlm_ai_psg_api_names
-      # AI-related permission set groups
-      - CopilotSalesforceUserPSG
-      - CopilotSalesforceAdminPSG
-
-    rlm_ai_psl_api_names: &rlm_ai_psl_api_names
-      # AI-related permission set licenses
-      # Note: Some PSLs removed for dev scratch org compatibility
-      - AgentforceServiceAgentBuilderPsl
-      # - AIAcceleratorPsl  # Assigned via rlm_clm_psl_api_names (requires RevenueIntelligence feature, included in all current org defs)
-      # - EinsteinAnalyticsPlusPsl  # Not available in Enterprise dev scratch orgs
-      # - EinsteinDisclsAndCmplHubUserPsl  # Not available in Enterprise dev scratch orgs
-      - EinsteinGPTCopilotPsl
-      - EinsteinGPTPromptTemplatesPsl
-      # - MySearchPsl  # Not available in Enterprise dev scratch orgs
-      # - RevenueIntelligencePsl  # Not available in Enterprise dev scratch orgs
-      # - ScoringFrameworkPsl  # Not available in Enterprise dev scratch orgs (moved to core list if needed)
-
-    rlm_tableaunext_psl_api_names: &rlm_tableaunext_psl_api_names
-      # Tableau-related permission set licenses
-      - TableauEinsteinUserPsl
-
-    rlm_tableaunext_ps_api_names: &rlm_tableaunext_ps_api_names
-      # Tableau-related permission sets
-      - TableauEinsteinAdmin
-      - TableauEinsteinBusinessUser
-      - TableauEinsteinAnalyst
-      - TableauSelfServiceAnalyst
-
-    rlm_ai_ps_api_names: &rlm_ai_ps_api_names
-      # AI-related permission sets (all org editions)
-      - EinsteinGPTPromptTemplateManager
-
-    rlm_ai_ps_enterprise_api_names: &rlm_ai_ps_enterprise_api_names
-      # AI permission sets — Enterprise edition only
-      # Automatically skipped on Developer Edition orgs via org_config.org_type detection
-      - SalesCloudEinsteinAll
-
-    rlm_tso_psl_api_names: &rlm_tso_psl_api_names
-      # Trialforce Source Org permission set licenses
-      - AutomatedActionsPsl
-      - EinsteinAgentCWUPsl
-      - EinsteinAgentPsl
-      - EinsteinCopilotReviewMyDayPsl
-      - EinsteinDiscoveryInTableauPsl
-      - EinsteinGPTCallExplorerPsl
-      - EinsteinGPTCreateClosePlanPsl
-      - EinsteinGPTGetProductPricingPsl
-      - EinsteinGPTGroundingStructuredDataPsl
-      - EinsteinGPTMeetingFollowUpPsl
-      - EinsteinGPTSalesCallSummariesPsl
-      - EinsteinGPTSalesEmailsPsl
-      - EinsteinGPTSalesMiningPsl
-      - EinsteinGPTSalesSummariesPsl
-      - EinsteinGPTSendMeetingRequestPsl
-      - EinsteinSalesGenerativeInsightsPsl
-      - EinsteinSalesRepFeedbackPsl
-      - ERIPlatformBasic
-      - SalesActionFindPastCollaboratorsPsl
-      - SalesActionReviewBuyingCommitteePsl
-      - SalesCloudUnlimitedAnalyticsAdminPsl
-      - SalesCloudUnlimitedPsl
-      - SalesEngagementBasicPsl
-
-    rlm_tso_psg_api_names: &rlm_tso_psg_api_names
-      # Territory Sales Operations permission set groups
-      - CopilotSalesforceUserPSG
-      - CopilotSalesforceAdminPSG
-      - UnifiedCatalogAdminPsl
-      - UnifiedCatalogDesignerPsl
-
-    rlm_tso_ps_api_names: &rlm_tso_ps_api_names
-      # Territory Sales Operations permission sets
-      - ERIBasic
-      - RLM_UtilitiesPermset
-      - RLM_ExpressionSetManager
-      - RLM_DecisionTableManager
-      - RLM_RebuildSearchIndex
-      - RLM_UsageUploader
-      - RLM_UsageOrchestration
-      - RLM_UsageDatatables
-      - RLM_RenewalQuotes
-      - OrchestrationProcessManagerPermissionSet
-      - EventMonitoringPermSet
-  
-    rlm_clm_psl_api_names: &rlm_clm_psl_api_names
-      # Contract Lifecycle Management permission set licenses
-      - AIAcceleratorPsl
-      - ClauseManagementUser
-      - CLMAnalyticsPsl
-      - ContractManagementUser
-      - ContractsAIUserPsl
-      #- DisclosureAndComplianceHubUserPsl
-      - DocGenDesignerPsl
-      - DocumentBuilderUserPsl
-      - InsightsCGAnalyticsPsl
-      - Microsoft365WordPsl
-      #- NLPServicePsl
-      - ObligationManagementUser
-      - OmniStudioDesigner
-      #- ScoringFrameworkPsl
-
-    rlm_psg_api_names: &rlm_psg_api_names
-      # Core permission set groups
-      - RLM_QB_AI
-      - RLM_RCB
-      - RLM_RMI
-      - RLM_CFG
-      - RLM_CLM
-      - RLM_DOC
-      - RLM_DRO
-      - RLM_NGP
-      - RLM_PCM
-      - RLM_PSL
-      - RLM_USG
-
-    psg_tso: &psg_tso
-      - RLM_TSO
-      
     ps_approvals: &ps_approvals
       # Approvals-specific permission sets
       - RLM_Approvals
 
+    ps_approval_status_edit: &ps_approval_status_edit
+      # Edit access to the quote's approval status, which RLM_Approvals gives read-only.
+      # For the template org's admin only; it ships in post_approvals too.
+      - RLM_ApprovalStatusEdit
+
     ps_quantumbit: &ps_quantumbit
-      # QuantumBit-specific permission sets
+      # The quote and order fields force-app adds. Assigned on every build, whatever quantumbit says
       - RLM_QuantumBit
 
     ps_dro_integrations: &ps_dro_integrations
       # Principal access to the BillingSystemExtCredentials external credential,
-      # which every named credential in post_quantumbit shares.
-      # The set lives in post_quantumbit beside the credential (it cannot deploy
+      # which every named credential in post_integrations shares.
+      # The set lives in post_integrations beside the credential (it cannot deploy
       # before it), and grants nothing else. Todo 453.
       - DRO_Integrations
 
-    ps_expression_set_manager: &ps_expression_set_manager
-      # Expression Set Manager component (post_utils, deployed via
-      # deploy_post_utils in the quantumbit and tso flows). Deliberately NOT
-      # RLM_UtilitiesPermset: that set grants RLM_AccountUtilities, whose
-      # invocable deletes account-related orders/assets/contracts/invoices —
-      # destructive access this component does not need.
+    ps_utils: &ps_utils
+      # Every permission set post_utils ships, for the running user. One list, assigned in
+      # one step (prepare_quantumbit step 5), but still separate sets, each with only what
+      # its component needs, so that a persona or another user can be given one alone.
+      #
+      # Expression Set Manager component. Deliberately NOT RLM_UtilitiesPermset: that set
+      # grants RLM_AccountUtilities, whose invocable deletes account-related
+      # orders/assets/contracts/invoices, access this component does not need.
       - RLM_ExpressionSetManager
-
-    ps_decision_table_manager: &ps_decision_table_manager
-      # Decision Table Manager component (post_utils, deployed via
-      # deploy_post_utils in the quantumbit and tso flows). Deliberately NOT
-      # RLM_UtilitiesPermset, for the same reason as the Expression Set Manager:
-      # that set grants RLM_AccountUtilities' destructive invocable, which
-      # refreshing a decision table does not need. Grants class access only —
-      # the objects the controller reads are either not perm-set-grantable
-      # (DecisionTable, DecisionTableSourceCriteria, Organization) or already
-      # granted by the standard Revenue Cloud sets (CalculationMatrix).
+      # Account Utilities reset. The reset is admin-only (todo 397): the Reset Account
+      # action is hidden from anyone without Modify All Data and View All Data, and the
+      # class refuses them, so the set is not in ps_utils_persona.
+      - RLM_UtilitiesPermset
+      # Decision Table Manager on the Home page. Class access only: the objects the
+      # controller reads are either not perm-set-grantable (DecisionTable,
+      # DecisionTableSourceCriteria, Organization) or already granted by the standard
+      # Revenue Cloud sets (CalculationMatrix). Without it a permission-set-only user sees
+      # the section and every action fails.
       - RLM_DecisionTableManager
-
-    ps_rebuild_search_index: &ps_rebuild_search_index
-      # Rebuild Search Index component (post_utils, deployed via
-      # deploy_post_utils in the quantumbit and tso flows). Third of the three
-      # sections on RLM_Home_Page_Default, and the last to get a grant — until
-      # this set existed the class was granted nowhere in the repo, so the
-      # section only worked for a profile that already carried it. Least
-      # privilege for the same reason as the two above: rebuilding an index does
-      # not need RLM_UtilitiesPermset's destructive invocable. Grants class
-      # access, the RLM_SessionId page and ApiEnabled — no object permissions,
-      # because the class runs no SOQL and no DML.
+      # Rebuild Search Index component, the third section on RLM_Home_Page_Default. Class
+      # access, the RLM_SessionId page and ApiEnabled; no object permissions, because the
+      # class runs no SOQL and no DML.
       - RLM_RebuildSearchIndex
-
-    ps_usage_uploader: &ps_usage_uploader
-      # Usage Uploader (post_utils, deployed via deploy_post_utils). Grants
-      # class access to RLM_UsageUploaderController (inserts TransactionJournal
-      # for usage upload with user-mode DML, reads usage-related objects with
-      # user-mode SOQL). Needs TransactionJournal CREATE plus comprehensive
-      # field-level READ grants across all queried fields (Asset, Product2,
-      # ProductUsageResource, UsageResource, UnitOfMeasure, AssetRateCardEntry,
-      # RateCard, RateCardEntry, RateAdjustmentByTier, TransactionUsageEntitlement,
-      # UsageEntitlementBucket). All queries use WITH USER_MODE and DML uses
-      # AccessLevel.USER_MODE. No pageAccesses or ApiEnabled (controller does
-      # not call getApiSessionId()).
+      # Usage Uploader. Class access to RLM_UsageUploaderController (inserts
+      # TransactionJournal with user-mode DML, reads usage objects with user-mode SOQL),
+      # TransactionJournal CREATE, and field READ across every field it queries. No
+      # pageAccesses or ApiEnabled (the controller does not call getApiSessionId()).
       - RLM_UsageUploader
-
-    ps_usage_orchestration: &ps_usage_orchestration
-      # Usage Orchestration (post_utils, deployed via deploy_post_utils). Grants
-      # class access to RLM_UsageOrchestrationController (starts client-specified
-      # autolaunched flows for usage orchestration). Controller accepts a
-      # client-controlled flow API name and launches arbitrary autolaunched flows.
-      # No object or field permissions required (controller performs no SOQL/DML).
-      # Assign only to users who should be able to launch arbitrary flows.
+      # Usage Orchestration. Class access to RLM_UsageOrchestrationController, which
+      # launches any autolaunched flow the client names (no SOQL or DML of its own). Assign
+      # only to users who should be able to launch arbitrary flows; that is why it is apart
+      # from the other two usage sets (#318) and not in ps_utils_persona.
       - RLM_UsageOrchestration
-
-    ps_usage_datatables: &ps_usage_datatables
-      # Usage Datatables component (post_utils, deployed via deploy_post_utils).
-      # Grants class access to RLM_UsageDataController plus READ on usage objects
-      # and fields for the rlmUsageDataTable LWC. Third usage-area component;
-      # previously deploy-only, now assigned in one PR (#318, #319) with the other
-      # two usage sets. prepare_personas also gives it to the salesrep persona.
+      # Usage Datatables. Class access to RLM_UsageDataController plus READ on the usage
+      # objects and fields the rlmUsageDataTable LWC shows.
       - RLM_UsageDatatables
-
-    ps_renewal_quotes: &ps_renewal_quotes
-      # Renewal quick actions (post_utils, deployed via deploy_post_utils in the
-      # quantumbit and tso flows): Generate Renewal Quote and Consolidate Renewals
-      # both call RLM_RenewalAssetLock, so a non-admin needs class access to run
-      # them. Least privilege: class access and Asset read only (its user-mode
-      # query selects only Id; Account read comes with it, as Asset read requires
-      # it, and Contact read with that, as Account read requires it), and the
-      # class just locks the assets being renewed. Not RLM_UtilitiesPermset, which also grants the destructive
-      # account reset.
+      # Renewal quick actions: Generate Renewal Quote and Consolidate Renewals both call
+      # RLM_RenewalAssetLock, so without this a non-admin sees them but faults running them.
+      # Class access and Asset read only (its user-mode query selects only Id; Account read
+      # comes with it, as Asset read requires it, and Contact read with that, as Account
+      # read requires it); the class just locks the assets being renewed.
       - RLM_RenewalQuotes
+
+    ps_utils_persona: &ps_utils_persona
+      # The ps_utils sets the salesrep persona also gets. prepare_personas step 9 says why
+      # each is here, and why the other four are not.
+      - RLM_DecisionTableManager
+      - RLM_RenewalQuotes
+      - RLM_UsageDatatables
+      - RLM_UsageUploader
 
     ps_quantumbit_demo_setup: &ps_quantumbit_demo_setup
       # QuantumBit Demo Setup guide (post_setup_guide, deployed via
       # deploy_post_setup_guide in the quantumbit flow). Surfaced on
       # RLM_Home_Page_Default; without a page grant a permission-set-only user sees
       # an insufficient-privileges component where the guide should render — the
-      # same gap the three sets above close for their Home-page components. Least
+      # same gap ps_utils closes for the Home-page tools. Least
       # privilege: the page is STATIC markup (no Apex controller, no SOQL/DML, no
       # session loopback), so it grants ONLY page access — no class access and,
-      # unlike ps_expression_set_manager / ps_rebuild_search_index, no ApiEnabled.
+      # unlike RLM_ExpressionSetManager / RLM_RebuildSearchIndex, no ApiEnabled.
       - RLM_QuantumBitDemoSetup
-
-    ps_account_utilities: &ps_account_utilities
-      # Account Utilities reset (post_utils, deployed via deploy_post_utils in
-      # BOTH the quantumbit and tso flows), assigned to the running admin. The
-      # reset is admin-only (todo 397): the Reset Account action is hidden from
-      # anyone without Modify All Data and View All Data, and the class refuses
-      # them, so the set is not assigned to the salesrep persona. The tso flow
-      # assigns it via rlm_tso_ps_api_names. Kept separate from
-      # ps_expression_set_manager so that component keeps its least-privilege grant.
-      - RLM_UtilitiesPermset
 
     ps_guidedselling: &ps_guidedselling
       # Guided Selling runtime/configuration permission sets available before metadata deploy
@@ -439,6 +273,15 @@ project:
       - RLM_QuotingAssistant
       - RLM_BillingEmployeeAgent
       - RLM_ApprovalAgent
+
+    ps_agent_access: &ps_agent_access
+      # Revenue Cloud agent tool access for the build user: the user side and the admin side
+      - RLM_AgentAccess
+      - RLM_AgentAccessAdmin
+
+    ps_agent_access_persona: &ps_agent_access_persona
+      # Revenue Cloud agent tool access for a persona: the user side only
+      - RLM_AgentAccess
 
     ps_constraints: &ps_constraints
       # Constraints-specific permission sets
@@ -1138,6 +981,13 @@ tasks:
     options:
       path: unpackaged/post_agents/flows
 
+  deploy_agent_access:
+    description: Deploy the two Revenue Cloud agent access permission sets from unpackaged/post_agent_access (RLM_AgentAccess with RevAgenticApiAccess, RLM_AgentAccessAdmin with RevAgenticApiAdminAccess). No platform permission set grants either permission. Does not depend on any agent being published.
+    group: Revenue Lifecycle Management
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_agent_access
+
   deploy_agents:
     description: Deploy Agentforce Agent authoring bundles from unpackaged/post_agents/aiAuthoringBundles. Permission sets deploy separately (deploy_agent_permission_sets) after publish, because their agentAccesses reference a Bot that does not exist until publish_agents compiles the bundle.
     class_path: cumulusci.tasks.salesforce.Deploy
@@ -1184,13 +1034,59 @@ tasks:
   deploy_quantumbit:
     group: Revenue Lifecycle Management
     description: >
-      Deploy QuantumBit Metadata. The SalesforceContractsExtCredentials AwsAccountId is a
-      placeholder in the repo: the deploy sets it from the aws_account_id option or the
-      RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out
-      when neither is set. Repo files are never modified (the value goes into the deploy zip).
-    class_path: tasks.rlm_external_credentials.DeployWithAwsAccountId
+      Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
+      brand images, and the QuantumBit flow and permission sets. Not for an
+      org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed
+      again under the same name keeps its first image. The brand's CRM Analytics setting
+      (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers
+      (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
+    class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit
+
+  deploy_quantumbit_analytics_settings:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the CRM Analytics setting the QuantumBit brand turns on
+      (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with
+      the analytics flag off leaves it out.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_quantumbit_analytics
+
+  deploy_post_brand_placeholders:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy plain grey images under the two names pages and apps use for a brand's logos
+      (unpackaged/post_brand_placeholders), for a build with no brand. Never run it on an org that
+      has or will get a brand: a content asset deployed again under the same name keeps its first
+      image.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_brand_placeholders
+
+  deploy_post_qb_images:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the product images the qb product data names (unpackaged/post_qb_images): static
+      resources that Product2.DisplayUrl points at. Run before insert_quantumbit_pcm_data.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_qb_images
+
+  deploy_post_integrations:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the mock integrations the tax and DRO data and Contracts AI use
+      (unpackaged/post_integrations): external and named credentials, the DRO integration
+      provider definitions and the DRO_Integrations permission set. The
+      SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy
+      sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable
+      (12 digits), and leaves the parameter out when neither is set. Repo files are never
+      modified (the value goes into the deploy zip).
+    class_path: tasks.rlm_external_credentials.DeployWithAwsAccountId
+    options:
+      path: unpackaged/post_integrations
 
   deploy_post_tso:
     description: Deploy Trialforce Source Org Metadata (App Launcher order is applied separately by reorder_app_launcher in prepare_ux, not here)
@@ -1199,7 +1095,7 @@ tasks:
       path: unpackaged/post_tso
 
   deploy_post_prm:
-    description: Deploy Partner Relationship Management Metadata (with quote_est_tax and tax, partners also get read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
+    description: Deploy Partner Relationship Management Metadata (with approvals, partners also get read access to the approval fields and the quote page's line approval column; with quote_est_tax and tax, read access to the estimated-tax fields; see unpackaged/post_prm/README.md)
     class_path: tasks.rlm_community.DeployNetworkMetadataWithFragments
     options:
       path: unpackaged/post_prm
@@ -1240,6 +1136,45 @@ tasks:
                   <field>QuoteLineItem.TotalTaxAmount</field>
                   <readable>true</readable>
               </fieldPermissions>
+        # The approval fields ship in post_approvals: name them only when approvals is on.
+        - path: permissionsets/RLM_Partner_Community_User_Perm_Set.permissionset
+          flag: approvals
+          marker: "<!-- APPROVALS_GRANTS -->"
+          text: |
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>OrderItem.RLM_Approval_Level_Calc__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>OrderItem.RLM_Approval__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>Quote.RLM_Approval_Level__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>Quote.RLM_Approval_Status__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>QuoteLineItem.RLM_Approval_Level_Calc__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>QuoteLineItem.RLM_Approval__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+        - path: experiences/rlm1/views/pRMUserQuoteDetailFlex.json
+          flag: approvals
+          marker: "QuoteLineItem.TotalPrice]"
+          text: "QuoteLineItem.TotalPrice,QuoteLineItem.RLM_Approval__c]"
 
   deploy_quote_est_tax_settings:
     group: Revenue Lifecycle Management
@@ -1248,7 +1183,7 @@ tasks:
     options:
       path: unpackaged/post_quote_est_tax_settings
       flag: quote_est_tax,tax
-      # Help: a tax policy must exist before estimated tax goes on. qb or q3 tax data loads
+      # Help: a tax policy must exist before estimated tax goes on. The qb tax data loads
       # one in prepare_tax; without one the setting deploys off, with a warning.
       require_on: SELECT COUNT() FROM TaxPolicy WHERE Status = 'Active'
       fragments:
@@ -1536,7 +1471,7 @@ tasks:
       Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS,
       PathAssistant, quickAction, flows (RLM_Quote_Smart_Approval, RLM_Quote_Approval_Data,
       and RLM_AA_Reset_Quote_Status, which resets the quote status on recall or cancel),
-      Apex class, and permission set. The two EmailTemplatePage FlexiPages
+      Apex class, and permission sets. The two EmailTemplatePage FlexiPages
       (RLM_Quote_Discount_Approval_Template, RLM_Quote_Payment_Terms_Approval_Template)
       are excluded via .forceignore — EmailTemplatePage type cannot be
       deployed via Metadata API (platform restriction); Lightning Email Templates are created
@@ -1628,8 +1563,19 @@ tasks:
     options:
       path: unpackaged/post_constraints
 
+  deploy_post_build_support:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what the build itself uses, on every build: the RLM_Build_Info__mdt type that
+      stamp_git_commit writes, RLM_DecisionTableManagerController, which wait_for_org_readiness and
+      check_decision_table_freshness read, and the RLM_Refresh_Decision_Tables_Bulk flow it starts.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_build_support
+
   deploy_post_utils:
-    description: Deploy Utils Metadata
+    group: Revenue Lifecycle Management
+    description: Deploy the optional demo and admin tools (flag utils). Run deploy_post_build_support first; the Decision Table Manager and the refresh by usage type use its controller and flow
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_utils
@@ -1717,7 +1663,7 @@ tasks:
       operation: ensure
 
   deploy_post_commerce:
-    description: Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_utils first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
+    description: Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_build_support first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_commerce
@@ -2040,12 +1986,16 @@ tasks:
                 api: rest
 
   activate_and_deploy_expression_sets:
-    description: "Activate and Deploy Expression Sets, then read back each deployed version: fail (version_check: fail, the default) or warn (version_check: warn) when it is missing, under a different VersionNumber than deployed, inactive, or not the version that executes (highest Rank among active versions in their date window; earliest created among null Ranks)"
+    description: "Activate and Deploy Expression Sets, then read back each deployed version: fail (version_check: fail, the default) or warn (version_check: warn) when it is missing, under a different VersionNumber than deployed, inactive, or not the version that executes (highest Rank among active versions in their date window; earliest created among null Ranks). With the approvals flag on, it adds the approval steps (overlay_file) to RLM_DefaultPricingProcedure before sending it, and also reads back that version's stored steps; apply_context_approvals must have run first"
     class_path: tasks.rlm_deploy_expression_sets.DeployExpressionSets
     group: Revenue Lifecycle Management
     options:
       path: force-app/main/default/expressionSetDefinition
       version_check: fail
+      # The approval steps go into the default pricing procedure before its first activation.
+      # apply_context_approvals (prepare_rlm_org step 18) must have run: the steps write its tags.
+      overlay_file: datasets/expression_set_overlays/approval_flags.json
+      apply_overlay: $project_config.project__custom__approvals
       transforms:
         - transform: find_replace
           options:
@@ -2451,6 +2401,17 @@ tasks:
     options:
       path: unpackaged/post_prm_pricing/decisionTables
 
+  assign_org_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Assign one set of config/access_catalog.yml (-o access_set <name>: permission set licenses, permission sets
+      or permission set groups) to the running user, or to the active users with -o user_alias, by what the org
+      has. A name the catalog lists as when_available is skipped, and logged, when the org lacks it or the
+      license it is or needs has no free seat; any other name the org lacks fails the task before anything is assigned. What
+      the user already holds is left alone, each insert is read back, and an assignment the org refuses fails
+      the task unless -o tolerant true, which logs it as a warning.
+    class_path: tasks.rlm_access_assign.AssignOrgAccess
+
   assign_permission_set_groups_tolerant:
     group: Revenue Lifecycle Management
     description: "Assign Permission Set Groups with tolerance for permission warnings"
@@ -2609,6 +2570,15 @@ tasks:
       default_transaction_type: Advanced Configurator
       asset_context: RLM_AssetContext
 
+  check_flag_rules:
+    group: Revenue Lifecycle Management
+    description: >
+      Check the feature flags in project.custom against config/flag_rules.yml and stop if they
+      contradict each other. Prints each broken rule; warnings do not stop it. Set
+      project.custom.flag_rules_allow, or the allow option, to a comma-separated list of rule ids
+      to go on anyway. Makes no org call. Run without an org: cci task run check_flag_rules
+    class_path: tasks.rlm_check_flag_rules.CheckFlagRules
+
   validate_setup:
     group: Revenue Lifecycle Management
     description: >
@@ -2706,7 +2676,7 @@ tasks:
 
   create_sequence_policies:
     group: Revenue Lifecycle Management
-    description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API (standard DML cannot create these objects)
+    description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from qb-billing SequencePolicies.json; skips policy names that exist
     class_path: tasks.rlm_billing.CreateSequencePolicies
 
   create_invoice_schedulers:
@@ -2824,11 +2794,11 @@ tasks:
       READ-ONLY, ON DEMAND, in no default flow: report what the org offers and what the build's users hold against
       what the flows assign. Queries the org's permission set licenses (with seats), permission sets and permission
       set groups, and the assignments of the running user and of each persona alias an assignment step names; reads
-      the names from the api_names of every assignment step under the flow (-o flow, default prepare_rlm_org) with
+      the names from every assignment step under the flow, its api_names or its access_set, (-o flow, default prepare_rlm_org) with
       each step's when: evaluated against this project's flags; and reads config/access_catalog.yml for the names
       that are assigned only when available, held without being named, or deliberately ignored. Logs a count per
       state and warns for each name whose step runs but that the user does not hold (missing from the org, not
-      assigned, no free seat, no such user). Writes snapshot.json and report.json under .access/<org name>.
+      assigned, no free seat unless the catalog lists it as assigned only when available, no such user). Writes snapshot.json and report.json under .access/<org name>.
       -o baseline <path> compares with a saved baseline (config/access_baselines/) and reports only what
       differs, which after a release upgrade is what the new release added; -o write_baseline <path> saves this
       org's result as one. -o strict true fails the task when a name needs attention or the org differs from the
@@ -2851,7 +2821,7 @@ tasks:
       step will legitimately show stale tables. Pass -o param1 json (or "strict,json")
       to also print the dependency map — per table, every object it reads and its
       verdict — as one DECISION_TABLE_MAP_JSON line. An unknown mode fails the run
-      rather than being ignored. Requires post_utils deployed.
+      rather than being ignored. Requires post_build_support deployed.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
       path: scripts/apex/checkDecisionTableFreshness.apex
@@ -2982,28 +2952,28 @@ tasks:
 
   delete_qb_rates_data:
     group: Data Maintenance
-    description: Delete all qb-rates data (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Manual full teardown only; prepare_rating reloads qb-rates in place and no longer runs it.
+    description: Delete every rates record in the org, q3's included (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Manual full teardown only; prepare_rating reloads qb-rates in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatesData.apex
 
   delete_qb_rating_data:
     group: Data Maintenance
-    description: Delete all qb-rating data (PUG, PURP, PUR, RatingFrequencyPolicy, UsageGrantRolloverPolicy, etc.) in dependency order. Manual full teardown only; prepare_rating reloads in place and no longer runs it.
+    description: Delete every rating record in the org, q3's included (PUG, PURP, PUR, RatingFrequencyPolicy, UsageGrantRolloverPolicy, etc.) in dependency order. Manual full teardown only; prepare_rating reloads in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatingData.apex
 
   delete_q3_rates_data:
     group: Data Maintenance
-    description: Delete all rates data (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Shape-agnostic — reuses deleteQbRatesData.apex. Manual full teardown only; prepare_rating reloads q3-rates in place and no longer runs it.
+    description: Delete every rates record in the org, qb's included (RateAdjustmentByTier, RateCardEntry, PriceBookRateCard, RateCard) in dependency order, deactivating Active entries first. Shape-agnostic — reuses deleteQbRatesData.apex. Manual full teardown only; prepare_rating reloads q3-rates in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatesData.apex
 
   delete_q3_rating_data:
     group: Data Maintenance
-    description: Delete all rating data (PUG, PURP, PUR, RatingFrequencyPolicy, etc.) in dependency order, deactivating Active PUGs first. Shape-agnostic — reuses deleteQbRatingData.apex. Manual full teardown only; prepare_rating reloads q3-rating in place and no longer runs it.
+    description: Delete every rating record in the org, qb's included (PUG, PURP, PUR, RatingFrequencyPolicy, etc.) in dependency order, deactivating Active PUGs first. Shape-agnostic — reuses deleteQbRatingData.apex. Manual full teardown only; prepare_rating reloads q3-rating in place and no longer runs it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteQbRatingData.apex
@@ -3164,6 +3134,8 @@ tasks:
 
   # Q3 extract tasks: post-process auto-aligns output to the qb/en-US sibling schema and
   # backfills cross-object code keys from the source org. Pass --sourceusername to pick the org.
+  # An extract does not filter by data set. A build with q3 on holds the qb records too, so keep
+  # only the q3 rows before copying an extraction into a q3 plan (and only the qb rows for a qb plan).
   extract_q3_pcm_data:
     group: Data Management - Extract
     description: "Extract q3-pcm (product catalog) from org to CSV, aligned to the qb-pcm schema. Output in datasets/sfdmu/extractions/q3-pcm/<timestamp>/processed/. Use run_post_process false to skip."
@@ -3499,7 +3471,7 @@ tasks:
 
   rebuild_search_index:
     group: Revenue Lifecycle Management
-    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
+    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
   check_search_index_readiness:
@@ -3517,7 +3489,7 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Wait until the decision table refreshes and the Product Catalog search index build
-      that prepare_rlm_org queued have finished, polling every poll_seconds (default 30).
+      that prepare_rlm_org queued have finished, polling every poll_seconds (default 10).
       Until both finish the catalog cannot be browsed and Place Sales Transaction refuses
       products with "Could not find product with ID". Waits on the tables named in the
       refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the
@@ -3536,9 +3508,8 @@ tasks:
       after five minutes if tables are still pending with no refresh running and nothing
       changing, and after timeout_seconds (default 1200) naming what is still pending. A
       refresh status it does not recognise counts as running. Retries connection errors
-      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso
-      is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys
-      only under those flags.
+      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, on every build: it reads
+      RLM_DecisionTableManagerController, which deploy_post_build_support deploys.
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
 
   wait_for_snapshot_org_readiness:
@@ -3597,7 +3568,7 @@ tasks:
     description: >
       ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as
       ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule
-      library is built on it. Reuses an existing one, so a rerun adds nothing. Step 2 of prepare_promotions.
+      library is built on it. Reuses an existing one, so a rerun adds nothing. Step 3 of prepare_promotions.
     class_path: tasks.rlm_extend_stdctx.ExtendStandardContext
     options:
       name: ExtendedCartEligiblePromotion
@@ -3855,7 +3826,8 @@ tasks:
       Apply the approval-flags overlay to RLM_DefaultPricingProcedure: every reprice
       resets each quote or order line to level 0 / blank, then bands the line
       Discount into Manager (15-<25), Director (25-<35) or VP (35-<100) and writes
-      RLM_Approval_Level_Calc__c and RLM_Approval__c.
+      RLM_Approval_Level_Calc__c and RLM_Approval__c. For an org that is already built: in
+      prepare_rlm_org, activate_and_deploy_expression_sets adds the same overlay.
     class_path: tasks.rlm_expression_set_connect.ApplyExpressionSetOverlay
     options:
       overlay_file: datasets/expression_set_overlays/approval_flags.json
@@ -3998,9 +3970,12 @@ flows:
       17:
         flow: prepare_rating
       18:
-        task: activate_and_deploy_expression_sets
+        # Before step 19, which adds the approval steps that write these tags to the default
+        # pricing procedure and activates it. The fields come from step 7 (prepare_approvals).
+        task: apply_context_approvals
+        when: project_config.project__custom__approvals
       19:
-        flow: prepare_approvals_pricing
+        task: activate_and_deploy_expression_sets
       20:
         flow: prepare_tso
       21:
@@ -4030,8 +4005,8 @@ flows:
         flow: prepare_scratch
       33:
         flow: refresh_all_decision_tables
-      34:
-        task: rebuild_search_index
+      # There is no step 34: rebuild_search_index ran here and is now the last step of
+      # prepare_pricing_discovery (27.4), so the index builds while steps 28 to 33 run.
       35:
         # Scratch orgs only: the purge is org-wide, so never run it unprompted on a
         # sandbox or other persistent org. Run the task ad hoc there.
@@ -4042,12 +4017,11 @@ flows:
       37:
         flow: stamp_git_commit
       38:
-        # Last, so steps 33 and 34's async decision table refreshes and index build have
+        # Last, so the async index build (step 27.4) and decision table refreshes (step 33) have
         # the longest head start: a build that reports success can be transacted against.
-        # Gated like deploy_post_utils (prepare_quantumbit, prepare_tso): the wait reads
-        # RLM_DecisionTableManagerController, which that bundle deploys.
+        # No flag: the wait reads RLM_DecisionTableManagerController, which every build
+        # deploys (prepare_utils step 1).
         task: wait_for_org_readiness
-        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_snapshot_org:
     group: Revenue Lifecycle Management
@@ -4085,11 +4059,14 @@ flows:
         # No stamp_git_commit before this: RLM_Build_Info__mdt keeps naming the commit the
         # snapshot's org was built from, which is where its data and most metadata come from.
         task: wait_for_snapshot_org_readiness
-        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_core:
     group: Revenue Lifecycle Management
     steps:
+      0:
+        # First, so contradicting flags stop the build before it changes the org. The harness
+        # makes the same check before it creates one.
+        task: check_flag_rules
       1:
         # Repair isScratch (false or missing) on EE scratch orgs (SF CLI bug)
         # before any scratch-only CLI command runs. In this flow that's the
@@ -4104,9 +4081,9 @@ flows:
       3:
         task: validate_setup
       4:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         options:
-          api_names: *rlm_psl_api_names
+          access_set: core_licenses
       5:
         task: cleanup_settings_for_dev
         #when: org_config.scratch
@@ -4119,21 +4096,19 @@ flows:
       9:
         task: recalculate_permission_set_groups
         options:
-          api_names: *rlm_psg_api_names
+          access_set: core_groups
       10:
-        task: assign_permission_set_groups_tolerant
+        task: assign_org_access
         options:
-          api_names: *rlm_psg_api_names
-      11:
-        task: recalculate_permission_set_groups
-        when: project_config.project__custom__tso
-        options:
-          api_names: *psg_tso
+          access_set: core_groups
+          tolerant: true
+      # There is no step 11: it recalculated the RLM_TSO permission set group, whose members
+      # step 12 now assigns directly.
       12:
-        task: assign_permission_set_groups_tolerant
-        when: project_config.project__custom__tso
+        task: assign_org_access
         options:
-          api_names: *psg_tso
+          access_set: tso_member_permission_sets
+          tolerant: true
       13:
         flow: extend_context_definitions
       14:
@@ -4156,44 +4131,54 @@ flows:
 
   assign_feature_psls:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission set licenses after pre-deploy metadata is in place
+    description: Assign feature-gated permission set licenses, and the Analytics and template org licenses every build, after pre-deploy metadata is in place
     steps:
       1:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         when: project_config.project__custom__clm
         options:
-          api_names: *rlm_clm_psl_api_names
+          access_set: clm_licenses
       2:
-        task: assign_permission_set_licenses
+        task: assign_org_access
         when: project_config.project__custom__einstein
         options:
-          api_names: *rlm_ai_psl_api_names
+          access_set: einstein_licenses
       3:
-        task: assign_permission_set_licenses
-        when: project_config.project__custom__analytics
+        # Every build, no flag: the platform adds UseTemplatedApp to RLM_RCB and RLM_RMI, and
+        # without this license the org refuses both groups (prepare_core step 10). Not
+        # tolerant: that step is, so a refusal here would surface only in prepare_billing.
+        task: assign_org_access
         options:
-          api_names:
-            - EinsteinAnalyticsPlusPsl
+          access_set: analytics_licenses
       4:
-        task: assign_permission_set_licenses
-        when: project_config.project__custom__tso
+        # Every build, no flag: each license when the org has it. Tolerant, so a refusal on an
+        # org of another edition is a warning and not a failed build.
+        task: assign_org_access
         options:
-          api_names: *rlm_tso_psl_api_names
+          access_set: tso_licenses
+          tolerant: true
 
   assign_feature_permission_sets:
     group: Revenue Lifecycle Management
-    description: Assign feature-gated permission sets after PSGs are updated
+    description: Assign feature-gated permission sets, and the Unified Catalog groups every build, after PSGs are updated
     steps:
       1:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__einstein
         options:
-          api_names: *rlm_ai_ps_api_names
+          access_set: einstein_permission_sets
       2:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__einstein and org_config.org_type != "Developer Edition"
         options:
-          api_names: *rlm_ai_ps_enterprise_api_names
+          access_set: einstein_enterprise_permission_sets
+      3:
+        # Every build, no flag: the Unified Catalog admin and designer groups for the build
+        # user. Both are when_available in config/access_catalog.yml, so an org that lacks
+        # one, or whose single seat of the admin license another user holds, records a skip.
+        task: assign_org_access
+        options:
+          access_set: unified_catalog_groups
 
   extend_context_definitions:
     group: Revenue Lifecycle Management
@@ -4226,12 +4211,17 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: insert_quantumbit_pcm_data
+        # The images the qb product plan names (Product2.DisplayUrl). They belong to the
+        # data, so they follow qb, not quantumbit.
+        task: deploy_post_qb_images
         when: project_config.project__custom__qb
       2:
-        task: insert_q3_pcm_data
-        when: project_config.project__custom__q3 and not project_config.project__custom__qb
+        task: insert_quantumbit_pcm_data
+        when: project_config.project__custom__qb
       3:
+        task: insert_q3_pcm_data
+        when: project_config.project__custom__qb and project_config.project__custom__q3
+      4:
         # Every build: make the RLM configurator flow (deployed by deploy_full) the
         # org default, so unassigned products open with non-blocking + instant pricing.
         task: insert_default_configurator_flow
@@ -4244,7 +4234,7 @@ flows:
         when: project_config.project__custom__qb
       2:
         task: insert_q3_pricing_data
-        when: project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__qb and project_config.project__custom__q3
       3:
         # CPI data for the Price Revision steps; refresh_all_decision_tables rebuilds
         # Index_Rate_Decision_Table later in prepare_rlm_org (todo 314).
@@ -4258,84 +4248,73 @@ flows:
         task: insert_scratch_data
         when: project_config.project__custom__sample_data
 
+  prepare_integrations:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the mock integrations (credentials and DRO integration providers) that the tax
+      and DRO data and Contracts AI use, and give the running user access to their
+      credential. No brand flag: a build without QuantumBit needs them too.
+    steps:
+      1:
+        # The dro and tax data name these credentials and providers; clm is here for the
+        # Contracts AI credential (Help's setup; nothing in the repo calls through it); the
+        # template org's RLM_QuantumBit permission set (post_tso) grants both principals. quantumbit stays
+        # in the gate only so that no build that had them loses them (todo 616).
+        task: deploy_post_integrations
+        when: project_config.project__custom__dro or project_config.project__custom__tax or project_config.project__custom__clm or project_config.project__custom__tso or project_config.project__custom__quantumbit
+      2:
+        # DRO callout steps send through named credentials that share
+        # BillingSystemExtCredentials; without principal access they fail with
+        # SF_DRO_STEP_API_00124. Reaches only the running user; a different
+        # activating user needs its own grant (unverified).
+        # Persona and tso coverage: docs/references/revenue-cloud-permissions.md.
+        task: assign_permission_sets
+        when: project_config.project__custom__dro
+        options:
+          api_names: *ps_dro_integrations
+
+  prepare_utils:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what the build itself uses (post_build_support, every build), then the optional
+      demo and admin tools (post_utils, flag utils). The tools come second: the Decision Table
+      Manager and the refresh by usage type use the first bundle's controller and flow.
+    steps:
+      1:
+        # No when: the UX step (its Build Info layout names RLM_Build_Info__mdt), the build
+        # stamp and the readiness wait need this bundle on every build.
+        task: deploy_post_build_support
+      2:
+        task: deploy_post_utils
+        when: project_config.project__custom__utils
+
   prepare_quantumbit:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: deploy_post_utils
-        when: project_config.project__custom__quantumbit
+        # Not QuantumBit branding, so not gated on quantumbit. Here, and first, because it
+        # follows deploy_full and precedes every step that uses either bundle.
+        flow: prepare_utils
       2:
         flow: prepare_approvals
       3:
         task: deploy_quantumbit
         when: project_config.project__custom__quantumbit
       4:
+        # Every build: the set ships in force-app and is what gives the running user access
+        # to fields force-app adds to Quote, Order and their lines. Only its name is QuantumBit.
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
         options:
           api_names: *ps_quantumbit
       5:
-        # deploy_post_utils (step 1) ships the Expression Set Manager component;
-        # assign its dedicated least-privilege permission set here so quantumbit
-        # builds (where tso=false) grant it. The tso flow assigns it via
-        # rlm_tso_ps_api_names.
+        # Every permission set post_utils ships, in one call. This reaches the RUNNING user
+        # only; prepare_personas step 9 gives four of them to the salesrep persona (todo 185).
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
+        when: project_config.project__custom__utils
         options:
-          api_names: *ps_expression_set_manager
-      6:
-        # The other component deploy_post_utils ships: the Account Utilities
-        # reset. Assigns its class access to the running admin, the only user the
-        # reset serves (admin-only, todo 397). The tso flow assigns it via
-        # rlm_tso_ps_api_names.
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_account_utilities
-      7:
-        # And the third: the Decision Table Manager on the Home page. Without
-        # this its accordion section renders for a persona user and every action
-        # fails on Apex class access. The tso flow assigns it via
-        # rlm_tso_ps_api_names.
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_decision_table_manager
-      8:
-        # And the fourth: the Rebuild Search Index section, which shares the Home
-        # page accordion with the Decision Table Manager above. Same failure
-        # without it, and worse — until this grant existed the class was in no
-        # permission set at all, so nothing in any build ever granted it. The tso
-        # flow assigns it via rlm_tso_ps_api_names.
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_rebuild_search_index
-      9:
-        # Fifth, sixth, and seventh: the two usage controllers
-        # (RLM_UsageOrchestrationController, RLM_UsageUploaderController) and the
-        # usage datatables viewer (RLM_UsageDataController). Same persona gap —
-        # all three were deployed by deploy_post_utils but never assigned anywhere
-        # in the repo, so their LWC components worked only for an admin. Split
-        # into separate sets per #318 review: Orchestration controller accepts
-        # client-controlled flow names (arbitrary flow launch capability). The
-        # tso flow assigns all three via rlm_tso_ps_api_names. These steps reach
-        # the RUNNING user only; prepare_personas steps 13-14 give Datatables and
-        # Uploader to the salesrep persona (todo 185).
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_usage_uploader
-      10:
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_usage_orchestration
-      11:
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_usage_datatables
+          api_names: *ps_utils
+      # There are no steps 6 to 11 and no step 14: each assigned one set that step 5 now
+      # assigns. The gaps keep the other steps at the numbers docs cite.
       12:
         task: assign_permission_sets
         when: project_config.project__custom__quantumbit and project_config.project__custom__calmdelete
@@ -4349,29 +4328,16 @@ flows:
         # at step 7, well before UX assembly.
         task: deploy_post_setup_guide
         when: project_config.project__custom__quantumbit
-      14:
-        # The renewal quick actions deploy_post_utils (step 1) places on the
-        # opportunity page call RLM_RenewalAssetLock; without this a non-admin sees
-        # Generate Renewal Quote and Consolidate Renewals but faults running them.
-        # The tso flow assigns it via rlm_tso_ps_api_names.
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit
-        options:
-          api_names: *ps_renewal_quotes
       15:
-        # DRO callout steps send through named credentials that share
-        # BillingSystemExtCredentials; without principal access they fail with
-        # SF_DRO_STEP_API_00124. Reaches only the running user; a different
-        # activating user needs its own grant (unverified).
-        # Persona and tso coverage: docs/references/revenue-cloud-permissions.md.
-        task: assign_permission_sets
-        when: project_config.project__custom__quantumbit and project_config.project__custom__dro
-        options:
-          api_names: *ps_dro_integrations
+        # Not QuantumBit branding, so no quantumbit gate: the credentials and DRO providers
+        # that the tax and DRO data name. Here because it must follow deploy_full (the
+        # providers name Apex classes) and precede prepare_dro and prepare_tax.
+        flow: prepare_integrations
       16:
         # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
-        # quote redirect component. Before prepare_ux (prepare_rlm_org step 30), which places
-        # the quick actions and the two fields on the Asset, Opportunity and Quote pages.
+        # quote redirect component, so with utils off this deploy fails. Before prepare_ux
+        # (prepare_rlm_org step 30), which places the quick actions and the two fields on the
+        # Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions
         when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
       17:
@@ -4382,26 +4348,43 @@ flows:
         options:
           api_names:
             - RLM_AssetLifecycleActions
+      18:
+        # No brand is on: a second brand adds its flag here. Never together with a brand's
+        # bundle, because the first file deployed under a content asset's name stays. Before
+        # prepare_docgen and prepare_ux (steps 10 and 30 of prepare_rlm_org), which name both images.
+        task: deploy_post_brand_placeholders
+        when: not project_config.project__custom__quantumbit
+      19:
+        # Apart from step 3, so that analytics off leaves this setting out: an org built that
+        # way refused it, which failed the whole bundle.
+        task: deploy_quantumbit_analytics_settings
+        when: project_config.project__custom__quantumbit and project_config.project__custom__analytics
 
   prepare_tso:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: assign_permission_set_groups
+        task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          api_names: *rlm_tso_psg_api_names
-      2:
-        task: deploy_post_utils
-        when: project_config.project__custom__tso
+          access_set: tso_platform_groups
+      # There is no step 2: it deployed post_utils a second time. prepare_utils (in
+      # prepare_quantumbit, step 7 of prepare_rlm_org) now deploys it once, when utils is on.
       3:
         task: deploy_post_tso
         when: project_config.project__custom__tso
       4:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__tso
         options:
-          api_names: *rlm_tso_ps_api_names
+          access_set: tso_permission_sets
+      # Every build: each name is assigned when the org has it. Tolerant, so a refusal on an
+      # org of another edition is a warning and not a failed build.
+      5:
+        task: assign_org_access
+        options:
+          access_set: template_permission_sets
+          tolerant: true
 
   prepare_large_stx:
     group: Revenue Lifecycle Management
@@ -4434,7 +4417,7 @@ flows:
       assign that permission set to the running user, and activate the servers.
       Every step is gated on the mcp feature flag. This leaves one manual step per
       person — the browser OAuth login — which no flow can do for them; see
-      .cursor/skills/mcp-integration/SKILL.md.
+      skills/mcp-integration/SKILL.md.
     steps:
       1:
         task: deploy_post_mcp
@@ -4444,7 +4427,7 @@ flows:
         when: project_config.project__custom__mcp and project_config.project__custom__mcp_custom_server
       3:
         # Running user only. Every other MCP user needs RLM_McpSalesTransactions too, or
-        # their clone calls fail: see .cursor/skills/mcp-integration/SKILL.md.
+        # their clone calls fail: see skills/mcp-integration/SKILL.md.
         task: assign_permission_sets
         when: project_config.project__custom__mcp and project_config.project__custom__mcp_custom_server
         options:
@@ -4488,10 +4471,10 @@ flows:
         when: project_config.project__custom__dro and project_config.project__custom__qb
       3:
         task: insert_q3_dro_data_scratch
-        when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         task: insert_q3_dro_data_prod
-        when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__qb and project_config.project__custom__q3
       5:
         task: update_product_fulfillment_decomp_rules
         when: project_config.project__custom__dro
@@ -4571,19 +4554,19 @@ flows:
         task: deploy_post_billing
         when: project_config.project__custom__billing
       2:
-        # q3 builds load the qb billing design too, so Billing Settings (step 9) resolves its
-        # qb record names; step 3 then maps the q3 products onto its policies (todo 210).
+        # Billing Settings (step 9) resolves this plan's record names. With q3 on, step 3 then maps
+        # the q3 products onto its policies (todo 210).
         # Billing needs tax on: qb-tax (prepare_tax) creates the legal entities qb-billing reads,
         # and Billing Settings (step 9) resolves qb-tax's US legal entity and 'Default Tax Policy'
-        # treatment. q3 skips the load without tax; step 9 fails either way.
+        # treatment.
         task: insert_billing_data
-        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or (project_config.project__custom__q3 and project_config.project__custom__tax))
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
       3:
         task: insert_q3_billing_data
-        when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         task: create_sequence_policies
-        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or (project_config.project__custom__q3 and project_config.project__custom__tax))
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
       5:
         task: activate_flow
         when: project_config.project__custom__billing
@@ -4653,7 +4636,7 @@ flows:
     group: Revenue Lifecycle Management
     description: >
       ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a
-      default build never sets up a promotion. Turns on the Unified Promotions settings, extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs
+      default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs
       manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any
       options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
       [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the
@@ -4662,12 +4645,21 @@ flows:
       1:
         task: deploy_promotions_settings
       2:
-        task: extend_context_promotions
+        # The running user needs both to work with promotions in the app: PromotionDesignerBasic
+        # to create and manage them, RevPromotionsManagement to apply them on a quote or order.
+        # The platform offers them only once step 1's settings are on. Both are when_available
+        # in config/access_catalog.yml: an org that lacks one, or has no free seat of the
+        # license PromotionDesignerBasic needs, which can have a single seat, is a recorded skip and the flow goes on.
+        task: assign_org_access
+        options:
+          access_set: promotions_permission_sets
       3:
-        task: apply_context_promotions
+        task: extend_context_promotions
       4:
-        task: create_promotions_rule_library
+        task: apply_context_promotions
       5:
+        task: create_promotions_rule_library
+      6:
         task: manage_promotions
 
   prepare_prm:
@@ -4793,19 +4785,19 @@ flows:
         task: create_billing_portal_sample_user
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
       7:
-        # The license comes before the permission set it licenses.
-        task: assign_permission_set_licenses
+        # The license comes before the permission set it licenses. Both names are in
+        # config/access_catalog.yml and are required: with these flags on, an org that
+        # lacks either fails the step.
+        task: assign_org_access
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
         options:
-          api_names:
-            - BillingAdvancedExpCloudUserPsl
+          access_set: billing_portal_licenses
           user_alias: billport
       8:
-        task: assign_permission_sets
+        task: assign_org_access
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
         options:
-          api_names:
-            - BillingExperienceCloudUser
+          access_set: billing_portal_permission_sets
           user_alias: billport
 
   prepare_tax:
@@ -4815,13 +4807,13 @@ flows:
         task: create_tax_engine
         when: project_config.project__custom__tax
       2:
-        # q3 builds load the qb tax design too (legal entities, engine, treatments, policies);
-        # step 3 then maps the q3 products onto its policies (todo 210).
+        # The tax design: legal entities, engine, treatments, policies. With q3 on, step 3 then maps
+        # the q3 products onto its policies (todo 210).
         task: insert_tax_data
-        when: project_config.project__custom__tax and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__q3)
+        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb
       3:
         task: insert_q3_tax_data
-        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         task: activate_tax_records
         when: project_config.project__custom__tax
@@ -4844,17 +4836,17 @@ flows:
         when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb
       3:
         task: insert_q3_rating_data
-        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
         # Policies and grants on the PURs step 3 loaded; resolves PUR Ids on the target org (todo 319).
         task: insert_q3_rating_entitlements_data
-        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       5:
         task: insert_qb_rates_data
         when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb
       6:
         task: insert_q3_rates_data
-        when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb
+        when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       7:
         task: activate_rating_records
         when: project_config.project__custom__rating and project_config.project__custom__rates
@@ -4882,10 +4874,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: assign_permission_set_groups
+        task: assign_org_access
         when: project_config.project__custom__agents
         options:
-          api_names: *rlm_ai_psg_api_names
+          access_set: agents_groups
       2:
         task: deploy_agents_settings
         when: project_config.project__custom__agents
@@ -4915,6 +4907,17 @@ flows:
         when: project_config.project__custom__agents
         options:
           api_names: *ps_aea
+      11:
+        # Revenue Cloud agent tool access (todo 576). Its own bundle, not post_agents: these
+        # two sets need no published agent, only the Revenue Cloud license the build user
+        # already holds. Steps 11-12 sit after step 10 so the cited step numbers above stay.
+        task: deploy_agent_access
+        when: project_config.project__custom__agents
+      12:
+        task: assign_permission_sets
+        when: project_config.project__custom__agents
+        options:
+          api_names: *ps_agent_access
   
   check_org_readiness:
     group: Revenue Lifecycle Management
@@ -5014,8 +5017,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
+        # The settings step below (5) picks one of these types, so this runs whenever that
+        # does. Plain records with no brand metadata, so no quantumbit gate.
         task: insert_qb_transactionprocessingtypes_data
-        when: project_config.project__custom__constraints and project_config.project__custom__quantumbit
+        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
       2:
         task: deploy_post_constraints
         when: project_config.project__custom__constraints
@@ -5068,7 +5073,7 @@ flows:
           # manage_expression_sets only toggles the versions it is given
           # and safely skips versions that are already inactive or absent. Every version
           # step 10 activates must be deactivated here. See
-          # .cursor/skills/constraint-models/SKILL.md.
+          # skills/constraint-models/SKILL.md.
           version_full_names: "QuantumBitBundle_V1,Server2_V1"
       10:
         task: manage_expression_sets
@@ -5084,28 +5089,40 @@ flows:
     steps:
       1:
         task: deploy_post_approvals
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
       2:
         task: create_approval_email_templates
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
       3:
         task: assign_permission_sets
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
         options:
           api_names: *ps_approvals
       4:
         task: insert_qb_approvals_data
         when: project_config.project__custom__qb and project_config.project__custom__approvals
+      5:
+        # The template org's admin can edit the approval status. The grant was in post_tso's
+        # copy of RLM_QuantumBit, which deploys with approvals off too.
+        task: assign_permission_sets
+        when: project_config.project__custom__approvals and project_config.project__custom__tso
+        options:
+          api_names: *ps_approval_status_edit
 
   prepare_approvals_pricing:
     group: Revenue Lifecycle Management
+    description: >
+      Add the approval context tags and pricing steps to an org that is already built. Needs the
+      approvals flag on (otherwise both steps are skipped) and the approval fields in the org
+      (prepare_approvals). Not part of prepare_rlm_org, whose steps 18 and 19 do the same before
+      the default pricing procedure is first activated. Safe to rerun.
     steps:
       1:
         task: apply_context_approvals
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
       2:
         task: apply_approval_flags_overlay
-        when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__approvals
 
   prepare_partner_workshop:
     group: Revenue Lifecycle Management
@@ -5119,15 +5136,15 @@ flows:
       request (bare, it waits on every table and fails on a template-spun org). Run it before
       stale_workshop_practice_entry: once the entry is staled it exits 1 on the stale table,
       the intended lab state, and check_search_index_readiness checks the index alone.
-      The readiness task needs post_utils' decision table controller, deployed only with
-      quantumbit or tso.
+      The readiness task needs the decision table controller in post_build_support, which every
+      build deploys.
       The per-org fixtures (stale_workshop_practice_entry,
       seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
     steps:
       1:
-        # The Lab 3 approval workflow deploys only with quantumbit and approvals (prepare_approvals).
+        # The Lab 3 approval workflow deploys only with approvals (prepare_approvals); its quotes use the qb products.
         task: assign_approver_group_members
-        when: project_config.project__custom__qb and project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__qb and project_config.project__custom__approvals
       2:
         task: seed_workshop_practice_entry
         when: project_config.project__custom__qb
@@ -5136,7 +5153,7 @@ flows:
         # default-pricing list carries no flag (tests/test_decision_table_tasks.py).
         task: refresh_dt_default_pricing
       4:
-        # The practice product lands after the build's step 34 index rebuild, so it is
+        # The practice product lands after the build's index rebuild (step 27.4), so it is
         # not in the catalog snapshot until the index is rebuilt. Asynchronous: before
         # capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, and
         # before stale_workshop_practice_entry, whose stale table it then waits on. It
@@ -5240,17 +5257,18 @@ flows:
     # override and RLM_Receivables_Management) are assembled + deployed by
     # assemble_and_deploy_ux (prepare_ux flow, step 30), gated on the same collections flag.
     # The native CollectionsAndRecoveryPsl is always assigned via
-    # rlm_psl_api_names in prepare_core.
+    # the core_licenses set in prepare_core.
 
   prepare_revenue_settings:
     group: Revenue Lifecycle Management
     steps:
       1:
         task: configure_revenue_settings
-        when: "not (project_config.project__custom__quantumbit or project_config.project__custom__tso)"
+        when: "not project_config.project__custom__utils"
       2:
+        # Both flows ship in post_utils. Without it, step 1 leaves the two settings as the org has them.
         task: configure_revenue_settings
-        when: "project_config.project__custom__quantumbit or project_config.project__custom__tso"
+        when: project_config.project__custom__utils
         options:
           create_contracts_flow: RLM_CreateContractFromQuote
           manage_assets_flow: RLM_ARC_Assets
@@ -5269,12 +5287,19 @@ flows:
           index_and_search: $project_config.project__custom__index_and_search
       3:
         # Product Code and SKU searchable, so Partial Search can match them after the
-        # step 34 rebuild. Runs only when step 2 turns on Index and Search
+        # rebuild in step 4. Runs only when step 2 turns on Index and Search
         # (qb and index_and_search).
         task: configure_search_index
         when: project_config.project__custom__qb and project_config.project__custom__index_and_search
         options:
           path: datasets/search_index/productsearch.json
+      4:
+        # Starts the index build and returns; wait_for_org_readiness (prepare_rlm_org step 38)
+        # waits for it. Here, not at the end of the build, so it runs while steps 28 to 33 do.
+        # Keep every step that loads products, categories, attributes or price book entries,
+        # or changes the index configuration, before this one: a later change is not in the
+        # index. No flag, as the wait has none.
+        task: rebuild_search_index
 
 
   prepare_ux:
@@ -5344,39 +5369,50 @@ flows:
       # before reading anything, so the set would give the persona nothing it needs. The
       # numbering gap keeps the later steps at the numbers docs cite.
       9:
-        # The Decision Table Manager sits on the shared Revenue Cloud Home page, and
-        # there is no persona-specific Home page — so the salesrep persona SEES it. The
-        # grant elsewhere in the build assigns to the RUNNING user only: the steps of a
-        # flow assign to the running (admin) user, and only a user_alias assignment
-        # reaches the persona, which otherwise looks at a default-open section that
-        # errors on Apex class access.
+        # The post_utils sets the salesrep persona needs, in one call. Step 5 of
+        # prepare_quantumbit assigns to the RUNNING user only; only a user_alias assignment
+        # reaches the persona, which otherwise sees each component below and gets an error
+        # on Apex class access.
         #
-        # Granted rather than hidden: a visible component that errors is worse than the
-        # grant, and the grant is narrow — class access to a controller that reads
-        # decision-table metadata and queues the platform's own refresh action. It
-        # deletes nothing, and the refresh is the same operation the Setup page offers.
+        # RLM_DecisionTableManager: the Decision Table Manager sits on the shared Revenue
+        # Cloud Home page, and there is no persona-specific one. Granted rather than hidden:
+        # a visible component that errors is worse than the grant, which is narrow (class
+        # access to a controller that reads decision-table metadata and queues the
+        # platform's own refresh action, the same operation the Setup page offers; it
+        # deletes nothing).
         #
-        # Gated on quantumbit OR tso because the permission set ships with post_utils,
-        # which only those builds deploy: assigning it on a personas-only build would
-        # fail on a PermissionSet that was never deployed. The flags are checked, not
+        # RLM_RenewalQuotes: Generate Renewal Quote and Consolidate Renewals sit on
+        # RLM_Opportunity_Record_Page, which the persona uses, and renewing is a sales rep's
+        # job. Class access to an invocable that only locks the assets being renewed, plus
+        # the Asset (and required Account and Contact) read its user-mode query needs.
+        #
+        # RLM_UsageDatatables and RLM_UsageUploader: the Revenue Cloud app's Account page
+        # (RLM_Account_Record_Page) has no persona variant, so the persona sees its Usage
+        # tab's View Usage and Add Usage sub-tabs (todo 185). Datatables is class access plus
+        # read on the usage objects; Uploader adds TransactionJournal create, in user mode,
+        # for the asset the persona picks. Usage entry is part of the demo the persona runs.
+        # The View Usage "Usage" table (TransactionJournal) still shows no rows for the
+        # persona: it would need View All on that object to see any, and that is not granted
+        # (todo 315; the permissions reference, Record sharing).
+        #
+        # Left out, deliberately:
+        # - RLM_ExpressionSetManager and RLM_RebuildSearchIndex, the other two sections of
+        #   that Home page accordion. Both are admin tools, and both carry ApiEnabled for the
+        #   $Api.Session_ID loopback their controllers depend on: a broad system permission
+        #   that enables ALL API access for the assignee. The persona sees those two error.
+        # - RLM_UsageOrchestration: its controller launches any autolaunched flow the client
+        #   names, so the persona's Process Usage button is left without it.
+        # - RLM_UtilitiesPermset: see step 8.
+        #
+        # Gated on utils because the sets ship with post_utils: assigning them with utils off
+        # would fail on a PermissionSet that was never deployed. The flags are checked, not
         # whether the metadata landed, so running prepare_personas on its own needs
-        # post_utils deployed first (prepare_rlm_org deploys it in prepare_quantumbit
-        # and prepare_tso, before prepare_personas).
-        #
-        # ⚠ The persona grant stops here, and does NOT extend to the other two
-        # sections of that same accordion — RLM_ExpressionSetManager and
-        # RLM_RebuildSearchIndex. Both are admin tools, and both carry ApiEnabled
-        # for the $Api.Session_ID loopback their controllers depend on: a broad
-        # system permission that enables ALL API access for the assignee. Handing
-        # that to a sales rep to tidy a default-open accordion section is a worse
-        # trade than the one this step makes, where the grant is class access to a
-        # controller that deletes nothing. The Decision Table Manager is the only
-        # one of the three narrow enough to justify the persona assignment; the
-        # persona sees the other two error, deliberately.
+        # post_utils deployed first (prepare_rlm_org deploys it in prepare_utils, before
+        # prepare_personas).
         task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
+        when: project_config.project__custom__personas and project_config.project__custom__utils
         options:
-          api_names: *ps_decision_table_manager
+          api_names: *ps_utils_persona
           user_alias: salesrep
       10:
         # The QuantumBit Demo Setup guide sits on the shared RLM_Home_Page_Default,
@@ -5404,61 +5440,45 @@ flows:
         # The build-user assignment in prepare_approvals does not reach this
         # non-admin persona; reuse the feature's existing field-access set.
         task: assign_permission_sets
-        when: project_config.project__custom__personas and project_config.project__custom__quantumbit and project_config.project__custom__approvals
+        when: project_config.project__custom__personas and project_config.project__custom__approvals
         options:
           api_names: *ps_approvals
           user_alias: salesrep
-      12:
-        # Generate Renewal Quote and Consolidate Renewals sit on RLM_Opportunity_Record_Page,
-        # which the salesrep persona uses, and renewing is a sales rep's job. Both call
-        # RLM_RenewalAssetLock, so without this the persona faults running them. The grant
-        # is class access to an invocable that only locks the assets being renewed, plus
-        # the Asset (and required Account and Contact) read its user-mode query needs.
-        #
-        # Gated on quantumbit OR tso: the permission set ships with post_utils, which only quantumbit and tso builds deploy, so assigning it on a
-        # personas-only build would fail on a PermissionSet that was never deployed.
-        task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
-        options:
-          api_names: *ps_renewal_quotes
-          user_alias: salesrep
-      13:
-        # The Revenue Cloud app's Account page (RLM_Account_Record_Page) has no persona
-        # variant, so the salesrep persona SEES its Usage tab's View Usage and Add Usage
-        # sub-tabs. Without these two sets both error on Apex class access
-        # (RLM_UsageDataController, RLM_UsageUploaderController); the prepare_quantumbit
-        # grants reach only the RUNNING user (todo 185). Granted, following steps 9-12:
-        # Datatables is class access plus read on the usage objects; Uploader adds
-        # TransactionJournal create, in user mode, for the asset the persona picks.
-        # Usage entry is part of the demo the persona runs.
-        #
-        # The View Usage "Usage" table (TransactionJournal) still shows no rows for
-        # the persona: it would need View All on that object to see any, and that
-        # is not granted (todo 315; the permissions reference, Record sharing).
-        #
-        # NOT extended to RLM_UsageOrchestration: its controller launches any
-        # autolaunched flow the client names, so it stays with the admin and the
-        # persona's Process Usage button is left without it, deliberately (the step 9
-        # reasoning).
-        #
-        # Gated on quantumbit OR tso: both sets ship with post_utils, which only those
-        # builds deploy, so assigning them on a personas-only build would fail.
-        task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
-        options:
-          api_names: *ps_usage_datatables
-          user_alias: salesrep
-      14:
-        task: assign_permission_sets
-        when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)
-        options:
-          api_names: *ps_usage_uploader
-          user_alias: salesrep
+      # There are no steps 12 to 14: each assigned one post_utils set that step 9 now assigns.
+      # The gap keeps the later steps at the numbers docs cite.
       15:
         # Verify the persona Org-Wide Defaults actually landed (raises on mismatch).
-        # Runs last so it confirms the final sharing state after all persona setup.
+        # Runs after all persona sharing setup so it confirms the final sharing state.
         task: verify_personas_org_wide_defaults
         when: project_config.project__custom__personas
+      16:
+        # Revenue Cloud agent tool access for the persona: the user side only, never
+        # RLM_AgentAccessAdmin (owner decision, todo 576). The set is deployed by
+        # prepare_agents step 11, which prepare_rlm_org runs before this flow, so the
+        # step is gated on agents as well as personas. The flags are checked, not
+        # whether the set landed: running prepare_personas on its own with agents on
+        # needs deploy_agent_access run first. The permission needs the Revenue Cloud
+        # license, which the persona user holds once its permission set group is assigned.
+        task: assign_permission_sets
+        when: project_config.project__custom__personas and project_config.project__custom__agents
+        options:
+          api_names: *ps_agent_access_persona
+          user_alias: salesrep
+      17:
+        # Read access to the seller, account name and sales rep name fields on Quote that the
+        # quote documents print. The data mappers read as the generating user, and a field
+        # that user cannot read comes out empty, with no error. The build-user assignment in
+        # prepare_docgen does not reach this non-admin persona.
+        #
+        # Gated on docgen: the permission set ships in post_docgen, so assigning it with
+        # docgen off would fail. The persona's own set must not name these fields: they ship
+        # in post_docgen (the account name in post_approvals too), and with docgen off its
+        # deploy at step 2 would fail.
+        task: assign_permission_sets
+        when: project_config.project__custom__personas and project_config.project__custom__docgen
+        options:
+          api_names: *ps_docgen
+          user_alias: salesrep
 
   run_qb_extracts:
     group: Data Management - Extract

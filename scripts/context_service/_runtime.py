@@ -13,7 +13,7 @@ create/query-record/persist/query-tags-leaner body shapes are confirmed against
 the public Context Service REST references; the two PATCH bodies
 (``update_attributes`` → ``/contexts/attributes``, ``write_through_tags`` →
 ``/contexts/write-through-tags``) are best-effort and should be
-re-verified on a live org. See ``.cursor/skills/context-service/runtime-and-persistence.md``.
+re-verified on a live org. See ``skills/context-service/references/runtime-and-persistence.md``.
 
 Transport is the injected ``_apply.Transport`` adapter (or any object exposing
 ``request(method, path, body=None, *, dry_run=None)``) — auth is delegated to the

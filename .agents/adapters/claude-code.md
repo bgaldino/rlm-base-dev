@@ -11,12 +11,13 @@ separate Claude-only contract.
   versions and the catalog fallback.
 - **Outside a clone:** the plugin installs the skills and this repository's scripts (verified
   from the GitHub source); the zip and the installer carry the skill
-  files alone; the zip has been verified in Claude Code. See the [install guide](../../docs/guides/agent-skill-discovery.md).
+  files alone; the zip was verified in Claude Code before the skills moved to `skills/`. What has been
+  checked since the move is in the [install guide](../../docs/guides/agent-skill-discovery.md).
 - **Primary instructions:** `CLAUDE.md` is a symlink to `AGENTS.md`;
   `AGENTS.md` is the authoritative root contract — edit only `AGENTS.md`.
 - **Task-specific skills:** pick a skill by task in the router,
-  `.cursor/skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
-  area), then read the applicable `.cursor/skills/**` Markdown files. The skills are tool-neutral.
+  `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
+  area), then read the applicable `skills/**` Markdown files. The skills are tool-neutral.
 - **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor auto-rules,
   but Claude Code can reuse their guidance manually for matching file types.
 - **Cross-repo discovery:** `.claude/skill-manifest.yml` is the manifest for
@@ -29,7 +30,7 @@ separate Claude-only contract.
 ## Authoritative files
 
 1. `AGENTS.md` (authoritative); `CLAUDE.md` is the symlink entry point for Claude Code
-2. Relevant `.cursor/skills/**` files
+2. Relevant `skills/**` files
 3. Relevant `.cursor/rules/*.mdc` files
 4. `.claude/skill-manifest.yml` for cross-repo skill resolution
 

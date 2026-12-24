@@ -8,7 +8,7 @@ content is intentionally reusable across agents.
 ## Start with the public library
 
 1. Read [AGENTS.md](../AGENTS.md) for shared project instructions and safety rules.
-2. Choose a workflow from the [skill catalog](../.cursor/skills/README.md).
+2. Choose a workflow from the [skill catalog](../skills/README.md).
 3. Follow the skill's references and validation steps. For native client discovery,
    see the [setup guide](../docs/guides/agent-skill-discovery.md).
 
@@ -19,7 +19,7 @@ or changing an org requires the setup and access described in the chosen skill.
 The steps above are for work in a clone. The skills also install with no clone
 (plugin, installer or zip: see the [setup guide](../docs/guides/agent-skill-discovery.md)).
 When a person only wants to use the skills on an org they were given, do not start them
-on the build toolchain: the [setup-tiers](../.cursor/skills/setup-tiers/SKILL.md)
+on the build toolchain: the [setup-tiers](../skills/setup-tiers/SKILL.md)
 skill says what their setup can run and what the rest would take.
 For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -44,13 +44,12 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
    - Applies to human and AI reviewers alike, and to PR authors for the
      one-push-per-review-round rule.
 
-3. **`.cursor/skills/` — tool-neutral skill markdown**
+3. **`skills/` — tool-neutral skill markdown**
    - Contains detailed task guides such as CCI orchestration, SFDMU data plans,
      Robot testing, UX assembly (under `repo-integration`), schema validation,
      and release enablement.
-   - Despite the historical `.cursor` path, these are plain Markdown skills for
-     any agent that can read repository files.
-   - Pick a skill by task in the router, `.cursor/skills/README.md`; the
+   - These are plain Markdown skills for any agent that can read repository files.
+   - Pick a skill by task in the router, `skills/README.md`; the
      `AGENTS.md` Skill Index lists every skill by area.
    - `.agents/skills/<name>` and `.claude/skills/<name>` are relative directory
      links to that same content for native client discovery. See the
@@ -81,7 +80,7 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 1. Direct human/system instructions for the current task.
 2. `AGENTS.md` for repository-wide policy and safety.
-3. Relevant skill files under `.cursor/skills/` for task-specific workflows.
+3. Relevant skill files under `skills/` for task-specific workflows.
 4. Relevant `.cursor/rules/` files for file-pattern-specific guidance.
 5. Tool adapter files, including `.github/copilot-instructions.md` and the files
    in `.agents/adapters/`, for mapping a tool to the shared instruction stack.
@@ -107,7 +106,7 @@ Each adapter explains how that tool should map its native instruction mechanism
 to the repository's existing files and which files are authoritative.
 
 Cursor's file-pattern rules (`.cursor/rules/*.mdc`) and the equivalent skill for
-each are tabulated in `.cursor/skills/README.md`.
+each are tabulated in `skills/README.md`.
 
 ## Other `.agents/` files
 
@@ -128,7 +127,7 @@ None of these override `AGENTS.md`; they are routing and context aids.
 ### Private work tracker
 
 Maintainers with access to the private artifacts repository use the
-[todo-tracker skill](../.cursor/skills/todo-tracker/SKILL.md) for setup and the claim
+[todo-tracker skill](../skills/todo-tracker/SKILL.md) for setup and the claim
 protocol. Read the index, claim and push before starting tracked work, and retain
 the claim through review and merge. Session-local task lists do not replace that
 record. These requirements apply when participating in that private workflow;
@@ -143,7 +142,7 @@ its pre-commit hook, once enabled as that README describes, rejects misplaced fi
 
 ### PMOS integration
 
-The [PMOS integration skill](../.cursor/skills/pmos-integration/SKILL.md) explains
+The [PMOS integration skill](../skills/pmos-integration/SKILL.md) explains
 optional cross-repository grounding for maintainers with access to that repository.
 Its absence is supported; use this repository's checked-in references for standalone
 work. Do not copy private PMOS content into public contributions.

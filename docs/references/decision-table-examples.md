@@ -3,7 +3,7 @@
 > **See also:** `docs/references/decision-table-api-reference.md` (the setup
 > objects, Metadata deploy + Tooling authoring paths, enum catalog, and
 > definition-vs-data model), the Decision Tables skill
-> (`.cursor/skills/decision-tables/SKILL.md`), and the standalone read/mutate
+> (`skills/decision-tables/SKILL.md`), and the standalone read/mutate
 > toolkit (`scripts/decision_tables/`). This file stays **ops/task-centric** —
 > `manage_decision_tables` and refresh examples.
 
@@ -455,17 +455,17 @@ Cloud Home page. Refreshing from it needs Modify All Data and Customize Applicat
 the controller checks both before it starts the refresh flow. Without that check,
 Salesforce's own gate on the refresh action would still refuse a user with neither
 permission: a `with sharing` class starting the bulk flow the same way queued nothing
-for that user (decision-tables skill, rule 1, which also covers the paths that did
-refresh for a non-admin and the Connect route's different gate). Users without both
-permissions get the freshness view only. The remaining `post_utils` refresh flows are
-autolaunched.
+for that user (decision-tables skill, `refresh-permissions.md`, which also covers the paths
+that did refresh for a non-admin and the Connect route's different gate). Users without both
+permissions get the freshness view only. The other repo refresh flows,
+apart from the Commerce screen flow, are autolaunched.
 
 | Entry point | Location | Type | Use |
 |---|---|---|---|
 | **Decision Table Manager** | `post_utils` LWC, Home page | Component | Interactive: per-table verdict, selective refresh (admin only: Modify All Data and Customize Application), status polling |
-| `RLM_Refresh_Decision_Tables_Bulk` | `post_utils` | **Autolaunched** | The only way Apex can reach the refresh action — `Flow.Interview.createInterview(...).start()`. Carries the incremental input |
+| `RLM_Refresh_Decision_Tables_Bulk` | `post_build_support` | **Autolaunched** | The only way Apex can reach the refresh action — `Flow.Interview.createInterview(...).start()`. Carries the incremental input |
 | `RLM_Refresh_Decision_Tables_By_Usage_Type` | `post_utils` | **Autolaunched** | Selects every **active** table with a usage type and hands them to `RLM_Refresh_Decision_Tables_Bulk`; returns `queuedCount`, `failedCount`, `failedApiNames`. Called by `RLM_Account_Utilities`, which shows the counts on its result screen |
-| `RLM_Refresh_Commerce_Decision_Tables` | `post_commerce` | **Screen flow** | The one surviving screen flow — Commerce tables, when Commerce is enabled. Refreshes through `RLM_Refresh_Decision_Tables_Bulk` and ends on a result screen, so deploy `post_utils` first |
+| `RLM_Refresh_Commerce_Decision_Tables` | `post_commerce` | **Screen flow** | The one surviving screen flow — Commerce tables, when Commerce is enabled. Refreshes through `RLM_Refresh_Decision_Tables_Bulk` and ends on a result screen, so deploy `post_build_support` first |
 | `check_decision_table_freshness` | CCI task | Headless | Verdicts without a browser; `-o param1 strict` fails a build on any stale table; `-o param1 json` prints the dependency map |
 
 The action input is `isDecisionTableIncremental`, not `isIncremental`. The
@@ -481,10 +481,11 @@ Stale and says it needs a full refresh. It no longer refuses an
 incremental request on a table with `IsIncrementalSyncEnabled` false: 264 does not
 consult that flag.
 
-Deploy: `cci task run deploy_post_utils`. Commerce flow: `cci task run deploy_post_commerce`,
-which no build flow runs. Deploy `post_utils`
-first: the Commerce flow calls `RLM_Refresh_Decision_Tables_Bulk`, and `post_utils` only
-deploys on its own when `quantumbit` or `tso` is on.
+Deploy: `cci task run deploy_post_build_support` (the bulk flow and the controller; every build
+runs it), then `cci task run deploy_post_utils` (the Manager and the refresh by usage type; a build
+runs it when `utils` is on). Commerce flow: `cci task run deploy_post_commerce`, which no build
+flow runs; it also needs `post_build_support` first, because it calls
+`RLM_Refresh_Decision_Tables_Bulk`.
 
 ---
 

@@ -39,6 +39,12 @@ Exit codes (orchestrate):
        on that signal reads a healthy run as a failure.
     2  orchestration stalled with journals still pending -- usually stranded
        behind a period that closed before the usage was recorded
+    3  a read of the org did not find what orchestration calls (the Apex class
+       RLM_UsageOrchestrationController, or the RLM_OrchestrateUsageManagement
+       flow: not there, or not visible to the running user); nothing was
+       started. Checked by two reads before any Apex is sent
+       (scripts/usage_tools_check.py). A read that fails, or a flow with no active
+       version, is reported and does not stop the command
 A failed Apex run raises ApexRunError rather than being reported as success.
 """
 import argparse
@@ -68,6 +74,7 @@ QB_USAGE_SKUS = [
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 from scripts.soql_literal import soql_quote  # noqa: E402
+from scripts.usage_tools_check import usage_tools_problems  # noqa: E402
 
 
 # ----------------------------------------------------------------------
@@ -468,6 +475,15 @@ System.debug('ORCH: ' + status);
 
 def cmd_orchestrate(args):
     org = args.org
+    # Before anything is sent: without the class START_ORCH does not compile, and the
+    # error names an unknown type, not what is missing or where it comes from.
+    problems = usage_tools_problems(
+        org, env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"})
+    if problems:
+        for problem in problems:
+            print(f"  {problem}")
+        print("  Nothing was started.")
+        return 3
     # Written to the system temp dir, NOT the repo. A scratch file inside the
     # working tree gets swept into commits by `git add -A` (it was, once), and
     # every later run then deletes a tracked file out from under the user.

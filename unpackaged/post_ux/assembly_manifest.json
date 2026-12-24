@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-10T12:56:21.800360Z",
+  "assembled_at": "2026-12-23T03:39:21.419585Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -23,7 +23,8 @@
     "personas": true,
     "prm_pricing": true,
     "approvals": true,
-    "asset_lifecycle_actions": false
+    "asset_lifecycle_actions": false,
+    "utils": true
   },
   "scope": {
     "type": "all",
@@ -42,17 +43,37 @@
           "description": "insert actions: Account.RLM_QuickQuote"
         },
         {
-          "feature": "billing",
+          "feature": "utils",
+          "patch_type": "insert_after_xml",
+          "description": "insert XML after <name>Facet-j73ebqrdv3</name>"
+        },
+        {
+          "feature": "utils_quantumbit",
+          "patch_type": "insert_action",
+          "description": "insert actions: Account.RLM_Reset_Account"
+        },
+        {
+          "feature": "utils_quantumbit",
+          "patch_type": "add_component",
+          "description": "add component: flexipage:tab"
+        },
+        {
+          "feature": "utils_quantumbit",
+          "patch_type": "add_component",
+          "description": "add component: flexipage:tab"
+        },
+        {
+          "feature": "billing_quantumbit",
           "patch_type": "insert_action",
           "description": "insert actions: GenerateStatementOfAccount"
         },
         {
-          "feature": "prm_pricing",
+          "feature": "prm_pricing_quantumbit",
           "patch_type": "insert_after_xml",
           "description": "insert XML after <name>Facet-233dc5b6-35f9-467e-b1da-f02d79f91713</name>"
         },
         {
-          "feature": "prm_pricing",
+          "feature": "prm_pricing_quantumbit",
           "patch_type": "add_component",
           "description": "add component: flexipage:fieldSection"
         }
@@ -77,7 +98,23 @@
       "name": "RLM_Asset_Record_Page.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Asset_Record_Page.flexipage-meta.xml",
       "source": "templates/flexipages/base/RLM_Asset_Record_Page.flexipage-meta.xml",
-      "patches": []
+      "patches": [
+        {
+          "feature": "utils",
+          "patch_type": "insert_after_xml",
+          "description": "insert XML after <name>Facet-a3c96a85-ec7a-4564-b229-943d3e9bcead</name>"
+        },
+        {
+          "feature": "utils",
+          "patch_type": "add_component",
+          "description": "add component: flexipage:tab"
+        },
+        {
+          "feature": "utils",
+          "patch_type": "add_component",
+          "description": "add component: flexipage:tab"
+        }
+      ]
     },
     {
       "type": "flexipage",
@@ -280,12 +317,22 @@
       "type": "flexipage",
       "name": "RLM_Home_Page_Default.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Home_Page_Default.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Home_Page_Default.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Home_Page_Default.flexipage-meta.xml",
       "patches": [
         {
           "feature": "quantumbit",
           "patch_type": "add_component",
           "description": "add component: flexipage:visualforcePage"
+        },
+        {
+          "feature": "utils",
+          "patch_type": "insert_after_xml",
+          "description": "insert XML after <name>top</name>"
+        },
+        {
+          "feature": "utils",
+          "patch_type": "add_component",
+          "description": "add component: flexipage:accordion"
         }
       ]
     },
@@ -488,6 +535,11 @@
           "description": "add fields to System Information: RLM_Approval_Level__c"
         },
         {
+          "feature": "approvals",
+          "patch_type": "add_component",
+          "description": "add component: runtime_approvals:approvalsWorkflowComponent"
+        },
+        {
           "feature": "docgen",
           "patch_type": "insert_action",
           "description": "insert actions: Quote.RLM_Create_Proposal"
@@ -517,7 +569,7 @@
       "type": "flexipage",
       "name": "RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Transaction_Journal_Record_Page.flexipage-meta.xml",
       "patches": []
     },
     {
@@ -587,7 +639,7 @@
       "type": "flexipage",
       "name": "RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Usage_Summary_Record_Page.flexipage-meta.xml",
       "patches": []
     },
     {

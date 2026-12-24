@@ -3,7 +3,7 @@
 NOT part of any default build flow (only the on-demand prepare_promotions flow runs it): populated
 rule libraries and Promotion rows are post-spin data, so promotion setup is a manual step run once
 per org after the spin.
-Skill and runbook: .cursor/skills/promotions/SKILL.md.
+Skill and runbook: skills/promotions/SKILL.md.
 
 Chain (apply): resolve ids from the definition file -> create the promotion with the Global
 Promotions Management create API (compiles the rule into the rule library) -> activate -> optionally
@@ -249,7 +249,7 @@ class PromotionsOrgApi(BaseSalesforceTask):
 
 
 class ManagePromotions(PromotionsOrgApi):
-    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 5 of the on-demand prepare_promotions flow)."""
+    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 6 of the on-demand prepare_promotions flow)."""
 
     task_options = {
         "operation": {"description": "apply (default), revert or status.", "required": False},

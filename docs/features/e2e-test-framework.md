@@ -74,7 +74,7 @@ the standard price book, so it needs no account reset:
 - **Create Group Ramp Schedule** — `Create Group Ramp Schedule` creates a 36-month Annual
   schedule with no trial and checks the parent group and its three ramped Yearly segments.
   Adding products to the segments is not automated: its segment-choice radio needs a real
-  pointer click (`ramped-quotes/ui-group-ramp.md`).
+  pointer click (`ramped-quotes/references/ui-group-ramp.md`).
 
 ## Repository Layout
 
@@ -125,6 +125,7 @@ tasks/
 ### Required Org State
 
 - QuantumBit product catalog loaded (`qb=true` in project config)
+- Built with `utils=true` (the default): Reset Account, Generate Renewal Quote and the `RLM_CreateContractFromQuote` flow ship in `unpackaged/post_utils`
 - Test Account exists (default: "Global Media" from sample data)
 - Account must have the "Reset Account" QuickAction available, and the run must sign in as an admin with Modify All Data and View All Data: the action is hidden from anyone else, and the reset refuses them
 - Browse Catalogs must be enabled on the Quote page
@@ -472,7 +473,7 @@ robot_my_test:
 contract (ag-Grid split containers correlated by vertical position, which the keyword still
 does; on 264 the `row-id` is shared across them and is the preferred address — async menu
 render, shadow-boundary text) is documented in
-`.cursor/skills/robot-testing/patterns.md`.
+`skills/robot-testing/references/patterns.md`.
 
 ### Async / API
 | Keyword | Arguments | Description |

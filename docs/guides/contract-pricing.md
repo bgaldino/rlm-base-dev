@@ -164,7 +164,7 @@ instead.
    last `ContractItemPrice` change: a refresh can land as an incremental sync
    that leaves `LastSyncDate` unchanged. The per-table source queries are in
    the decision-tables skill, under
-   [Runtime-created pricing rows](../../.cursor/skills/decision-tables/lifecycle-and-refresh.md#runtime-created-pricing-rows).
+   [Runtime-created pricing rows](../../skills/decision-tables/references/build-refresh-tasks.md#runtime-created-pricing-rows).
    Refresh by hand with `scripts/decision_tables/refresh_decision_table.py`.
    Rows added to an activated contract, or edited on a draft one, need a
    refresh too.
@@ -230,7 +230,7 @@ source quote are not carried over as tier rows.
 - **Not exercised live in this repository:** amount discounts, volume tiers,
   and amendment lines with no quantity change. The contract
   lookups skip quantity 0, so those lines should keep the asset price. Root and child contract prices
-  on bundles were measured; see [contract pricing on bundles](../../.cursor/skills/pricing-setup/contract-pricing.md).
+  on bundles were measured; see [contract pricing on bundles](../../skills/pricing-setup/references/contract-pricing.md).
 
 ## Coming from the reference org
 
