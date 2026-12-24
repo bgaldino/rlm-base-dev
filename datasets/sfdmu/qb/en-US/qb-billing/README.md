@@ -193,7 +193,7 @@ Both scripts are idempotent — all queries filter on non-Active status.
 
 - **`excludeIdsFromCSVFiles: "true"`** — Portable, no raw Salesforce IDs in CSVs
 - **`useSeparatedCSVFiles: true`** — SFDMU uses `objectset_source/` subdirectories for pass-specific CSV overrides
-- **`skipExistingRecords: true`** on billing objects — prevents overwriting existing billing config
+- **`skipExistingRecords: true`** on payment terms, billing policies, treatments and their items: a reload keeps the existing records (see [Idempotency](#idempotency) for the objects it does overwrite)
 - **`BillingTreatment.CanChangeBillingFrequency: true`** on all 15 treatments — see below
 
 ### `CanChangeBillingFrequency` gates quote-line creation
@@ -248,6 +248,18 @@ Three-level hierarchy: BillingPolicy -> BillingTreatment -> BillingTreatmentItem
 ### General Ledger (Objects 10-11)
 
 Chart of accounts (51 GL accounts) with 8 assignment rules mapping transaction types to debit/credit accounts per legal entity.
+
+One rule posts invoice line charges: `USD Revenue Rule` (priority 1, debit 1100, credit 4100). Three more `InvoiceLine` rules load but post nothing:
+
+| Rule | Priority | Status | Debit / credit | Why it posts nothing |
+|------|----------|--------|----------------|----------------------|
+| `USD Invoice Line Hardware` | 1 | Inactive | 1100 / 4100 | Loaded Inactive |
+| `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` | 1 | Inactive | 1100 / 2200 | Loaded Inactive |
+| `USD Intercompany Revenue Rule` | 2 | Active | 1240 / 4240 | `USD Revenue Rule` matches every US invoice line at a higher precedence |
+
+**Do not set the two Inactive rules back to Active as they are.** Rules of the same priority all post, and this plan loads no `BillingBatchFilterCriteria` rows, so nothing tells the three apart: with all three Active, every invoice line got three debit and credit pairs. The cost is that the build has no deferred revenue example; that needs rules with filter criteria that exclude each other, which this plan does not ship.
+
+`Status` loads through the plan's Upsert on `Name`, so a reload also sets the two rules Inactive on an org that holds them Active. A reload writes the plan's other values too (see [Idempotency](#idempotency)), so on an org with edited billing data or closed periods, change the two rules by hand instead. Journals already posted stay as they were.
 
 ### Sequence Policies (Connect-API task, not SFDMU)
 
@@ -348,7 +360,7 @@ qb-billing/
 
 ## Idempotency
 
-Pass 1 uses `skipExistingRecords: true` on billing objects, so re-runs will skip existing records. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
+Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
 
 The Apex activation scripts filter on `Status != 'Active'`, making them idempotent.
 
