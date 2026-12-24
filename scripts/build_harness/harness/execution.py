@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import signal
 import subprocess
 import time
 from collections import deque
@@ -28,21 +29,28 @@ INTERRUPT_GRACE_SECONDS = 30.0
 
 
 @contextmanager
-def _wait_for_command_on_interrupt(process: "subprocess.Popen[str]") -> Iterator[None]:
-    """On Ctrl-C, let the command finish its own cleanup before the harness exits.
+def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[None]:
+    """Never leave the command running: let it finish its own cleanup, then re-raise.
 
-    Ctrl-C reaches the command as well as the harness. Leaving at once would remove the
-    workspace, and tell the caller the build is over, while a step is still restoring files
-    in the checkout (an SFDMU load puts back the export.json that holds the org's token).
+    Leaving at once would remove the workspace, and tell the caller the build is over, while
+    a step is still restoring files in the checkout (an SFDMU load puts back the export.json
+    that holds the org's token). Ctrl-C reaches the command as well as the harness; any other
+    error, such as a failed print to a closed terminal, does not, so the command is told.
     """
     try:
         yield
-    except KeyboardInterrupt:
-        try:
-            process.wait(timeout=INTERRUPT_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+    except BaseException as error:
+        if not isinstance(error, KeyboardInterrupt) and process.poll() is None:
+            process.send_signal(signal.SIGINT)
+        deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
+        while process.poll() is None:
+            try:
+                process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                process.kill()
+                deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
+            except KeyboardInterrupt:
+                pass  # Already stopping: a second Ctrl-C does not cut the wait short.
         raise
 
 
@@ -101,7 +109,7 @@ def run_command_stream(
     terminate_requested_at: Optional[float] = None
     killed = False
 
-    with _wait_for_command_on_interrupt(process):
+    with _stop_command_before_leaving(process):
         while True:
             drained_any = False
             try:

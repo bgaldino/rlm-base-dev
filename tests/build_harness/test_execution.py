@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
-from threading import Event
+from threading import Event, Timer
 
 import pytest
 
@@ -92,6 +93,40 @@ def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path) -> None:
     script = f"import time; print('ready', flush=True); time.sleep(1); open({str(marker)!r}, 'w').close()"
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
+    assert marker.exists()
+
+
+def test_a_second_interrupt_does_not_cut_the_wait_short(tmp_path) -> None:
+    marker = tmp_path / "restored"
+    script = f"import time; print('ready', flush=True); time.sleep(1.5); open({str(marker)!r}, 'w').close()"
+    second = Timer(0.5, signal.raise_signal, [signal.SIGINT])
+
+    def interrupt(line: str) -> None:
+        if line == "ready":
+            second.start()
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
+    assert not second.is_alive()
+    assert marker.exists()
+
+
+def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path) -> None:
+    """A closed terminal fails the harness's own print, and nothing has told the command to stop."""
+    marker = tmp_path / "restored"
+    script = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        "try:\n    print('ready', flush=True); time.sleep(60)\n"
+        f"except KeyboardInterrupt:\n    time.sleep(0.5); open({str(marker)!r}, 'w').close()\n"
+    )
+
+    def closed(line: str) -> None:
+        raise OSError(5, "Input/output error")
+
+    with pytest.raises(OSError):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
     assert marker.exists()
 
 

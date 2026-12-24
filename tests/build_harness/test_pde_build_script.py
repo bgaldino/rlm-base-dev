@@ -37,7 +37,8 @@ if [[ -n "${STUB_CHECKPOINT:-}" ]]; then
 fi
 if [[ -n "${STUB_HANG:-}" ]]; then
   # Like the harness: on SIGINT, a moment to clean up, still writing, then exit 130.
-  trap 'sleep 0.5; echo more > unpackaged/post_ux/late.xml; cat unpackaged/post_ux/page.xml > "$STUB_STOPPED"; exit 130' INT
+  # A second SIGINT cuts that short.
+  trap 'trap "echo cut > \"$STUB_STOPPED\"; exit 130" INT; sleep 0.5; echo more > unpackaged/post_ux/late.xml; cat unpackaged/post_ux/page.xml > "$STUB_STOPPED"; exit 130' INT
   touch "$STUB_HANG"
   for _ in $(seq 600); do sleep 0.1; done
 fi
@@ -142,9 +143,12 @@ def test_the_harness_exit_code_is_the_scripts_and_churn_is_reverted(repo: Path, 
     assert _git(repo, "status", "--porcelain") == ""
 
 
-@pytest.mark.parametrize("stop", ["terminal", "INT", "TERM", "HUP"])
+@pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "HUP, output closed"])
 def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: str) -> None:
-    """"terminal" is Ctrl-C, sent to the script's process group; the others reach the script alone."""
+    """"terminal" is Ctrl-C, sent to the script's process group; the others reach the script alone.
+
+    "HUP, output closed" is a closed terminal: whatever the script prints then fails.
+    """
     hanging, stopped = repo.parent / "hanging", repo.parent / "stopped"
     process = subprocess.Popen(
         **_command(repo, RUN_ID="pde-demo", STUB_HANG=str(hanging), STUB_STOPPED=str(stopped),
@@ -158,17 +162,28 @@ def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: s
     deadline = time.monotonic() + 30
     while not hanging.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
-    if stop == "terminal":
-        os.killpg(process.pid, signal.SIGINT)
+    if stop == "HUP, output closed":
+        assert process.stdout is not None
+        process.stdout.close()
+        os.kill(process.pid, signal.SIGHUP)
+        process.wait(timeout=30)
+        output = None
     else:
-        os.kill(process.pid, getattr(signal, f"SIG{stop}"))
-    output, _ = process.communicate(timeout=30)
+        if stop.startswith("terminal"):
+            os.killpg(process.pid, signal.SIGINT)
+        else:
+            os.kill(process.pid, getattr(signal, f"SIG{stop}"))
+        if stop == "terminal twice":
+            time.sleep(0.2)
+            os.killpg(process.pid, signal.SIGINT)
+        output, _ = process.communicate(timeout=30)
     assert process.returncode == 130
     # What the harness still wrote while stopping was there to be reverted.
     assert stopped.read_text(encoding="utf-8") == "built\n"
     assert _git(repo, "status", "--porcelain") == ""
-    assert "build_pde_dev_r1.sh resume pde-demo" in output
-    assert "SUCCEEDED" not in output
+    if output is not None:
+        assert "build_pde_dev_r1.sh resume pde-demo" in output
+        assert "SUCCEEDED" not in output
 
 
 @pytest.mark.parametrize("args", [("--help",), ("resume", "-h")])
@@ -177,6 +192,13 @@ def test_help_builds_nothing(repo: Path, args: "tuple[str, ...]") -> None:
     result, recorded = _run(repo, *args)
     assert result.returncode == 0
     assert "Usage:" in result.stdout and "SUCCEEDED" not in result.stdout
+    assert not recorded
+
+
+@pytest.mark.parametrize("args", [("--run-id", "mine"), ("--run-id=mine",), ("--scenario", "ent-default")])
+def test_an_option_the_script_sets_itself_stops_the_build(repo: Path, args: "tuple[str, ...]") -> None:
+    result, recorded = _run(repo, *args)
+    assert result.returncode == 20
     assert not recorded
 
 

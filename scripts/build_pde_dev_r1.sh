@@ -47,7 +47,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Tracked paths the prepare_rlm_org flow is known to regenerate at runtime.
 ARTIFACT_PATHS=(unpackaged/post_ux datasets/sfdmu)
 
-log() { printf '\n[build-pde] %s\n' "$*"; }
+# Never fails: with the terminal gone, a failed printf would end the script (set -e).
+log() { printf '\n[build-pde] %s\n' "$*" 2>/dev/null || true; }
 die() { printf '[build-pde] ERROR: %s\n' "$@" >&2; exit "$EXIT_CONFIG_ERROR"; }
 
 # --untracked-files=all is mandatory: with status.showUntrackedFiles=no, git would
@@ -94,6 +95,14 @@ else
   RUN_ID="${RUN_ID:-pde-$(date +%Y%m%d%H%M%S)-$$}"
 fi
 
+# The script passes these two itself; a second one would win over it in the harness.
+for arg in "$@"; do
+  case "$arg" in
+    --r* | --scenario | --scenario=*)
+      die "${arg%%=*} is not an option here: set RUN_ID for the run id, SHAPE for the profile." ;;
+  esac
+done
+
 if [[ -z "${PYTHON:-}" ]]; then
   PYTHON=python3
   if [[ -x .venv/bin/python ]]; then PYTHON=.venv/bin/python; fi
@@ -121,6 +130,7 @@ fi
 # reported as a success.
 rc=130
 finish() {
+  trap '' PIPE
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
     if ! changes="$(artifact_changes)"; then
@@ -151,11 +161,18 @@ trap finish EXIT
 # signal to the script alone would otherwise end it at once, and the revert would
 # change files under a build that is still running. Every signal becomes the
 # Ctrl-C the harness stops cleanly on, sent to its whole group as a terminal would.
+# Only the first one is sent: a second would cut short the running step's cleanup.
 harness_pid=""
+stopping=false
 interrupt_harness() {
   if [[ -z "$harness_pid" ]]; then exit 130; fi
+  # Signal before printing: the terminal may be gone.
+  trap '' PIPE
+  if [[ "$stopping" == "false" ]]; then
+    stopping=true
+    kill -INT -- "-${harness_pid}" 2>/dev/null || true
+  fi
   log "Stopping the harness; waiting for the running step to clean up."
-  kill -INT -- "-${harness_pid}" 2>/dev/null || true
 }
 trap interrupt_harness INT TERM HUP
 
