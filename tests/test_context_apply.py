@@ -313,6 +313,22 @@ def test_traversal_refuses_a_different_binding():
               not error and any(current in line for line in lines))
 
 
+def test_traversal_refuses_a_binding_with_a_second_entry_or_child():
+    # One of the entries is what the rule asks for; the binding as a whole is not.
+    name = {"contextAttrHydrationDetailId": "hop2", "sObjectDomain": "Account",
+            "queryAttribute": "Name", "childDetails": []}
+    two_children = _detail_with_hydration([name, dict(name, queryAttribute="Phone")])
+    two_entries = _detail_with_hydration([name])
+    row = two_entries["contextDefinitionVersionList"][0]["contextMappings"][0][
+        "contextNodeMappings"][0]["attributeMappings"][0]
+    row["contextAttrHydrationDetailList"].append(
+        {"sObjectDomain": "Quote", "queryAttribute": "Status", "childDetails": []})
+    for label, detail, extra in (("a second child", two_children, "Account.Phone"),
+                                 ("a second entry", two_entries, "Quote.Status")):
+        t, lines, error = _conflict_error(detail)
+        check(f"{label}: nothing is written and the error names it", not t.sobjects and extra in error)
+
+
 class HopReplacingTransport(RecordingTransport):
     """A fake org whose definition detail changes as the platform's does: a
     node-mapping PATCH gives the re-sent first hop a new id, and a POSTed second
@@ -361,6 +377,46 @@ def test_traversal_step_reads_the_detail_after_the_plain_rule_patch():
     posts = _hydration_posts(t)
     check("the second hop hangs off the first hop the PATCH left behind",
           [p[3]["ParentHydrationDetailId"] for p in posts] == ["hop1-replaced"])
+
+
+class NewNodeMappingTransport(RecordingTransport):
+    """A fake org whose node mapping, and the attribute mapping in it, appear with the POST."""
+
+    def __init__(self):
+        super().__init__()
+        self.detail = _detail()
+        version = self.detail["contextDefinitionVersionList"][0]
+        version["contextNodes"] = [{"name": "SalesTransaction", "contextNodeId": "11o1", "attributes": [
+            {"name": "RampMode__c", "contextAttributeId": "11n1"}]}]
+        self.node_mapping = version["contextMappings"][0]["contextNodeMappings"].pop()
+
+    def request(self, method, path, body=None, *, dry_run=None):
+        super().request(method, path, body)
+        if method == "GET":
+            return copy.deepcopy(self.detail)
+        if path.endswith("context-node-mappings"):
+            mapping = self.detail["contextDefinitionVersionList"][0]["contextMappings"][0]
+            mapping["contextNodeMappings"].append(self.node_mapping)
+            self.soql_responses = _cam_probe_response()
+        return {}
+
+
+def test_traversal_rule_alone_creates_its_node_mapping():
+    # No plain rule names the node, so nothing else would create its node mapping
+    # and the rule would be logged and skipped, with exit 0.
+    plan = {"mappingRules": [_rule()]}
+    for label, run in (
+            ("create", lambda a: a._run_create_flow("11O1", "Ctx", plan, translate_plan=True,
+                                                    activate=False, verify=False, created=True)),
+            ("additive", lambda a: a._run_additive_flow("11O1", "Ctx", plan, translate_plan=True,
+                                                        activate=False, deactivate_before=False, verify=False))):
+        t = NewNodeMappingTransport()
+        run(_applier(t))
+        posts = [body for method, path, body in t.requests if path.endswith("context-node-mappings")]
+        check(f"{label}: the node mapping is POSTed once, for the rule's object",
+              [nm["sObjectName"] for body in posts for nm in body["contextNodeMappings"]] == ["Quote"])
+        check(f"{label}: both hops are bound",
+              [s[3]["ObjectName"] for s in _hydration_posts(t)] == ["Quote", "Account"])
 
 
 def test_mapping_rules_return_the_detail_after_the_traversal_step():

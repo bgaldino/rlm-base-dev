@@ -874,7 +874,7 @@ class ContextApplier:
 
         if sobject_rules:
             traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
-            patch_rules = [r for r in sobject_rules if not r.get("childSObjectField")]
+            patch_rules = _connect_rules(sobject_rules, detail)
             if patch_rules:
                 translated, side_effects = _payload.translate_mapping_rules(
                     patch_rules, detail, logger=self.log
@@ -955,6 +955,23 @@ def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
             if m_name and n_name and n_map_id:
                 index[(m_name, n_name)] = n_map_id
     return index
+
+
+def _connect_rules(
+    sobject_rules: List[Dict[str, Any]], detail: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """The SObject rules that go in the Connect node-mapping write.
+
+    A traversal rule is bound by :meth:`ContextApplier._apply_traversal_hydration`, which
+    needs the node mapping to exist. So one whose node mapping does not exist yet goes in
+    the write too, which creates the node mapping with the attribute mapped but not bound.
+    """
+    existing = _index_node_mapping_ids(detail)
+    return [
+        r for r in sobject_rules
+        if not r.get("childSObjectField")
+        or (r.get("mappingName"), r.get("contextNode")) not in existing
+    ]
 
 
 def _soql_in(values) -> str:
@@ -1100,11 +1117,18 @@ def _existing_sobject_hydration(
     }
 
 
-def _describe_hydration(entry: Dict[str, Any]) -> str:
-    """``Quote.OpportunityId -> Opportunity.Name`` for one GET-shape hydration entry."""
-    text = f"{entry.get('sObjectDomain')}.{entry.get('queryAttribute')}"
-    children = entry.get("childDetails") or []
-    return f"{text} -> {_describe_hydration(children[0])}" if children else text
+def _describe_hydration(entries: List[Dict[str, Any]]) -> str:
+    """``Quote.OpportunityId -> Opportunity.Name`` for GET-shape hydration entries.
+
+    Every entry and every child is named, so a binding with more than the one chain a
+    rule can ask for never reads as equal to it.
+    """
+    def one(entry: Dict[str, Any]) -> str:
+        text = f"{entry.get('sObjectDomain')}.{entry.get('queryAttribute')}"
+        children = entry.get("childDetails") or []
+        return f"{text} -> {_describe_hydration(children)}" if children else text
+
+    return " and ".join(one(entry) for entry in entries)
 
 
 def _match_traversal(
@@ -1119,7 +1143,7 @@ def _match_traversal(
     naming both bindings>)``.
     """
     hop = existing[0]
-    current = _describe_hydration(hop)
+    current = _describe_hydration(existing)
     first = f"{s_object}.{s_object_field}"
     wanted = f"{first} -> {child_s_object}.{child_s_object_field}"
     if current.casefold() == wanted.casefold():

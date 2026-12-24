@@ -26,6 +26,7 @@ from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 # the two context-node-mappings PATCH paths from drifting.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 from context_service._apply import (  # noqa: E402  (after the path bootstrap above)
+    _connect_rules,
     _existing_node_mapping_children,
     _existing_sobject_hydration,
     _match_traversal,
@@ -267,10 +268,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     sobject_rules.append(rule)
 
             if sobject_rules:
-                # Exclude traversal rules from the Connect API PATCH — the PATCH wipes existing
-                # hydration details on re-runs. Traversal rules are handled by _apply_traversal_hydration.
-                traversal_rules = [r for r in sobject_rules if isinstance(r, dict) and r.get("childSObjectField")]
-                patch_rules = [r for r in sobject_rules if not (isinstance(r, dict) and r.get("childSObjectField"))]
+                # Traversal rules are bound by _apply_traversal_hydration; the Connect write takes
+                # one only to create its node mapping.
+                traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
+                patch_rules = _connect_rules(sobject_rules, detail)
                 if patch_rules:
                     translated = self._translate_mapping_rules(patch_rules, detail)
                     if translated:
@@ -854,12 +855,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         """Create ContextAttributeMapping + ContextAttrHydrationDetail for relationship-traversal
         mapping rules entirely via the SObject REST API.
 
-        The Connect API PATCH wipes existing hydration details when a traversal rule is sent
-        without hydrationDetails, which is how _translate_mapping_rules builds it.
-        Leaving these rules out of an existing definition's PATCH makes re-runs idempotent: if the
-        ContextAttributeMapping already has both hops, we skip without touching anything; if it has
-        the rule's first hop alone, we add the second; if it is bound to anything else, we leave it
-        and log a warning naming both. Existing hydration is read from ``detail``
+        Re-runs are idempotent: if the ContextAttributeMapping already has both hops, we skip
+        without touching anything; if it has the rule's first hop alone, we add the second; if it
+        is bound to anything else, we leave it and log a warning naming both. A request the
+        platform refuses, or a create that returns no id, raises. Existing hydration is read from ``detail``
         (the Connect GET), because a SOQL list of ContextAttrHydrationDetail returns no rows even
         when they exist (measured on 264, API v68.0, 2026-12-24).
 
@@ -1538,6 +1537,18 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     )
                     continue
             else:
+                if requested_input and not rule.get("sObject"):
+                    raise TaskOptionsError(
+                        f"mappingRules: the rule for {mapping_name} -> {node_name}.{attr_name} has "
+                        f"sObjectField '{requested_input}' but no sObject, so it cannot be bound"
+                    )
+                if attr_mapping_id and (not requested_input or rule.get("childSObjectField")):
+                    # Nothing to bind here, and the platform clears the binding of a row re-sent
+                    # without hydration. Left out, the row keeps what it has.
+                    self.logger.info(
+                        f"Leaving existing attribute mapping for {mapping_name} -> {node_name}.{attr_name}"
+                    )
+                    continue
                 # For SOBJECT mappings, allow updates to align with desired hydration details.
                 if attr_mapping_id and requested_input == existing_input_name:
                     self.logger.info(

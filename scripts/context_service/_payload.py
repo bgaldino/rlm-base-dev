@@ -687,6 +687,13 @@ def translate_mapping_rules(
                     logger(f"Existing attribute mapping differs for {mapping_name} -> {node_name}.{attr_name}; skipping update.")
                 continue
 
+        elif attr_mapping_id and (not requested_input or rule.get("childSObjectField")):
+            # Nothing to bind here, and the platform clears the binding of a row re-sent
+            # without hydration. Left out, the row keeps what it has.
+            if logger:
+                logger(f"Leaving existing attribute mapping for {mapping_name} -> {node_name}.{attr_name}")
+            continue
+
         context_attribute_mapping = {
             "contextAttributeId": attr_id,
             "contextInputAttributeName": attr_name,

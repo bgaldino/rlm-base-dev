@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
-from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
+from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError  # noqa: E402  (after `tasks`: see that module)
 
 NM_ID = "11bNM0000000001"
 
@@ -221,6 +221,19 @@ class TraversalHydrationRerunTest(unittest.TestCase):
             "ContextNodeMappingId": "11bNM0000000002", "ContextAttributeId": "11eAttr2",
             "ContextInputAttributeName": "OpportunityName__c"}))
 
+    def test_a_binding_with_a_second_entry_or_child_is_not_the_rules_binding(self):
+        name = {"contextAttrHydrationDetailId": "11P2", "sObjectDomain": "Opportunity",
+                "queryAttribute": "Name", "childDetails": []}
+        stage = dict(name, contextAttrHydrationDetailId="11P3", queryAttribute="StageName")
+        for extra, hydration in (
+                ("Opportunity.StageName", [self._first_hop([name, stage])]),
+                ("Quote.Status", [self._first_hop([name]), dict(
+                    self._first_hop([]), queryAttribute="Status")])):
+            with self.subTest(extra=extra), self.assertLogs("test", "WARNING") as logs:
+                self._run(hydration)
+                self.assertIn(extra, logs.output[0])
+        self.assertEqual(self.posts, [])
+
     def test_no_hydration_creates_both_hops(self):
         self._run([])
         self.assertEqual([body["ObjectName"] for _, body in self.posts],
@@ -228,13 +241,17 @@ class TraversalHydrationRerunTest(unittest.TestCase):
         self.assertEqual(self.posts[1][1]["ParentHydrationDetailId"], "new1")
 
 
-class CreateFlowTraversalTest(unittest.TestCase):
-    def test_a_created_definition_gets_both_hops(self):
-        # The node-mapping write creates the attribute mapping without hydration;
-        # the traversal step must follow it, in the same run.
+class NewNodeMappingTraversalTest(unittest.TestCase):
+    """A traversal rule can be the only rule for a node mapping that does not exist yet.
+
+    The node-mapping write creates it, with the attribute mapped but not bound; the traversal
+    step must follow in the same run.
+    """
+
+    def _writes(self, run):
         task = ManageContextDefinition.__new__(ManageContextDefinition)
         task.logger = logging.getLogger("test")
-        task.options = {}
+        task.options = {"context_definition_id": "11OCTX"}
         rule = dict(TraversalHydrationRerunTest.RULE)
         before = _detail([])
         before["contextDefinitionVersionList"][0]["contextMappings"][0]["contextNodeMappings"] = []
@@ -257,12 +274,77 @@ class CreateFlowTraversalTest(unittest.TestCase):
         task._build_url_and_headers = lambda path: (path, {})
         task._make_request = request
         task._fetch_context_definition = lambda cid: state["detail"]
-        task._run_create_flow("11OCTX", "Ctx", {"mappingRules": [rule]},
-                              dry_run=False, activate=False, verify=False)
+        run(task, {"mappingRules": [rule]})
         self.assertIs(state["detail"], after)
-        self.assertEqual([(body["ObjectName"], body["QueryAttribute"]) for url, body in writes
-                          if url == "sobjects/ContextAttrHydrationDetail"],
-                         [("Quote", "OpportunityId"), ("Opportunity", "Name")])
+        return [(body["ObjectName"], body["QueryAttribute"]) for url, body in writes
+                if url == "sobjects/ContextAttrHydrationDetail"]
+
+    def test_a_created_definition_gets_both_hops(self):
+        hops = self._writes(lambda task, plan: task._run_create_flow(
+            "11OCTX", "Ctx", plan, dry_run=False, activate=False, verify=False))
+        self.assertEqual(hops, [("Quote", "OpportunityId"), ("Opportunity", "Name")])
+
+    def test_an_existing_definition_gets_both_hops(self):
+        hops = self._writes(lambda task, plan: task._run_plan_for_context(plan))
+        self.assertEqual(hops, [("Quote", "OpportunityId"), ("Opportunity", "Name")])
+
+
+class UnboundRuleTest(unittest.TestCase):
+    """A rule that names no field maps the attribute; it says nothing about an existing binding.
+
+    The platform clears the binding of a row re-sent without hydration (measured on 264,
+    API v68.0, 2026-12-24).
+    """
+
+    RULE = {"mappingName": "QuoteEntitiesMapping", "contextNode": "SalesTransactionItem",
+            "contextAttribute": "Total__c", "sObject": "QuoteLineItem"}
+
+    def setUp(self):
+        self.task = ManageContextDefinition.__new__(ManageContextDefinition)
+        self.task.logger = logging.getLogger("test")
+        self.row = _row("11cTOT", "11eTot", "Total__c")
+        self.row["contextAttrHydrationDetailList"] = [
+            {"contextAttrHydrationDetailId": "11P1", "sObjectDomain": "QuoteLineItem",
+             "queryAttribute": "TotalPrice", "childDetails": []}]
+        self.detail = _detail([self.row, dict(_row("11cQty", "11eQty", "Quantity__c"))])
+        node_map = self.detail["contextDefinitionVersionList"][0]["contextMappings"][0]["contextNodeMappings"][0]
+        node_map["contextNodeId"] = "11oI"
+
+    def test_a_mapped_attribute_is_not_sent_again(self):
+        self.assertIsNone(self.task._translate_mapping_rules([self.RULE], self.detail))
+
+    def test_a_traversal_rule_does_not_send_a_mapped_attribute_unbound(self):
+        # The create flow translates traversal rules too, and the traversal step binds them.
+        rule = dict(self.RULE, sObjectField="Product2Id", childSObject="Product2", childSObjectField="Name")
+        self.assertIsNone(self.task._translate_mapping_rules([rule], self.detail))
+
+    def test_a_field_without_its_object_is_refused(self):
+        rule = {k: v for k, v in self.RULE.items() if k != "sObject"}
+        with self.assertRaisesRegex(TaskOptionsError, "SalesTransactionItem.Total__c.*sObject"):
+            self.task._translate_mapping_rules([dict(rule, sObjectField="TotalPrice")], self.detail)
+
+    def test_the_binding_survives_a_patch_for_another_attribute(self):
+        other = dict(self.RULE, contextAttribute="Quantity__c", sObjectField="Quantity")
+        payload = self.task._translate_mapping_rules([self.RULE, other], self.detail)
+        patched = []
+        self.task._patch_context_node_mappings = lambda mapping_id, maps, dry_run: patched.extend(maps)
+        self.task._apply_context_mapping_updates("11OCTX", payload, False, detail=self.detail)
+        rows = {r["contextInputAttributeName"]: r
+                for r in patched[0]["attributeMappings"]["contextAttributeMappings"]}
+        self.assertEqual(rows["Total__c"].get("hydrationDetails"), {"contextAttrHydrationDetails": [
+            {"sObjectDomain": "QuoteLineItem", "queryAttribute": "TotalPrice"}]})
+
+    def test_an_attribute_that_is_not_mapped_yet_is_mapped(self):
+        # Shipped plans rely on it (an Order mapping with no field to read).
+        node_map = self.detail["contextDefinitionVersionList"][0]["contextMappings"][0]["contextNodeMappings"][0]
+        node_map["attributeMappings"] = []
+        self.detail["contextDefinitionVersionList"][0]["contextNodes"] = [
+            {"name": "SalesTransactionItem", "contextNodeId": "11oI",
+             "attributes": [{"name": "Total__c", "contextAttributeId": "11eTot"}]}]
+        payload = self.task._translate_mapping_rules([self.RULE], self.detail)
+        sent = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
+        self.assertEqual(sent["attributeMappings"]["contextAttributeMappings"],
+                         [{"contextAttributeId": "11eTot", "contextInputAttributeName": "Total__c"}])
 
 
 class FlowSnapshotTest(unittest.TestCase):
