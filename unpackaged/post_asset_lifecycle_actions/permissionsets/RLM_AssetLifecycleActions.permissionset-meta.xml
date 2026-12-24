@@ -18,11 +18,6 @@
         <enabled>true</enabled>
     </classAccesses>
     <fieldPermissions>
-        <editable>false</editable>
-        <field>Asset.RLM_Is_Root_Asset__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
         <editable>true</editable>
         <field>Asset.RLM_Renewal_Quantity__c</field>
         <readable>true</readable>

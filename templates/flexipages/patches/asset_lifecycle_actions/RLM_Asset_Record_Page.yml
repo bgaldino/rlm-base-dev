@@ -9,24 +9,3 @@ patches:
     after: "CurrentQuantity"
     fields:
       - "RLM_Renewal_Quantity__c"
-  # Amend, Renew and Cancel quick actions (flows RLM_AmendAsset / RLM_RenewAsset /
-  # RLM_CancelAsset). The platform changes only top-level assets, so each shows only
-  # when the asset has no parent (RLM_Is_Root_Asset__c, a formula on ParentId).
-  - type: insert_action
-    after: "ViewAssetHierarchy"
-    actions:
-      - name: "Asset.RLM_AmendAsset"
-        visibility:
-          - field: "Record.RLM_Is_Root_Asset__c"
-            operator: "EQUAL"
-            value: "true"
-      - name: "Asset.RLM_RenewAsset"
-        visibility:
-          - field: "Record.RLM_Is_Root_Asset__c"
-            operator: "EQUAL"
-            value: "true"
-      - name: "Asset.RLM_CancelAsset"
-        visibility:
-          - field: "Record.RLM_Is_Root_Asset__c"
-            operator: "EQUAL"
-            value: "true"

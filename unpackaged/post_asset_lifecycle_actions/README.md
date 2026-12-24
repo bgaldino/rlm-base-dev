@@ -6,7 +6,7 @@ Opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycl
 |--------|-------|--------------|
 | **Amend Assets** | Opportunity record page | Amends root assets into a quote linked to that opportunity |
 | **Add Filtered Assets** | Quote record page | Adds the account's assets that can still be amended, and only those, to the quote |
-| **Amend Asset**, **Renew Asset**, **Cancel Asset** | Asset record page (root assets) | Each creates an amendment, renewal or cancellation quote for the asset being viewed |
+| **Amend Asset**, **Renew Asset**, **Cancel Asset** | Asset record page (added by hand) | Each creates an amendment, renewal or cancellation quote for the asset being viewed |
 | **Renewal Quantity** | Asset field + Quote flow | Records the quantity an asset should renew at; a renewal quote's line is set to it once the quote is priced |
 
 The `asset_lifecycle_actions` flexipage patches (`templates/flexipages/patches/asset_lifecycle_actions/`) place the quick actions, show Renewal Quantity on the Asset page after Current Quantity, and show Renewal Quantity Applied after Description in the Quote page's Quote Information section. They are gated in `scripts/ux/_flags.py` on the same two flags.
@@ -39,7 +39,7 @@ Three small screen flows, one per action, each run from the asset's own record p
 
 Each also offers an optional **Opportunity**: the open opportunities of the asset's account. Leave it blank to follow the org's Create Quotes Without Opportunity setting.
 
-- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flexipage patch shows the three actions only when `Asset.RLM_Is_Root_Asset__c` (a formula, `ISBLANK(ParentId)`) is true. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen.
+- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen. The page patch does not place these actions; add them to the Asset page yourself and restrict them to root assets (for example with a visibility rule on the asset's parent).
 - The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
 - Do not reprice a renewal or cancellation quote after its order is activated.
 - Not yet measured live: these flows were assembled and checked offline only. Record results here once run against an org.
@@ -82,7 +82,7 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 
 ## Permission set
 
-`RLM_AssetLifecycleActions` grants read and edit on the two fields, and read on `RLM_Is_Root_Asset__c` (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend and renew actions.
+`RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend and renew actions.
 
 ## Components
 
@@ -91,7 +91,6 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 | Flow `RLM_AmendFromOpportunity` + QuickAction `Opportunity.RLM_AmendFromOpportunity` | Amend Assets |
 | Flow `RLM_AddFilteredAssets` + QuickAction `Quote.RLM_AddFilteredAssets` | Add Filtered Assets |
 | Flows `RLM_AmendAsset`, `RLM_RenewAsset`, `RLM_CancelAsset` + QuickActions `Asset.RLM_AmendAsset`, `Asset.RLM_RenewAsset`, `Asset.RLM_CancelAsset` | Amend, Renew and Cancel from the Asset record |
-| Field `Asset.RLM_Is_Root_Asset__c` | Formula (no parent asset); shows the three Asset actions on root assets only |
 | Field `Asset.RLM_Renewal_Quantity__c` | The quantity to renew at; blank renews at the current quantity |
 | Field `Quote.RLM_Renewal_Quantity_Applied__c` | Set once the renewal quantities were applied to the quote |
 | Flow `RLM_Apply_Renewal_Quantity` | Async after-save Quote flow that calls the class once per priced renewal quote |
