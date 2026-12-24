@@ -854,6 +854,7 @@ foundations:
         - skills/build-harness/references/org-lifetime-and-parallel-runs.md
         - skills/build-harness/references/run-artifacts-and-flakes.md
         - skills/build-harness/references/snapshot-orgs.md
+        - skills/build-harness/references/tui-org-creation.md
       provenance: hand-authored from scripts/build_harness
       tooling:
         - scripts/build_harness
@@ -985,6 +986,7 @@ foundations:
         - skills/robot-testing/references/live-ui-checks.md
         - skills/robot-testing/references/patterns.md
         - skills/robot-testing/references/setup-ui-shadow-dom.md
+        - skills/robot-testing/references/session-urls.md
 
     - id: troubleshooting
       path: skills/troubleshooting/SKILL.md
@@ -1012,6 +1014,9 @@ foundations:
       full_doors: "workstation"
       purpose: "USER_MODE/CRUD-FLS conversion + permission-set self-sufficiency audit for Apex features"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/apex-security-hardening/references/gotchas.md
+        - skills/apex-security-hardening/references/without-sharing-api-68.md
 
     - id: apex-authoring
       path: skills/apex-authoring/SKILL.md
@@ -1227,6 +1232,7 @@ foundations:
       sub_skills:
         - skills/setup/references/installs.md
         - skills/setup/references/salesforce-plugin.md
+        - skills/setup/references/connect-troubleshooting.md
       related_skills:
         - decision-tables
         - setup-tiers
