@@ -941,6 +941,7 @@ foundations:
         - skills/context-service/references/data-model-and-api.md
         - skills/context-service/references/authoring-and-lifecycle.md
         - skills/context-service/references/runtime-and-persistence.md
+        - skills/context-service/references/scripts-and-tasks.md
       related_skills:
         - expression-sets
         - pricing-wiring
