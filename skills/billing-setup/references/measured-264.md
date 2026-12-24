@@ -3,6 +3,10 @@
 Read this before placing billing fields headlessly or quoting a measured claim from
 [SKILL.md](../SKILL.md). Each row says what was run; don't widen it.
 
+Claims in this skill are
+tagged `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: Mn]` and
+`[Measured: <date>, <release>, <scope>]`. A dated tag is a later measurement, scoped as it says.
+
 **Scope.** One scratch org built from this repo (QuantumBit data, release 264, API v68.0),
 2026-11-10. Quote lines only: no order was created or activated, and nothing was invoiced.
 Lines were placed with Place Sales Transaction

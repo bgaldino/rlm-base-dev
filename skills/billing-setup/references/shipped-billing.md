@@ -42,6 +42,8 @@ From the `qb-billing` CSVs [Repo: `datasets/sfdmu/qb/en-US/qb-billing/`]:
 - `Product2.csv` sets a billing policy on products by SKU: 294 rows to Advance, 7 to
   Arrears, 15 with none. No product gets the milestone policy. Products with no policy bill
   on the org default treatment ([SKILL.md](../SKILL.md) → Billing policies and treatments).
+- `qb-billing` and the `activate_billing_records` Apex task show the pattern for a load that can rerun: upsert Draft
+  with `skipExistingRecords`, then activate only records not yet Active.
 
 ## Payment terms
 
@@ -90,4 +92,8 @@ cat datasets/sfdmu/qb/en-US/qb-billing/BillingPolicy.csv datasets/sfdmu/qb/en-US
 git grep -n "RLM_Payment_Terms__c" -- unpackaged force-app templates
 ```
 
-On an org, run the Discovery queries in [SKILL.md](../SKILL.md).
+On an org, run the Discovery queries in [SKILL.md](../SKILL.md), and this one for the products on each policy:
+
+```bash
+sf data query --target-org <sf_alias_or_username> -q "SELECT BillingPolicy.Name, COUNT(Id) n FROM Product2 GROUP BY BillingPolicy.Name"
+```
