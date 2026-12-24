@@ -895,7 +895,7 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
     a list. Sixteen skills had sub-files their entry never named, and that passed the
     audit for months. The generator derives ids, paths, versions, min_door, full_doors,
     mcp_measured, org_needs, sub_skills and related_skills from the skill tree, plus each
-    skill's Needs line and org needs block, so comparing against its output catches an
+    skill's Needs line and org needs file, so comparing against its output catches an
     undeclared sub-file or skill the moment it lands. It also generates the AGENTS.md skill list and the router from each SKILL.md's
     metadata, so a skill missing from either, or stale in it, fails here too.
     """
