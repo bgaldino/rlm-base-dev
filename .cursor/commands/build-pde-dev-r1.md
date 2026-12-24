@@ -14,7 +14,8 @@ Build a **Partner Development Environment** in a **fresh** scratch org from the
 
 **Every other feature flag stays exactly as committed on the current branch.**
 The shape, flags and 30-day lifetime are the `pde` profile in
-`scripts/build_harness/scenarios.json`. The harness writes the flags into the run's own
+`scripts/build_harness/scenarios.json` (`pde-dev-r1` with `SHAPE=dev-r1`, a standard
+Developer Edition scratch org instead of the snapshot). The harness writes the flags into the run's own
 copy of `cumulusci.yml`, so the file in the checkout is never edited and **nothing is
 ever staged or committed** as a result of this build.
 
@@ -39,32 +40,34 @@ The script:
    starting, because the build regenerates and the script then reverts them. Aborts with
    guidance if they are not. Skip this with `CLEAN_BUILD_ARTIFACTS=false`.
 2. Picks a run id, `pde-<datetime>-<pid>`, so that two builds started in the same second
-   still differ. The org's CCI alias is `pde-` plus the run id's last 12 characters.
+   still differ. The org's CCI alias is `pde-` (`pde-dev-` for `dev-r1`)
+   plus the run id's last 12 characters.
 3. Runs the profile through `scripts/build_harness/harness.py`, which creates the org, runs
    `prepare_rlm_org` step by step and records each step under `.harness/runs/<run-id>/`. It
    always passes `--keep-orgs`, so the finished org is not deleted.
 4. On exit (success, failure, Ctrl-C, or a `kill` other than `-9`) reverts all churn under
    those two paths, tracked edits and build-created files, once the harness has ended.
 
-Options after the command go to the harness. For another shape, lifetime or alias prefix,
-edit a copy of `scripts/build_harness/scenarios.json` (keep the scenario id `pde`) and pass
+Options after the command go to the harness. For another lifetime or alias prefix, edit a
+copy of `scripts/build_harness/scenarios.json` (keep the scenario ids) and pass
 `--scenarios-file <copy>` to the build and to `resume`.
 
 | Environment variable | Default | Purpose |
 |----------------------|---------|---------|
+| `SHAPE` | `tfid-pde` | Shape of a new build: `tfid-pde` or `dev-r1`. `resume` uses the run's own |
 | `RUN_ID` | `pde-<datetime>-<pid>` | Run id of a new build; must be unused |
 | `PYTHON` | `.venv/bin/python`, else `python3` | Interpreter for the harness; needs PyYAML |
 | `CLEAN_BUILD_ARTIFACTS` | `true` | Set `false` to skip the clean check and the revert, and manage those two paths yourself |
 
-`ORG`, `SHAPE` and `FLOW`, which earlier versions read, now stop the script with a message
-naming the replacement.
+`ORG` and `FLOW`, which earlier versions read, now stop the script with a message naming
+the replacement.
 
 ## Agent responsibilities
 
 When you (the agent) run this command:
 
 1. From the repo root, execute `scripts/build_pde_dev_r1.sh` and note the run id.
-2. Follow `.harness/runs/<run-id>/scenarios/pde/scenario.log`. If the build fails, surface
+2. Follow `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`. If the build fails, surface
    the failing step and consult `skills/troubleshooting/SKILL.md`; then use
    `resume <run-id>`, not a new build.
 3. After the run, confirm `git status` shows no change you did not make. If the script was

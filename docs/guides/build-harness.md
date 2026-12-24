@@ -140,7 +140,7 @@ python scripts/build_harness/harness.py run
 
 This creates one scratch org per scenario, leaving out the [profiles](#profiles), and, after each successful build, deletes it
 with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep the orgs of
-successful builds. Each shipped scenario creates a 1-day org, except the `pde` profile (30 days), and `--keep-orgs` does not
+successful builds. Each shipped scenario creates a 1-day org, except the `pde` and `pde-dev-r1` profiles (30 days), and `--keep-orgs` does not
 lengthen it.
 
 `run --skip-validate` skips the `validate_setup` preflight that otherwise runs first for each scenario (a `resume` never repeats it).
@@ -170,6 +170,7 @@ python scripts/build_harness/harness.py run --scenario ent-no-brand --keep-orgs
 | `ent-baseline` | `ent` | Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components |
 | `cdo-template` | `tfid-cdo` | The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from that shape's template |
 | `pde` | `tfid-pde` | A Partner Development Environment, without the custom billing components, kept for 30 days. Needs a dev hub that can create orgs from that shape's template. Build and resume it with `scripts/build_pde_dev_r1.sh`, which also reverts the files the build regenerates ([PDE org build](../../skills/pde-org-build/SKILL.md)) |
+| `pde-dev-r1` | `dev-r1` | The `pde` profile on a standard Developer Edition scratch org instead of the snapshot. Build it with `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh` |
 
 `profiles` prints each one's flags and when it was last tested. For a build without the harness,
 `profiles --show <id>` prints the flags as lines to put under `project.custom` in `cumulusci.yml`.

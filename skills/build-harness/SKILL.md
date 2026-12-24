@@ -46,7 +46,7 @@ Do **not** use this skill when:
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Use JSON mode (`--format json`) when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
-6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`, or `30` for `pde`); see **Keep an org for a multi-day build**.
+6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`, or `30` for `pde` and `pde-dev-r1`); see **Keep an org for a multi-day build**.
 7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
 8. Cleanup semantics differ by entrypoint: harness CLI keeps failed orgs for resume; TUI auto-deletes on failure by default only if the org was created in the current run. Set `delete_org_on_failure: false` in `scripts/build_harness/tui/settings.local.json` to preserve failed TUI orgs.
 
@@ -69,7 +69,7 @@ The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/bu
 Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
 Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`),
-`pde` (shape `tfid-pde`; build and resume it with `scripts/build_pde_dev_r1.sh`, see `pde-org-build`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
+`pde` and `pde-dev-r1` (shapes `tfid-pde` and `dev-r1`; build and resume them with `scripts/build_pde_dev_r1.sh`, see `pde-org-build`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.
 
@@ -96,7 +96,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
 ### Keep an org for a multi-day build
 
 - An org's lifetime is fixed when it is created. Harness CLI: the scenario's `days` (`1` in every shipped
-  scenario except `pde`, `30`). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
+  scenario except `pde` and `pde-dev-r1`, `30`). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
 - For a longer-lived org, set a larger `days` in a copy of the scenarios file and pass `--scenarios-file <copy>`
   to `run` and to `resume`.
 - `--keep-orgs` only skips the delete after a success; it does not lengthen the org's life. Pass it on `resume`

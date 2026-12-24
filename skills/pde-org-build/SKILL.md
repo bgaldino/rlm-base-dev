@@ -27,14 +27,15 @@ scenarios file with `build-harness` directly.
 **Source of truth (do not duplicate their logic here):**
 
 - Script: `scripts/build_pde_dev_r1.sh`
-- Shape, flags and lifetime: the `pde` profile in `scripts/build_harness/scenarios.json`
+- Shape, flags and lifetime: the `pde` and `pde-dev-r1` profiles in `scripts/build_harness/scenarios.json`
 - Command / Cloud-Agent prompt: `.cursor/commands/build-pde-dev-r1.md`
 
 ## Quick Rules
 
 1. Build with `scripts/build_pde_dev_r1.sh`. It runs the `pde` profile through the
    build harness: a new 30-day scratch org from the `tfid-pde` shape, built with
-   `pde=true` and `billing_ui=false`. It keeps the org and reverts the files the
+   `pde=true` and `billing_ui=false`. `SHAPE=dev-r1` runs `pde-dev-r1` instead: the same
+   build on the `dev-r1` shape (**Shape choice**). It keeps the org and reverts the files the
    build regenerates.
 2. Continue a build that stopped with `scripts/build_pde_dev_r1.sh resume <run-id>`.
    The script prints the run id when it starts and the resume command when a build
@@ -45,13 +46,13 @@ scenarios file with `build-harness` directly.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `10`
    build failure, `20` configuration error, `30` resume blocked, `2` unknown option), not on the visible
    log tail, which a terminal can cut off on a long build. The full log is
-   `.harness/runs/<run-id>/scenarios/pde/scenario.log`.
+   `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`.
 5. The build regenerates files under `unpackaged/post_ux/` and writes to
    `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
    before it starts** and reverts all churn there on exit.
    `CLEAN_BUILD_ARTIFACTS=false` skips both.
 6. Your dev hub must be able to create orgs from the shape's template (see
-   `orgs/tfid/README.md`). Without that access, build from `dev-r1` (**Examples**).
+   `orgs/tfid/README.md`). Without that access, build with `SHAPE=dev-r1`.
 7. Run one PDE build per checkout at a time. Each gets its own org, but they share
    the two paths above, and the first to finish reverts them under the other.
 
@@ -59,7 +60,7 @@ scenarios file with `build-harness` directly.
 
 - **DO NOT** run the profile with a bare `cci flow run prepare_rlm_org`: nothing then
   records where the build is, and it cannot be resumed.
-- **DO NOT** run `harness.py run --scenario pde` without `--keep-orgs`: the harness
+- **DO NOT** run either profile with `harness.py run` without `--keep-orgs`: the harness
   deletes a successful org. The script passes it for you, on `resume` too.
 - **DO NOT** treat the visible log tail as "done": use the exit code.
 - **DO NOT** hand-edit `unpackaged/post_ux/` to "fix" build output: it is
@@ -82,15 +83,16 @@ scenarios file with `build-harness` directly.
 
 The harness does most of it (see `build-harness`): it checks the flags and the setup,
 creates a fresh org, runs the steps of `prepare_rlm_org` one by one and records each in
-`checkpoint.json`. The org's CCI alias is `pde-` plus the last 12 characters of the run id;
+`checkpoint.json`. The org's CCI alias is `pde-` (`pde-dev-` for `dev-r1`) plus the last 12 characters of the run id;
 CumulusCI refuses an alias that already names a created org, so an org is never reused.
 
 The script adds what the harness does not do (see its source for the exact logic):
 
 1. Stops if `unpackaged/post_ux/` or `datasets/sfdmu/` has uncommitted changes,
    untracked files included.
-2. Stops if `ORG`, `SHAPE` or `FLOW` is set. Earlier versions read them; ignoring one
-   would build a different org from the one asked for.
+2. Picks the profile from `SHAPE`, and on `resume` from the run itself. Stops if `SHAPE` has no
+   profile, or if `ORG` or `FLOW` is set: earlier versions read those two, and ignoring one would
+   build a different org from the one asked for.
 3. Picks a run id that differs between two builds started in the same second.
 4. Always passes `--keep-orgs`.
 5. On exit, reverts all churn under those two paths: on success, on failure, and on Ctrl-C,
@@ -104,9 +106,9 @@ A script that is killed outright (`kill -9`, a power cut) reverts nothing. The n
 
 PDE has two baseline paths (see `orgs/tfid/README.md`):
 
-- `tfid-pde`: a **Trialforce-snapshot** shape (`orgs/tfid/tfid-pde.json`). The
-  profile's shape.
-- `dev-r1`: a **standard Developer-Edition scratch** config
+- `tfid-pde` (default, profile `pde`): a **Trialforce-snapshot** shape
+  (`orgs/tfid/tfid-pde.json`).
+- `dev-r1` (`SHAPE=dev-r1`, profile `pde-dev-r1`): a **standard Developer-Edition scratch** config
   (`orgs/internal/dev-r1.json`), for a vanilla DE scratch org instead of a snapshot.
 
 ## Examples
@@ -118,11 +120,14 @@ scripts/build_pde_dev_r1.sh
 # Continue it after an interruption or a fixed failure
 scripts/build_pde_dev_r1.sh resume pde-20260101120000-4321
 
+# The same build on a standard Developer Edition scratch org
+SHAPE=dev-r1 scripts/build_pde_dev_r1.sh
+
 # Choose the run id; the org alias becomes pde-<its last 12 characters>
 RUN_ID=pde-partnerdemo1 scripts/build_pde_dev_r1.sh
 
-# Another shape, lifetime or alias prefix: edit a copy of the scenarios file
-# (org_shape, days, org_alias_prefix; keep the scenario id "pde") and pass it to both commands
+# Another lifetime or alias prefix: edit a copy of the scenarios file
+# (days, org_alias_prefix; keep the scenario ids) and pass it to both commands
 cp scripts/build_harness/scenarios.json /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh --scenarios-file /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh resume <run-id> --scenarios-file /tmp/pde-scenarios.json
@@ -139,7 +144,7 @@ To schedule it, make a Cursor Cloud Agent from `.cursor/commands/build-pde-dev-r
 # Script is syntactically valid
 bash -n scripts/build_pde_dev_r1.sh
 
-# The profile's shape, flags and last tested build
+# The profiles' shape, flags and last tested build
 python scripts/build_harness/harness.py profiles
 
 # The script's own tests
