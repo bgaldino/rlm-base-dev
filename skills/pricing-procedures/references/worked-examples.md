@@ -30,3 +30,22 @@ live on 264.
 
 **Compound ramp uplift is flat.** Read [`elements/price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md)
 → prerequisites. A blank Uplift Method silently gives a standard (non-compound) uplift.
+
+## What the pattern files cover
+
+Three files under `elements/` combine existing elements instead of documenting one:
+
+- [`elements/commitment-term-discount.md`](elements/commitment-term-discount.md): a
+  commitment-term discount (annual Term Defined lines committed 48+ months get a further
+  percentage off) built from a List Group filter and Formula-Based Pricing: tags, filter logic,
+  rounding, placement before term pricing, the overlay, a measured headless-pricing result, what
+  real quote lines must carry (term in the selling model's unit, ramp lines, a header switch), and
+  the Price Adjustment Matrix alternative, plus rounding before a negotiated discount. Read it when
+  a discount depends on the subscription term.
+- [`elements/root-answer-child-price.md`](elements/root-answer-child-price.md): a child line's
+  price driven by an answer on the bundle root (for example a regional uplift on some children):
+  the documented routes (CML `parent()` into a price-impacting child attribute, Formula-Based
+  Pricing over a header tag, a Price Adjustment Matrix), each cited; routes 1 to 3 measured (route 3 worked over an SObject-sourced decision table; rows loaded into a CSV table with the repo toolkit returned no rows [Measured: 2026-11-29, 264, fresh scratch, two orgs], while rows in a table built and filled in Setup matched and priced [Measured: 2026-11-29, 264, fresh scratch, one org]; the toolkit rows had been posted without a file-import version, which the uploader now sends; see `../../decision-tables/references/authoring-and-data-model.md` → *CSV Based tables*).
+- [`elements/price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md): compound ramp uplift on Price Revision: prerequisites, ramp-path bindings, tracked
+  default vs the 264 template, the compounding arithmetic, rounding after the uplift, and what
+  can't compound.

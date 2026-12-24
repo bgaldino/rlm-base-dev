@@ -102,6 +102,7 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   plan-referenced set.]` Until that is run, deactivate the plan version for a cutover too [inferred]; while it is inactive, pricing
   falls back to the Revenue Settings default procedure, so a plan-referenced set has a window, and the
   plan version's reactivation and `IsActive` state are part of the read-back.
+- Deploying a procedure version: the refusal depends on the package shape. A whole package that carries the current version Inactive alone, or edited, is refused ("You can't update the expression set version ... because it's active"); one that carries it Inactive with a new Active version gives `LatestVersionSnapshotId not found`; a new higher-unique-Rank version deployed alone succeeds [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Those sets had no procedure plan. A plan needs no edit for such a cutover because it names the procedure, not a version [inferred], but an active plan version that references the set locks the deploy, and deactivating it makes pricing fall back to the Revenue Settings default procedure until it is reactivated, so a plan-referenced set has a window [inferred]. The messages by shape: `../../expression-sets/references/metadata-vs-connect.md` -> "Activating a new version by deploy". The plan lock on deploys is the bullet above.
 
 ### What the offline pre-flight covers
 

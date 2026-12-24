@@ -93,7 +93,7 @@ The neighbouring skills own the rest:
 | New org; pricing pages missing; who needs which permission set; sharing | [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) |
 | Price books, entries, currency, validity, selling model on an entry | [`price-books.md`](references/price-books.md) |
 | Product cost, margin inputs, cost-based List Price | [`cost-books.md`](references/cost-books.md) |
-| A full-term (commitment) value, cost or margin next to the quote total | [`examples/full-term-value.md`](examples/full-term-value.md) |
+| A full-term (commitment) value, cost or margin next to the quote total, on amendments and group ramps too | [`examples/full-term-value.md`](examples/full-term-value.md) |
 | Volume, tier, attribute or bundle adjustments; tiers; schedule migration | [`price-adjustment-schedules.md`](references/price-adjustment-schedules.md) |
 | Viewing, syncing, exporting/importing or bulk-loading pricing data | [`import-export-and-bulk-data.md`](references/import-export-and-bulk-data.md) |
 | Recipes: which tables a procedure may read; subtype; sync | [`pricing-recipes.md`](references/pricing-recipes.md) |
@@ -231,11 +231,21 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
 
 - [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) also holds page layouts,
   personas, Einstein tag suggestions and a pre-build checklist.
+- [`price-books.md`](references/price-books.md) also covers how List Price reads the entries.
+- [`pricing-recipes.md`](references/pricing-recipes.md) also covers the active recipe, sync paths and scheduled
+  refresh flows.
+- [`proration-and-selling-models.md`](references/proration-and-selling-models.md) also holds term settings and
+  worked period examples.
+- [`price-revision-policies.md`](references/price-revision-policies.md) also holds the overlap rules.
 - [`attribute-adjustment-bulk-load.md`](references/attribute-adjustment-bulk-load.md): runbook for bulk-creating
   attribute-based adjustments (load order, one batch per rule, hash mismatch repair).
 - [`import-export-and-bulk-data.md`](references/import-export-and-bulk-data.md) holds the after-load refresh rule.
 - [`pricing-actions.md`](references/pricing-actions.md) also covers how an action picks its procedure.
+- [`multicurrency.md`](references/multicurrency.md) covers the lookup `CurrencyIsoCode` and wrong-currency
+  symptoms; this repo's currency flows are in
+  [`multicurrency-build.md`](../pricing-wiring/references/multicurrency-build.md).
+- [`elevated-data-access.md`](references/elevated-data-access.md) also says how to test with a no-FLS rep.
 - [`worked-examples.md`](references/worked-examples.md): the requests under [Examples](#examples), worked.
 - [`examples/README.md`](examples/README.md): index of the end-to-end walkthroughs in `examples/*.md`
   (a simple procedure, lowest price across price books, sequential discounts, a Calculate Price button, cost and
-  margin, a full-term value).
+  margin, a full-term value); it says what each one covers.

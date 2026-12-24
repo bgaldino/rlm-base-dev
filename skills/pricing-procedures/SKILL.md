@@ -265,12 +265,12 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
 ## Sub-files
 
 - [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md): phase order of the
-  shipped default, save-time and ordering rules. Read it before adding, moving or removing any element.
+  shipped default, save-time and ordering rules, pricing loops. Read it before adding, moving or removing any element.
 - [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md): default procedure,
   Simulate/activate/versions, after a deploy, plans, output resolution, tag mapping.
 - [`discovery-procedures.md`](references/discovery-procedures.md): Product Discovery pricing procedures.
 - [`custom-element-encoding.md`](references/custom-element-encoding.md): read it before editing element JSON or XML.
-- [`worked-examples.md`](references/worked-examples.md): the requests under [Examples](#examples), worked.
+- [`worked-examples.md`](references/worked-examples.md): [Examples](#examples) worked, and what each pattern file covers.
 - `references/elements/*.md`: one file per element, plus three patterns:
   [`commitment-term-discount.md`](references/elements/commitment-term-discount.md) (a discount by
   subscription term), [`root-answer-child-price.md`](references/elements/root-answer-child-price.md) (a child
