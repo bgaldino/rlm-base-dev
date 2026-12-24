@@ -61,6 +61,9 @@
         <locationY>1106</locationY>
         <actionName>c:OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Open_Quote_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -518,6 +521,23 @@
         <fields>
             <name>Quote_Creation_Error_Message</name>
             <fieldText>An error occurred while creating the service contract quote: {!$Flow.FaultMessage}</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The quote is already saved here: only opening its page failed.</description>
+        <name>Open_Quote_Error</name>
+        <label>Open Quote Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Open_Quote_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was created, but it could not be opened.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Open it from the Quotes list.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>

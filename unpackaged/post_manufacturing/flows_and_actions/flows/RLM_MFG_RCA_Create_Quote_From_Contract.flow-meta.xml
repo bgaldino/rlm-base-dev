@@ -7,6 +7,9 @@
         <locationY>0</locationY>
         <actionName>c:OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Open_Quote_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -26,6 +29,32 @@
             <stringValue>{&quot;location&quot;:&quot;top&quot;,&quot;type&quot;:&quot;simple&quot;}</stringValue>
         </value>
     </customProperties>
+    <decisions>
+        <description>A subflow element cannot have a fault connector, so the subflow reports a failed line through its isSuccess output. True means only that the action did not fault: a line that it refuses without a fault, or that fails later in the background, is not seen here.</description>
+        <name>Was_Line_Added</name>
+        <label>Was Line Added</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Roll_Back_Quote</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Line Not Added</defaultConnectorLabel>
+        <rules>
+            <name>Line_Added</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>add_QL_Item.isSuccess</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>each_Contract_Item</targetReference>
+            </connector>
+            <label>Line Added</label>
+        </rules>
+    </decisions>
     <description>Create Quote Lines from Contract - includes sales agreement id v2</description>
     <environments>Default</environments>
     <formulas>
@@ -86,6 +115,9 @@
         <connector>
             <targetReference>each_Contract_Item</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>BillToContactId</field>
             <value>
@@ -293,6 +325,16 @@
         <object>Contact</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordRollbacks>
+        <description>Undoes everything since the New Quote screen, so a line that cannot be added does not leave a quote with only some of the contract items.</description>
+        <name>Roll_Back_Quote</name>
+        <label>Roll Back Quote</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Quote_Line_Error</targetReference>
+        </connector>
+    </recordRollbacks>
     <screens>
         <name>New_Quote</name>
         <label>New Quote</label>
@@ -418,6 +460,57 @@
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>
+    <screens>
+        <description>Shows why the quote could not be created.</description>
+        <name>Quote_Creation_Error</name>
+        <label>Quote Creation Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Quote_Creation_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why a contract item could not be added to the new quote.</description>
+        <name>Quote_Line_Error</name>
+        <label>Quote Line Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Quote_Line_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because one of the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!add_QL_Item.errorMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The quote is already saved here: only opening its page failed.</description>
+        <name>Open_Quote_Error</name>
+        <label>Open Quote Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Open_Quote_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was created, but it could not be opened.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Open it from the Quotes list.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
     <start>
         <locationX>0</locationX>
         <locationY>0</locationY>
@@ -432,7 +525,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>each_Contract_Item</targetReference>
+            <targetReference>Was_Line_Added</targetReference>
         </connector>
         <flowName>RLM_MFG_Add_QuoteLineItem_to_Quote</flowName>
         <inputAssignments>

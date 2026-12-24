@@ -70,6 +70,9 @@
         <locationY>890</locationY>
         <actionName>c:OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Open_Service_Contract_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -395,6 +398,23 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The service contract is already saved here: only opening its page failed.</description>
+        <name>Open_Service_Contract_Error</name>
+        <label>Open Service Contract Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Open_Service_Contract_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The service contract was created, but it could not be opened.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Open it from the Service Contracts list.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>

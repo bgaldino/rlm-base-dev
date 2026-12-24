@@ -11,6 +11,9 @@
         <connector>
             <targetReference>Populate_Output_Message</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>graph</name>
@@ -293,6 +296,13 @@
                 <elementReference>OutputMessageFormula</elementReference>
             </value>
         </assignmentItems>
+        <assignmentItems>
+            <assignToReference>isSuccess</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </assignmentItems>
     </assignments>
     <assignments>
         <description>Since the opportunity has a price book assigned, we will use it to create the new quote line item.</description>
@@ -327,6 +337,34 @@
         <connector>
             <targetReference>GetProduct</targetReference>
         </connector>
+    </assignments>
+    <assignments>
+        <description>Reports a failed PlaceSalesTransaction call to the calling flow instead of faulting it. An autolaunched flow cannot show an error or roll back records, so the caller must check isSuccess and undo its own work.</description>
+        <name>Populate_Error_Message</name>
+        <label>Populate Error Message</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>OutputMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>The quote line item was not added.</stringValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>errorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>isSuccess</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </assignmentItems>
     </assignments>
     <decisions>
         <description>Check the type of the Product2 record to determine what information is needed to add it to the quote.</description>
@@ -737,5 +775,24 @@
         <isCollection>false</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>True only when the PlaceSalesTransaction action completed without a fault. A calling flow must check it: a failed call no longer faults the caller.</description>
+        <name>isSuccess</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
+        <value>
+            <booleanValue>false</booleanValue>
+        </value>
+    </variables>
+    <variables>
+        <description>The fault message when isSuccess is false because the PlaceSalesTransaction action faulted.</description>
+        <name>errorMessage</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
     </variables>
 </Flow>

@@ -7,6 +7,9 @@
         <locationY>0</locationY>
         <actionName>c:OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Open_Sales_Agreement_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -200,6 +203,91 @@
             <label>Dupe product ID found</label>
         </rules>
     </decisions>
+    <decisions>
+        <description>A subflow element cannot have a fault connector. The subflow reports a failed contract through its isSuccess output. The products are still saved, and Is_Contract_Missing then tells the user.</description>
+        <name>Was_Contract_Created</name>
+        <label>Was Contract Created</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Loop_through_Quote_Products</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Contract Not Created</defaultConnectorLabel>
+        <rules>
+            <name>Contract_Created</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Create_Contract_w_agreement.isSuccess</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Update_Contract_Id_on_Agreement</targetReference>
+            </connector>
+            <label>Contract Created</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>With a pricing contract, the screens of the contract subflow end the transaction that created the sales agreement, so the rollback cannot undo it.</description>
+        <name>Was_Agreement_Already_Saved</name>
+        <label>Was Agreement Already Saved</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Not Saved</defaultConnectorLabel>
+        <rules>
+            <name>Agreement_Already_Saved</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Create_Pricing_Contract</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Sales_Agreement_Incomplete_Error</targetReference>
+            </connector>
+            <label>Already Saved</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>True when a pricing contract was asked for and the contract subflow did not create it.</description>
+        <name>Is_Contract_Missing</name>
+        <label>Is Contract Missing</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Open_new_Sales_Agreement</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Nothing Missing</defaultConnectorLabel>
+        <rules>
+            <name>Contract_Missing</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Create_Pricing_Contract</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>Create_Contract_w_agreement.isSuccess</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Contract_Not_Created_Error</targetReference>
+            </connector>
+            <label>Contract Missing</label>
+        </rules>
+    </decisions>
     <description>MFG - Create Contract w/ Sales Agreement Relationship Associations &amp; sub-flow support for contracts (V6) - ContractId input included</description>
     <dynamicChoiceSets>
         <name>scheduleFrequencyOptions</name>
@@ -270,6 +358,9 @@
         <connector>
             <targetReference>Create_Contract_Decision</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AccountId</field>
             <value>
@@ -327,8 +418,11 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Open_new_Sales_Agreement</targetReference>
+            <targetReference>Is_Contract_Missing</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Roll_Back_Sales_Agreement</targetReference>
+        </faultConnector>
         <inputReference>recsSAProducts</inputReference>
     </recordCreates>
     <recordLookups>
@@ -401,6 +495,16 @@
         <object>QuoteLineItem</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordRollbacks>
+        <description>Undoes everything since the last screen: the sales agreement when no pricing contract was asked for, otherwise only the contract and the products.</description>
+        <name>Roll_Back_Sales_Agreement</name>
+        <label>Roll Back Sales Agreement</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Was_Agreement_Already_Saved</targetReference>
+        </connector>
+    </recordRollbacks>
     <recordUpdates>
         <name>Update_Contract_Id_on_Agreement</name>
         <label>Update Contract Id on Agreement</label>
@@ -409,6 +513,9 @@
         <connector>
             <targetReference>Loop_through_Quote_Products</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Roll_Back_Sales_Agreement</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -433,6 +540,9 @@
         <connector>
             <targetReference>Refresh_Quote_AccountId_In_Memory</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -615,6 +725,77 @@
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>
+    <screens>
+        <description>Shows why no sales agreement was saved.</description>
+        <name>Sales_Agreement_Creation_Error</name>
+        <label>Sales Agreement Creation Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Sales_Agreement_Creation_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;You can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The sales agreement was saved before the contract subflow opened, so it stays when a later step fails.</description>
+        <name>Sales_Agreement_Incomplete_Error</name>
+        <label>Sales Agreement Incomplete Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Sales_Agreement_Incomplete_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement {!Sales_Agreement_name} was created, but it has no products and no contract.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Delete it before you try again, or a second sales agreement will be created.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The sales agreement is already saved here: only opening its page failed.</description>
+        <name>Open_Sales_Agreement_Error</name>
+        <label>Open Sales Agreement Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Open_Sales_Agreement_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was created, but it could not be opened.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Open it from the Sales Agreements list.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the contract could not be created or linked, after the products are saved, so closing this screen loses nothing.</description>
+        <name>Contract_Not_Created_Error</name>
+        <label>Contract Not Created Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <connector>
+            <targetReference>Open_new_Sales_Agreement</targetReference>
+        </connector>
+        <fields>
+            <name>Contract_Not_Created_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement {!Sales_Agreement_name} was created with its products, but its pricing contract was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!Create_Contract_w_agreement.errorMessage}&lt;/p&gt;&lt;p&gt;Go on to open the sales agreement. Do not run this action again, or a second sales agreement will be created: create the contract and link it separately.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
     <start>
         <locationX>0</locationX>
         <locationY>0</locationY>
@@ -629,7 +810,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Update_Contract_Id_on_Agreement</targetReference>
+            <targetReference>Was_Contract_Created</targetReference>
         </connector>
         <flowName>RLM_MFG_RC_Create_Contract_From_Quote</flowName>
         <inputAssignments>
