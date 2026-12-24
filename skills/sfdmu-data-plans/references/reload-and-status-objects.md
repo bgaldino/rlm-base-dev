@@ -113,3 +113,22 @@ while its grant is Active, `UsageResource` fields tied to active rate card entri
 but Status on an Active `RateCardEntry`, and an RABT under one. Pass 2 then fails the load with the
 platform's message; it never skips the row silently.
 
+---
+
+## A Field That Another Task Rewrites
+
+When another task later rewrites a field (an overlay that resequences, for example) and a rerun must not undo it, use `Upsert` +
+`skipExistingRecords: true`. Don't use `excludedFromUpdateFields` for this: in 5.8.0 the insert payload is cloned from the `fieldsToUpdate` list, so new rows are inserted without the field. On `ProcedurePlanSection` the platform then rejected them ("This sequence already exists"; todo 316).
+
+---
+
+## Scoping a Delete That Has to Stay
+
+Misapplied, `deleteOldData: true` wipes data that Upsert would have safely matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org (todo 298), which is why that plan now matches instead of deleting (see *Reload-Safe Status Objects and Child Lookups* above).
+
+**Scoping a delete that has to stay (verified, SFDMU 5.8.0, todo 331).** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of Upsert matching. If one can't, scope it:
+
+- A `deleteQuery` WHERE can traverse a relationship. `SELECT Id FROM FulfillmentWorkspaceItem WHERE FulfillmentWorkspace.Name IN ('…')` selected only that shape's items on a qb org (run under `--simulation`), where the unscoped delete selected another shape's too. A malformed `deleteQuery` fails at startup.
+- Scope on a **parent's stable key**, never the child's own auto-number `Name`, which changes on every delete-and-reinsert. Keep the IN list in step with the plan's parents: a parent added to the CSV but not to the list is left behind on reload.
+- A scope doesn't get past records the platform won't delete (Active rating records, rows live entitlements reference). Only matching does.
+- **Probe a delete safely with simulation.** `sf sfdmu run … --simulation` runs the delete query and logs `Amount of records to delete: N` (or `No records to delete`) but skips all DML, so it shows what a reload would delete without deleting it. On an org whose My Domain looks like production, pass `--canmodify <instance host>` as `LoadSFDMUData` does, or SFDMU prompts and aborts.

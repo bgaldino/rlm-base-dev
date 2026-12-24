@@ -152,3 +152,16 @@ To clean up local scratch plans: `rm -rf datasets/sfdmu/test/`
 
 **Convention:** Never commit anything under `datasets/sfdmu/test/`. Never add a shipped plan there. For real plans, use `datasets/sfdmu/qb/`, `mfg/`, `q3/`, `procedure-plans/`, or `scratch_data/`.
 
+---
+
+## Composite key values and variant plans
+
+- **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank
+  `UpperBound`, and `QB-API;PCG`, not `;QB-API;;PCG`.
+  - On the target, SFDMU 5.8.0 builds the key with the empty parts filtered out
+    (`MigrationJobTask._getRecordFieldValue`).
+  - A source value that keeps one never matches, so `Upsert` inserts a duplicate on
+    every reload (todo 298: qb-rates RABT, qb-pcm `ProductRelatedComponent`).
+  - `post_process_extraction.py` (`join_composite_parts`) and the validator's
+    `--fix-composite-keys` write values this way.
+- A variant plan (q3, mfg, qb/ja) is aligned to its qb/en-US sibling's CSV columns on extraction. If the plan keys an object, or a parent the object references, differently from qb, list the object in the plan's top-level `"$ownSchemaObjects": [...]` (with a `$comment_ownSchemaObjects` saying why). Otherwise qb's headers drop the extra key part and distinct rows collapse on reload (q3-rates, q3-pricing; todo 319)
