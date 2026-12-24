@@ -42,12 +42,14 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
   applies in place on an active version. But many **modify existing** operations
   (flipping `isTransient`, re-pointing the default mapping) are blocked while
   active (`RECORD_UPDATE_FAILED` "Cannot modify/delete an active context
-  definition", live-verified), and one Connect PATCH path is silently
-  destructive if it omits siblings. Set `deactivate_before: true` for a plan that
+  definition", live-verified). Set `deactivate_before: true` for a plan that
   edits existing artifacts, or use
   `scripts/context_service/definition/mutate_context.py --deactivate-first --reactivate`
   for a one-off. See the skill before assuming any endpoint's active-version
-  behavior.
+  behavior. Deactivating does not protect a hand-written Connect PATCH: on any
+  version, an attribute mapping sent to `context-node-mappings` without
+  `hydrationDetails` loses its field binding, with HTTP 200
+  [Measured: 2026-12-24, 264, scratch].
 
 ## Canonical enums (platform schema, v67.0)
 
@@ -78,8 +80,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
   one plan, supply both: the attribute in `contextAttributesByName` (`nodeName`)
   and the bind in `mappingRules` (`contextNode`).
 - **Relationship traversals** (`childSObject` / `childSObjectField`) are applied
-  via **SObject REST**, not the Connect PATCH (the PATCH rejects traversals and
-  wipes existing hydration on re-run). The task routes these automatically.
+  via **SObject REST**, not the Connect PATCH. The task routes these automatically.
 - CONTEXT-to-CONTEXT rules need `sourceContextNode` / `sourceContextAttribute`
   (+ `mappedContextDefinitionName`); at most **2 distinct referenced definitions**
   (validator ERROR beyond that). A *referenced definition* is another whole

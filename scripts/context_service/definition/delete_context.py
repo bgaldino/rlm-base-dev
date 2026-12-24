@@ -110,8 +110,8 @@ def main(argv=None) -> int:
     parser.add_argument("--cascade", action="store_true",
                         help="With --delete-artifact, also delete the target's custom dependents.")
     parser.add_argument("--deactivate-first", action="store_true",
-                        help="Deactivate the definition before deleting (deletes are "
-                             "blocked while active). Otherwise an active definition is refused.")
+                        help="Deactivate the definition before deleting. Without it, "
+                             "a delete on an active definition is refused.")
     parser.add_argument("--confirm-delete", action="store_true",
                         help="Actually perform the hard delete. Without it, delete modes "
                              "only PREVIEW the teardown plan (no mutation).")

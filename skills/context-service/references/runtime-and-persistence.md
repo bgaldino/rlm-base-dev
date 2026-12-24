@@ -75,7 +75,7 @@ doesn't exist or expired"), not `API_DISABLED_FOR_ORG`: the instance was gone be
 call. So on that 264 org the `--query` failure was the REQUEST default, not a gate;
 `context_session.py` selects SESSION whenever `--query`, `--persist`, `--update-attr`,
 `--write-tag` or `--keep` is given (pass `--context-scope REQUEST` to force REQUEST scope). The
-`API_DISABLED_FOR_ORG` rows above were measured on 262. Whether other 264 orgs gate SESSION is open [Open: run context_session.py --query --persist on a second 264 org; the same run settles persist under SESSION below].
+`API_DISABLED_FOR_ORG` rows above were measured on 262. Whether other 264 orgs gate SESSION is open [Open: run context_session.py --query --persist on a second 264 org].
 
 Where SESSION is gated and Instance Reuse is off, **Apex (or a single Flow)
 is the working path** — it needs no SESSION permission, only GA
@@ -275,14 +275,15 @@ Endpoint map (v67.0, platform-wide — the same on scratch and production/demo):
   persists across calls.
 - **`GET /connect/contexts/{id}` returns `200` but `isSuccess:false`** for an
   expired REQUEST id (a *soft* not-found that echoes the id back). The mutating
-  ops return a *hard* 400 `RECORD_NOT_FOUND`.
+  ops return a *hard* 400: `RECORD_NOT_FOUND`, or `INVALID_API_INPUT` from
+  `persist-records` on 264 [Measured: 2026-12-24, 264, scratch].
 - **`POST /connect/contexts/query-record` and `query-tags[-leaner]` were gated on the
   262 orgs measured** — `API_DISABLED_FOR_ORG` *"…call Query Record"*, even on a fresh
   in-TTL contextId, on scratch and production alike (`ContextServicePilot`; the
   write endpoints are GA) [Measured: date not recorded, 262, scratch and production]. The 264 re-measure above found no such error at SESSION scope.
 - **`PATCH /connect/contexts/attributes`, `PATCH …/write-through-tags`, and
-  `POST …/persist-records` all resolve and reach contextId validation** (400
-  `RECORD_NOT_FOUND` on a dead REQUEST id) — i.e. they are **implemented and
+  `POST …/persist-records` all resolve and reach contextId validation** (a
+  400 on a dead REQUEST id, as above) — i.e. they are **implemented and
   GA-consumable**; they only fail from CLI because a REQUEST-scoped `contextId`
   can't survive to a *second* call. On a **SESSION-enabled** org (or from one
   transaction) they work.
@@ -476,14 +477,17 @@ maps to a `ContextPersistenceEvent`). Body (**flat form** — the public doc's
 `{"contextId": "…", "targetMappingId": "11j…"}`.
 
 Unlike `query-record`/`query-tags`, **`persist-records` is NOT gated** — a
-live POST parses the body and reaches contextId validation (400 `RECORD_NOT_FOUND`
-on a dead id, rather than `API_DISABLED_FOR_ORG`). The endpoint is implemented and
+live POST parses the body and reaches contextId validation (400 on a dead id, `RECORD_NOT_FOUND`
+in the 262 record and `INVALID_API_INPUT` on 264 [Measured: 2026-12-24, 264, scratch], rather than
+`API_DISABLED_FOR_ORG`). The endpoint is implemented and
 GA. But it's bounded by the `contextId`'s scope.
 **At REQUEST scope `context_session.py --persist` would not survive this** — despite being "one
 process," each step shells out to a *separate* `sf api request`, so a
-REQUEST-scoped contextId minted by create is already `RECORD_NOT_FOUND` by the
+REQUEST-scoped contextId minted by create is already gone by the
 persist call (and `--update-attr` PATCH hits the same wall). The script selects
-SESSION for those steps; persist under SESSION was not re-run [Open: does persist complete under SESSION on 264? The --query --persist run in Start here settles it]. **The persist path
+SESSION for those steps; persist under SESSION completed from separate calls on 264: a valid value was saved, and
+a value too long for its field also returned 201 with a `referenceId`, with the failure only in the
+tracker's `errorNodes` [Measured: 2026-12-24, 264, scratch]. **The persist path
 that works where SESSION is gated is the Apex bridge:** `Context.IndustriesContext` doing
 build → (`updateContextAttributes`) → `persistContext` in **one Apex transaction**
 (`sf apex run --file`), which returns the `referenceId`. The REST `persist-records`
