@@ -244,9 +244,10 @@ class ContextApplier:
         ``contextAttributeMappings`` for each target node mapping in the supplied
         ``detail`` snapshot and merge the bound siblings we did not re-emit back into
         the payload, complete. A sibling whose stored binding the GET does not show
-        is left out, with a warning, and so untouched. An id that ``detail`` does not
-        have is refused before anything is written (:func:`_refuse_unsafe_rows`), so
-        callers must thread the current ``detail`` snapshot in.
+        is left out, with a warning, which keeps it where omitted rows are kept (264,
+        measured). An id that ``detail`` does not have is refused before anything is
+        written (:func:`_refuse_unsafe_rows`), so callers must thread the current
+        ``detail`` snapshot in.
 
         The POST branch (new node mappings) is unaffected; the platform has no
         siblings to lose.
@@ -1002,7 +1003,7 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
     ``detail`` is the definition read with its stored bindings. The node mapping, row and
     attribute ids that the payload gives must be ones that the read has, in the same form:
     there is no matching of other forms, because a row that is not recognised would be sent
-    without a check.
+    without a check. The row and attribute id of one row must also belong together.
     """
     existing = _existing_node_mapping_children(detail)
     attributes = set(_payload.collect_context_indexes(detail)[1].values())
@@ -1033,11 +1034,17 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 unknown(f"an attribute mapping with no id on ContextNodeMapping {nm_id}")
             if row_id and row_id not in by_row:
                 unknown(f"ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id}")
-            if attribute_id and attribute_id not in attributes and attribute_id not in by_attribute:
+            if attribute_id and attribute_id not in attributes:
                 unknown(f"ContextAttribute {attribute_id} on ContextNodeMapping {nm_id}")
-            for current in (by_row.get(row_id), by_attribute.get(attribute_id)):
-                if not current or not _binding_of(current) or _sends_a_binding(row):
-                    continue
+            if row_id and attribute_id and by_row[row_id].get("contextAttributeId") != attribute_id:
+                raise _client.ContextClientError(
+                    f"The plan sends ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id} with "
+                    f"ContextAttribute {attribute_id}, but that row maps "
+                    f"{by_row[row_id].get('contextAttributeName')} ({by_row[row_id].get('contextAttributeId')}). "
+                    f"None of these mapping updates was sent. Give the row's own attribute id, or "
+                    f"leave the row id out if the attribute has no row yet.")
+            current = by_row.get(row_id) or by_attribute.get(attribute_id)
+            if current and _binding_of(current) and not _sends_a_binding(row):
                 hops = current.get("contextAttrHydrationDetailList")
                 raise _client.ContextClientError(
                     f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "

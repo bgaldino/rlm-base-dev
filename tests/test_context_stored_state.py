@@ -173,7 +173,8 @@ class FakePlatform:
                 level = (level[0].get("childDetails") or {}).get("contextAttrHydrationDetails")
             row_id = sent.get("contextAttributeMappingId") or self.new_id("11R")
             # A row that is sent is rewritten from the body; one that is not is kept.
-            nm["rows"][row_id] = {"attribute": attributes[sent["contextAttributeId"]], "hops": hops,
+            attribute = attributes.get(sent.get("contextAttributeId")) or nm["rows"][row_id]["attribute"]
+            nm["rows"][row_id] = {"attribute": attribute, "hops": hops,
                                   "context": details.get("contextAttrContextHydrationDetails") or []}
 
     def write(self, method, path, body):
@@ -393,10 +394,9 @@ class HiddenSiblingTest:
     def test_a_plans_own_row_without_a_binding_is_refused_when_one_is_stored(self):
         empty = {"hydrationDetails": {"contextAttrHydrationDetails": []}}  # a hidden binding, re-shaped
         by_attribute = {"contextAttributeMappingId": None}  # names the attribute, not its row
-        unbound = next(i for i, r in FakePlatform().node_mappings["11bItem"]["rows"].items() if not r["hops"])
         for hidden, more in (((), {}), ({"Covered_Asset__c"}, {}), ({"Covered_Asset__c"}, empty),
                              ({"Covered_Asset__c"}, by_attribute),
-                             ({"Covered_Asset__c"}, {"contextAttributeMappingId": unbound}),
+                             ({"Covered_Asset__c"}, {"contextAttributeId": None}),
                              ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": [{}]}}),
                              ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": [None]}}),
                              ({"Covered_Asset__c"}, {"hydrationDetails": {"contextAttrHydrationDetails": {
@@ -407,6 +407,20 @@ class HiddenSiblingTest:
                     self.own_row(platform, **more)
                 self.assertEqual(platform.writes, [])
 
+    def test_a_row_whose_two_ids_name_different_rows_is_refused(self):
+        # Sent, it would give one attribute the other's row, and the other would lose its own.
+        other = {"hydrationDetails": {"contextAttrHydrationDetails": [
+            {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]}}
+        for row_of, attribute in (("Note", "Covered"), ("Covered", "Total"), ("Covered", "Status")):  # Status: unmapped
+            for binding in ({}, other):
+                platform = FakePlatform(hidden={"Covered_Asset__c"})
+                row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items()
+                              if r["attribute"] == row_of)
+                with self.subTest(row_of=row_of, attribute=attribute, binding=binding):
+                    with self.assertRaisesRegex(FAILURES, f"{row_id}.*11n{attribute}"):
+                        self.own_row(platform, row_of, contextAttributeId=f"11n{attribute}", **binding)
+                    self.assertEqual(platform.writes, [])
+
     def test_an_id_that_the_definition_read_does_not_have_is_refused(self):
         # Such as its 15-character form: what it is bound to cannot be looked up.
         other_row, other_attribute = {"contextAttributeMappingId": "11Rother"}, {"contextAttributeId": "11nOther"}
@@ -415,6 +429,7 @@ class HiddenSiblingTest:
             "mappedContextNodeId": "11oItem"}]}
         for name, more in (("11bOther", {"node_mapping": "11bOther"}), ("11Rother", other_row),
                            ("11nOther", other_attribute), ("11Rother", {**other_row, **other_attribute}),
+                           ("11nOther", {"contextAttributeMappingId": None, **other_attribute}),
                            ("no id", {"contextAttributeMappingId": None, "contextAttributeId": None})):
             platform = FakePlatform(hidden={"Covered_Asset__c"})
             with self.subTest(more=more):
@@ -453,6 +468,14 @@ class HiddenSiblingTest:
                 log = self.own_row(platform, "Product", hydrationDetails={"contextAttrHydrationDetails": [sent]})
                 self.assertEqual("Replacing the binding of Product" in log, said)
                 self.assertEqual(said, len(platform.binding("11bItem", "Product")) == 1)
+
+    def test_a_row_that_gives_only_one_of_its_ids_names_the_hidden_binding_too(self):
+        for left_out in ("contextAttributeMappingId", "contextAttributeId"):
+            with self.subTest(left_out=left_out):
+                log = self.own_row(FakePlatform(hidden={"Covered_Asset__c"}), **{left_out: None},
+                                   hydrationDetails={"contextAttrHydrationDetails": [
+                                       {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]})
+                self.assertRegex(log, "Replacing the binding of Covered.*QuoteLineItem.Covered_Asset__c")
 
     def test_an_attribute_of_a_child_node_can_be_mapped_for_the_first_time(self):
         platform = FakePlatform()

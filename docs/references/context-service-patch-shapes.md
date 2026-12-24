@@ -102,10 +102,12 @@ active and an inactive version:
 | An existing row with other hydration | HTTP 200, the row is re-bound under a new hydration id |
 | An existing two-hop row with **only its first hop** | Success, and **the second hop is gone**. Send `childDetails` too, or leave the row out |
 
-An existing row must carry its `contextAttributeMappingId`. On an active version, a
-body without it failed with `INVALID_DEFINITION`: `"One-to-many mapping isn't
-allowed…"` when it named another field, `"Invalid mapping for given context"` when it
-named the same one [Measured: 2026-12-24, 264, scratch].
+An existing row must carry its `contextAttributeMappingId`. On an active and on an
+inactive version, a body without it failed with `INVALID_DEFINITION`: `"One-to-many
+mapping isn't allowed…"` when it named another field, `"Invalid mapping for given
+context"` when it named the same one. Two such bodies were accepted and added a second
+row for the attribute: one without `hydrationDetails`, and one that named the same field
+where the GET did not show the stored binding [Measured: 2026-12-24, 264, scratch].
 
 > **Earlier record, not reproduced.** On Release 262 / API v67.0 this endpoint was
 > recorded as deleting every sibling row the body left out, on an active version,
@@ -122,9 +124,10 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 > before the first of these writes. It refuses a plan's own row for a mapped attribute
 > that carries no binding in `hydrationDetails` while a binding is stored, and any node
 > mapping, row or attribute id that the GET does not show in the same form (for a mapped
-> attribute, the id under `attributeMappings`). A list that mixes node mappings with and
-> without `contextNodeMappingId` is refused too. (2) The accept-shape
-> pre-flight (`validate_node_mapping_patch_shape`)
+> attribute, the id under `attributeMappings`). A row whose attribute id is not
+> the one its row id maps and a list that mixes node mappings with and without
+> `contextNodeMappingId` are refused too.
+> (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`
 > before the wire. A **POST** stays log-only (the platform rejects a bad POST
 > loudly). The CCI task (`tasks/rlm_context_service.py`,
