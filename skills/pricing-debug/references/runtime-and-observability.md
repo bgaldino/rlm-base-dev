@@ -2,7 +2,7 @@
 
 > Sub-file of `skills/pricing-debug/SKILL.md`. Release 264 / API v68.0. Sources:
 > Help `ind.pricing_*` articles (cited inline); the platform (264) for the runtime model. Not
-> live-verified, except the headless pricing action (measured on 2026-11-10 and 2026-11-11,
+> live-verified except where tagged [Measured]; among those, the headless pricing action (measured on 2026-11-10 and 2026-11-11,
 > below) and the persisted waterfall read (2026-11-11). Companion to [`../../pricing-procedures/references/operations-and-troubleshooting.md`](../../pricing-procedures/references/operations-and-troubleshooting.md), which covers
 > procedure selection, Simulate/activate, plans, output resolution and tag mapping, and to
 > [`symptoms.md`](symptoms.md), which covers decision-table sync and the cross-element symptom table.

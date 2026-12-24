@@ -122,12 +122,12 @@ None. Discover live:
 - Enabling: deploy an `IndustriesPricing` settings file (type `IndustriesPricingSettings`, mdapi
   `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The repo ships
   `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml` with it false, and a rebuild or
-  `ensure_pricing_schedules` redeploys that file, so enable it after the build or in an overlay. [Repo] What that
-  redeploy does once tracking is on is not known: Setup says the setting can't be disabled (below). [Open: redeploy the
-  shipped file with tracking on, then read the setting back]
-  The deploy succeeded and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
+  `ensure_pricing_schedules` redeploys that file, so enable it after the build or in an overlay. [Repo]
+  The deploy that set it to true succeeded, and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
   earlier precheck on the same org, before the deploy, found neither sObject.
   [Measured: 2026-11-30, 264, fresh scratch build]
+  What a later redeploy of the shipped false values does is not known: Setup says the setting can't be disabled
+  (below). [Open: redeploy the shipped file with tracking on, then read the setting back]
 - **After that deploy, `runSalesforceHeadlessPricing` sent with neither `discoveryProcedure` nor `skipDiscovery`
   failed.** On two built orgs the REST action then returned
   "The rule API name Salesforce Default Pricing Discovery Procedure is invalid"

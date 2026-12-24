@@ -30,7 +30,7 @@ and Help's period examples: [`../../../pricing-setup/references/proration-and-se
 | Effective From | `EffectiveFrom` | input var | yes | Start of the priced period. [Help][Repo] |
 | Effective To | `EffectiveTo` | input var | conditional | [Platform behaviour, traced] optional on its own, but the line fails unless `EffectiveTo` **or** (`SubscriptionTerm` and `SubscriptionTermUnit`) has a value.  Repo binds `itemTransientEndDate` on the evergreen step and `EffectiveTo` on the term-defined step. [Repo] |
 | Proration Period | `ProrationPeriod` | input var | yes | Billing period unit; repo binds `PricingTermUnit`. Help example binds `PricingTermUnit` too. [Help][Repo] |
-| Start Proration Period | `StartProrationPeriod` | input var | yes | `AlignToCalendar`, `Anniversary`, `DayOfPeriod`, `LastDayOfPeriod`: the full set accepted by the period-boundary enum and its error text [Platform behaviour, traced]. Help (`ind.pricing_subscription_variables.htm`) names the fourth value `EndOfPeriod`, which is not in that enum: bind `LastDayOfPeriod`. A blank value passed on a One Time line ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). |
+| Start Proration Period | `StartProrationPeriod` | input var | yes | `AlignToCalendar`, `Anniversary`, `DayOfPeriod`, `LastDayOfPeriod`: the full set accepted by the period-boundary enum and its error text [Platform behaviour, traced]. Help (`ind.pricing_subscription_variables.htm`) names the fourth value `EndOfPeriod`, which is not in that enum: bind `LastDayOfPeriod`. |
 | Start Proration Period Day | `StartProrationPeriodDay` | input var | no [Platform behaviour, traced] | Used only when Start Proration Period = `DayOfPeriod`. [Help] |
 | Start Proration Period Month | `StartProrationPeriodMonth` | input var | no [Platform behaviour, traced] | Same; annual only. [Help] |
 | Allow Partial Proration Periods | `AllowPartialProrationPeriods` | input var | yes | False = partial usage rounds up to a full period. [Help] |
@@ -245,7 +245,8 @@ field, on a used build, not a fresh one [Measured: 2026-12-24, 264, used Enterpr
 - Only the copy with a Proration step followed the field. Help also names the Subscription element
   [Help: ind.pricing_configure_proration_settings.htm], but the Subscription Price step, with its multiplier bound to a
   constant 1 as shipped, did not pick the field up.
-- The total was 3,198 wherever it was returned, because of that constant 1.
+- Every total returned was 3,198. For `TotalLineAmount` and `Subtotal` that is because of the constant 1; `NetTotalPrice`
+  and `TotalAmount` don't follow that multiplier (copy B below).
 - **Two runs disagree about the copy without the assign step.** It read blank here at every value, and 0.0 in an earlier
   run on a fresh build, whose request shape and One Time value weren't recorded [Measured: 2026-11-30, 264, fresh scratch
   build]. So these runs show that the shipped step writes 0, not what a One Time line gets with no step writing the
@@ -260,8 +261,9 @@ bound. The line must still pass the step's input checks:
 - `EffectiveTo`: the line needs an end date, which is what these runs sent. A term with its unit also passes the check
   [Platform behaviour, traced]; that route wasn't run, and the shipped steps bind `SubscriptionTermUnit` to
   `PricingTermUnit` [Repo], which is empty on a One Time line. The line with neither came back blank. [Measured: 2026-12-24, 264, used Enterprise scratch build]
-- `StartProrationPeriod`, `AllowPartialProrationPeriods` and `SubscriptionTerm` were bound, but the line sent no value for
-  them and still passed, so on a One Time line a blank there is tolerated. [Measured: 2026-12-24, 264, used Enterprise scratch build]
+- `StartProrationPeriod` reached the step as `Anniversary` (`run_headless_pricing.py` fills it in when the line has none)
+  and `AllowPartialProrationPeriods` as false, so a blank in either wasn't tested. `SubscriptionTerm` and
+  `SubscriptionTermUnit` were bound but blank, and the line passed on its end date. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 
 Two such copies, same line, with an end date and no term unit [Measured: 2026-12-24, 264, used Enterprise scratch build]:
 
@@ -279,9 +281,9 @@ Two such copies, same line, with an end date and no term unit [Measured: 2026-12
 - **Copy B is not a finished recipe.** The line total follows the count, but `NetTotalPrice` and `TotalAmount` don't, and at
   the fresh-org value 0 the line total is 0. [Open: find what else must be rebound for `NetTotalPrice` and `TotalAmount` to
   follow, then save a quote line; every run here was headless]
-- **In a headless run, a failed proration check blanks the totals and says so only in the waterfall.** With `ProrationPeriod` bound to `PricingTermUnit` and no
-  `PricingTermUnit` on the line (field at 0 and at 3), the copy with the Proration step returned a blank
+- **In a headless run, a failed proration check blanks most totals and says so only in the waterfall.** With
+  `ProrationPeriod` bound to `PricingTermUnit` and no `PricingTermUnit` on the line (field at 0 and at 3), the copy with the Proration step returned a blank
   `PricingTermCount`, `TotalLineAmount`, `Subtotal` and `TotalAmount`, with status Completed and an empty
-  `pricingProcessErrors`. So did copy A for a line with no end date and no term (field at 0). The code
+  `pricingProcessErrors`; `NetTotalPrice` still came back as 3,198. So did copy A for a line with no end date and no term (field at 0). The code
   (`INVALID_PRORATION_PERIOD`, `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build] Place
-  returns such codes to the caller instead ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)).
+  returned `END_DATE_MISSING` to the caller instead ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)).

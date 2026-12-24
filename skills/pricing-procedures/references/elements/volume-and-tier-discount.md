@@ -59,7 +59,7 @@ of that export.
 | Cumulative Tier Quantity (Tier) | `CumulativeTierQuantity` | Parameter | Only when Use Cumulative Pricing is on | Numeric input, mapped to the aggregated-quantity tag. Present only when cumulative pricing is enabled for the step. [Platform behaviour, traced][Help] |
 | Hide in waterfall | `HideWaterfall` | Literal | Yes | `false` = shown. Not Include in Output (that is the step field `resultIncluded`). [Repo] |
 | Tier Discount: result columns | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField` | Parameter | Type and value: send them. Bounds: optional (default to the column names `LowerBound`/`UpperBound` when absent) | Constants naming the lookup's type/value/lower/upper columns (Volume registers only the first two) [Platform behaviour, traced]. The Builder creates and binds all four when you pick the lookup table; a step without the two bound constants priced correctly [Measured: 2026-12-24, 264, used Enterprise scratch build] |
-| Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table has `LowerBound`/`UpperBound` as inputs instead. Neither table has an Adjustment Method column. Read from the tables' parameters [Measured: 2026-12-24, 264, used Enterprise scratch build] |
+| Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table has `LowerBound`/`UpperBound` as inputs instead. Neither table has an Adjustment Method column. Both require every input except `EffectiveTo` and Volume's bounds, `CurrencyIsoCode` included. Read from the tables' parameters [Measured: 2026-12-24, 264, used Enterprise scratch build] |
 | Tier Discount: fixed inputs | `Quantity`, `InputUnitPrice` | Parameter | Yes | Plus one input per decision-table input column (dynamic, from the lookup). [Platform behaviour, traced] |
 | Tier Discount actionType | `VolumeTierDiscount` | | | Builder "Tier Discount" element. Tier Discount supports lookup, cumulative pricing, contract pricing, hide-waterfall and profile filter. [Dev guide][Platform behaviour, traced] |
 | Boilerplate | `sectionCount=0`, `selectedFunction=Get`, `IsRealTime=false` | Literal | Yes | [Repo] |
@@ -206,6 +206,9 @@ Read from the live Builder, then saved and exported [Measured: 2026-12-24, 264, 
 | Input Variables | Quantity*, Input Unit Price* | `Quantity`, `InputUnitPrice` |
 | Input Variables, filled by the Builder | Tier Type Field, Tier Value Field, Lower Bound Field, Upper Bound Field | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField`, bound to constants `Constant_<column>_Tiered_Adjustment_Tier_Decision_Table_TD` |
 | Output Variables | Net Unit Price, Subtotal | `NetUnitPrice`, `Subtotal` |
+
+The Builder doesn't mark Currency ISO Code required, but the table does (Tier Discount: lookup, above): map it, above all in a
+multicurrency org ([multicurrency](../../../pricing-setup/references/multicurrency.md)).
 
 The export also carries the literals `LookUpName`, `LookUpId`, `LookUpApiName`, `sectionCount` 0,
 `selectedFunction` Get and `IsRealTime` false. Unlike Volume there is **no** `LowerBound` or `UpperBound` input.
