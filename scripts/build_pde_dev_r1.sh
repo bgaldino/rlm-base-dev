@@ -32,10 +32,10 @@
 #                                .venv/bin/python, else python3
 #   CLEAN_BUILD_ARTIFACTS=true   require/clean post_ux + datasets build churn
 #
-# Exit codes are the harness's: 0 success, 10 build failure, 20 configuration
-# error (also this script's own checks), 30 resume blocked, 2 an option the
-# harness does not know. 130 means the build was stopped (Ctrl-C, kill), and 1
-# that it succeeded but the revert failed.
+# Exit codes are the harness's: 0 success, 10 build failure (or a crash of the
+# harness), 20 configuration error (also this script's own checks), 30 resume
+# blocked, 2 an option the harness does not know. 130 means the build was stopped
+# (Ctrl-C, kill), and 1 that it succeeded but the revert failed.
 #
 set -euo pipefail
 
@@ -174,6 +174,8 @@ finish() {
     log "  scripts/build_pde_dev_r1.sh resume ${RUN_ID}"
   else
     log "PDE build did not finish its first step (run ${RUN_ID}, exit ${rc}), so there is nothing to resume: start a new build."
+    log "It may have left a 30-day scratch org. Its org_alias is in .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario_manifest.json;"
+    log "delete it with: cci org scratch_delete <org_alias>"
   fi
 }
 trap finish EXIT
@@ -216,5 +218,7 @@ while :; do
 done
 # wait may have returned the signal's status instead of the harness's.
 if [[ "$stopping" == "true" && $harness_rc -ne 0 ]]; then harness_rc=130; fi
+# 1 is Python's code for a crash. Here it would read as "built, revert failed".
+if [[ $harness_rc -eq 1 ]]; then harness_rc=10; fi
 rc=$harness_rc
 exit "$rc"

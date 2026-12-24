@@ -50,13 +50,14 @@ scenarios file with `build-harness` directly.
 2. Continue a build that stopped with `scripts/build_pde_dev_r1.sh resume <run-id>`.
    The script prints the run id when it starts and the resume command when a build
    stops. `resume` needs at least one finished or failed step: a build interrupted inside
-   step 1 (`prepare_core`) starts again as a new build.
+   step 1 (`prepare_core`) starts again as a new build, and may leave a 30-day scratch org
+   behind: the script says how to find and delete it.
 3. The flags are **build only**. The harness writes them into the run's own copy of
    `cumulusci.yml`; the one in the checkout is never edited.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `10`
-   build failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped by Ctrl-C or `kill`,
-   `1` built but the generated files could not be reverted), not on the visible
-   log tail, which a terminal can cut off on a long build. The full log is
+   build failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped
+   by Ctrl-C or `kill`, `1` built but the generated files could not be reverted), not on the
+   visible log tail, which a terminal can cut off on a long build. The full log is
    `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`.
 5. The build regenerates files under `unpackaged/post_ux/` and writes to
    `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean

@@ -157,6 +157,14 @@ def test_the_harness_exit_code_is_the_scripts_and_churn_is_reverted(repo: Path, 
     assert _git(repo, "status", "--porcelain") == ""
 
 
+def test_a_harness_crash_is_a_build_failure(repo: Path) -> None:
+    """Exit 1 means "built, but not reverted"; a crash of the harness must not look like it."""
+    result, _ = _run(repo, STUB_RC="1")
+    assert result.returncode == 10
+    assert "SUCCEEDED" not in result.stdout
+    assert "scenario_manifest.json" in result.stdout and "scratch_delete" in result.stdout
+
+
 @pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "HUP, output closed",
                                   "TERM, SIGINT ignored", "INT, harness exits 10"])
 def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: str) -> None:
