@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **290** Markdown files under `skills/`
+- Skills inventoried: **295** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -154,7 +154,12 @@
 - `skills/overlay-pack/SKILL.md`
 - `skills/pde-org-build/SKILL.md`
 - `skills/pmos-integration/SKILL.md`
+- `skills/pricing-debug/SKILL.md`
+- `skills/pricing-debug/references/pricing-preference.md`
+- `skills/pricing-debug/references/runtime-and-observability.md`
+- `skills/pricing-debug/references/symptoms.md`
 - `skills/pricing-procedures/SKILL.md`
+- `skills/pricing-procedures/references/custom-element-encoding.md`
 - `skills/pricing-procedures/references/discovery-procedures.md`
 - `skills/pricing-procedures/references/elements/aggregate-price.md`
 - `skills/pricing-procedures/references/elements/assignment.md`
@@ -183,9 +188,8 @@
 - `skills/pricing-procedures/references/elements/stop-pricing.md`
 - `skills/pricing-procedures/references/elements/volume-and-tier-discount.md`
 - `skills/pricing-procedures/references/operations-and-troubleshooting.md`
-- `skills/pricing-procedures/references/pricing-preference-and-plan-cache.md`
 - `skills/pricing-procedures/references/procedure-anatomy-and-ordering.md`
-- `skills/pricing-procedures/references/runtime-and-observability.md`
+- `skills/pricing-procedures/references/worked-examples.md`
 - `skills/pricing-setup/SKILL.md`
 - `skills/pricing-setup/examples/README.md`
 - `skills/pricing-setup/examples/cost-and-margin.md`
@@ -207,6 +211,7 @@
 - `skills/pricing-setup/references/pricing-actions.md`
 - `skills/pricing-setup/references/pricing-recipes.md`
 - `skills/pricing-setup/references/proration-and-selling-models.md`
+- `skills/pricing-setup/references/worked-examples.md`
 - `skills/pricing-wiring/SKILL.md`
 - `skills/pricing-wiring/references/multicurrency-build.md`
 - `skills/pricing-wiring/references/price-revision-cpi.md`
@@ -372,7 +377,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
 - Present: **True**
 - Manifest version: `2`
 - Last verified: `2026-11-24`
-- Manifest skill count: **54**
+- Manifest skill count: **55**
   - `advanced-approvals`
   - `apex-authoring`
   - `apex-security-hardening`
@@ -399,6 +404,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
   - `overlay-pack`
   - `pde-org-build`
   - `pmos-integration`
+  - `pricing-debug`
   - `pricing-procedures`
   - `pricing-setup`
   - `pricing-wiring`
