@@ -108,7 +108,7 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
 ## Entry Conditions
 
 Script paths are under `scripts/context_service/`. All but `validate_context_plan.py` (offline) need
-`--target-org <sf_alias>`, and most `--developer-name <name>`.
+`--target-org <sf_alias_or_username>`, and most `--developer-name <name>`.
 
 | I need to | Do this |
 |---|---|
@@ -133,9 +133,10 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 ## Task + script routing
 
 [scripts-and-tasks.md](references/scripts-and-tasks.md): each CCI task (class, options, defaults) and helper script
-(reads, mutates or destroys; guards; caveats), with full commands. Read it before running one you do not know. The
-design-time mutators (`apply_context_plan.py`, `mutate_context.py`, `delete_context.py`) are for one-off exploration &
-updates: org builds use `manage_context_definition`, and never wire `apply_context_plan.py` into a flow.
+(reads, mutates or destroys; guards; caveats), with full commands, a longer runtime example and how
+to read check output. Read it before running one you do not know. The design-time mutators (`apply_context_plan.py`,
+`mutate_context.py`, `delete_context.py`) are for one-off exploration & updates: org builds use
+`manage_context_definition`, and never wire `apply_context_plan.py` into a flow.
 
 ## Examples
 
@@ -155,7 +156,7 @@ python scripts/context_service/definition/describe_context.py --target-org rlm-b
   --developer-name RLM_SalesTransactionContext
 
 # Runtime round trip (verify-live; SESSION may be gated, rule 10): id-only payload for a real record, then
-# hydrate → query → persist. With --dry-run the create is only logged and the later steps are skipped.
+# hydrate → query → persist. context_session.py --dry-run only logs the create and skips the later steps.
 python scripts/context_service/instance/build_hydration_data.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --from-record <quoteId> --node SalesTransaction --out /tmp/records.json
 python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
@@ -177,11 +178,11 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 
 ### Org read-back
 
-Use the sf alias, never the CCI alias, with these scripts.
+Use the sf alias (`<sf_alias_or_username>`), never the CCI alias, with these scripts.
 
 - **Plan apply** (`manage_context_definition`, `apply_context_*`, `extend_context_*`, the scripts under `definition/`).
   Wait for: none; the Connect calls are synchronous. Run
-  `python scripts/context_service/definition/diff_context.py --target-org <sf_alias> --plan-file datasets/context_plans/<Name>/manifest.json`.
+  `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file <manifest.json>`.
   It must show no `-` rows (only in plan) and no unexplained `~` rows (value differs) for nodes, attributes, mappings,
   hydration and tags: those are the plan not landed or landed with a wrong value. A `+` row (only in org) is usually
   inherited from the parent definition; one the parent does not have is unexplained, so check it like a `~` row. It does
@@ -202,15 +203,15 @@ Use the sf alias, never the CCI alias, with these scripts.
 
 ## Related Skills / references
 
-- `references/data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST endpoints, three mapping
+- `references/data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST endpoints, mapping
   types, repo plan-file format, guardrail limits, MDAPI. Read before writing a plan.
-- `references/authoring-and-lifecycle.md` — three definition types, extend-vs-clone, activation/deactivation,
+- `references/authoring-and-lifecycle.md` — definition types, extend-vs-clone, activation/deactivation,
   versioning, upgrade/Sync, standard contexts, gotchas.
-- `references/runtime-and-persistence.md` — the runtime instance lifecycle (hydrate → query → persist → delete),
-  `contextId` request-scoping / TTL / reuse setting, the `data` payload shape + builder, stringified compound fields,
-  persist FK caveat, definition interfaces, the dry-run contract, and the runtime helper scripts.
+- `references/runtime-and-persistence.md` — runtime lifecycle (hydrate → query → persist → delete),
+  `contextId` request-scoping / TTL / reuse setting, `data` payload shape + builder, stringified compound fields,
+  persist FK caveat, definition interfaces, dry-run contract, runtime helper scripts.
 - `docs/references/context-service-utility.md` — `manage_context_definition` options.
-- `docs/references/context-service-patch-shapes.md` — live-verified accept-shapes for the Connect and SObject REST
-  mutation endpoints: the GET-vs-PATCH shape gap, per-endpoint required and response-only fields, hydration nesting,
-  active-version behavior matrix, error → resolution table. Read before authoring any mutation payload.
+- `docs/references/context-service-patch-shapes.md` — live-verified accept-shapes for Connect and SObject REST
+  mutations: GET-vs-PATCH shape gap, required and response-only fields, hydration nesting,
+  active-version matrix, error → resolution table. Read before authoring any mutation payload.
 - `skills/revenue-cloud-data-model/SKILL.md` — the mapped SObjects.
