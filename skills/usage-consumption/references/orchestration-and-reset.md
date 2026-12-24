@@ -1,8 +1,8 @@
 # Orchestration Timing, Exit Codes and the Convergent Reset
 
-Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1` or `2` or a wait of
+Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged.
+usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged, except the text on exit `3`.
 
 ## When a period closes
 
@@ -25,7 +25,12 @@ period dates can be edited.
 
 The command polls the rating jobs itself, so exit `0` already covers them; treat exit
 `1` as "check again", not as a failed run. Contract is stated at the top of
-`scripts/qb_usage.py`. The chain runs its steps a few seconds apart, ending with
+`scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
+(`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
+so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a
+read does not find one (it is not there, or the running user cannot see it), the command names it,
+starts nothing and exits `3`. A read that fails, or a flow with no active version, is reported and
+does not stop it. The chain runs its steps a few seconds apart, ending with
 `Create_Liable_Summary_v4`, so between two steps nothing is running yet rating is not done.
 Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) with no job
 running and none created between them. Once no journal is pending, later passes stop re-running

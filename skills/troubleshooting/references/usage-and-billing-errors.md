@@ -23,9 +23,9 @@ The most common usage failure — and it is **silent**. Three causes, all orderi
 orchestration **several times** (one pass does not settle it).
 
 ```bash
-python scripts/qb_usage.py audit          # what config/entitlements exist
-python scripts/qb_usage.py orchestrate    # drive a pass
-python scripts/qb_usage.py report         # what actually rated
+python scripts/qb_usage.py audit --org <sf_alias_or_username>          # what config/entitlements exist
+python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # drive a pass
+python scripts/qb_usage.py report --org <sf_alias_or_username>         # what actually rated
 ```
 
 ### Journals stay `Pending` on a commitment asset
