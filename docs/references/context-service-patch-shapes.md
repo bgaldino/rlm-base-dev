@@ -219,8 +219,9 @@ existing two-hop attribute mapping, when `childDetails` wraps its list the way
 This was the same on an active and an inactive version. The GET returns `childDetails`
 as a plain list; sent back as a plain list, or as one object, it was refused with
 `JSON_PARSER_ERROR` (tried on an active version). Every accepted call re-sent a row that
-already had both hops. Not tried: adding a second hop to a row that has one, more than
-two hops, a new attribute mapping, or the `context-definitions/{id}/context-mappings` PATCH
+already had both hops. Not tried in the wrapped form: adding a second hop to a row
+that has one, more than two hops, or a new attribute mapping. The
+`context-definitions/{id}/context-mappings` PATCH was not tried with a traversal
 [Measured: 2026-12-24, 264, scratch]. The binding was stored and read back; a runtime
 hydration through it was not tested. For the parent `queryAttribute`,
 `skills/context-service/references/authoring-and-lifecycle.md` records the relationship

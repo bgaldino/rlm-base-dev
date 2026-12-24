@@ -425,7 +425,8 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
   mapping). Simple SOBJECT hydration is one detail (`sObjectDomain` +
   `queryAttribute`); a **relationship traversal** chains a parent detail → child
   detail (`parentDetailId`/`childDetails`). Plans build it via **SObject REST**; the
-  `context-node-mappings` PATCH also takes it, with `childDetails` wrapped (see *Gotchas*).
+  `context-node-mappings` PATCH also took both hops of an existing two-hop row, with
+  `childDetails` wrapped (see *Gotchas*).
 - **Note — `mappedField` is empty on inherited/standard definitions.** The real
   source field on an attribute mapping lives in
   `contextAttrHydrationDetailList[].queryAttribute` (+ `sObjectDomain`), **not**

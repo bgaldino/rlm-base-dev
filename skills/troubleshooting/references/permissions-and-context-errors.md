@@ -102,8 +102,8 @@ Billing license) includes View All on the object.
 ### `INSUFFICIENT_ACCESS` on context plan apply
 
 **Cause:** recorded, with no date or release, for a Connect API PATCH that carried a
-relationship-traversal hydration rule. On 264 the `context-node-mappings` PATCH accepted a
-two-hop traversal in the right shape
+relationship-traversal hydration rule. On 264 the `context-node-mappings` PATCH accepted both
+hops of an existing two-hop mapping in the right shape
 (`docs/references/context-service-patch-shapes.md`) [Measured: 2026-12-24, 264, scratch].
 
 **Fix:** This is handled automatically by the task — it falls back to

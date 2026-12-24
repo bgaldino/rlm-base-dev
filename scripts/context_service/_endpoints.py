@@ -19,7 +19,7 @@ Notes / gotchas surfaced by the reference:
 - ``ATTR_MAPPING_COLLECTION`` (context-node-mappings/{id}/context-attribute-mappings)
   writes ONE attribute mapping at a time and accepts ``hydrationDetails``
   directly — a granular alternative to the ``context-node-mappings`` PATCH the
-  CCI task uses. Its PATCH cannot re-point a row that is already bound, and it
+  CCI task uses. Its PATCH cannot re-point a row bound to an SObject field, and it
   refuses ``isDeleteExistingHydrationDetail`` as an unrecognized field
   [Measured: 2026-12-24, 264, scratch].
 - ``NODE_CONFIGURE_RELATIONSHIP`` (since 61.0) attaches EXISTING nodes as

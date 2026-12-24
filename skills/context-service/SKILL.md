@@ -71,7 +71,7 @@ expression-set steps that consume it. This skill is consumable by any AI agent
    definitions/nodes/attributes/tags and **basic SOBJECT/CONTEXT mappings**.
    Use **SObject REST** for **`MappedContextDefinition`** (CONTEXT-type
    `mappedContextDefinitionName`), **`IsTransient`** and **relationship-traversal
-   hydration** (one Connect PATCH takes that too: `references/data-model-and-api.md`).
+   hydration** (one Connect PATCH can re-send an existing two-hop row: `references/data-model-and-api.md`).
 6. **Preflight before mutating.** `apply_context_*` default to
    execute + activate + verify — they are **not** inherently a dry run. Lint the
    plan offline first (`python scripts/context_service/definition/validate_context_plan.py`), then
