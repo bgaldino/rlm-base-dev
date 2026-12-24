@@ -406,9 +406,9 @@ def guard_active(
 ) -> Dict[str, Any]:
     """Shared "refuse-or-deactivate on an active version" core.
 
-    The platform blocks *modifying or deleting* an existing artifact on an active
-    context definition version. ``_delete``, ``_mutate``, and ``_apply`` each need
-    that behavior but differ in their **trigger** (unconditional / op-gated /
+    The platform blocks many edits and deletes of an existing artifact on an active
+    context definition version. ``_delete``, ``_mutate``, and ``_apply`` each guard
+    against that but differ in their **trigger** (unconditional / op-gated /
     flag-gated), **exception type** (``DeletePreflightError`` /
     ``MutatePreflightError`` / ``ContextClientError``), and how they reach
     deactivation. Each keeps its own thin wrapper (trigger + message +

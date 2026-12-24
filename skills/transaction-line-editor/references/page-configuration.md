@@ -328,7 +328,11 @@ group fields are selectable Display Columns and a custom field needs a context m
    Save when the group and the line share a custom field name [Open: untested risk; to settle it, give a group field and a line field the same API name, add both as columns, and see whether they render as one column and whether Save is detected].
 2. Map the field in the sales transaction context definition (`context-service`). On an active version this is an
    insert-only addition: it applied in place [Measured: 2026-11-26, 264, ent-sb0 harness build]. A describe diff confirmed the mapping [Measured: 2026-11-26, 264, ent-sb0 harness build].
-   Modifying or deleting an existing mapping needs the version deactivated first.
+   On throwaway definitions, not the sales transaction one, a custom attribute mapping could also be deleted on an
+   active version, or rebound through the Connect `context-node-mappings` PATCH. That PATCH refused an inherited
+   mapping, active or not. A custom mapping re-sent through it without `hydrationDetails` lost its field binding with
+   HTTP 200, so read it back. Changing the node attribute's `IsTransient`, or deleting the attribute, needed the
+   version deactivated first [Measured: 2026-12-24, 264, scratch].
 3. In Lightning App Builder (or the page template) add `[Quote Line Group] <Field Label>` to Display Columns
    (template value syntax `QuoteLineItem.QuoteLineGroup.<Field>[QuoteLineGroup]`, section 1). Without it,
    edits to the field in the editor aren't saved [Help: ind.qocal_select_fields_for_the_line_editor].

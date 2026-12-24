@@ -1095,7 +1095,7 @@ def agents_index_tokens(agents_text: str) -> list[str] | None:
     path under a skill (`cci-orchestration/references/custom-task-authoring.md`) or another repo
     path (`docker/README.md`). Only list items, with the indented lines they wrap onto,
     before the next heading of any level are read, so a name that appears only in prose
-    or in a following subsection (the Script Reference owner column, say) is not listed.
+    or in a following subsection is not listed.
     """
     section = markdown_section(agents_text, AGENTS_INDEX_HEADING_RE)
     if section is None:
@@ -1169,19 +1169,19 @@ def check_skill_index_parity(root: Path) -> CheckResult:
                        if expected else "no skills found")
 
 
-SCRIPT_REFERENCE_HEADING_RE = re.compile(r"^### Script Reference[ \t]*$", re.MULTILINE)
+SCRIPT_REFERENCE_HEADING_RE = re.compile(r"^## Script Reference[ \t]*$", re.MULTILINE)
 # scripts/<dir>/ folders with a tracked README.md that need no Script Reference row, each with
 # the reason. Empty today; add an entry here rather than weakening the check.
 SCRIPT_REFERENCE_EXEMPT: dict[str, str] = {}
 
 
-def script_reference_tokens(agents_text: str) -> list[str] | None:
-    """Code spans in the AGENTS.md Script Reference table rows, or None when the section is missing.
+def script_reference_tokens(router_text: str) -> list[str] | None:
+    """Code spans in the skills/README.md Script Reference table rows, or None when the section is missing.
 
     Only table rows (lines starting with `|`) before the next heading of any level count, so
     a folder named in prose or in a later section is not listed.
     """
-    section = markdown_section(agents_text, SCRIPT_REFERENCE_HEADING_RE)
+    section = markdown_section(router_text, SCRIPT_REFERENCE_HEADING_RE)
     if section is None:
         return None
     rows = [line for line in section.splitlines() if line.lstrip().startswith("|")]
@@ -1189,17 +1189,18 @@ def script_reference_tokens(agents_text: str) -> list[str] | None:
 
 
 def check_script_reference_parity(root: Path) -> CheckResult:
-    """Every scripts/<dir>/ with a tracked README.md has an AGENTS.md Script Reference row.
+    """Every scripts/<dir>/ with a tracked README.md has a skills/README.md Script Reference row.
 
     The Script Reference routes an agent from a script folder to the skill that documents its
     flags; a folder missing from it sends the agent to guess. A row naming a path under
     scripts/ that Git does not track is stale, even if it exists in the working tree.
+    AGENTS.md only points at the table, so a copy there does not count.
     """
     name = "script reference parity"
     try:
         result = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "scripts"],
                                 capture_output=True, text=True, check=True)
-        tokens = script_reference_tokens((root / AGENTS_PATH).read_text(encoding="utf-8"))
+        tokens = script_reference_tokens((root / SKILL_ROUTER_PATH).read_text(encoding="utf-8"))
     except (OSError, UnicodeError, subprocess.CalledProcessError) as exc:
         return CheckResult(name, False, f"cannot read the Script Reference or the Git index: {exc}")
     folders, tracked = set(), set()
@@ -1210,17 +1211,17 @@ def check_script_reference_parity(root: Path) -> CheckResult:
         if len(parts) == 3 and parts[2] == "README.md":
             folders.add(parts[1])
     if tokens is None:
-        return CheckResult(name, False, f"{AGENTS_PATH}: no '### Script Reference' section")
+        return CheckResult(name, False, f"{SKILL_ROUTER_PATH}: no '## Script Reference' section")
     # `scripts/ux/*` and `scripts/ai/query_erd.py` name a folder, `scripts/validate_x.py` a file.
     named = {token.split("/")[1].rstrip("*") for token in tokens if token.startswith("scripts/")} - {""}
     failures = []
     missing = sorted(folders - named - set(SCRIPT_REFERENCE_EXEMPT))
     if missing:
-        failures.append(f"{AGENTS_PATH} Script Reference is missing "
+        failures.append(f"{SKILL_ROUTER_PATH} Script Reference is missing "
                         f"{[f'scripts/{m}/' for m in missing]} (add a row, or an exemption with its reason)")
     stale = sorted(named - tracked)
     if stale:
-        failures.append(f"{AGENTS_PATH} Script Reference names untracked paths {[f'scripts/{s}' for s in stale]}")
+        failures.append(f"{SKILL_ROUTER_PATH} Script Reference names untracked paths {[f'scripts/{s}' for s in stale]}")
     exempt_listed = sorted(set(SCRIPT_REFERENCE_EXEMPT) & named)
     if exempt_listed:
         failures.append(f"exempt but also listed: {exempt_listed}; drop the exemption")

@@ -135,6 +135,38 @@ tracker or sibling clone is required.
 
 <!-- END GENERATED: skill index -->
 
+## Script Reference
+
+Helper scripts are documented, with options and examples, in the skill that owns them.
+Read it rather than guessing flags:
+
+| Scripts | Owning skill |
+|---------|--------------|
+| `scripts/docgen/*` (install its `requirements.txt` first) | `document-generation` |
+| `scripts/erd/*` | `schema-validation` |
+| `scripts/context_service/*` | `context-service` |
+| `scripts/expression_sets/*` | `expression-sets` |
+| `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
+| `scripts/ux/*` | `repo-integration` |
+| `scripts/renewal_assets/*` | `renewal-asset-creation` |
+| `scripts/decision_tables/*` | `decision-tables` |
+| `scripts/mcp/*` | `mcp-integration` |
+| `scripts/txn_data_harness/*` | `txn-data-harness` |
+| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `scripts/run_as_probe.py` | `apex-security-hardening` |
+| `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
+| `scripts/ai/build_skills_zip.py`, `check_skill_coverage.py`, `check_skill_packaging.py` | `skill-authoring` |
+| `skills/setup-tiers/scripts/*` | `setup-tiers` |
+| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
+| `skills/implementation-planning/scripts/*` | `implementation-planning` |
+| `scripts/df_workshop/*` | `df-workshop-setup` |
+| `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
+| `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
+| `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
+| `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |
+| `scripts/ai/pr_review.py` | **Responding to Automated PR Reviews** in `AGENTS.md` |
+| `scripts/ai/pr_gate.py`, `generate_cci_reference.py`, `check_plan_readme_consistency.py`, `generate_plan_readme.py`; `scripts/validate_sfdmu_v5_datasets.py` | **Pre-merge checklists** in `AGENTS.md` |
+
 ## Help Area to Owning Skill
 
 Route by the prefix of a 264 Help article id (`docs/salesforce/264/help/articles/`).

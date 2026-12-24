@@ -31,7 +31,7 @@ review-loop fixes ("fix stale description", "update README task name",
 4. **If you changed feature flags** (added, removed, renamed, changed default) — verify the generated `feature-flags.md` was regenerated (rule 1), and update affected setup or operations guidance in `docs/guides/`.
 5. **If you changed a Python task class** (`tasks/*.py`) — check the task's `description` in `cumulusci.yml`, the generated CCI task reference, and any `docs/` guide that names it.
 6. **If you changed Robot test suites or resources** — check `robot-testing/SKILL.md` tables (Setup tasks / E2E tasks) and `docs/guides/org-operations.md` troubleshooting.
-7. **If you created a new skill or sub-file** — follow `skills/skill-authoring/SKILL.md`: add top-level skills to `AGENTS.md` and `skills/README.md`, and run `python scripts/ai/generate_skill_manifest.py`, which adds the skill and any new sub-file to `.claude/skill-manifest.yml`; register sub-files in the parent `SKILL.md`, their only hand-kept registry (the manifest's `sub_skills` lists are generated) — `AGENTS.md` carries no second-level index.
+7. **If you created a new skill or sub-file** — follow `skills/skill-authoring/SKILL.md` and run `python scripts/ai/generate_skill_manifest.py`, which adds a top-level skill to `AGENTS.md`, `skills/README.md` and `.claude/skill-manifest.yml`, and a sub-file to the manifest; register sub-files in the parent `SKILL.md`, their only hand-kept registry (the manifest's `sub_skills` lists are generated) — `AGENTS.md` carries no second-level index.
 8. **Quick verification** — run `python scripts/ai/generate_cci_reference.py` and then `git diff` to confirm only intended changes appear. Run `python scripts/validate_sfdmu_v5_datasets.py` — expect **0 Critical, 0 High** on a clean tree (the `mfg/en-US/mfg-multicurrency` plan that used to fail this check was removed, pack 110) and treat any Critical or High as new.
 
 ## DO NOT
@@ -65,9 +65,9 @@ The core lookup: **when X changes, verify Y**.
 | `orgs/*.json` (scratch org definitions) | `docs/guides/org-operations.md` Quick Start if it names specific configs |
 | `scripts/apex/*.apex` | `troubleshooting/SKILL.md` if it references the script |
 | `.forceignore` | No doc update, but verify retrieve/deploy intent is consistent |
-| `scripts/ai/*.py` | The skill that owns the script (see `AGENTS.md` **Script Reference** for the owner). Only a brand-new script *directory* earns an `AGENTS.md` row |
-| **New** `scripts/<dir>/` with a `README.md` | An `AGENTS.md` **Script Reference** row naming its owning skill, or an entry with its reason in `SCRIPT_REFERENCE_EXEMPT` (`scripts/ai/analyze_agent_tooling.py`). `analyze_agent_tooling.py check` fails on a missing row |
-| **New** `scripts/*.py` (top level) | `AGENTS.md` Repository Layout — top-level utilities are easy to add and never document |
+| `scripts/ai/*.py` | The skill that owns the script (see `skills/README.md` **Script Reference**). Only a brand-new script *directory* earns a row there |
+| **New** `scripts/<dir>/` with a `README.md` | A `skills/README.md` **Script Reference** row naming its owning skill, or an entry with its reason in `SCRIPT_REFERENCE_EXEMPT` (`scripts/ai/analyze_agent_tooling.py`). `analyze_agent_tooling.py check` fails on a missing row |
+| **New** `scripts/*.py` (top level) | `docs/references/repository-layout.md` — top-level utilities are easy to add and never document |
 | **New** `scripts/apex/*.apex` | `troubleshooting/SKILL.md` (if it diagnoses a failure) and `.cursor/rules/apex-scripts.mdc` (if it establishes a pattern) |
 | **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible (gated: `scripts/ai/check_docs_entry_paths.py`, which also keeps a `git clone` command and the retired hosted-MCP product name to their allowed files) |
 | `unpackaged/**/classes/*.cls` behavior change | `docs/references/revenue-cloud-permissions.md` if the class is permission-gated — especially when its **destructive scope** grows |

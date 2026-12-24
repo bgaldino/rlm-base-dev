@@ -17,9 +17,9 @@ Safety model (see ``_delete.py``):
   * **``baseReference`` guard.** Inherited (standard-base) artifacts cannot be
     deleted — the script refuses them up front with an actionable message
     instead of surfacing the opaque platform error.
-  * **Active-state guard (live-verified).** The platform blocks *every* delete
-    while the version is active. The script refuses up front and points you to
-    ``--deactivate-first`` (deactivate, then delete in one run).
+  * **Active-state guard (live-verified).** The platform blocks most deletes
+    while the version is active. The script refuses every delete then and points
+    you to ``--deactivate-first`` (deactivate, then delete in one run).
 
 Modes (mutually exclusive):
   --deactivate-only          Soft-disable the definition; delete nothing (DEFAULT

@@ -31,8 +31,7 @@ agent that can read repository files.
    skill when the guidance is task-specific, multi-step, example-heavy, or only
    relevant after an agent has chosen that task.
 2. **Keep `AGENTS.md` for universal routing and safety** — update `AGENTS.md`
-   when every agent must see the rule before selecting a skill, or when adding a
-   skill/sub-file to the repository-wide index.
+   only when every agent must see the rule before selecting a skill.
 3. **Every top-level skill needs** Quick Rules and Validation Checks. A skill that
    guides writes to an org also sets `writes_org: "true"` in its metadata and gives
    an `### Org read-back` under Validation Checks (see
@@ -42,9 +41,9 @@ agent that can read repository files.
 4. **Use progressive disclosure** — split sub-files when a skill is approaching
    context bloat, has variant-specific detail, or contains references that only
    some tasks need.
-5. **Register new skills everywhere agents discover them** — update
-   `skills/README.md` and `AGENTS.md`, and run
-   `python scripts/ai/generate_skill_manifest.py` for `.claude/skill-manifest.yml`;
+5. **Register new skills everywhere agents discover them** — run
+   `python scripts/ai/generate_skill_manifest.py`, which writes the `AGENTS.md` list, the
+   router in `skills/README.md` and `.claude/skill-manifest.yml`;
    add matching directory links in `.agents/skills/` and `.claude/skills/`;
    update `.github/copilot-instructions.md` only when Copilot's entry-point
    guidance changes.
@@ -134,7 +133,8 @@ Read this skill before making skill-lifecycle changes, including:
 
 ### Create a new skill when guidance is specialized
 
-Create a new skill when at least two of these are true:
+Create a new skill when it answers a different user question from every existing skill
+and at least two of these are true:
 
 - The workflow applies to a specific task family, not every repository action.
 - The guidance needs examples, decision tables, validation commands, or
@@ -158,9 +158,6 @@ skill, including:
 
 - Safety-critical DO NOT rules.
 - Repository-wide conventions.
-- Skill router entries for new top-level skills.
-- Skill sub-file discovery rows for broadly useful sub-files.
-- File-specific rule inventory updates.
 - Entry-point changes that affect all tools.
 
 ### Update an existing skill instead of creating a new one when it fits
@@ -525,8 +522,9 @@ The Skill Router is generated: for a new top-level skill, give it `metadata`
 `python scripts/ai/generate_skill_manifest.py`; never add a row by hand.
 
 Also update the "How Skills Are Structured" section if the required skill
-structure changes, and update the Cursor rules table when adding or removing a
-rule.
+structure changes, update the Cursor rules table when adding or removing a
+rule, and give a new *directory* of helper scripts one row in **Script Reference**
+naming the owning skill, never the individual commands.
 
 ### What the skill needs, and where it installs
 
@@ -552,12 +550,10 @@ Update `AGENTS.md` for:
   router in `skills/README.md` are generated from each skill's `metadata`
   front matter (see [Index metadata](#index-metadata)). Do not edit between their
   `BEGIN GENERATED`/`END GENERATED` markers.
-- A new *directory* of helper scripts, as one row in **Script Reference** naming
-  the owning skill — never the individual commands.
 - New universal safety guards or project-wide conventions.
 
 Do **not** update `AGENTS.md` for a new sub-file (the parent `SKILL.md` owns
-that) or a new Cursor rule (`skills/README.md` owns that).
+that), a new Cursor rule or a new script directory (`skills/README.md` owns those).
 
 Keep `AGENTS.md` concise. It routes agents and defines global rules; detailed
 procedures belong in owning skills. This repository's working ceiling is
@@ -695,10 +691,10 @@ Also review:
 - A skill that declares `org_needs`: each need passes both rules in [Org needs](#org-needs),
   or is a license or feature one query shows, and each query in its block was run on an org,
   or its need's basis is `derived` and its row says so.
-- `AGENTS.md` Script Reference table (the Skill Index list is generated), plus `wc -c AGENTS.md`
+- `AGENTS.md` (its Skill Index list is generated): `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for
   truncation after changing root instructions.
-- `skills/README.md` File-Specific Rules table (the Skill Router is generated).
+- `skills/README.md` Script Reference and File-Specific Rules tables (the Skill Router is generated).
 - The parent `SKILL.md`'s own sub-file list, for any sub-file you added.
 - `.github/copilot-instructions.md` quick-start and entry-point guidance.
 - `python scripts/ai/skill_manifest.py --check`: paths resolve and the skill list matches `generate_skill_manifest.py`.

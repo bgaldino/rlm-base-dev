@@ -57,10 +57,9 @@ class LaunchChecks(unittest.TestCase):
             refs.append(f"`references/{Path(name).name}`")
         self.skill.write_text(self.metadata + "\n".join(refs))
         self.write(".cursor/rules/example.mdc", "# Rule\n")
-        self.write("skills/README.md", "## Skill Router\n\n| I need to... | Skill | Entry Point |\n|---|---|---|\n| Run tasks | CCI | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |\n\n## File-Specific Rules\n\n| Rule | Triggers On | Equivalent Skill |\n|---|---|---|\n| `example.mdc` | `*.py` | `cci-orchestration/SKILL.md` |\n")
+        self.write("skills/README.md", "## Skill Router\n\n| I need to... | Skill | Entry Point |\n|---|---|---|\n| Run tasks | CCI | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |\n\n## Script Reference\n\n| Scripts | Owning skill |\n|---|---|\n| `scripts/ai/*` | `cci-orchestration` |\n\n## File-Specific Rules\n\n| Rule | Triggers On | Equivalent Skill |\n|---|---|---|\n| `example.mdc` | `*.py` | `cci-orchestration/SKILL.md` |\n")
         self.write("AGENTS.md", "# Guide\n\n## AI Agent Skill Index\n\n- **Builds:** `cci-orchestration`\n\n"
-                   "### Script Reference\n\n| Scripts | Owning skill |\n|---|---|\n| `scripts/ai/*` | `cci-orchestration` |\n\n"
-                   "## Next\n")
+                   "### Script Reference\n\nSee `skills/README.md`.\n\n## Next\n")
         for folder in (".agents/skills", ".claude/skills"):
             (self.root / folder).mkdir(parents=True)
             (self.root / folder / "cci-orchestration").symlink_to("../../skills/cci-orchestration", target_is_directory=True)
@@ -456,8 +455,8 @@ class LaunchChecks(unittest.TestCase):
 
     def test_script_reference_parity(self):
         check = analyzer.check_script_reference_parity
-        agents = self.root / "AGENTS.md"
-        base = agents.read_text()
+        router = self.root / "skills/README.md"
+        base = router.read_text()
         row = "| `scripts/ai/*` | `cci-orchestration` |\n"
         self.assertTrue(check(self.root).ok, check(self.root).detail)
         # A tracked scripts/<dir>/README.md with no row fails; untracked and nested READMEs don't count.
@@ -471,19 +470,19 @@ class LaunchChecks(unittest.TestCase):
         self.assertNotIn("scratch", result.detail)
         # A row naming the folder, a glob in it or a file in it covers the folder.
         for cell in ("`scripts/newtool/*`", "`scripts/newtool/run.py`", "`scripts/newtool/`"):
-            agents.write_text(base.replace(row, row + f"| {cell} | `cci-orchestration` |\n"))
+            router.write_text(base.replace(row, row + f"| {cell} | `cci-orchestration` |\n"))
             self.assertTrue(check(self.root).ok, cell)
         # Prose in the section, or a row under a later heading, is not a row.
         for text in (base.replace(row, row + "\nSee `scripts/newtool/*`.\n"),
-                     base.replace("## Next\n", "## Next\n\n| `scripts/newtool/*` | `cci-orchestration` |\n"),
+                     base.replace("## File-Specific Rules\n", "## File-Specific Rules\n\n| `scripts/newtool/*` | `cci-orchestration` |\n"),
                      base.replace(row, row + "\n```\n| `scripts/newtool/*` | x |\n```\n")):
-            agents.write_text(text)
+            router.write_text(text)
             self.assertIn("missing ['scripts/newtool/']", check(self.root).detail, text)
         # An exemption covers it, and an exemption for a listed folder is stale.
-        agents.write_text(base)
+        router.write_text(base)
         with mock.patch.dict(analyzer.SCRIPT_REFERENCE_EXEMPT, {"newtool": "internal fixture"}):
             self.assertTrue(check(self.root).ok)
-            agents.write_text(base.replace(row, row + "| `scripts/newtool/*` | x |\n"))
+            router.write_text(base.replace(row, row + "| `scripts/newtool/*` | x |\n"))
             self.assertIn("exempt but also listed: ['newtool']", check(self.root).detail)
         # A row naming a path not tracked under scripts/ is stale, even if it exists locally; tracked
         # files, with or without an extension, are fine.
@@ -491,20 +490,40 @@ class LaunchChecks(unittest.TestCase):
         self.write("scripts/run_all", "")
         self.git("add", "scripts/validate.py", "scripts/run_all")
         (self.root / "scripts/localonly").mkdir()
-        agents.write_text(base.replace(row, row + "| `scripts/newtool/*` | x |\n| `scripts/gone/*` | x |\n"
+        router.write_text(base.replace(row, row + "| `scripts/newtool/*` | x |\n| `scripts/gone/*` | x |\n"
                                        "| `scripts/localonly/` | x |\n| `scripts/validate.py` | x |\n"
                                        "| `scripts/run_all` | x |\n"))
         result = check(self.root)
         self.assertFalse(result.ok)
         self.assertIn("names untracked paths ['scripts/gone', 'scripts/localonly']", result.detail)
-        agents.write_text("# Guide\n")
-        self.assertIn("no '### Script Reference' section", check(self.root).detail)
+        router.write_text("# Guide\n")
+        self.assertIn("skills/README.md: no '## Script Reference' section", check(self.root).detail)
+
+    def test_script_reference_table_left_only_in_agents_md_fails(self):
+        router = self.root / "skills/README.md"
+        agents = self.root / "AGENTS.md"
+        table = "| Scripts | Owning skill |\n|---|---|\n| `scripts/ai/*` | `cci-orchestration` |\n"
+        base = router.read_text()
+        self.assertIn(table, base)
+        agents.write_text(agents.read_text().replace("See `skills/README.md`.\n", table))
+        self.assertIn(table, agents.read_text())
+        self.assertTrue(analyzer.check_script_reference_parity(self.root).ok)
+        # The heading alone, or no section at all, in the router: the AGENTS.md copy does not count.
+        for text, detail in ((base.replace(table, "See `AGENTS.md`.\n"),
+                              "skills/README.md Script Reference is missing ['scripts/ai/']"),
+                             (base.replace("## Script Reference\n\n" + table, ""),
+                              "skills/README.md: no '## Script Reference' section")):
+            router.write_text(text)
+            result = analyzer.check_script_reference_parity(self.root)
+            self.assertFalse(result.ok, text)
+            self.assertIn(detail, result.detail)
 
     def test_script_reference_parity_empty_inventory_is_not_success(self):
         empty = self.root / "empty"
         empty.mkdir()
         subprocess.run(["git", "-C", str(empty), "init", "-q"], check=True)
-        (empty / "AGENTS.md").write_text("### Script Reference\n\n| Scripts | Owner |\n")
+        (empty / "skills").mkdir()
+        (empty / "skills/README.md").write_text("## Script Reference\n\n| Scripts | Owner |\n")
         self.assertFalse(analyzer.check_script_reference_parity(empty).ok)
 
     def test_native_extra_and_root_adapter(self):
@@ -782,10 +801,11 @@ class LaunchChecks(unittest.TestCase):
 
     def test_each_failure_reaches_cli_exit(self):
         p = self.root / "README.md"
+        router = self.root / "skills/README.md"
         for path, content, label in [(self.skill, "# no metadata", "skill discovery metadata"),
                                      (p, "[bad](missing.md)", "skill navigation links"),
                                      (self.root / "AGENTS.md", "## AI Agent Skill Index\n\n- none\n", "skill index parity"),
-                                     (self.root / "AGENTS.md", "## AI Agent Skill Index\n\n- `cci-orchestration`\n",
+                                     (router, router.read_text().replace("## Script Reference\n", "## Other\n"),
                                       "script reference parity"),
                                      (self.root / "AGENTS.md", "x" * 25001, "root instruction budget")]:
             before = path.read_text()
