@@ -23,7 +23,7 @@
 | 6 | AttributeCategory | 1 | Upsert | Code | 8 |
 | 7 | AttributeCategoryAttribute | 1 | Upsert | AttributeCategory.Code;AttributeDefinition.Code | 23 |
 | 8 | ProductClassification | 1 | Upsert | Code | 11 |
-| 9 | ProductClassificationAttr | 1 | Upsert | ProductClassification.Code;AttributeDefinition.Code;AttributeCategory.Code | 32 |
+| 9 | ProductClassificationAttr | 1 | Upsert | Name | 32 |
 | 10 | Product2 | 1 | Upsert | StockKeepingUnit | 316 |
 | 11 | ProductAttributeDefinition | 1 | Upsert | AttributeDefinition.Code;Product2.StockKeepingUnit | 18 |
 | 12 | ProductSellingModel | 1 | Upsert | Name | 9 |
