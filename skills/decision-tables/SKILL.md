@@ -40,16 +40,18 @@ cache with no invalidation, and every symptom below is the same bug:
    Manager's **Refresh stale only**, or its **Reads object** filter
    (`references/lifecycle-and-refresh.md` → *After editing setup data*). The exception is the tables the
    order-activation flow queues; Asset Action Source Entries V2 can still read Stale minutes after an
-   activation, so poll before pricing an amendment.
+   activation, so wait, then poll before pricing an amendment
+   (`references/refresh-permissions.md` → *The order-activation flow*).
    **The Refresh Decision Table action is admin-only, with measured exceptions**: it queues only for a
    user with Modify All Data *and* Customize Application, unless the flow runs in system context
    without sharing (the contract- and order-activation flows do). The refusal is a generic fault that
-   names no permission. Other refresh surfaces have their own gates: `references/refresh-permissions.md`.
+   names no permission. Other refresh surfaces have their own gates (same file).
 2. **Check freshness headlessly**: `cci task run check_decision_table_freshness --org <cci_alias>`.
    Add `-o param1 strict` to fail on any stale table, or `-o param1 json` for the dependency map
    (`references/examples-and-platform-facts.md`). Without `strict` it exits 0 even when tables are
    Stale, so read the counts [Repo: scripts/apex/checkDecisionTableFreshness.apex]. On a Trialforce-spun
-   org, `cci flow run check_org_readiness --org <cci_alias>` also checks the search index was built there.
+   org, `cci flow run check_org_readiness --org <cci_alias>` also checks the search index was built there
+   (`check_search_index_readiness`).
 3. **Freshness is measured against EVERY object a table reads**, not just its source object: a table
    that pulls a column across a lookup goes stale when that lookup's record changes.
 4. **Fire a refresh when the table's source CRITERIA become true**, not when a row is written:
@@ -64,7 +66,7 @@ cache with no invalidation, and every symptom below is the same bug:
    rows; a refresh does. A CSV upload loads a file-import version, whose rows reach the lookup when a
    Draft version is activated or after an Active version is refreshed.
 8. **Deactivate before modifying an Active definition.** Run deactivate, update and activate as separate
-   commands so each platform failure returns independently. Every mutator only previews without
+   commands so each failure returns on its own. Every mutator only previews without
    `--confirm`.
 
 ## DO NOT
@@ -117,16 +119,16 @@ Not this skill: authoring the pricing procedures that *consume* a lookup
 ## Toolkit and authoring routes
 
 `scripts/decision_tables/` inspects, compares and samples tables, uploads CSV rows, and writes, activates
-and refreshes; build-critical deploy and refresh stay with the CCI tasks and flows.
+and refreshes; build-critical deploy and refresh stay in CCI.
 `references/authoring-and-data-model.md` has the script per goal, first commands, setup objects, metadata
-shape, enums and CSV upload contract; `references/discovery.md` has the queries for an org's tables,
+shape, enums and CSV upload contract; `references/discovery.md` has queries for an org's tables,
 sources, criteria and columns, and the `DecisionTableParameter` edge cases.
 `dump_decision_table_data.py` reads **live source rows** for an sObject table, so it never proves a
 refresh; CSV rows loaded without a version answer No Match.
 
 ## Freshness — what the verdicts mean
 
-`check_decision_table_freshness` and the **Decision Table Manager** component share one
+`check_decision_table_freshness` and the **Decision Table Manager** share one
 implementation and cannot disagree.
 
 | Verdict | Means |
@@ -152,7 +154,7 @@ after a data load or a deletion. In full: `references/freshness-verdicts.md`.
 |---|---|
 | `cci flow run refresh_all_decision_tables --org <cci_alias>` | After a build, a data load, or any catalog/pricing change. Flag-scoped. |
 | The **Decision Table Manager** component (Home page, utilities accordion; `utils` builds, the default) | Per-table refresh (admin only), status polling, why a table is stale. |
-| Setup → Decision Tables | One Active table, manually. Neither admin permission alone is enough (`references/refresh-permissions.md`). |
+| Setup → Decision Tables | One Active table, manually. Neither admin permission alone is enough (rule 1). |
 | `RLM_Refresh_Decision_Tables_Bulk` flow | From Apex or another flow; the only way Apex can reach the refresh action. From `with sharing` Apex it queued for an admin, not for a user with neither admin permission. |
 
 An **incremental** sync moves `LastIncrementalSyncDate` and usually not `LastSyncDate`. ⚠ In Release 264
@@ -197,7 +199,7 @@ that fails must not take the contract with it.
 
 ## Wiring a new table into the build
 
-1. Add the metadata under the right `unpackaged/post_*/decisionTables/`.
+1. Add the metadata under its `unpackaged/post_*/decisionTables/`.
 2. Add its **`DeveloperName`** to the `dt_*_decision_tables` anchor in `cumulusci.yml` whose feature
    flag gates the same functionality.
 3. Verify against an org built **with that flag on**; a listed name missing where the flag is off is
@@ -269,7 +271,7 @@ Check the tables you wrote, and record the time `T0` (UTC) before the write.
   refresh inputs, hourly limits and type, what refreshes what, recipe-table mappings.
 - `references/build-refresh-tasks.md`: why the CCI refresh tasks are built as they are; contract prices
   and other rows written after the build.
-- `references/refresh-permissions.md`: who can refresh, by surface; the order-activation flow.
+- `references/refresh-permissions.md`: who can refresh, by surface; order activation.
 - `references/qualification-table-refresh.md`: refresh after a qualification rule edit; how the rules
   behave.
 - `references/examples-and-platform-facts.md`: setup-object DML, source counts, Trialforce stamps, the
