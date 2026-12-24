@@ -114,6 +114,18 @@ The repo is the synchronization mechanism that's reliable today:
 
 This file ensures that pattern stays explicit. If you find yourself re-explaining state in every new conversation, update this skill (or `docs/enablement/README.md`) — make the next handoff faster.
 
+## Handoff workflow
+
+Moved here from `SKILL.md` → *Cross-Workstation Handoff*; "this skill" is the parent skill.
+
+This skill plus the contents of `docs/enablement/`, `docs/salesforce/`, and `datasets/sfdmu/qb/` are everything an agent needs to pick up the work mid-cycle on any workstation. Workflow:
+
+1. New session on any workstation: agent reads `AGENTS.md` → finds this skill in the index → reads this `SKILL.md` → reads the relevant per-release feature index.
+2. Agent inspects current state: `docs/enablement/coverage-matrix.md` and the `status:` field in each area file's frontmatter.
+3. Agent picks up next pending area or continues whatever was in progress.
+
+The project already establishes a two-workstation pattern (personal + Salesforce). This skill extends that pattern to enablement work.
+
 ## Change log
 
 - **2026-05-06** — Initial sub-file created from cross-workstation handoff conversation. Captures the 4-step re-orientation, common follow-up task table, tool grants checklist, do-nots, and the standard restart prompt template.

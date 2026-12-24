@@ -12,7 +12,7 @@ metadata:
   area: enablement
   title: "Release Enablement"
   router: "Author/update enablement exercises"
-  version: "2.0.0"
+  version: "2.1.0"
   min_door: "knowledge"
   full_doors: "workstation"
 ---
@@ -79,14 +79,10 @@ python -m scripts.doc_snapshot help --release 264 --area release_notes          
 python -m scripts.doc_snapshot help --release 264 --area release_notes --mode refresh
 ```
 
-For a new release, add it to `scripts/doc_snapshot/presets.yaml` with `bootstrap`, which copies every preset from an existing release:
-
-```bash
-python -m scripts.doc_snapshot bootstrap --from 264 --to 266 --release-name "Spring '27"
-python -m scripts.doc_snapshot help --release 266 --area all --mode discover
-```
-
-Bootstrap rewrites each `output_dir` and drops the `expect_min_articles` floors. Re-set the `release_notes` floor once you have seen the new release's discovered count, so a partial capture still fails. Options, output layout and refresh rules are in the [snapshot tool README](../../scripts/doc_snapshot/README.md). Before the tool existed, release notes were captured by hand (260's `release-notes-pricing.md`, since removed).
+For a new release, add it to `scripts/doc_snapshot/presets.yaml` with the tool's `bootstrap` subcommand, then
+re-set the `release_notes` floor (`expect_min_articles`, which bootstrap drops) once you have seen the new
+release's discovered count, so a partial capture still fails. Read [`new-release-and-history.md`](references/new-release-and-history.md) for the commands before you
+do. Options, output layout and refresh rules are in the [snapshot tool README](../../scripts/doc_snapshot/README.md).
 
 ## Workflow
 
@@ -203,36 +199,21 @@ The auto-gen uses the H2 + H3 structure literally. Section headers must match th
 | 262 (Summer '26) | Prior GA reference; index no longer in-tree (see note below) | n/a | <!-- staleness: allow -->
 | 264 (Winter '27) | Current release (`salesforce_release_active` in `.claude/skill-manifest.yml`) | [`docs/salesforce/264/feature-index.md`](../../docs/salesforce/264/feature-index.md) |
 
-The repo keeps the current and previous release's corpora only, so the 260 feature index and release notes were removed. The 260 exercises and the 262 feature index were also removed; the 262 Help and developer-guide captures under `docs/salesforce/262/` remain. The 260 billing Help preset still exists (`python -m scripts.doc_snapshot list`).
+The 260 and 262 feature indexes were removed ([what the repo keeps](references/new-release-and-history.md#what-the-repo-keeps)).
 
 The feature index for each release is the **authoring input**. It contains a per-area table of new features with: name, tier (GA/Beta/Pilot), one-paragraph description, source page references. **Exception — 264:** its index is built from the Help corpus only (feature, area/status, description, article links, labelled New or Expanded). It has no tier column. Its Release note column and **Release-Note Cross-Reference** section map it against the captured 264 Revenue release notes (`docs/salesforce/264/release-notes/`). The notes label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; confirm every tier on a live org at GA before authoring. Authoring an exercise means working through that area's row in the feature index and turning each row into a Feature N section in the area's `.md` file.
 
 ## Auto-Gen (planned)
 
-The eventual goal is to invoke a single command and have all distribution artifacts produced for a release. Architecture sketch:
-
-1. **Render task** in `tasks/rlm_render_enablement.py` (CCI custom task) reads frontmatter and source `.md`, calls Pandoc.
-2. **Per-area templates** in `docs/enablement/_template/` define the cover page, header/footer, copyright, branding (per-release `release_name` swap).
-3. **Cross-release diff** task identifies which areas changed since the prior release (frontmatter `last_updated` + content hash) so an incremental render only re-emits what changed.
-4. **Journey map** is generated last, after all area files are at `status: final`.
-
-Build the render task once the Markdown structure is stable. Until then, manual Pandoc:
-
-```bash
-pandoc docs/enablement/{version}/{version}-salesforce-pricing-hands-on.md \
-  -o "{version} - Salesforce Pricing - Hands-On.pdf" \
-  --pdf-engine=xelatex --toc --toc-depth=2
-```
+One command will produce every distribution artifact for a release. It is not built: build the render task
+once the Markdown structure is stable, and until then run Pandoc by hand. Read
+[`auto-gen-plan.md`](references/auto-gen-plan.md) before either, for the design and the command.
 
 ## Cross-Workstation Handoff
 
-This skill plus the contents of `docs/enablement/`, `docs/salesforce/`, and `datasets/sfdmu/qb/` are everything an agent needs to pick up the work mid-cycle on any workstation. Workflow:
-
-1. New session on any workstation: agent reads `AGENTS.md` → finds this skill in the index → reads this `SKILL.md` → reads the relevant per-release feature index.
-2. Agent inspects current state: `docs/enablement/coverage-matrix.md` and the `status:` field in each area file's frontmatter.
-3. Agent picks up next pending area or continues whatever was in progress.
-
-The project already establishes a two-workstation pattern (personal + Salesforce). This skill extends that pattern to enablement work.
+This skill plus `docs/enablement/`, `docs/salesforce/` and `datasets/sfdmu/qb/` are everything an agent needs
+to pick up the work mid-cycle on any workstation. Read
+[`resume-enablement-work.md`](references/resume-enablement-work.md#handoff-workflow) when you do.
 
 ## Sub-Files
 
@@ -240,6 +221,8 @@ The project already establishes a two-workstation pattern (personal + Salesforce
 |---|---|
 | [`authoring-patterns.md`](references/authoring-patterns.md) | Conventions for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split). Read this before authoring any exercise file. |
 | [`resume-enablement-work.md`](references/resume-enablement-work.md) | Cross-workstation handoff. Read when starting a fresh conversation in this repo without prior thread context. Provides the 4-step re-orientation, common follow-up task pointers, tool grants checklist, and a standard restart prompt template. |
+| [`auto-gen-plan.md`](references/auto-gen-plan.md) | The planned render pipeline and the manual Pandoc command. Read before building the render task or rendering a PDF or Word file. |
+| [`new-release-and-history.md`](references/new-release-and-history.md) | Adding a release to the snapshot tool, which release files the repo keeps, the change log. Read when a new release starts, or to learn what changed. |
 
 ## Required Authoring Inputs (read these before authoring)
 
@@ -269,10 +252,3 @@ This skill edits Markdown under `docs/` only; it makes no org writes.
 - [`revenue-cloud-data-model`](../revenue-cloud-data-model/SKILL.md) — for object/field references in exercise step-by-step instructions
 - [`sfdmu-data-plans`](../sfdmu-data-plans/SKILL.md) — for understanding what QuantumBit catalog records exist when authoring walkthroughs
 - [`doc-consistency`](../doc-consistency/SKILL.md) — pre-merge checks when exercises are updated
-
-## Change Log
-
-- **2026-05-06** — Skill created during 260 Salesforce Pricing pilot. Captured workflow, source inventory pattern, frontmatter schema, Chrome MCP shadow-walk for Help portal extraction.
-- **2026-05-06** — Restructured for Two-Tier Model after 260 catalog completion (10 area drafts done). Master exercises become source of truth at `docs/enablement/master/`; per-release extracts are filtered views. Added QB Scenario Reference as a required authoring input. Customer accounts canonicalized to `scratch_data` (Infinitech + Global Media). Pricing-feature mapping (Bundle/Attribute/Volume) onto QB-COMPLETE and constraint-engine semantics (Port/Type) for QB-QRack-750 documented in QB Scenario Reference.
-- **2026-09-30** — Release-note capture now uses the `snapshot_revenue_release_notes_{version}` CCI task (`subtree_only`) in place of the manual Chrome MCP shadow-walk; the 264 index is cross-referenced against `docs/salesforce/264/release-notes/` in its **Release-Note Cross-Reference** section.
-- **2026-10-02** — The snapshot CCI tasks were replaced by the standalone `scripts/doc_snapshot` CLI; release-note capture is now `python -m scripts.doc_snapshot help --release {version} --area release_notes`, and a new release is added with its `bootstrap` subcommand.
