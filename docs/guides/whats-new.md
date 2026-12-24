@@ -163,7 +163,7 @@ New and changed flows and flags (all in `cumulusci.yml`):
 | `manage_promotions` | task | On-demand promotion create, activate and revert; in no flow |
 | `quote_est_tax` | flag | Estimated tax on quotes and orders; now off by default (it was always on) |
 | `index_and_search` | flag | Product search on, SKU and code searchable; off by default |
-| `asset_lifecycle_actions` | flag | Amend Assets, Add Filtered Assets, Renewal Quantity; off by default |
+| `asset_lifecycle_actions` | flag | Amend Assets, Add Filtered Assets, Amend/Renew/Cancel on the Asset record, Renewal Quantity; off by default |
 | `procedureplans_active` | flag | Activate the quote pricing procedure plan after build; off by default |
 | `mcp`, `mcp_custom_server` | flags | MCP servers; `mcp` is opt-in, the custom server is on when `mcp` is on |
 

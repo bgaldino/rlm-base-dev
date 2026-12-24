@@ -1,11 +1,12 @@
 # Asset Lifecycle Actions
 
-Three opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycle_actions` at the end of `prepare_quantumbit` when both `quantumbit` and `asset_lifecycle_actions` are on. `asset_lifecycle_actions` is off by default, so a default build ships none of this. Each one covers something the standard UI does not; the gap and the measurements behind it are in the VOC batch evidence (todo 451) and todo 565.
+Opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycle_actions` at the end of `prepare_quantumbit` when both `quantumbit` and `asset_lifecycle_actions` are on. `asset_lifecycle_actions` is off by default, so a default build ships none of this. Each one covers something the standard UI does not (the Asset-record actions fill the gap of acting from the asset's own page, with a choice of opportunity, rather than from the Managed Asset Viewer); the gap and the measurements behind it are in the VOC batch evidence (todo 451) and todo 565.
 
 | Action | Where | What it does |
 |--------|-------|--------------|
 | **Amend Assets** | Opportunity record page | Amends root assets into a quote linked to that opportunity |
 | **Add Filtered Assets** | Quote record page | Adds the account's assets that can still be amended, and only those, to the quote |
+| **Amend Asset**, **Renew Asset**, **Cancel Asset** | Asset record page (root assets) | Each creates an amendment, renewal or cancellation quote for the asset being viewed |
 | **Renewal Quantity** | Asset field + Quote flow | Records the quantity an asset should renew at; a renewal quote's line is set to it once the quote is priced |
 
 The `asset_lifecycle_actions` flexipage patches (`templates/flexipages/patches/asset_lifecycle_actions/`) place the quick actions, show Renewal Quantity on the Asset page after Current Quantity, and show Renewal Quantity Applied after Description in the Quote page's Quote Information section. They are gated in `scripts/ux/_flags.py` on the same two flags.
@@ -23,6 +24,40 @@ The standard Amend in the Managed Asset Viewer has no opportunity choice: it cre
 The quantity change applies to every selected asset (Initiate Amendment takes one value per call). For different changes per asset, enter 0 and edit the lines on the quote. Select the bundle root; its components come with it.
 
 Verified live (264, ent-sb0 build, 2026-11-30): on an open opportunity, one bundle root, quantity change 1, gave a quote linked to that opportunity with an Amend line +1 for the root and No Change lines for its components.
+
+## Amend, Renew and Cancel on the Asset record
+
+**Entry points:** QuickActions `Asset.RLM_AmendAsset`, `Asset.RLM_RenewAsset`, `Asset.RLM_CancelAsset` → Flows `RLM_AmendAsset`, `RLM_RenewAsset`, `RLM_CancelAsset` → standard actions Initiate Amendment, Initiate Renewal, Initiate Cancellation.
+
+Three small screen flows, one per action, each run from the asset's own record page. Each reads the asset, asks for its inputs, calls the standard action with output Quote and opens the quote with the quote redirect component. Pricing is left at the default, so the quote is priced on creation.
+
+| Flow | Inputs | Action input set |
+|------|--------|------------------|
+| `RLM_AmendAsset` | Start date (default today), quantity change (default 0) | `amendStartDate`, `quantityChange` |
+| `RLM_RenewAsset` | Optional start date, optional end date | `renewStartDate`, `renewEndDate` (blank passes null) |
+| `RLM_CancelAsset` | Cancellation date (default today) | `cancelStartDate` |
+
+Each also offers an optional **Opportunity**: the open opportunities of the asset's account. Leave it blank to follow the org's Create Quotes Without Opportunity setting.
+
+- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen. The flexipage patch places the three actions first in the Asset page's highlights panel, after Edit, each with a visibility rule that the parent asset's name is blank (`Record.Parent.Name` equal to nothing), which is intended to hold only on root assets. It was measured to show on a root asset; hiding on a component, or for a user who cannot read the parent, was not measured.
+- The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
+- Do not reprice a renewal or cancellation quote after its order is activated.
+- The renewal screen requires a start date when an end date is entered (the platform refuses an end date alone with "Enter a renewal term start date"). The rule sits on the end-date field and was deployed (active version read back); the screen itself was not re-run with it.
+
+**Measured** [Measured: 2026-12-24, 264, entr1_1208 org], on a root bundle with four components, each run through its screen from the Asset page:
+
+| Run | Result |
+|-----|--------|
+| Amend, start date inside the term, quantity change 3, open opportunity of the account chosen | Draft quote linked to that opportunity, priced (`CompletedWithPricing`). The root has an Amend line at quantity 3 and each component a No Change line |
+| Cancel, today, no opportunity | Draft quote with Cancel lines at negative quantities for the root and all four components |
+| Cancel, date outside the lifecycle window | Refused: "Asset ... doesn't have an associated asset state period." Shown on the error screen |
+| Renew, both dates blank | Draft quote, priced. The platform starts the renewal the day after the term ends and runs it one year. A component with no lifecycle end date gets a No Change line |
+| Renew, end date only | Refused: "Enter a renewal term start date." Shown on the error screen |
+| Renew, start date before the term ends | Refused: "Early renewal for usage-based assets on the org with the Agentforce Revenue Management Billing license aren't supported." Shown on the error screen, naming a component of the bundle |
+
+The opportunity dropdown lists "--None--" and the account's open opportunities. Not run through a screen: the amend error screen, cancel with an opportunity, renew with a start date after the term ends or with an opportunity, and renewing an already-renewed asset. Whether the quote redirect opens the quote was not checked.
+
+The shared shape (read asset, input screen, standard action, redirect, fault screen) is meant to be copied for further actions such as swap or rollback; none is built here.
 
 ## Add Filtered Assets
 
@@ -60,7 +95,7 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 
 ## Permission set
 
-`RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend and renew actions.
+`RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend, renew and cancel actions.
 
 ## Components
 
@@ -68,10 +103,11 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 |-----------|---------|
 | Flow `RLM_AmendFromOpportunity` + QuickAction `Opportunity.RLM_AmendFromOpportunity` | Amend Assets |
 | Flow `RLM_AddFilteredAssets` + QuickAction `Quote.RLM_AddFilteredAssets` | Add Filtered Assets |
+| Flows `RLM_AmendAsset`, `RLM_RenewAsset`, `RLM_CancelAsset` + QuickActions `Asset.RLM_AmendAsset`, `Asset.RLM_RenewAsset`, `Asset.RLM_CancelAsset` | Amend, Renew and Cancel from the Asset record |
 | Field `Asset.RLM_Renewal_Quantity__c` | The quantity to renew at; blank renews at the current quantity |
 | Field `Quote.RLM_Renewal_Quantity_Applied__c` | Set once the renewal quantities were applied to the quote |
 | Flow `RLM_Apply_Renewal_Quantity` | Async after-save Quote flow that calls the class once per priced renewal quote |
 | Apex `RLM_ApplyRenewalQuantity` + `RLM_ApplyRenewalQuantityTest` | The invocable that applies the quantities |
 | Permission set `RLM_AssetLifecycleActions` | See above |
 
-Amend Assets (`RLM_AmendFromOpportunity`) uses the quote redirect component from `post_utils`, so this bundle also needs `utils` on (the default): with it off, the deploy fails naming `c:rlmQuoteRedirect`. `prepare_quantumbit` deploys `post_utils` first. On the pages, the patches place Amend Assets and Add Filtered Assets after actions the `utils` patches insert.
+Amend Assets (`RLM_AmendFromOpportunity`) and the three Asset flows use the quote redirect component from `post_utils`, so this bundle also needs `utils` on (the default): with it off, the deploy fails naming `c:rlmQuoteRedirect`. `prepare_quantumbit` deploys `post_utils` first. On the pages, the patches place Amend Assets and Add Filtered Assets after actions the `utils` patches insert.

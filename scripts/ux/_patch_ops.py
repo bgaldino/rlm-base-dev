@@ -175,7 +175,8 @@ def _refresh_remove_action(patch: Patch, page: PagePair) -> Optional[Patch]:
 def _append_visibility_rule(item: ET.Element, criteria: List[Dict[str, Any]]) -> None:
     """Add a <visibilityRule> with one <criteria> per entry. Multiple criteria are
     ANDed (FlexiPage default with no booleanFilter). Each criteria entry is
-    {field, operator, value}; field may be 'Record.X' or a full '{!Record.X}'."""
+    {field, operator, value}; an empty or missing value omits <rightValue>, which tests
+    for a blank field; field may be 'Record.X' or a full '{!Record.X}'."""
     if not criteria:
         return
     vr = sub_elem(item, "visibilityRule")
@@ -185,7 +186,9 @@ def _append_visibility_rule(item: ET.Element, criteria: List[Dict[str, Any]]) ->
         c = sub_elem(vr, "criteria")
         sub_elem(c, "leftValue", left)
         sub_elem(c, "operator", str(crit.get("operator", "EQUAL")))
-        sub_elem(c, "rightValue", str(crit.get("value", "")))
+        value = _crit_value(crit)
+        if value:  # no rightValue = compare with blank (writeback reads it back as "")
+            sub_elem(c, "rightValue", value)
 
 
 def _apply_insert_action(root: ET.Element, patch: Patch, logger) -> None:
@@ -274,10 +277,16 @@ def _describe_insert_action(patch: Patch) -> str:
     return f"insert actions: {', '.join(n for n in names if n)}"
 
 
+def _crit_value(crit: Dict[str, Any]) -> str:
+    """A patch value as text; a missing or YAML-null value is blank, not "None"."""
+    value = crit.get("value")
+    return "" if value is None else str(value)
+
+
 def _criteria_key(crit: Dict[str, Any]):
     field = str(crit.get("field", "")).strip()
     left = field if field.startswith("{!") else "{!" + field + "}"
-    return (left, str(crit.get("operator", "EQUAL")), str(crit.get("value", "")))
+    return (left, str(crit.get("operator", "EQUAL")), _crit_value(crit))
 
 
 def _org_visibility(item: ET.Element) -> List[Dict[str, Any]]:

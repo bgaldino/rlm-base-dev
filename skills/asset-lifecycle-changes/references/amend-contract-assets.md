@@ -16,7 +16,7 @@ All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagg
   statements about amendment quotes in [`verification.md`](verification.md) and
   [`change-policy-mapping.md`](change-policy-mapping.md) are for that case. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `quantityChange` is required for a quantity amendment ("Missing required input parameter: quantityChange").
-- Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date is refused (below).
+- Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date string is refused (below); a Flow Date variable passed to the standard action was accepted [Measured: 2026-12-24, 264, entr1_1208 org].
 - All assets in one request must belong to one account. A parent account's asset and a child account's asset together
   were refused ("all assets in the request aren't related to the same account"), and `amendOpportunityId` from the parent account was refused for
   the child's assets. For an account hierarchy run one request per account and group the quotes with a field or with opportunities on each

@@ -212,7 +212,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
   second fresh scratch].
 - `rampOptionsDetails {segmentType, durationInMonths}`: `durationInMonths` is the **total** ramp duration (12 gave one
   segment on a 24-month span; use 24 for two yearly segments).
-- Dates for `initiateRenewal` use `yyyy-MM-dd'T'HH:mm:ss` (a bare date is `INVALID_DATE_FORMAT`).
+- Dates for `initiateRenewal` use `yyyy-MM-dd'T'HH:mm:ss` (a bare date string is `INVALID_DATE_FORMAT`; a Flow Date variable was parsed, with the refusals being business rules and not a date-format error [Measured: 2026-12-24, 264, entr1_1208 org]).
 - The as-is renewal setting never applies to a ramped asset or line (or a derived-price product); those renewals are
   repriced as ordinary lines [Platform behaviour, traced].
 - Ordering a ramped renewal of a term-only ramped asset extends the same asset and its ASP chain in place.

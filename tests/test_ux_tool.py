@@ -2185,6 +2185,33 @@ def test_no_flexipage_ships_from_both_a_bundle_and_templates():
     assert not bundled & templated
 
 
+def test_insert_action_blank_visibility_omits_right_value_and_round_trips():
+    from scripts.ux._patch_ops import PagePair, refresh_insert_action, _apply_insert_action
+    import logging
+    import xml.etree.ElementTree as ET
+
+    entry = {"name": "Blank", "visibility": [{"field": "Record.Parent.Name", "operator": "EQUAL", "value": ""}]}
+    root = _actions_page(_action("Edit"))
+    _apply_insert_action(root, {"after": "Edit", "actions": [entry]}, logging.getLogger("t"))
+    xml = ET.tostring(root, encoding="unicode")
+    assert "{!Record.Parent.Name}" in xml and "rightValue" not in xml
+    # An org page with the blank rule reads back as the same patch entry.
+    out = refresh_insert_action({"actions": [entry]}, PagePair(root, root, "", ""))["actions"]
+    assert out == [entry]
+
+
+def test_insert_action_null_visibility_value_is_blank_not_none():
+    from scripts.ux._patch_ops import _apply_insert_action
+    import logging
+    import xml.etree.ElementTree as ET
+
+    entry = {"name": "Nul", "visibility": [{"field": "Record.Parent.Name", "operator": "EQUAL", "value": None}]}
+    root = _actions_page(_action("Edit"))
+    _apply_insert_action(root, {"after": "Edit", "actions": [entry]}, logging.getLogger("t"))
+    xml = ET.tostring(root, encoding="unicode")
+    assert "None" not in xml and "rightValue" not in xml
+
+
 # --- every flag combination: no page, facet or patch anchor is missing ---------------------------
 
 #: Pages whose ``feedTabContent`` facet comes from the platform page they extend (parentFlexiPage),
