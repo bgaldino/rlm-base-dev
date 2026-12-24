@@ -59,16 +59,16 @@ header — read it there rather than re-deriving it.
 
 `DecisionTableParameter.FieldPath` is not always a field name. For a lookup column it can hold the
 **relationship** name while `FieldName` holds the field: on `FulfillmentFalloutRules` the column has
-`FieldName = FalloutQueueId` and `FieldPath = FalloutQueue` [Platform behaviour, traced]. The
-describe map is keyed by field name, so a walker that looks segments up by field name alone reports
-that column as "names no field on FulfillmentFalloutRule" and the table as **Not comparable** on
-every fresh build.
+`FieldName = FalloutQueueId` and `FieldPath = FalloutQueue` [Measured: 2026-12-24, 264, harness-built
+scratch org]. The describe map is keyed by field name, so a walker that looks segments up by field
+name alone reports that column as "names no field on FulfillmentFalloutRule" and the table as
+**Not comparable** on an org whose parameter row stores this pair [inferred].
 
 The check resolves a segment by field name first, then by `getRelationshipName()`, for a same-object
 column, every hop and the terminal alike. A name that is neither a field nor a relationship is still
 refused: do not turn that into Fresh.
 
-Verified live on a 264 scratch org:
+Verified live [Measured: 2026-12-24, 264, harness-built scratch org]:
 
 1. Describe: `SELECT FieldName, FieldPath FROM DecisionTableParameter WHERE DecisionTable.DeveloperName
    = 'FulfillmentFalloutRules'` shows the `FalloutQueueId` / `FalloutQueue` pair.
@@ -77,4 +77,6 @@ Verified live on a 264 scratch org:
 3. Round trip: change `FulfillmentFalloutRule.RetriesAllowed` on one row (3 to 4), read it back, rerun
    the check (Stale, reason names `FulfillmentFalloutRule`), refresh the table with
    `RLM_DecisionTableManagerController.refreshTables(new List<String>{'FulfillmentFalloutRules'}, false)`,
-   rerun (Fresh), restore the value (4 to 3), read it back, refresh once more, rerun (42 of 42 Fresh).
+   wait until the table's `RefreshStatus` is `Completed` with a later sync stamp (the query and the
+   wait are in the parent skill's [Org read-back](../SKILL.md#org-read-back)), rerun (Fresh), restore
+   the value (4 to 3), read it back, refresh once more, wait the same way, rerun (42 of 42 Fresh).

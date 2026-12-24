@@ -1762,9 +1762,10 @@ public with sharing class RLM_DecisionTableManagerController {
      * be walked.
      *
      * ContractItemPriceId.ContractId.StatusCode yields [ContractItemPrice, Contract] —
-     * BOTH, because a change to either can move a row into or out of the filter. The
-     * stored segments are FIELD names (ContractItemPriceId), not relationship names, so
-     * each hop is resolved through the describe rather than by trimming "Id".
+     * BOTH, because a change to either can move a row into or out of the filter. A
+     * stored segment is usually a FIELD name (ContractItemPriceId) but may be a
+     * relationship name (ContractItemPrice); each hop is resolved through the describe,
+     * field name first (see fieldByNameOrRelationship), rather than by trimming "Id".
      *
      * Null on anything it cannot resolve — an unknown field, a non-reference segment,
      * or a POLYMORPHIC lookup, which points at several objects and so has no single
@@ -1779,9 +1780,10 @@ public with sharing class RLM_DecisionTableManagerController {
     /**
      * The field a column path segment names. A decision table's FieldPath may carry the
      * RELATIONSHIP name of a lookup (FalloutQueue) while the describe map is keyed by
-     * field name (FalloutQueueId) [Platform behaviour, traced]. Field name wins; a
-     * relationship name is only a fallback, so a name that matches neither still returns
-     * null and the caller refuses rather than claiming coverage.
+     * field name (FalloutQueueId) [Measured: 2026-12-24, 264, harness-built scratch
+     * org]. Field name wins; a relationship name is only a fallback, so a name that
+     * matches neither still returns null and the caller refuses rather than claiming
+     * coverage.
      */
     @TestVisible
     private static SObjectField fieldByNameOrRelationship(Map<String, SObjectField> fields, String name) {

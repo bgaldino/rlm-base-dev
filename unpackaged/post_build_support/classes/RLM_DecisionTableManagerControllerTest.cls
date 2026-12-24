@@ -2219,13 +2219,28 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             'Contact.Account is the relationship of AccountId: ' + lookupColumn.unresolvedPaths);
         Assert.isTrue(lookupColumn.objects.isEmpty(), 'A same-object column adds no dependency.');
 
-        // The same name works as a hop and as a terminal in a dotted path.
+        // A relationship name works as a hop. DomainObject is 'null' so the only way
+        // Account reaches the objects is the walk itself.
         RLM_DecisionTableManagerController.Contributors hop =
             new RLM_DecisionTableManagerController.Contributors();
         RLM_DecisionTableManagerController.recordContributor(
-            hop, 'Contact', 'Account', 'Account.Name', allTypes);
+            hop, 'Contact', 'null', 'Account.Name', allTypes);
         Assert.isTrue(hop.unresolvedPaths.isEmpty(), 'Relationship hop: ' + hop.unresolvedPaths);
         Assert.isTrue(hop.objects.contains('Account'), 'The hop is a dependency: ' + hop.objects);
+
+        // And as the terminal of a dotted path: Owner is the relationship of
+        // Account.OwnerId. The walk returns null when the terminal does not resolve.
+        Assert.areEqual(new List<String>{ 'Account' },
+            RLM_DecisionTableManagerController.traversedObjects('AccountId.Owner', contactFields),
+            'A relationship-name terminal resolves.');
+        RLM_DecisionTableManagerController.Contributors terminal =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            terminal, 'Contact', 'null', 'Account.Owner', allTypes);
+        Assert.isTrue(terminal.unresolvedPaths.isEmpty(),
+            'Relationship terminal: ' + terminal.unresolvedPaths);
+        Assert.isTrue(terminal.objects.contains('Account'),
+            'The hop before the terminal is a dependency: ' + terminal.objects);
 
         // The field name still wins, and a missing name is still a gap.
         RLM_DecisionTableManagerController.Contributors byField =
