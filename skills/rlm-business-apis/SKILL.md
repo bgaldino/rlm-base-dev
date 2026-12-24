@@ -70,14 +70,14 @@ Key endpoints (request shapes: the reference doc):
 - `POST /connect/revenue-management/assets/actions/cancel`
 - `POST /industries/cpq/quotes/actions/get-instant-price` — Instant pricing
 
-Messages, request shapes and scope for the paragraphs below (except picklists and backdated changes) are under the same names
+Messages, request shapes, order addresses and scope for the paragraphs below (except picklists and backdated changes) are under the same names
 in [transaction-request-details.md](references/transaction-request-details.md). Read them before you
 build a Place, amend, renew or cancel request, when one is refused or saves something else, and when a renewal's price is not where you expect.
 
 **Place PATCH request shape.** A graph with no `Quote` record is refused ("No quote found in the
-record list"), so include the Quote record (a PATCH on it) alongside the line PATCHes
-[Measured: 2026-11-12, 264, scratch]. `executeConfigurationRules` is documented under
-`configurationOptions`; requests that sent it were refused by the parser (nesting not recorded).
+record list"), so include the Quote record (a PATCH on it) alongside the line PATCHes.
+`executeConfigurationRules` is documented under `configurationOptions`; the parser refusals measured (nesting not
+recorded) say nothing about that nesting [Measured: 2026-11-12, 264, scratch].
 
 **Picklist attributes in a Place PATCH** (configuration rules off) applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
 
@@ -153,7 +153,7 @@ lines without it are linked automatically; with none, the RLM AppUsageAssignment
 
 ### Billing APIs
 - Invoice generation, credit/debit memos, payment application
-- Billing batch operations for bulk processing
+- Billing batch operations
 
 ### Context Service
 Context definitions store session state and configuration across API calls. Used by Product Discovery, Pricing, and Configuration APIs to maintain buyer context.

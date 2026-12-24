@@ -1,7 +1,9 @@
 # Transaction Requests: Measured Detail
 
 Sub-file of [SKILL.md](../SKILL.md) → Transaction Lifecycle APIs, which keeps the rule for each topic (picklist
-attributes and backdated changes are there only); this file has the full text: the request shapes, the messages and the scope of each measurement. Read the matching section before you
+attributes and backdated changes are there only); this file has the full text:
+the request shapes, the messages and the scope of each measurement. Only this file has the order address requirement and
+the forecast-record renewal link. Read the matching section before you
 build a Place Sales Transaction request (create or PATCH, quote or order) or an amend, renew or cancel request, when one is refused or saves something other than
 what you sent, and when a renewal's price does not land where you expect it. More call shapes and limits:
 [measured-api-recipes.md](measured-api-recipes.md).
