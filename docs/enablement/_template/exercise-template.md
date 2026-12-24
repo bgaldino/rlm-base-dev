@@ -12,7 +12,7 @@ authors:
   - Brian Galdino
 data_shape: qb                  # Which dataset this exercise assumes (qb | mfg | q3)
 prerequisites:
-  - prepare_rlm_org flow completed
+  - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
   - QuantumBit catalog loaded (qb=true)
 ---
 

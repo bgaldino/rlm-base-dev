@@ -326,7 +326,7 @@ an org somebody else built.
 **Build an org**
 
 ```text
-Use the cci-orchestration skill. I want to build a scratch org with the default
+Use the build-harness skill. I want to build a scratch org with the default
 Revenue Cloud flow. Show me the commands and the feature flags I should consider
 before I run anything, and wait for my go before you run a task that changes the org.
 ```
