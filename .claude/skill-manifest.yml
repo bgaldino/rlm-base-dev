@@ -471,7 +471,7 @@ foundations:
         - robot-testing
         - transaction-line-editor
       caveats:
-        - "Compound-uplift ENGINE (PriceRevision element) lives in pricing-procedures skill (elements/price-revision-compound-uplift.md); this skill covers the transaction build + prerequisites"
+        - "Compound-uplift ENGINE (PriceRevision element) lives in pricing-procedures skill (references/elements/price-revision-compound-uplift.md); this skill covers the transaction build + prerequisites"
         - "Headless scripts/ramp_deals/ toolkit is on unmerged branch feat/ramp-deals-core; skill documents the raw Connect calls until it lands"
 
     - id: txn-data-harness

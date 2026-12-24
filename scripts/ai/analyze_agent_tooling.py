@@ -734,9 +734,9 @@ def _names_subfile(parent_text: str, sub: Path, skill_dir: Path, root: Path) -> 
 
     So resolve each referenced token to a real path and compare it to this
     sub-file. Three bases are tried because all three are in live use: relative
-    to the skill directory (``domains/usage.md``), relative to the skills root
+    to the skill directory (``references/domains/usage.md``), relative to the skills root
     (``troubleshooting/references/large-deal-preprocess-reference.md``), and repo-relative
-    (``skills/...``). Globs (``domains/*.md``) are matched against the
+    (``skills/...``). Globs (``references/domains/*.md``) are matched against the
     relative path, since that is how whole sub-directories get registered.
     """
     skills_root = root / SKILLS_ROOT

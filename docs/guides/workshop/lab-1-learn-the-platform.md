@@ -120,7 +120,7 @@ or any file. Cite the files you used and mark anything you inferred.
 ```
 
 **Paste (chat users):** `skills/revenue-cloud-data-model/SKILL.md`, then
-`domains/pricing.md` and `domains/pcm.md` if asked.
+`references/domains/pricing.md` and `references/domains/pcm.md` if asked.
 
 **A good answer** names the lookups from the quote line to its product, price book entry
 and selling model; explains that the price book entry is keyed by product *and* selling

@@ -2,7 +2,7 @@
 
 Read this to map a collections concept to an object, field or picklist. Parent:
 [SKILL.md](../SKILL.md). Schema detail for the billing objects: `revenue-cloud-data-model` →
-`domains/billing.md`; confirm any field below with `sf sobject describe -s <Object> -o <sf-alias>`.
+`references/domains/billing.md`; confirm any field below with `sf sobject describe -s <Object> -o <sf-alias>`.
 
 ## The records
 

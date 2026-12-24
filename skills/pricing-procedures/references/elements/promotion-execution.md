@@ -120,4 +120,4 @@ output for the discount; confirm GPM promotion setup first (outside this skill).
 - Placement relative to Manual Discount and the tail: live org.
 - Runtime differences between the variants beyond scope handling: not read in detail.
 
-Setting up and verifying an applied promotion on a live org: [../../promotions/SKILL.md](../../../promotions/SKILL.md).
+Setting up and verifying an applied promotion on a live org: [../../../promotions/SKILL.md](../../../promotions/SKILL.md).

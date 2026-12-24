@@ -134,7 +134,7 @@ node-status rule and trigger ([verification.md](references/verification.md) → 
 | API request shapes (amend, renew, cancel, transfer, swap, upgrade, downgrade, rollback) | `rlm-business-apis`, `docs/api/transaction-management-apis-reference.md` |
 | Build many renewal-ready assets or lifecycle history for a demo | `renewal-asset-creation` |
 | Ramped (group ramp) quotes and their bundles | `ramped-quotes` → `bundle-children-lifecycle.md` |
-| Renewal price uplift (price revision policy, CPI) | `pricing-setup` → `price-revision-policies.md`; `pricing-procedures` → `elements/price-revision-compound-uplift.md` |
+| Renewal price uplift (price revision policy, CPI) | `pricing-setup` → `price-revision-policies.md`; `pricing-procedures` → `references/elements/price-revision-compound-uplift.md` |
 | What the line editor shows on amendment, renewal and cancellation lines | `transaction-line-editor` |
 
 

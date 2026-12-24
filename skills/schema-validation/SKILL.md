@@ -195,7 +195,7 @@ outgoing numbers, not by walking a list from memory.
 
 **Then run `python tests/test_erd_doc_counts.py`, which now gates part of that sweep.**
 It pins the headline triple *and* the per-domain counts — the Domain Overview table in
-`revenue-cloud-data-model/SKILL.md` and every `domains/*.md` headline — to
+`revenue-cloud-data-model/SKILL.md` and every `references/domains/*.md` headline — to
 `erd-data.json`, plus `erd-data.json` against its own `stats` block so a stale
 generator cannot certify the docs. The per-domain layer is what the manual sweep never
 reached: at 264 the headline triple was correct in all seven places while 15 per-domain

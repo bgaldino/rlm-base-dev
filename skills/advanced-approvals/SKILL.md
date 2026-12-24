@@ -122,7 +122,7 @@ scratch org built by this repo.
 | Change how the line approval level is computed | `pricing-procedures` and `expression-sets` (the `approval_flags.json` overlay) |
 | Map a field into the pricing context | `context-service` (`datasets/context_plans/Approvals`) |
 | Load or change alert definitions | `sfdmu-data-plans` (`datasets/sfdmu/qb/en-US/qb-approvals`) |
-| Approval objects and fields | `revenue-cloud-data-model` → `domains/approvals.md` |
+| Approval objects and fields | `revenue-cloud-data-model` → `references/domains/approvals.md` |
 
 ## What the repo ships
 

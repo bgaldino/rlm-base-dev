@@ -61,7 +61,7 @@ XML:
     <stepType>BusinessKnowledgeModel</stepType>
 </steps>
 ```
-`StopPricing` is in the `actionType` enum of `ExpressionSetDefinition` [Dev guide]. Every shipped `BusinessKnowledgeModel` step carries `customElement` and `resultIncluded`, so the skeleton includes both; whether an empty `<customElement/>` deploys is unconfirmed. Lifecycle: [../../expression-sets/SKILL.md](../../../expression-sets/SKILL.md).
+`StopPricing` is in the `actionType` enum of `ExpressionSetDefinition` [Dev guide]. Every shipped `BusinessKnowledgeModel` step carries `customElement` and `resultIncluded`, so the skeleton includes both; whether an empty `<customElement/>` deploys is unconfirmed. Lifecycle: [../../../expression-sets/SKILL.md](../../../expression-sets/SKILL.md).
 
 ## Shipped in this repo (snapshot)
 None. No procedure in `force-app/`, `unpackaged/post_procedureplans/` or `unpackaged/post_prm_pricing/` contains a `StopPricing` step. Discovery: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name>`.

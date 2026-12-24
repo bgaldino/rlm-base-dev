@@ -201,7 +201,7 @@ Tier names are from the platform's element registration, no Tier step ships in t
 ```
 The `PriceAdjustmentScheduleId` constant resource is a procedure variable whose value is
 `__VOLUMEPasID__` placeholder resolved at deploy by `find_replace` (see
-[../../pricing-wiring/SKILL.md](../../../pricing-wiring/SKILL.md) section B and
+[../../../pricing-wiring/SKILL.md](../../../pricing-wiring/SKILL.md) section B and
 `cumulusci.yml`). `__LOOKUPID_*__` are likewise deploy-time; Recalc ships literal ids. [Repo]
 
 ## Re-banding positive amendment adds (overlay)

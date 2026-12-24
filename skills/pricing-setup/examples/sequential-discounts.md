@@ -12,13 +12,13 @@ previously discounted price, using `SEQUENCE(TierValue)`.
 
 | Record | Detail | Owner file |
 |---|---|---|
-| Price adjustment tiers (schedule `Standard Price Adjustment Tier`; Help activates it, but on 264 inactive tiers still price and an active schedule blocks adding or removing tiers and changing their bounds [Repo, measured for loads; Platform behaviour, traced]) | Laptop, One Time, Amount, effective 01-03-2025: 100 (bounds 10-20), 150 (21-40), 200 (41 and up) | [../price-adjustment-schedules.md](../references/price-adjustment-schedules.md) |
+| Price adjustment tiers (schedule `Standard Price Adjustment Tier`; Help activates it, but on 264 inactive tiers still price and an active schedule blocks adding or removing tiers and changing their bounds [Repo, measured for loads; Platform behaviour, traced]) | Laptop, One Time, Amount, effective 01-03-2025: 100 (bounds 10-20), 150 (21-40), 200 (41 and up) | [../references/price-adjustment-schedules.md](../references/price-adjustment-schedules.md) |
 | Custom Advanced decision table (usage Pricing) | Source Price Adjustment Tier; conditions Product2Id = and Name = (AND); results TierValue, AdjustmentType; activate | [decision-tables](../../decision-tables/SKILL.md) |
 | Lookup from the tier object to the transaction line | Lets one line link many tiers | [context-service](../../context-service/SKILL.md) |
 | Context node, mapping, tags for the tier object | Tag (example `Contributor`) carries the tier name | [context-service](../../context-service/SKILL.md) |
-| Recipe mapping | Pricing Recipes > NGPDefaultRecipe > Price Adjustment Matrix > Modify; AdjustmentValue = TierValue, AdjustmentType = AdjustmentType | [../pricing-recipes.md](../references/pricing-recipes.md) |
+| Recipe mapping | Pricing Recipes > NGPDefaultRecipe > Price Adjustment Matrix > Modify; AdjustmentValue = TierValue, AdjustmentType = AdjustmentType | [../references/pricing-recipes.md](../references/pricing-recipes.md) |
 | Procedure Output Resolution | `Sequential_Pricing`, element Price Adjustment Matrix, `SEQUENCE(TierValue)`, active | [operations-and-troubleshooting.md](../../pricing-procedures/references/operations-and-troubleshooting.md#4-procedure-output-resolution) |
-| Constant | `ResolutionStrategySequence`, Text, `Sequential_Pricing` | [../pricing-actions.md](../references/pricing-actions.md#constant-resources) |
+| Constant | `ResolutionStrategySequence`, Text, `Sequential_Pricing` | [../references/pricing-actions.md](../references/pricing-actions.md#constant-resources) |
 
 Rule [Help]: each attribute value must resolve to one unique decision-table row, and at least one
 column must hold unique values for the Use As List tag.

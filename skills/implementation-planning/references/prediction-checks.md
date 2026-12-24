@@ -32,7 +32,7 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
    nothing contradicts it. List the parameters and context fields the plan assumes, so
    its build gate checks each one. A prior build found a parameter that a skill listed
    as optional, and the build used, refused at creation (`pricing-procedures` →
-   `elements/rounding-values.md`, Configuration).
+   `references/elements/rounding-values.md`, Configuration).
 3. **A spike's must-hit is the source's value, not a guess at the platform's.** Where the
    platform measures differently, carry the source value through a stated mapping (such
    as day-based proration), or record the decision that makes the build match the
@@ -155,7 +155,7 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
 11. **Round where the source rounds, and nowhere else.** Check the source's arithmetic
     at each step before adding a rounding: one the source doesn't do moves the goldens. A
     compound ramp uplift isn't rounded to the cent (`pricing-procedures` →
-    `elements/price-revision-compound-uplift.md`; `ramped-quotes` Quick Rule 10), so if
+    `references/elements/price-revision-compound-uplift.md`; `ramped-quotes` Quick Rule 10), so if
     the source rounds an uplifted price, a plan that rounds before the uplift needs a
     second rounding after it. That step rounds the base times the cumulative factor once; a
     source that rounds each year and compounds from the rounded price can differ by a cent
@@ -164,7 +164,7 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
 12. **State the line inputs a pricing step filters on,** as the placing script sends them. A
     commitment-term step read `SubscriptionTerm`, and a line placed with start and end dates alone
     had none, so it got no discount; a header-only Place change under System pricing didn't reprice, a Force PATCH did (`pricing-procedures`
-    → `elements/commitment-term-discount.md`, Line inputs on real quotes). State them for every way
+    → `references/elements/commitment-term-discount.md`, Line inputs on real quotes). State them for every way
     the plan creates lines: segment lines of a UI-built group ramp carried a term of 1 (same file,
     Line inputs on real quotes; for the fix and its limit, `concept-map.md`, Discount for a longer
     commitment). If any gate runs an action with Order output or reprices an order, the pricing gate

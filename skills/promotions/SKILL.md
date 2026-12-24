@@ -101,7 +101,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 | Create and apply a promotion on an org after the spin | This skill |
 | A promotion did not apply to a line, or two promotions compete | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) |
 | What happens to a promotion when an asset is amended, renewed or cancelled | [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md#amend-renew-and-cancel) |
-| Configure the promotion element in a pricing procedure | [../pricing-procedures/elements/promotion-execution.md](../pricing-procedures/references/elements/promotion-execution.md) |
+| Configure the promotion element in a pricing procedure | [../pricing-procedures/references/elements/promotion-execution.md](../pricing-procedures/references/elements/promotion-execution.md) |
 | Pricing setup (books, recipes, selling models) | [../pricing-setup/SKILL.md](../pricing-setup/SKILL.md) |
 | Business API reference for promotion endpoints | [../rlm-business-apis/SKILL.md](../rlm-business-apis/SKILL.md) |
 | Add a step to a standard build | Not this skill: promotion setup stays out of builds (DO NOT) |

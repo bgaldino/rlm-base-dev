@@ -115,7 +115,7 @@ Anything untagged is a pointer to a sub-file.
 - Invoices, payments, credit and debit memos, application rules, write-off effects on the
   invoice: `billing-operations` → `payments-and-credits.md`.
 - Orchestration steps for dunning: `dro-plans`. Schema: `revenue-cloud-data-model` →
-  `domains/billing.md`. Persona deploy and USER_MODE hygiene: `apex-security-hardening`.
+  `references/domains/billing.md`. Persona deploy and USER_MODE hygiene: `apex-security-hardening`.
 - Collections and Recovery (FSC, Automotive): `revenue-cloud-docs`; not this skill.
 
 ## Sub-files

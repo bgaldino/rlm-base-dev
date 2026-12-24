@@ -34,7 +34,7 @@ tagged `[Help: <article_id>]` (id without `.htm.md`), `[Dev guide: <page>]`,
 carries** `[Measured: <date>, <release>, <org shape>]` or its `T13` to `T16` shorthand, or says the harness measured it; the rest is a read of those sources. An unsettled point carries `[Open: <the check that would settle it>]`. A measured fact is an observation on the build(s) its tags name: re-measure it on
 the release patch in hand before relying on it or repeating it. Where billing-setup holds a
 measurement, link it instead of restating it.
-Object and field names are in `revenue-cloud-data-model` → `domains/billing.md`.
+Object and field names are in `revenue-cloud-data-model` → `references/domains/billing.md`.
 
 ## Quick Rules
 
@@ -130,7 +130,7 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
   dashboards: `collections` (Billing collections; Collections and Recovery is a different product).
 - Legal entities, accounting periods, ledger accounts, journals: [accounting.md](references/accounting.md).
 - Billing frequency, policies, treatments, milestones, payment terms: `billing-setup`.
-- Billing objects, fields, relationships: `revenue-cloud-data-model` → `domains/billing.md`.
+- Billing objects, fields, relationships: `revenue-cloud-data-model` → `references/domains/billing.md`.
 - Invoice and credit values after amendment, cancellation or a backdated change:
   `asset-lifecycle-changes`; `rlm-business-apis` → `backdated-asset-lifecycle.md`.
 - Usage that is rated then billed: `usage-consumption`. Invoice demo volume:

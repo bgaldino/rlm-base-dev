@@ -298,7 +298,7 @@ at the org.
    and a price adjustment matrix keyed on the account's region. For each: what the rep
    sees, what reports can group by, what an amendment carries, and what breaks if the
    uplift changes next year. (product-catalog-modeling, pricing-setup,
-   pricing-procedures → `elements/price-adjustment-matrix.md`)
+   pricing-procedures → `references/elements/price-adjustment-matrix.md`)
 2. **A support line on two selling models.** Support sold monthly (Evergreen) inside a
    36-month term bundle. What does the renewal do to it, and what does a 5 % renewal uplift
    do to it? (product-catalog-modeling → `selling-models-and-lifecycle.md`,

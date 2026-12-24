@@ -2,7 +2,7 @@
 
 Read this when submitting, acting on or inspecting approvals, or testing them without
 the UI. Parent: [advanced-approvals](../SKILL.md). The object fields are in
-`revenue-cloud-data-model` → `domains/approvals.md`.
+`revenue-cloud-data-model` → `references/domains/approvals.md`.
 
 ## Objects
 

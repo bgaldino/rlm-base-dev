@@ -390,7 +390,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### P6. Price revision: CPI against flat uplift
 
 - **Level / time:** Advanced, 45 min
-- **Skills:** `pricing-wiring` (`price-revision-cpi.md`), `pricing-procedures` (`elements/price-revision.md`)
+- **Skills:** `pricing-wiring` (`price-revision-cpi.md`), `pricing-procedures` (`references/elements/price-revision.md`)
 - **Outcome:** predicted renewal prices under two policies, then measured.
 
 ```text

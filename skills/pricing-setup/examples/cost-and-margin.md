@@ -18,8 +18,8 @@ total, see [full-term-value.md](full-term-value.md).
 
 | # | Layer | What | Where it's documented |
 |---|---|---|---|
-| 1 | Data | `CostBook` + one `CostBookEntry` per product (and currency), with `Cost`, `EffectiveFrom` and `EffectiveTo`. The QuantumBit plan loads 623 entries (Upsert on `CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode`) [Repo: datasets/sfdmu/qb/en-US/qb-pricing/] | [../cost-books.md](../references/cost-books.md) |
-| 2 | Lookup | Decision table `RLM_CostBookEntries` over `CostBookEntry`, mapped to `NGPDefaultRecipe`, then refreshed after every cost change. The shipped step looks up by product and currency only: no book, no date ([../cost-books.md → How pricing uses it](../references/cost-books.md#how-pricing-uses-it)) | `../../decision-tables/references/authoring-and-data-model.md`, `../../pricing-wiring/SKILL.md` |
+| 1 | Data | `CostBook` + one `CostBookEntry` per product (and currency), with `Cost`, `EffectiveFrom` and `EffectiveTo`. The QuantumBit plan loads 623 entries (Upsert on `CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode`) [Repo: datasets/sfdmu/qb/en-US/qb-pricing/] | [../references/cost-books.md](../references/cost-books.md) |
+| 2 | Lookup | Decision table `RLM_CostBookEntries` over `CostBookEntry`, mapped to `NGPDefaultRecipe`, then refreshed after every cost change. The shipped step looks up by product and currency only: no book, no date ([../references/cost-books.md → How pricing uses it](../references/cost-books.md#how-pricing-uses-it)) | `../../decision-tables/references/authoring-and-data-model.md`, `../../pricing-wiring/SKILL.md` |
 | 3 | Unit cost | List Price step `Getunitcostfromcostbook` (top level, seq 6) writes the cost to `ItemUnitCost__std`, not to `ListPrice` [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml] | `../../pricing-procedures/references/elements/list-price.md` |
 | 4 | Line cost and margin | List Group `Calculatecostandmarginforpricedlines` filters lines with `ItemUnitCost__std` not null. Its formula step `Calculatetotalcostandmargin` writes `ItemTotalCost__std = ItemUnitCost__std * LineItemQuantity`, `ItemMargin__std = (ItemNetTotalPrice - total cost) / ItemNetTotalPrice` and `ItemMarginAmount__std`. That cost is **one pricing period**; term lines need the overlay [below](#term-lines-cost-one-period) | `../../pricing-procedures/references/elements/formula-based-pricing.md`, `../../pricing-procedures/references/elements/list-group-and-list-operation.md` |
 | 5 | Persisted fields | `RLM_SalesTransactionContext` maps those tags to `QuoteLineItem.UnitCost`, `TotalCost`, `Margin` and `MarginAmount` (and the same on order products) [Repo: docs/references/context-definitions/RLM_SalesTransactionContext.contextDefinition-meta.xml]. `Margin` reads in **percent units** (below) | `../../context-service/SKILL.md` |
@@ -38,7 +38,7 @@ total, see [full-term-value.md](full-term-value.md).
   one of the two line types gets the wrong cost [inferred]. Several entries for one product
   and currency are not resolved by book or date. In the discount lookup path a single-output lookup
   with several matches raises a duplicate-value error; the cost step's path was not separately
-  traced and its mode is unknown, so if the table is single-output it raises ([../cost-books.md](../references/cost-books.md#how-pricing-uses-it)).
+  traced and its mode is unknown, so if the table is single-output it raises ([../references/cost-books.md](../references/cost-books.md#how-pricing-uses-it)).
 - **Services priced per hour or day:** load the loaded cost per unit, for example blended
   hourly cost × (1 + overhead), or that rate × the hours in a billable day. Compute it before loading; the cost book
   holds only the result.
@@ -100,7 +100,7 @@ formula field.
 - **Evergreen lines** without an end date are priced for one period: the shipped procedure
   assigns them `EvergreenPricingTermCountConstant` (1) [Repo], and the Evergreen default term
   count in Salesforce Pricing Setup also reads 1 on a fresh 264 org [Measured: 2026-11-11, 264, scratch]
-  ([../proration-and-selling-models.md](../references/proration-and-selling-models.md#default-term-counts)).
+  ([../references/proration-and-selling-models.md](../references/proration-and-selling-models.md#default-term-counts)).
   [Measured: 2026-11-11, 264, scratch] A $50/month line totals $50, and the quote total counts it for one period next
   to term lines at their full term. For a "full commitment" deal size or margin, such as
   monthly support counted over a comparison horizon, follow [full-term-value.md](full-term-value.md);

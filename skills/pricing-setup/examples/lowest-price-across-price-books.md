@@ -13,12 +13,12 @@ looked through all price books and returned the minimum; it gives no figures. [H
 
 | Record | Detail | Owner file |
 |---|---|---|
-| Laptop in 2+ price books | Entries with different prices, same selling model | [../price-books.md](../references/price-books.md) |
+| Laptop in 2+ price books | Entries with different prices, same selling model | [../references/price-books.md](../references/price-books.md) |
 | Decision table | Price Book Entries V2, active, refreshed | [decision-tables](../../decision-tables/SKILL.md) |
-| Recipe mapping | V2 table mapped for List Price | [../pricing-recipes.md](../references/pricing-recipes.md) |
+| Recipe mapping | V2 table mapped for List Price | [../references/pricing-recipes.md](../references/pricing-recipes.md) |
 | Procedure Output Resolution | Name `BestPrice`, element List Price, formula `MIN(ListPrice)`, activated (Price Management > Procedure Output Resolution > New) | [operations-and-troubleshooting.md](../../pricing-procedures/references/operations-and-troubleshooting.md#4-procedure-output-resolution) |
-| Constant | `ResolutionStrategyMinPrice`, Text, default `BestPrice` | [../pricing-actions.md](../references/pricing-actions.md#constant-resources) |
-| Permissions | Design Time user | [../org-enablement-and-permissions.md](../references/org-enablement-and-permissions.md) |
+| Constant | `ResolutionStrategyMinPrice`, Text, default `BestPrice` | [../references/pricing-actions.md](../references/pricing-actions.md#constant-resources) |
+| Permissions | Design Time user | [../references/org-enablement-and-permissions.md](../references/org-enablement-and-permissions.md) |
 
 ## Procedure
 

@@ -124,7 +124,7 @@ as shipped. [inferred]
 </steps>
 ```
 Placeholders resolve at deploy in the Default and PRM procedures; the Recalc procedure ships
-literal source-org ids instead. See [../../pricing-wiring/SKILL.md](../../../pricing-wiring/SKILL.md). [Repo]
+literal source-org ids instead. See [../../../pricing-wiring/SKILL.md](../../../pricing-wiring/SKILL.md). [Repo]
 
 ## Shipped in this repo (snapshot)
 Three `BundleDiscount` steps in the repo, one per procedure (none in the other 8

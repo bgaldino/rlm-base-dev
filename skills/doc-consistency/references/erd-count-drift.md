@@ -18,7 +18,7 @@ the sweep does not look at them:
 - 8 of the 9 rows in the Domain Overview table of `revenue-cloud-data-model/SKILL.md`
   disagreed with the data, summing to 185 against an actual 263 — directly beneath a
   correct "263 objects" headline.
-- 7 of the 9 `domains/*.md` headlines were wrong too. **15 numbers in all.**
+- 7 of the 9 `references/domains/*.md` headlines were wrong too. **15 numbers in all.**
 
 Three properties made this worth a check rather than one more sweep:
 
@@ -57,7 +57,7 @@ Each group was found by a different method, which is the whole lesson:
 
 | Group | Count | How it was found |
 |---|---|---|
-| Domain counts | 15 | 8 Domain Overview rows + 7 `domains/*.md` headlines |
+| Domain counts | 15 | 8 Domain Overview rows + 7 `references/domains/*.md` headlines |
 | Mermaid inventory entries | 16 | 8 diagrams × the 2 inventories in `docs/erds/README.md` and `erd-quickstart.md` |
 | Prose citation | 1 | `erd-quickstart.md`'s "all 54 billing domain objects" |
 

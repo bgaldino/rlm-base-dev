@@ -29,7 +29,7 @@ metadata:
 Use this skill when a commercial source says how customers are billed ("annually in
 advance", "services in milestones", "Net 45") and you have to turn that into Revenue Cloud
 records and line values. It covers the decisions and the line rules the platform enforces.
-The objects themselves are in `revenue-cloud-data-model` → `domains/billing.md`. Claims are
+The objects themselves are in `revenue-cloud-data-model` → `references/domains/billing.md`. Claims are
 tagged `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: Mn]` and
 `[Measured: <date>, <release>, <scope>]`. Each `Mn` is a row in
 [measured-264.md](references/measured-264.md), measured on 264 between 2026-11-10 and 2026-11-18; a
@@ -135,7 +135,7 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 | Place quote lines headlessly and they are refused for `BillingFrequency` or billing treatment | This skill → [measured-264.md](references/measured-264.md) |
 | What billing records, settings and flows this repo deploys | This skill → [shipped-billing.md](references/shipped-billing.md) |
 | An activated order has no billing schedules, or billing must be gated per order: the flow's entry conditions | [order-to-billing-flow-entry-conditions.md](references/order-to-billing-flow-entry-conditions.md) |
-| Billing object fields and relationships | `revenue-cloud-data-model` → `domains/billing.md` |
+| Billing object fields and relationships | `revenue-cloud-data-model` → `references/domains/billing.md` |
 | Selling models and proration (how a line is priced) | `pricing-setup`; catalog design: `product-catalog-modeling` |
 | Payment terms as an approval dimension, the Finance chain | `advanced-approvals` |
 | Invoice and credit values after an amendment or cancellation | `asset-lifecycle-changes`; `rlm-business-apis` → `backdated-asset-lifecycle.md` |

@@ -84,7 +84,7 @@ Skeleton built from the parameter names above (not from shipped XML or a saved s
     <stepType>BusinessKnowledgeModel</stepType>
 </steps>
 ```
-Each parameter name appears once (`scripts/ai/validate_expression_set.py` rejects a duplicate name in one `customElement`). Create the precision value as a version variable: Resource Type Constant, Number, e.g. `PrecisionVariable` = 1 (Help example) [Help]. Overlay mechanics and activation: [../../expression-sets/SKILL.md](../../../expression-sets/SKILL.md).
+Each parameter name appears once (`scripts/ai/validate_expression_set.py` rejects a duplicate name in one `customElement`). Create the precision value as a version variable: Resource Type Constant, Number, e.g. `PrecisionVariable` = 1 (Help example) [Help]. Overlay mechanics and activation: [../../../expression-sets/SKILL.md](../../../expression-sets/SKILL.md).
 
 ## Shipped in this repo (snapshot)
 None. A count of `RoundingValues` across the three shipped procedure directories returns no matches [Repo]. Discovery: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name>`.

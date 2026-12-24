@@ -1,7 +1,7 @@
 # Scenario: Calculate Price Button on an Opportunity
 
 > Sub-file of `skills/pricing-setup/SKILL.md`. Release 264. Sources: the pricing-action
-> articles listed in [../pricing-actions.md](../references/pricing-actions.md). Not live-verified.
+> articles listed in [../references/pricing-actions.md](../references/pricing-actions.md). Not live-verified.
 
 ## Goal
 
@@ -13,9 +13,9 @@ Let a user click Calculate Price on an Opportunity and run a chosen procedure. H
 |---|---|---|
 | Extended context definition + Opportunity mapping | Not the base `SalesTransactionContext__stdctx` | [context-service](../../context-service/SKILL.md) |
 | Pricing procedure on that context | List Price plus discounts as needed | [procedure-anatomy-and-ordering.md](../../pricing-procedures/references/procedure-anatomy-and-ordering.md) |
-| Price book + entries | Products to price | [../price-books.md](../references/price-books.md) |
-| Permissions | Pricing Admin (parameters), Run Time User (use) | [../org-enablement-and-permissions.md](../references/org-enablement-and-permissions.md) |
-| Pricing action parameter | Object Opportunity, context, mapping, procedure, Effective From | [../pricing-actions.md](../references/pricing-actions.md#standard-button-quote-order-contract-case-opportunity) |
+| Price book + entries | Products to price | [../references/price-books.md](../references/price-books.md) |
+| Permissions | Pricing Admin (parameters), Run Time User (use) | [../references/org-enablement-and-permissions.md](../references/org-enablement-and-permissions.md) |
+| Pricing action parameter | Object Opportunity, context, mapping, procedure, Effective From | [../references/pricing-actions.md](../references/pricing-actions.md#standard-button-quote-order-contract-case-opportunity) |
 | Page layout | Calculate Price in the Actions section | same |
 
 ## Steps

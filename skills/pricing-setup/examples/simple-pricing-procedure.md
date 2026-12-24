@@ -13,13 +13,13 @@ aggregate, then check the waterfall in Simulate. Help gives no numeric result. [
 | Record | Detail | Owner file |
 |---|---|---|
 | Products | Laptop and Printer with attributes and classifications | Help "Create Simple Products" (not in this skill) |
-| Price book + entries | Both products as entries | [../price-books.md](../references/price-books.md) |
-| Price adjustment schedule | Volume schedule with tiers for Laptop | [../price-adjustment-schedules.md](../references/price-adjustment-schedules.md) |
-| Selling model | Product Selling Model on entries | [../proration-and-selling-models.md](../references/proration-and-selling-models.md) |
+| Price book + entries | Both products as entries | [../references/price-books.md](../references/price-books.md) |
+| Price adjustment schedule | Volume schedule with tiers for Laptop | [../references/price-adjustment-schedules.md](../references/price-adjustment-schedules.md) |
+| Selling model | Product Selling Model on entries | [../references/proration-and-selling-models.md](../references/proration-and-selling-models.md) |
 | Decision tables | Price Book Entries, Volume Discount Entries; active and refreshed | [decision-tables](../../decision-tables/SKILL.md) |
-| Recipe mappings | Tables mapped | [../pricing-recipes.md](../references/pricing-recipes.md) |
-| Permissions | Design Time User, Run Time User | [../org-enablement-and-permissions.md](../references/org-enablement-and-permissions.md) |
-| Constant resource | As needed | [../pricing-actions.md](../references/pricing-actions.md#constant-resources) |
+| Recipe mappings | Tables mapped | [../references/pricing-recipes.md](../references/pricing-recipes.md) |
+| Permissions | Design Time User, Run Time User | [../references/org-enablement-and-permissions.md](../references/org-enablement-and-permissions.md) |
+| Constant resource | As needed | [../references/pricing-actions.md](../references/pricing-actions.md#constant-resources) |
 
 Context Service enabled with a context definition (the example uses SalesTransactionContext).
 

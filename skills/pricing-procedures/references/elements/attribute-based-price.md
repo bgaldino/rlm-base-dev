@@ -144,7 +144,7 @@ price-impacting attribute values.
 `AttributePASIdConstant` is a constant variable whose `<value>` is `__ATTRIBUTEPasID__`;
 `find_replace` in `cumulusci.yml` swaps it for the Id of the schedule named
 `Standard Attribute Based Adjustment`. Do not duplicate; see
-[../../pricing-wiring/SKILL.md](../../../pricing-wiring/SKILL.md) section B. The same
+[../../../pricing-wiring/SKILL.md](../../../pricing-wiring/SKILL.md) section B. The same
 pattern covers `__VOLUMEPasID__` and `__BUNDLEPasID__`. This holds for the Default and PRM
 procedures; the Recalc procedure ships literal source-org schedule and `LookUpId` values that
 no transform replaces. [Repo]

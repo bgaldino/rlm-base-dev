@@ -215,7 +215,7 @@ and the skill that covers it, and keep the source's own numbers next to it. Orde
 matters as much as the features do: write down the source's order of application and
 where it rounds. Some sources round once at the end. Decide where the build rounds (a
 Rounding Values step or a `ROUND()` in a formula; the shipped procedures have no
-Rounding Values step, `pricing-procedures` → `elements/rounding-values.md`), and again
+Rounding Values step, `pricing-procedures` → `references/elements/rounding-values.md`), and again
 after a later step that multiplies, such as a ramp uplift, only where the source rounds
 after it ([prediction-checks.md](references/prediction-checks.md) check 11). Add a golden case off the
 source's own examples that would show a rounding difference.

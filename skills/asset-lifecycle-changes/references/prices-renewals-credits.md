@@ -25,7 +25,7 @@
       price is null, and its full-term value matched the expected value [Measured: 2026-11-12,
       264, scratch, one org]; that the net unit price is read from the pricing context is `[inferred]`. A per-lot renewal line
       has no net unit price at all: its prices sit on the per-lot detail rows, so such a group
-      does not admit it ([../pricing-setup/examples/full-term-value.md](../../pricing-setup/examples/full-term-value.md)).
+      does not admit it ([../../pricing-setup/examples/full-term-value.md](../../pricing-setup/examples/full-term-value.md)).
       A quote-level full-term roll-up built on such groups read 0 on a per-lot renewal quote,
       while the quote's `GrandTotal` held the per-lot total and equalled the order's
       `TotalAmount` [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org]. Read a renewal's

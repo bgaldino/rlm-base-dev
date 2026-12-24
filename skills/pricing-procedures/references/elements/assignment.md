@@ -64,7 +64,7 @@ From the shipped header-discount step (two rows):
     <stepType>BusinessKnowledgeModel</stepType>
 </steps>
 ```
-The JSON is XML-escaped inside `<value>`; in Connect JSON it is a normal string (HTML-unescape rules: [../../expression-sets/SKILL.md](../../../expression-sets/SKILL.md)). Constants are version variables (`type: Constant`) referenced by name.
+The JSON is XML-escaped inside `<value>`; in Connect JSON it is a normal string (HTML-unescape rules: [../../../expression-sets/SKILL.md](../../../expression-sets/SKILL.md)). Constants are version variables (`type: Constant`) referenced by name.
 
 ## Shipped in this repo (snapshot)
 | Procedure | Steps | What it does |

@@ -10,7 +10,7 @@ promotion element. A line whose recommendation reads "No Promotion element found
 procedure" is structurally unmatchable: no promotion, however configured, fixes it.
 [Measured: 2026-09-08, 264, demo org, not a fresh build] In a Revenue Cloud procedure the element is
 `PromotionExecution`; the import refused the variant `GPMPromotionExecution` there. See
-[../pricing-procedures/elements/promotion-execution.md](../../pricing-procedures/references/elements/promotion-execution.md).
+[../../pricing-procedures/references/elements/promotion-execution.md](../../pricing-procedures/references/elements/promotion-execution.md).
 [Repo: skills/pricing-procedures/references/elements/promotion-execution.md]
 
 Before creating a promotion, find the lines that can match: refresh once and query the recommendations.
