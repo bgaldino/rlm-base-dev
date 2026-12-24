@@ -18,6 +18,9 @@ a skill's **Needs** line says when it asks for more, even to plan.
 Running a tool or changing an org needs what that line names, which is
 often the repository's scripts, metadata and datasets outside the skill's own folder: a
 plugin install or a clone carries those, a zip or installer copy of the skills does not.
+Some skills also carry an **Org needs** block under the Needs line: things the org itself must
+hold before their commands and scripts run, with read-only queries that show them. A skill with
+no block has not been checked for this, unless its front matter says `org_needs: "none"`.
 Private artifacts and PMOS are optional; neither is needed to use this catalog.
 
 ## Skill Router
