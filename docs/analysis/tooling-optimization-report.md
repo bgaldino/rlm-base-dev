@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **356** Markdown files under `skills/`
+- Skills inventoried: **361** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -158,9 +158,14 @@
 - `skills/implementation-planning/references/build-order.md`
 - `skills/implementation-planning/references/concept-map.md`
 - `skills/implementation-planning/references/golden-tests.md`
+- `skills/implementation-planning/references/intake-and-inventory.md`
 - `skills/implementation-planning/references/knowledge-sources.md`
+- `skills/implementation-planning/references/measuring-the-build.md`
+- `skills/implementation-planning/references/org-truth-probe.md`
+- `skills/implementation-planning/references/phases-and-repeat.md`
 - `skills/implementation-planning/references/prediction-checks.md`
 - `skills/implementation-planning/references/session-orchestration.md`
+- `skills/implementation-planning/references/worked-examples.md`
 - `skills/lwc-authoring/SKILL.md`
 - `skills/mcp-integration/SKILL.md`
 - `skills/mcp-integration/references/build-surface.md`
