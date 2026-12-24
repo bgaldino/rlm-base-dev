@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **351** Markdown files under `skills/`
+- Skills inventoried: **355** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -285,6 +285,9 @@
 - `skills/release-enablement/references/new-release-and-history.md`
 - `skills/release-enablement/references/resume-enablement-work.md`
 - `skills/renewal-asset-creation/SKILL.md`
+- `skills/renewal-asset-creation/references/augment-and-reset.md`
+- `skills/renewal-asset-creation/references/auto-renew-template.md`
+- `skills/renewal-asset-creation/references/renewal-terms.md`
 - `skills/repo-integration/SKILL.md`
 - `skills/repo-integration/references/dependency-ordering.md`
 - `skills/repo-integration/references/new-feature-guide.md`
@@ -309,6 +312,7 @@
 - `skills/rlm-business-apis/SKILL.md`
 - `skills/rlm-business-apis/references/backdated-asset-lifecycle.md`
 - `skills/rlm-business-apis/references/measured-api-recipes.md`
+- `skills/rlm-business-apis/references/transaction-request-details.md`
 - `skills/robot-testing/SKILL.md`
 - `skills/robot-testing/references/live-ui-checks.md`
 - `skills/robot-testing/references/patterns.md`
