@@ -45,7 +45,7 @@ Permission for all steps: Salesforce Pricing Design Time. [Help]
 |---|---|---|
 | Pricing Recipe | `PricingRecipe` (Tooling API) [Repo] | One default per subtype. `NGPDefaultRecipe` is the shipped developer name [Help, Repo]. Not in the offline ERD; confirm by describe. |
 | Subtype | not confirmed | Settable on create and clone, not on edit. Procedures created before Winter '27 default to the Revenue Cloud subtype. [Help] |
-| Recipe-table mapping | `PricingRecipeTableMapping` (Tooling API) [Repo] | Links a recipe to a `DecisionTable` with a `PricingComponentType` (for example `ListPrice`) (see [pricing-wiring](../../pricing-wiring/SKILL.md), section A) [Repo]. UI path is the Price Adjustment Matrix tab. |
+| Recipe-table mapping | `PricingRecipeTableMapping` (Tooling API) [Repo] | Links a recipe to a `DecisionTable` with a `PricingComponentType` (for example `ListPrice`) (see [pricing-wiring](../../pricing-wiring/SKILL.md), section A) [Repo]. UI path is the recipe's tabs: Standard Price Adjustment Matrix for predefined tables, Price Adjustment Matrix for the ones you mapped. |
 
 Element lookups show only tables linked to the **default recipe of the procedure's subtype**. [Help]
 
