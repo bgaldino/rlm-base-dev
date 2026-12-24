@@ -121,8 +121,9 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 > shows, the apply fails before it writes to those mappings. `_refuse_unsafe_rows` runs
 > before the first of these writes. It refuses a plan's own row for a mapped attribute
 > that carries no binding in `hydrationDetails` while a binding is stored, and any node
-> mapping, row or attribute id that the GET's mappings do not show in the same form. A list
-> that mixes node mappings with and without `contextNodeMappingId` is refused too. (2) The accept-shape
+> mapping, row or attribute id that the GET does not show in the same form (for a mapped
+> attribute, the id under `attributeMappings`). A list that mixes node mappings with and
+> without `contextNodeMappingId` is refused too. (2) The accept-shape
 > pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`
 > before the wire. A **POST** stays log-only (the platform rejects a bad POST
