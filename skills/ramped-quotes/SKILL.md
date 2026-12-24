@@ -212,7 +212,7 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
 - `references/compound-uplift.md` — quote-side prerequisites for Compound, a read-back check, the unrounded precision. Read it when applying or checking Compound.
 - `references/field-legality.md` — which ramp and pricing line fields are writable on live 264, including `QuoteLineGroup.UnitPriceUplift`. Read it when a call rejects a field.
 - `references/custom-ramp-flow.md` — the Create Ramp Schedule flow contract, editing uplift after creation, ramping products automatically. Read it before customizing the ramp flow.
-- `references/bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting it to segment 1, what a UI-built bundle ramp carries, assetization shape, the amend/cancel 500 on API-built bundles, renewal
+- `references/bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to segment 1, what a UI-built ramp carries, assetization shape, the amend/cancel 500 on API-built bundles, renewal
   rules, lifecycle prerequisites. Read it before amending, cancelling or renewing a ramped bundle.
 - `references/segment-editing-and-recipes.md` — the six `groupRampAction` values, in-org clone, deleting or converting a segment, Browse Catalogs scope, delete limits, configure-then-clone, per-segment attributes, names and dates, trial segment, Flexible Start Dates, a segment-gated rule, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `references/group-action-read-back.md` — expected-state files and queries. Read it before a `DeleteSegment` or `ConvertToNonRampedGroup` call.
