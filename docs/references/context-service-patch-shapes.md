@@ -118,7 +118,10 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 > not the platform deletes omitted rows. A sibling whose stored binding the GET does
 > not show is left out and named in a warning: sent as the GET shows it, it would lose
 > that binding. When the stored rows cannot be read, or do not account for what the GET
-> shows, the apply fails before it writes. (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
+> shows, the apply fails before it writes to those mappings. It also refuses a plan's
+> own row that names a `contextAttributeMappingId` without `hydrationDetails` while a
+> binding is stored. (2) The accept-shape
+> pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`
 > before the wire. A **POST** stays log-only (the platform rejects a bad POST
 > loudly). The CCI task (`tasks/rlm_context_service.py`,
@@ -416,8 +419,10 @@ POST (new ids). All three were read back on an active and an inactive version
 
 **Finding the id.** Do not list this object with SOQL: an unfiltered query, and one
 filtered on `ContextAttributeMappingId` or `Id`, returned no rows for rows that exist.
-Take the id from the Connect GET, use `COUNT(Id)` to test that a row exists, or read
-`sobjects/ContextAttrHydrationDetail/{id}` [Measured: 2026-12-24, 264, scratch].
+Take the id from the child subquery on `ContextAttributeMapping`
+([shown above](#the-get-vs-patch-shape-gap)) or from the Connect GET, which leaves some
+bindings out. `COUNT(Id)` tests that a row exists, and
+`sobjects/ContextAttrHydrationDetail/{id}` reads one [Measured: 2026-12-24, 264, scratch].
 
 ---
 

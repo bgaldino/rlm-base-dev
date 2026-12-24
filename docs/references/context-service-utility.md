@@ -177,7 +177,7 @@ When `mappingType` is `CONTEXT`, the utility:
 
 ### Bindings the Definition Read Does Not Show
 
-The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings.
+The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings. It also refuses a row in a plan's own `contextMappingUpdates` that names an existing attribute mapping without its `hydrationDetails`, because the platform would clear the binding.
 
 ### Refused Requests
 
