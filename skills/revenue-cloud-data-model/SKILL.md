@@ -29,16 +29,17 @@ The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields
 **Verified 2026-11-29 against** one fresh 264 default build, captured as the committed
 `scripts/erd/schema_diff/264-schema.json` (256 objects / 3,958 fields).
 
-**262 → 264:** the generated diff, `scripts/erd/schema_diff/262-vs-264-diff.md`, reports 14 field removals. Six are tax
-fields a tax-off build does not describe, not retirements; the other 8, all in the usage domain, are in the table below.
-Read [`release-history.md`](references/release-history.md) when an older query or plan names a field that is gone, when you
-compare 260 or 262 with 264, or before you cross-validate the snapshot in a second org.
+**262 → 264:** the generated diff, `scripts/erd/schema_diff/262-vs-264-diff.md` (with the SFDMU plan `--impact`
+cross-reference), reports 14 field removals. Six are tax fields a tax-off build does not describe, not retirements. Seven of the other 8 (table below) are one change: 264 moved
+the usage policy bindings onto `ProductUsageResourcePolicy` (PURP), the **product-and-resource-specific** binding site.
+`TransactionUsageEntitlement.DrawdownOrder` is a separate change. Read
+[`release-history.md`](references/release-history.md) when an older query or plan names a field that is gone, for the
+260 → 262 or 262 → 264 delta and how the 264 ERD was verified, or before you cross-validate the snapshot in a second org.
 
 ⚠ **PURP is the new binding site, not the only one.** `UsageResourcePolicy` still
 carries the same four lookups (`RatingFrequencyPolicyId`,
 `UsageAggregationPolicyId`, `UsageCommitmentPolicyId`, `UsageOveragePolicyId`) in a
-264 org, bound at **resource** level rather than product-and-resource. Verified 2026-08-15 in two orgs and
-in the committed 2026-11-29 snapshot. When you need the policy that applies
+264 org, bound at **resource** level rather than product-and-resource. When you need the policy that applies
 to a specific product's use of a resource, read PURP; `UsageResourcePolicy` is the
 resource-wide default.
 
@@ -225,11 +226,9 @@ This skill is read-only reference; it writes nothing to an org.
   objects with field gaps, ERD-side fields absent from a stock org — the feature-gated /
   cross-cloud set carried forward from the 262 pass). Use this file as the diff target for new
   validation runs — a clean refresh produces zero NEW gaps vs this baseline, not zero gaps
-  absolute. Trust the generated report over
+  absolute. `--patch` only ever adds and cannot reduce the field gap. Trust the generated report over
   any count quoted in prose.
 - `scripts/erd/schema_diff/{260,262,264}-schema.json` — fresh-org schema snapshots, **one committed per release**; 264 is the current one. Field metadata in these files is a **dict keyed by field name**, not a list — an accessor written for a list returns `None` for every field and any check built on it silently passes
 - ⚠ **The second-org cross-validation is not a committed artifact**, and the committed 2026-11-29 capture is a single
-  build with no second-org check. How to cross-validate it, and the
-  internal-only sources (not committed): [`release-history.md`](references/release-history.md)
-- `scripts/erd/schema_diff/262-vs-264-diff.md` — current verified release delta (262 → 264), including the SFDMU plan `--impact` cross-reference
-- `scripts/erd/schema_diff/260-vs-262-diff.md` — previous release delta, kept for history
+  build with no second-org check. To cross-validate it, pass `extract_schema.py`
+  **neither** `--objects` nor `--all-objects`; steps and internal-only sources: `release-history.md`

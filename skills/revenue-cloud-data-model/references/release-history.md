@@ -66,6 +66,11 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 
 **260 → 262 delta:** **Field-level additive** (45 fields added, 0 removed, 0 type changes, 2 polymorphic-reference targets expanded — e.g. `Invoice.ReferenceEntityId` now also accepts `Opportunity`/`Quote`) with **value-level picklist deltas** of 243 added and 62 removed. The 62 picklist removals are IANA TimeZone renames on datetime-zone fields plus cleanup of unused industry-specific `UsageType` values (`InsuranceRuleAction`, `StageManagement`) on fulfillment objects and a few miscellaneous values. Every removed value was cross-referenced against every CSV under `datasets/sfdmu/{qb,q3,mfg}/**` — **zero maintained-plan rows reference any removed value**. Nine objects with deltas appear in existing SFDMU plans per `scripts/erd/schema_diff/260-vs-262-diff.md` `--impact` output, but **no SFDMU remediation is required**: additive fields cannot break existing CSV imports, and the removed picklist values aren't in use. Full diff at `scripts/erd/schema_diff/260-vs-262-diff.md`.
 
+## The generated delta files
+
+- `scripts/erd/schema_diff/262-vs-264-diff.md` — current verified release delta (262 → 264), including the SFDMU plan `--impact` cross-reference
+- `scripts/erd/schema_diff/260-vs-262-diff.md` — previous release delta, kept for history
+
 ## Second-org cross-validation of the committed snapshot
 
 ⚠ **The second-org cross-validation is not a committed artifact.** The 2026-08-15 capture was dual-sourced, and its second extraction was not stored, so the repo does not carry two 2 MB snapshots per release. The committed 2026-11-29 capture is a single build with no second-org check. To cross-validate it, extract the ERD's own object list from a second org of the same release and diff:
