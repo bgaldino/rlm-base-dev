@@ -2,7 +2,7 @@
 
     python tests/test_brand_independence.py
 
-Reads cumulusci.yml, the deployed folders, the page templates and the qb product plan. No org needed.
+Reads cumulusci.yml, the deployed folders, the page templates, and the qb and mfg product plans. No org needed.
 """
 import csv
 import itertools
@@ -21,10 +21,13 @@ from tasks import access_catalog as ac  # noqa: E402
 
 ORG = {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"}
 BRAND = REPO / "unpackaged" / "post_quantumbit"
+BADGER = REPO / "unpackaged" / "post_badger"  # the manufacturing brand; no step deploys it yet
 SETUP_GUIDE = REPO / "unpackaged" / "post_setup_guide"  # deployed only with quantumbit too
 PLACEHOLDERS = REPO / "unpackaged" / "post_brand_placeholders"
 IMAGES = REPO / "unpackaged" / "post_qb_images"
+MFG_IMAGES = REPO / "unpackaged" / "post_mfg_images"
 NEUTRAL = {"RLM_Brand_Logo", "RLM_Brand_Logo_Square"}
+TEXT = {".xml", ".yml", ".cls", ".js", ".html", ".page", ".json"}  # files that can name a component
 
 
 def assets(folder):
@@ -80,7 +83,7 @@ class BrandIndependence(unittest.TestCase):
                         named.setdefault(name, []).append(str(path.relative_to(REPO)))
         self.assertLessEqual(NEUTRAL, set(named), "the scan no longer sees the pages that name the brand images")
         available = {p.name.split(".")[0] for root in ("force-app", "unpackaged")
-                     for p in (REPO / root).rglob("*.asset-meta.xml") if BRAND not in p.parents}
+                     for p in (REPO / root).rglob("*.asset-meta.xml") if not {BRAND, BADGER} & set(p.parents)}
         self.assertEqual({n: p for n, p in named.items() if n not in available}, {})
 
     def test_every_neutral_image_has_a_placeholder_and_a_brand_file(self):
@@ -92,11 +95,36 @@ class BrandIndependence(unittest.TestCase):
             self.assertNotEqual(placeholder.read_bytes(), brand.read_bytes())
             self.assertLess(placeholder.stat().st_size, 10_000)
 
+    def test_badger_ships_the_neutral_images_and_its_theme_needs_nothing_else(self):
+        self.assertLessEqual(NEUTRAL, assets(BADGER))
+        for name in NEUTRAL:
+            files = [(f / "contentassets" / f"{name}.asset").read_bytes() for f in (BADGER, BRAND, PLACEHOLDERS)]
+            self.assertEqual(len(set(files)), 3, name)
+        square = "contentassets/RLM_Brand_Logo_Square.asset"
+        self.assertEqual(png_size(BADGER / square), png_size(PLACEHOLDERS / square))
+        text = "".join(p.read_text(encoding="utf-8") for p in BADGER.rglob("*-meta.xml"))
+        self.assertEqual(set(re.findall(r"/file-asset/(\w+)", text)), {"RLM_Brand_Logo"})
+        for tag, folder in (("defaultBrandingSet", "brandingSets"), ("activeThemeName", "lightningExperienceThemes")):
+            self.assertLessEqual({(folder, n) for n in re.findall(rf"<{tag}>(\w+)</{tag}>", text)}, shipped(BADGER))
+            self.assertIn(f"<{tag}>", text)
+
+    def test_no_file_outside_badger_names_its_theme_or_logos(self):
+        """The theme is named just "Badger", which is also the word in labels and an unused image archive
+        in post_manufacturing/core_assets, so only its activation is matched."""
+        names = {n for _, n in shipped(BADGER)} - NEUTRAL - {"Badger"}
+        self.assertIn("LEXTHEMINGBadger", names)
+        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b|<activeThemeName>Badger<")
+        found = [str(p.relative_to(REPO)) for root in ("force-app", "unpackaged", "templates")
+                 for p in (REPO / root).rglob("*") if p.suffix in TEXT and BADGER not in p.parents
+                 and "staticresources" not in p.parts
+                 and (p.name.split(".")[0] in names or pattern.search(p.read_text(encoding="utf-8", errors="replace")))]
+        self.assertEqual(found, [])
+
     def test_exactly_one_bundle_deploys_the_neutral_images_in_every_flag_setting(self):
         """The first file deployed under a content asset's name stays, so two bundles must never both run."""
         ships = {str(p.parent.parent.relative_to(REPO)) for root in ("force-app", "unpackaged")
                  for p in (REPO / root).rglob("*.asset-meta.xml") if p.name.split(".")[0] in NEUTRAL}
-        self.assertEqual(ships, {str(f.relative_to(REPO)) for f in (BRAND, PLACEHOLDERS)})
+        self.assertEqual(ships, {str(f.relative_to(REPO)) for f in (BRAND, PLACEHOLDERS, BADGER)})
         steps = list(self.resolved())
         deploys = [(i, o["path"], whens) for i, (_, o, whens) in enumerate(steps) if o.get("path") in ships]
         self.assertEqual(len(deploys), 2)
@@ -127,6 +155,19 @@ class BrandIndependence(unittest.TestCase):
         plan, plan_gate = self.only("insert_quantumbit_pcm_data")
         self.assertLess(images, plan)
         self.assertEqual(image_gate, plan_gate)
+
+    def test_the_mfg_image_bundle_ships_exactly_the_images_the_mfg_products_name(self):
+        """DisplayUrl is /resource/<name>, or /resource/<number>/<name> with an optional file inside an archive."""
+        with (REPO / "datasets/sfdmu/mfg/en-US/mfg-pcm/Product2.csv").open(encoding="utf-8-sig", newline="") as fh:
+            named = {re.sub(r"^/resource/(\d+/)?", "", r["DisplayUrl"]).rstrip("?") for r in csv.DictReader(fh)
+                     if r["DisplayUrl"].startswith("/resource/")}
+        self.assertGreater(len(named), 40)
+        folder = MFG_IMAGES / "staticresources"
+        files = [p.relative_to(folder) for p in folder.rglob("*") if p.is_file() and not p.name.startswith(".")
+                 and not p.name.endswith("-meta.xml")]
+        # A single image is named without its extension, a file inside an archive with it.
+        self.assertEqual(sorted(str(f if len(f.parts) > 1 else f.stem) for f in files), sorted(named))
+        self.assertEqual(shipped(MFG_IMAGES), {("staticresources", n.split("/")[0]) for n in named})
 
     # -- data and access ----------------------------------------------------------------------
 
@@ -175,7 +216,7 @@ class BrandIndependence(unittest.TestCase):
             if root.name == "post_ux":  # generated for one set of flags, quantumbit among them
                 continue
             for path in root.rglob("*"):
-                if path.suffix in {".xml", ".yml", ".cls", ".js", ".html", ".page", ".json"} \
+                if path.suffix in TEXT \
                         and gated not in path.parents and "staticresources" not in path.parts:
                     hits = set(pattern.findall(path.read_text(encoding="utf-8", errors="replace")))
                     if hits:
