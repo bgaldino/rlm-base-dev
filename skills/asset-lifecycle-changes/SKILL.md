@@ -37,7 +37,7 @@ mechanism was read; its scope, path or consequence isn't established. The
 
 ## Quick Rules
 
-Full detail, under the same numbers: rules 2, 3 and 7 in [amendments-and-attributes.md](references/amendments-and-attributes.md),
+Detail, same numbers: rules 2, 3 and 7 in [amendments-and-attributes.md](references/amendments-and-attributes.md),
 rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-credits.md).
 
 1. **Decide each change type's numbers before you build, then test them past the first
@@ -46,13 +46,13 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
     - **Never reprice a renewal or cancellation quote after its order is activated; treat other amendment shapes and
       ramped quotes the same until measured.** Pricing of a renewal, amendment
       or cancellation line reads the source asset's current state and activation changes it [Platform behaviour,
-      traced in part]. A full reprice then set a renewal's and a cancellation's lines and total to 0
-      [Measured: 2026-11-12 and 2026-11-26, 264]. Read quote values before activation.
+      traced in part]. A full reprice then set a renewal's lines and total to 0 [Measured: 2026-11-12,
+      264, scratch, one org], and a cancellation's [Measured: 2026-11-26, 264, ent-sb0 harness build]. Read quote values before activation.
       Scope, the two shapes that did not change, and the test: `verification.md`.
 2. **Read attributes as well as prices.** A quantity change on an amendment line placed with rules on can reset the
    line's attributes and, when a root answer changes, every answer the request didn't change goes back to its CML
    default. The cause appears to be a **missing configurator node status** on the source asset's action-source rows
-   [Open: inferred, not traced]; with the repo's context rule and trigger, which fill it, answers held through repeated
+   [Open: inferred from a blank-and-repeat test, not traced]; with the repo's context rule and trigger, which fill it, answers held through repeated
    amendments and a renewal [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs], and the attribute reset
    didn't recur on a current build with node status present [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
    activation in a multi-step replay, read the root's latest asset action source rows. Add quantity with
@@ -87,7 +87,7 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
    amendment was accepted with the Point of No Return flag on the step [Measured: 2026-11-13, 264, scratch, one org];
    the state and its enforcement were not tested, so a "no change after step X" rule needs its own validation `[inferred]`; see
    `rlm-business-apis` → `backdated-asset-lifecycle.md` and
-   [dro-plans → updates-and-runtime.md](../dro-plans/references/updates-and-runtime.md).
+   `dro-plans` → `updates-and-runtime.md`.
 
 ## DO NOT
 
@@ -168,7 +168,8 @@ pick one in the plan and measure it.
 A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
 opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships actions for both: a Renewal Quantity on the asset (it
 applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
-[Measured: 2026-11-30, 264] ([what each does, and builds without the flag](references/cancel-swap-and-linking.md#opt-in-actions-for-renewal-quantity-and-linking)).
+[Measured: 2026-11-30, 264, ent-sb0 scratch build] (what each does, and builds without the flag: `cancel-swap-and-linking.md` →
+Opt-in actions).
 
 **"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
 revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
