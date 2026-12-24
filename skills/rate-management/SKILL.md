@@ -29,7 +29,7 @@ Rate Management defines what a usage resource costs and how that rate is adjuste
 Management is one of five Usage Management capabilities (usage modeling, rate management,
 usage selling, consumption management, wallets) [Help: ind.um_usage_management]. This
 skill covers the design and setup decisions. Usage modeling is in
-[`../usage-consumption/usage-setup.md`](../usage-consumption/usage-setup.md); building, rating and
+[`../usage-consumption/references/usage-setup.md`](../usage-consumption/references/usage-setup.md); building, rating and
 verifying a metered demo is [`../usage-consumption/SKILL.md`](../usage-consumption/SKILL.md).
 
 Labels: `[Help: id]` is a 264 Help article under `docs/salesforce/264/help/articles/`
@@ -91,14 +91,14 @@ is ground truth over the docs.
 |------|-----------------|-------|
 | Pick base vs tier vs volume, negotiable or not | Yes | Decision guide below. |
 | Create or map rate cards, entries, price book rate cards | Yes | Model below. |
-| Clone, edit, simulate, activate a rating or discovery procedure | Yes | [rating-procedures.md](rating-procedures.md). |
+| Clone, edit, simulate, activate a rating or discovery procedure | Yes | [rating-procedures.md](references/rating-procedures.md). |
 | A rate is missing, zero or stale at quote or rating time | Yes | Verification below, then `usage-consumption`. |
 | Enable Usage/Rate Management, permissions | Yes | Setup below. |
-| Units of measure, usage resources, policies, grants | No | [`usage-setup.md`](../usage-consumption/usage-setup.md). |
+| Units of measure, usage resources, policies, grants | No | [`usage-setup.md`](../usage-consumption/references/usage-setup.md). |
 | Record usage, orchestrate, drawdown, verify rated summaries | No | `usage-consumption`. |
 | Generic expression-set CRUD or overlays | No | `expression-sets`. |
 | Pricing procedure elements (non-usage pricing) | No | `pricing-procedures`. |
-| Rate object fields and relationships | Partly | [`rates.md`](../revenue-cloud-data-model/domains/rates.md). |
+| Rate object fields and relationships | Partly | [`rates.md`](../revenue-cloud-data-model/references/domains/rates.md). |
 
 ## Model
 
@@ -120,7 +120,7 @@ Token pricing needs two entries: usage to tokens (rate unit is the token unit) a
 to currency (rate unit is the currency) [Help: ind.rm_rate_card_entries]. An entry
 uses the default unit of measure of its usage resource [Help:
 ind.rm_implementation_considerations]. Objects and fields:
-[`rates.md`](../revenue-cloud-data-model/domains/rates.md).
+[`rates.md`](../revenue-cloud-data-model/references/domains/rates.md).
 
 ### Limits worth knowing [Help: ind.rm_rate_mngmnt_limits]
 
@@ -168,7 +168,7 @@ is captured at quote time is not measured here.
 
 Commitment rate behavior after the commitment is used (bounded object rate vs lowest
 commitment rate) is a usage commitment policy choice, covered in
-[`usage-setup.md`](../usage-consumption/usage-setup.md) and
+[`usage-setup.md`](../usage-consumption/references/usage-setup.md) and
 [`usage-consumption`](../usage-consumption/SKILL.md) (How Drawdown Actually Works).
 
 ## Setup
@@ -203,7 +203,7 @@ on mobile, and Rate Management objects can't create records in Data Cloud
 
 ## Rating and discovery procedures
 
-Detail in [rating-procedures.md](rating-procedures.md). Summary:
+Detail in [rating-procedures.md](references/rating-procedures.md). Summary:
 
 | Procedure | Job | Context definition |
 |-----------|-----|--------------------|

@@ -36,7 +36,7 @@ or verify the local toolchain itself (shell config, PATH order, corporate CA,
 6. Deploy fails → check for missing fields or wrong deploy order.
 7. Source tracking corrupt → `rm -rf .sf/orgs/<org-id>/localSourceTracking`
 8. Active billing records → can NEVER be deleted (platform constraint).
-9. Rated usage reads **zero** with no error → an ordering problem, not a data problem. See [Usage & Consumption Errors](usage-and-billing-errors.md#usage--consumption-errors).
+9. Rated usage reads **zero** with no error → an ordering problem, not a data problem. See [Usage & Consumption Errors](references/usage-and-billing-errors.md#usage--consumption-errors).
 10. Usage records won't delete in any order → the graph is **circular**; use a convergent loop.
 
 ---
@@ -48,21 +48,21 @@ CCI output, then follow the matching link in the table below.
 
 | Step Range | Category | Section |
 |-----------|----------|---------|
-| 1 (prepare_core) | PSLs, PSGs, context defs, deploy_pre | [Permission & PSG Errors](permissions-and-context-errors.md#permission--psg-errors), [Context Definition Errors](permissions-and-context-errors.md#context-definition-errors) |
-| 2–3 | Decision tables, expression sets | [Decision Table Errors](pricing-and-rating-errors.md#decision-table-errors), [Expression Set Errors](pricing-and-rating-errors.md#expression-set-errors) |
-| 5 (deploy_full) | Metadata deploy (force-app) | [Metadata Deploy Errors](data-and-deploy-errors.md#metadata-deploy-errors) |
-| 8–9 (prepare_product_data, prepare_pricing_data) | Product/pricing data load | [SFDMU Data Loading Errors](data-and-deploy-errors.md#sfdmu-data-loading-errors) |
-| 10 (prepare_docgen) | DocGen | [DocGen Errors](feature-and-transaction-errors.md#docgen-errors) |
-| 11 (prepare_dro) | DRO data load | [SFDMU Data Loading Errors](data-and-deploy-errors.md#sfdmu-data-loading-errors) |
-| 12–13 (prepare_tax, prepare_billing) | Tax/billing data + activation | [Billing & Tax Errors](usage-and-billing-errors.md#billing--tax-errors) |
-| 17 (prepare_rating) | Rating/rates data + activation | [Rating & Rates Errors](pricing-and-rating-errors.md#rating--rates-errors) |
-| *(post-build, runtime)* | Recording/rating usage, commitments, drawdown | [Usage & Consumption Errors](usage-and-billing-errors.md#usage--consumption-errors) |
-| 22 (prepare_prm) | PRM community + data | [PRM & Community Errors](feature-and-transaction-errors.md#prm--community-errors) |
+| 1 (prepare_core) | PSLs, PSGs, context defs, deploy_pre | [Permission & PSG Errors](references/permissions-and-context-errors.md#permission--psg-errors), [Context Definition Errors](references/permissions-and-context-errors.md#context-definition-errors) |
+| 2–3 | Decision tables, expression sets | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors), [Expression Set Errors](references/pricing-and-rating-errors.md#expression-set-errors) |
+| 5 (deploy_full) | Metadata deploy (force-app) | [Metadata Deploy Errors](references/data-and-deploy-errors.md#metadata-deploy-errors) |
+| 8–9 (prepare_product_data, prepare_pricing_data) | Product/pricing data load | [SFDMU Data Loading Errors](references/data-and-deploy-errors.md#sfdmu-data-loading-errors) |
+| 10 (prepare_docgen) | DocGen | [DocGen Errors](references/feature-and-transaction-errors.md#docgen-errors) |
+| 11 (prepare_dro) | DRO data load | [SFDMU Data Loading Errors](references/data-and-deploy-errors.md#sfdmu-data-loading-errors) |
+| 12–13 (prepare_tax, prepare_billing) | Tax/billing data + activation | [Billing & Tax Errors](references/usage-and-billing-errors.md#billing--tax-errors) |
+| 17 (prepare_rating) | Rating/rates data + activation | [Rating & Rates Errors](references/pricing-and-rating-errors.md#rating--rates-errors) |
+| *(post-build, runtime)* | Recording/rating usage, commitments, drawdown | [Usage & Consumption Errors](references/usage-and-billing-errors.md#usage--consumption-errors) |
+| 22 (prepare_prm) | PRM community + data | [PRM & Community Errors](references/feature-and-transaction-errors.md#prm--community-errors) |
 | 24 (prepare_constraints) | Constraints + CML import | [Constraints / CML Errors](#constraints--cml-errors) |
-| 30 (prepare_ux) | UX assembly + deploy | [UX Assembly Errors](feature-and-transaction-errors.md#ux-assembly-errors) |
-| 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](pricing-and-rating-errors.md#decision-table-errors) |
-| *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
-| *(post-build, runtime)* | Place, quote-to-order and order API errors | [Quote and Order API Errors](feature-and-transaction-errors.md#quote-and-order-api-errors) |
+| 30 (prepare_ux) | UX assembly + deploy | [UX Assembly Errors](references/feature-and-transaction-errors.md#ux-assembly-errors) |
+| 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors) |
+| *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
+| *(post-build, runtime)* | Place, quote-to-order and order API errors | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
 
 ### Sub-files by domain
 
@@ -71,12 +71,12 @@ above resolve inside it.
 
 | Sub-file | Read when |
 |----------|-----------|
-| `data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11), or Claude Code refuses a raw `sf` command |
-| `permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
-| `pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
-| `usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
-| `feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
-| [`large-deal-preprocess-reference.md`](large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
+| `references/data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11), or Claude Code refuses a raw `sf` command |
+| `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
+| `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
+| `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
+| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
+| [`large-deal-preprocess-reference.md`](references/large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 
 ---
 
@@ -203,7 +203,7 @@ The task is idempotent (no-op when already correct) and only sets
 Unresolved ESC associations (load qb-pcm before the model import), a non-admin's quote failing with
 "Something went wrong while running configuration rules", and `manage_expression_sets` failing with
 "Constraint version status update failed" are in
-[`feature-and-transaction-errors.md`](feature-and-transaction-errors.md#constraints--cml-errors).
+[`feature-and-transaction-errors.md`](references/feature-and-transaction-errors.md#constraints--cml-errors).
 
 ---
 
@@ -293,7 +293,7 @@ sf data query --target-org $ORG -q "SELECT Status, CalculationStatus, Validation
 For the large-deal "Prepare for Activation" (reprice → preprocess → activate) flow
 specifically — the `CalculationStatus` enum, the `ValidationResult` gate, async pricing
 behavior, the `PreprocessingStatus` decode, and tax-skip — read
-**`troubleshooting/large-deal-preprocess-reference.md`**.
+**`troubleshooting/references/large-deal-preprocess-reference.md`**.
 
 ---
 

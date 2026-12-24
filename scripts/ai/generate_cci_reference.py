@@ -37,7 +37,7 @@ except Exception:
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CCI_YML = ROOT / "cumulusci.yml"
-OUTPUT_DIR = ROOT / "skills" / "cci-orchestration"
+OUTPUT_DIR = ROOT / "skills" / "cci-orchestration" / "references"
 
 HEADER_NOTE = (
     "> **Auto-generated** by `scripts/ai/generate_cci_reference.py` from "

@@ -145,7 +145,7 @@ Your goal: confirm the materials work for customer enablement (or could, after p
 
 ### 🤖 Authoring agent (you don't need this README)
 
-Read [`skills/release-enablement/SKILL.md`](../../skills/release-enablement/SKILL.md) and [`authoring-patterns.md`](../../skills/release-enablement/authoring-patterns.md). Those are the entry points for any agent — Claude, Cursor, etc. — that's authoring or maintaining exercises. The skills tell you how to work; the QB Scenario Reference tells you what to anchor walkthroughs to.
+Read [`skills/release-enablement/SKILL.md`](../../skills/release-enablement/SKILL.md) and [`authoring-patterns.md`](../../skills/release-enablement/references/authoring-patterns.md). Those are the entry points for any agent — Claude, Cursor, etc. — that's authoring or maintaining exercises. The skills tell you how to work; the QB Scenario Reference tells you what to anchor walkthroughs to.
 
 ---
 
@@ -207,7 +207,7 @@ For an authoring agent picking up the work later, the captured release notes (e.
 Two implementation files for cross-workstation handoff:
 
 - [`skills/release-enablement/SKILL.md`](../../skills/release-enablement/SKILL.md) — workflow, source inventory pattern, frontmatter schema, two-tier model documentation
-- [`skills/release-enablement/authoring-patterns.md`](../../skills/release-enablement/authoring-patterns.md) — 11 patterns for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split)
+- [`skills/release-enablement/references/authoring-patterns.md`](../../skills/release-enablement/references/authoring-patterns.md) — 11 patterns for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split)
 
 These were derived inductively — Pattern N was added only after at least two exercises had encountered the same edge case ("two implementations before abstraction").
 
@@ -324,7 +324,7 @@ Project conventions that affect this work:
 | 📘 [Master Pricing Exercise](master/02-salesforce-pricing.md) | Second master exercise — Part 2 of the workshop |
 | 📊 [Coverage Matrix](coverage-matrix.md) | What's drafted across releases |
 | 🔧 [Release Enablement Skill](../../skills/release-enablement/SKILL.md) | For authoring agents — workflow + source inventory |
-| 📐 [Authoring Patterns](../../skills/release-enablement/authoring-patterns.md) | 11 patterns for edge cases |
+| 📐 [Authoring Patterns](../../skills/release-enablement/references/authoring-patterns.md) | 11 patterns for edge cases |
 | 📋 [264 Feature Index](../salesforce/264/feature-index.md) | What's new in 264 (current release cycle; Help-derived, tiers pending) |
 | 🎬 [264 QB Demo Script](264/qb-demo-script.md) | Per-release SE/partner demo script for 264 (relabeled from the 262 draft) |
 | 📚 [264 Help Snapshot](../salesforce/264/help/) | Per-article markdown mirror of help.salesforce.com for 264 (1,703 articles) |

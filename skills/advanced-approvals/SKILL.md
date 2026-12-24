@@ -46,9 +46,9 @@ scratch org built by this repo.
      a guard) into quote-level numbers in a background step or a roll-up first.
    - Smart Approvals: the Help says Number or Text only and no NOT operator
      [Help: `ind.approvals_smart_approval_limitations`]. The traced allow-list is wider
-     (datatypes and operators in [limitations.md](limitations.md) → Smart Approvals);
+     (datatypes and operators in [limitations.md](references/limitations.md) → Smart Approvals);
      treat Number and Text as the documented-safe types. A roll-up summary, picklist and
-     percent-formula condition passed with equal values; roll-up and percent followed the range rule when values changed, and picklist went to review on a change ([limitations.md](limitations.md) → Questions settled by a measured run).
+     percent-formula condition passed with equal values; roll-up and percent followed the range rule when values changed, and picklist went to review on a change ([limitations.md](references/limitations.md) → Questions settled by a measured run).
 3. **Model "each level also needs the levels below" as one serial chain.** Step N starts
    when the level is at least N and step N−1 was approved. Give each independent
    dimension its own chain name so it runs in parallel. The repo ships this
@@ -61,13 +61,13 @@ scratch org built by this repo.
    [Dev guide: `advanced-approvals-invocable-actions-parent`].
     - The repo uses the invocable Apex `RLM_AA_Submit_Approval`.
     - Review, override, reassign, recall and cancel have standard actions
-      ([actions-and-objects.md](actions-and-objects.md)).
+      ([actions-and-objects.md](references/actions-and-objects.md)).
     - The Help says standard fields on approval objects can't be written through the sObject
       APIs [Help: `ind.approvals_design_build_activation`], but the dev guide lists `update()`
       on `ApprovalWorkItem` for a few fields
       [Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`]. A direct update of the
       standard fields is refused; custom fields you add can be updated [Platform behaviour,
-      traced, not run live]. Use the actions ([limitations.md](limitations.md)).
+      traced, not run live]. Use the actions ([limitations.md](references/limitations.md)).
 6. **Extend the shipped workflow rather than adding a second one.** Follow the nine-step
    recipe in `docs/features/composable-quote-approvals.md` → Adding A New Approval Dimension;
    it is the one list to keep current. The two steps most often missed:
@@ -81,7 +81,7 @@ scratch org built by this repo.
    conditions depend on asynchronous evaluations, such as a background step's subflow, and
    doesn't tell AND from OR [Help: `ind.approvals_preview_feature_limitations`].
    Check work items, statuses and the quote status after each action
-   ([actions-and-objects.md](actions-and-objects.md) → headless test).
+   ([actions-and-objects.md](references/actions-and-objects.md) → headless test).
 
 ## DO NOT
 
@@ -112,13 +112,13 @@ scratch org built by this repo.
 
 | Situation | Use |
 |---|---|
-| Add an approval dimension to the shipped quote approval (margin, deal size, quote validity) | This skill → [matrix-modeling.md](matrix-modeling.md), then `docs/features/composable-quote-approvals.md` |
-| Map a customer's sign-off matrix onto approvals | This skill → [matrix-modeling.md](matrix-modeling.md) |
+| Add an approval dimension to the shipped quote approval (margin, deal size, quote validity) | This skill → [matrix-modeling.md](references/matrix-modeling.md), then `docs/features/composable-quote-approvals.md` |
+| Map a customer's sign-off matrix onto approvals | This skill → [matrix-modeling.md](references/matrix-modeling.md) |
 | Approvals across negotiation rounds (each round a cloned quote) | `quote-negotiation-rounds` |
-| Submit, approve, reject, recall or inspect a submission; test headlessly | This skill → [actions-and-objects.md](actions-and-objects.md) |
-| Smart Approvals, preview, email, delegation limits; what's still unknown | This skill → [limitations.md](limitations.md) |
-| Rule-Based Auto-Approvals (Auto-Approve Step) | This skill → [rule-based-auto-approvals.md](rule-based-auto-approvals.md) |
-| Approver types, unanimous approval, delegation, who can act or see | This skill → [approval-operations.md](approval-operations.md) |
+| Submit, approve, reject, recall or inspect a submission; test headlessly | This skill → [actions-and-objects.md](references/actions-and-objects.md) |
+| Smart Approvals, preview, email, delegation limits; what's still unknown | This skill → [limitations.md](references/limitations.md) |
+| Rule-Based Auto-Approvals (Auto-Approve Step) | This skill → [rule-based-auto-approvals.md](references/rule-based-auto-approvals.md) |
+| Approver types, unanimous approval, delegation, who can act or see | This skill → [approval-operations.md](references/approval-operations.md) |
 | Change how the line approval level is computed | `pricing-procedures` and `expression-sets` (the `approval_flags.json` overlay) |
 | Map a field into the pricing context | `context-service` (`datasets/context_plans/Approvals`) |
 | Load or change alert definitions | `sfdmu-data-plans` (`datasets/sfdmu/qb/en-US/qb-approvals`) |
@@ -138,7 +138,7 @@ This table is a snapshot as of 264 and will age. To see what ships now, run
 | `datasets/expression_set_overlays/approval_flags.json` (`activate_and_deploy_expression_sets` in the build; `apply_approval_flags_overlay` on a built org) | Sets each line's level from its discount on every reprice: 15% to under 25% → 1 Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP |
 | `datasets/context_plans/Approvals` (`apply_context_approvals`) | Maps the two line fields into `RLM_SalesTransactionContext` so pricing can write them |
 | `RLM_Quote_Smart_Approval` (orchestration) | Background data step → approval stage with a Discount chain (Manager → Director → VP, cumulative) and a Finance chain (payment terms other than Net 30) → Approved or Rejected stage. Level 0 with Net 30 skips approval |
-| `force-app/main/default/groups/` | The `Manager`, `Director` and `VP` public groups the steps assign to, shipped with no members. The main build adds none; the opt-in `assign_approver_group_members` (run by `prepare_partner_workshop`, `scripts/apex/assignApproverGroupMembers.apex`) adds the running user [Measured: 2026-12-19, 264, scratch, one org: added the running user, a rerun added nothing, an unknown username failed with no member added] and any named usernames [Inferred: adding a second valid user not run live]. Nothing ships the reviewer persona (Run Flows, Read on the approval objects) or shares the quotes with the groups, which a member needs to review ([matrix-modeling.md](matrix-modeling.md) §4) |
+| `force-app/main/default/groups/` | The `Manager`, `Director` and `VP` public groups the steps assign to, shipped with no members. The main build adds none; the opt-in `assign_approver_group_members` (run by `prepare_partner_workshop`, `scripts/apex/assignApproverGroupMembers.apex`) adds the running user [Measured: 2026-12-19, 264, scratch, one org: added the running user, a rerun added nothing, an unknown username failed with no member added] and any named usernames [Inferred: adding a second valid user not run live]. Nothing ships the reviewer persona (Run Flows, Read on the approval objects) or shares the quotes with the groups, which a member needs to review ([matrix-modeling.md](references/matrix-modeling.md) §4) |
 | `RLM_AA_Reset_Quote_Status` (record-triggered on `ApprovalSubmission`) | Sets the quote's `RLM_Approval_Status__c` (a custom field, not the standard `Quote.Status`) to `Recalled` on recall and clears it to blank on cancel (`Set_Quote_Status_Recalled`, `Clear_Quote_Status`). Clearing on cancel is deliberate: a canceled submission leaves the quote with no approval state, not a `Canceled` value. The shipped orchestration has no recall path and nothing that runs on cancel |
 | `datasets/sfdmu/qb/en-US/qb-approvals` + `create_approval_email_templates` | Lightning email templates and the alert definitions that link them to steps |
 
@@ -146,7 +146,7 @@ The approval-flags bands are fixed in the overlay, so a source banded differentl
 `Quote.RLM_Approval_Level__c` as its discount level: against one such policy it put two
 quotes one level below the policy [Measured: 2026-11-12, 264]. Band the source's own
 thresholds in the approval data flow, from each line's `Discount` in a line loop
-([matrix-modeling.md](matrix-modeling.md) §2), or change the overlay's bands for every
+([matrix-modeling.md](references/matrix-modeling.md) §2), or change the overlay's bands for every
 build (the design doc's Verification Checklist).
 
 Measured end to end on a QuantumBit build [Measured: 2026-11-10, 264]:
@@ -165,17 +165,17 @@ Measured end to end on a QuantumBit build [Measured: 2026-11-10, 264]:
 
 ## Sub-files
 
-- [matrix-modeling.md](matrix-modeling.md): read when mapping a sign-off matrix. It covers
+- [matrix-modeling.md](references/matrix-modeling.md): read when mapping a sign-off matrix. It covers
   levels, multiple dimensions, line conditions, margin and deal size, and where to compute
   each value.
-- [actions-and-objects.md](actions-and-objects.md): read when submitting or acting on
+- [actions-and-objects.md](references/actions-and-objects.md): read when submitting or acting on
   approvals, querying them, or testing headlessly. It covers objects, actions,
   permissions and the measured behaviour.
-- [limitations.md](limitations.md): read before relying on Smart Approvals, Preview, email,
+- [limitations.md](references/limitations.md): read before relying on Smart Approvals, Preview, email,
   delegation or Slack. It also lists the questions the docs leave open.
-- [rule-based-auto-approvals.md](rule-based-auto-approvals.md): read when a step should
+- [rule-based-auto-approvals.md](references/rule-based-auto-approvals.md): read when a step should
   auto-approve on a flow-computed Boolean, or a "true" flag still goes to review.
-- [approval-operations.md](approval-operations.md): read when setting approver types, unanimous
+- [approval-operations.md](references/approval-operations.md): read when setting approver types, unanimous
   approval or delegation, deciding who can act and see, or diagnosing screens, notifications and
   Flow Builder saves.
 
@@ -199,7 +199,7 @@ needs a Manager, below 50% a Director, below 45% the VP.
   approves.
 - Or give margin its own chain if it needs its own sign-off, following Quick Rule 6.
 - Reprice before testing.
-- [matrix-modeling.md](matrix-modeling.md) walks through the choices.
+- [matrix-modeling.md](references/matrix-modeling.md) walks through the choices.
 
 **Find out why a quote is stuck at Pending.** Query its `ApprovalSubmission` and work
 items:
@@ -257,7 +257,7 @@ items:
   Changing thresholds on an org that already has the overlay takes a separate one-off
   overlay, not a rerun; follow the design doc's Verification Checklist for where each change
   goes [Repo: `docs/features/composable-quote-approvals.md`].
-- Run the headless test in [actions-and-objects.md](actions-and-objects.md) for these paths:
+- Run the headless test in [actions-and-objects.md](references/actions-and-objects.md) for these paths:
     - no-approval
     - each single dimension
     - multi-dimension
@@ -285,7 +285,7 @@ items:
   (two rows; compare `ApprovalAlertContentDef.csv`, each linked to its template), and
   `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name IN ('RLM_Approvals','RLM_ApprovalStatusEdit') AND Assignee.Username = '<build_user_username>'`
   (the username `sf org display --target-org <sf_alias_or_username>` prints; expect `RLM_Approvals`, and both on a `tso` build). A rerun must leave the same counts (no duplicates).
-- **Submit, review, recall or cancel** (the actions in [actions-and-objects.md](actions-and-objects.md),
+- **Submit, review, recall or cancel** (the actions in [actions-and-objects.md](references/actions-and-objects.md),
   including a headless test run). The orchestration is asynchronous: wait a few seconds, then poll the
   queries under *Headless test* until the `ApprovalSubmission` is terminal (Approved, Rejected,
   Recalled, Canceled; Errored is a failure; Suspended is not terminal) or sits `InProgress` with the `Assigned` item you

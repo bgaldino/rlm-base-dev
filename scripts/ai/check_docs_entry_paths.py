@@ -33,7 +33,7 @@ GUIDES = "docs/guides"
 
 RETIRED_NAME = re.compile(r"headless[ \t]+360", re.IGNORECASE)   # read a line at a time
 RETIRED_NAME_ALLOWED = (
-    "skills/mcp-integration/salesforce-mcp-server.md",  # the retirement timeline
+    "skills/mcp-integration/references/salesforce-mcp-server.md",  # the retirement timeline
     "scripts/ai/check_docs_entry_paths.py",
     "tests/test_check_docs_entry_paths.py",
 )

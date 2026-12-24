@@ -45,7 +45,7 @@ configured tasks; Salesforce CLI (`sf`) inspects and operates on the target org.
    verified unique portable keys; stop on ambiguous matches.
 4. Load prerequisites and parents before children. Validate decomposition and
    dependency graphs, dependency direction, scopes, and condition resources.
-5. For datasets, use [csv-and-sfdmu.md](csv-and-sfdmu.md) for DRO object and
+5. For datasets, use [csv-and-sfdmu.md](references/csv-and-sfdmu.md) for DRO object and
    relationship patterns; follow the [SFDMU skill](../sfdmu-data-plans/SKILL.md)
    for syntax, operation safety, extraction, and validation. Keep changes scoped.
 6. For an existing org, capture before-state and review a field-level delta.
@@ -57,7 +57,7 @@ configured tasks; Salesforce CLI (`sf`) inspects and operates on the target org.
 9. Treat the repository's runtime facts (milestone auto-completion, activation
    completing while the plan stays open, null `OrderItemId` on technical lines) as one
    undated smoke plus one dated recheck, each on one org, not a rule. See
-   [examples-and-grounding.md](examples-and-grounding.md#live-quantumbit-bundle-smoke),
+   [examples-and-grounding.md](references/examples-and-grounding.md#live-quantumbit-bundle-smoke),
    including its open contradiction with Help and the recheck's measured limits.
 10. Settings metadata doesn't finish DRO setup. Selecting a context for Custom Date tags and
     creating the fallout and jeopardy decision tables need a Setup-page action or its Connect call
@@ -66,7 +66,7 @@ configured tasks; Salesforce CLI (`sf`) inspects and operates on the target org.
     failing step falls out with no retry. Put Custom Date steps on the commercial line (on a
     technical item the date is ignored and the step runs at once),
     and filter lifecycle work with decomposition-rule conditions, not step conditions. See
-    [updates-and-runtime.md](updates-and-runtime.md#measured-runtime-behaviour).
+    [updates-and-runtime.md](references/updates-and-runtime.md#measured-runtime-behaviour).
 
 ## DO NOT
 
@@ -109,12 +109,12 @@ Read supporting files when their task applies:
 
 | Reference | Read when |
 | --- | --- |
-| [objects-and-relationships.md](objects-and-relationships.md) | Selecting objects, lookup fields, natural keys, or runtime evidence |
-| [authoring-and-deployment.md](authoring-and-deployment.md) | Designing a new configuration or verifying target prerequisites |
-| [csv-and-sfdmu.md](csv-and-sfdmu.md) | Creating/exporting datasets, loading, simulation, or repeat-load checks |
-| [updates-and-runtime.md](updates-and-runtime.md) | Updating used configuration, clearing/removing fields, handling in-flight work, or verifying a DRO step on a fresh build (incl. the tenant callout step) |
-| [fulfillment-operations.md](fulfillment-operations.md) | Running fulfillment after the build: what each screen shows, manual tasks, Auto Task retry, expiry and non-renewal, decomposition sources |
-| [examples-and-grounding.md](examples-and-grounding.md) | Following the repository example, checking documentation, or recording evidence |
+| [objects-and-relationships.md](references/objects-and-relationships.md) | Selecting objects, lookup fields, natural keys, or runtime evidence |
+| [authoring-and-deployment.md](references/authoring-and-deployment.md) | Designing a new configuration or verifying target prerequisites |
+| [csv-and-sfdmu.md](references/csv-and-sfdmu.md) | Creating/exporting datasets, loading, simulation, or repeat-load checks |
+| [updates-and-runtime.md](references/updates-and-runtime.md) | Updating used configuration, clearing/removing fields, handling in-flight work, or verifying a DRO step on a fresh build (incl. the tenant callout step) |
+| [fulfillment-operations.md](references/fulfillment-operations.md) | Running fulfillment after the build: what each screen shows, manual tasks, Auto Task retry, expiry and non-renewal, decomposition sources |
+| [examples-and-grounding.md](references/examples-and-grounding.md) | Following the repository example, checking documentation, or recording evidence |
 
 Produce a concrete change description: target identity/release, configuration
 roots and keys, intended records/relationships, prerequisites, field changes,
@@ -133,8 +133,8 @@ also record shared consumers, affected active requests, and recovery boundaries.
   provisioning." Check dependency scope and cycles, update the intended edges,
   preserve shared/in-flight behavior, and verify the new predecessor relationship.
 - **Decomposed order products:** "Make each eligible source line generate its
-  intended technical fulfillment item." Follow [decomposed line items](authoring-and-deployment.md#decomposed-line-items)
-  and the [CSV extension](csv-and-sfdmu.md#worked-decomposition-extension).
+  intended technical fulfillment item." Follow [decomposed line items](references/authoring-and-deployment.md#decomposed-line-items)
+  and the [CSV extension](references/csv-and-sfdmu.md#worked-decomposition-extension).
   Create or resolve the technical destination, add its source rule, and bind the
   intended step group without composing the same work twice.
 
@@ -166,8 +166,8 @@ missing credentials, operator actions, and unexecuted tests explicit in the repo
 
 A load or update is not done when the task returns. Read the
 configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `cci` task takes
-`--org <cci_alias>`. Procedures: [authoring-and-deployment.md](authoring-and-deployment.md) section 5 and
-[updates-and-runtime.md](updates-and-runtime.md) (Update Acceptance Scenarios).
+`--org <cci_alias>`. Procedures: [authoring-and-deployment.md](references/authoring-and-deployment.md) section 5 and
+[updates-and-runtime.md](references/updates-and-runtime.md) (Update Acceptance Scenarios).
 
 - **Dataset load or targeted update** (`insert_qb_dro_data` with `-o pathtoexportjson`, `sf sfdmu run`,
   a REST PATCH). Wait for: none (SFDMU is synchronous); exit 0 is not the check, so read the task's own

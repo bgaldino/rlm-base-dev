@@ -238,8 +238,8 @@ The project already establishes a two-workstation pattern (personal + Salesforce
 
 | File | Contains |
 |---|---|
-| [`authoring-patterns.md`](authoring-patterns.md) | Conventions for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split). Read this before authoring any exercise file. |
-| [`resume-enablement-work.md`](resume-enablement-work.md) | Cross-workstation handoff. Read when starting a fresh conversation in this repo without prior thread context. Provides the 4-step re-orientation, common follow-up task pointers, tool grants checklist, and a standard restart prompt template. |
+| [`authoring-patterns.md`](references/authoring-patterns.md) | Conventions for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split). Read this before authoring any exercise file. |
+| [`resume-enablement-work.md`](references/resume-enablement-work.md) | Cross-workstation handoff. Read when starting a fresh conversation in this repo without prior thread context. Provides the 4-step re-orientation, common follow-up task pointers, tool grants checklist, and a standard restart prompt template. |
 
 ## Required Authoring Inputs (read these before authoring)
 
@@ -247,7 +247,7 @@ The project already establishes a two-workstation pattern (personal + Salesforce
 |---|---|
 | [`docs/enablement/_template/exercise-template.md`](../../docs/enablement/_template/exercise-template.md) | The canonical template for a `{version}-{area}-hands-on.md` exercise file — cover page, header/footer, copyright and branding, with `release_name` swapped per release. Start every new exercise file from this rather than copying last release's. |
 | [`docs/enablement/master/qb-scenario-reference.md`](../../docs/enablement/master/qb-scenario-reference.md) | Canonical reference for what's in QB orgs by default — bundles (QB-COMPLETE / QB-QRack-750), CML constraint models (2 imported, 2 active — QuantumBitBundle + Server2 — with Type/Port semantics), pricing-feature wiring (Bundle / Attribute / Volume), customer accounts (Infinitech / Global Media via `scratch_data`), partner channel (Robot Resellers via `qb-prm`), 4 Legal Entities, 9 selling models, 10 usage products, multi-currency setup. The workshop scenario lives here. |
-| [`authoring-patterns.md`](authoring-patterns.md) | Conventions for edge cases. |
+| [`authoring-patterns.md`](references/authoring-patterns.md) | Conventions for edge cases. |
 
 ## Validation Checks
 

@@ -51,7 +51,7 @@ find them natively in a clone.
 ### Anatomy of a skill (show the decision-tables skill)
 
 Open [decision-tables/SKILL.md](../../../skills/decision-tables/SKILL.md)
-and its linked [discovery.md](../../../skills/decision-tables/discovery.md).
+and its linked [discovery.md](../../../skills/decision-tables/references/discovery.md).
 
 1. **Front matter `description`.** How an agent decides the skill applies. Read it first.
 2. **Quick Rules.** The few rules that prevent most mistakes ("refresh after any
@@ -104,7 +104,7 @@ label. The [discovery guide](../agent-skill-discovery.md) has the install routes
 | Setup | You need | Good for | Limits |
 |---|---|---|---|
 | **The skill files only** (`knowledge`) | Either a browser, GitHub access and a chat assistant your employer allows, pasting skills; or a coding agent (Claude Code, Cursor, Codex, Copilot) with the skills installed. No clone | Every lab: ask with a skill, then verify in the org UI. Reading and planning with a skill whose Needs line asks for nothing more | The assistant cannot see your org. Pasting gives partial context: paste linked files when asked. A zip or installer install has the skills only: the data plans, scripts and Help snapshot they cite are read on GitHub |
-| **A Salesforce MCP Server connector on a prepared org** (`mcp`) | The connector, set up for that org ([how](../../../skills/mcp-integration/salesforce-mcp-server.md)) | Not used in these labs. Measured so far: two catalog reads that matched the `sf` CLI, and one record create ([the record](../../../skills/mcp-integration/mcp-door.md)) | No lab or skill is verified through it. Do not plan a lab around it |
+| **A Salesforce MCP Server connector on a prepared org** (`mcp`) | The connector, set up for that org ([how](../../../skills/mcp-integration/references/salesforce-mcp-server.md)) | Not used in these labs. Measured so far: two catalog reads that matched the `sf` CLI, and one record create ([the record](../../../skills/mcp-integration/references/mcp-door.md)) | No lab or skill is verified through it. Do not plan a lab around it |
 | **The Salesforce CLI, a signed-in org and the repository's files** (`workstation`) | The Salesforce CLI signed in to your training org (only the `sf org login web` step of [org operations](../org-operations.md#use-an-org-spun-from-a-trialforce-template)), Python, and the repository's files from a plugin install or a clone | The connected-agent path: the agent runs the labs' queries and the harness fixtures a lab offers | The plugin, tried in Claude Code and the Codex CLI, is the only no-clone route to the repository's files; on another agent, use a clone. Read every command before it runs |
 | **A clone with the build toolchain** (`build`) | A clone, the toolchain in the `toolchain` skill ([local installation](../local-installation.md)) and a Dev Hub | Building orgs from scratch, facilitator fixtures, contributing | Not needed by attendees at this workshop |
 

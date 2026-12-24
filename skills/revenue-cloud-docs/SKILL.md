@@ -125,7 +125,7 @@ vs admin does **not** work here — check what each source actually gives you:
 **Do not infer runtime behaviour from a field description in either snapshot** — the
 descriptions are one-line and omit ordering and interaction entirely. When you
 establish such a rule live, record it in
-`skills/revenue-cloud-data-model/domains/usage.md` (rules) and
+`skills/revenue-cloud-data-model/references/domains/usage.md` (rules) and
 `docs/guides/qb-consumption-demo-scenarios.md` (worked arithmetic) so the next agent
 does not have to rediscover it.
 

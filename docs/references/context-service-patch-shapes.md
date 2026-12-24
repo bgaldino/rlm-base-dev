@@ -461,7 +461,7 @@ design-time definition-management PATCHes above. All are flat (no wrapper object
   surface (`manage_context_definition` task options, plan JSON shape).
 - [`expression-set-connect-api-reference.md`](./expression-set-connect-api-reference.md)
   — sister doc for Expression Sets, same style.
-- `skills/context-service/data-model-and-api.md` — Connect vs
+- `skills/context-service/references/data-model-and-api.md` — Connect vs
   SObject REST endpoint split at the model level.
-- `skills/context-service/runtime-and-persistence.md` — runtime
+- `skills/context-service/references/runtime-and-persistence.md` — runtime
   context-instance API (separate surface; not the design-time PATCH shapes).

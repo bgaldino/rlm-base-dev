@@ -30,9 +30,9 @@ a deployment.
 - [Troubleshooting](#troubleshooting)
 
 For the full sequence, read the [build-process guide](prepare-rlm-org-build-guide.md).
-Use the generated [task reference](../../skills/cci-orchestration/tasks-reference.md),
-[flow reference](../../skills/cci-orchestration/flows-reference.md), and
-[feature flags](../../skills/cci-orchestration/feature-flags.md) for options,
+Use the generated [task reference](../../skills/cci-orchestration/references/tasks-reference.md),
+[flow reference](../../skills/cci-orchestration/references/flows-reference.md), and
+[feature flags](../../skills/cci-orchestration/references/feature-flags.md) for options,
 flow definitions, and flag conditions.
 
 ## Connect an org you were given
@@ -223,12 +223,12 @@ refresh clears this; an incremental one does not") needs a full refresh, but not
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
 type unless an admin turns on "Auto Select Refresh for Decision Tables" (Setup, Decision Tables,
 Settings), which hands the choice back to the request
-[Repo: skills/decision-tables/lifecycle-and-refresh.md]. [Open: does a non-incremental
+[Repo: skills/decision-tables/references/lifecycle-and-refresh.md]. [Open: does a non-incremental
 request then run full on a spun org? Settle it by turning the toggle on in a spun org, running
 `refresh_all_decision_tables`, then `check_decision_table_freshness`.] In 264 a refresh within a day of the template's last full sync can run incremental and
 leave the table Stale, so if it still reads Stale after the run above, rerun
 `refresh_all_decision_tables` once more than 24 hours after the table's last full sync
-[Repo: skills/decision-tables/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
+[Repo: skills/decision-tables/references/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
 (40 Standard, 60 Advanced), and a refresh response other than Queued fails the task once every
 table has been tried, so do not loop the flow. Then continue with [Verify your org](#verify-your-org) from
 step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
@@ -472,7 +472,7 @@ Q3 moved onto the qb tax and billing data carries q3's own tax and billing recor
 In `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`, an Apex
 update applies the workaround for the Release 260 ExecuteOnRuleId-on-insert bug.
 That step runs whenever `dro=true`. See the
-[generated flow](../../skills/cci-orchestration/flows-reference.md#prepare_dro)
+[generated flow](../../skills/cci-orchestration/references/flows-reference.md#prepare_dro)
 for the complete sequence and conditions.
 
 ### Extract Rating Data
@@ -514,7 +514,7 @@ that fails leaves the working tree as it was. Community creation precedes the de
 site's placeholder.
 
 See the [task implementations](../../tasks/rlm_community.py) and the
-[generated PRM flow](../../skills/cci-orchestration/flows-reference.md#prepare_prm)
+[generated PRM flow](../../skills/cci-orchestration/references/flows-reference.md#prepare_prm)
 for the full behavior and conditions.
 
 ## Troubleshooting

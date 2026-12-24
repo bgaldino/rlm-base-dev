@@ -175,8 +175,8 @@ add it to the table above. `activate_and_deploy_expression_sets` takes one
 ## Related
 
 - Authoring rules (placement, dependency scopes, resets):
-  `skills/expression-sets/authoring-and-overlays.md`; pricing element ordering
-  constraints: `skills/pricing-procedures/procedure-anatomy-and-ordering.md`
+  `skills/expression-sets/references/authoring-and-overlays.md`; pricing element ordering
+  constraints: `skills/pricing-procedures/references/procedure-anatomy-and-ordering.md`
 - Skill entry point: `skills/expression-sets/SKILL.md`
 - Toolkit guide: `scripts/expression_sets/README.md`
 - Connect API reference: `docs/references/expression-set-connect-api-reference.md`

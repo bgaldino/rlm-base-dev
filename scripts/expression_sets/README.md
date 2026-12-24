@@ -427,7 +427,7 @@ expected behavior; the outputs are not dead code.
   — feed it to `relabel_expression_set.py --from-metadata` for a bulk manual fix.
   `--auto` is best-effort/lossy; prefer an explicit map (`--from-metadata` / `--labels-file`)
   when the true labels are known. See
-  `skills/expression-sets/metadata-vs-connect.md` → *Step names vs. labels*.
+  `skills/expression-sets/references/metadata-vs-connect.md` → *Step names vs. labels*.
 - **`--target-org` is the SF CLI alias**, never the CCI alias. CCI alias `beta`
   → SF CLI alias `rlm-base__beta`.
 

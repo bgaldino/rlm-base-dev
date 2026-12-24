@@ -55,7 +55,7 @@ metadata:
   (base layouts, base flexipages, base profiles, the assembled `post_ux`). It deploys
   for flag-off builds and breaks when the field/component was never deployed. Put it in
   the feature's patch path (`templates/.../patches/<feature>/`). See
-  `repo-integration/ux-assembly-retrieve.md`.
+  `repo-integration/references/ux-assembly-retrieve.md`.
 - **DO NOT** assume `describe.permissionable == true` means the field is FLS-settable in
   a permission set. Standard **compound-address components** (`BillingStreet`,
   `ShippingCountry`, …) report `permissionable=true` but **reject** perm-set
@@ -231,7 +231,7 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
   the test user's department: the test user saw 1 of 2 contracts it owned (`userModeRows`
   1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
   test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
-  `salesforce-contracts/sharing-and-access.md`.
+  `salesforce-contracts/references/sharing-and-access.md`.
 - Offline test: `python tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
 
 ## The gotchas table (hard-won)

@@ -64,7 +64,7 @@ Fix what you touch; do not copy the pattern. [Repo: unpackaged/post_large_stx/lw
 | Write the `@AuraEnabled` controller it calls | `apex-authoring` (and `apex-security-hardening`) |
 | Choose `force-app/` versus an `unpackaged/post_*` bundle | `repo-integration` |
 | Drive the component in a browser, pierce shadow DOM | `robot-testing` (`setup-ui-shadow-dom.md`) |
-| Expose the component on a record page or app | `repo-integration/ux-assembly-retrieve.md` |
+| Expose the component on a record page or app | `repo-integration/references/ux-assembly-retrieve.md` |
 
 ## Conventions seen in this repo
 
@@ -134,7 +134,7 @@ integration [Help: ind.product_configurator_integrate_third_party_configurator_u
 - Open a child product's configuration through its gear, not by selecting it; selecting a descendant needs its
   parent level open, so navigate first and use the parent-path key.
 - Line fields on the root line are not in a stock Product Header (no field-list property); show them from a
-  custom component. Per-product flow assignment: `transaction-line-editor/stle-measured-behaviour.md` section 7.
+  custom component. Per-product flow assignment: `transaction-line-editor/references/stle-measured-behaviour.md` section 7.
 - Always ship the `js-meta.xml` with an LWC bundle. [Open: a Tooling deploy of an LWC without a `js-meta.xml`
   `LightningComponentResource` was reported to be rejected ("doesn't implement any marker interface"); confirm.]
 

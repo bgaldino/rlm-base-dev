@@ -65,7 +65,7 @@ the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
 | Add `WITH USER_MODE` / `as user`, derive permission-set grants | `apex-security-hardening` |
 | Decide whether a class goes in `force-app/` or an `unpackaged/post_*` bundle | `repo-integration` |
 | Write or debug an anonymous `scripts/apex/*.apex` script | `troubleshooting` (rule `apex-scripts.mdc`) |
-| Call Apex from a Python CCI task | `cci-orchestration/custom-task-authoring.md` |
+| Call Apex from a Python CCI task | `cci-orchestration/references/custom-task-authoring.md` |
 | Write the LWC that calls the controller | `lwc-authoring` |
 
 ## Conventions seen in this repo

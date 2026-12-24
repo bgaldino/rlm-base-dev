@@ -74,7 +74,7 @@ the standard price book, so it needs no account reset:
 - **Create Group Ramp Schedule** — `Create Group Ramp Schedule` creates a 36-month Annual
   schedule with no trial and checks the parent group and its three ramped Yearly segments.
   Adding products to the segments is not automated: its segment-choice radio needs a real
-  pointer click (`ramped-quotes/ui-group-ramp.md`).
+  pointer click (`ramped-quotes/references/ui-group-ramp.md`).
 
 ## Repository Layout
 
@@ -473,7 +473,7 @@ robot_my_test:
 contract (ag-Grid split containers correlated by vertical position, which the keyword still
 does; on 264 the `row-id` is shared across them and is the preferred address — async menu
 render, shadow-boundary text) is documented in
-`skills/robot-testing/patterns.md`.
+`skills/robot-testing/references/patterns.md`.
 
 ### Async / API
 | Keyword | Arguments | Description |

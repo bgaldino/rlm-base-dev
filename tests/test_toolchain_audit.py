@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts" / "ai"))
 import toolchain_audit as ta  # noqa: E402
 
-DOC = REPO / "skills" / "toolchain" / "workstation-audit.md"
+DOC = REPO / "skills" / "toolchain" / "references" / "workstation-audit.md"
 
 # Commands that change the machine. The script must run none of them, and no table cell
 # in the doc may hold one as a code span (an agent could lift it out and run it).

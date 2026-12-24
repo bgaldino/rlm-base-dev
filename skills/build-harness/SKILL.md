@@ -386,4 +386,4 @@ harness's own record, not the org's state, so read the org after a build or resu
 - `docs/guides/build-harness.md`
 - `scripts/build_harness/tui/README.md`
 - `skills/cci-orchestration/SKILL.md`
-- `skills/toolchain/sandboxed-agents.md` - verifying on a harness-built org from a sandboxed agent: the `sf` recipe, metadata deploys and `DeployRequest` readback, browser checks (`scripts/ui_check/ui_check.py`)
+- `skills/toolchain/references/sandboxed-agents.md` - verifying on a harness-built org from a sandboxed agent: the `sf` recipe, metadata deploys and `DeployRequest` readback, browser checks (`scripts/ui_check/ui_check.py`)

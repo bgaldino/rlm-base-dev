@@ -7,8 +7,8 @@ description: >-
 metadata:
   area: builds
   title: "Repository Integration"
-  router: "Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`)"
-  index_note: "UX drift: `repo-integration/ux-assembly-retrieve.md`"
+  router: "Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/references/ux-assembly-retrieve.md`)"
+  index_note: "UX drift: `repo-integration/references/ux-assembly-retrieve.md`"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
@@ -87,7 +87,7 @@ For full details, see `docs/features/dynamic-ux-assembly.md`.
 
 For **assembler vs retrieve**, retrieve scope, stale `appMenus/` cleanup,
 and why not to hand-edit `unpackaged/post_ux/`, read
-`skills/repo-integration/ux-assembly-retrieve.md`.
+`skills/repo-integration/references/ux-assembly-retrieve.md`.
 
 ---
 
@@ -111,7 +111,7 @@ and why not to hand-edit `unpackaged/post_ux/`, read
 
 For the complete step-by-step guide with code templates, YAML examples,
 and dependency ordering details, read
-`skills/repo-integration/new-feature-guide.md`.
+`skills/repo-integration/references/new-feature-guide.md`.
 
 Summary checklist:
 1. Add feature flag in `cumulusci.yml` under `project.custom`
@@ -132,7 +132,7 @@ Summary checklist:
 
 For detailed ordering rules (metadata deploy ordering, profile/object
 strip-and-build, data dependencies, activation patterns), read
-`skills/repo-integration/dependency-ordering.md`.
+`skills/repo-integration/references/dependency-ordering.md`.
 
 Key rules:
 - `unpackaged/pre/` numbered subdirs deploy in order (1→2→3→5)
@@ -170,7 +170,7 @@ are read back with the owning skill's read-back (`sfdmu-data-plans`, `decision-t
   `sf project retrieve start --metadata <Type:Name> --target-org <sf_alias_or_username> --output-dir <scratch_dir>` and `git diff --no-index`
   it against the assembled file, or label them "unverified: human must read back". The org also normalizes Dynamic Forms
   `uiBehavior`, so that drift alone is not a failed deploy. For a one-off patch, re-retrieve
-  the page and check each patch landed (see `ux-assembly-retrieve.md`). The retrieve
+  the page and check each patch landed (see `references/ux-assembly-retrieve.md`). The retrieve
   overwrites `post_ux/flexipages/` with org state: run `assemble` again before the next deploy.
 
 ## Related Skills
@@ -180,4 +180,4 @@ are read back with the owning skill's read-back (`sfdmu-data-plans`, `decision-t
 - **Revenue Cloud Data Model** — `skills/revenue-cloud-data-model/SKILL.md`
 - **Robot Framework Testing** — `skills/robot-testing/SKILL.md`
 - **Troubleshooting** — `skills/troubleshooting/SKILL.md`
-- **Custom Task Authoring** — `skills/cci-orchestration/custom-task-authoring.md`
+- **Custom Task Authoring** — `skills/cci-orchestration/references/custom-task-authoring.md`

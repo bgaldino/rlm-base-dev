@@ -83,7 +83,7 @@ To add more approvers, name them: `cci task run assign_approver_group_members --
 -o param1 "user1@example.com,user2@example.com"`. The task passes the list base64-encoded, so
 any character in a username reaches the script intact. A member who is not an admin also needs
 the reviewer grants in the advanced-approvals skill
-([matrix-modeling.md](../../../skills/advanced-approvals/matrix-modeling.md) §4),
+([matrix-modeling.md](../../../skills/advanced-approvals/references/matrix-modeling.md) §4),
 which this task does not give.
 
 ## The fixtures

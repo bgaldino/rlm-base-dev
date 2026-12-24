@@ -14,7 +14,7 @@ Everything here drives the
 and its read-only verifier (`cli verify`). Read the harness guide for
 prerequisites, flags and the full cleanup recipes; this page is the procedure.
 What the verifier checks, and the formulas, are in the `billing-operations`
-skill: [`verification.md`](../../skills/billing-operations/verification.md).
+skill: [`verification.md`](../../skills/billing-operations/references/verification.md).
 
 > **Working with a coding agent?** Use the [txn-data-harness](../../skills/txn-data-harness/SKILL.md) skill and the [billing-operations](../../skills/billing-operations/SKILL.md) skill. Each skill's "Needs" line says what its
 > steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
@@ -347,7 +347,7 @@ Linked, not repeated here:
 
 - **Backdated asset chains for usage rating** (a billing period already
   closed): `scripts/build_quote_to_asset.py`; see
-  [`usage-consumption/building-usage-assets.md`](../../skills/usage-consumption/building-usage-assets.md).
+  [`usage-consumption/references/building-usage-assets.md`](../../skills/usage-consumption/references/building-usage-assets.md).
 - **Usage rating**: the [`usage-consumption`](../../skills/usage-consumption/SKILL.md)
   skill, and `cli rate` after a `usage_upload` run.
 - **Renewals**: the [`renewal-asset-creation`](../../skills/renewal-asset-creation/SKILL.md)

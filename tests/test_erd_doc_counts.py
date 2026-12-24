@@ -139,7 +139,7 @@ SKILL = os.path.join(
 )
 AI_README = os.path.join(REPO_ROOT, "scripts", "ai", "README.md")
 DOMAINS_DIR = os.path.join(
-    REPO_ROOT, "skills", "revenue-cloud-data-model", "domains"
+    REPO_ROOT, "skills", "revenue-cloud-data-model", "references", "domains"
 )
 
 # Files that cite a headline triple. Each is checked wherever the phrasing appears;

@@ -75,7 +75,7 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
   [inferred; recorded 2026-09-13 on an event org built by this repo, release not recorded]. Use
   `AppDefinition.DurableId`.
 - **DO NOT** identify a decision table by `MasterLabel`; it is the constant `Decision Tables`. Use
-  `DeveloperName` [Repo: skills/decision-tables/discovery.md].
+  `DeveloperName` [Repo: skills/decision-tables/references/discovery.md].
 - **DO NOT** hardcode a legacy app name such as a QBranch API name; resolve it from `AppMenuItem`, and
   tolerate its absence.
 - **DO NOT** treat Coworker **Turn On / Confirm** as a Settings deploy or an Apex step. It is a Setup wizard
@@ -95,7 +95,7 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
 | Operate many repo-built orgs from an Apex or `sf` runner with no checkout | Yes | The reason this skill exists. |
-| Read or change one built org with only a Salesforce MCP Server connector, no runner and no `sf` (`mcp`) | No | [mcp-door.md](../mcp-integration/mcp-door.md) in `mcp-integration`; see **A third route: the Salesforce MCP Server connector** below for what was measured. |
+| Read or change one built org with only a Salesforce MCP Server connector, no runner and no `sf` (`mcp`) | No | [mcp-door.md](../mcp-integration/references/mcp-door.md) in `mcp-integration`; see **A third route: the Salesforce MCP Server connector** below for what was measured. |
 | Refresh decision tables where CCI is available | No | `cci task run` per [decision-tables](../decision-tables/SKILL.md). |
 | Why a refresh or freshness reading is wrong | No | [decision-tables](../decision-tables/SKILL.md) `lifecycle-and-refresh.md`. |
 | Prepare one clone for a Hands-On workshop | No | [df-workshop-setup](../df-workshop-setup/SKILL.md). |
@@ -105,13 +105,13 @@ table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or work
 
 ## Discovery
 
-Run the discovery snippet in [operations.md](operations.md) (**Discovery snippet**) on one target org first,
+Run the discovery snippet in [operations.md](references/operations.md) (**Discovery snippet**) on one target org first,
 or the equivalent `sf data query` commands. Every operation below is written against these live answers, not
 against the snapshot table:
 
 | Need | Query | Why |
 |------|-------|-----|
-| Decision tables to refresh | `DecisionTable` where `Status = 'Active'` and `DataSourceType` in `SingleSobject`, `MultipleSobjects` | Counts and names differ per release and feature flag [Repo: skills/decision-tables/discovery.md]. |
+| Decision tables to refresh | `DecisionTable` where `Status = 'Active'` and `DataSourceType` in `SingleSobject`, `MultipleSobjects` | Counts and names differ per release and feature flag [Repo: skills/decision-tables/references/discovery.md]. |
 | The target app | `AppDefinition` by `DeveloperName` | Gives the `DurableId` (`06m…` for a custom Lightning app). |
 | Admin profile name | `Profile` where `Name = 'System Administrator'`; the Metadata `fullName` is `Admin` | The API name differs from the label [Repo: templates/profiles/base/Admin.profile-meta.xml]. |
 | Coworker licenses | `PermissionSetLicense` by `DeveloperName` | Present only when Coworker is provisioned. |
@@ -141,7 +141,7 @@ org where Coworker was off, and a fresh repo-built org, had none of the `AISearc
   rest; log the failures once at the end.
 - **Hourly refresh pools.** A full decision table refresh draws on an hourly pool, 40 Standard and 60
   Advanced per org, with CSV tables in the Advanced pool
-  [Repo: skills/decision-tables/lifecycle-and-refresh.md].
+  [Repo: skills/decision-tables/references/lifecycle-and-refresh.md].
   A built org holds roughly 40 to 45 tables, so an all-tables refresh can exceed one pool. Do not loop it.
   [Open: whether tables past the pool are rejected or deferred; run the refresh snippet with `maxTables` of 5
   on one org, then read `DTVERIFY`, and count Standard and Advanced tables before a fleet run]
@@ -178,8 +178,8 @@ metadata deploy or retrieve; choose Apex when the runner can only execute anonym
 An agent that has a Salesforce MCP Server connector on a prepared org (`mcp`) can reach that one org with
 no runner and no `sf` CLI. "Prepared" means the org has the Headless Toolkit, a registered agent and the
 server activated; the build's `mcp` feature flag does none of that. How to use it, and every measurement behind it, are in
-[mcp-door.md](../mcp-integration/mcp-door.md); setup is in
-[salesforce-mcp-server.md](../mcp-integration/salesforce-mcp-server.md). This skill links to them and
+[mcp-door.md](../mcp-integration/references/mcp-door.md); setup is in
+[salesforce-mcp-server.md](../mcp-integration/references/salesforce-mcp-server.md). This skill links to them and
 does not restate them. As far as `mcp-door.md` supports, on one scratch org with one client:
 
 | Step | Through the connector | Source |
@@ -196,7 +196,7 @@ skill's steps need is still the `sf` CLI or Python and the repository files a st
 
 ## Sub-files
 
-- [operations.md](operations.md): read when writing the snippets: the discovery snippet and the three worked
+- [operations.md](references/operations.md): read when writing the snippets: the discovery snippet and the three worked
   operations (refresh Active decision tables and verify; set the Administrator default app; enable Einstein
   and Agentforce platform and assign the scriptable Coworker permissions), each with its caveats.
 
@@ -230,7 +230,7 @@ and continues with the platform settings; the run does not throw.
 Each snippet's `System.debug` summary is acceptance, not the stored state: read the state with a
 separate query, from the runner or `sf data query --target-org <sf_alias_or_username>`, after any
 async work. Record `T0` (UTC) before the write; each snippet's own verify is in
-[operations.md](operations.md).
+[operations.md](references/operations.md).
 
 - **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
   until `notYet` is empty, for up to about 10 minutes. Of the names `DTREFRESH` requested, one in `failed` once it

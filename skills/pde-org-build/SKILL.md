@@ -67,7 +67,7 @@ skill is the *when/why* and routes to them. It is consumable by any agent
 - **DO NOT** point a scheduled/cloud build at an unregistered or uncommitted
   scratch shape.
 - **DO NOT** hand-edit `unpackaged/post_ux/` to "fix" build output — it is
-  generated (see `repo-integration/ux-assembly-retrieve.md`).
+  generated (see `repo-integration/references/ux-assembly-retrieve.md`).
 - **DO NOT** change `pde`/`billing_ui` defaults in committed `cumulusci.yml`.
 
 ## Entry Conditions

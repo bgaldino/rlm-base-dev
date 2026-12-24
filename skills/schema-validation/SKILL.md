@@ -62,7 +62,7 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 | `scripts/erd/build_erds.py` | Regenerate interactive HTML from `erd-data.json` | `docs/erds/revenue-cloud-erd.html` |
 | `scripts/erd/orphan_batch_helper.py` | Batch workflow helper (prepare/apply/validate cycles) | Multiple |
 | `scripts/ai/query_erd.py` | Query ERD content (describe/relationships/domain/path/search) | Stdout |
-| `scripts/audit_data_plans.py` | Audit every tracked SFDMU plan against a release's describe (unknown fields, restricted picklist values, required fields, dead columns, new fields). Runbook: [`release-data-plan-audit.md`](release-data-plan-audit.md) | Markdown/JSON report; `<release>-plan-describe.json` snapshot |
+| `scripts/audit_data_plans.py` | Audit every tracked SFDMU plan against a release's describe (unknown fields, restricted picklist values, required fields, dead columns, new fields). Runbook: [`release-data-plan-audit.md`](references/release-data-plan-audit.md) | Markdown/JSON report; `<release>-plan-describe.json` snapshot |
 
 ### Contracts CLM extension
 
@@ -202,7 +202,7 @@ reached: at 264 the headline triple was correct in all seven places while 15 per
 counts under it were wrong — and not merely stale, since those counts are byte-identical at
 `release/262`, so the refresh did not move them. Grepping the outgoing numbers could not
 have caught that. Full account:
-[`doc-consistency/erd-count-drift.md`](../doc-consistency/erd-count-drift.md).
+[`doc-consistency/references/erd-count-drift.md`](../doc-consistency/references/erd-count-drift.md).
 
 All four docs above are covered, `scripts/ai/README.md` included — its citation wraps
 mid-phrase (`263` / `objects, 4,292 platform fields, 1,050 verified relationship edges`),
@@ -269,7 +269,7 @@ assuming:
   flags from `createable`, `updateable` and `nillable` [Repo: scripts/erd/erd_reconcile.py]. Describe
   reports `createable` and `updateable` for the running user, field-level security included
   [inferred], and a user without read access to an object got `NOT_FOUND` for it
-  [Measured: 2026-11-19, 264, scratch, one org; decision-tables/refresh-permissions.md]. So
+  [Measured: 2026-11-19, 264, scratch, one org; decision-tables/references/refresh-permissions.md]. So
   run a reconcile as a System Administrator on a full build of the release; a restricted user's run records
   that user's access as schema. Only the platform's own answer counts as not found: an error named `NOT_FOUND`
   or `INVALID_TYPE`, or the message "The requested resource does not exist". Every other failure (timeout,
@@ -441,7 +441,7 @@ files in the repo, never the org.
 
 ## Related
 
-- [`release-data-plan-audit.md`](release-data-plan-audit.md) — read at the start of a release, or before calling a data plan audited for it: snapshot, audit, triage
+- [`release-data-plan-audit.md`](references/release-data-plan-audit.md) — read at the start of a release, or before calling a data plan audited for it: snapshot, audit, triage
 - `revenue-cloud-data-model` skill — the data model itself
 - `sfdmu-data-plans` skill — uses ERD to validate plan CSVs against schema
 - `scripts/erd/schema_diff/` — schema diff tooling

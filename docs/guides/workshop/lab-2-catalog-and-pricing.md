@@ -139,7 +139,7 @@ adjustment applies to (b) when it is an Add-Ons component of QB-COMPLETE. Do not
 org or any file. Cite the files you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `pricing-setup/SKILL.md`, `pricing-setup/price-adjustment-schedules.md`,
+**Paste (chat users):** `pricing-setup/SKILL.md`, `pricing-setup/references/price-adjustment-schedules.md`,
 and from `pricing-procedures/elements/`: `attribute-based-price.md`, `bundle-based-price.md`
 and `volume-and-tier-discount.md`.
 
@@ -249,8 +249,8 @@ used and mark anything you inferred.
 ```
 
 **Paste (chat users):** [constraint-models/SKILL.md](../../../skills/constraint-models/SKILL.md),
-[configurator-behavior.md](../../../skills/constraint-models/configurator-behavior.md),
-[cml-examples.md](../../../skills/constraint-models/cml-examples.md), and the
+[configurator-behavior.md](../../../skills/constraint-models/references/configurator-behavior.md),
+[cml-examples.md](../../../skills/constraint-models/references/cml-examples.md), and the
 relevant rules from the [checked-in QuantumBit bundle CML](../../../datasets/constraints/qb/QuantumBitBundle/blobs/ESDV_QuantumBitBundle_V1.ffxblob).
 
 **Verify:** use a fresh QB-COMPLETE bundle, not the 2.2 bundle with Additional API

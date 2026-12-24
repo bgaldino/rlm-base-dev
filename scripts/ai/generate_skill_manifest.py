@@ -63,7 +63,7 @@ written after the other keys, two-space keys, one-line values:
       router: "Model **negotiation or bid rounds** as quote versions: ..."
       min_door: "knowledge"
       full_doors: "workstation"
-      index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+      index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
 
 `area` is a key of AREAS (below), `title` the router's Skill column and its sort key,
 `router` its "I need to..." cell, and the optional `index_note` follows the id in the

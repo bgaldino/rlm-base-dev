@@ -217,7 +217,7 @@ Before opening or updating a PR, **run `python scripts/ai/pr_gate.py --base orig
 Every selected check gates; missing dependencies fail rather
 than skip. Inspect every result, including skips. Run locally even though CI
 runs the same gate. Detailed procedures, generator behavior and enforcement
-history: [skills/audit-review/merge-and-review-procedures.md](skills/audit-review/merge-and-review-procedures.md).
+history: [skills/audit-review/references/merge-and-review-procedures.md](skills/audit-review/references/merge-and-review-procedures.md).
 
 **Before each push, docs-only included, run a blind review pass, then the gate on the final diff:** [`REVIEW.md`](REVIEW.md) → **Blind pass before pushing**.
 
@@ -252,7 +252,7 @@ decision to record, not a workaround.
    to catch shifted documentation citations.
 3. After renaming a task or changing its description, search `README.md` and
    `docs/` for the old name and repair stale references.
-4. For Python tasks, follow `skills/cci-orchestration/custom-task-authoring.md`;
+4. For Python tasks, follow `skills/cci-orchestration/references/custom-task-authoring.md`;
    use `username` for CLI calls, never `access_token`.
 
 ### Documentation consistency
@@ -282,7 +282,7 @@ tell from public ones remain your check; PR bodies and commit messages are not s
    data for unrelated changes inherited from another branch.
 3. Changes under `unpackaged/post_ux/` must come from `assemble_and_deploy_ux`
    or the UX drift flows, never manual XML edits; see
-   `skills/repo-integration/ux-assembly-retrieve.md`.
+   `skills/repo-integration/references/ux-assembly-retrieve.md`.
 
 ---
 
@@ -322,7 +322,7 @@ review round with zero unresolved threads.**
 
 Use `python scripts/ai/pr_review.py` (`status` / `handle` / `verify`) or the `/pr-review <pr>`
 command; options, manual REST/GraphQL and pagination are in the
-[review procedures](skills/audit-review/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
+[review procedures](skills/audit-review/references/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
 Verification and class sweeps remain the agent's job.
 
 ---
@@ -339,7 +339,7 @@ top-level skill, by area:
 - **Knowledge and APIs:** `revenue-cloud-data-model`, `revenue-cloud-docs`, `rlm-business-apis`, `salesforce-contracts`
 - **Configuration and pricing:** `constraint-models`, `context-service`, `decision-tables`, `expression-sets`, `pricing-procedures`, `pricing-setup`, `pricing-wiring`, `product-catalog-modeling`, `promotions`
 - **Transactions, usage and documents:** `advanced-approvals`, `asset-lifecycle-changes`, `billing-operations`, `billing-setup`, `collections`, `document-generation`, `dro-plans`, `odt-authoring`, `quote-negotiation-rounds`, `ramped-quotes`, `rate-management`, `renewal-asset-creation`, `transaction-line-editor`, `txn-data-harness`, `usage-consumption`
-- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `setup`, `setup-tiers`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
+- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/references/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/references/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `setup`, `setup-tiers`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
 - **Demos and enablement:** `df-workshop-setup`, `implementation-planning`, `qb-demo-script`, `release-enablement`
 - **Repository maintenance:** `audit-review`, `doc-consistency`, `skill-authoring`
 - **Maintainer integrations:** `pmos-integration`, `todo-tracker`

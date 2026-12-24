@@ -89,13 +89,13 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | knowledge → workstation | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
 | Run build harness profiles/resume/report | Build Harness | build | [build-harness/SKILL.md](build-harness/SKILL.md) |
-| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
+| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
 | Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | knowledge → workstation | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
 | Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | knowledge → workstation | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
-| Reach an org through the Salesforce MCP Server connector (`mcp-door.md`), or stand up / inspect / debug the build's MCP surface (hosted + custom servers, ECA, proxy) | MCP Integration | knowledge → build | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
+| Reach an org through the Salesforce MCP Server connector (`references/mcp-door.md`), or stand up / inspect / debug the build's MCP surface (hosted + custom servers, ECA, proxy) | MCP Integration | knowledge → build | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
 | Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build | Overlay Pack | knowledge → build | [overlay-pack/SKILL.md](overlay-pack/SKILL.md) |
 | Build a PDE (or other org type) via runtime-only feature-flag overrides | PDE Org Build | build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
-| Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
+| Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/references/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | knowledge → build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and the platform's schema definitions | Schema Validation | workstation → build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
 | Get connected: sign in to an org, install only what is missing, run a read-only check | Setup | knowledge → workstation | [setup/SKILL.md](setup/SKILL.md) |
@@ -186,11 +186,11 @@ Cross-cutting topics:
 [dro-plans]: dro-plans/SKILL.md
 [advanced-approvals]: advanced-approvals/SKILL.md
 [salesforce-contracts]: salesforce-contracts/SKILL.md
-[promotion-execution]: pricing-procedures/elements/promotion-execution.md
-[discovery-procedures]: pricing-procedures/discovery-procedures.md
+[promotion-execution]: pricing-procedures/references/elements/promotion-execution.md
+[discovery-procedures]: pricing-procedures/references/discovery-procedures.md
 [expression-sets]: expression-sets/SKILL.md
-[import-export-and-bulk-data]: pricing-setup/import-export-and-bulk-data.md#adding-a-currency
-[feature-flags]: cci-orchestration/feature-flags.md
+[import-export-and-bulk-data]: pricing-setup/references/import-export-and-bulk-data.md#adding-a-currency
+[feature-flags]: cci-orchestration/references/feature-flags.md
 
 Pricing skill split: pricing-setup is org setup (books, schedules, recipes);
 pricing-procedures is procedure elements and runtime; pricing-wiring is this
@@ -238,7 +238,7 @@ This table is the canonical list — `AGENTS.md` points here rather than repeati
 | `sfdmu-export-json.mdc` | `**/export.json` | `sfdmu-data-plans/SKILL.md` |
 | `sfdmu-csv-data.mdc` | `datasets/sfdmu/**/*.csv` | `sfdmu-data-plans/SKILL.md` |
 | `cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` |
-| `cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/custom-task-authoring.md` |
+| `cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/references/custom-task-authoring.md` |
 | `apex-scripts.mdc` | `scripts/apex/**/*.apex` | `troubleshooting/SKILL.md` |
 | `apex-classes.mdc` | `unpackaged/**/*.cls`, `force-app/**/*.cls` | `apex-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | `lwc-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |

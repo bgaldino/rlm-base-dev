@@ -37,7 +37,7 @@ review-loop fixes ("fix stale description", "update README task name",
 ## DO NOT
 
 - **DO NOT** duplicate procedural content across `README.md`, `AGENTS.md`, and skill files — keep one source and add pointers.
-- **DO NOT** re-add a hand-maintained task listing (e.g. the removed `docs/references/cci-task-reference.md`). The single source for project tasks is the generated `skills/cci-orchestration/tasks-reference.md` (run `python scripts/ai/generate_cci_reference.py`); for CumulusCI built-in tasks use `cci task list` / `cci task info <name>`.
+- **DO NOT** re-add a hand-maintained task listing (e.g. the removed `docs/references/cci-task-reference.md`). The single source for project tasks is the generated `skills/cci-orchestration/references/tasks-reference.md` (run `python scripts/ai/generate_cci_reference.py`); for CumulusCI built-in tasks use `cci task list` / `cci task info <name>`.
 - **DO NOT** edit `CLAUDE.md` — it is a symlink to `AGENTS.md`.
 - **DO NOT** skip the plan README when changing SFDMU plan behavior.
 
@@ -203,7 +203,7 @@ Understanding where truth lives prevents duplication drift.
 
 | Layer | Location | How to keep current |
 | ----- | -------- | ------------------- |
-| Generated CCI refs | `skills/cci-orchestration/tasks-reference.md`, `skills/cci-orchestration/flows-reference.md`, `skills/cci-orchestration/feature-flags.md` | `python scripts/ai/generate_cci_reference.py` |
+| Generated CCI refs | `skills/cci-orchestration/references/tasks-reference.md`, `skills/cci-orchestration/references/flows-reference.md`, `skills/cci-orchestration/references/feature-flags.md` | `python scripts/ai/generate_cci_reference.py` |
 | SFDMU plan READMEs | `datasets/sfdmu/**/README.md` (e.g. `datasets/sfdmu/qb/en-US/*/README.md`, `datasets/sfdmu/mfg/README.md`, `datasets/sfdmu/procedure-plans/README.md`) | Must match the plan's `export.json` + CSVs — enforce with `python scripts/ai/check_plan_readme_consistency.py --strict` (counts, operations, externalIds, object presence) |
 | Agent instructions | `AGENTS.md` (`CLAUDE.md` is a symlink) | Single source; edit `AGENTS.md` only |
 | Human setup / reference | `README.md`, `docs/index.md`, `docs/guides/` | Manual — skills-first entry point, navigation, installation and operations; task/flow/flag tables remain generated |
@@ -251,7 +251,7 @@ citation or a site will fail the pinned check count, which you then raise delibe
    prose carries all the drift risk of a number and none of the gateability.
 
 Full retrospective, including the three occasions this check had the defect it was written
-to catch: [`erd-count-drift.md`](erd-count-drift.md).
+to catch: [`erd-count-drift.md`](references/erd-count-drift.md).
 
 `test_doc_build_steps.py` covers a class of drift that reading cannot catch.
 Build-step numbers in docs are hand-maintained with no generator, so **inserting
@@ -309,9 +309,9 @@ If the diff shows unintended changes, investigate before committing. To commit t
 
 ```bash
 python scripts/ai/generate_cci_reference.py
-git add skills/cci-orchestration/tasks-reference.md \
-       skills/cci-orchestration/flows-reference.md \
-       skills/cci-orchestration/feature-flags.md
+git add skills/cci-orchestration/references/tasks-reference.md \
+       skills/cci-orchestration/references/flows-reference.md \
+       skills/cci-orchestration/references/feature-flags.md
 ```
 
 ---
@@ -320,7 +320,7 @@ git add skills/cci-orchestration/tasks-reference.md \
 
 | File | Contains |
 |---|---|
-| [`erd-count-drift.md`](erd-count-drift.md) | Retrospective on the ERD count drift and the six review rounds that gated it: what 15 wrong per-domain counts cost, the three occasions the check carried the defect it was written to catch, the sweep declared closed at 15 of 32 instances, and the carry-outs for the next check over hand-copied figures. Read before writing or hardening such a check, or when a sweep of yours has just been reported closed. Does not restate the ERD refresh procedure — `schema-validation` owns that. |
+| [`erd-count-drift.md`](references/erd-count-drift.md) | Retrospective on the ERD count drift and the six review rounds that gated it: what 15 wrong per-domain counts cost, the three occasions the check carried the defect it was written to catch, the sweep declared closed at 15 of 32 instances, and the carry-outs for the next check over hand-copied figures. Read before writing or hardening such a check, or when a sweep of yours has just been reported closed. Does not restate the ERD refresh procedure — `schema-validation` owns that. |
 
 ## Related Skills
 

@@ -222,7 +222,7 @@ metadata:
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   min_door: "knowledge"
   full_doors: "workstation"
-  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
   org_needs: "usage-tools,qb-catalog"
@@ -529,10 +529,10 @@ rule.
   declares it (see [Org needs](#org-needs)): do not restate it in prose as a flag name.
 - List `mcp` only with a dated `mcp_measured`: the live check that showed the skill works
   through a Salesforce MCP Server connector. What has been measured is in
-  [`mcp-door.md`](../mcp-integration/mcp-door.md).
+  [`mcp-door.md`](../mcp-integration/references/mcp-door.md).
 - A skill is also installed without the repository (zip, installer) and inside a plugin.
   Keep every file a reader needs in order to plan inside the skill's folder, and run `python scripts/ai/check_skill_packaging.py`.
-  [Testing a no-clone install](cursor-rules-and-consumption.md#testing-a-no-clone-install)
+  [Testing a no-clone install](references/cursor-rules-and-consumption.md#testing-a-no-clone-install)
   has the check.
 
 ### `AGENTS.md`
@@ -600,7 +600,7 @@ canonical index.
 
 <a name="cursor-rules-for-file-pattern-injection"></a>
 
-Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#cursor-rules-for-file-pattern-injection): authoring a Cursor rule that injects a skill by file pattern.
+Moved to [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md#cursor-rules-for-file-pattern-injection): authoring a Cursor rule that injects a skill by file pattern.
 
 ---
 
@@ -608,13 +608,13 @@ Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#cur
 
 <a name="testing-non-cursor-consumption"></a>
 
-Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#testing-non-cursor-consumption): testing that a non-Cursor tool consumes the skill.
+Moved to [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md#testing-non-cursor-consumption): testing that a non-Cursor tool consumes the skill.
 
 ---
 
 ## Sub-files
 
-- [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md): read when adding a Cursor rule that
+- [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md): read when adding a Cursor rule that
   injects a skill by file pattern, when testing that a non-Cursor tool consumes a skill, or
   when checking that a skill still works from a zip, installer or plugin install.
 
@@ -641,7 +641,7 @@ User request: "Add more detailed Robot shadow DOM patterns."
 
 Do:
 
-1. Add or update `skills/robot-testing/setup-ui-shadow-dom.md`.
+1. Add or update `skills/robot-testing/references/setup-ui-shadow-dom.md`.
 2. Link it from `skills/robot-testing/SKILL.md` with a read condition,
    and describe it in that skill's own sub-file list. Nothing goes in `AGENTS.md`.
 3. Do not create a separate top-level skill unless the workflow needs separate

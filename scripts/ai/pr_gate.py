@@ -746,9 +746,9 @@ CHECKS = [
                   # writes pyenv lines into a shell startup file.
                   "docs/guides/",
                   "skills/troubleshooting/SKILL.md", "skills/toolchain/SKILL.md",
-                  "skills/toolchain/workstation-audit.md",
-                  "skills/toolchain/verification-handoff.md",
-                  "skills/toolchain/managed-workstations.md",
+                  "skills/toolchain/references/workstation-audit.md",
+                  "skills/toolchain/references/verification-handoff.md",
+                  "skills/toolchain/references/managed-workstations.md",
                   "README.md", "CONTRIBUTING.md", "docker/README.md",
                   "tasks/rlm_validate_setup.py"],
         deps=[], gating=True,
@@ -870,9 +870,9 @@ CHECKS = [
         # hand edit to one is the exact case this check adjudicates, and it cannot adjudicate
         # what it is not selected for.
         triggers=["cumulusci.yml", "scripts/ai/generate_cci_reference.py",
-                  "skills/cci-orchestration/tasks-reference.md",
-                  "skills/cci-orchestration/flows-reference.md",
-                  "skills/cci-orchestration/feature-flags.md"],
+                  "skills/cci-orchestration/references/tasks-reference.md",
+                  "skills/cci-orchestration/references/flows-reference.md",
+                  "skills/cci-orchestration/references/feature-flags.md"],
         deps=["PyYAML"], gating=True,
     ),
     dict(
@@ -1700,7 +1700,7 @@ def run_cci_reference_drift():
     # Scoped to exactly the three files the generator writes. It was scoped to
     # docs/references/ as well, which it never writes and which is hand-authored — so any
     # unrelated edit there failed the check with "commit the regenerated result".
-    generated = [f"skills/cci-orchestration/{name}"
+    generated = [f"skills/cci-orchestration/references/{name}"
                  for name in ("tasks-reference.md", "flows-reference.md",
                               "feature-flags.md")]
     # Through git(), which dies on both a spawn failure and a non-zero exit. Here the

@@ -29,7 +29,7 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 4. Use `composed: true` on dispatched events to cross shadow DOM boundaries.
 5. Use `self.org_config.username` in Python wrappers for `sf org open -o`.
 6. Gate E2E tests with `Skip If "${QB}" == "false"` on the relevant feature flag.
-7. For Setup UI + shadow DOM vs iframe: read `setup-ui-shadow-dom.md` before adding new keywords (LWS, `composed`, VF frames).
+7. For Setup UI + shadow DOM vs iframe: read `references/setup-ui-shadow-dom.md` before adding new keywords (LWS, `composed`, VF frames).
 8. **Live-org verification is mandatory** for any behavioral change to a `.robot` suite or its Python wrapper — `robot --dryrun` is syntax-only and does **not** prove UI/shadow-DOM logic works. See **DO NOT** and **Verification — dryrun is not enough** below.
 
 ## DO NOT
@@ -124,11 +124,11 @@ org, state that explicitly and mark the change **unverified** (PR label
 
 For detailed CCI task tables, Python wrapper patterns, shadow DOM
 traversal code, LWC reactivity patterns, keyword references, and
-test authoring guides, read `skills/robot-testing/patterns.md`.
+test authoring guides, read `skills/robot-testing/references/patterns.md`.
 
 For **agent-oriented** setup-UI pitfalls (shadow vs iframe, logging, when
 not to copy generic Selenium), read
-`skills/robot-testing/setup-ui-shadow-dom.md`.
+`skills/robot-testing/references/setup-ui-shadow-dom.md`.
 
 ### Running tests
 
@@ -158,9 +158,9 @@ nonzero `--version` exit (FAIL).
 ## Live UI checks outside a suite
 
 To look at a page once, check it as a test user, or test a FlexiPage in a shared org, read
-`skills/robot-testing/live-ui-checks.md` (the `scripts/ui_check/ui_check.py` helper:
+`skills/robot-testing/references/live-ui-checks.md` (the `scripts/ui_check/ui_check.py` helper:
 frontdoor login, screenshot, shadow-DOM text, REST test-user password, test-app page
-assignment). A sandboxed agent also needs `toolchain/sandboxed-agents.md`.
+assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents.md`.
 
 ---
 
@@ -213,7 +213,7 @@ independently of the browser session.
   with `IsRamped = true` and `SegmentType = 'Yearly'` whose `ParentQuoteLineGroupId` is that row's Id
   (`E2ECommon.robot` checks the segments the same way). Another null-parent group can appear: lines
   already on the quote move to a separate non-ramp group.
-- **Live UI checks** (`live-ui-checks.md`): test user, password, test app deploy, assignment.
+- **Live UI checks** (`references/live-ui-checks.md`): test user, password, test app deploy, assignment.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,
   and with `--use-tooling-api` the deployed `CustomApplication` and `FlexiPage` by `DeveloperName`.

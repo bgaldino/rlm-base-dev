@@ -60,9 +60,9 @@ The **authoritative** plan-file schema (every recognized key, the `dataType` /
 guardrail limits) lives in the context-service skill so there is a single source
 of truth:
 
-- **`skills/context-service/data-model-and-api.md`** → *Repo plan-file
+- **`skills/context-service/references/data-model-and-api.md`** → *Repo plan-file
   format*, *Guardrail limits* — the schema tables.
-- **`skills/context-service/authoring-and-lifecycle.md`** → extend vs
+- **`skills/context-service/references/authoring-and-lifecycle.md`** → extend vs
   clone, activation/deactivation, versioning, upgrade/Sync, gotchas.
 - **`skills/context-service/SKILL.md`** → Quick Rules, DO NOT, task +
   script routing.

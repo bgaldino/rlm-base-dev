@@ -16,7 +16,7 @@ AI agent instructions file. Read it for:
 2. Find the relevant skill by task in the router, `skills/README.md` (`AGENTS.md`'s Skill Index lists every skill by area)
 3. Read that skill's `SKILL.md` for detailed guidance
 4. When creating, updating, registering, or testing skills, read `skills/skill-authoring/SKILL.md`
-5. For a focused topic, use the skill's **sub-files** — each `SKILL.md` lists its own, which is the only registry (`AGENTS.md` carries no second-level index). E.g. Robot setup UI + shadow DOM (`skills/robot-testing/setup-ui-shadow-dom.md`), UX assembly vs retrieve (`skills/repo-integration/ux-assembly-retrieve.md`)
+5. For a focused topic, use the skill's **sub-files** — each `SKILL.md` lists its own, which is the only registry (`AGENTS.md` carries no second-level index). E.g. Robot setup UI + shadow DOM (`skills/robot-testing/references/setup-ui-shadow-dom.md`), UX assembly vs retrieve (`skills/repo-integration/references/ux-assembly-retrieve.md`)
 6. Before a PR: follow **Pre-merge checklists for AI agents** in `AGENTS.md` (SFDMU, `cumulusci.yml`, merge diffs)
 
 If the person only wants to use the skills on an org somebody else built, do not start them

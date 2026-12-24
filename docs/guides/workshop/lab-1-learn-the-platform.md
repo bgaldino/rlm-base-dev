@@ -171,7 +171,7 @@ anything you inferred rather than read.
 ```
 
 **Paste (chat users):** [pricing-procedures/SKILL.md](../../../skills/pricing-procedures/SKILL.md)
-and [procedure-anatomy-and-ordering.md](../../../skills/pricing-procedures/procedure-anatomy-and-ordering.md).
+and [procedure-anatomy-and-ordering.md](../../../skills/pricing-procedures/references/procedure-anatomy-and-ordering.md).
 Use the [checked-in procedure XML](../../../force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml)
 to cross-check a step; you do not need to paste the whole XML.
 
@@ -236,7 +236,7 @@ files you used and mark anything you inferred.
 ```
 
 **Paste (chat users):** `skills/revenue-cloud-docs/SKILL.md`,
-`skills/pricing-setup/price-adjustment-schedules.md`, and the two Help articles
+`skills/pricing-setup/references/price-adjustment-schedules.md`, and the two Help articles
 under `docs/salesforce/264/help/articles/`:
 [Pricing adjustment schedules](../../salesforce/264/help/articles/ind.pricing_price_adjustment_schedules_salesforce_pricing.htm.md) and
 [Create volume discount tiers](../../salesforce/264/help/articles/ind.pricing_create_price_adjustment_tiers_volume_discounts.htm.md).

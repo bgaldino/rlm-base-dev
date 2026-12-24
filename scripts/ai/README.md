@@ -70,9 +70,9 @@ python scripts/ai/generate_cci_reference.py --dry-run       # preview without wr
 
 **Data source:** `cumulusci.yml`
 **Outputs:**
-- `skills/cci-orchestration/tasks-reference.md` — all tasks by group
-- `skills/cci-orchestration/flows-reference.md` — all flows with step trees
-- `skills/cci-orchestration/feature-flags.md` — feature flags with usage index
+- `skills/cci-orchestration/references/tasks-reference.md` — all tasks by group
+- `skills/cci-orchestration/references/flows-reference.md` — all flows with step trees
+- `skills/cci-orchestration/references/feature-flags.md` — feature flags with usage index
 
 **Used by:** `skills/cci-orchestration/SKILL.md`
 

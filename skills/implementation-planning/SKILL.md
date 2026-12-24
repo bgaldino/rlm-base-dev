@@ -30,7 +30,7 @@ spreadsheet, a store, a price list or a requirements document, and wants it mode
 in Revenue Cloud. The output is a **plan for review**, not a build. The plan states
 what "done" means, how every rule maps to Revenue Cloud, which source of knowledge
 decides each mapping, what the golden tests are, and how the work is split. It
-follows the [plan template](plan-template.md). Any agent that can read repository
+follows the [plan template](assets/plan-template.md). Any agent that can read repository
 files can use it.
 
 ## Quick Rules
@@ -46,10 +46,10 @@ files can use it.
    `docs/salesforce/<release>/` snapshot settles it, its build gate does (a custom
    computation), or a live org must. Having no
    skill is a gap to record, not a reason for a live spike. Use the
-   rule in [knowledge-sources.md](knowledge-sources.md): the per-area table holds the
+   rule in [knowledge-sources.md](references/knowledge-sources.md): the per-area table holds the
    evidence, and the per-rule decision record holds each rule's decision.
 4. **Spike live only what the repo can't answer:** a rule that meets one of the four
-   triggers in [knowledge-sources.md](knowledge-sources.md). Everything else is modeled
+   triggers in [knowledge-sources.md](references/knowledge-sources.md). Everything else is modeled
    directly and proved at its build gate.
 5. **Golden tests come from the source's own worked examples.** Every expected value
    traces to a cell, a page or a sentence in the source. Recompute calculated values
@@ -66,7 +66,7 @@ files can use it.
    the predictions; `plan.md` is revised to as-built, each change citing its ledger ID
    ([step 9](#9-measure-the-build-against-the-plan)).
 10. **Run the prediction checks before you predict.** Each check in
-    [prediction-checks.md](prediction-checks.md) is a step whose omission modified or
+    [prediction-checks.md](references/prediction-checks.md) is a step whose omission modified or
     refuted a prior plan's prediction, or sharpens a guard that build showed too weak:
     a measurement read past its shape, a structure chosen for the new sale only, a
     recommendation with no mechanism, a native guard on the wrong path. Check 16 applies
@@ -101,7 +101,7 @@ files can use it.
   measured applying twice (`transaction-line-editor` → `runtime-behavior.md`).
 - **DO NOT** plan CCI or build-harness work in a git worktree; use the main checkout
   or a regular clone, with separate orgs and file ownership
-  ([session-orchestration.md](session-orchestration.md) Rule 2).
+  ([session-orchestration.md](references/session-orchestration.md) Rule 2).
 - **DO NOT** let a test pass on configuration with rules off. Place quotes with
   configuration rules on, and assert each rejection's own message.
 - **DO NOT** assume a source's lifecycle examples can run in the order it lists them. Replay them as
@@ -136,24 +136,24 @@ files can use it.
 
 ## Sub-files
 
-- [plan-template.md](plan-template.md): read when writing the plan. Section order,
+- [plan-template.md](assets/plan-template.md): read when writing the plan. Section order,
   what each section must hold, and a self-review checklist.
-- [concept-map.md](concept-map.md): read when mapping. Common commercial concepts,
+- [concept-map.md](references/concept-map.md): read when mapping. Common commercial concepts,
   the Revenue Cloud feature to try first, and the skill that covers it.
-- [knowledge-sources.md](knowledge-sources.md): read when deciding which rules need a
+- [knowledge-sources.md](references/knowledge-sources.md): read when deciding which rules need a
   live org. The decision rule, the coverage sweep commands, and how to record the
   result.
-- [prediction-checks.md](prediction-checks.md): read before writing decisions, the
+- [prediction-checks.md](references/prediction-checks.md): read before writing decisions, the
   rule decision record, spikes and goldens. Checks a prior build's measurements showed
   the planner must run, each pointing at the domain skill that holds the fact.
-- [golden-tests.md](golden-tests.md): read when writing the golden tests (workflow step 5). The sets per
+- [golden-tests.md](references/golden-tests.md): read when writing the golden tests (workflow step 5). The sets per
   area and how they line up with the acceptance chain.
-- [build-order.md](build-order.md): read when ordering phases. The cross-domain prerequisite graph,
+- [build-order.md](references/build-order.md): read when ordering phases. The cross-domain prerequisite graph,
   each edge cited to its source or tagged `[inferred]`, the refresh triggers between domains, and a
   cross-check against `prepare_rlm_org`.
-- [acceptance-chain.md](acceptance-chain.md): read when writing the end-to-end goldens.
+- [acceptance-chain.md](references/acceptance-chain.md): read when writing the end-to-end goldens.
   Quote to renewal as one chain, each step with what to verify and the owner section.
-- [session-orchestration.md](session-orchestration.md): read when the user wants the
+- [session-orchestration.md](references/session-orchestration.md): read when the user wants the
   build split across sessions. Org-per-session layout, file ownership, integration
   gates and session briefs.
 - [`scripts/ledger.py`](scripts/ledger.py): the verification ledger
@@ -205,24 +205,24 @@ the request already answers, and say what you assumed instead.
   tested on its own: a sizing rule, a discount program, a policy, an approval trigger,
   a change type. Use the source's own IDs where it has them; otherwise give each one
   an ID. The register goes in the plan's section 3.0
-  ([plan-template.md](plan-template.md)). The mapping, the rule decision record and the
+  ([plan-template.md](assets/plan-template.md)). The mapping, the rule decision record and the
   golden tests all refer to these IDs, so the counts agree.
 
 ### 3. Map each concept to Revenue Cloud
 
-Use [concept-map.md](concept-map.md). For every concept, write the feature to try first
+Use [concept-map.md](references/concept-map.md). For every concept, write the feature to try first
 and the skill that covers it, and keep the source's own numbers next to it. Order
 matters as much as the features do: write down the source's order of application and
 where it rounds. Some sources round once at the end. Decide where the build rounds (a
 Rounding Values step or a `ROUND()` in a formula; the shipped procedures have no
 Rounding Values step, `pricing-procedures` → `elements/rounding-values.md`), and again
 after a later step that multiplies, such as a ramp uplift, only where the source rounds
-after it ([prediction-checks.md](prediction-checks.md) check 11). Add a golden case off the
+after it ([prediction-checks.md](references/prediction-checks.md) check 11). Add a golden case off the
 source's own examples that would show a rounding difference.
 
 ### 4. Decide each rule's knowledge source
 
-Use [knowledge-sources.md](knowledge-sources.md). Run the coverage sweep, then apply the
+Use [knowledge-sources.md](references/knowledge-sources.md). Run the coverage sweep, then apply the
 decision rule. The plan gets two records:
 - **Per area, the evidence:** the skills, the snapshot articles, prior measured
   knowledge, the source that decides, and why.
@@ -230,7 +230,7 @@ decision rule. The plan gets two records:
   decisions, for example **Repo** on a new sale and **Live (c)** on an amendment.
 
 Rules that need a live org become spikes, each with the source value it must hit. Run
-the knowledge-source checks in [prediction-checks.md](prediction-checks.md) (1–4)
+the knowledge-source checks in [prediction-checks.md](references/prediction-checks.md) (1–4)
 first: a measurement covers only the shape and route it measured.
 
 **Read the org first.** Before a plan relies on what an org has, read it:
@@ -252,7 +252,7 @@ row as configured, not served (`mcp-integration`; its `configure_mcp_servers -o 
 
 <a name="5-golden-tests"></a>
 
-Moved to [`golden-tests.md`](golden-tests.md#5-golden-tests): golden tests (workflow step 5): sets per area and how they line up with the acceptance chain.
+Moved to [`golden-tests.md`](references/golden-tests.md#5-golden-tests): golden tests (workflow step 5): sets per area and how they line up with the acceptance chain.
 
 ### 6. Decisions, phases, sessions, skills
 
@@ -261,18 +261,18 @@ Write these in the template's order:
   recommendation and fallback against the Quick Rules of the domain skills it touches.
   A decision that depends on a marker or flag names what sets it, on every path that
   creates the record (API, line editor, clone). Run the structure and decision checks in
-  [prediction-checks.md](prediction-checks.md) (5–8): choose each structure against every
+  [prediction-checks.md](references/prediction-checks.md) (5–8): choose each structure against every
   lifecycle change, name each recommendation's mechanism, and name where each native
   guard is enforced.
 - **Phases:** each with a gate and its skills, ordered by the prerequisite graph in
-  [build-order.md](build-order.md). Record each `[inferred]` or unstated edge the order relies
+  [build-order.md](references/build-order.md). Record each `[inferred]` or unstated edge the order relies
   on as a decision.
 - **Route prerequisites:** a spike that chooses between routes lists what each route
   needs from the catalog and the model. The catalog phase waits for that spike or
   builds them all, and the plan's dependency line shows that edge. A prior build let a
   pricing spike choose a route while the catalog was built beside it, and the catalog
   and model were amended after pricing had started.
-- **Sessions:** see [session-orchestration.md](session-orchestration.md).
+- **Sessions:** see [session-orchestration.md](references/session-orchestration.md).
 - **Skills:** a phase-by-skill matrix.
 - **Skill gaps:** areas where the coverage sweep found no skill, and areas a phase
   will measure first. Propose each as a new skill or an extension of an existing one,
@@ -305,7 +305,7 @@ plan:
 
 ### 8. Review
 
-Run the self-review in [plan-template.md](plan-template.md), present the plan with its
+Run the self-review in [plan-template.md](assets/plan-template.md), present the plan with its
 open decisions, and stop for approval. Record review changes as a revision with its
 date, not by rewriting history.
 
@@ -331,7 +331,7 @@ is in the pack's repo, since the ledger copies the plan's rows.
   build ran it this way.
 
 The ledger reads the plan's decision, rule decision record and spike tables by their
-headers ([plan-template.md](plan-template.md)); every table line starts with `|`. It gives
+headers ([plan-template.md](assets/plan-template.md)); every table line starts with `|`. It gives
 each row:
 - an **origin:** in the blind plan unchanged, edited, or added; or given to the planner
   (an intake answer, or a decision a person settled later), which doesn't count toward
@@ -344,7 +344,7 @@ Sessions report each outcome with its evidence; the main session records it. Fin
 go to the ledger and the evidence log, and into `plan.md` as as-built revisions that
 cite them; never into `plan-as-approved.md`, so the predictions stay measurable. A
 refuted skill claim is fixed in that skill
-([knowledge-sources.md](knowledge-sources.md) → After the build).
+([knowledge-sources.md](references/knowledge-sources.md) → After the build).
 
 **Score each later blind regeneration against the measured outcomes.** When the
 planning skill or the domain skills change, a fresh session regenerates the plan blind
@@ -359,7 +359,7 @@ from the same source (step 8), and its accuracy is scored:
 3. `ledger.py score <judgments.json> <label>` writes the tally to `regen-scores.md`,
    beside the measured plan's own baseline (affirmed = hit, modified or refuted = miss,
    inconclusive = hedged), and lists what is still missed or absent. Those items point
-   at the next skill fixes ([knowledge-sources.md](knowledge-sources.md) → After the
+   at the next skill fixes ([knowledge-sources.md](references/knowledge-sources.md) → After the
    build).
 
 ---
@@ -379,7 +379,7 @@ options, a tab of discount tiers, and a calculator tab that prices a sample orde
       need is **Snapshot**, and a skill gap.
     - A rule that a skill's measured defect, or a measured contradiction of the docs,
       touches in the shape it was measured in is **Live (b)**; in another shape it follows
-      [prediction-checks.md](prediction-checks.md) check 1. The area row only summarizes its rules.
+      [prediction-checks.md](references/prediction-checks.md) check 1. The area row only summarizes its rules.
 
   Don't carry a decision over from another plan or release; sweep again.
 - **Golden tests:** the calculator's lines and totals, and every tier boundary
@@ -435,8 +435,8 @@ Before presenting the plan:
 - Rule IDs and counts agree across the register, the rule decision record and the
   golden tests.
 - Every area has a knowledge-source row, and every live spike has a value it must hit.
-- Each check in [prediction-checks.md](prediction-checks.md) that applies ran, and its
+- Each check in [prediction-checks.md](references/prediction-checks.md) that applies ran, and its
   result is in the decision, rule row, spike or golden it touches.
 - Every decision is marked decided (with a date) or recommended (with the alternative).
 - Nothing in a public file names customer, brand or third-party commercial data.
-- The plan's self-review checklist ([plan-template.md](plan-template.md)) passes.
+- The plan's self-review checklist ([plan-template.md](assets/plan-template.md)) passes.

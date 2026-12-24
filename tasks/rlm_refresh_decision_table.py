@@ -6,7 +6,7 @@ from typing import List
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names, soql_quote
 
-# Why: skills/cci-orchestration/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
+# Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
 try:
     import requests
     from cumulusci.tasks.sfdx import SFDXBaseTask
@@ -26,7 +26,7 @@ CONNECTION_ATTEMPTS = 3
 def queued_guidance(is_incremental):
     """What to check once a queued refresh completes. Kept identical to the copy in
     rlm_manage_decision_tables.py; tests/test_decision_table_tasks.py holds them together."""
-    # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
+    # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
     # False requests no incremental; it is not a request for a full refresh.
     requested = ("an incremental request does not fix the type that runs" if is_incremental
                  else "with no incremental requested, the platform chooses the type")
@@ -40,12 +40,12 @@ def queued_guidance(is_incremental):
 # Queues the refreshDecisionTable action for each named table; backs every refresh_dt_* task.
 class RefreshDecisionTable(SFDXBaseTask):
 
-    # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Auth and the token refresh.
+    # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Auth and the token refresh.
     salesforce_task = True
 
     def _update_credentials(self):
         """Refresh the OAuth token before the task runs."""
-        # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Auth and the token refresh.
+        # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Auth and the token refresh.
         with self.org_config.save_if_changed():
             self.org_config.refresh_oauth_token(self.project_config.keychain)
 
@@ -99,7 +99,7 @@ class RefreshDecisionTable(SFDXBaseTask):
     # Execute the task after preparation, where the core functionality will be implemented
     def _run_task(self):
         # Options are read before any request: a refused option must leave the org untouched.
-        # Why: skills/cci-orchestration/custom-task-authoring.md → Task Options (the option helpers).
+        # Why: skills/cci-orchestration/references/custom-task-authoring.md → Task Options (the option helpers).
         developer_names = self._option_names("developerNames")
         is_incremental = self._option_flag("isIncremental")
         if not developer_names:
@@ -111,7 +111,7 @@ class RefreshDecisionTable(SFDXBaseTask):
         self.logger.info(f"is_incremental: {is_incremental}")
 
         # De-duplicate, then skip missing/inactive tables and fail on any that do not queue.
-        # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Missing, inactive and failed tables.
+        # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Missing, inactive and failed tables.
         seen = set()
         developer_names = [
             name for name in developer_names
@@ -178,7 +178,7 @@ class RefreshDecisionTable(SFDXBaseTask):
     # Core logic to refresh decision tables. Returns True only when the refresh queued.
     def _refresh_decision_table(self, developer_name, is_incremental):
         url, headers = self._build_url_and_headers("actions/standard/refreshDecisionTable")
-        # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Request shape.
+        # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Request shape.
         payload = {
             "inputs": [
                 {
@@ -206,7 +206,7 @@ class RefreshDecisionTable(SFDXBaseTask):
                 raise TypeError(f"Unexpected response type: {type(response)}")
 
             # Only an explicit Queued counts; kept identical to manage_decision_tables.
-            # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
+            # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Queued is not refreshed.
             success = result.get('isSuccess')
             status = ((result.get('outputValues') or {}).get('Status') or '').strip() or 'Unknown'
             if success and status.lower() == 'queued':
@@ -246,7 +246,7 @@ class RefreshDecisionTable(SFDXBaseTask):
 
     # Make an HTTP request using the requests library and handle the response
     def _make_request(self, method, url, **kwargs):
-        # Why: skills/decision-tables/lifecycle-and-refresh.md → The CCI refresh tasks → Dropped connections.
+        # Why: skills/decision-tables/references/lifecycle-and-refresh.md → The CCI refresh tasks → Dropped connections.
         for attempt in range(1, CONNECTION_ATTEMPTS + 1):
             try:
                 response = requests.request(method, url, timeout=120, **kwargs)

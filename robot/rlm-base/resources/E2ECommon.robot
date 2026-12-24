@@ -2115,7 +2115,7 @@ Create Group Ramp Schedule
     ...    `runtime_rca-guided-ramp-preview` (the segment preview and Create). The duration and
     ...    trial set by script both update the preview. This only creates the schedule: adding
     ...    products to its segments is a separate step, and its segment-choice radio needs a real
-    ...    pointer click (ramped-quotes/ui-group-ramp.md).
+    ...    pointer click (ramped-quotes/references/ui-group-ramp.md).
     [Arguments]    ${quote_id}    ${duration_months}=36
     SalesforceAPI.Validate Salesforce Id    ${quote_id}
     ${segments}=    Evaluate    int(${duration_months}) // 12

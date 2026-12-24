@@ -95,8 +95,8 @@ INSTRUCTION_FILES = (
     "docs/guides/dev-environment-setup.md",
     "skills/troubleshooting/SKILL.md",
     "skills/toolchain/SKILL.md",
-    "skills/toolchain/workstation-audit.md",
-    "skills/toolchain/verification-handoff.md",
+    "skills/toolchain/references/workstation-audit.md",
+    "skills/toolchain/references/verification-handoff.md",
     "tasks/rlm_validate_setup.py",
 )
 # Every setup guide, where the nvm rc-file rules below also apply.
@@ -108,7 +108,7 @@ GUIDE_FILES = tuple(sorted(p.relative_to(REPO).as_posix()
 # "engines" or an nvm command that is *lower* than .nvmrc's fails. A higher one is allowed, for
 # forward-looking text such as "when Node 26 becomes LTS".
 STALE_SCAN_FILES = INSTRUCTION_FILES + (
-    "skills/toolchain/managed-workstations.md",
+    "skills/toolchain/references/managed-workstations.md",
     "README.md",
     "CONTRIBUTING.md",
     "docker/README.md",

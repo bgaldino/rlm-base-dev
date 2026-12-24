@@ -42,7 +42,7 @@ path or consequence was not established (the text says what is missing).
 1. **One round = one quote, deep cloned from the previous round, on the same opportunity.**
    The clone keeps the opportunity, groups, lines and line discounts, and starts in Draft
    [Help: `ind.qocal_clone_quotes_and_orders`; Measured: 2026-11-10, 264]. Details and
-   the measured carry-over table: [deep-clone.md](deep-clone.md).
+   the measured carry-over table: [deep-clone.md](references/deep-clone.md).
 2. **Clone headlessly with the Connect API**, `POST /connect/rev/sales-transaction/actions/clone`
    [Dev guide: `connect-resources-clone-sales-transaction`]. For a whole quote, pass the quote
    id as both `recordIds[0]` and `salesTransactionId` [Measured: 2026-11-10, 264]. The invocable
@@ -55,12 +55,12 @@ path or consequence was not established (the text says what is missing).
    picklist came back as its default and a custom header checkbox as `false`
    [Measured: 2026-11-12, 264]. A clone is rebuilt from the quote's context definition, so a
    field the definition does not map is expected to come back at its default (one field copied,
-   unexplained by the repo's plans) [Platform behaviour, traced in part] ([deep-clone.md](deep-clone.md) → What
+   unexplained by the repo's plans) [Platform behaviour, traced in part] ([deep-clone.md](references/deep-clone.md) → What
    carries over). Write back
    every round header field that differs from the source.
 4. **Rename every clone.** It arrives as "<source name> Copy" [Measured: 2026-11-10, 264]. No
    documented field links a clone to its source, so the opportunity and the name carry the
-   round order ([deep-clone.md](deep-clone.md) → Relating a clone).
+   round order ([deep-clone.md](references/deep-clone.md) → Relating a clone).
 5. **Every round is approved from scratch.** Approval work items aren't copied
    [Help: `ind.qocal_clone_quotes_and_orders`]. Measured: the clone had no submission, the
    repo's approval status field came over blank, and submitting it created a new submission
@@ -78,7 +78,7 @@ path or consequence was not established (the text says what is missing).
    Platform behaviour, traced in part]. Help converts
    an accepted quote into an order [Help: `ind.qocal_create_orders_from_a_quote`].
 7. **An internal round needs a gate you build and test.** The docs have no internal-only
-   quote; see [internal-round.md](internal-round.md).
+   quote; see [internal-round.md](references/internal-round.md).
 
 ## DO NOT
 
@@ -87,12 +87,12 @@ path or consequence was not established (the text says what is missing).
   is the exception that needs the same record; weigh it in
   [Approvals per round](#approvals-per-round).)
 - **DO NOT** assume a clone is a byte copy. Check header fields, attributes and the round's
-  flags after every clone ([deep-clone.md](deep-clone.md)).
+  flags after every clone ([deep-clone.md](references/deep-clone.md)).
 - **DO NOT** use `ISCLONE()` to detect a deep clone; it isn't supported for these clones
   [Help: `ind.qocal_clone_quotes_and_orders`].
 - **DO NOT** rely on a clone of an internal round staying internal. A custom internal flag
   came back `false` on the clone [Measured: 2026-11-12, 264]; set it again on a clone that
-  must stay internal, and check it on one that mustn't ([internal-round.md](internal-round.md)).
+  must stay internal, and check it on one that mustn't ([internal-round.md](references/internal-round.md)).
 - **DO NOT** leave two rounds in approval at once by accident. Recall or cancel the earlier
   round's submission when a new round supersedes it (actions in `advanced-approvals` →
   `actions-and-objects.md`).
@@ -106,8 +106,8 @@ path or consequence was not established (the text says what is missing).
 | Task | Use |
 |---|---|
 | A source runs several pricing rounds per deal and you are mapping them to Revenue Cloud | This skill |
-| Clone a quote, through the UI, the Connect API or the invocable; what carries over; what Create quote from deal copies | This skill → [deep-clone.md](deep-clone.md) |
-| A round must never be presented, synced or ordered | This skill → [internal-round.md](internal-round.md) |
+| Clone a quote, through the UI, the Connect API or the invocable; what carries over; what Create quote from deal copies | This skill → [deep-clone.md](references/deep-clone.md) |
+| A round must never be presented, synced or ordered | This skill → [internal-round.md](references/internal-round.md) |
 | Edit discounts on many lines, header discounts, Group By, filters | `transaction-line-editor` → `runtime-behavior.md` |
 | Design the approval matrix, submit, recall, Smart Approvals eligibility | `advanced-approvals` |
 | Clone a group-ramp segment (`lineScope`) | `ramped-quotes` |
@@ -129,7 +129,7 @@ path or consequence was not established (the text says what is missing).
   round number or the source round, add custom fields; the repo ships none.
 - **Final from the internal round?** If the final matches the internal round's numbers, clone the internal round and
   check the clone's internal marker is clear after it settles; a measured clone came back
-  unflagged [Measured: 2026-11-12, 264] ([internal-round.md](internal-round.md)).
+  unflagged [Measured: 2026-11-12, 264] ([internal-round.md](references/internal-round.md)).
 
 ## Discounts per round, per line
 
@@ -189,7 +189,7 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
 1. Sync the final round (after any status write): Start Sync on the quote [Help:
    `ind.qocal_considerations_syncing_quotes_and_opportunities_in_revenue_cloud`]. Per Help, sync runs
    quote to opportunity only, flattens bundles and drops attributes (same article); with async off, an automated change to an
-   opportunity product can still write back ([`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md)). With
+   opportunity product can still write back ([`opportunity-sync-and-order-split.md`](references/opportunity-sync-and-order-split.md)). With
    Asynchronous Opportunity Sync on, flows call `syncQuoteOpportunity`
    [Dev guide: `actions-obj-sync-quote-opportunity`]. The repo's quote page has the
    `SyncQuote` action [Repo: `templates/flexipages/base/RLM_Quote_Record_Page.flexipage-meta.xml`],
@@ -233,7 +233,7 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; the Product List Page accepts only Quote,
    Order or None as its target object, so products are chosen on the quote, then synced. With async on, a
    `SyncedQuoteId` write alone copies no lines. Which fields sync, what is locked and how to carry custom fields:
-   [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md).
+   [`opportunity-sync-and-order-split.md`](references/opportunity-sync-and-order-split.md).
 2. Create Order [Help: `ind.qocal_create_orders_from_a_quote`], or
    `createOrdersFromQuote` with `quoteId` [Dev guide: `actions-obj-create-orders-from-quote`].
    `createOrderFromQuote` is deprecated from API 65.0 [Dev guide: `actions-obj-create-order-from-quote`].
@@ -261,10 +261,10 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    `RLM_Approval_Level__c` is above 0 and `RLM_Approval_Status__c` isn't Approved refused an unapproved quote
    [Measured: 2026-11-17, 264, scratch, one org]. It covers presenting and accepting; ordering isn't a status change, so it
    doesn't stop an order [inferred; create order not run against it]. It reads the current
-   status, so a quote approved and then repriced higher still passes ([`advanced-approvals`](../advanced-approvals/matrix-modeling.md) →
+   status, so a quote approved and then repriced higher still passes ([`advanced-approvals`](../advanced-approvals/references/matrix-modeling.md) →
    *Freshness*). A guard on ordering itself needs its own rule or flow on Quote or Order,
    or a recorded decision: an Order validation rule on a Quote flag made `createOrdersFromQuote`
-   return the rule's message with no order created ([`internal-round.md`](internal-round.md))
+   return the rule's message with no order created ([`internal-round.md`](references/internal-round.md))
    [Measured: 2026-11-17, 264, scratch]; the same shape on the approval status was not run [inferred].
 3. Close out the other rounds: recall open submissions; set customer-facing rounds that
    lost to Denied if your process tracks that.
@@ -326,7 +326,7 @@ The queries above are the read-back for a clone; run them on the source too and 
 
 - **Clone (and edits to the clone):** wait (poll up to about 5 minutes) until `Quote.CalculationStatus` is
   `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any value containing `Failed` (such as
-  `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone ([deep-clone.md](deep-clone.md)). Then run
+  `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone ([deep-clone.md](references/deep-clone.md)). Then run
   the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
   Match each clone line to its source line by `Product2Id` (and `LineNumber` where a product repeats), and
   each attribute row to its line by `QuoteLineItemId`. Compare line count (missing or extra lines),
@@ -341,7 +341,7 @@ The queries above are the read-back for a clone; run them on the source too and 
   land; it does not prove the lines match the quote). After `createOrdersFromQuote`
   for a single order: `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly
   one Draft order (more means a duplicate; for a split, use the read-back in
-  [`opportunity-sync-and-order-split.md`](opportunity-sync-and-order-split.md#read-back)), with `EffectiveDate` equal to the date the final section predicts.
+  [`opportunity-sync-and-order-split.md`](references/opportunity-sync-and-order-split.md#read-back)), with `EffectiveDate` equal to the date the final section predicts.
 - **Round name, status and internal flag:** read the same Quote row back; Name, Status and the flag must
   equal what you set, and a clone of a flagged round must be re-flagged (it comes back `false`).
 
@@ -357,7 +357,7 @@ Not settled yet; check them on a live org before relying on them:
 - Why one custom header field copied although no context plan in this repo maps it (the org's
   active definition was not read; a mapping there is the first thing to check).
 - Whether a mapped but non-editable, formula or output-only field survives a clone, and how a
-  large (async) transaction clone carries fields ([deep-clone.md](deep-clone.md) → What carries over).
+  large (async) transaction clone carries fields ([deep-clone.md](references/deep-clone.md) → What carries over).
 - The standard create-order validations traced do not check the quote Status, so a Draft or
   Rejected quote is expected to be orderable if it passes the other traced preconditions
   (*Final round to order*, step 2; for example, with Asynchronous Opportunity Sync on, not
@@ -374,11 +374,11 @@ Not settled yet; check them on a live org before relying on them:
 
 ## Sub-files
 
-- [deep-clone.md](deep-clone.md): read before cloning a quote or automating clones. Routes,
+- [deep-clone.md](references/deep-clone.md): read before cloning a quote or automating clones. Routes,
   response and completion, what carries over (documented and measured), relating a clone.
-- [internal-round.md](internal-round.md): read when a round must never be presented,
+- [internal-round.md](references/internal-round.md): read when a round must never be presented,
   synced or ordered. Options, which are documented, which are design and what was measured,
   and a recommended combination.
-- [opportunity-sync-and-order-split.md](opportunity-sync-and-order-split.md): read when synced
+- [opportunity-sync-and-order-split.md](references/opportunity-sync-and-order-split.md): read when synced
   opportunity products need custom fields, when a change does not cross the sync, or when one
   quote becomes several orders (by group, by field, by site).

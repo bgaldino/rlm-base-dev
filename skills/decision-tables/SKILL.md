@@ -35,8 +35,8 @@ its lookups still reflect the data.
 
 It also routes definition authoring, cross-org comparison, CSV upload, and explicit
 lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
-`authoring-and-data-model.md` for the definition layer and API vocabularies; read
-`lifecycle-and-refresh.md` for deploy, activation, data loading, and refresh details.
+`references/authoring-and-data-model.md` for the definition layer and API vocabularies; read
+`references/lifecycle-and-refresh.md` for deploy, activation, data loading, and refresh details.
 
 ## Quick Rules
 
@@ -52,17 +52,17 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
    Rating setup, qualification and tax tables have no runtime refresh: after editing that
    setup data, use the Manager's **Refresh stale only**, or its **Reads object** filter.
    The exception is the tables the order-activation flow queues itself, and Asset Action Source
-   Entries V2 can still read Stale minutes after an activation (`refresh-permissions.md` →
+   Entries V2 can still read Stale minutes after an activation (`references/refresh-permissions.md` →
    *The order-activation flow*; wait, then poll before pricing an amendment).
    **The Refresh Decision Table action is admin-only, with measured exceptions**: it queues
    only for a user with Modify All Data *and* Customize Application, unless the flow runs in
    system context without sharing (the contract- and order-activation flows do). The refusal
    is a generic fault that names no permission. Setup's Refresh button, the Connect route,
    Sync Pricing Data and the Manager each have their own gate; the measured matrix is in
-   `refresh-permissions.md`.
+   `references/refresh-permissions.md`.
 2. **Check freshness headlessly** — `cci task run check_decision_table_freshness --org <cci_alias>`.
    Add `-o param1 strict` to fail a build on any stale table, or `-o param1 json` for the
-   dependency map as JSON (`examples-and-platform-facts.md`). Without `strict` the task exits 0 even when tables
+   dependency map as JSON (`references/examples-and-platform-facts.md`). Without `strict` the task exits 0 even when tables
    are Stale, so read the counts it prints [Repo: scripts/apex/checkDecisionTableFreshness.apex]. On a Trialforce-spun org,
    `cci flow run check_org_readiness --org <cci_alias>` also checks that the search
    index was built in this org (`check_search_index_readiness`).
@@ -127,7 +127,7 @@ Use this skill when you are:
 - inspecting, diffing, tracing, creating, updating, activating, or deleting a definition
 - sampling source-backed rows or uploading data to a `CsvUpload` table
 - changing `manage_decision_tables` or the `refresh_dt_*` task code (read
-  `lifecycle-and-refresh.md` → *The CCI refresh tasks* first)
+  `references/lifecycle-and-refresh.md` → *The CCI refresh tasks* first)
 
 Not this skill: authoring the pricing procedures that *consume* a lookup
 (`skills/pricing-wiring/SKILL.md`), or expression-set overlays
@@ -144,7 +144,7 @@ All mutators preview by default and write only with `--confirm`.
 | Compare orgs/specs | `diff_decision_tables.py` |
 | Trace recipe-table mappings | `trace_decision_table.py` |
 | Sample a table's rows: uploaded rows for `CsvUpload`, **live source-object rows** for sObject tables (so never proof of a refresh), none for `ContextDefinition` | `dump_decision_table_data.py` |
-| Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see `authoring-and-data-model.md` → *CSV Based tables*) |
+| Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see `references/authoring-and-data-model.md` → *CSV Based tables*) |
 | Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
 | Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
 
@@ -170,14 +170,14 @@ Decision tables have two independently managed layers:
    Context Definition. The engine does not re-read those rows after materialization.
 
 The complete setup-object model, ID prefixes, metadata shape, and enums are in
-`authoring-and-data-model.md`. Deployment paths, active-edit
+`references/authoring-and-data-model.md`. Deployment paths, active-edit
 restrictions, CSV upload, async refresh, and recipe mapping validation are in
-`lifecycle-and-refresh.md`. Exhaustive API/error detail lives in
+`references/lifecycle-and-refresh.md`. Exhaustive API/error detail lives in
 `docs/references/decision-table-api-reference.md`.
 
 ## Discovery — what this org actually has
 
-Never trust a hardcoded table list as an inventory. `discovery.md` has the queries that list
+Never trust a hardcoded table list as an inventory. `references/discovery.md` has the queries that list
 the org's tables, their source objects, criteria and columns, and the `DecisionTableParameter`
 edge cases (`DomainObject` holding the literal string `'null'`, and naming only the final
 field of a path).
@@ -190,7 +190,7 @@ component does, so they cannot disagree.
 
 | Verdict | Means |
 |---|---|
-| **Fresh** | The last sync — full or incremental, whichever is later — is later than the newest change **visible to the running user** in *every* object the table reads. Scoped on purpose — see limit 3 below. The reason says which sync it rests on. One exception: an object that a source criterion reads on a related record is held to the last **full** sync, because an incremental does not apply that change; such a table reads Stale with `needsFullRefresh` until a full sync runs (`lifecycle-and-refresh.md` → *Release 264 chooses the refresh type*). |
+| **Fresh** | The last sync — full or incremental, whichever is later — is later than the newest change **visible to the running user** in *every* object the table reads. Scoped on purpose — see limit 3 below. The reason says which sync it rests on. One exception: an object that a source criterion reads on a related record is held to the last **full** sync, because an incremental does not apply that change; such a table reads Stale with `needsFullRefresh` until a full sync runs (`references/lifecycle-and-refresh.md` → *Release 264 chooses the refresh type*). |
 | **Stale** | Something the table reads changed **at or after** the sync. The reason names the object that drove it, and says so explicitly when the two timestamps tie. |
 | **Not comparable** | The check refused to guess — a source criterion it could not faithfully reproduce, a dependency it could not check, sharing that can hide rows of an object it reads from the running user (limit 3), or no sObject behind the table at all (`CsvUpload`, `ContextDefinition`, whose freshness is the upload or the Context Definition, not a record timestamp). Compare by hand. |
 | **Unknown** | The source could not be read: no source object recorded, the object missing from this org, no permission on it, or its probe failed. |
@@ -246,15 +246,15 @@ An **incremental** sync advances `LastIncrementalSyncDate` and usually does not 
 `LastSyncDate` (a first incremental was measured stamping both). ⚠ In Release 264 a **request that did not ask for incremental can run as incremental**: unless
 incremental is requested, the platform chooses the type itself (org preference
 `AutoSelectRefreshDT`, whose Setup toggle is an opt-out). So judge a refresh by the
-later of the two stamps (with one exception, a table filtered on a related record's field); see `lifecycle-and-refresh.md` → *Release 264 chooses the
+later of the two stamps (with one exception, a table filtered on a related record's field); see `references/lifecycle-and-refresh.md` → *Release 264 chooses the
 refresh type*.
 
 ### Wait for fresh tables before pricing
 
 `refresh_all_decision_tables` returns before the tables are fresh. The table refreshes it
-queues finish later (`lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
+queues finish later (`references/lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
 cost book table, which only the flow's first step, `sync_pricing_data`, refreshed then
-([what Sync covers](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)). It is now
+([what Sync covers](../pricing-setup/references/import-export-and-bulk-data.md#sync-pricing-data)). It is now
 also in `refresh_dt_default_pricing`, so `wait_for_org_readiness` waits on it.
 Measured on two fresh 264 `ent-sb0` scratch orgs on 2026-11-11:
 
@@ -275,7 +275,7 @@ Before pricing:
 1. List the tables your pricing reads (here the volume tier, bundle adjustment and cost book
    tables) that the refresh covered. After `refresh_all_decision_tables` that includes the tables
    Sync Pricing Data covers (active tables mapped to an active recipe, plus a few more;
-   [scope](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)), not only those in a
+   [scope](../pricing-setup/references/import-export-and-bulk-data.md#sync-pricing-data)), not only those in a
    `refresh_dt_*` list.
 2. Poll them with the query in [Org read-back](#org-read-back) until each one's later sync stamp is
    after the refresh started and `RefreshStatus` is `Completed`, with the same stamp, on two polls in
@@ -323,7 +323,7 @@ triggering DML. A refresh that fails must not take the contract with it.
 
 ## Platform facts and worked examples
 
-`examples-and-platform-facts.md` holds the platform-facts table (setup-object DML,
+`references/examples-and-platform-facts.md` holds the platform-facts table (setup-object DML,
 `MasterLabel`, source counts, Trialforce stamps) and worked examples: readiness check, strict
 gate, the table-to-object map, "pricing looks wrong and the data looks right".
 
@@ -396,14 +396,14 @@ actually wrote, and record the time `T0` (UTC) before the write.
 
 ## Related
 
-- `skills/decision-tables/authoring-and-data-model.md` — Tooling setup objects,
+- `skills/decision-tables/references/authoring-and-data-model.md` — Tooling setup objects,
   metadata shape, enums, and the definition/data model.
-- `skills/decision-tables/discovery.md` — queries that inventory an org's tables.
-- `skills/decision-tables/refresh-permissions.md` — who can refresh, by surface and user,
+- `skills/decision-tables/references/discovery.md` — queries that inventory an org's tables.
+- `skills/decision-tables/references/refresh-permissions.md` — who can refresh, by surface and user,
   and the order-activation flow.
-- `skills/decision-tables/qualification-table-refresh.md` — recipe for refreshing the two qualification tables after a rule edit.
-- `skills/decision-tables/examples-and-platform-facts.md` — platform facts, worked examples.
-- `skills/decision-tables/lifecycle-and-refresh.md` — explicit lifecycle,
+- `skills/decision-tables/references/qualification-table-refresh.md` — recipe for refreshing the two qualification tables after a rule edit.
+- `skills/decision-tables/references/examples-and-platform-facts.md` — platform facts, worked examples.
+- `skills/decision-tables/references/lifecycle-and-refresh.md` — explicit lifecycle,
   deployment, upload, refresh, and recipe-table mappings. Its *The CCI refresh tasks*
   section is the one record of why `manage_decision_tables` and `refresh_dt_*` are built
   as they are; read it before changing either task.

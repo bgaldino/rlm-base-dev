@@ -66,11 +66,11 @@ in Salesforce orgs and the Revenue Cloud Foundations repository.
 
 | Use this skill when… | Also read… |
 |---|---|
-| Enabling CLM or diagnosing missing setup | `setup-and-diagnostics.md` |
-| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `sharing-and-access.md`; check a user with `scripts/run_as_probe.py` (`apex-security-hardening`) |
-| Contact roles, signature status, quote-to-contract start date | `contract-record-behaviors.md` |
-| Querying contract, state, clause, or template configuration | `data-model-and-queries.md` and `revenue-cloud-data-model` |
-| Creating or changing clauses or templates | `content-and-migration.md` |
+| Enabling CLM or diagnosing missing setup | `references/setup-and-diagnostics.md` |
+| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `references/sharing-and-access.md`; check a user with `scripts/run_as_probe.py` (`apex-security-hardening`) |
+| Contact roles, signature status, quote-to-contract start date | `references/contract-record-behaviors.md` |
+| Querying contract, state, clause, or template configuration | `references/data-model-and-queries.md` and `revenue-cloud-data-model` |
+| Creating or changing clauses or templates | `references/content-and-migration.md` |
 | Editing document templates, tokens, or ODTs | `document-generation` and/or `odt-authoring` |
 | Changing Context Definitions or mappings | `context-service` |
 | Loading or extracting the shipped sample plan | `sfdmu-data-plans` |
@@ -117,7 +117,7 @@ details.
 Confirm the object and fields exist in the target org, query the clause category,
 set, clause, and template records, and check status/version and referenced file
 relationships. Then compare the findings with the documented lifecycle and
-template prerequisites. See `data-model-and-queries.md` for SOQL patterns.
+template prerequisites. See `references/data-model-and-queries.md` for SOQL patterns.
 
 ### Trace what Foundations seeds
 
@@ -149,7 +149,7 @@ The `clm_data` flag is separate from the `clm` feature flag.
 Run these only for a write the user asked for (see DO NOT). Record the row counts you
 need before the write.
 
-- **Setting `Order.ContractId` on a Draft order, then activating** ([contract-record-behaviors.md](contract-record-behaviors.md)). Wait for the order `Status` to be Activated and the asset to exist. Read back `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new asset pointing at the contract. The asset's renewal fields stayed null even with `RenewalTerm2` and `RenewalTermUnit` on the contract (see contract-record-behaviors.md). A contract without an AppUsageAssignment for RevenueLifecycleManagement yields none.
+- **Setting `Order.ContractId` on a Draft order, then activating** ([contract-record-behaviors.md](references/contract-record-behaviors.md)). Wait for the order `Status` to be Activated and the asset to exist. Read back `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new asset pointing at the contract. The asset's renewal fields stayed null even with `RenewalTerm2` and `RenewalTermUnit` on the contract (see contract-record-behaviors.md). A contract without an AppUsageAssignment for RevenueLifecycleManagement yields none.
 - **CLM sample data** (`insert_clm_data`, `insert_clm_clause_sets`, `load_clm_data_prod`).
   Wait for: none (synchronous), but the platform creates the `Legal` state definition
   inactive, so a second `insert_clm_data` run is needed to activate it. For each object of
@@ -171,7 +171,7 @@ need before the write.
   `Status` is Draft whatever the CSV says.
 - **Clause library writes** (insert Draft clauses and tokens, activate, deploy a `ClauseCatgConfiguration`, insert
   `QuoteClause`). Wait for: none (synchronous). Run the clause, token, `QuoteClause` and category queries in
-  `content-and-migration.md` (*Clause lifecycle writes*): clause status as written (`Draft` after a Draft insert, `Active` after activation), `IsEligibleForTerms` as the token type
+  `references/content-and-migration.md` (*Clause lifecycle writes*): clause status as written (`Draft` after a Draft insert, `Active` after activation), `IsEligibleForTerms` as the token type
   predicts on an `Active` clause, set `Active` once a clause in it is, one token row per content token, one `QuoteClause` row per clause. Query for the token
   before retrying a failed token insert.
 - **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
@@ -184,7 +184,7 @@ need before the write.
   outside the criteria and compare the user-mode and system-mode counts with the intended
   filter (`apex-security-hardening`). After deleting a rule, the query returns no row.
 - **Context Service for contracts** (`enable_clm_context_service`). The toggle has no API
-  (`setup-and-diagnostics.md`): label it "unverified: human must read back" on the
+  (`references/setup-and-diagnostics.md`): label it "unverified: human must read back" on the
   General Settings page. Its effect is readable: after `extend_context_contracts`,
   `SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName LIKE '%ContractsContext%'`
   lists the base and `RLM_ContractsContext` definitions, and
@@ -193,13 +193,13 @@ need before the write.
 
 ## Sub-files
 
-- Read [`setup-and-diagnostics.md`](setup-and-diagnostics.md) for setup and
+- Read [`setup-and-diagnostics.md`](references/setup-and-diagnostics.md) for setup and
   troubleshooting paths.
-- Read [`content-and-migration.md`](content-and-migration.md) for clause and
+- Read [`content-and-migration.md`](references/content-and-migration.md) for clause and
   template workflows.
-- Read [`data-model-and-queries.md`](data-model-and-queries.md) for schema
+- Read [`data-model-and-queries.md`](references/data-model-and-queries.md) for schema
   discovery and safe, reusable SOQL examples.
-- Read [`sharing-and-access.md`](sharing-and-access.md) for Contract sharing, the
+- Read [`sharing-and-access.md`](references/sharing-and-access.md) for Contract sharing, the
   Contract-only permission-set and Restriction Rule controls, and their limits.
-- Read [`contract-record-behaviors.md`](contract-record-behaviors.md) for
+- Read [`contract-record-behaviors.md`](references/contract-record-behaviors.md) for
   `ContractContactRole`, e-signature status mapping and the quote-to-contract start date.

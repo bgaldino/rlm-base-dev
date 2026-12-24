@@ -42,7 +42,7 @@ drop the `.md` suffix of the snapshot file name.
 1. **Decide `Product2.Type` first: Help says it cannot be changed after the record is created.**
    Plan a wrong simple/bundle choice as a new product. One 264 article describes an exception: a
    simple product (blank `Type`) can be converted to Bundle, one way. A blank-to-Bundle API update was accepted [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] and
-   Bundle-to-blank was refused [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] (see [Bundles and cardinality](bundles-and-cardinality.md)).
+   Bundle-to-blank was refused [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] (see [Bundles and cardinality](references/bundles-and-cardinality.md)).
    Conversion can affect configuration, quotes, orders and assets. Static ↔ configurable *can* be converted later. [Help: ind.product_catalog_create_simple_products.htm; ind.product_catalog_conversion_of_bundle_products.htm; ind.product_catalog_convert_simple_product_to_bundle_product.htm]
 2. **A choice is an attribute unless something downstream needs it as its own record**:
    its own SKU, price book entry, selling model, asset, fulfillment line or category
@@ -51,7 +51,7 @@ drop the `.md` suffix of the snapshot file name.
 3. **Configurable bundle components live under groups, never directly under the root**,
    and groups nest at most two levels. Component cardinality counts *quantity*. Group
    cardinality counts *distinct* components in Help, but counted **lines** at run time, so
-   keep each component on one line ([`bundles-and-cardinality.md`](bundles-and-cardinality.md#two-kinds-of-cardinality)).
+   keep each component on one line ([`bundles-and-cardinality.md`](references/bundles-and-cardinality.md#two-kinds-of-cardinality)).
    [Help: ind.product_catalog_products.htm; ind.product_catalog_group_cardinality.htm] [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]
 4. **Attributes reach a product only through a product classification.** Put an attribute
    that drives a price on the classification the adjustment names, not on its parent, and
@@ -65,7 +65,7 @@ drop the `.md` suffix of the snapshot file name.
 7. **Category codes must be unique across the org, including codes loaded by other plans, compared case-insensitively.** A plan keyed on
    `ProductCategory.Code` resolves a parent by code, so a child that reuses its parent's
    code becomes its own parent. [Measured: 2026-11, 264, org kind not recorded] [Repo: datasets/sfdmu/qb/en-US/qb-pcm/export.json]
-8. **Load a PCM plan, run `scripts/check_classification_attrs.py` and follow `catalogs-and-loading.md` step 5 (a second pass only when it says so; extract only after exit 0)**: on the measured plan, the first insert left classification attributes'
+8. **Load a PCM plan, run `scripts/check_classification_attrs.py` and follow `references/catalogs-and-loading.md` step 5 (a second pass only when it says so; extract only after exit 0)**: on the measured plan, the first insert left classification attributes'
    `AttributeNameOverride` and `IsRequired` at the attribute definition's values rather than the plan's. [Measured: 2026-11, 264, org kind not recorded] See [Loading the model](#loading-the-model).
 
 ## DO NOT
@@ -84,17 +84,17 @@ drop the `.md` suffix of the snapshot file name.
   An insert was rejected for the configurable case [Measured: 2026-11-10, 264, existing org]
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org] and, under static test bundles, accepted when both models were set and both products had the
   selling model option (inactive on 2026-11-10; inactive and active on 2026-11-24)
-  [Measured: 2026-11-10, 264, existing org] [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]. The 2026-11-24 static test bundle priced each child at 0 inside the bundle price with no Place or `configure` message [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]; with `DoesBundlePriceIncludeChild` false the children priced at their price book entries [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([measured](selling-models-and-lifecycle.md#measured-component-selling-model-rules)).
+  [Measured: 2026-11-10, 264, existing org] [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]. The 2026-11-24 static test bundle priced each child at 0 inside the bundle price with no Place or `configure` message [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]; with `DoesBundlePriceIncludeChild` false the children priced at their price book entries [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([measured](references/selling-models-and-lifecycle.md#measured-component-selling-model-rules)).
 - **DO NOT** override a price-impacting attribute in a bundle context. The attribute-based
   adjustment stops applying. [Help: ind.pricing_attribute_based_pricing_limits.htm]
 - **DO NOT** insert a `ProductClassificationAttr` or `ProductAttributeDefinition` without its
   `AttributeCategoryId` if you want one. The field is create-only, so it cannot be added by
   update afterwards; delete and recreate the row. Create the category and its
   `AttributeCategoryAttribute` links first. See
-  [adding attributes](attributes-and-classifications.md#adding-attributes-to-an-existing-product).
+  [adding attributes](references/attributes-and-classifications.md#adding-attributes-to-an-existing-product).
 - **DO NOT** rename a `Family` value or a category/classification code that is already in
   use without first searching for consumers that match it as a literal. See
-  [Family](catalogs-and-loading.md#product-family-is-a-contract).
+  [Family](references/catalogs-and-loading.md#product-family-is-a-contract).
 - **DO NOT** test a bundle in the configurator, or headlessly, with configuration rules
   off. Place the quote with rules **on**; a result with rules off says nothing about the
   model. [Measured: 2026-11, 264, org kind not recorded]
@@ -110,8 +110,8 @@ drop the `.md` suffix of the snapshot file name.
 |---|---|---|
 | Design a catalog for a new offering, vertical or demo shape | Yes | Start at [Discovery](#discovery), then the decision table. |
 | Decide whether an option is an attribute, a component or a separate product | Yes | [Product vs attribute vs component](#product-vs-attribute-vs-component). |
-| Set group/component cardinality, defaults, required components | Yes | [`bundles-and-cardinality.md`](bundles-and-cardinality.md). |
-| Choose selling models, proration policy, `IsAssetizable`, `IsSoldOnlyWithOtherProds` | Yes | [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md); proration setup itself is `pricing-setup/proration-and-selling-models.md`. |
+| Set group/component cardinality, defaults, required components | Yes | [`bundles-and-cardinality.md`](references/bundles-and-cardinality.md). |
+| Choose selling models, proration policy, `IsAssetizable`, `IsSoldOnlyWithOtherProds` | Yes | [`selling-models-and-lifecycle.md`](references/selling-models-and-lifecycle.md); proration setup itself is `pricing-setup/references/proration-and-selling-models.md`. |
 | Review a PCM plan's CSVs for modeling mistakes before a PR | Yes | Then `sfdmu-data-plans` for plan mechanics. |
 | Write or fix `export.json`, externalIds, passes, `$$` columns | No | `sfdmu-data-plans`. This skill only names the PCM-specific load facts. |
 | Look up a PCM field, relationship or SOQL shape | No | `revenue-cloud-data-model` (`scripts/ai/query_erd.py`). |
@@ -159,13 +159,13 @@ the detail and the sources.
 | **Simple vs bundle** (`Type`) | Bundle when the thing sold is a set of priced/fulfilled parts. | Treat as fixed (simple to Bundle works one way, bundle to simple is refused [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]). | Only bundles carry groups, components and bundle-based adjustments. [Help: ind.product_catalog_create_simple_products.htm; ind.product_catalog_products.htm; ind.pricing_create_bundle_based_adjustments.htm] |
 | **Static vs configurable** (`ConfigureDuringSale`) | Static: a fixed kit. Configurable: the buyer picks parts, quantities or attributes. | Static needs a default for every attribute and fixes children and quantities; configurable needs groups and cardinality. Convertible both ways, but configurable → static also requires no classification components. | Configurable: buyers add or remove children, change quantities and attributes at run time, and CML bundle rules apply. Static: buyers change none of that at run time. [Help: ind.product_catalog_create_bundled_products.htm; ind.product_catalog_change_a_configurable_bundle_product_to_a_static_bundle_product.htm] [Repo: constraint-models/SKILL.md] |
 | **Component vs classification component** | One product per row vs "any product based on classification X". | Classification components grow with the catalog but cannot be required or default. | New products of that classification appear in the bundle without a PCM edit; CML sync does not pick up class membership changes. [Help: ind.product_catalog_creation_of_a_bundled_product_structure.htm; ind.product_catalog_local_cardinality.htm; ind.product_configurator_sync_cml_and_pcm.htm] |
-| **Cardinality** (group min/max, component min/max/default, required, default) | See [`bundles-and-cardinality.md`](bundles-and-cardinality.md). | Tight cardinality blocks bad quotes but can make a bundle unconfigurable. | CML sync carries component cardinality and *required*; group changes do not sync. [Help: ind.product_configurator_sync_cml_and_pcm.htm] |
+| **Cardinality** (group min/max, component min/max/default, required, default) | See [`bundles-and-cardinality.md`](references/bundles-and-cardinality.md). | Tight cardinality blocks bad quotes but can make a bundle unconfigurable. | CML sync carries component cardinality and *required*; group changes do not sync. [Help: ind.product_configurator_sync_cml_and_pcm.htm] |
 | **Where an attribute value is set** | Definition → classification attr → product attr → bundle override. | Lower levels are more specific but must be reviewed when a higher level changes. | Bundle overrides break attribute-based pricing. [Help: ind.product_catalog_attribute_fields.htm; ind.pricing_attribute_based_pricing_limits.htm] |
-| **Selling model** | One Time / Term-Defined / Evergreen from the pricing basis. | Each extra model adds a PBE and an option per product. | Proration, renewal and the Subscription price element read it. [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md) |
+| **Selling model** | One Time / Term-Defined / Evergreen from the pricing basis. | Each extra model adds a PBE and an option per product. | Proration, renewal and the Subscription price element read it. [`selling-models-and-lifecycle.md`](references/selling-models-and-lifecycle.md) |
 | **`IsAssetizable`** | True when the sale must leave something to amend, renew or cancel. | False keeps the asset table clean for consumables. | Root value overrides children. [Help: ind.product_catalog_create_bundled_products.htm] |
-| **`IsSoldOnlyWithOtherProds`** | True for add-ons that must not be sold alone. | The platform refuses it in a category assignment, on flipping it to true on a categorised product, and on a Product Set; no refusal was found as a bundle component or at sale time [Platform behaviour, traced in part], so offer it as a bundle component. | Search hid it because it had no category, not because of the flag; a quote placed by API with it alone was accepted, ordered and activated. [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#issoldonlywithotherprods) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] |
-| **Catalog / category placement** | Catalogs by audience or business unit; categories for browsing. | More catalogs means more category rows to keep coded uniquely. | Drives Product Discovery browsing; categories, not catalogs, hold products. [`catalogs-and-loading.md`](catalogs-and-loading.md) |
-| **Family** | A coarse product line other systems filter on. | A free picklist value becomes a contract. | Whatever keys on it (search facets, Apex, rules) breaks on a rename. [`catalogs-and-loading.md`](catalogs-and-loading.md#product-family-is-a-contract) |
+| **`IsSoldOnlyWithOtherProds`** | True for add-ons that must not be sold alone. | The platform refuses it in a category assignment, on flipping it to true on a categorised product, and on a Product Set; no refusal was found as a bundle component or at sale time [Platform behaviour, traced in part], so offer it as a bundle component. | Search hid it because it had no category, not because of the flag; a quote placed by API with it alone was accepted, ordered and activated. [`selling-models-and-lifecycle.md`](references/selling-models-and-lifecycle.md#issoldonlywithotherprods) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] |
+| **Catalog / category placement** | Catalogs by audience or business unit; categories for browsing. | More catalogs means more category rows to keep coded uniquely. | Drives Product Discovery browsing; categories, not catalogs, hold products. [`catalogs-and-loading.md`](references/catalogs-and-loading.md) |
+| **Family** | A coarse product line other systems filter on. | A free picklist value becomes a contract. | Whatever keys on it (search facets, Apex, rules) breaks on a rename. [`catalogs-and-loading.md`](references/catalogs-and-loading.md#product-family-is-a-contract) |
 
 ### Product vs attribute vs component
 
@@ -173,10 +173,10 @@ Ask, in order, and stop at the first yes:
 
 1. **Is it fulfilled, assetized, renewed or invoiced separately?** → its own product. A
    bundle **component** if it is sold inside something; a standalone product if not.
-   Service components billed by milestone: [billing-setup](../billing-setup/measured-264.md), M11.
+   Service components billed by milestone: [billing-setup](../billing-setup/references/measured-264.md), M11.
 2. **Does it have its own price that is not a function of the parent's attributes, or its
    own selling model?** → its own product (a component if bought inside a bundle). PBEs
-   are keyed by product and selling model. [Repo: pricing-setup/price-books.md; scripts/ai/query_erd.py describe PricebookEntry]
+   are keyed by product and selling model. [Repo: pricing-setup/references/price-books.md; scripts/ai/query_erd.py describe PricebookEntry]
 3. **Does every combination need its own SKU for tracking, but buyers should pick from one
    screen?** → **variation products** under a variation parent (up to 5 attributes in a
    variation attribute set; the parent cannot be purchased; turning variants off after use
@@ -204,9 +204,9 @@ general SFDMU behaviour, seen on a PCM plan):
 
 | # | Fact | What to do |
 |---|---|---|
-| a | On the measured PCM plan (the QuantumBit plan does not need it; see below), after the **first** SFDMU insert on a fresh org, classification attributes' `AttributeNameOverride` and `IsRequired` held the attribute definition's values rather than the plan's; a second, update pass applied the plan's values. [Measured: 2026-11, 264, org kind not recorded] Traced: an insert copies these from the attribute definition, an update does not. [Platform behaviour, traced] | Run the plan, run `scripts/check_classification_attrs.py` and follow `catalogs-and-loading.md` step 5 (one pass is enough for QuantumBit [Measured: 2026-11-23, 264, org kind not recorded]). Never extract an org before that check exits 0; the extract would bake the definition's values into the CSVs. |
-| b | A `Readonly` anchor reached through a `$$` composite lookup column, with no CSV for the anchor, left those lookups unresolved. [Measured: 2026-11, 264, org kind not recorded] Whether the lookup shape is the cause is open. Owned by [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*, with the open check; not restated here. | Keep that CSV with the `$$` column the children's lookup columns name. |
-| c | Repeating an object across object sets does not give pass 2 its own data unless the plan sets `useSeparatedCSVFiles: true`. [Measured: 2026-11, 264, org kind not recorded] Owned by [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*. | For fact (a)'s second pass, run the whole plan again: that is the measured fix. |
+| a | On the measured PCM plan (the QuantumBit plan does not need it; see below), after the **first** SFDMU insert on a fresh org, classification attributes' `AttributeNameOverride` and `IsRequired` held the attribute definition's values rather than the plan's; a second, update pass applied the plan's values. [Measured: 2026-11, 264, org kind not recorded] Traced: an insert copies these from the attribute definition, an update does not. [Platform behaviour, traced] | Run the plan, run `scripts/check_classification_attrs.py` and follow `references/catalogs-and-loading.md` step 5 (one pass is enough for QuantumBit [Measured: 2026-11-23, 264, org kind not recorded]). Never extract an org before that check exits 0; the extract would bake the definition's values into the CSVs. |
+| b | A `Readonly` anchor reached through a `$$` composite lookup column, with no CSV for the anchor, left those lookups unresolved. [Measured: 2026-11, 264, org kind not recorded] Whether the lookup shape is the cause is open. Owned by [`sfdmu-data-plans/references/csv-locations-and-remedies.md`](../sfdmu-data-plans/references/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*, with the open check; not restated here. | Keep that CSV with the `$$` column the children's lookup columns name. |
+| c | Repeating an object across object sets does not give pass 2 its own data unless the plan sets `useSeparatedCSVFiles: true`. [Measured: 2026-11, 264, org kind not recorded] Owned by [`sfdmu-data-plans/references/csv-locations-and-remedies.md`](../sfdmu-data-plans/references/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*. | For fact (a)'s second pass, run the whole plan again: that is the measured fix. |
 | d | A generated category code that collided across levels made a category its own parent. [Measured: 2026-11, 264, org kind not recorded] | Generate codes from the full path, and check uniqueness across every level and catalog the plan loads. |
 | e | A configurator test of a bundle must place the quote with configuration rules on. [Measured: 2026-11, 264, org kind not recorded] | See `constraint-models`. |
 
@@ -222,7 +222,7 @@ copy an insert makes already equals the CSV. [Repo: datasets/sfdmu/qb/en-US/qb-p
 After a load of new products, run the `refresh_all_decision_tables` flow and the
 `rebuild_search_index` task before placing a quote. That and two more load facts (a `Family`
 value missing from the picklist, component fields an insert can't set or values it rejects) are facts (f)–(h) in
-[`catalogs-and-loading.md`](catalogs-and-loading.md#pcm-load-facts-264).
+[`catalogs-and-loading.md`](references/catalogs-and-loading.md#pcm-load-facts-264).
 
 Two more load constraints that shape the model, from the QB plan: bundle depth is capped by
 the org value `MaxBundleDepth` (default 3; the repo's scratch shapes set 5, the highest value used here; the platform ceiling was not traced), and
@@ -233,26 +233,26 @@ several PCM lookups are create-only, so a partial failure needs a delete before 
 
 Read the one your decision needs:
 
-- [`bundles-and-cardinality.md`](bundles-and-cardinality.md) — read when designing a
+- [`bundles-and-cardinality.md`](references/bundles-and-cardinality.md) — read when designing a
   bundle: static vs configurable rules (and a locked configurable bundle when a fixed kit's
   children recur), group nesting, group vs local cardinality,
   defaults and required components, quantity scaling, price-includes-child, validation.
-- [`attributes-and-classifications.md`](attributes-and-classifications.md) — read when
+- [`attributes-and-classifications.md`](references/attributes-and-classifications.md) — read when
   placing attributes: picklists, classifications and subclassifications, the four levels
   where a value can be set, and what pricing and CML need from them.
-- [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md) — read when choosing
+- [`selling-models-and-lifecycle.md`](references/selling-models-and-lifecycle.md) — read when choosing
   selling models and options, component selling models, `IsAssetizable`,
   `IsSoldOnlyWithOtherProds`, ramps and their lifecycle effects, and product images
   (`DisplayUrl`).
-- [`catalog-measured-behavior.md`](catalog-measured-behavior.md) — read when a new product will not list, configure or place, category listings omit products, search facets or index types misbehave, or you set up variation parents, category disqualification or deep clone.
-- [`attribute-measured-behavior.md`](attribute-measured-behavior.md) — read when an attribute default is too long, Number values show `x.0`, picklist exclusions or display order do not behave, or labels differ between configurator and line editor.
-- [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
-- [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
+- [`catalog-measured-behavior.md`](references/catalog-measured-behavior.md) — read when a new product will not list, configure or place, category listings omit products, search facets or index types misbehave, or you set up variation parents, category disqualification or deep clone.
+- [`attribute-measured-behavior.md`](references/attribute-measured-behavior.md) — read when an attribute default is too long, Number values show `x.0`, picklist exclusions or display order do not behave, or labels differ between configurator and line editor.
+- [`verified-behavior.md`](references/verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
+- [`catalogs-and-loading.md`](references/catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
-- [`discovery-and-clone.md`](discovery-and-clone.md) — read when deciding how reps find products:
+- [`discovery-and-clone.md`](references/discovery-and-clone.md) — read when deciding how reps find products:
   Product Discovery properties, Browse Catalogs prices and selling-model choice, uncategorized products,
   indexed search and guided selection, qualification rules, recommendations, product deep clone.
-- [`commercial-patterns.md`](commercial-patterns.md) — read when a commercial rule has no single
+- [`commercial-patterns.md`](references/commercial-patterns.md) — read when a commercial rule has no single
   setting: tier as attribute or products, temporary price, early-termination fee, one-time charges on renewal.
 
 ## Examples
@@ -287,14 +287,14 @@ assetizable, so every child is assetizable whatever its own flag says. [Help: in
 - "Child lookups load blank in my new PCM plan." → facts (b)–(d) above, then
   `sfdmu-data-plans`.
 - "Place says *Could not find product with ID* for a product I just loaded." → the decision-table
-  refresh and the search index rebuild after the load: the catalog cannot be browsed until both finish [Owner, 2026-11-29] (fact f in [`catalogs-and-loading.md`](catalogs-and-loading.md#pcm-load-facts-264)); `cci task run wait_for_org_readiness` waits for both to finish.
+  refresh and the search index rebuild after the load: the catalog cannot be browsed until both finish [Owner, 2026-11-29] (fact f in [`catalogs-and-loading.md`](references/catalogs-and-loading.md#pcm-load-facts-264)); `cci task run wait_for_org_readiness` waits for both to finish.
 - "A group I set to pick one says its number of child products is out of range, but I
   picked one product." → check whether the product is on two lines (a CML-sized default
   component splits); see
-  [`bundles-and-cardinality.md`](bundles-and-cardinality.md#cml-sized-default-components).
+  [`bundles-and-cardinality.md`](references/bundles-and-cardinality.md#cml-sized-default-components).
 - "The configurator lets me pick two from a pick-one group." → check the group holds
   products, not child groups: only the lowest-level group's cardinality is enforced at run
-  time ([`bundles-and-cardinality.md`](bundles-and-cardinality.md#two-kinds-of-cardinality)).
+  time ([`bundles-and-cardinality.md`](references/bundles-and-cardinality.md#two-kinds-of-cardinality)).
   Then check rules were on (fact e) and that the cardinality reached CML: group changes do
   not sync. `constraint-models`.
 
@@ -321,13 +321,13 @@ Review the CSVs for these, each a rule above:
 - No `ProductCategoryProduct` row names a product with `IsSoldOnlyWithOtherProds` true; the
   platform refuses that assignment (and refuses setting the flag true on a product that already has one).
 - No `QuantityScaleMethod` is the literal `None`; the 264 picklist rejects it
-  ([`bundles-and-cardinality.md`](bundles-and-cardinality.md#quantity-scaling-and-lifecycle)).
+  ([`bundles-and-cardinality.md`](references/bundles-and-cardinality.md#quantity-scaling-and-lifecycle)).
 - Every product has at most one `IsDefault` selling model option; term-defined and
   evergreen options carry a proration policy where proration is wanted.
 - Category codes are unique across the org, case-insensitively; no row's `ParentCategory.Code` equals its own `Code`.
 - Price-impacting attributes sit on the classification the adjustment names and are not overridden in a bundle.
 
-After a load into an org: run `scripts/check_classification_attrs.py` and follow `catalogs-and-loading.md` step 5 for any second pass (fact a), then the `refresh_all_decision_tables` flow and
+After a load into an org: run `scripts/check_classification_attrs.py` and follow `references/catalogs-and-loading.md` step 5 for any second pass (fact a), then the `refresh_all_decision_tables` flow and
 the `rebuild_search_index` task, run **Validate Product
 Definition** on each changed bundle in PCM [Help: ind.product_catalog_bundled_product_validations.htm], and
 configure one bundle in the configurator with rules on.
@@ -385,7 +385,7 @@ the time `T0` (UTC) before the write.
   full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
   the new configuration should make findable or no longer findable. A search that ran before the rebuild
   finished proves nothing; otherwise label it "unverified: human must read back"
-  ([`discovery-and-clone.md`](discovery-and-clone.md) -> Indexed search and guided selection).
+  ([`discovery-and-clone.md`](references/discovery-and-clone.md) -> Indexed search and guided selection).
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
@@ -398,18 +398,18 @@ the time `T0` (UTC) before the write.
 
 The main open items marked `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
 
-- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes. The mixed shapes (One-Time or Evergreen root, Term roots whose One-Time or Evergreen children mixed a blank (editable) row with Constant and Proportional rows, nested bundles) were built as UI group ramps and taken through amend and cancel: unstamped, repeated per segment [Measured: 2026-11-29, 264, fresh scratch]. On a second org some bundle shapes were stamped, a model-referenced one among them, and others were not [Measured: 2026-11-29, 264, second fresh scratch]; which shapes, what they settle and what is open are in [`../ramped-quotes/ui-group-ramp.md`](../ramped-quotes/ui-group-ramp.md#steps), step 4. A ramped early renewal of the One-Time and Evergreen root shapes is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm] [Measured: 2026-11-29, 264, second fresh scratch]; a plain early renewal of one segment's root went through (renewal quote created, not ordered) [Measured: 2026-11-29, 264, second fresh scratch].
-  See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
+- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes. The mixed shapes (One-Time or Evergreen root, Term roots whose One-Time or Evergreen children mixed a blank (editable) row with Constant and Proportional rows, nested bundles) were built as UI group ramps and taken through amend and cancel: unstamped, repeated per segment [Measured: 2026-11-29, 264, fresh scratch]. On a second org some bundle shapes were stamped, a model-referenced one among them, and others were not [Measured: 2026-11-29, 264, second fresh scratch]; which shapes, what they settle and what is open are in [`../ramped-quotes/references/ui-group-ramp.md`](../ramped-quotes/references/ui-group-ramp.md#steps), step 4. A ramped early renewal of the One-Time and Evergreen root shapes is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm] [Measured: 2026-11-29, 264, second fresh scratch]; a plain early renewal of one segment's root went through (renewal quote created, not ordered) [Measured: 2026-11-29, 264, second fresh scratch].
+  See [`selling-models-and-lifecycle.md`](references/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
 - **Static kits and locked configurable bundles.** Invoices of each child of an Evergreen-root or One-Time-root static kit (only a Term Annual root was invoiced), how a locked bundle's children
   amend and whether the lock holds on its renewal, and which `bundlevalidation` messages block an order beyond a
   hand-edited locked child quantity. See
-  [`bundles-and-cardinality.md`](bundles-and-cardinality.md#static-kit-or-locked-configurable-bundle-when-children-recur).
+  [`bundles-and-cardinality.md`](references/bundles-and-cardinality.md#static-kit-or-locked-configurable-bundle-when-children-recur).
 - **Selling-model message on mixed bundles.** Whether the traced mismatch message blocks save or Place when it does
   show, whether the step runs on the Place path, and whether the shipped `CERT007` rows price, order and renew
-  correctly. See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md).
+  correctly. See [`selling-models-and-lifecycle.md`](references/selling-models-and-lifecycle.md).
 - **The next release.** Re-run the measured results before relying on them there [Open: re-run the measured results on a scratch org of the next release and compare each].
-- **A `Readonly` anchor behind a `$$` lookup.** The open check and its owner are in [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) ->
+- **A `Readonly` anchor behind a `$$` lookup.** The open check and its owner are in [`sfdmu-data-plans/references/csv-locations-and-remedies.md`](../sfdmu-data-plans/references/csv-locations-and-remedies.md#where-a-plans-csvs-live) ->
   *Where a plan's CSVs live*; until it runs, keep the CSV.
 - **Sort rules and the `language` parameter** with the gate or data translation on, and the Sort Settings tab
   location: see
-  [`verified-behavior.md`](verified-behavior.md#1-searching-and-sorting-products-through-the-api).
+  [`verified-behavior.md`](references/verified-behavior.md#1-searching-and-sorting-products-through-the-api).

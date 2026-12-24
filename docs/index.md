@@ -40,10 +40,10 @@ Building an org is the advanced path, and needs a clone with the build toolchain
 These references are generated from `cumulusci.yml`; use them for task options,
 flow ordering and feature-flag conditions.
 
-- [Tasks](../skills/cci-orchestration/tasks-reference.md)
-- [Flows](../skills/cci-orchestration/flows-reference.md)
-- [Feature flags](../skills/cci-orchestration/feature-flags.md)
-- [Authoring custom tasks](../skills/cci-orchestration/custom-task-authoring.md)
+- [Tasks](../skills/cci-orchestration/references/tasks-reference.md)
+- [Flows](../skills/cci-orchestration/references/flows-reference.md)
+- [Feature flags](../skills/cci-orchestration/references/feature-flags.md)
+- [Authoring custom tasks](../skills/cci-orchestration/references/custom-task-authoring.md)
 
 ## Primary Guides
 
@@ -52,7 +52,7 @@ flow ordering and feature-flag conditions.
 | [Dev Environment Setup](guides/dev-environment-setup.md) | Canonical local toolchain architecture — shell config layout, direnv `.envrc` per-project pinning, major-line update strategy, replication on new workstations |
 | [Constraints Utility Guide](../datasets/constraints/README.md) | CML constraint model export, import, validate -- architecture, workflows, polymorphic resolution |
 | [Constraints Setup](guides/constraints-setup.md) | `prepare_constraints` flow order, feature flags, deployment phases |
-| [CumulusCI Tasks Reference](../skills/cci-orchestration/tasks-reference.md) | Generated CCI task reference; flow and feature flag references live alongside it |
+| [CumulusCI Tasks Reference](../skills/cci-orchestration/references/tasks-reference.md) | Generated CCI task reference; flow and feature flag references live alongside it |
 | [Decision Table Examples](references/decision-table-examples.md) | Comprehensive examples for Decision Table management tasks |
 | [Decision Table API Reference](references/decision-table-api-reference.md) | Programmatic management of Decision Table definitions and data |
 | [Expression Set API Reference](references/expression-set-connect-api-reference.md) | Setup and administration of Expression Sets and pricing procedures |

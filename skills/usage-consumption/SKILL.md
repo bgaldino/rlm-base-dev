@@ -29,7 +29,7 @@ The defining hazard of this domain: **almost every mistake is silent.** A wrong
 ordering does not error — it produces a rated summary of zero, or a plausible price
 that is not the one you configured. Assume nothing worked until a validator says so.
 
-Objects and fields: `skills/revenue-cloud-data-model/domains/usage.md`.
+Objects and fields: `skills/revenue-cloud-data-model/references/domains/usage.md`.
 Scenarios and worked arithmetic: `docs/guides/qb-consumption-demo-scenarios.md`.
 End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 
@@ -95,7 +95,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   commitment product's PURP
 - **DO NOT** re-run `qb-rates` / `qb-pricing` into an org that already has usage
   assets (`qb-rating` and `qb-rating-entitlements` match existing rows and delete
-  nothing, so they're safe to reload) — see `sfdmu-data-plans/reload-and-status-objects.md` → *Reloading a Plan Into a Live
+  nothing, so they're safe to reload) — see `sfdmu-data-plans/references/reload-and-status-objects.md` → *Reloading a Plan Into a Live
   Org*. Load new products surgically instead
 - **DO NOT** infer runtime behaviour from a field description in the dev-guide or
   help snapshot — neither documents drawdown ordering or interaction. Establish it
@@ -110,13 +110,13 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
 | Record/rate usage, debug a zero rated summary | Yes | Start with Quick Rules 1–4. |
-| Build an asset that carries usage entitlements | Yes | See [building-usage-assets.md](building-usage-assets.md). |
+| Build an asset that carries usage entitlements | Yes | See [building-usage-assets.md](references/building-usage-assets.md). |
 | Add or change a commitment / pack / grant product | Yes | Check the PURP shape rule first. |
-| Verify a consumption build, add an invariant | Yes | See [verification.md](verification.md). |
-| Set up usage resources, units, policies, grants (Help-grounded) | Yes | See [usage-setup.md](usage-setup.md). |
+| Verify a consumption build, add an invariant | Yes | See [verification.md](references/verification.md). |
+| Set up usage resources, units, policies, grants (Help-grounded) | Yes | See [usage-setup.md](references/usage-setup.md). |
 | Choose or configure rate cards, tiers, rating procedures | No | Use [`rate-management`](../rate-management/SKILL.md). |
 | Reset an org or account holding usage data | Yes | Convergent teardown — see below. |
-| Understand a usage object's fields/relationships | Partly | Object reference is `revenue-cloud-data-model/domains/usage.md`. |
+| Understand a usage object's fields/relationships | Partly | Object reference is `revenue-cloud-data-model/references/domains/usage.md`. |
 | Generate Quote→Order→**Invoice** demo volume | No | Use `txn-data-harness/SKILL.md`. |
 | Change the rating/rates SFDMU plans themselves | Partly | Also read `sfdmu-data-plans/SKILL.md`. |
 | Wire a pricing procedure or lookup step | No | Use `pricing-wiring/SKILL.md`. |
@@ -137,7 +137,7 @@ verify              → amount = qty × rate, commitment before grant
 
 Each stage is covered below; the two detailed stages have sub-files.
 
-### 1. Build the asset — [building-usage-assets.md](building-usage-assets.md)
+### 1. Build the asset — [building-usage-assets.md](references/building-usage-assets.md)
 
 Usage needs an asset carrying entitlements, and the interesting cases are
 **backdated** so a period has closed. `scripts/build_quote_to_asset.py` produces that
@@ -194,9 +194,9 @@ moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* fo
 measured timings.
 
 Watch for batch failures rather than assuming success —
-`troubleshooting/usage-and-billing-errors.md` → *Async rating/entitlement batch failed*.
+`troubleshooting/references/usage-and-billing-errors.md` → *Async rating/entitlement batch failed*.
 
-### 4. Verify — [verification.md](verification.md)
+### 4. Verify — [verification.md](references/verification.md)
 
 ```bash
 python scripts/qb_usage.py report --org <alias> [--accounts "Name" ...]
@@ -213,7 +213,7 @@ Per-account, the in-org utility is `RLM_AccountUtilities.delAccountRelatedObject
 (destructive: it clears the account's transactional records **and** its usage graph).
 It is **admin-only**: a user without Modify All Data and View All Data is refused before
 anything is read, and `RLM_UtilitiesPermset` is not what enables it. Detail, delete
-blockers and the junction rule: [usage-operations.md](usage-operations.md).
+blockers and the junction rule: [usage-operations.md](references/usage-operations.md).
 
 Both use a **convergent loop** — attempt every object each round, stop when a round
 makes no progress — and both clamp each delete to the transaction's remaining DML
@@ -325,7 +325,7 @@ Before a PR that touches usage data or behaviour:
 - Plan READMEs report **0 errors** repo-wide (not just the plan you edited)
 - If a product was added surgically, the owed full-build verification is recorded
 - Any newly established runtime rule is written into
-  `revenue-cloud-data-model/domains/usage.md`, not left in the PR description
+  `revenue-cloud-data-model/references/domains/usage.md`, not left in the PR description
 
 ### Org read-back
 
@@ -337,7 +337,7 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
   and run `python scripts/qb_usage.py report --org <sf_alias_or_username>` (it lists the entitlement buckets).
   Expect exactly one anchor asset per requested account and SKU (a second means a leftover
   asset) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
-  in [verification.md](verification.md).
+  in [verification.md](references/verification.md).
 - **Record usage** (`consumeUsageProfile.apex`). Wait for: none (synchronous). Read the script's
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
   `Pending`. The script's per-journal quantities and `USAGE_DATE` are not read back here; the arithmetic
@@ -347,7 +347,7 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
   and not a measured duration, are a failure). Also query
   `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
-  ([verification.md](verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
+  ([verification.md](references/verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
   to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
   and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
   that window; rows outside both are not checked.
@@ -360,9 +360,9 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
 ## Related Skills
 
 - **Rate Management** — `skills/rate-management/SKILL.md` (rate cards, rating procedures)
-- **Usage setup** — [usage-setup.md](usage-setup.md)
-- **Operating, resetting and reading usage** — [usage-operations.md](usage-operations.md)
-- **Data model** — `skills/revenue-cloud-data-model/domains/usage.md`
+- **Usage setup** — [usage-setup.md](references/usage-setup.md)
+- **Operating, resetting and reading usage** — [usage-operations.md](references/usage-operations.md)
+- **Data model** — `skills/revenue-cloud-data-model/references/domains/usage.md`
 - **SFDMU plans** — `skills/sfdmu-data-plans/SKILL.md`
 - **Troubleshooting** — `skills/troubleshooting/SKILL.md`
 - **Transaction demo data (invoices)** — `skills/txn-data-harness/SKILL.md`

@@ -2,7 +2,7 @@
 
 Sub-file of [SKILL.md](../SKILL.md). Read this before editing the `mcp` flag surface or connecting a client to it.
 The commands that stand it up are in SKILL.md, *Standing It Up*. This is the pre-264.15 path; for the Salesforce
-MCP Server read [salesforce-mcp-server.md](../salesforce-mcp-server.md).
+MCP Server read [salesforce-mcp-server.md](salesforce-mcp-server.md).
 
 ## The Surface
 

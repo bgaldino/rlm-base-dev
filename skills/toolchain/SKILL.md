@@ -42,7 +42,7 @@ for any agent.
 
 1. **Audit before you change anything.** Run the read-only audit with
    `python3 scripts/ai/toolchain_audit.py --section N` (or `--all`), read each
-   result against its row in [`workstation-audit.md`](workstation-audit.md), and
+   result against its row in [`workstation-audit.md`](references/workstation-audit.md), and
    report what it found. The user decides what gets fixed.
 2. **The guides are the source of truth.** Point to the guide section that covers a
    fix instead of improvising one; if the guide is wrong, fix the guide in the same
@@ -50,7 +50,7 @@ for any agent.
 3. **Shell files are merged, never replaced or hand-edited by you.** Running the
    installation guide's documented steps at the user's request is fine. Anything
    else in an rc file is a proposal for the user to apply. Leave tool-managed blocks
-   alone ([`managed-workstations.md`](managed-workstations.md)).
+   alone ([`managed-workstations.md`](references/managed-workstations.md)).
 4. **Check what a fresh shell gets, not what you inherited.** Use
    `env -i HOME="$HOME" zsh -c …` (non-interactive) and `… zsh -lic …` (a Terminal
    window). A plain `zsh -c` inherits your current exports and can pass falsely.
@@ -64,7 +64,7 @@ for any agent.
 
 ## DO NOT
 
-- **DO NOT** run anything copied out of `workstation-audit.md`'s tables. Their
+- **DO NOT** run anything copied out of `references/workstation-audit.md`'s tables. Their
   columns are the check's id, what to expect and where the fix is documented; every
   audit command is in `scripts/ai/toolchain_audit.py`
   (`--show <id>` prints one without running it).
@@ -97,28 +97,28 @@ for any agent.
 | Task | Read |
 |------|------|
 | Set up a new workstation, or replicate one | This skill, then [local-installation.md Steps 1–11](../../docs/guides/local-installation.md#macos-environment-setup-homebrew--pyenv--nvm) and [dev-environment-setup.md §5](../../docs/guides/dev-environment-setup.md#5-replicating-on-a-new-workstation) |
-| "Is my setup OK?", or before changing anything | [`workstation-audit.md`](workstation-audit.md) |
+| "Is my setup OK?", or before changing anything | [`workstation-audit.md`](references/workstation-audit.md) |
 | Update the toolchain, or something broke after an update | [dev-environment-setup.md §4](../../docs/guides/dev-environment-setup.md#4-maintaining-the-toolchain) and [§6](../../docs/guides/dev-environment-setup.md#6-troubleshooting); the audit to confirm |
-| Corporate CA, proxy, IT-managed shell blocks, `/etc/paths.d` | [`managed-workstations.md`](managed-workstations.md) |
-| Verify the setup on several workstations, or hand the check to someone | [`verification-handoff.md`](verification-handoff.md) |
+| Corporate CA, proxy, IT-managed shell blocks, `/etc/paths.d` | [`managed-workstations.md`](references/managed-workstations.md) |
+| Verify the setup on several workstations, or hand the check to someone | [`verification-handoff.md`](references/verification-handoff.md) |
 | A CCI flow, deploy or data load fails | `troubleshooting` skill instead (it covers toolchain causes such as the CCI token issue) |
-| An agent in the Claude Code sandbox must run `sf`, deploy metadata or drive a browser on a scratch org | [`sandboxed-agents.md`](sandboxed-agents.md) |
+| An agent in the Claude Code sandbox must run `sf`, deploy metadata or drive a browser on a scratch org | [`sandboxed-agents.md`](references/sandboxed-agents.md) |
 | Containerized toolchain instead of a local one | `docker/README.md` |
 | Build harness or `./tui-cci` | `build-harness` skill |
 
 ## Sub-files
 
-- [`workstation-audit.md`](workstation-audit.md) — read this before changing or
+- [`workstation-audit.md`](references/workstation-audit.md) — read this before changing or
   vouching for a workstation: every check, the expected result and where the fix
   is documented. The commands run from `scripts/ai/toolchain_audit.py`, one section
   or check at a time.
-- [`managed-workstations.md`](managed-workstations.md) — read this on a machine with
+- [`managed-workstations.md`](references/managed-workstations.md) — read this on a machine with
   IT-managed configuration: what to look for, what not to touch, and which guide
   section covers each case.
-- [`sandboxed-agents.md`](sandboxed-agents.md) — read this when Bash runs in the Claude Code
+- [`sandboxed-agents.md`](references/sandboxed-agents.md) — read this when Bash runs in the Claude Code
   sandbox: the `sf` environment and domains, the deploy EPERM and its `DeployRequest`
   readback, and why a browser needs an unsandboxed call.
-- [`verification-handoff.md`](verification-handoff.md) — read this to verify the
+- [`verification-handoff.md`](references/verification-handoff.md) — read this to verify the
   setup across workstations: the procedure, rolling out a Node major-line change,
   the report format, and how to brief another person or agent.
 
@@ -129,7 +129,7 @@ for any agent.
 | Shell init | `~/.zshenv` (every shell), `~/.zprofile` (login), `~/.zshrc` (interactive) | Layout in [dev-environment-setup.md §2](../../docs/guides/dev-environment-setup.md#2-system-layout) |
 | Per-project activation | `.envrc` (tracked) + `.env.local` (gitignored, dotenv) | direnv; `./tui-cci` also loads `.env.local` |
 | Python | pyenv, latest 3.13 patch; `openssl@3` kept | pipx CumulusCI venv, `.venv` and each `.harness/tui-venv` pin one patch; `pyenv global` follows the line only from an old patch with no packages of its own |
-| Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `workstation-audit.md` and prints the evidence, judging nothing |
+| Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `references/workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
 | Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together. nvm's `default` alias names one exact version, and only the update script moves it, once the npm globals are verified under the new one (it pins `default` to the old exact version before installing; a `default` resolving to `system` is the owner's choice and is never written) ([update routine](../../docs/guides/dev-environment-setup.md#update-routine), step 3); a `node` ahead of nvm's on PATH doesn't change which Node the script uses |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
@@ -141,7 +141,7 @@ warning is not proof that `sf` is the latest.
 `validate_setup` stays the authority for builds: the scan does not check SFDMU, CumulusCI, Python or the gate
 interpreter. Two cautions: it contacts the default org if one is set, and it writes files into `.sf/` in the current
 folder. Ask before running it, and check for a default org first
-([how](../setup/salesforce-plugin.md)). Use it here to look only, and decline its offers to install or update: on a
+([how](../setup/references/salesforce-plugin.md)). Use it here to look only, and decline its offers to install or update: on a
 build workstation `scripts/bash/update-toolchain.sh` updates `sf` and Node, when the user asks.
 [Measured: 2026-12-23, plugin 2.11.0, no org signed in; the newer-release warning, its
 offers, and what it does with a default org were read in its source.]
@@ -149,7 +149,7 @@ offers, and what it does with a default org were read in its source.]
 ## Examples
 
 **"Check my setup."** Run `python3 scripts/ai/toolchain_audit.py --section 1`, then
-sections 2–6, and read the output against [`workstation-audit.md`](workstation-audit.md).
+sections 2–6, and read the output against [`workstation-audit.md`](references/workstation-audit.md).
 Report a table of check, result and evidence, and list fixes as proposals with the
 guide section for each. Change nothing.
 
@@ -160,13 +160,13 @@ with `cci version`.
 
 **"npm fails with `SELF_SIGNED_CERT_IN_CHAIN` on my work laptop."** Run
 `python3 scripts/ai/toolchain_audit.py --section 6` and read it against
-[audit §6](workstation-audit.md#6-corporate-ca-managed-workstations).
+[audit §6](references/workstation-audit.md#6-corporate-ca-managed-workstations).
 Look for a colon-joined value, an export only in `~/.zshrc`, or a later block
 overriding it, and propose the fix from the guide's CA entry. Re-run audit §6 to
 confirm.
 
 **"Verify this on the other machines."** Use
-[`verification-handoff.md`](verification-handoff.md): brief each workstation with
+[`verification-handoff.md`](references/verification-handoff.md): brief each workstation with
 the procedure and collect one report per machine.
 
 ## Validation Checks

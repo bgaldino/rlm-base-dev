@@ -88,7 +88,7 @@ be no-op safe.
 
 A `ListPrice`/lookup-driven procedure step can fail even if the decision table
 exists and is Active, if the recipe table mapping row is absent. Recipe concept,
-subtype and the Setup UI: `skills/pricing-setup/pricing-recipes.md`.
+subtype and the Setup UI: `skills/pricing-setup/references/pricing-recipes.md`.
 
 Typical failure: `Ensure that the lookup table in the ListPrice step is valid and try again.`
 
@@ -138,7 +138,7 @@ deactivate, create/patch sections, resequence through a collision-safe range, cr
 criteria, verify, and reactivate in a guarded `finally`. Placement is declared by anchor
 (`placement.afterSubSectionType`), not by a hard-coded sequence. Contract, verification rules, ordering
 between independent overlays, how to test your own Quote plan, and why an Order plan can fail every
-Place order: [`procedure-plans-and-overlays.md`](procedure-plans-and-overlays.md).
+Place order: [`procedure-plans-and-overlays.md`](references/procedure-plans-and-overlays.md).
 
 Repo examples: `tasks/rlm_create_procedure_plan_def.py`, `tasks/rlm_apply_procedure_plan_overlay.py`,
 `datasets/procedure_plan_overlays/`.
@@ -170,7 +170,7 @@ Contract:
 
 The failure signal `Invalid tag attribute name key: [<name>]` and its causes are in
 [`../context-service/SKILL.md`](../context-service/SKILL.md) (also
-[`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)).
+[`../pricing-procedures/references/operations-and-troubleshooting.md`](../pricing-procedures/references/operations-and-troubleshooting.md)).
 
 ### E) Programmatic Procedure CRUD (Expression Sets)
 
@@ -222,7 +222,7 @@ prices needs `cci task run refresh_dt_default_pricing` by hand.
 
 The full section (refresh on activation, not creation; which sync date to read; the two failure
 shapes of `refreshDecisionTable`; the per-table staleness query) is in
-[`../decision-tables/lifecycle-and-refresh.md`](../decision-tables/lifecycle-and-refresh.md#runtime-created-pricing-rows) →
+[`../decision-tables/references/lifecycle-and-refresh.md`](../decision-tables/references/lifecycle-and-refresh.md#runtime-created-pricing-rows) →
 *Runtime-created pricing rows*.
 
 ---
@@ -324,7 +324,7 @@ except as noted.
   prescribes. The decision tables that read them are a separate write: read the refresh back as
   `decision-tables` → **Org read-back** prescribes (`check_decision_table_freshness` alone is not
   enough). A price or renewal result is then read from a quote line with the queries in
-  [`price-revision-cpi.md`](price-revision-cpi.md#verify).
+  [`price-revision-cpi.md`](references/price-revision-cpi.md#verify).
 
 ---
 
@@ -342,8 +342,8 @@ Check in order:
 ### Wrong-currency price returned (multicurrency orgs)
 
 Cause (a lookup step that does not pass `CurrencyIsoCode`), symptoms and the fix:
-[`../pricing-setup/multicurrency.md`](../pricing-setup/multicurrency.md). This repo's currency
-inheritance flows and the exchange-rate refresh: [`multicurrency-build.md`](multicurrency-build.md).
+[`../pricing-setup/references/multicurrency.md`](../pricing-setup/references/multicurrency.md). This repo's currency
+inheritance flows and the exchange-rate refresh: [`multicurrency-build.md`](references/multicurrency-build.md).
 
 ### Active version update failures
 
@@ -385,11 +385,11 @@ IDs via SOQL before deploying.
 ### Procedure-plan overlay succeeds only on rerun
 
 The overlay still uses fixed sequences or manual move steps; use `placement.afterSubSectionType` so the
-task owns sequencing (see `procedure-plans-and-overlays.md`).
+task owns sequencing (see `references/procedure-plans-and-overlays.md`).
 
 ### Every Place order fails once a custom Order plan is active
 
-See *An Order plan* in [`procedure-plans-and-overlays.md`](procedure-plans-and-overlays.md).
+See *An Order plan* in [`procedure-plans-and-overlays.md`](references/procedure-plans-and-overlays.md).
 
 ---
 
@@ -404,12 +404,12 @@ Keep mapping payloads data-driven, setup additive; verify clean-org and rerun be
 
 ## Sub-files
 
-- [`procedure-plans-and-overlays.md`](procedure-plans-and-overlays.md): the overlay task contract and
+- [`procedure-plans-and-overlays.md`](references/procedure-plans-and-overlays.md): the overlay task contract and
   verification, how to test your own Quote plan, and the Order-plan hydration rule. Read it when
   adding or changing a plan overlay.
-- [`multicurrency-build.md`](multicurrency-build.md): the repo's currency inheritance flows and the
+- [`multicurrency-build.md`](references/multicurrency-build.md): the repo's currency inheritance flows and the
   exchange-rate refresh across the data plans. Read it when adding a currency to a plan.
-- [`price-revision-cpi.md`](price-revision-cpi.md): this repo's CPI (Price Index) data load, how to
+- [`price-revision-cpi.md`](references/price-revision-cpi.md): this repo's CPI (Price Index) data load, how to
   run and verify a renewal revision, and the build gotchas. Read it when setting up or checking a
   price revision on a renewal or ramp.
 

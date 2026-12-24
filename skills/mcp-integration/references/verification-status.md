@@ -71,7 +71,7 @@ gateway answers 500, the clone class does not compile, or a scratch org comes up
   Slack for Revenue; `revenue-cloud-billing` needs invoicing and the pilot permission.
   [Platform behaviour, traced] `revenue-cloud-billing` also targets internal
   environments only, so a customer or scratch org is not offered it even with the pilot permission
-  (`../salesforce-mcp-server.md`). [Platform behaviour, traced]
+  (`salesforce-mcp-server.md`). [Platform behaviour, traced]
 - Upgraded orgs: lookup is by `DeveloperName`, so a 262 org upgraded to 264 keeps its old
   `industries_revenue_cloud` record and the default run creates `revenue_revenue_cloud`
   beside it. `-o operation list` labels the old record "pre-264 name; superseded by

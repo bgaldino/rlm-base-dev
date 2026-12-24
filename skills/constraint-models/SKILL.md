@@ -66,7 +66,7 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
    criteria sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints`
    shares `UsageType = Constraint` sets Read with all internal users. Without it, every
    non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. See [troubleshooting → Constraints / CML Errors](../troubleshooting/feature-and-transaction-errors.md#constraints--cml-errors).
+   admin runs the rules once. See [troubleshooting → Constraints / CML Errors](../troubleshooting/references/feature-and-transaction-errors.md#constraints--cml-errors).
 
 ---
 
@@ -233,7 +233,7 @@ apply.
 ### Sequence is part of the composite key
 
 `import_cml` resolves a Port association's `ProductRelatedComponent` through a composite
-key that includes `Sequence`. Details and failure modes: [import-and-deploy.md](import-and-deploy.md#sequence-is-part-of-the-composite-key).
+key that includes `Sequence`. Details and failure modes: [import-and-deploy.md](references/import-and-deploy.md#sequence-is-part-of-the-composite-key).
 
 ## Making a change reach an org
 
@@ -243,11 +243,11 @@ keeps running the old one, and the import reports success. Deactivate, import, a
 through the constraint-version resource (a plain `IsActive` update does not deploy).
 Commands, the rerun behavior of `prepare_constraints`, downtime, moving a model between
 orgs and writing models programmatically:
-[import-and-deploy.md](import-and-deploy.md).
+[import-and-deploy.md](references/import-and-deploy.md).
 
 ## Ramp groups and segments
 
-Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](ramp-groups.md).
+Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](references/ramp-groups.md).
 
 ---
 
@@ -255,17 +255,17 @@ Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](
 
 | File | Read this when... |
 |---|---|
-| [`import-and-deploy.md`](import-and-deploy.md) | A model change did not take effect; you need the import, deactivate and activate cycle, the composite-key rules, downtime, moving a model between orgs, or writing models from a script. |
-| [`size-and-limits.md`](size-and-limits.md) | A save fails with "size limit for this constraint model", or before importing a large catalog into CML: the org-value limit, the save-path-only check, other limits, how to stay under. |
-| [`configurator-behavior.md`](configurator-behavior.md) | A rule is correct but the configurator or Place behaves differently: clear-on-hide, productField rules, PST defaults and validation, error logs, triggers. |
-| [`computed-attribute-and-setup.md`](computed-attribute-and-setup.md) | A CML-computed value must reach a quote line field, a rule should cover a whole classification, or a new test product must reach Configure. |
-| [`tooling.md`](tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec (`scripts/constraint_models/cml_tool.py`). |
-| [`ramp-groups.md`](ramp-groups.md) | A group-ramp quote must obey a constraint model. |
-| [`quantities-from-attributes.md`](quantities-from-attributes.md) | A model must set component quantities from answers on the bundle (per unit, per N rounded up, zero unless chosen, chained derivations), with `@(split = false)`, `maxRelationSize`, rounding, `parent()`, exclusions, cross-line `Quote` checks, amendments, `Info` messages and headless testing. Read it before writing `ceil()`, `/` or `^` in CML. |
-| [`measured-cml-behavior.md`](measured-cml-behavior.md) | A rule, quantity, declaration or Place/gate behavior surprises you on 264: decimal quantities, hide/exclude effects, `productField` FLS, one-active-model, `maxRelationSize` clamping, date and message traps. |
-| [`tables-and-domains.md`](tables-and-domains.md) | A model uses `SalesforceTable` or `domainComputation`: a table that loaded no rows, snapshot and cycle rules, engine-user permissions. |
-| [`configurator-ui-and-flows.md`](configurator-ui-and-flows.md) | Messages, configurator flow properties, the Dynamic Addition Flow, or the default Browse and Add modal behave unexpectedly. |
-| [`cml-examples.md`](cml-examples.md) | You know what a model must do and want the nearest 264 dev-guide example (rules, annotations, core and business examples), or you need a configuration code derived from the selected components. |
+| [`import-and-deploy.md`](references/import-and-deploy.md) | A model change did not take effect; you need the import, deactivate and activate cycle, the composite-key rules, downtime, moving a model between orgs, or writing models from a script. |
+| [`size-and-limits.md`](references/size-and-limits.md) | A save fails with "size limit for this constraint model", or before importing a large catalog into CML: the org-value limit, the save-path-only check, other limits, how to stay under. |
+| [`configurator-behavior.md`](references/configurator-behavior.md) | A rule is correct but the configurator or Place behaves differently: clear-on-hide, productField rules, PST defaults and validation, error logs, triggers. |
+| [`computed-attribute-and-setup.md`](references/computed-attribute-and-setup.md) | A CML-computed value must reach a quote line field, a rule should cover a whole classification, or a new test product must reach Configure. |
+| [`tooling.md`](references/tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec (`scripts/constraint_models/cml_tool.py`). |
+| [`ramp-groups.md`](references/ramp-groups.md) | A group-ramp quote must obey a constraint model. |
+| [`quantities-from-attributes.md`](references/quantities-from-attributes.md) | A model must set component quantities from answers on the bundle (per unit, per N rounded up, zero unless chosen, chained derivations), with `@(split = false)`, `maxRelationSize`, rounding, `parent()`, exclusions, cross-line `Quote` checks, amendments, `Info` messages and headless testing. Read it before writing `ceil()`, `/` or `^` in CML. |
+| [`measured-cml-behavior.md`](references/measured-cml-behavior.md) | A rule, quantity, declaration or Place/gate behavior surprises you on 264: decimal quantities, hide/exclude effects, `productField` FLS, one-active-model, `maxRelationSize` clamping, date and message traps. |
+| [`tables-and-domains.md`](references/tables-and-domains.md) | A model uses `SalesforceTable` or `domainComputation`: a table that loaded no rows, snapshot and cycle rules, engine-user permissions. |
+| [`configurator-ui-and-flows.md`](references/configurator-ui-and-flows.md) | Messages, configurator flow properties, the Dynamic Addition Flow, or the default Browse and Add modal behave unexpectedly. |
+| [`cml-examples.md`](references/cml-examples.md) | You know what a model must do and want the nearest 264 dev-guide example (rules, annotations, core and business examples), or you need a configuration code derived from the selected components. |
 
 ---
 
@@ -347,7 +347,7 @@ Before calling a constraint-model change done:
    quote carries a constraint's failure message; an invalid model returns `Model '…' is invalid`. A
    configuration the rules reject can still return `success: true`, with its message only
    in the error log: read both, as in
-   [quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
+   [quantities-from-attributes.md → Reading a result](references/quantities-from-attributes.md#reading-a-result).
    Full recipe: [Runtime verification](../../datasets/constraints/README.md#runtime-verification).
 
 ### Org read-back
@@ -369,7 +369,7 @@ these writes (`import_cml`, `cml_tool.py push`, `prepare_constraints`, activatio
   Run the scoped query in check 6 and diff against the CSV or spec: compare the `Type` and `Port` sets
   separately, as check 6 describes: one `Type` row per expected product, and for a shipped plan one `Port` row per
   bundle-member relation (cart-level types have none; a scaffolded model has no `Port` rows), with no missing, no
-  duplicate for the same tag and type, and none for a product you did not add, with the composite key from [import-and-deploy.md](import-and-deploy.md).
+  duplicate for the same tag and type, and none for a product you did not add, with the composite key from [import-and-deploy.md](references/import-and-deploy.md).
 - **Runtime**: check 7 is the only proof the solver has the new rule. If you cannot run it, label
   the change "unverified: human must read back".
 
@@ -386,7 +386,7 @@ these writes (`import_cml`, `cml_tool.py push`, `prepare_constraints`, activatio
   container also draws "Missing port association" and "Missing type association"; its
   relations have no `Port` by design.
 - **A standalone `import_cml` never cycles the version**; `prepare_constraints` does
-  (steps 9-10), and `cml_tool.py push` does for one file ([tooling.md](tooling.md)).
+  (steps 9-10), and `cml_tool.py push` does for one file ([tooling.md](references/tooling.md)).
   Never write back text read from the constraint-version GET: it is HTML-escaped.
 - **No passive signal distinguishes "stored" from "deployed".** Run a configurator
   `configure` POST (Validation check 7).

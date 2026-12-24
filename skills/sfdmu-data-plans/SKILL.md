@@ -27,11 +27,11 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 1. externalId delimiter is `;` — NOT `$$` (that's v4).
 2. Relationship-traversal externalId matches under `Upsert` on the 5.6.4+ floor (Bugs 2/3/5 fixed) — the old `Insert` + `deleteOldData: true` workaround is pre-5.6.4. Only Bug 4 (a `$$` lookup reference that's self-referential, or doesn't match the parent's `externalId`) is still live.
 3. Never change Upsert → Insert+deleteOldData without explicit user approval.
-4. Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV remedy*](csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not interchangeable.
+4. Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV remedy*](references/csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not interchangeable.
 5. Parent → child order in `objects` array (deletion runs reverse).
 6. `$$` CSV column must match externalId fields exactly.
 7. After extraction: run `post_process_extraction.py` to add `$$` columns.
-8. **A plan that loads cleanly into a fresh org is not safe to re-run into a *used* org** — check the plan's operations against what the org already has. See [*Reloading a plan into a live org*](reload-and-status-objects.md#reloading-a-plan-into-a-live-org).
+8. **A plan that loads cleanly into a fresh org is not safe to re-run into a *used* org** — check the plan's operations against what the org already has. See [*Reloading a plan into a live org*](references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org).
 9. **Exit 0 is not a clean load.** SFDMU logs `Inserted N` (rows *attempted*) and exits 0 even when Salesforce rejects every row; the rejection is only in the `Errors` column of `<plan>/target/[object-set-N/]<Object>_<operation>_target.csv` (`#N/A` or empty = success). `LoadSFDMUData` reads those files and FAILS on a rejected row (`fail_on_row_errors`, default true). A plan that rejects rows on a fresh build today lists each object in `ignore_row_errors_for` with the expected error text (`Object: "substring"`) and the reason beside it; a different error, or any other object, still fails. Fix the plan and remove the entry; don't add one to get a build green.
 
 ## DO NOT
@@ -41,7 +41,7 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 - **DO NOT** leave empty CSVs without `excluded: true`
 - **DO NOT** use a `$$` lookup reference column that is self-referential or whose parts aren't the parent's `externalId` (Bug 4 — it fails on import; use a simple field reference, or key the parent on exactly those parts)
 - **DO NOT** add `Insert` + `deleteOldData: true` for a relationship-traversal externalId citing Bugs 2/3/5 — those are fixed on the 5.6.4+ floor; `Upsert` matches. (Existing plans that still carry that pattern migrate under the gated `sfdmu-v5-optimization` initiative, not ad hoc.)
-- **DO NOT** re-run a plan into an org with live transactional data to add one record — see [Reloading a Plan Into a Live Org](reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
+- **DO NOT** re-run a plan into an org with live transactional data to add one record — see [Reloading a Plan Into a Live Org](references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 
 ## export.json Structure
 
@@ -149,7 +149,7 @@ case; existing plans still carrying Insert+deleteOldData migrate under the gated
 
 <a name="reloading-a-plan-into-a-live-org"></a>
 
-Moved to [`reload-and-status-objects.md`](reload-and-status-objects.md#reloading-a-plan-into-a-live-org): re-running a plan into an org that already holds data, by operation, and what to check first.
+Moved to [`reload-and-status-objects.md`](references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org): re-running a plan into an org that already holds data, by operation, and what to check first.
 
 ---
 
@@ -157,7 +157,7 @@ Moved to [`reload-and-status-objects.md`](reload-and-status-objects.md#reloading
 
 <a name="reload-safe-status-objects-and-child-lookups-qb-rating-pattern"></a>
 
-Moved to [`reload-and-status-objects.md`](reload-and-status-objects.md#reload-safe-status-objects-and-child-lookups-qb-rating-pattern): how status-bearing objects and their child lookups reload (the qb-rating pattern).
+Moved to [`reload-and-status-objects.md`](references/reload-and-status-objects.md#reload-safe-status-objects-and-child-lookups-qb-rating-pattern): how status-bearing objects and their child lookups reload (the qb-rating pattern).
 
 ---
 
@@ -201,7 +201,7 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 
 <a name="self-lookup-edge-case-generic"></a>
 
-Moved to [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md#self-lookup-edge-case-generic): how a self-referencing lookup loads.
+Moved to [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md#self-lookup-edge-case-generic): how a self-referencing lookup loads.
 
 ---
 
@@ -209,7 +209,7 @@ Moved to [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md#self-look
 
 <a name="multi-pass-architecture"></a>
 
-Moved to [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md#multi-pass-architecture): the multi-pass layout, with one effective pass per object declaration.
+Moved to [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md#multi-pass-architecture): the multi-pass layout, with one effective pass per object declaration.
 
 ---
 
@@ -232,7 +232,7 @@ Moved to [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md#multi-pas
 
 <a name="where-a-plans-csvs-live"></a>
 
-Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#where-a-plans-csvs-live): which CSV set a plan reads and where each one lives.
+Moved to [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md#where-a-plans-csvs-live): which CSV set a plan reads and where each one lives.
 
 ---
 
@@ -240,7 +240,7 @@ Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#where-a
 
 <a name="which-empty-csv-remedy"></a>
 
-Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#which-empty-csv-remedy): choosing the remedy when a plan needs an empty CSV.
+Moved to [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md#which-empty-csv-remedy): choosing the remedy when a plan needs an empty CSV.
 
 ---
 
@@ -248,7 +248,7 @@ Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#which-e
 
 <a name="developer-scratch-area"></a>
 
-Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#developer-scratch-area): the gitignored scratch area for plan experiments.
+Moved to [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md#developer-scratch-area): the gitignored scratch area for plan experiments.
 
 ---
 
@@ -292,7 +292,7 @@ delete it. [Repo: `tasks/rlm_sfdmu.py`, `.gitignore`]
 To check a plan against the **release** (fields it selects that the release doesn't have, values a
 restricted picklist won't take, required fields it leaves out), run the release audit. `pr_gate`
 runs it offline against the committed describe snapshot; at the start of a release, capture a new
-snapshot and triage (runbook: `skills/schema-validation/release-data-plan-audit.md`):
+snapshot and triage (runbook: `skills/schema-validation/references/release-data-plan-audit.md`):
 
 ```bash
 python scripts/audit_data_plans.py audit                              # committed snapshot, all plans
@@ -343,11 +343,11 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 ## Additional References
 
 - Sub-files moved out of this entry point (each keeps the original headings; stubs above point to them):
-  - [`reload-and-status-objects.md`](reload-and-status-objects.md): reloading a plan into a live org; reload-safe status objects (qb-rating)
-  - [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md): where a plan's CSVs live; which empty-CSV remedy; the developer scratch area
-  - [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md): the self-lookup edge case; multi-pass architecture
-- Plan dependency graph: [plan-dependency-graph.md](plan-dependency-graph.md)
-- Object-to-plan mapping: [object-plan-mapping.md](object-plan-mapping.md)
+  - [`reload-and-status-objects.md`](references/reload-and-status-objects.md): reloading a plan into a live org; reload-safe status objects (qb-rating)
+  - [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): where a plan's CSVs live; which empty-CSV remedy; the developer scratch area
+  - [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the self-lookup edge case; multi-pass architecture
+- Plan dependency graph: [plan-dependency-graph.md](references/plan-dependency-graph.md)
+- Object-to-plan mapping: [object-plan-mapping.md](references/object-plan-mapping.md)
 - Full v5 migration notes: `docs/references/sfdmu-composite-key-optimizations.md`
 - Plan-specific guides (detailed object notes, idempotency, 260 changes):
   - `datasets/sfdmu/qb/en-US/qb-dro/README.md` — DRO plan
