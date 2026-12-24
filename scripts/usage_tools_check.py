@@ -7,7 +7,7 @@ type, not what is missing or where it comes from. When the flow cannot be starte
 class answers only that the orchestration could not be started.
 
 `usage_tools_problems` runs the two reads that the `usage-tools` need in
-`config/org_needs.json` stands for (the queries a skill's Org needs block prints) and
+`config/org_needs.json` stands for (the queries a skill's `references/org-needs.md` lists) and
 returns one plain sentence for each thing a read did not find: the class, or the flow.
 A read shows what the running user can see, so each sentence says "was not found" and
 allows that the user may not be able to see it.

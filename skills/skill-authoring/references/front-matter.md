@@ -144,15 +144,15 @@ in the skill's own steps. Keep a need coarse: about one per part of a build that
 with one to three things to look for. It is a spot check that the part is there, not a list of
 its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
 has looked. Skills gain the key area by area. A skill that only reads an org (no `writes_org`)
-may declare the key too, by the same two rules. It is optional there: most such skills run
-nothing against an org.
+may declare the key too, by the same two rules. Most such skills run nothing against an org
+and need not.
 
 | Skill | `org_needs` | Why |
 |---|---|---|
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
-| `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline comes from (a fresh build) is applied state |
+| `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline should come from (a fresh build) is the skill's own rule, and no query shows it |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
@@ -170,7 +170,8 @@ Each id is defined once in `config/org_needs.json`, and only while a skill names
   of that goes stale.
 
 The generator writes the block to the skill's `references/org-needs.md`, whole, and one
-**Org needs** line that points to it, inside the Needs region under the Needs line. The table
+**Org needs** line that points to it, inside the Needs region under the Needs line. That
+line registers the file, so do not list it again among the skill's sub-files. The table
 does not sit in the body, because it costs 1,000 characters or more and the pointer about 100.
 Never edit the file or the line, and never write a `references/org-needs.md` of your own:
 the generator refuses one it did not write, one in a skill that declares no need (delete it

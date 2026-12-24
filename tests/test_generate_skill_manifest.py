@@ -1905,6 +1905,15 @@ def test_org_needs_file():
               code == 0 and "        - skills/s/references/org-needs.md\n"
               "        - skills/s/references/other.md\n        - skills/s/references/zebra.md\n"
               "      related_skills:\n        - zed\n" in manifest, out + manifest)
+        os.remove(Path(root, ORG_FILE))
+        code, out = index_run("--check", "--root", root)
+        check("with the file gone the manifest still lists it first, where it was: only the "
+              "file is out of date",
+              code == 1 and f"{ORG_FILE}: org needs file is out of date" in out
+              and "skill list is out of date" not in out, out)
+        check("and a run writes the file and leaves the manifest as it was",
+              index_run("--root", root)[0] == 0 and Path(root, ORG_FILE).is_file()
+              and index_read(root, ".claude/skill-manifest.yml") == manifest)
         listed = "      sub_skills:\n        - skills/s/references/org-needs.md\n"
         index_write(root, ".claude/skill-manifest.yml", manifest.replace(
             listed, listed.replace("sub_skills", "auto_generated_subfiles") + "      sub_skills:\n"))
@@ -1914,6 +1923,7 @@ def test_org_needs_file():
               code == 0 and "      auto_generated_subfiles:\n"
               "        - skills/s/references/org-needs.md\n      sub_skills:\n"
               "        - skills/s/references/other.md\n" in manifest
+              and manifest.count("org-needs.md") == 1
               and index_run("--check", "--root", root)[0] == 0, out + manifest)
     with TemporaryDirectory() as root:
         block_tree(root, declared='"data"')
@@ -1932,6 +1942,35 @@ def test_org_needs_file():
         code, out = index_run("--root", root)
         check("and so is one in a skill with no org_needs key",
               code == 1 and f"[ERROR] {ORG_FILE}: this skill declares no org need" in out, out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        index_write(root, ORG_FILE, "# Org needs\n\n<!-- BEGIN GENERATED: org needs (older "
+                                    "words) -->\nOLD\n<!-- END GENERATED: org needs -->\n")
+        code, out = index_run("--root", root)
+        check("a file whose BEGIN marker has other words is still the generator's, and is "
+              "rewritten",
+              code == 0 and "OLD" not in index_read(root, ORG_FILE)
+              and gen.ORG_NEEDS_BEGIN in index_read(root, ORG_FILE), out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        Path(root, ORG_FILE).mkdir(parents=True)
+        before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        code, out = index_run("--root", root)
+        check("a path of that name that cannot be read as a file is reported, not taken as "
+              "missing, and nothing is written",
+              code == 1 and f"[ERROR] {ORG_FILE}: cannot be read" in out
+              and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
+              out)
+    with TemporaryDirectory() as root:
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", root], check=True, env=env)
+        block_tree(root, declared='"data"')
+        code, out = index_run("--root", root)
+        check("inside a git work tree one run writes the file and lists it, and a check is clean",
+              code == 0 and Path(root, ORG_FILE).is_file()
+              and f"        - {ORG_FILE}\n" in index_read(root, ".claude/skill-manifest.yml")
+              and index_run("--check", "--root", root)[0] == 0, out)
 
 
 def test_org_needs_text_that_no_file_can_hold():
@@ -2089,7 +2128,8 @@ def test_org_needs_edge_cases():
             "the block the body used to hold": f"# S\n\n{stale}",
             "today's begin marker": f"# S\n\n{gen.ORG_NEEDS_BEGIN}\nx\n{gen.ORG_NEEDS_END}\n",
             "a begin marker with no end": f"# S\n\n{old_begin}\n",
-            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n"}.items():
+            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n",
+            "an indented block": f"# S\n\n  {old_begin}\n  x\n  {gen.ORG_NEEDS_END}\n"}.items():
         for declared in ('"data"', '"none"'):
             with TemporaryDirectory() as root:
                 block_tree(root, declared=declared, body=body)
@@ -2103,6 +2143,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=443)
+    harness = Harness("generate_skill_manifest", expected=450)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

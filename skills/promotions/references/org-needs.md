@@ -1,6 +1,6 @@
 # Org needs
 
-<!-- BEGIN GENERATED: org needs (scripts/ai/generate_skill_manifest.py; edit the skill's org_needs key or config/org_needs.json) -->
+<!-- BEGIN GENERATED: org needs (the whole file, by scripts/ai/generate_skill_manifest.py; edit the skill's org_needs key or config/org_needs.json) -->
 This skill's commands and scripts read, call or depend on each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
 
 | Need | Query | When present | Where it comes from |

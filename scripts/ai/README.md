@@ -125,7 +125,8 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   (right after `path`, copied from the SKILL.md `metadata:` map; removed when the skill has
   none), and its `sub_skills` (every other `.md` in the folder that git tracks or would add,
   minus `auto_generated_subfiles`). Listed files keep their order, new files follow in path
-  order, and a listed file inside the folder is dropped only when it is gone. A new
+  order, and a listed file inside the folder is dropped only when it is gone (a declaring
+  skill's `references/org-needs.md` is listed before the run writes it). A new
   skill's entry takes its `purpose` from the SKILL.md `description`. `related_skills`
   lists, sorted, the other skills its SKILL.md or sub-files link to: a Markdown link
   outside code and comments (read as `analyze_agent_tooling.py`'s link check reads
