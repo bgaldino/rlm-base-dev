@@ -767,7 +767,7 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             'A direct path naming no real field must be recorded, not passed over: ' +
             noSuchOwnField.unresolvedPaths);
 
-        // A blank FieldPath reaches the same lookup as get('') and must not pass either.
+        // A column with no FieldPath and no FieldName resolves to no field and must not pass.
         RLM_DecisionTableManagerController.Contributors blankPath =
             new RLM_DecisionTableManagerController.Contributors();
         RLM_DecisionTableManagerController.recordContributor(

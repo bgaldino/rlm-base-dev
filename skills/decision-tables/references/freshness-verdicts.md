@@ -66,11 +66,12 @@ name alone reports that column as "names no field on FulfillmentFalloutRule" and
 
 The check resolves a segment by field name first, then by `getRelationshipName()`, for a same-object
 column, every hop and the terminal alike. A name that is neither a field nor a relationship is still
-refused: do not turn that into Fresh.
+refused: do not turn that into Fresh. The live run below exercised the same-object column; the hop
+and terminal cases are covered by the controller's Apex tests only.
 
 Verified live [Measured: 2026-12-24, 264, harness-built scratch org]:
 
-1. Describe: `SELECT FieldName, FieldPath FROM DecisionTableParameter WHERE DecisionTable.DeveloperName
+1. Query: `SELECT FieldName, FieldPath FROM DecisionTableParameter WHERE DecisionTable.DeveloperName
    = 'FulfillmentFalloutRules'` shows the `FalloutQueueId` / `FalloutQueue` pair.
 2. Deploy the controller and its test, then `cci task run check_decision_table_freshness --org <alias>`:
    42 of 42 Fresh.

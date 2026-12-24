@@ -1275,7 +1275,8 @@ public with sharing class RLM_DecisionTableManagerController {
             // without an edit", which is the safe-sounding answer for a field it never
             // saw; a column naming a field the primary does not have was therefore
             // treated as fully covered by the primary probe and could carry the table to
-            // Fresh. A blank FieldPath lands here too, via sourceFields.get('').
+            // Fresh. A column with neither FieldPath nor FieldName lands here too:
+            // fieldByNameOrRelationship returns null for a blank name.
             SObjectField ownField = fieldByNameOrRelationship(sourceFields, path);
             if (ownField == null) {
                 // ⚠ Only a path that NAMES something is a gap. A blank one is not, and
