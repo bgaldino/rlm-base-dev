@@ -38,7 +38,7 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
    additive attribute/tag/mapping changes need no deactivate cycle. **Per-endpoint behavior on an active version is NOT
    uniform**: some mutations block with `RECORD_UPDATE_FAILED` (deactivate first), others succeed. In a Connect PATCH of
    `context-node-mappings`, an attribute mapping sent without `hydrationDetails` **loses its field binding**, with HTTP
-   200; omitted ones are kept [Measured: 2026-12-24, 264, scratch]. Read back after every PATCH. Before authoring any
+   200; omitted ones are kept [Measured: 2026-12-24, 264, scratch]. Read back after it. Before authoring any
    mutation path, read the per-endpoint matrix in `references/authoring-and-lifecycle.md` → *Activation & deactivation*.
 4. **Deactivation is blocked while an active consumer references the definition** (ExpressionSet, ContextRules,
    PricingActionParameters, decision table). Deactivating a definition a pricing procedure uses **breaks that
@@ -87,7 +87,7 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
   (`JSON_PARSER_ERROR`).
 - **DO NOT** expect a Connect `PATCH /context-mappings` to set `mappedContextDefinitionName` (silently ignored): use
   **SObject REST**. And **DO NOT** leave `isDefault` out of that PATCH on the default mapping: it clears the default,
-  and activation then fails [Measured: 2026-12-24, 264, scratch].
+  and activation then fails [Measured: 2026-12-24, 264, scratch]. Read back after it.
 - **DO NOT** change `TransactionType` (or other inherited) mappings — the task skips them.
 - **DO NOT** edit a **Standard** definition (`__stdctx` suffix). Extend it.
 - **DO NOT** name a custom artifact without a **`__c`** suffix on a standard/extended base; **DO NOT** reuse a decision
@@ -144,7 +144,7 @@ updates: org builds use `manage_context_definition`, and never wire `apply_conte
 cci task run extend_context_sales_transaction --org beta
 cci task run apply_context_constraint_engine_node_status --org beta
 
-# Preflight a plan before applying
+# Preflight a plan, then apply it
 python scripts/context_service/definition/validate_context_plan.py datasets/context_plans/PrmPricing/manifest.json
 PLAN=datasets/context_plans/PrmPricing/manifest.json
 cci task run manage_context_definition --org beta -o plan_file $PLAN -o validate_only true
