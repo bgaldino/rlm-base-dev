@@ -25,9 +25,9 @@ Permission: Salesforce Pricing Design Time; Salesforce Pricing Manager for the A
 
 Prerequisites: a product selling model and products in a price book. [Help]
 
-1. Use a predefined schedule (Standard Price Adjustment Tier, Standard Attribute Based Adjustment, Standard Bundle Based Adjustment) or create one: App Launcher > Price Adjustment Schedules > New. Name; Adjustment Method (Range or Slab); Schedule Type (Volume, Attribute, Bundle); Effective From (and optional Effective To; blank means indefinite). Existing schedules can be cloned. [Help]
+1. Use a predefined schedule (Standard Price Adjustment Tier, Standard Attribute Based Adjustment, Standard Bundle Based Adjustment) or create one: App Launcher > Price Adjustment Schedules > New. Name; Adjustment Method (Range or Slab); Schedule Type (Volume, Attribute, Bundle); Effective From (and optional Effective To; blank means indefinite). The form also has Currency (multicurrency) and Price Book, and defaults Adjustment Method to Range [Measured: 2026-12-24, 264, Enterprise scratch build]. Existing schedules can be cloned. [Help]
 2. **Deactivate** the schedule before adding records to it. [Help] On 264 a tier write failed while the schedule was active, and tiers on an inactive schedule still price, so this repo leaves "Standard Price Adjustment Tier" inactive. [Repo, measured; the measurement covered tier loads, not every write type] [Platform behaviour, traced] Adding or removing a tier (insert, delete, undelete, an upsert that inserts), or changing its bounds, fails while its schedule is active. [Platform behaviour, traced in part] The guard refuses nothing else it names; an update that leaves the bounds alone is not refused by it (updates to other tier fields were not traced separately).
-3. Add child records (below). Direct launch from the App Launcher also works, then pick the schedule.
+3. Add child records (below). The schedule page has a **Price Adjustment Tiers** tab with New, and its Related tab lists Bundle Based Adjustment and Price Adjustment Tiers; Attribute Based Adjustment is not there until you [add the related list](org-enablement-and-permissions.md#configure-salesforce-pricing-objects-page-layouts) [Measured: 2026-12-24, 264, Enterprise scratch build]. Direct launch from the App Launcher also works, then pick the schedule.
 4. Open the schedule and select Active (Help). For volume tiers on 264 this is not needed for pricing and blocks later tier adds, removals and bound changes (step 2).
 5. Refresh the adjustment decision tables ([refresh rule](./import-export-and-bulk-data.md#after-load-refresh-rule)).
 
@@ -54,7 +54,7 @@ Root bundle and its selling model, parent product and its selling model, product
 
 | UI label | API name | Rules |
 |---|---|---|
-| Adjustment Method | `PriceAdjustmentSchedule.AdjustmentMethod` | Range: same discount options for all; Slab: different discount per band [Help] |
+| Adjustment Method | `PriceAdjustmentSchedule.AdjustmentMethod` | Range: same discount options for all; Slab: different discount per band [Help][Dev guide]. On a Volume schedule with percentage tiers it changed no price: the element decides, Volume for one rate on the whole quantity, Tier for band by band [Measured: 2026-12-24, 264, Enterprise scratch build] ([numbers](../../pricing-procedures/references/elements/volume-and-tier-discount.md#rules-and-limits)) |
 | Schedule Type | `PriceAdjustmentSchedule.ScheduleType` | Volume / Attribute / Bundle |
 | Effective From / To | `EffectiveFrom`, `EffectiveTo` | Blank To means no end |
 | Active | `PriceAdjustmentSchedule.IsActive` | Deactivate before adding records |
@@ -128,4 +128,4 @@ Simulate a line at a quantity inside a band and check the waterfall step.
 
 ## Open questions
 
-- Exact meaning of the Range vs Slab methods in the tables; Help gives examples only. `[Open: price a line across a tier boundary under each method and compare with the table]`
+- Whether Range or Slab matters on contract tiers. On percentage schedule tiers it changed no price (Fields and rules). `[Open: price a contract tier across a boundary under each method]`

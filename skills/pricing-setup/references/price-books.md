@@ -3,7 +3,8 @@
 > Sub-file of `skills/pricing-setup/SKILL.md`. Release 264 / API v68.0. Sources:
 > `ind.pricing_price_books_and_cost_books.htm`, `ind.pricing_define_prices_in_price_books.htm`,
 > `ind.pricing_add_products_as_price_book_entries.htm`, `ind.pricing_create_or_use_predefined_lookup_tables.htm`;
-> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified.
+> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except
+> where tagged [Measured].
 
 A price book lists products with selling prices; a price book entry (PBE) is one product's list price in
 one book, optionally per selling model and currency. The List Price element reads PBEs through the Price
@@ -19,7 +20,7 @@ Book Entries decision table, so a PBE only prices a line after that table is ref
 
 Permission: Salesforce Pricing Design Time User. [Help]
 
-1. Optional, to link a cost book: Object Manager > Price Book > Page Layouts > Price Book Layout, drag the Cost Book field onto the layout, save. [Help]
+1. Optional, to link a cost book or set validity dates: Object Manager > Price Book > Page Layouts > Price Book Layout, drag the Cost Book field onto the layout, save. [Help] Add the validity date fields the same way: the New form had neither them nor Cost Book [Measured: 2026-12-24, 264, Enterprise scratch build].
 2. App Launcher > Price Management > Price Books > New. Name; optional description, validity date range, Active, cost book. Save. [Help]
 3. Open the book > Price Book Entries tab > New: product, price book, list price, product selling model (if the product has one). Save. [Help]
 4. Refresh the Price Book Entries decision table (see below).

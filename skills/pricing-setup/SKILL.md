@@ -232,7 +232,7 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
 - [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) also holds page layouts,
   personas, Einstein tag suggestions and a pre-build checklist.
 - [`price-books.md`](references/price-books.md) also covers how List Price reads the entries.
-- [`pricing-recipes.md`](references/pricing-recipes.md) also covers the active recipe, sync paths and scheduled
+- [`pricing-recipes.md`](references/pricing-recipes.md) also covers the default recipe per subtype, sync paths and scheduled
   refresh flows.
 - [`proration-and-selling-models.md`](references/proration-and-selling-models.md) also holds term settings and
   worked period examples.

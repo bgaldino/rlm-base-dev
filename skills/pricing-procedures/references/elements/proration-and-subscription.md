@@ -29,7 +29,7 @@ and Help's period examples: [`../../../pricing-setup/references/proration-and-se
 | Effective From | `EffectiveFrom` | input var | yes | Start of the priced period. [Help][Repo] |
 | Effective To | `EffectiveTo` | input var | conditional | [Platform behaviour, traced] optional on its own, but the line fails unless `EffectiveTo` **or** (`SubscriptionTerm` and `SubscriptionTermUnit`) has a value.  Repo binds `itemTransientEndDate` on the evergreen step and `EffectiveTo` on the term-defined step. [Repo] |
 | Proration Period | `ProrationPeriod` | input var | yes | Billing period unit; repo binds `PricingTermUnit`. Help example binds `PricingTermUnit` too. [Help][Repo] |
-| Start Proration Period | `StartProrationPeriod` | input var | yes | `AlignToCalendar`, `Anniversary`, `DayOfPeriod`, `LastDayOfPeriod`: the full set accepted by the period-boundary enum and its error text [Platform behaviour, traced]. Help (`ind.pricing_subscription_variables.htm`) names the fourth value `EndOfPeriod`, which is not in that enum: bind `LastDayOfPeriod`. |
+| Start Proration Period | `StartProrationPeriod` | input var | yes | `AlignToCalendar`, `Anniversary`, `DayOfPeriod`, `LastDayOfPeriod`: the full set accepted by the period-boundary enum and its error text [Platform behaviour, traced]. Help (`ind.pricing_subscription_variables.htm`) names the fourth value `EndOfPeriod`, which is not in that enum: bind `LastDayOfPeriod`. A blank value passed on a One Time line ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). |
 | Start Proration Period Day | `StartProrationPeriodDay` | input var | no [Platform behaviour, traced] | Used only when Start Proration Period = `DayOfPeriod`. [Help] |
 | Start Proration Period Month | `StartProrationPeriodMonth` | input var | no [Platform behaviour, traced] | Same; annual only. [Help] |
 | Allow Partial Proration Periods | `AllowPartialProrationPeriods` | input var | yes | False = partial usage rounds up to a full period. [Help] |
@@ -87,7 +87,10 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
 - Setup -> Salesforce Pricing Setup: default **pricing term count** for Evergreen and One Time
   (numeric). Evergreen `1` = price is one billing period. [Help: ind.pricing_configure_proration_settings.htm]
   A stored default for the line's type bypasses the proration engine and is used directly as the term
-  count. Evergreen with no default: the count is computed from the dates. One Time with no default:
+  count; for One Time this was measured (3 on the page gave `PricingTermCount` 3, 0 gave 0, blank gave blank
+  [Measured: 2026-12-24, 264, Enterprise scratch build]).
+  That needs a Proration step on the line, and the shipped default procedure sends no One Time line through one
+  ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). Evergreen with no default: the count is computed from the dates. One Time with no default:
   the Proration step gives the line no multiplier, so it is not prorated there; Help's "blank =
   computed dynamically" does not hold for One Time [Platform behaviour, traced].
 - Month precision [Help: ind.pricing_proration_variables.htm] says a partial month is rounded to the nearest whole
@@ -100,14 +103,14 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
 - If "Allow partial proration periods" is off, the engine charges the full pricing period. [Help]
 - Leap years: end-of-month anniversaries move to the latest valid day of the next period. [Help: leap-year examples]
 - Permission to build: Salesforce Pricing Design Time. [Help]
-- Pricing Setup term counts are numeric only; One Time `12` = the price covers 12 periods. Policy: App Launcher > Proration Policies > New, type Standard Time Periods; tick Include in Output on element outputs. [Help]
+- Pricing Setup term counts are numeric only; One Time `12` = the price covers 12 periods (not on the shipped procedure: [where it comes from](#where-a-one-time-lines-term-count-comes-from)). Policy: App Launcher > Proration Policies > New, type Standard Time Periods; tick Include in Output on element outputs. [Help]
 
 ### Product selling model interplay
 | Selling model type | Behavior |
 |---|---|
-| One Time | Not a subscription; no proration policy. Default term count from Pricing Setup. [Help] |
+| One Time | Not a subscription; no proration policy. Default term count from Pricing Setup [Help], but only on a line that reaches a Proration step; the shipped procedure's don't ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). |
 | Term-Defined | Has an end date; prorated by Effective From/To. [Help] |
-| Evergreen | Recurs until cancelled; term count default from Pricing Setup, no end date. [Help] |
+| Evergreen | Recurs until cancelled; term count default from Pricing Setup, no end date [Help]; the default counts only on a line that reaches a Proration step. |
 
 Assign a proration policy on the **Product Selling Model Option** (Price Book Entry -> Related ->
 Product Selling Model Options), not on the product. Requires a price book entry. [Help]
@@ -202,7 +205,7 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 | Total is unit price only | Subscription Price not reading `PricingTermCount`, or Proration runs after it | Fix binding and order |
 | Wrong period boundaries | `StartProrationPeriod` mode mismatch (Anniversary vs AlignToCalendar) | Compare to examples |
 | Day/Month ignored | Only used for `DayOfPeriod` | Set mode to DayOfPeriod [Help] |
-| Evergreen price covers wrong # periods | Pricing Setup Evergreen term count | Set or blank it [Help] |
+| Evergreen price covers wrong # periods | The procedure's `EvergreenPricingTermCountConstant`, or the Pricing Setup Evergreen term count on a line that reaches a Proration step | Check the constant first [Repo]; then set or blank the field [Help] |
 | Policy cannot be assigned | Selling model is One Time | Use term-defined or evergreen [Help] |
 
 ## PricingTermCount as a proration check
@@ -222,5 +225,45 @@ Read `PricingTermCount` on the priced line to confirm proration, not only the pr
 | `SellingModelType` / `SubscriptionTermUnit` binding | `ProductSellingModel`, `ItemSubscriptionTermUnit` | `SellingModelType`, `PricingTermUnit` | parameter names fixed; bound tag is free | Both valid; Help example tags are samples |
 | Net Unit Price binding | `ListPrice` | `NetUnitPrice` (prorated groups), `InputUnitPrice` (non-prorated) | parameter `NetUnitPrice` only | Bind the post-discount price (repo) |
 | Parameters required | Help example maps Day/Month like the rest | n/a | Day/Month optional | Traced |
-| Blank One Time default | Blank = term count computed dynamically from dates (both types) | n/a | One Time, no default: no multiplier from the Proration step, not prorated [Platform behaviour, traced] | The platform; Help's blank = computed does not hold for One Time. Copy without the shipped step `AssignOneTimePricingTermCountConstanttoPricingTermConstant` (it assigns `OneTimePricingTermCountConstant`, shipped as 0, to `PricingTermCount`): one-time line, qty 2, price 1599, total 3198 and Completed in both the default and the copy, not prorated; `PricingTermCount` read 0.0 in both. This did not test a blank One Time default: a fresh 264 org's Pricing Setup page reads One Time 0 [Measured: 2026-11-11, 264, scratch]; it was not read on this org (see [../../../pricing-setup/references/proration-and-selling-models.md](../../../pricing-setup/references/proration-and-selling-models.md)), and removing a step that assigns 0 leaving 0 is expected. [Open: source of the 0 without the step; leading candidate: a stored One Time default of 0 on the Pricing Setup page, used directly as the term count; control: set One Time to a non-zero value on that page, price the copy, compare PricingTermCount] [Measured: 2026-11-30, 264, fresh scratch build] |
+| Blank One Time default | Blank = term count computed dynamically from dates (both types) | n/a | One Time, no default: no multiplier from the Proration step, not prorated [Platform behaviour, traced] | The platform; Help's blank = computed does not hold for One Time. See [Where a One Time line's term count comes from](#where-a-one-time-lines-term-count-comes-from) |
 | `ProductId`/`ProductSellingModelId` | n/a | assumed on Proration | not parameters | traced: drop |
+
+## Where a One Time line's term count comes from
+One Time line, quantity 2 at 1,599, priced headless from literal JSON at three values of the Pricing Setup **One Time**
+field [Measured: 2026-12-24, 264, Enterprise scratch build]. `PricingTermCount` returned:
+
+| One Time field | Shipped default procedure | Copy without the assign step | Copy with a Proration step in its place, `PricingTermUnit` sent |
+|---|---|---|---|
+| 0 (fresh-org value) | 0 | blank | 0 |
+| 3 | 0 | blank | **3** |
+| blank | 0 | blank | blank |
+
+- The shipped 0 comes from the step `AssignOneTimePricingTermCountConstanttoPricingTermConstant`, which assigns
+  `OneTimePricingTermCountConstant` (0). The Pricing Setup field has no effect on that procedure's One Time lines.
+- For One Time lines, only the copy with a Proration step followed the field. Help also names the Subscription element
+  [Help: ind.pricing_configure_proration_settings.htm], but the Subscription Price step, with its multiplier bound to a
+  constant 1 as shipped, did not pick the field up.
+- The total was 3,198 in every cell, because of that constant 1.
+
+**To make the field drive `PricingTermCount`**, send One Time lines through a Proration step with `SellingModelType`
+bound. The line must still pass the step's input checks:
+
+- `ProrationPeriod`: a One Time selling model has no term unit in the shipped data, so bind this input to a text constant
+  such as `Months`, not to `PricingTermUnit`. A line sent without a term unit then took the field's value (0). [Measured: 2026-12-24, 264, Enterprise scratch build]
+- `EffectiveTo`: the line needs an end date, or a term with its unit (traced, not run here). The same line with neither
+  came back blank. [Measured: 2026-12-24, 264, Enterprise scratch build]
+- `StartProrationPeriod`, `AllowPartialProrationPeriods` and `SubscriptionTerm` were bound, but the line sent no value for
+  them and still passed, so on a One Time line a blank there is tolerated. [Measured: 2026-12-24, 264, Enterprise scratch build]
+
+That changes the count, not the price, so anything else that multiplies by `PricingTermCount` (a cost formula, for
+example) would move alone [inferred]. To change the price, also bind the Subscription Price step's `ProrationMultiplier`
+to `PricingTermCount`, and set the field to a non-zero value first: with the field at its fresh-org 0, that copy
+returned a line total and subtotal of 0. [Measured: 2026-12-24, 264, Enterprise scratch build] A non-zero value was not priced through that binding. All of these
+runs were headless; no saved quote line was priced this way.
+
+- An earlier run of the copy without the assign step read 0.0 [Measured: 2026-11-30, 264, fresh scratch build]. This run
+  did not reproduce it; a value already stored on a priced quote line would explain it [inferred].
+- **A failed proration check blanks the totals silently.** With `ProrationPeriod` bound to `PricingTermUnit` and no
+  `PricingTermUnit` on the line, the copy with the Proration step (at 0 and at 3) returned a blank
+  `PricingTermCount`, `TotalLineAmount`, `Subtotal` and `TotalAmount`, with status Completed and no errors; so did a line with no
+  end date and no term. The headless response never showed the check's error code. [Measured: 2026-12-24, 264, Enterprise scratch build]

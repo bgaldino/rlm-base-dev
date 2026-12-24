@@ -7,7 +7,7 @@
 > `ind.pricing_proration_variables.htm`, `ind.pricing_subscription_variables.htm`,
 > `ind.pricing_subscription_pricing_proration.htm`, `ind.pricing_*_proration_examples*.htm`,
 > `ind.pricing_weekly_proration.htm`. Not live-verified except where tagged [Measured] (2026-11-11, a fresh 264
-> ent-sb0 scratch org).
+> ent-sb0 scratch org; 2026-12-24, a 264 Enterprise scratch build).
 
 Selling models say how a product is sold; proration settings and policies say how a partial period is
 priced. The Proration and Subscription Price elements read them. Builder fields for the elements:
@@ -29,7 +29,7 @@ priced. The Proration and Subscription Price elements read them. Builder fields 
 
 **2. <a name="default-term-counts"></a>Default term counts** (Salesforce Pricing Design Time) [Help: ind.pricing_configure_proration_settings.htm]
 1. Setup > `Salesforce Pricing` > Salesforce Pricing Setup (`/lightning/setup/CorePricingSetup/home`), Proration Settings.
-2. Fill **Evergreen** and/or **One Time** (numeric only). Help: blank = term count computed from start/end dates at run time. The platform disagrees for One Time: with no default it is not prorated [Platform behaviour, traced: with no One Time value the line gets no multiplier from the Proration step]; test live ([element, Resolved disagreements](../../pricing-procedures/references/elements/proration-and-subscription.md#resolved-disagreements)).
+2. Fill **Evergreen** and/or **One Time** (numeric only). Proration Settings has its own **Save**, and it accepts a blank value [Measured: 2026-12-24, 264, Enterprise scratch build]. Help: blank = term count computed from start/end dates at run time. That does not hold for One Time: on a line that reaches a Proration step, blank gives no term count [Measured: 2026-12-24, 264, Enterprise scratch build]. The shipped procedure sends no One Time line there, so on it this field changes nothing ([the numbers](../../pricing-procedures/references/elements/proration-and-subscription.md#where-a-one-time-lines-term-count-comes-from)).
 
 [Platform behaviour, traced] A default for a line's type bypasses the engine and is used directly as the term count; with no Evergreen default the count is computed from the dates; a stored value without a colon sets neither. This applies only when the line's selling model type is mapped; otherwise the line goes to the engine.
 
@@ -44,8 +44,9 @@ build doesn't set them. A fresh 264 org reads
 `EvergreenPricingTermCountConstant` (1) on Evergreen lines without an end date or without partial proration. On that
 procedure [Measured: 2026-11-11, 264, scratch] an Evergreen line priced one period and a One-Time line carried `PricingTermCount` 0 while its
 total was still unit price × quantity; those values
-match the constants and the page's fresh-org values; with the One Time constant step removed the 0
-stayed, so the constants are not shown to be its source [Measured: 2026-11-30, 264, fresh scratch build].
+match the constants and the page's fresh-org values. For One Time the constant is the source: changing the page to 3 and to
+blank left the count at 0 on this procedure, and only a copy with a Proration step on One Time lines followed the page
+[Measured: 2026-12-24, 264, Enterprise scratch build].
 Whether the page affects Evergreen lines that reach the Proration step (an end date with partial proration on) wasn't
 measured. A plan that states Evergreen prices per period depends on both: check the procedure's constants and read the
 page in each target org.
@@ -53,7 +54,7 @@ page in each target org.
 **3. Proration policy** (Salesforce Pricing Design Time; needs a term-defined or evergreen selling model and a price book entry) [Help: ind.pricing_create_a_proration_policy.htm]
 1. App Launcher > Proration Policies > New; name it.
 2. Proration Policy Type = Standard Time Periods.
-3. Remainder Strategy = First or Last pricing period.
+3. Remainder Strategy = First or Last pricing period (the form defaults to **Add to Last** [Measured: 2026-12-24, 264, Enterprise scratch build]).
 4. Tick **Allow partial proration periods** to bill part periods pro rata; unticked, the full period is charged.
 
 **4. Assign to a product**
@@ -68,7 +69,7 @@ page in each target org.
 | Pricing Term / Unit | `PricingTerm`, `PricingTermUnit` | Required for term-defined and evergreen. [Help] |
 | Auto-renew | `DoesAutoRenewAssetByDefault` | Term-defined only. On the product selling model; the selling model option has no such field. A selling model is unique per type, term and unit, so the default applies to every product on that model; the quote line's `DoesAutomaticallyRenew` is the per-line override [Help] [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build; describe]. |
 | Status | `Status` | Draft, Active, Inactive; no return to Draft. |
-| Proration Policy Type | `ProrationPolicy.ProrationPolicyType` | `StandardTimePeriods`. |
+| Proration Policy Type | `ProrationPolicy.ProrationPolicyType` | `StandardTimePeriods`, the form's default [Measured: 2026-12-24, 264, Enterprise scratch build]. |
 | Remainder Strategy | `ProrationPolicy.RemainderStrategy` | First or last period; sums to the original amount ($100/3 = 33.34/33.33/33.33 or 33.33/33.33/33.34). [Help] |
 | Allow partial proration periods | `ProrationPolicy.ArePartialPeriodsAllowed` | Off = full period charged. |
 | Option -> policy | `ProductSellingModelOption.ProrationPolicyId` | Only on term-defined or evergreen options. [Help; ERD] |
@@ -91,9 +92,9 @@ prorates a half month to 0.5; both hold under different partial-period settings 
 ## How pricing uses it
 
 - Subscription element: unit price x quantity x pricing term count; Proration element emits the term count.
-- [Platform behaviour, traced] In the shipped default procedure the term count is the Proration step's multiplier. The step reads the selling model's pricing term unit (not the line's own unit) as both the period and the term unit, and the line's `SubscriptionTerm` as the term; with no end date the end is start + term (in that unit) - 1 day. A line with dates only has the count derived from them. So send a term in the selling model's unit (48 on an Annual model is 48 periods; term illustrative) or dates. Place does not derive `SubscriptionTerm` from dates [Platform behaviour, traced]. The trace shows Place filling a missing term context tag with the selling model's pricing term when the line's selling model option is Term Defined, but not that fill reaching the saved line. In the measured requests (price book entry only, no `ProductSellingModelId` in the request; the saved line's selling model was Term Defined) the saved unit was `Annual` but `SubscriptionTerm` stayed null: a dates-only Term Defined Annual line (System pricing, configuration method Force, rules on) was priced from its dates alone (a whole-year term count) and came out higher by exactly the missing commitment-term step, because the term-keyed discount never ran. That step is one the measured org's customised pricing procedure adds when a header switch is on (it was on; not a shipped step). The result held both standalone and as a bundle component, against a line sent with `SubscriptionTerm` and unit `Annual` instead of an end date [Measured: 2026-11-11, 264, scratch]. Why the term was not filled was not established. So for pricing, dates suffice; send the term explicitly when anything reads `SubscriptionTerm` (such as a commitment-term discount filter, which skips such a line).
+- [Platform behaviour, traced] In the shipped default procedure the term count is the Proration step's multiplier for Term Defined lines and for Evergreen lines that reach that step (other lines take a constant: [Default term counts](#default-term-counts)). The step reads the selling model's pricing term unit (not the line's own unit) as both the period and the term unit, and the line's `SubscriptionTerm` as the term; with no end date the end is start + term (in that unit) - 1 day. A line with dates only has the count derived from them. So send a term in the selling model's unit (48 on an Annual model is 48 periods; term illustrative) or dates. Place does not derive `SubscriptionTerm` from dates [Platform behaviour, traced]. The trace shows Place filling a missing term context tag with the selling model's pricing term when the line's selling model option is Term Defined, but not that fill reaching the saved line. In the measured requests (price book entry only, no `ProductSellingModelId` in the request; the saved line's selling model was Term Defined) the saved unit was `Annual` but `SubscriptionTerm` stayed null: a dates-only Term Defined Annual line (System pricing, configuration method Force, rules on) was priced from its dates alone (a whole-year term count) and came out higher by exactly the missing commitment-term step, because the term-keyed discount never ran. That step is one the measured org's customised pricing procedure adds when a header switch is on (it was on; not a shipped step). The result held both standalone and as a bundle component, against a line sent with `SubscriptionTerm` and unit `Annual` instead of an end date [Measured: 2026-11-11, 264, scratch]. Why the term was not filled was not established. So for pricing, dates suffice; send the term explicitly when anything reads `SubscriptionTerm` (such as a commitment-term discount filter, which skips such a line).
 - A second dates-only create (configuration method not recorded) matched the saved fields above: `SubscriptionTerm` null, the unit filled, the term count from the dates [Measured: 2026-11-12, 264, scratch]. A dates-only PATCH on an existing line (one measurement; configuration method Skip, System pricing, a Term Defined Annual line created with a term) left `SubscriptionTerm` at its old value while the pricing term count and the total followed the new dates [Measured: 2026-11-12, 264, scratch]. Send the term again when the dates change if anything reads `SubscriptionTerm`. Details: `rlm-business-apis` (Other Place results).
-- One-time and evergreen use the Pricing Setup default when set (see element file).
+- A one-time or evergreen line uses the Pricing Setup default only when it reaches a Proration step. The shipped procedure sends no One Time line there ([term count source](../../pricing-procedures/references/elements/proration-and-subscription.md#where-a-one-time-lines-term-count-comes-from)).
 - How the policy and option values reach the element (via context tags) is not in Help; see the element file.
 
 ## Period examples (Help) [Help: ind.pricing_*_proration_examples*.htm]
@@ -162,7 +163,7 @@ Then Simulate with Effective From/To and compare to the table above.
 |---|---|---|
 | Policy cannot be assigned | Option uses a One Time model | Use term-defined or evergreen |
 | Always a full period | Allow partial proration off, or no policy on the option | Tick it; assign policy |
-| Evergreen/one-time price covers wrong periods | The procedure's term-count constants, or the Pricing Setup default term count | Check `EvergreenPricingTermCountConstant` / `OneTimePricingTermCountConstant` in the procedure; set Evergreen 1 on the Setup page (no API). Blanking One Time stops its proration per the platform (see step 2) |
+| Evergreen/one-time price covers wrong periods | The procedure's term-count constants, or the Pricing Setup default term count | Check `EvergreenPricingTermCountConstant` / `OneTimePricingTermCountConstant` in the procedure; set Evergreen 1 on the Setup page (no API). Changing or blanking One Time on that page does nothing on the shipped procedure (see step 2) |
 | Day/month ignored | Start Proration Period not DayOfPeriod | Change mode |
 | Cannot create policy | No term-defined/evergreen model or no price book entry | Create those first |
 

@@ -6,7 +6,7 @@
 > `ind.pricing_update_your_product_price_range_entries_decision_table.htm`,
 > `ind.pricing_set_price_history_tracking.htm` (referenced); shipped XML: none;
 > traced platform behaviour; steps saved and run on fresh 264 scratch orgs on 2026-11-30 and
-> 2026-12-07 (see [Measured](#measured)).
+> 2026-12-07, and the element read in the Builder with tracking off on 2026-12-24 (see [Measured](#measured)).
 
 Fetches and/or saves a product's historical minimum and maximum recorded price
 for a product, selling model, price book and currency combination, so the
@@ -27,12 +27,12 @@ Builder name is Price Tracking; the stored `actionType` is `MinimumPrice`
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
 | Lookup table | `LookUpName`, `LookUpApiName`, `LookUpId` | Literal | yes | Help picks Price Book Entries V2 in the example; the traced test procedure uses a Product Price Range Entries table. Set `LookUpId` to the table's record Id; this repo's CCI transforms do not resolve a token for this table (see Metadata shape). [Help][Platform behaviour, traced] |
-| Action Type | `selectedFunction` | Literal | yes | Stored values `Get`, `Save`, `Save and Get` (Builder constants; Help shows "Save & Get") [Platform behaviour, traced]. |
+| Action Type | `selectedFunction` | Literal | yes | With price tracking off the Builder lists only Get [Measured: 2026-12-24, 264, Enterprise scratch build]. Stored values `Get`, `Save`, `Save and Get` (Builder constants; Help shows "Save & Get") [Platform behaviour, traced]. |
 | Input: Product | `ProductId` | Parameter | yes | [Platform behaviour, traced] |
 | Input: Price Book | `PricebookId` | Parameter | yes | [Platform behaviour, traced] |
 | Input: Product Selling Model | per lookup table | Parameter | per Help | Inputs are generated from the lookup table's input columns, so the name is the column mapping you choose [Platform behaviour, traced] |
 | Inputs for Save / Save and Get | `TrackedPrice`, `TransactionDate` | Parameter | yes | Tag names the platform reads; added when `selectedFunction` is not `Get`. `TransactionDate` is a date-time tag; the history save uses the `yyyy-MM-dd` day. All three of `TrackedPrice`, `TransactionDate` and the currency are required on the Save paths. [Platform behaviour, traced] |
-| Output: Min recorded | `SavedRecordedPrice` | Parameter, output | | Absent when function is `Save` [inferred]; the platform sets it only when the tag exists on the step. Help label "Saved Min Recorded Price" (`ItemRecordedPrice`). [Help][Platform behaviour, traced] |
+| Output: Min recorded | `SavedRecordedPrice` | Parameter, output | On Get (the Builder marks it required; read with tracking off [Measured: 2026-12-24, 264, Enterprise scratch build]) | Absent when function is `Save` [inferred]; the platform sets it only when the tag exists on the step. Help label "Saved Min Recorded Price" (`ItemRecordedPrice`). [Help][Platform behaviour, traced] |
 | Output: Max recorded | `MaxRecordedPrice`, `SavedMaxRecordedPrice` | Parameter, output | | `SavedMaxRecordedPrice` exists only when the org's maximum-price-compliance preference is on and function is not `Save` [Platform behaviour, traced]. Help example maps `ItemMaxRecordedPrice_std`; the traced test procedure uses `ItemMaxRecordedPrice__std`. [Help][Platform behaviour, traced] |
 | (fixed) | `sectionCount`=`0`, `IsRealTime`, `IsOutputResolutionEnabled` | Literal | yes | As on lookup elements [inferred]; the test procedure below shows `sectionCount`, `selectedFunction` and `IsRealTime`. |
 
@@ -122,7 +122,9 @@ None. Discover live:
 - Enabling: deploy an `IndustriesPricing` settings file (type `IndustriesPricingSettings`, mdapi
   `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The repo ships
   `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml` with it false, and a rebuild or
-  `ensure_pricing_schedules` redeploys that file, so enable it after the build or in an overlay. [Repo]
+  `ensure_pricing_schedules` redeploys that file, so enable it after the build or in an overlay. [Repo] What that
+  redeploy does once tracking is on is not known: Setup says the setting can't be disabled (below). [Open: redeploy the
+  shipped file with tracking on, then read the setting back]
   The deploy succeeded and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
   earlier precheck on the same org, before the deploy, found neither sObject.
   [Measured: 2026-11-30, 264, fresh scratch build]
@@ -130,7 +132,7 @@ None. Discover live:
   failed.** On two built orgs the REST action then returned
   "The rule API name Salesforce Default Pricing Discovery Procedure is invalid"
   [Measured: 2026-11-30 and 2026-12-07, 264, two fresh scratch builds]. On the second org the same call had completed
-  shortly before the deploy; that the deploy is the cause is [inferred], since turning tracking off again was not tried.
+  shortly before the deploy; that the deploy is the cause is [inferred], since turning tracking off again was not tried (Setup says it can't be).
   - What worked: passing `discoveryProcedure` `RLM_DefaultPricingDiscoveryProcedure` in the same action
     [Measured: 2026-11-30, 264, fresh scratch build], or calling `POST /connect/core-pricing/pricing` instead,
     which named no discovery procedure [Measured: 2026-12-07, 264, fresh scratch build].
@@ -143,6 +145,12 @@ None. Discover live:
   - Not checked: `skipDiscovery` `true`, which `scripts/expression_sets/run_headless_pricing.py` sends, and saving a
     quote in the UI. Enable tracking on a disposable org first. [Open: with price tracking on, run that script and save
     a quote in the UI]
+- **With tracking off, the Builder still offers the Price Tracking element, but only as Get.** The Action Type list held
+  Get alone, the only output was Saved Min Recorded Price (required), and `ProductPriceRange` was not a supported
+  object and no Product Price Range table existed, so there was no range table to look up. Turn tracking on before you
+  add the step. [Measured: 2026-12-24, 264, Enterprise scratch build]
+- Setup > Salesforce Pricing Setup > Price Tracking History carries this warning: "Once you enable this setting, you
+  can't disable it." Try it on a disposable org. [Measured: 2026-12-24, 264, Enterprise scratch build]
 - Step shape that saved and ran: `MinimumPrice` after List Price, inputs `ProductId`, `PricebookId`,
   `ProductSellingModelId`, `CurrencyIsoCode`, the Product Price Range Entries V2 table; Save adds
   `TrackedPrice` and `TransactionDate`. Two saves were refused: an output bound to a name that is
@@ -173,4 +181,6 @@ None. Discover live:
   405 and then 450 on one day, and read the history after the next purge]
 - Why the range's recorded minimum stayed empty after the purge, when the trace says the purge recomputes it. [Open:
   read the configured duration and the range row after a purge on an org with saves on several days]
-- Relation to Price History settings: confirm in a live Builder. [Open: compare the step in a live Builder with Price Tracking History settings on and off]
+- What the Builder step offers with Price Tracking History turned on, compared with the tracking-off reading under
+  [Measured](#measured). [Open: with minimum tracking on, then maximum too, open the step and read its lookup tables,
+  actions and outputs]

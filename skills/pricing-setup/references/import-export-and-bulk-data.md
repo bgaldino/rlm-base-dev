@@ -5,7 +5,7 @@
 > `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`, `ind.pricing_sync_pricing_data.htm`,
 > `ind.pricing_update_your_product_price_range_entries_decision_table.htm`,
 > `ind.pricing_create_or_use_predefined_lookup_tables.htm`, `ind.qocal_set_up_multiple_currencies.htm`,
-> `ind.product_catalog_turn_on_list_price_from_cache.htm`; `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except where tagged [Repo, measured].
+> `ind.product_catalog_turn_on_list_price_from_cache.htm`; `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except where tagged [Repo, measured] or [Measured].
 
 How to look at pricing records, move pricing metadata between orgs, and get changed records into the decision
 tables pricing reads.
@@ -53,7 +53,7 @@ Predefined-table maintenance: adding maximum-price tracking requires editing Pro
 
 Moves pricing **metadata**: recipes, decision tables, context definitions, pricing procedures. It does not move price book or adjustment records. [Help: ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm]
 
-Package steps (Setup > Package Manager > New; add components; Upload; install via the URL, choose admins/all users/profiles). Permission: Salesforce Pricing Design Time. [Help: ind.pricing_export_and_import_your_pricing_data.htm]
+Package steps (Setup > Package Manager > New; add components; Upload; install via the URL, choose admins/all users/profiles). Permission: Salesforce Pricing Design Time. [Help: ind.pricing_export_and_import_your_pricing_data.htm] On a scratch org, Quick Find had no Package Manager [Measured: 2026-12-24, 264, Enterprise scratch build]; package from another org type or deploy the metadata instead.
 
 | Export | Import |
 |---|---|

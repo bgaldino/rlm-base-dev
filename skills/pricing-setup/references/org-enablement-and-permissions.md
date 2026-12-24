@@ -82,7 +82,7 @@ Setup has two similarly named pages. "Salesforce Pricing Settings" holds only th
 | Price Logs Capture | Captures pricing API logs for the Pricing Operations Console | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
 | Advanced price log settings | Finer-grained log categories | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
 | Parallel element execution | Runs elements concurrently | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
-| Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo]. After it was enabled on two built orgs, `runSalesforceHeadlessPricing` calls sent with neither `discoveryProcedure` nor `skipDiscovery` failed [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds]; the linked file has the workaround | [price-tracking](../../pricing-procedures/references/elements/price-tracking.md) |
+| Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo]. Try it on a disposable org: the page warns that once enabled it can't be disabled [Measured: 2026-12-24, 264, Enterprise scratch build]. After it was enabled on two built orgs, `runSalesforceHeadlessPricing` calls sent with neither `discoveryProcedure` nor `skipDiscovery` failed [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds]; the linked file has the workaround | [price-tracking](../../pricing-procedures/references/elements/price-tracking.md) |
 
 **Decimal places are on Revenue Settings, not on either page above.** **Decimal Places for Unit Price** (off until turned on;
 2 to 6, default 2) sets how many decimals unit prices, list prices and discounts show on product discovery, quote and
@@ -97,10 +97,10 @@ Requires Salesforce Pricing Design Time. [Help] `ind.pricing_configure_salesforc
 
 1. Setup > Object Manager > **Product** > Page Layouts > Product Layout > Related Lists: add
    Price Adjustment Tier, Attribute Based Adjustment, Bundle Based Adjustment, Parent Products,
-   Derived Products, Source Products.
-2. **Price Book Entry** > Page Layouts: add the Product Selling Model field. It cannot be
+   Derived Products, Source Products. A build of this repo lacked only Price Adjustment Tier and Source Products [Measured: 2026-12-24, 264, Enterprise scratch build].
+2. **Price Book Entry** > Page Layouts: add the Product Selling Model field (already there on a build of this repo [Measured: 2026-12-24, 264, Enterprise scratch build]). It cannot be
    changed after creation; for a different model, deactivate the entry and create a new one.
-3. **Price Adjustment Schedule** > Page Layouts: add the Attribute Based Adjustment related list.
+3. **Price Adjustment Schedule** > Page Layouts: add the Attribute Based Adjustment related list (not there by default [Measured: 2026-12-24, 264, Enterprise scratch build]).
 
 If you customize standard layouts (Opportunity, Work Order), include the parent record as a
 field and use custom actions, not URL buttons; otherwise the product lookup cannot find price
@@ -139,7 +139,7 @@ Setup > Security > Sharing Settings > Edit. [Help] `ind.pricing_record_sharing_p
 |---|---|
 | All pricing objects | Organization-wide default Public Read Only, per your security needs |
 | Price Book | View only |
-| Expression Set (pricing procedures) | Public Read Only |
+| Expression Set (pricing procedures) | Public Read Only (Private on a build of this repo until you change it [Measured: 2026-12-24, 264, Enterprise scratch build]) |
 | Price Adjustment Schedule | Public Read Only |
 
 Pricing API calls rely on permission sets (read on entities, execute logic), so sharing rules
