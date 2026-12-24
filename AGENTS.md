@@ -59,17 +59,11 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
-Skills cite paths relative to the repository root, the folder that contains this
-file. In a plugin install that root is the install folder, a cache copy; in a skills-only
-install those files are absent and are read at
-`https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write with
-`output_root` in `scripts/_output_root.py`: under `RLM_OUTPUT_ROOT` if set, else your
-current folder if it is outside the repository root, else the repository root. A clone run
-from its own root or a folder inside it writes where it always did; run from any other
-folder, output goes to that folder. Run a
-script from your own folder by its full path; from inside a plugin cache copy with
-`RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there (a plugin
-copy is recognised by its `plugins/cache` path).
+Skills cite paths relative to the repository root, the folder that contains this file. In a
+plugin install that is the install folder, a cache copy: run its scripts from your own folder,
+by full path ([where their output goes](docs/guides/agent-skill-discovery.md#running-scripts-from-a-plugin-install)).
+A skills-only install holds the skill folders alone; read the other files at
+`https://github.com/bgaldino/rlm-base-dev/tree/main/`.
 
 ## DO NOT — Safety Guards
 
@@ -346,69 +340,34 @@ top-level skill, by area:
 
 <!-- END GENERATED: skill index -->
 
+A skill folder holds `SKILL.md`, an optional `README.md`, and only these folders: `references/`
+(sub-files), `examples/`, `assets/` (templates, data), `scripts/`, `tests/`. Keep the `SKILL.md`
+body under 18,000 characters by moving detail to `references/`; a new skill is for a different
+user question.
+
 Each skill needs **Quick Rules** and **Validation Checks**, with an **Org read-back** when
-it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); new ones
-also need **DO NOT**, **Entry Conditions** and **Examples**, and `metadata` front matter
-from which `python scripts/ai/generate_skill_manifest.py` writes this list, the router
-and the manifest (see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
+it guides writes to an org (and sets `writes_org: "true"` in its `metadata`; `org_needs` there
+lists what an org must already hold); new ones also need **DO NOT**, **Entry Conditions** and
+**Examples**, and `metadata` front matter from which `python scripts/ai/generate_skill_manifest.py`
+writes this list, the router and the manifest (see `skill-authoring`). Sub-files are listed only
+in their parent `SKILL.md`.
 
 ### Script Reference
 
-Helper scripts are documented, with options and examples, in the skill that owns them.
-Read it rather than guessing flags:
+Helper scripts are documented, with options and examples, in the skill that owns them. Find
+the owner in [skills/README.md → Script Reference](skills/README.md#script-reference) and read
+that skill rather than guessing flags.
 
-| Scripts | Owning skill |
-|---------|--------------|
-| `scripts/docgen/*` (install its `requirements.txt` first) | `document-generation` |
-| `scripts/erd/*` | `schema-validation` |
-| `scripts/context_service/*` | `context-service` |
-| `scripts/expression_sets/*` | `expression-sets` |
-| `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
-| `scripts/ux/*` | `repo-integration` |
-| `scripts/renewal_assets/*` | `renewal-asset-creation` |
-| `scripts/decision_tables/*` | `decision-tables` |
-| `scripts/mcp/*` | `mcp-integration` |
-| `scripts/txn_data_harness/*` | `txn-data-harness` |
-| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
-| `scripts/run_as_probe.py` | `apex-security-hardening` |
-| `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
-| `scripts/ai/build_skills_zip.py`, `check_skill_coverage.py`, `check_skill_packaging.py` | `skill-authoring` |
-| `skills/setup-tiers/scripts/*` | `setup-tiers` |
-| `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
-| `skills/implementation-planning/scripts/*` | `implementation-planning` |
-| `scripts/df_workshop/*` | `df-workshop-setup` |
-| `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
-| `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
-| `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
-| `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |
-| `scripts/ai/pr_review.py` | **Responding to Automated PR Reviews**, above |
-| `scripts/ai/pr_gate.py`, `generate_cci_reference.py`, `check_plan_readme_consistency.py`, `generate_plan_readme.py`; `scripts/validate_sfdmu_v5_datasets.py` | **Pre-merge checklists**, above |
-
-Two Context Service rules are worth obeying without a second read (rationale in
-the skill): **modifying or deleting** an existing node, attribute, or tag on an
-*active* version is blocked (`RECORD_UPDATE_FAILED`) — deactivate first, though
-pure *inserts* apply in place. And a runtime `contextId` is **request-scoped** —
-an opaque handle that does not survive separate CLI calls, so chaining
-create → query → persist needs Apex or a single Flow. Persist is **async**:
-confirm via `AsyncOperationTracker`, not the returned `referenceId`.
+Before changing a context definition or chaining Context Service calls, read `context-service`.
+On an *active* version many modifications and deletions are blocked (`RECORD_UPDATE_FAILED`):
+deactivate first. One that is not blocked, a PATCH of `context-node-mappings`, silently removes
+the sibling attribute mappings it does not repeat. A runtime `contextId` does not survive separate
+CLI calls. Persist is **async**: confirm via `AsyncOperationTracker`, not the returned `referenceId`.
 
 Every agent obeys `.cursor/rules/analysis-artifacts.mdc`; the rule-to-skill table
 is in `skills/README.md`.
 
 ## Documentation Conventions
 
-All `.md` files under `docs/` use **lower-kebab-case** filenames.
-Placement:
-
-| Directory | Content |
-|-----------|---------|
-| `docs/guides/` | How-to guides (constraints setup, docgen, build guides) |
-| `docs/references/` | Reference material (CCI tasks, permissions, decision tables) |
-| `docs/analysis/` | Technical analysis documents |
-| `docs/features/` | Feature design docs (UX assembly, E2E framework, etc.) |
-| `docs/api/` | API documentation and interactive viewers |
-| `docs/enablement/` | Hands-on exercises: `master/` (living source), `{version}/` (release extracts), `_template/` |
-| `docs/erds/` | ERD diagrams (Mermaid source + HTML viewer) |
-| `docs/salesforce/{version}/` | Per-release feature indexes and Help portal snapshots |
-
----
+All `.md` files under `docs/` use **lower-kebab-case** filenames; which folder takes which
+content is in [docs/index.md → Where a new document goes](docs/index.md#where-a-new-document-goes).

@@ -435,8 +435,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   Mappings tab.
 - **A strong answer includes:** extend, do not clone, the standard definition; the field
   needs a node attribute and a mapping; `IsActive` is on the version and deactivation is
-  blocked while consumers are active; modifying an existing node on an active version
-  fails, inserts apply in place.
+  blocked while consumers are active; many edits and deletes on an active version
+  are blocked, inserts apply in place.
 - **Go further:** why a runtime `contextId` cannot be reused across separate CLI calls.
 
 ---
