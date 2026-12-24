@@ -17,8 +17,9 @@ another skill already had is still lost here (the note says where else it is).
 
 It compares wording, not meaning. These show in the TEXT list only: a reworded sentence that now says the
 opposite, a deleted table row whose names are used elsewhere, a changed or dropped number, a name that left
-the rule that needed it and stays in another place. A name also counts as kept where it is one part of a
-longer path, `Object.Field` or `task:option`. It does not replace a review.
+the rule that needed it and stays in another place, a name that stays only as a word in prose (`Status` in
+"Status is set"). A name also counts as kept where it is one part of a longer path, `Object.Field` or
+`task:option`. It does not replace a review.
 
 Usage:
     python scripts/ai/check_skill_coverage.py --base origin/main                  # every changed skill
@@ -117,9 +118,12 @@ def names(text: str) -> set[str]:
         found.update(m[2].partition("#")[0] for m in LINK.finditer(block))
         block = LINK.sub(lambda m: m[1], block)
         # A code span cannot cross a table cell, so a stray backtick in one cell stays there. The whole row
-        # is read too, for a span with a pipe that should have been escaped.
+        # is read too, for a span with a pipe that should have been escaped. When a backtick of the row has no
+        # partner, the text between two spans can be read as a span: the space at each of its ends tells.
         cells = re.split(r"(?<!\\)\|", block) if block.startswith("|") else []
-        spans = [flat(m[2]).strip() for piece in [*cells, block] for m in SPAN.finditer(piece)]
+        stray = any("`" in SPAN.sub("", cell) for cell in cells)
+        spans = [flat(m[2]).strip() for piece in [*cells, block] for m in SPAN.finditer(piece)
+                 if not (stray and m[2][0] == m[2][-1] == " ")]
         found.update(s for s in spans if re.fullmatch(r"[\w$*./:-]*[A-Za-z][\w$*./:-]*", s))
         found.update(t for t in TAG.findall(flat(block)) if not re.fullmatch(r"\[[\w ]+\]", t))
         pieces += spans
@@ -135,8 +139,10 @@ def holds(haystack: str, name: str) -> bool:
     makes another name: `--org-name` is not `--org`, `load-rates-extra` is not `load-rates`. The other
     characters a name may contain join names that stand on their own, so a part of the longer form is still
     held: `/` (a path), `.` (`Object.Field`, a file's extension, also the end of a sentence), `:`
-    (`task:option`), `$` (`$$Name$IsStandard`) and `*` (a glob, also bold text)."""
-    return name in haystack and re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", haystack) is not None
+    (`task:option`), `$` (`$$Name$IsStandard`) and `*` (a glob, also bold text). A folder name that ends in
+    `/` already has its joining character, so any path below it holds it."""
+    end = "" if name.endswith("/") else r"(?![\w-])"
+    return name in haystack and re.search(rf"(?<![\w-]){re.escape(name)}{end}", haystack) is not None
 
 
 def blocks(text: str) -> list[tuple[bool, str]]:

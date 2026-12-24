@@ -112,6 +112,22 @@ class Coverage(unittest.TestCase):
                 self.setUp()
                 self.assertEqual(self.lost("Run `load-rates`.\n", text + "\n"), [])
 
+    def test_a_folder_name_is_held_by_a_longer_path(self):
+        for text in ("Read `docs/more/one.md`.", "Read [one](docs/more/one.md).", "Read `docs/more/`.", "In docs/more/."):
+            with self.subTest(text):
+                self.setUp()
+                self.assertEqual(self.lost("Look in `docs/more/`.\n", text + "\n"), [])
+        for text in ("Read `docs/more-old/one.md`.", "Read `old-docs/more/one.md`.", "Read `docs/more`."):
+            with self.subTest(text):
+                self.setUp()
+                self.assertEqual(self.lost("Look in `docs/more/`.\n", text + "\n"), ["docs/more/"])
+
+    def test_a_word_left_in_prose_keeps_the_name_and_the_limits_say_so(self):
+        self.assertEqual(self.lost("Set `Status` first.\n", "Status is a word here.\n"), [])
+        readme = " ".join((REPO / "scripts/ai/README.md").read_text(encoding="utf-8").split())
+        for text in (readme, " ".join(cover.__doc__.split())):
+            self.assertTrue("a name that stays only as a word in prose" in text)
+
     def test_a_longer_name_in_another_skill_is_not_a_move(self):
         self.write({"a/SKILL.md": "Use `--org`.\n", "b/SKILL.md": "B.\n"}, commit="base")
         self.write({"a/SKILL.md": "Use it.\n", "b/SKILL.md": "Use `--org-name`.\n"})
@@ -164,6 +180,16 @@ class Coverage(unittest.TestCase):
             with self.subTest(text):
                 self.setUp()
                 self.assertIn("load_rates", self.lost(text + "\n", "Nothing.\n"))
+
+    def test_text_between_two_spans_of_a_row_with_a_stray_backtick_is_not_a_name(self):
+        for row, found in (("| a stray ` | `Foo` bar `Baz` |", ["Baz", "Foo"]),
+                           ("| a stray ` here x_y | `Foo` |", ["Foo"]),
+                           ("| `this | that` bar `Baz` |", ["Baz"]),
+                           # With no stray backtick, a span with a space at each end is a span.
+                           ("| ` load_rates ` | x |", ["load_rates"])):
+            with self.subTest(row):
+                self.setUp()
+                self.assertEqual(self.lost(row + "\n", "Nothing.\n"), found)
 
     def test_a_name_in_plain_prose_is_not_read_as_a_name(self):
         self.assertEqual(self.lost("Set load_rates here, then stop.\n\n```\nx\n```\nAnd sync_rates.\n", "No.\n"), [])
