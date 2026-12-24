@@ -1699,6 +1699,15 @@ def test_org_needs_and_the_skills_that_name_them():
         check("and nothing is written", skill_text(root) == before
               and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
     with TemporaryDirectory() as root:
+        org_tree(root, {}, declared=None)
+        index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"', *DOORS_META,
+                                'writes_org: "true"'],
+                    body=CHECKS + "\n### Org read-back\n\n- query, wait, compare\n")
+        code, out = index_run("--root", root)
+        check("a skill that writes to an org may have no org_needs key: nobody has looked yet",
+              code == 0 and "[ERROR]" not in out
+              and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
+    with TemporaryDirectory() as root:
         org_tree(root, {}, declared='"use"', registry=None)
         os.remove(Path(root, gen.ORG_NEEDS))
         check("with no registry file every declared id is undefined",
@@ -1842,7 +1851,92 @@ def test_org_needs_block():
               and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
 
 
+def test_org_needs_text_that_no_file_can_hold():
+    lone = "\\ud800"  # as JSON source: an escape for half of a surrogate pair
+    places = {
+        "a title": json.dumps({"version": 1, "needs": {"use": GOOD_NEED}}).replace(
+            "the usage helper", f"the usage {lone} helper"),
+        "a record value": json.dumps({"version": 1, "needs": {"use": {
+            **GOOD_NEED, "look_for": [{"record": {"sobject": "Product2", "where": {"Name": "N"}},
+                                       "from": "unpackaged/post_x"}]}}}).replace('"N"', f'"{lone}"'),
+        "a key": json.dumps({"version": 1, "needs": {"use": GOOD_NEED}}).replace(
+            '"source"', f'"{lone}"'),
+    }
+    for label, registry in places.items():
+        with TemporaryDirectory() as root:
+            org_tree(root, None, registry=registry)
+            before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+            code, out = index_run("--root", root)
+            check(f"an unpaired surrogate escape in {label} is refused by name",
+                  code == 1 and "holds text that is not valid UTF-8" in out, out)
+            check(f"and nothing is written: {label}",
+                  (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before)
+
+
+def test_writes_are_all_or_nothing():
+    def leftovers(root):
+        return sorted(p.name for p in Path(root).rglob("*generated-tmp*"))
+
+    with TemporaryDirectory() as root:
+        index_write(root, "a.txt", "old a\n")
+        index_write(root, "sub/b.txt", "old b\n")
+        os.chmod(Path(root, "a.txt"), 0o640)
+        try:
+            gen.write_all(Path(root), [("a.txt", "new a\n"), ("sub/b.txt", "\ud800")])
+        except UnicodeEncodeError:
+            check("a text that does not encode raises before any file is touched",
+                  index_read(root, "a.txt") == "old a\n" and index_read(root, "sub/b.txt") == "old b\n"
+                  and leftovers(root) == [], leftovers(root))
+        else:
+            check("a text that does not encode raises before any file is touched", False)
+        gen.write_all(Path(root), [("a.txt", "new a\r\n"), ("sub/b.txt", "new b\n")])
+        check("every output is written, bytes as given, with the file's permissions kept",
+              index_read(root, "a.txt") == "new a\r\n" and index_read(root, "sub/b.txt") == "new b\n"
+              and Path(root, "a.txt").stat().st_mode & 0o777 == 0o640 and leftovers(root) == [],
+              leftovers(root))
+    with TemporaryDirectory() as root:
+        block_tree(root, body="# S\n\nIntro.\n")
+        before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        real, calls = gen._stage, []
+
+        def fails_on_the_second(temp, target, data):
+            calls.append(target.name)
+            if len(calls) == 2:
+                raise OSError("no space left on device")
+            real(temp, target, data)
+
+        gen._stage = fails_on_the_second
+        try:
+            code, out = index_run("--root", root)
+        finally:
+            gen._stage = real
+        check("a file that cannot be staged stops the run, which says nothing was written",
+              code == 1 and "[ERROR] Nothing written: no space left on device" in out
+              and "updated" not in out and len(calls) == 2, out)
+        check("and the skill file and the manifest are as they were, with no temporary file left",
+              (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before
+              and leftovers(root) == [], leftovers(root))
+        code, out = index_run("--root", root)
+        after = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        check("the same run without the failure writes both, so the failed one had both to write",
+              code == 0 and after[0] != before[0] and after[1] != before[1], out)
+
+
 def test_org_needs_region_edge_cases():
+    markup = {**PLATFORM_NEED,
+              "title": "a `tick`, <!-- a comment --> and <script>x</script>",
+              "source": f"{gen.ORG_NEEDS_END} then {gen.NEEDS_BEGIN}"}
+    with TemporaryDirectory() as root:
+        org_tree(root, {"use": markup})
+        code, _ = index_run("--root", root)
+        text = skill_text(root)
+        region = text[text.index(f"{gen.ORG_NEEDS_BEGIN}\n"):].split("\n")
+        check("markup and marker text in a title or source stay inside the need's one row",
+              code == 0 and region[5].startswith(f"| {markup['title']} | `SELECT ")
+              and region[5].endswith(f"| {markup['source']} |") and region[6] == ""
+              and region[8] == gen.ORG_NEEDS_END, "\n".join(region[:10]))
+        check("and a second run reads that block back and changes nothing",
+              index_run("--root", root)[0] == 0 and skill_text(root) == text)
     with TemporaryDirectory() as root:
         block_tree(root, declared='"data"', body="# S\r\n\r\nIntro.\r\n")
         index_run("--root", root)
@@ -1886,6 +1980,6 @@ def test_org_needs_region_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=414)
+    harness = Harness("generate_skill_manifest", expected=428)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

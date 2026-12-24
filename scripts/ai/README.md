@@ -167,7 +167,8 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   to do when one is not met. `"none"`, or no key, means no block. Reported, with nothing
   written: a malformed value (empty, `none` beside an id, a repeated id, a space), an id the
   registry does not define, a registry need no skill names, a registry file that is not
-  `{"version": 1, "needs": {...}}` or writes a key twice, a malformed entry, a skill with
+  `{"version": 1, "needs": {...}}`, writes a key twice or holds text that is not valid UTF-8
+  (an unpaired surrogate escape), a malformed entry, a skill with
   only one org needs marker, a repeated one or the two out of order, a `from` folder that
   does not hold the file the item's type maps to (for a record, a row of `<sobject>.csv` with
   those values), and a `scratch_feature` that no org definition under `orgs/` lists. The
@@ -175,7 +176,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   `skills/skill-authoring/SKILL.md` → **Org needs**.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
-comments. Covered by `tests/test_generate_skill_manifest.py`.
+comments. It encodes every output and stages it beside its target before it replaces any
+file, so a run that fails on the way leaves the manifest, `AGENTS.md`, the router and every
+`SKILL.md` as they were. Covered by `tests/test_generate_skill_manifest.py`.
 
 **Data source:** `.claude/skill-manifest.yml`
 **Used by:** `skills/pmos-integration/SKILL.md`, `pr_gate.py`

@@ -316,7 +316,7 @@ has looked. Skills gain the key area by area.
 | Skill | `org_needs` | Why |
 |---|---|---|
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and stops with instructions when there is none |
-| `promotions` | `"promotions-license"` | A license one query shows, and the query its runbook runs before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
+| `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:

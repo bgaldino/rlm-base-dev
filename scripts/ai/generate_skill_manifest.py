@@ -115,8 +115,9 @@ in this repository, which must hold the matching file (`classes/<name>.cls`,
 or for a record a row of `<sobject>.csv` with those values); `scratch_feature`, which must be
 a feature of an org definition under `orgs/`; or neither, for a platform thing no file here
 provides, and then the need's basis must be `measured`. The registry names no build flag:
-which flags deploy a path is in `cumulusci.yml`. An unknown id, a need no skill names and a
-malformed entry are reported, and then nothing is written. A declaring skill gets a
+which flags deploy a path is in `cumulusci.yml`. An unknown id, a need no skill names, a
+malformed entry and text that is not valid UTF-8 (an unpaired surrogate escape) are
+reported, and then nothing is written. A declaring skill gets a
 generated block right after its Needs region, between `<!-- BEGIN GENERATED: org needs -->`
 and `<!-- END GENERATED: org needs -->`: a table of each need's title, queries, what they
 return when the need is met and where it comes from, then what to do when one is not met.
@@ -143,6 +144,7 @@ import difflib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -1206,6 +1208,27 @@ def _no_repeated_keys(pairs: list[tuple[str, object]]) -> dict:
     return dict(pairs)
 
 
+def _strings(value: object) -> Iterator[str]:
+    """Every string in a decoded JSON value, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def _encodes(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
                     ) -> tuple[dict[str, dict], list[str]]:
     """The registry's needs by id, and every problem with it and with the skills' use of it.
@@ -1222,6 +1245,10 @@ def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
                                   object_pairs_hook=_no_repeated_keys)
         except (OSError, ValueError) as exc:
             return {}, [f"{ORG_NEEDS}: cannot be read ({exc})"]
+        # JSON can spell half of a surrogate pair (`\ud800`), which no file can hold.
+        if not all(_encodes(text) for text in _strings(registry)):
+            return {}, [f"{ORG_NEEDS}: holds text that is not valid UTF-8 (an unpaired "
+                        f"surrogate escape such as \\ud800)"]
         if (not isinstance(registry, dict) or set(registry) != {"version", "needs"}
                 or type(registry["version"]) is not int or registry["version"] != 1
                 or not isinstance(registry["needs"], dict)):
@@ -1671,6 +1698,37 @@ def render_indexes(root: Path) -> IndexResult:
     return result
 
 
+def _stage(temp: Path, target: Path, data: bytes) -> None:
+    """Put `data` in `temp`, beside `target`, with the target's permissions."""
+    temp.write_bytes(data)
+    if target.exists():
+        shutil.copymode(target, temp)
+
+
+def write_all(root: Path, outputs: list[tuple[str, str]]) -> None:
+    """Write every output, or none of them.
+
+    Every text is encoded before any file is touched, and each is then staged in a
+    temporary file beside its target. Only when all of them are on disk is each moved over
+    its target. So a text that does not encode, or a file that cannot be staged, raises
+    with every target as it was. Opening a target for writing would empty it first, and a
+    failure after that would leave it empty and the files before it already rewritten.
+    """
+    encoded = [(Path(os.path.realpath(root / rel)), text.encode("utf-8"))
+               for rel, text in outputs]
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for target, data in encoded:
+            temp = target.with_name(f".{target.name}.generated-tmp")
+            staged.append((temp, target))
+            _stage(temp, target, data)
+        for temp, target in staged:
+            os.replace(temp, target)
+    finally:
+        for temp, _ in staged:
+            temp.unlink(missing_ok=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("--check", action="store_true",
@@ -1703,6 +1761,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check and indexes.problems:
         print("Nothing written: fix the problems above first.")
         return 1
+    if not args.check:
+        try:
+            write_all(args.root, [(rel, new) for rel, _, new in drift])
+        except (OSError, UnicodeEncodeError) as exc:
+            print(f"[ERROR] Nothing written: {exc}")
+            return 1
     verb = "is out of date" if args.check else "updated"
     for rel, old, new in drift:
         if rel == MANIFEST:
@@ -1720,9 +1784,6 @@ def main(argv: list[str] | None = None) -> int:
                 old.splitlines(keepends=True), new.splitlines(keepends=True),
                 rel, f"{rel} (generated)", n=1))
         return 1
-    for rel, _, new in drift:
-        with open(args.root / rel, "w", encoding="utf-8", newline="") as handle:
-            handle.write(new)
     return 1 if problems else 0
 
 if __name__ == "__main__":
