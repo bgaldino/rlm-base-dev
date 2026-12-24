@@ -134,10 +134,10 @@ sub-files do not need it.
 
 A `metadata` map after `name` and `description` generates the `AGENTS.md` list, the router and each
 skill's **Needs** line. `front-matter.md` has an example, each key's values, what the generator
-refuses and the full rules for doors.
+refuses and full rules for doors.
 
 - Every skill: `area` (router section), `title`, `router` (the "I need to..." cell), `min_door` (what a
-  person needs to read the skill and plan from it) and `full_doors` (the doors it works fully in). The doors:
+  person needs to read the skill and plan from it) and `full_doors` (the doors it works fully in). Doors:
   `knowledge` (skill files only), `mcp` (a Salesforce MCP Server connector on a prepared org), `workstation`
   (`sf` CLI or Python, plus repository files), `build` (a full clone with the build toolchain).
 - When it applies: `mcp_measured` (date of the live check, required for an `mcp` door), `index_note`,
@@ -167,7 +167,7 @@ A license or feature the skill is about is a need when one query can show it. Ap
 no query shows stay in the skill's own steps. Keep a need coarse. Each id is
 defined once in `config/org_needs.json`, with a `basis` (`measured` or `derived`) and never a build flag;
 the generator writes its queries as a row of the skill's org needs block. Read
-`front-matter.md` before editing one: when to write `"none"`, the format.
+`front-matter.md` before adding or editing one: when to write `"none"`, the format.
 
 ### Instruction body
 
