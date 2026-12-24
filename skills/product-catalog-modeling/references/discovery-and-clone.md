@@ -10,7 +10,7 @@ Tags follow [`SKILL.md`](../SKILL.md) and the canonical set in [skill-authoring]
 
 Some passages below are changes a person makes in Setup (a copy of the browse flow, Product Discovery Settings, a qualification procedure).
 Each changes the org. Wait for: a decision table refresh when qualification rows changed (see **Data changes need a refresh** below).
-After changing the selected flow, clear cached page data; restoring the original flow needed that, so expect the same the other way [inferred].
+After changing the selected flow, clear cached page data: prices came back after that when the original flow was restored, so do the same the other way [inferred].
 Then open the setting again, open Browse Catalogs and compare what it lists and shows, prices included, with what you intended.
 
 ## Which surface does what

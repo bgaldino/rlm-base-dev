@@ -5,8 +5,9 @@
 > variation parents or category disqualification, or changing a product image. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
 > `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. The sections below moved from `product-catalog-modeling` unchanged.
 > [Org read-back](../SKILL.md#org-read-back) has a check for a picklist default move and for a hand edit of a record. For the other edits here, wait for the
-> refresh the recipe names (for qualification or disqualification rows, the one in
-> [`qualification-table-refresh.md`](../../decision-tables/references/qualification-table-refresh.md)), then query the records you created, changed or deleted and compare them with what you intended; what you
+> refresh the recipe names and, where qualification tables or the rows they read are involved, follow
+> [`qualification-table-refresh.md`](../../decision-tables/references/qualification-table-refresh.md) for the table that reads the object you
+> edited (`ProductCategoryDisqual` for a category disqualification row). Then query the records you created, changed or deleted and compare them with what you intended; what you
 > can't read back is "unverified: human must read back".
 
 ## Adding attributes to an existing product
