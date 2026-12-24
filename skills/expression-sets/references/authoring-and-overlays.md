@@ -78,7 +78,7 @@ Applying overlays one after another to the same procedure is not reliable. On a 
 default pricing procedure that already carried one applied overlay, applying a second with
 `apply_expression_set_overlay.py --confirm` failed at the Connect PATCH with
 `JSON_PARSER_ERROR: Unexpected end-of-input in null at [line:1, column:3]`. As designed for a
-failed PATCH, the tool left the version **deactivated** (see SKILL.md → *Mutation lifecycle*)
+failed PATCH, the tool left the version **deactivated** (see SKILL.md → *Mutation lifecycle and overlays*)
 [Measured: 2026-11-11, 264, fresh `ent-sb0` scratch org]. The cause was not isolated: the
 tool's simulated merge reported no errors, and the same overlays merged locally imported cleanly.
 
@@ -286,7 +286,7 @@ For pricing procedures, the removed step's context mapping also goes inert:
   `scripts/expression_sets/README.md`
 - Exhaustive object/ID model, schema enums, every error + resolution:
   `docs/references/expression-set-connect-api-reference.md`
-- Worked overlay examples (all three scopes): `SKILL.md` → *Examples*.
+- Worked overlay examples (all three scopes): `toolkit-quick-start-and-examples.md` → *Examples*.
 - The shipped overlays, which of them run in the build, and the file format:
   `datasets/expression_set_overlays/README.md`
 

@@ -105,7 +105,7 @@ incomplete.
 The distinction is whether the name is the **instruction** (wrong) or the **illustration
 or recorded state** (right).
 
-`skills/expression-sets/SKILL.md` is the model to copy: it grounds its type table
+`skills/expression-sets/references/expression-set-types.md` is the model to copy: it grounds its type table
 in a live query, then lists instances in a column explicitly headed *"Shipped example(s)
 in this repo"*.
 
