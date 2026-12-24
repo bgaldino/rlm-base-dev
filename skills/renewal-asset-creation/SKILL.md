@@ -206,7 +206,7 @@ sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-
 Scripts compile and the driver's plan is deterministic offline:
 ```bash
 python -m py_compile scripts/build_quote_to_asset.py scripts/renewal_assets/build_renewal_buckets.py
-python tests/test_renewal_bucket_planner.py   # offline planner unit tests
+python tests/test_renewal_bucket_planner.py   # offline planner tests
 python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
     --accounts "A,B" --skus "QB-DB,QB-DAT-THPT" --per-bucket 2 \
     --far-bucket-days 180 --selling-model "Term Annual" --today 2026-09-10 --dry-run
