@@ -20,7 +20,7 @@ Book Entries decision table, so a PBE only prices a line after that table is ref
 
 Permission: Salesforce Pricing Design Time User. [Help]
 
-1. Optional, to link a cost book or set validity dates: Object Manager > Price Book > Page Layouts > Price Book Layout, drag the Cost Book field onto the layout, save. [Help] Add the validity date fields the same way: the New form had neither them nor Cost Book [Measured: 2026-12-24, 264, Enterprise scratch build].
+1. Optional, to link a cost book or set validity dates: Object Manager > Price Book > Page Layouts > Price Book Layout, drag the Cost Book field onto the layout, save. [Help] Add the validity date fields the same way: the New form had neither them nor Cost Book [Measured: 2026-12-24, 264, used Enterprise scratch build].
 2. App Launcher > Price Management > Price Books > New. Name; optional description, validity date range, Active, cost book. Save. [Help]
 3. Open the book > Price Book Entries tab > New: product, price book, list price, product selling model (if the product has one). Save. [Help]
 4. Refresh the Price Book Entries decision table (see below).

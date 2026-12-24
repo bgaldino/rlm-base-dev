@@ -53,7 +53,7 @@ Predefined-table maintenance: adding maximum-price tracking requires editing Pro
 
 Moves pricing **metadata**: recipes, decision tables, context definitions, pricing procedures. It does not move price book or adjustment records. [Help: ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm]
 
-Package steps (Setup > Package Manager > New; add components; Upload; install via the URL, choose admins/all users/profiles). Permission: Salesforce Pricing Design Time. [Help: ind.pricing_export_and_import_your_pricing_data.htm] On a scratch org, Quick Find had no Package Manager [Measured: 2026-12-24, 264, Enterprise scratch build]; package from another org type or deploy the metadata instead.
+Package steps (Setup > Package Manager > New; add components; Upload; install via the URL, choose admins/all users/profiles). Permission: Salesforce Pricing Design Time. [Help: ind.pricing_export_and_import_your_pricing_data.htm] On the one build checked, Quick Find had no Package Manager [Measured: 2026-12-24, 264, used Enterprise scratch build].
 
 | Export | Import |
 |---|---|

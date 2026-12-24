@@ -7,7 +7,7 @@
 > `ind.pricing_calculate_price_of_object.htm`, `ind.pricing_create_constant_resource.htm`; dev guide
 > `meta-pricingactionparameters.md`, `sforce-api-objects-pricingactionparameters.md`;
 > `unpackaged/post_quantumbit/pricingActionParameters/`. Mostly not live-verified; the New
-> dialog was read on a 264 Enterprise scratch build on 2026-12-24.
+> dialog was read on a used 264 Enterprise scratch build on 2026-12-24.
 
 A pricing action is a Calculate Price button on a record page. Each action binds an object to a
 context definition, a context mapping and a pricing procedure, so pricing results are stored on
@@ -33,7 +33,7 @@ Prerequisites ("get ready") [Help: ind.pricing_get_ready_to_create_pricing_actio
 ### Standard button (Quote, Order, Contract, Case, Opportunity)
 
 1. Setup > Quick Find "Pricing Action Parameters" > New (permission: Salesforce Pricing Admin).
-2. Pick the object and the extended context definition. Only then does the dialog show **Context Mapping** (required; pick the one matching the object) and **Pricing Procedure** (optional). The definition list also offers the base `__stdctx` definitions; don't pick those. [Measured: 2026-12-24, 264, Enterprise scratch build]
+2. Pick the object and the extended context definition. Only then does the dialog show **Context Mapping** (required; pick the one matching the object) and **Pricing Procedure** (optional). The definition list also offers the base `__stdctx` definitions; don't pick those. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 3. Set Effective From (date and time); Effective To is optional. Save.
 4. Setup > Object Manager > object > Page Layouts > layout > Buttons palette; drag **Calculate Price**
    into the Salesforce Mobile and Lightning Experience Actions section (permission: Customize Application). Save.

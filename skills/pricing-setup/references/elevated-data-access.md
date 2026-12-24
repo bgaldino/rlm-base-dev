@@ -16,7 +16,7 @@ logged-in user and a protected input is dropped.
 ## Set it up
 
 1. Setup > Revenue Settings, section **Quote, Order, Pricing, and Configurator Settings**: turn on **Elevated Data
-   Access for Pricing Quotes and Orders** and **Procedure Plan Orchestration for Pricing** (labels as on the page [Measured: 2026-12-24, 264, Enterprise scratch build];
+   Access for Pricing Quotes and Orders** and **Procedure Plan Orchestration for Pricing** (labels as on the page [Measured: 2026-12-24, 264, used Enterprise scratch build];
    Help shortens the first). Help says to turn on both so elevated access covers
    the full execution path, plan orchestration included. [Help]
 2. Metadata names (`RevenueManagementSettings`): Elevated Data Access is

@@ -24,15 +24,15 @@ Permission for all steps: Salesforce Pricing Design Time. [Help]
 
 **View / select the default recipe**
 1. Setup > Quick Find > `Pricing Recipes`.
-2. On the recipe's row menu choose **Mark as Default** (the menu also has Clone, Delete and Sync; Mark as Default and Delete are disabled on the recipe that is already the default) [Measured: 2026-12-24, 264, Enterprise scratch build].
-   Help instead sends you to **Select a Pricing Recipe** in Salesforce Pricing Setup [Help: ind.pricing_view_pricing_recipes.htm]; that page had no such setting [Measured: 2026-12-24, 264, Enterprise scratch build].
-   Help also says an org has only one active recipe, while its create article gives each subtype its own default [Help: ind.pricing_create_new_pricing_recipe.htm]; the page itself speaks only of a default [Measured: 2026-12-24, 264, Enterprise scratch build].
+2. On the recipe's row menu choose **Mark as Default** (the menu also has Clone, Delete and Sync; Mark as Default and Delete are disabled on the recipe that is already the default) [Measured: 2026-12-24, 264, used Enterprise scratch build].
+   Help instead sends you to **Select a Pricing Recipe** in Salesforce Pricing Setup [Help: ind.pricing_view_pricing_recipes.htm]; that page had no such setting [Measured: 2026-12-24, 264, used Enterprise scratch build].
+   Help also says an org has only one active recipe, while its create article gives each subtype its own default [Help: ind.pricing_create_new_pricing_recipe.htm]; the page itself speaks only of a default [Measured: 2026-12-24, 264, used Enterprise scratch build].
 3. Activating Salesforce Pricing creates the predefined recipe `NGPDefaultRecipe`, mapped to all predefined decision tables. [Help]
 
 **Create a recipe** (when the predefined one is not enough; decision tables must already exist) [Help: ind.pricing_create_new_pricing_recipe.htm]
 1. Setup > Quick Find > `Pricing Recipes`.
-2. Click **Add** (Help names no button): enter a Recipe Name and pick a **Subtype** (required) [Measured: 2026-12-24, 264, Enterprise scratch build]. The list shows only clouds matching your active licenses. Each subtype may have several recipes, one of them the default (changeable).
-3. Save, open the recipe, go to the **Price Adjustment Matrix** tab, click **Modify** (that tab lists the tables you mapped; the predefined ones are on **Standard Price Adjustment Matrix**, which has no Modify [Measured: 2026-12-24, 264, Enterprise scratch build]), select the decision tables to map, save.
+2. Click **Add** (Help names no button): enter a Recipe Name and pick a **Subtype** (required) [Measured: 2026-12-24, 264, used Enterprise scratch build]. The list shows only clouds matching your active licenses. Each subtype may have several recipes, one of them the default (changeable).
+3. Save, open the recipe, go to the **Price Adjustment Matrix** tab, click **Modify** (that tab lists the tables you mapped; the predefined ones are on **Standard Price Adjustment Matrix**, which has no Modify [Measured: 2026-12-24, 264, used Enterprise scratch build]), select the decision tables to map, save.
 4. New procedures with usage type Pricing then offer the predefined tables plus the ones you mapped.
 
 **Sync a recipe's decision tables**: Setup > Pricing Recipes > row action **Sync**. [Help: ind.pricing_sync_decision_tables_in_a_pricing_recipe.htm]

@@ -1313,7 +1313,7 @@ foundations:
 
     - id: pricing-debug
       path: skills/pricing-debug/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Why a price is wrong, missing or stale, and what pricing did at runtime: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, delta pricing, hooks and limits"
