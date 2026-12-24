@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.0.0"
+  version: "2.1.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -22,9 +22,8 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Use this skill when working with CumulusCI (CCI) — the automation engine for
-this Salesforce project. It covers general CCI concepts, CLI usage, and this
-project's specific configuration.
+CumulusCI (CCI) is the automation engine for this Salesforce project. This skill covers general CCI
+concepts, CLI usage, and this project's specific configuration.
 
 ## Quick Rules
 
@@ -185,14 +184,12 @@ cci org connect my-sandbox
 
 ## Project Configuration (`cumulusci.yml`)
 
-This project's `cumulusci.yml` (~3275 lines) is organized into these sections:
+`cumulusci.yml` has these sections:
 
 ### 1. Scratch Org Definitions (`orgs.scratch`)
 
-Scratch org configs in `orgs/` (organized into subfolders). Key orgs:
-- `beta` / `dev` / `ent` — standard development (root)
-- `orgs/internal/` — sandbox-derived shapes (dev-sb0, dev-r1, ent-sb0, etc.)
-- `orgs/tfid/` — Trialforce-based orgs (tfid-cdo, tfid-cdo-rlm, tfid-pde, tfid-sdo, tfid-qb-tso, etc.)
+Scratch org configs in `orgs/`: `beta` / `dev` / `ent` at the root, sandbox-derived shapes in `orgs/internal/`, and
+Trialforce-based orgs in `orgs/tfid/`.
 
 ### 2. Project Settings (`project`)
 
@@ -207,32 +204,9 @@ project:
 
 ### 3. Feature Flags (`project.custom`)
 
-47 boolean flags control which features are deployed. Common flags:
-
-| Flag | Default | Purpose |
-|------|---------|---------|
-| `qb` | `true` | Include QuantumBit product data |
-| `tso` | `false` | Trialforce Source Org mode |
-| `billing` | `true` | Enable billing features |
-| `rating` | `true` | Insert rating design-time data |
-| `rates` | `true` | Insert rate cards |
-| `ux` | `true` | Assemble/deploy dynamic UX |
-| `dro` | `true` | Dynamic Revenue Orchestration |
-| `constraints` | `true` | Constraint Builder |
-| `prm` | `true` | Partner Relationship Management |
-| `docgen` | `true` | Document Generation |
-| `utils` | `true` | Optional demo and admin tools (`post_utils`) |
-
-Flags are referenced in flow `when:` clauses:
-```yaml
-when: project_config.project__custom__billing
-```
-
-Compound conditions are supported:
-```yaml
-when: project_config.project__custom__billing and not project_config.project__custom__refresh
-when: org_config.scratch and not project_config.project__custom__tso
-```
+Boolean flags control which features are deployed. For what the common ones do, read
+[`project-configuration.md`](references/project-configuration.md#common-feature-flags). A task step names a flag in its `when:`
+clause, alone or in a compound condition (**`when:` Clause Reference** below).
 
 Some flags need each other. `config/flag_rules.yml` lists the combinations a build cannot finish
 with (error), and some where a flag does nothing or only part of its work (warning), and `check_flag_rules` (`prepare_core` step 0, and the
@@ -247,16 +221,10 @@ fails when a flag set that breaks no rule names a component it does not deploy.
 
 ### 4. YAML Anchors (`project.custom`)
 
-The file uses YAML anchors (`&name`) extensively for:
-- **Repo-owned permission set lists** (`&ps_quantumbit`, `&ps_docgen`, etc.). The platform's licenses,
-  permission sets and groups are not anchors: they are the `sets` of `config/access_catalog.yml`, which a step
-  names with `task: assign_org_access` and `options: {access_set: <name>}`
-- **Decision table lists** (`&dt_rating_decision_tables`, etc.)
-- **Context definition settings** (`&sales_transaction_context_name`, etc.)
-- **Dataset paths** (`&quantumbit_product_dataset`, etc.)
-- **Sleep durations** (`&sleep_default`)
-
-These anchors are referenced with `*name` in task/flow options.
+YAML anchors (`&name`, used as `*name` in task and flow options) hold repo-owned permission set lists, decision table lists,
+context definition settings, dataset paths and sleep durations. The platform's licenses, permission sets and groups are not
+anchors: they are the `sets` of `config/access_catalog.yml`, which a step names with `task: assign_org_access` and
+`options: {access_set: <name>}`. Anchor names: [`project-configuration.md`](references/project-configuration.md#yaml-anchors).
 
 ### 5. Tasks (`tasks`)
 
@@ -361,19 +329,9 @@ when: "not (project_config.project__custom__quantumbit or project_config.project
 
 ## Custom Task Classes (`tasks/`)
 
-This project has 40 Python files in `tasks/` defining 49+ custom CCI task
-classes. They fall into these categories:
-
-| Category | Classes | Base Class |
-|----------|---------|------------|
-| SFDMU data ops | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | `SFDXBaseTask` |
-| REST/Connect API | `RefreshDecisionTable`, `ExtendStandardContext`, `ManageContextDefinition`, `ManageDecisionTables`, `ManageExpressionSets`, `ManageTransactionProcessingTypes` | `SFDXBaseTask`, `BaseTask` or `BaseSalesforceTask` |
-| Tooling API | `ManageFlows` | `BaseSalesforceTask` |
-| Metadata deploy | `AssembleAndDeployUX`, `StampGitCommit`, `CleanupSettingsForDev`, `FixDocumentTemplateBinaries`; `DeployWithFragments`, `DeployWithAwsAccountId` (deploy-zip transforms) | `SFDXBaseTask`; `Deploy` |
-| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseTask` |
-| Local-only (no org) | `ValidateSetup` | `BaseTask` |
-| Community/PRM | `DeployNetworkMetadata`, `DeployNetworkMetadataWithFragments` | yes |
-| CML (Constraints) | `ExportCML`, `ImportCML`, `ValidateCML` | `SFDXBaseTask` |
+The Python files in `tasks/` define custom CCI task classes: SFDMU data operations, REST, Connect and Tooling API calls,
+metadata deploys, Robot Framework wrappers, PRM and CML. To find the class that already does a job, and its base class, read
+[`project-configuration.md`](references/project-configuration.md#custom-task-classes).
 
 > For detailed task authoring guidance (base class selection, option patterns,
 > `_run_task` conventions), read `skills/cci-orchestration/references/custom-task-authoring.md`.
@@ -394,19 +352,11 @@ Three files in `skills/cci-orchestration/` are **auto-generated** from `cumulusc
 python scripts/ai/generate_cci_reference.py
 ```
 
-Subset generation:
-```bash
-python scripts/ai/generate_cci_reference.py --tasks-only
-python scripts/ai/generate_cci_reference.py --flows-only
-python scripts/ai/generate_cci_reference.py --flags-only
-python scripts/ai/generate_cci_reference.py --dry-run
-```
+To write one of them or preview, add `--tasks-only`, `--flows-only`, `--flags-only` or `--dry-run`.
 
 ---
 
 ## Common Workflows
-
-<a name="common-workflows"></a>
 
 Moved to [`common-workflows.md`](references/common-workflows.md#common-workflows): command recipes for the usual CCI tasks and flows.
 
@@ -450,6 +400,8 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
 - `references/org-cleanup.md` — read before cleaning CCI/SF org registries, invalid auth,
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
 - `references/custom-task-authoring.md` — read before writing Python CCI tasks.
+- [`project-configuration.md`](references/project-configuration.md) — this project's scratch org configs, common flags, YAML
+  anchors and custom task classes by category.
 - `references/common-workflows.md` — command recipes for the usual tasks and flows.
 - `references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.

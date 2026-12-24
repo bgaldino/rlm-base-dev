@@ -1,6 +1,6 @@
 # Data Load and Metadata Deploy Errors
 
-SFDMU data-load failures, metadata deploy failures (steps 5, 8-9, 11), and a raw `sf` command that Claude Code refuses to run. Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+SFDMU data-load failures, metadata deploy failures (steps 5, 8-9, 11), a raw `sf` command that Claude Code refuses to run, and the default timeouts. Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## SFDMU Data Loading Errors
 
@@ -182,3 +182,19 @@ commands and a load lasting into a resumed session come from the client with scr
 compaction from the plugin's own check run alone.]
 [Open: with a live model, a second kind of command in the same session, a run against a real org, and a skill of
 this library going on with its own steps after the load.]
+
+---
+
+## Timeout Reference
+
+| Operation | Default Timeout |
+|-----------|----------------|
+| Apex execution (`sf apex run`) | 300s (5 min) |
+| UX metadata deploy | 600s (10 min) |
+| Stamp commit deploy | 300s (5 min) |
+| PSG recalculation (per attempt) | 300s |
+| PSG retry delay between attempts | 120s |
+| SFDMU record count query | 60s per attempt, 3 attempts, 5s apart |
+| Pricing schedule repair | 6 × 10s polls |
+| Row-lock retry backoff | 2s, 4s, 6s |
+| GitHub Actions workflow | 120 min total |

@@ -82,52 +82,30 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 | Read-only reference (already loaded by another plan) | `Readonly` | `false` | Just resolves IDs for child lookups |
 | Updating existing records (set fields) | `Update` | `false` | Only modifies matched records |
 | Empty CSV (no records yet) | mark `excluded: true` | — | Prevents destructive delete-on-load |
-| Another task later rewrites a field (e.g. an overlay resequences), and a rerun must not undo it | `Upsert` + `skipExistingRecords: true` | `false` | Inserts missing rows, never touches matched ones. **Cost:** a correction to *any* field of an existing row no longer lands on rerun (see *Reloading a Plan Into a Live Org*). Don't use `excludedFromUpdateFields` for this: in 5.8.0 the insert payload is cloned from the `fieldsToUpdate` list, so new rows are inserted without the field. On `ProcedurePlanSection` the platform then rejected them ("This sequence already exists"; todo 316) |
+| Another task later rewrites a field (e.g. an overlay resequences), and a rerun must not undo it | `Upsert` + `skipExistingRecords: true` | `false` | Inserts missing rows, never touches matched ones. **Cost:** a correction to *any* field of an existing row no longer lands on rerun (see *Reloading a Plan Into a Live Org*). Don't use `excludedFromUpdateFields` for this: in 5.8.0 it [strips the field from inserts too](references/reload-and-status-objects.md#a-field-that-another-task-rewrites) |
 
 ## Bug 4 — `$$` Lookup Reference Columns That Don't Match the Parent's Key
 
-**Problem:** When an object has a self-referential lookup (e.g., `ProductComponentGroup.ParentGroupId` → `ProductComponentGroup`) and the CSV uses `$$` composite key notation for that reference (e.g., `ParentGroup.$$Code$ParentProduct.StockKeepingUnit`), SFDMU cannot resolve the parent record. The MissingParentRecordsReport shows anonymized hashes instead of matched records, and the lookup fields are left null after import — even though the parent records exist and SFDMU runs multiple passes.
+**When it fails.** A `$$` lookup column resolves only when its parts are exactly the parent object's `externalId`, declared in
+the same pass (qb-pricing's `Pricebook2.$$Name$IsStandard` loads). It fails when the reference is **self-referential**
+(`ParentGroup.$$Code$ParentProduct.StockKeepingUnit` on `ProductComponentGroup`), or when the plan keys the parent
+differently. The lookup is left null after import, even though the parent records exist. `scripts/ai/check_sfdmu_layering.py`
+flags a populated column in either shape.
 
-**When it fails, and when it doesn't (verified on built orgs, 2026-11-03).** A cross-object `$$` lookup column resolves when its parts are exactly the parent object's `externalId`, declared in the same pass. qb-pricing's `Pricebook2.$$Name$IsStandard` and `ProductSellingModel.$$Name$SellingModelType`, qb-rates' `RateCardEntry.$$…` (128 RABT, none with a null entry) and qb-billing's `AccountingPeriod.$$Name$FinancialYear` (588 rows, none null) all load. It fails when the reference is **self-referential**, as above, or when the plan keys the parent differently (a `$$` of three parts against a parent keyed on `Name`). `scripts/ai/check_sfdmu_layering.py` flags a populated column in either shape, and lists the known ones in plans no current build loads.
+**Fix:** for a self-reference, use a simple single-field reference (`ParentGroup.Code`) and make the object's `externalId`
+that field; it works when the field is unique within the plan. For a cross-object reference, either do the same or
+key the parent on exactly the `$$` parts.
 
-**Fix:** Use simple single-field references for self-referential lookups:
-- Change `ParentGroup.$$Code$ParentProduct.StockKeepingUnit` → `ParentGroup.Code`
-- Ensure the `externalId` for the object is the simple field (e.g., `Code`) — not a composite
-- This works when the simple field is unique (or unique within the context of the plan)
-
-**Example (ProductComponentGroup):**
-```
-# BROKEN — ParentGroup reference uses $$ composite, SFDMU cannot resolve
-Header: $$Code$ParentProduct.StockKeepingUnit,...,ParentGroup.$$Code$ParentProduct.StockKeepingUnit
-Value:  Cooling;QB-QRack-750,...,Computing;QB-QRack-750
-externalId: "Code;ParentProduct.StockKeepingUnit"
-
-# WORKS — ParentGroup reference uses simple field
-Header: Code,...,ParentGroup.Code
-Value:  Cooling,...,Computing
-externalId: "Code"
-```
-
-**Fix:** for a self-reference, use a simple single-field reference. For a cross-object reference, either do the same or key the parent on exactly the `$$` parts.
+Read [`v5-bugs.md`](references/v5-bugs.md) when a lookup loads blank or MissingParentRecordsReport shows hashes: a broken and a
+working `ProductComponentGroup` example, and the shapes verified on built orgs.
 
 ## v5 Bugs — one live on the 5.6.4 floor, four fixed upstream
 
-With **v5.6.4+ as the required floor**, the historical Upsert-matching bugs are
-fixed and **only Bug 4 is still live**. On a 5.6.4+ plugin, author traversal
-externalId plans as `Upsert` — do not add `Insert` + `deleteOldData: true`
-citing Bugs 1/2/3/5. (See the dedicated **Bug 4** section above for the one live
-case; existing plans still carrying Insert+deleteOldData migrate under the gated
-`sfdmu-v5-optimization` initiative.)
-
-<details>
-<summary>Bugs 1/2/3/5 — fixed at or below the 5.6.4 floor (history; do NOT apply their workarounds on 5.6.4+)</summary>
-
-- **Bug 1 — all-multi-hop externalId fails validation** (`{Object} has no mandatory external Id field definition`). **Fixed in 5.3.1.** *Was:* include at least one direct field in externalId.
-- **Bug 2 — 2-hop traversal columns produce malformed SOQL in the Upsert TARGET SELECT.** **Fixed in 5.6.3.** *Was:* `Insert` + `deleteOldData: true`. *Residue by design:* dotted composite segments are still dropped from child `__r` queries on **extract** (the `#N/A` blanking that `post_process_extraction.py` backfills; 5.6.3 also set `#N/A` = null marker, bare `N/A` = literal).
-- **Bug 3 — Upsert with relationship-traversal externalId never matches** (duplicates every run, even 1-hop). **Fixed in the 5.6.4 release** (commit `50be987`, `_getNestedRecordFieldValue`; source-verified). *Was:* `Insert` + `deleteOldData: true`.
-- **Bug 5 — composite externalId of all relationship traversals fails upsert matching.** **Fixed in 5.6.4** (same relationship-path matching fix). *Was:* prefer a direct-field externalId, else `Insert` + `deleteOldData: true` after approval.
-
-</details>
+On the required **v5.6.4+ floor**, only Bug 4 (above) is still live. Fixed: Bug 1 (all-multi-hop externalId fails
+validation) in 5.3.1, Bug 2 (malformed SOQL from 2-hop traversal columns) in 5.6.3, and Bugs 3 and 5 (Upsert never matches on
+relationship-traversal externalIds) in 5.6.4. Author traversal externalId plans as `Upsert`; do not add `Insert` +
+`deleteOldData: true` citing them. Read [`v5-bugs.md`](references/v5-bugs.md#v5-bugs) for each bug's error, its old
+workaround, and what 5.6.3 still blanks on **extract**.
 
 ## CRITICAL — Insert + deleteOldData Safety
 
@@ -136,30 +114,13 @@ case; existing plans still carrying Insert+deleteOldData migrate under the gated
 2. Confirming no direct-field externalId alternative exists
 3. Getting explicit user approval
 
-`deleteOldData: true` deletes every target record matched by the object's own query (all of them when it has no WHERE) before inserting, or the records matched by a per-object `deleteQuery` if one is set (SELECT is forced to `Id`; the WHERE is used verbatim against the target org). Misapplied, it wipes data that Upsert would have safely matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org (todo 298), which is why that plan now matches instead of deleting (see *Reload-Safe Status Objects and Child Lookups*).
+`deleteOldData: true` deletes every target record matched by the object's own query (all of them when it has no WHERE) before inserting, or the records matched by a per-object `deleteQuery` if one is set (SELECT is forced to `Id`; the WHERE is used verbatim against the target org). Misapplied, it wipes data Upsert would have matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org.
 
-**Scoping a delete that has to stay (verified, SFDMU 5.8.0, todo 331).** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of Upsert matching. If one can't, scope it:
-
-- A `deleteQuery` WHERE can traverse a relationship. `SELECT Id FROM FulfillmentWorkspaceItem WHERE FulfillmentWorkspace.Name IN ('…')` selected only that shape's items on a qb org (run under `--simulation`), where the unscoped delete selected another shape's too. A malformed `deleteQuery` fails at startup.
-- Scope on a **parent's stable key**, never the child's own auto-number `Name`, which changes on every delete-and-reinsert. Keep the IN list in step with the plan's parents: a parent added to the CSV but not to the list is left behind on reload.
-- A scope doesn't get past records the platform won't delete (Active rating records, rows live entitlements reference). Only matching does.
-- **Probe a delete safely with simulation.** `sf sfdmu run … --simulation` runs the delete query and logs `Amount of records to delete: N` (or `No records to delete`) but skips all DML, so it shows what a reload would delete without deleting it. On an org whose My Domain looks like production, pass `--canmodify <instance host>` as `LoadSFDMUData` does, or SFDMU prompts and aborts.
-
-## Reloading a Plan Into a Live Org
-
-<a name="reloading-a-plan-into-a-live-org"></a>
-
-Moved to [`reload-and-status-objects.md`](references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org): re-running a plan into an org that already holds data, by operation, and what to check first.
-
----
-
-## Reload-Safe Status Objects and Child Lookups (qb-rating pattern)
-
-<a name="reload-safe-status-objects-and-child-lookups-qb-rating-pattern"></a>
-
-Moved to [`reload-and-status-objects.md`](references/reload-and-status-objects.md#reload-safe-status-objects-and-child-lookups-qb-rating-pattern): how status-bearing objects and their child lookups reload (the qb-rating pattern).
-
----
+**If a delete has to stay, scope it.** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of
+Upsert matching. If one can't, give it a `deleteQuery` scoped on a parent's stable key, never the child's own auto-number `Name`,
+and probe it first with `sf sfdmu run … --simulation`, which logs how many records it would delete and skips all DML. Read
+[`reload-and-status-objects.md`](references/reload-and-status-objects.md#scoping-a-delete-that-has-to-stay) before writing one: the
+`deleteQuery` form, what a scope can't get past, and the `--canmodify` prompt.
 
 ## Object Ordering
 
@@ -185,33 +146,14 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 - Verify that single-field key values are unique, non-null and not made equivalent
   by the target field's numeric coercion. A convenient Name is not inherently unique.
 - `$$` composite key columns: header format `$$Field1$Parent.Field2` — values must match exactly
-- **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank
-  `UpperBound`, and `QB-API;PCG`, not `;QB-API;;PCG`.
-  - On the target, SFDMU 5.8.0 builds the key with the empty parts filtered out
-    (`MigrationJobTask._getRecordFieldValue`).
-  - A source value that keeps one never matches, so `Upsert` inserts a duplicate on
-    every reload (todo 298: qb-rates RABT, qb-pcm `ProductRelatedComponent`).
-  - `post_process_extraction.py` (`join_composite_parts`) and the validator's
-    `--fix-composite-keys` write values this way.
+- **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank `UpperBound`, and `QB-API;PCG`, not
+  `;QB-API;;PCG`. A source value that keeps one never matches, so `Upsert` inserts a duplicate on every reload.
+  `post_process_extraction.py` and the validator's `--fix-composite-keys` write it this way.
 - Empty CSVs: must have `excluded: true` in export.json to prevent destructive delete
-- After extraction, run `scripts/post_process_extraction.py` to add `$$` columns (SFDMU v5 doesn't write them during extraction)
-- A variant plan (q3, mfg, qb/ja) is aligned to its qb/en-US sibling's CSV columns on extraction. If the plan keys an object, or a parent the object references, differently from qb, list the object in the plan's top-level `"$ownSchemaObjects": [...]` (with a `$comment_ownSchemaObjects` saying why). Otherwise qb's headers drop the extra key part and distinct rows collapse on reload (q3-rates, q3-pricing; todo 319)
-
-## Self-Lookup Edge Case (Generic)
-
-<a name="self-lookup-edge-case-generic"></a>
-
-Moved to [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md#self-lookup-edge-case-generic): how a self-referencing lookup loads.
-
----
-
-## Multi-Pass Architecture
-
-<a name="multi-pass-architecture"></a>
-
-Moved to [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md#multi-pass-architecture): the multi-pass layout, with one effective pass per object declaration.
-
----
+- After extraction, run `scripts/post_process_extraction.py` to add the `$$` columns SFDMU v5 doesn't write
+- A variant plan (q3, mfg, qb/ja) that keys an object, or a parent it references, differently from its qb/en-US sibling lists the
+  object in the plan's top-level `"$ownSchemaObjects": [...]` (with a `$comment_ownSchemaObjects` saying why), or distinct
+  rows collapse on reload after an extraction ([why, and the `$$` value's form](references/csv-locations-and-remedies.md#composite-key-values-and-variant-plans)).
 
 ## Review Checklist
 
@@ -228,76 +170,19 @@ Moved to [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.m
 - [ ] Self-referential lookups use simple field references (e.g., `ParentGroup.Code` not `ParentGroup.$$Code$...`)
 - [ ] All-traversal externalIds use `Upsert` on the 5.6.4+ floor (Bugs 3/5 fixed); any residual `Insert` + `deleteOldData: true` is a pre-5.6.4 plan awaiting the gated `sfdmu-v5-optimization` migration
 
-## Where a plan's CSVs live
-
-<a name="where-a-plans-csvs-live"></a>
-
-Moved to [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md#where-a-plans-csvs-live): which CSV set a plan reads and where each one lives.
-
----
-
-## Which empty-CSV remedy
-
-<a name="which-empty-csv-remedy"></a>
-
-Moved to [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md#which-empty-csv-remedy): choosing the remedy when a plan needs an empty CSV.
-
----
-
-## Developer scratch area
-
-<a name="developer-scratch-area"></a>
-
-Moved to [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md#developer-scratch-area): the gitignored scratch area for plan experiments.
-
----
-
 ## Validation Tool
 
-```bash
-python scripts/validate_sfdmu_v5_datasets.py                           # validate all shipped plans (skips test/, *.bak, and the gitignored extractions/ and reconcile/ output)
-python scripts/validate_sfdmu_v5_datasets.py --dataset datasets/sfdmu/qb/en-US/qb-pricing  # one plan
-python scripts/validate_sfdmu_v5_datasets.py --fix-all --dry-run       # preview fixes
-python scripts/validate_sfdmu_v5_datasets.py --fix-all                 # apply fixes
-```
+| To check | Run |
+|---|---|
+| The **plan** (export.json/CSV v5 compliance) | `python scripts/validate_sfdmu_v5_datasets.py`; preview fixes with `--fix-all --dry-run`, apply with `--fix-all` |
+| The plan's **README** against the plan | `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>`; without `--strict`, operation, externalId and missing-object mismatches exit 0 |
+| The plan against the **release** (fields, restricted picklists, required fields) | `python scripts/audit_data_plans.py audit` |
+| The catalog after a layered or partly failed load | `python scripts/sfdmu_product_view.py capture`, then `compare` (read-only; exit 1 on any difference) |
 
-After a layered or partly failed load, check the product view as well (read-only; see *Reloading a Plan
-Into a Live Org*):
-
-```bash
-python scripts/sfdmu_product_view.py capture --target-org <sf_alias> --shape q3 --out q3-view.json
-python scripts/sfdmu_product_view.py compare baseline.json q3-view.json   # exit 1 on any difference
-```
-
-The validator checks the **plan** (export.json/CSV v5 compliance). To check that the
-plan's **README** still matches the plan after you edit objects/CSVs (record counts,
-operations, externalIds, phantom/missing objects), run the consistency checker — it
-fails (exit 1) on drift, so it doubles as a pre-merge gate. Use `--strict` (what
-`pr_gate.py` actually runs) — without it, operation/externalId mismatches and
-missing-object rows are WARN-level and exit 0:
-
-```bash
-python scripts/ai/check_plan_readme_consistency.py --strict                                  # all plans
-python scripts/ai/check_plan_readme_consistency.py --strict datasets/sfdmu/qb/en-US/qb-pricing  # one plan
-```
-
-A plan outside the repo is skipped (`skip … — outside the repo`), and the run can still pass with
-zero plans checked: read the "Checked N" count, not the result. To check a plan kept elsewhere (an
-overlay pack), copy it without `source/`, `target/` and `reports/` under the gitignored `datasets/sfdmu/test/`,
-check the copy by passing its path (a run with no path skips `test/`) and delete it. [Repo: `scripts/ai/check_plan_readme_consistency.py`]
-
-A load run in the plan directory leaves `reports/`, `source/` and `target/` there; `reports/` isn't gitignored, so
-delete it. [Repo: `tasks/rlm_sfdmu.py`, `.gitignore`]
-
-To check a plan against the **release** (fields it selects that the release doesn't have, values a
-restricted picklist won't take, required fields it leaves out), run the release audit. `pr_gate`
-runs it offline against the committed describe snapshot; at the start of a release, capture a new
-snapshot and triage (runbook: `skills/schema-validation/references/release-data-plan-audit.md`):
-
-```bash
-python scripts/audit_data_plans.py audit                              # committed snapshot, all plans
-python scripts/audit_data_plans.py audit --target-org <sf_alias> --plans qb/en-US   # live describe
-```
+A plan outside the repo is skipped and the README check can still pass with zero plans checked: read the "Checked N" count.
+After a load run in the plan directory, delete `reports/` (not gitignored). Read
+[`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new release's snapshot, or a plan
+kept outside the repo.
 
 ## Validation Checks
 
@@ -342,10 +227,15 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 
 ## Additional References
 
-- Sub-files moved out of this entry point (each keeps the original headings; stubs above point to them):
-  - [`reload-and-status-objects.md`](references/reload-and-status-objects.md): reloading a plan into a live org; reload-safe status objects (qb-rating)
-  - [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): where a plan's CSVs live; which empty-CSV remedy; the developer scratch area
-  - [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the self-lookup edge case; multi-pass architecture
+- [`reload-and-status-objects.md`](references/reload-and-status-objects.md): read before re-running a plan into an org that already
+  holds data (*Reloading a Plan Into a Live Org*, by operation), for how status-bearing objects and their child lookups reload
+  (*Reload-Safe Status Objects and Child Lookups*), and before scoping a delete
+- [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): *Where a plan's CSVs live* and which set a plan reads;
+  *Which empty-CSV remedy* a plan needs; the gitignored *Developer scratch area*; composite key values and variant plans
+- [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the *Self-Lookup Edge Case*: how a self-referencing lookup loads; *Multi-Pass
+  Architecture*: one effective pass per object declaration
+- [`v5-bugs.md`](references/v5-bugs.md): Bug 4 with examples, and the four fixed bugs
+- [`validation-tools.md`](references/validation-tools.md): validator and checker commands
 - Plan dependency graph: [plan-dependency-graph.md](references/plan-dependency-graph.md)
 - Object-to-plan mapping: [object-plan-mapping.md](references/object-plan-mapping.md)
 - Full v5 migration notes: `docs/references/sfdmu-composite-key-optimizations.md`
