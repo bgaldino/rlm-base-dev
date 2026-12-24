@@ -17,7 +17,8 @@ another skill already had is still lost here (the note says where else it is).
 
 It compares wording, not meaning. These show in the TEXT list only: a reworded sentence that now says the
 opposite, a deleted table row whose names are used elsewhere, a changed or dropped number, a name that left
-the rule that needed it and stays in another place. It does not replace a review.
+the rule that needed it and stays in another place. A name also counts as kept where it is one part of a
+longer path, `Object.Field` or `task:option`. It does not replace a review.
 
 Usage:
     python scripts/ai/check_skill_coverage.py --base origin/main                  # every changed skill
@@ -29,7 +30,7 @@ Usage:
 The base is the merge base of --base and the head; the head is the working tree unless --head is given.
 A new skill has nothing to be compared with: it is not examined, and naming it is a tool error.
 Stdlib only. Exit codes: 0 = reported, 1 = --strict and a name is lost, 2 = tool error. With --notice, a
-tool error or a crash is a WARN line and exit 0.
+tool error or a crash is a WARN line, after those for the skills already compared, and exit 0.
 """
 from __future__ import annotations
 
@@ -98,7 +99,7 @@ def flat(text: str) -> str:
     """One line, no backticks, links as label and target: what a name is looked up in."""
     text = " ".join([LINK.sub(lambda m: m[1], text), *(m[2] for m in LINK.finditer(text))])
     text = re.sub(r"\s*\n[\s>]*", " ", text)
-    text = re.sub(r"`(?=\w)", " ", text).replace("`", "")
+    text = re.sub(r"`(?=[\w-])", " ", text).replace("`", "")  # "`X`-based" is the name X, then a word
     return re.sub(r"\s+", " ", text)
 
 
@@ -115,9 +116,10 @@ def names(text: str) -> set[str]:
             continue
         found.update(m[2].partition("#")[0] for m in LINK.finditer(block))
         block = LINK.sub(lambda m: m[1], block)
-        # A code span cannot cross a table cell, so a stray backtick in one cell stays there.
-        cells = re.split(r"(?<!\\)\|", block) if block.startswith("|") else [block]
-        spans = [flat(m[2]).strip() for cell in cells for m in SPAN.finditer(cell)]
+        # A code span cannot cross a table cell, so a stray backtick in one cell stays there. The whole row
+        # is read too, for a span with a pipe that should have been escaped.
+        cells = re.split(r"(?<!\\)\|", block) if block.startswith("|") else []
+        spans = [flat(m[2]).strip() for piece in [*cells, block] for m in SPAN.finditer(piece)]
         found.update(s for s in spans if re.fullmatch(r"[\w$*./:-]*[A-Za-z][\w$*./:-]*", s))
         found.update(t for t in TAG.findall(flat(block)) if not re.fullmatch(r"\[[\w ]+\]", t))
         pieces += spans
@@ -129,7 +131,12 @@ def names(text: str) -> set[str]:
 
 
 def holds(haystack: str, name: str) -> bool:
-    return name in haystack and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", haystack) is not None
+    """Is the name there as itself, not as a piece of a longer one? A letter, digit, `_` or hyphen next to it
+    makes another name: `--org-name` is not `--org`, `load-rates-extra` is not `load-rates`. The other
+    characters a name may contain join names that stand on their own, so a part of the longer form is still
+    held: `/` (a path), `.` (`Object.Field`, a file's extension, also the end of a sentence), `:`
+    (`task:option`), `$` (`$$Name$IsStandard`) and `*` (a glob, also bold text)."""
+    return name in haystack and re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", haystack) is not None
 
 
 def blocks(text: str) -> list[tuple[bool, str]]:
@@ -191,7 +198,7 @@ def reachable(files: dict[str, str], skill: str) -> set[str]:
 
 
 def mentions(text: str, name: str) -> list[str]:
-    return [b for _, b in blocks(NOT_CONTENT.sub("", text)) if re.search(rf"(?<![\w-]){re.escape(name)}", b)]
+    return [b for _, b in blocks(NOT_CONTENT.sub("", text)) if holds(b, name)]
 
 
 def words(text: str) -> dict[str, str]:
@@ -322,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         return run(args)
     except Exception as exc:
         if args.notice:
-            print("WARN skill_coverage did not finish, so nothing was compared: "
+            print("WARN skill_coverage did not finish, so this report is incomplete: "
                   + " ".join(f"{type(exc).__name__}: {exc}".split()))
             return 0
         if not isinstance(exc, (OSError, tarfile.TarError)):
@@ -343,16 +350,21 @@ def run(args: argparse.Namespace) -> int:
     changed = [s for s in sorted(old) if old[s] != new.get(s) and (not args.skills or s in args.skills)]
     print(f"{len(changed)} changed skill(s) compared with {start[:9]}\n")
     warnings, lost_any = [], False
-    for skill in changed:
-        result = compare(skill, base, head)
-        report(skill, result, args.verbose)
-        for what, items in (("name(s) in no file of the skill any more", list(result["lost"])),
-                            ("file(s) deleted, renamed or moved out", result["files"])):
-            if items:
-                more = f" and {len(items) - SHOWN} more" if len(items) > SHOWN else ""
-                warnings.append(f"WARN {skill}: {len(items)} {what}: {', '.join(items[:SHOWN])}{more}")
-        lost_any = lost_any or bool(result["lost"])
-    print("\n".join(warnings + ([] if lost_any else ["No name was lost."])))
+    try:
+        for skill in changed:
+            result = compare(skill, base, head)
+            report(skill, result, args.verbose)
+            for what, items in (("name(s) in no file of the skill any more", list(result["lost"])),
+                                ("file(s) deleted, renamed or moved out", result["files"])):
+                if items:
+                    more = f" and {len(items) - SHOWN} more" if len(items) > SHOWN else ""
+                    warnings.append(f"WARN {skill}: {len(items)} {what}: {', '.join(items[:SHOWN])}{more}")
+            lost_any = lost_any or bool(result["lost"])
+    finally:  # a crash partway through keeps what was found
+        for line in warnings:
+            print(line)
+    if not lost_any:
+        print("No name was lost.")
     return 1 if lost_any and args.strict else 0
 
 

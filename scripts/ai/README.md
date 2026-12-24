@@ -578,6 +578,10 @@ It compares wording, not meaning. These show only in the text count and its `--v
 - a number that changed or went, such as a limit, whether or not its old value is still in another place;
 - a name that left the rule that needed it and stays somewhere else.
 
+A name is kept only as itself: `--org-name` does not stand in for `--org`. It does count as kept where it is
+one part of a longer path, `Object.Field` or `task:option`, so losing `Status` while `Order.Status` stays
+is not reported.
+
 A new skill has nothing to be compared with, so it is not examined.
 
 ```bash
@@ -589,8 +593,9 @@ python scripts/ai/check_skill_coverage.py --base origin/main --strict           
 
 The `skill_coverage` pr_gate check runs it with the gate's own `--base` and shows its WARN lines: one for
 each skill that lost a name, and one for each that lost a file. Neither fails the gate. The gate
-passes `--notice`, so an unknown base or a crash of the comparison is a notice too, and says that nothing
-was compared; so does a run with no base (`--all`, `--changed-files-from`). Only a script that cannot start
+passes `--notice`, so an unknown base or a crash of the comparison is a notice too: it says that the report
+is incomplete, after the WARN lines of the skills already compared. A run with no base (`--all`,
+`--changed-files-from`) says that nothing was compared. Only a script that cannot start
 or that times out fails, as for every check. Run by hand without `--notice`, exit 2 is a tool error: a
 ref git does not know, or a named skill that is not at the base, a new one included. Tests:
 `tests/test_check_skill_coverage.py`.

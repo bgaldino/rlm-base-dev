@@ -95,10 +95,27 @@ class Coverage(unittest.TestCase):
                          ["--all-of-it", ".agents/adapters/"])
 
     def test_a_longer_name_does_not_stand_in_for_a_shorter_one(self):
-        for longer in ("IsActiveNow", "WasIsActive"):
-            with self.subTest(longer):
+        for name, longer in (("IsActive", "IsActiveNow"), ("IsActive", "WasIsActive"), ("--org", "--org-name"),
+                             ("load-rates", "load-rates-extra"), ("load-rates", "re-load-rates"),
+                             ("load_rates", "load_rates--old"), ("load-rates", "load-rates-<x>"),
+                             ("load-rates", "load-rates-*"), ("org", "--org"), ("x.md", "x.md-old")):
+            with self.subTest(name=name, longer=longer):
                 self.setUp()
-                self.assertEqual(self.lost("Set `IsActive`.\n", f"Set `{longer}`.\n"), ["IsActive"])
+                self.assertEqual(self.lost(f"Set `{name}`.\n", f"Set `{longer}`.\n"), [name])
+
+    def test_a_name_is_held_whatever_stands_next_to_it(self):
+        for text in ("Then load-rates.", "Then load-rates, twice.", "(see load-rates)", "[load-rates]", "load-rates: go",
+                     "`load-rates`-based", "pre-`load-rates`", "`load-rates`--`other`", "**load-rates**", "load-rates - now",
+                     "`docs/load-rates`", "`load-rates/more`", "`load-rates.py`", "`Task.load-rates`", "`load-rates:all`",
+                     "`skill:load-rates`", "`$load-rates$x`", "`load-rates*`", "`\"load-rates\"`", "`-o x=load-rates`"):
+            with self.subTest(text):
+                self.setUp()
+                self.assertEqual(self.lost("Run `load-rates`.\n", text + "\n"), [])
+
+    def test_a_longer_name_in_another_skill_is_not_a_move(self):
+        self.write({"a/SKILL.md": "Use `--org`.\n", "b/SKILL.md": "B.\n"}, commit="base")
+        self.write({"a/SKILL.md": "Use it.\n", "b/SKILL.md": "Use `--org-name`.\n"})
+        self.assertIn("names: 1 at the base, 1 lost, 0 moved", self.run_main()[1])
 
     def test_source_tags_are_names_with_their_dates(self):
         self.assertEqual(self.lost(
@@ -123,6 +140,10 @@ class Coverage(unittest.TestCase):
         for text in ("Used in ``when `x` is`` and then `load_rates`.",
                      "| Used in ``when `x`: `` clauses | then `load_rates` |",
                      "| a stray ` here | then `load_rates` |",
+                     "| `this \\| load_rates` | x |",
+                     "| x | `this\\|load_rates\\|that` | x |",
+                     "| `this | load_rates` | an unescaped pipe |",
+                     "| a stray ` here | `this\\| load_rates` | x |",
                      "- a stray ` here\n- then `load_rates`",
                      "+ a stray ` here\n+ then `load_rates`",
                      "1) a stray ` here\n2) then `load_rates`",
@@ -259,10 +280,23 @@ class Coverage(unittest.TestCase):
         self.assertIn("1 described with fewer words (--verbose lists them)\n\n", self.run_main()[1])
         out = self.run_main("--verbose")[1]
         self.assertIn("1 described with fewer words\n  words  references/full.md: amendment, help, left, months\n", out)
+        # A longer file name is another file: its entry does not describe this one.
+        self.write({"b/SKILL.md": "- `x.json`: one.\n- `x.json-old`: about zebras.\n",
+                    "b/assets/x.json": "{}\n"}, commit="two")
+        self.git("tag", "-f", "base")
+        self.write({"b/SKILL.md": "- `x.json`: one.\n"})
+        self.assertIn("0 described with fewer words", self.run_main("b")[1])
+        self.git("tag", "-f", "base", "two~1")
         # Said again anywhere in SKILL.md, or in a README.md that lists the files, the route is back.
         self.write({"a/SKILL.md": "- [`full.md`](references/full.md): the total, with help.\n"
                                   "- [`other.md`](references/other.md): a ramp.\n",
                     "a/examples/README.md": "The month left on amendments: `full.md`.\n"})
+        self.assertIn("0 described with fewer words", self.run_main()[1])
+
+    def test_a_readme_is_not_described_by_an_entry(self):
+        self.write({"a/SKILL.md": "Read `examples/README.md` about zebras.\n", "a/examples/README.md": "R.\n"},
+                   commit="base")
+        self.write({"a/SKILL.md": "Read `examples/README.md`.\n"})
         self.assertIn("0 described with fewer words", self.run_main()[1])
 
     # The run itself
@@ -305,20 +339,28 @@ class Coverage(unittest.TestCase):
         self.assertIn("0 changed skill(s)", self.run_main()[1])
         self.assertEqual(self.run_main("new")[0], 2)
 
-    def test_notice_turns_an_error_and_a_crash_into_one_line(self):
+    def test_notice_turns_a_tool_error_into_one_line(self):
         self.write({"a/SKILL.md": "A.\n"}, commit="base")
         self.write({"a/SKILL.md": "B.\n"})
         code, out, _ = self.run_main("--notice", "--head", "no-such-ref")
         self.assertEqual((code, len(out.splitlines())), (0, 1))
-        self.assertIn("WARN skill_coverage did not finish, so nothing was compared: OSError: git merge-base", out)
+        self.assertIn("WARN skill_coverage did not finish, so this report is incomplete: OSError: git merge-base", out)
 
-        def broken(*_):
-            raise ValueError("two\nlines")
-        self.addCleanup(setattr, cover, "compare", cover.compare)
-        cover.compare = broken
+    def test_a_crash_partway_keeps_what_was_found(self):
+        self.write({"a/SKILL.md": "Run `load_a`.\n", "b/SKILL.md": "B.\n"}, commit="base")
+        self.write({"a/SKILL.md": "A.\n", "b/SKILL.md": "Bb.\n"})
+
+        def broken(skill, *sides):
+            if skill == "b":
+                raise ValueError("two\nlines")
+            return real(skill, *sides)
+        real, cover.compare = cover.compare, broken
+        self.addCleanup(setattr, cover, "compare", real)
         code, out, _ = self.run_main("--notice")
-        self.assertEqual((code, out.count("WARN ")), (0, 1))
-        self.assertIn("compared: ValueError: two lines\n", out)
+        self.assertEqual(code, 0)
+        self.assertEqual([line for line in out.splitlines() if line.startswith(("WARN", "No name"))],
+                         ["WARN a: 1 name(s) in no file of the skill any more: load_a",
+                          "WARN skill_coverage did not finish, so this report is incomplete: ValueError: two lines"])
         with self.assertRaises(ValueError):
             self.run_main()
 
@@ -350,7 +392,7 @@ class Gate(unittest.TestCase):
     def test_an_unknown_base_is_a_notice_and_a_failed_run_is_not_hidden(self):
         code, out, _ = pr_gate.resolve(self.check, "no-such-ref")()
         self.assertEqual((code, len(out.splitlines())), (0, 1), out)
-        self.assertIn("WARN skill_coverage did not finish, so nothing was compared: OSError: git merge-base no-such-ref",
+        self.assertIn("WARN skill_coverage did not finish, so this report is incomplete: OSError: git merge-base no-such-ref",
                       pr_gate.pass_notice(self.check, out))
         self.addCleanup(setattr, pr_gate, "run", pr_gate.run)
         pr_gate.run = lambda cmd: (1, "timed out after 9s", 9.0)
