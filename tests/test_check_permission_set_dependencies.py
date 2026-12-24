@@ -44,7 +44,9 @@ def check(*blocks, no_label=False):
 
 class PermissionSetDependencies(unittest.TestCase):
     def test_account_read_without_contact_fails(self):
-        self.assertEqual(len(check(perm("Account", allowRead=True))), 1)
+        found = check(perm("Account", allowRead=True))
+        self.assertEqual(len(found), 1)
+        self.assertIn("person accounts", found[0])
 
     def test_account_read_with_contact_read_passes(self):
         self.assertEqual(check(perm("Account", allowRead=True), perm("Contact", allowRead=True)), [])
@@ -124,8 +126,9 @@ class PermissionSetDependencies(unittest.TestCase):
                                perm("Product2", allowRead=True)), [])
 
     def test_parent_reached_only_through_a_multi_parent_lookup_is_not_required(self):
-        found = check(perm("BillingBatchScheduler", allowRead=True, viewAllRecords=True))
-        self.assertEqual(found, [])
+        self.assertEqual(check(perm("BillingBatchScheduler", allowRead=True, viewAllRecords=True)), [])
+        found = check(perm("UsageEntitlementAccount", allowRead=True))
+        self.assertEqual([m for m in found if "Contract" in m], [])
 
     def test_deleted_and_untracked_files_are_handled(self):
         ps = "p.permissionset-meta.xml"

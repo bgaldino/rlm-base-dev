@@ -9,13 +9,15 @@ Contact") when a set grants read on an object but not on the objects it depends 
 patched that after a failed deploy in RLM_RenewalQuotes and RLM_BillingUI (Account without Contact)
 and in RLM_MFG_RCA (Entitlement without Account). This lint moves the failure to the PR.
 
-Account needs Contact because of the person accounts in the TSO orgs. Every other pair in the
+Account needs Contact because of the person accounts in the TSO orgs; an org without them accepts
+the set. Every other pair in the
 tables below was read from the platform: Tooling API `PermissionDependency`, object permission to
 object permission, for each object a permission set here names [Measured: 2026-12-24, Release 264
 scratch org]. The platform lists more pairs than it enforces. Left out are those that exist only
-through a required lookup with several possible parents (BillingBatchScheduler to PaymentBatchRunCriteria,
-UsageEntitlementAccount to Contract): permission sets here deploy without them. Leave out any
-further pair of that kind.
+through a required lookup with several possible parents (BillingBatchScheduler to
+PaymentBatchRunCriteria, UsageEntitlementAccount to Contract): permission sets here deploy without
+them. Leave out any further pair of that kind. An object that no set granted on that date is not
+checked, so add its pairs when a set first grants it.
 
 Scope: every tracked or untracked-not-ignored `*.permissionset-meta.xml` (the gate selects on a
 new, unstaged one), except the generated `unpackaged/post_ux/`.
@@ -119,6 +121,8 @@ REQUIRES_READ_ONLY = {
     "ProductRampSegment": ("Product2",),
     "ProductUsageResource": ("Product2",),
 }
+# Added to the message of a pair that only some orgs enforce.
+NOTES = {("Account", "Contact"): " in an org with person accounts, such as a TSO"}
 
 
 def objects_with(root, flags):
@@ -141,9 +145,10 @@ def violations(path):
         for child in sorted(granted):
             for parent in (p for table in tables for p in table.get(child, ())):
                 if parent not in granted:
-                    problems.append(f"{path}: grants {child} {level} without {parent} {level}. The "
-                                    f"deploy fails because {child} depends on {parent}; set {fix} true "
-                                    f"in an objectPermissions block for {parent}.")
+                    problems.append(f"{path}: grants {child} {level} without {parent} {level}. "
+                                    f"{child} depends on {parent}{NOTES.get((child, parent), '')}, and "
+                                    f"the deploy fails without it; set {fix} true in an "
+                                    f"objectPermissions block for {parent}.")
     return problems
 
 
