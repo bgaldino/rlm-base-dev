@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **297** Markdown files under `skills/`
+- Skills inventoried: **302** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -35,6 +35,8 @@
 - `skills/advanced-approvals/references/rule-based-auto-approvals.md`
 - `skills/apex-authoring/SKILL.md`
 - `skills/apex-security-hardening/SKILL.md`
+- `skills/apex-security-hardening/references/gotchas.md`
+- `skills/apex-security-hardening/references/without-sharing-api-68.md`
 - `skills/asset-lifecycle-changes/SKILL.md`
 - `skills/asset-lifecycle-changes/references/amend-contract-assets.md`
 - `skills/asset-lifecycle-changes/references/amendments-and-attributes.md`
@@ -68,6 +70,7 @@
 - `skills/build-harness/references/org-lifetime-and-parallel-runs.md`
 - `skills/build-harness/references/run-artifacts-and-flakes.md`
 - `skills/build-harness/references/snapshot-orgs.md`
+- `skills/build-harness/references/tui-org-creation.md`
 - `skills/cci-orchestration/SKILL.md`
 - `skills/cci-orchestration/references/common-workflows.md`
 - `skills/cci-orchestration/references/custom-task-authoring.md`
@@ -276,6 +279,7 @@
 - `skills/robot-testing/SKILL.md`
 - `skills/robot-testing/references/live-ui-checks.md`
 - `skills/robot-testing/references/patterns.md`
+- `skills/robot-testing/references/session-urls.md`
 - `skills/robot-testing/references/setup-ui-shadow-dom.md`
 - `skills/salesforce-contracts/SKILL.md`
 - `skills/salesforce-contracts/references/content-and-migration.md`
@@ -287,6 +291,7 @@
 - `skills/schema-validation/references/release-data-plan-audit.md`
 - `skills/setup-tiers/SKILL.md`
 - `skills/setup/SKILL.md`
+- `skills/setup/references/connect-troubleshooting.md`
 - `skills/setup/references/installs.md`
 - `skills/setup/references/salesforce-plugin.md`
 - `skills/sfdmu-data-plans/SKILL.md`

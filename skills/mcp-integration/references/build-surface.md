@@ -50,6 +50,8 @@ paths resolve against the repo root. `write_connector_config.py` replaces only t
 
 ## Gateway Endpoints
 
+Gateway-endpoint research credit: the `feature/mcp-servers` branch.
+
 Default (org-pinned), verified 2026-10-17 on a production My Domain for
 `platform/headless-360`, `industries/revenue-cloud` and `custom/<name>`:
 

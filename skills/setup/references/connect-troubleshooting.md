@@ -1,7 +1,7 @@
 # When Connecting an Org Does Not Go as Written
 
 Sub-file of [`SKILL.md`](../SKILL.md), for its steps 4 and 5. Its rules still hold here: the person types every credential, and
-no username, org id or URL goes into the chat.
+you put no username, org id or URL in your replies.
 
 ## Reading the list
 
@@ -42,7 +42,7 @@ If the query of step 5 fails, read the error before you act on it:
 
 ## The scripts check fails
 
-It prints a count, such as `42 decision table(s), 8 usageType(s):`. `(no decision tables found)` also
-means the scripts work; the org has none, or the user cannot see them. If it fails while the query
-above worked, the connection is fine: the org may not have Revenue Cloud, or the user may lack access
+Step 5's second command runs `scripts/decision_tables/list_decision_tables.py`. It prints a count, such as `42 decision table(s), 8 usageType(s):`. `(no decision tables found)` also
+means the scripts work; the org has none, or the user cannot see them. If it fails while step 5's
+query worked, the connection is fine: the org may not have Revenue Cloud, or the user may lack access
 to it [inferred]. Report the error the same way, and do not change permissions to get past it.

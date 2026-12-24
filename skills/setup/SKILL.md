@@ -28,9 +28,6 @@ approves each install and does the signing in. It works on macOS and Linux. At t
 `workstation` door of [`setup-tiers`](../setup-tiers/SKILL.md) is open, or you have said
 which part is still missing and what works without it.
 
-When Salesforce's own plugin is installed, this skill uses it for the `sf` part and does the rest itself: see
-[below](#when-salesforces-own-plugin-is-installed).
-
 ## Quick Rules
 
 1. **Look first, and install nothing that is already there.** If everything is present, the
@@ -223,6 +220,7 @@ block, or a browser page saying the app is blocked or needs approval.
 sf data query --target-org <alias> --result-format csv --query "SELECT IsSandbox, OrganizationType, TrialExpirationDate FROM Organization"
 ```
 
+Salesforce's own plugin may add a "skills-first" advisory. It blocks nothing here; carry on.
 Read the answer in this order and take the first line that fits:
 
 | Answer | It is |
@@ -272,11 +270,11 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
    skills will be in the list (`references/installs.md`).
 6. What the `build` door would add: creating and building orgs, loading data and running `cci`
    tasks. If they want that, go on with [`toolchain`](../toolchain/SKILL.md). It installs much
-   more, so ask first.
+   more: ask first.
 
 ## When Salesforce's own plugin is installed
 
-**Read [`salesforce-plugin.md`](references/salesforce-plugin.md) before you use the `salesforce-development` plugin.** In short:
+**When the `salesforce-development` plugin is installed, read [`salesforce-plugin.md`](references/salesforce-plugin.md) first.** In short:
 
 - **It can check, install and update `sf`.** Its scan contacts the default org, if one is set, and can print
   that org's name: find out first, and ask.

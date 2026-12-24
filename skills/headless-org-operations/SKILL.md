@@ -172,8 +172,8 @@ metadata deploy or retrieve; choose Apex when the runner can only execute anonym
 
 For a person with neither a runner nor the `sf` CLI, an agent that has a Salesforce MCP Server connector on a
 prepared org (`mcp`, which is not the build's `mcp` feature flag) can reach that one org; it is not a fleet route.
-**None of this skill's queries, snippets or operations was run through it**: SOQL reads and one record create were
-measured, update, delete, anonymous Apex, metadata and assignments were not. **Before using it, read
+**None of this skill's queries, snippets or operations was run through it**: on one scratch org with one client, SOQL
+reads and one record create were measured; update, delete, anonymous Apex, metadata and assignments were not. **Before using it, read
 [what it covers for this skill](references/operations.md#through-a-salesforce-mcp-server-connector)**, then
 [mcp-door.md](../mcp-integration/references/mcp-door.md), *Writes* and *Org read-back*, before any write.
 

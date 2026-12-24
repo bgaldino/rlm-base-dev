@@ -46,8 +46,6 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   [build-surface.md](references/build-surface.md). From *Standing It Up* on, the sections are
   about this path unless they name the Salesforce MCP Server.
 
-Gateway-endpoint research credit: the `feature/mcp-servers` branch.
-
 ## Quick Rules
 
 1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface,
@@ -65,7 +63,7 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
    step.** `deploy_post_mcp` deploys the ECA; `deploy_post_mcp_custom` deploys the clone
    invocable and its permission set (`RLM_McpSalesTransactions`); `assign_permission_sets`
    grants it to the running user; `configure_mcp_servers` is the non-metadata step. Of the server
-   records only `McpServerDefinition` is deployable metadata; the activations (`McpServerAccess`)
+   records only `McpServerDefinition` (its tools and bindings inline) is deployable metadata; the activations (`McpServerAccess`)
    are Tooling-only, which is why that step exists.
    Which record type holds what: [build-surface.md](references/build-surface.md#record-types-metadata-or-tooling).
 3. **`configure_mcp_servers` is idempotent and reports what it did.** Every write checks
@@ -93,7 +91,7 @@ Gateway-endpoint research credit: the `feature/mcp-servers` branch.
    class access: `prepare_mcp` grants `RLM_McpSalesTransactions` to
    the running user only, so assign it to every other MCP user (see *Standing It Up*), or
    their `cloneSalesTransaction` call fails while the rest of the server works.
-   `RLM_McpClient` carries the `mcp_api` scope, which a new ECA cannot add from 264.15 and
+   `RLM_McpClient` carries the `mcp_api` scope, which a new ECA cannot add from 264.15 [Platform roadmap, not measured] and
    an existing one keeps only until 2027-12-08; the Salesforce MCP Server authenticates a
    registered agent instead (Quick Rule 10).
 8. **The custom server is optional and temporary.** It exists because no hosted server
@@ -174,8 +172,8 @@ for destructive writes, readable errors), the three binding styles (`CONNECT`, `
 
 ## Standing It Up
 
-This section is the build path, from a full clone (`build`). A new ECA with the `mcp_api` scope is refused
-from 264.15; one already deployed works until 2027-12-08 (Quick Rules 1 and 7). The Salesforce MCP Server
+This section is the build path, from a full clone (`build`). Its ECA deploy is refused on an org
+created on 264.15 or later (Quick Rule 1); one already deployed works until 2027-12-08. The Salesforce MCP Server
 has no repo step to run: its agent is registered in the Headless Toolkit app and the server is activated in Setup
 (`references/salesforce-mcp-server.md`, *Registering an agent and connecting a client*).
 
