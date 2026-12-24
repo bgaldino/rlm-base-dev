@@ -282,7 +282,7 @@ Live-verified on an active version (v67.0).
 
 **Rule of thumb:** the platform lets you **INSERT** new artifacts on an
 active version (POST of nodes, attributes, mappings, tags, hydration-detail
-leaves), but **MODIFY / DELETE** an existing one is blocked — with two
+leaves), but **MODIFY / DELETE** an existing one is blocked — with three
 exceptions:
 
 1. `SObject REST PATCH sobjects/ContextNodeMapping/{id}` is silently
@@ -290,6 +290,8 @@ exceptions:
 2. The Connect node-mapping PATCH is not blocked — but its
    whole-body-replace semantics turn a partial payload into a silent delete
    of the omitted rows. This is worse than a hard block.
+3. `SObject REST DELETE sobjects/ContextAttributeMapping/{id}` (a leaf row) is
+   allowed.
 
 **To add one attribute→field binding, prefer the granular op, not the PATCH.**
 `scripts/context_service/definition/mutate_context.py --add-mapping

@@ -801,11 +801,11 @@ class LaunchChecks(unittest.TestCase):
 
     def test_each_failure_reaches_cli_exit(self):
         p = self.root / "README.md"
+        router = self.root / "skills/README.md"
         for path, content, label in [(self.skill, "# no metadata", "skill discovery metadata"),
                                      (p, "[bad](missing.md)", "skill navigation links"),
                                      (self.root / "AGENTS.md", "## AI Agent Skill Index\n\n- none\n", "skill index parity"),
-                                     (self.root / "skills/README.md",
-                                      "## Skill Router\n\n[CCI](cci-orchestration/SKILL.md)\n",
+                                     (router, router.read_text().replace("## Script Reference\n", "## Other\n"),
                                       "script reference parity"),
                                      (self.root / "AGENTS.md", "x" * 25001, "root instruction budget")]:
             before = path.read_text()

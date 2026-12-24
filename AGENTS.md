@@ -346,8 +346,8 @@ body under 18,000 characters by moving detail to `references/`; a new skill is f
 user question.
 
 Each skill needs **Quick Rules** and **Validation Checks**, with an **Org read-back** when
-it guides writes to an org (and sets `writes_org: "true"` in its `metadata`; `org_needs` there
-lists what an org must already hold); new ones also need **DO NOT**, **Entry Conditions** and
+it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); optional `org_needs`
+there lists what an org must already hold; new ones also need **DO NOT**, **Entry Conditions** and
 **Examples**, and `metadata` front matter from which `python scripts/ai/generate_skill_manifest.py`
 writes this list, the router and the manifest (see `skill-authoring`). Sub-files are listed only
 in their parent `SKILL.md`.
@@ -361,8 +361,9 @@ that skill rather than guessing flags.
 Before changing a context definition or chaining Context Service calls, read `context-service`.
 On an *active* version many modifications and deletions are blocked (`RECORD_UPDATE_FAILED`):
 deactivate first. One that is not blocked, a PATCH of `context-node-mappings`, silently removes
-the sibling attribute mappings it does not repeat. A runtime `contextId` does not survive separate
-CLI calls. Persist is **async**: confirm via `AsyncOperationTracker`, not the returned `referenceId`.
+the sibling attribute mappings it does not repeat. By default a runtime `contextId` is a
+request-scoped opaque handle that does not survive separate CLI calls. Persist is **async**: confirm
+via `AsyncOperationTracker`, not the returned `referenceId`.
 
 Every agent obeys `.cursor/rules/analysis-artifacts.mdc`; the rule-to-skill table
 is in `skills/README.md`.
@@ -370,4 +371,4 @@ is in `skills/README.md`.
 ## Documentation Conventions
 
 All `.md` files under `docs/` use **lower-kebab-case** filenames; which folder takes which
-content is in [docs/index.md → Where a new document goes](docs/index.md#where-a-new-document-goes).
+content is in [Where a new document goes](docs/index.md#where-a-new-document-goes).

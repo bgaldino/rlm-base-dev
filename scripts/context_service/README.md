@@ -363,8 +363,8 @@ opaque platform error mid-teardown), all **live-verified** on v67.0:
   the `__c` layer) artifacts are removable. The script refuses the target *and*
   refuses a cascade that would touch an inherited dependent.
 - **Active-state guard** — the platform blocks **every** structural delete
-  (whole-definition down to a single custom tag) while the version is active
-  (`RECORD_UPDATE_FAILED`: "Cannot modify/delete an active context definition").
+  this script sends (Connect API, whole-definition down to a single custom tag)
+  while the version is active (`RECORD_UPDATE_FAILED`: "Cannot modify/delete an active context definition").
   Confirmed live: a custom leaf-tag DELETE was blocked while active and
   succeeded once deactivated. `--deactivate-first` deactivates then deletes in
   one run; otherwise an active definition is refused. (Note the asymmetry:
@@ -430,7 +430,7 @@ Two op-specific guards, both **live-verified** on v67.0:
   fine to an inherited attribute/node mapping).
 - **Active-state guard (per-op) — the insert-vs-modify/delete asymmetry.** The
   platform allows **inserting a new artifact** on an active version but blocks
-  **modifying or deleting an existing one** (`RECORD_UPDATE_FAILED` "Cannot
+  many **edits and deletes of an existing one**, the three below included (`RECORD_UPDATE_FAILED` "Cannot
   modify/delete an active context definition"). So the pure inserts — `--add-tag`
   and `--add-mapping` — run on an active version, while `--set-transient`,
   `--set-default-mapping`, and `--remove-tag` require `--deactivate-first` (pair

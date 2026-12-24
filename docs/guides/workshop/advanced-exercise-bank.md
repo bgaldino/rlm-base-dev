@@ -437,7 +437,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   needs a node attribute and a mapping; `IsActive` is on the version and deactivation is
   blocked while consumers are active; many edits and deletes on an active version
   are blocked, inserts apply in place.
-- **Go further:** why a runtime `contextId` cannot be reused across separate CLI calls.
+- **Go further:** why a runtime `contextId` cannot, by default, be reused across separate CLI calls.
 
 ---
 
