@@ -1,0 +1,90 @@
+# Orchestration Timing, Exit Codes and the Convergent Reset
+
+Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1` or `2` or a wait of
+your own ends too early, when a commitment rate or an overage amount looks wrong, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged.
+
+## When a period closes
+
+**Book usage into a PAST period.** Drawdown and final rating settle only when a
+period *completes*. A period is picked up for summarising once its end is less than one
+day after the run time (and it has started); run the orchestration after that. Running it
+earlier in the same period (more than about a day before the end) creates nothing, so a demo
+cannot settle the current period early. No other completion trigger was found
+[Platform behaviour, traced in part]. The platform's own orchestration and scheduled
+flow templates are Draft with a one-time schedule, so nothing runs them automatically.
+This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
+Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
+so a scheduled run can close an eligible period on its own. A backdated asset's
+past periods are eligible as soon as it exists, so record their usage before the next
+daily run (00:00 UTC); otherwise that run closes them empty, as a first manual pass
+would (Example 1, step 3) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
+period dates can be edited.
+
+## How `orchestrate` decides it is done
+
+The command polls the rating jobs itself, so exit `0` already covers them; treat exit
+`1` as "check again", not as a failed run. Contract is stated at the top of
+`scripts/qb_usage.py`. The chain runs its steps a few seconds apart, ending with
+`Create_Liable_Summary_v4`, so between two steps nothing is running yet rating is not done.
+Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) with no job
+running and none created between them. Once no journal is pending, later passes stop re-running
+orchestration and only poll: each run restarts the chain, so re-running it every pass kept
+the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
+previous one is the case the exit code cannot cover, so confirm before verifying
+(the `BatchJob` query in [SKILL.md](../SKILL.md#3-orchestrate)).
+
+That query keys on **status, not job name** — deliberately, and so does the script. The
+`_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a
+hand-written wait keyed to a name matches nothing and reads as "rating finished" the
+moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the
+measured timings.
+
+## Why the reset converges
+
+This covers `clearUsageData.apex` and `RLM_AccountUtilities.delAccountRelatedObjects`.
+
+Both use a **convergent loop** — attempt every object each round, stop when a round
+makes no progress — and both clamp each delete to the transaction's remaining DML
+row budget, reporting a partial teardown rather than throwing. Two consequences
+worth knowing:
+
+- **Re-run until the remaining counts read zero.** A partial teardown is expected on
+  a large graph and is real progress, not a failure. Account Utilities says so on
+  its result screen: a run that stops early asks to be run again.
+- **Usage teardown must sit outside any rollback boundary.** In
+  `RLM_AccountUtilities` it deliberately runs *before* the savepoint: inside it, one
+  later exception would roll back every usage row removed and the reset could never
+  converge across reruns.
+
+## Why a usage clear is not enough
+
+- **Re-testing the SAME period**: a usage clear is **not enough**. The clear drains
+  the summaries but leaves the period closed, so the next journals strand with
+  *"stranded behind a period that already closed"* and the graph reads zero while
+  `TransactionJournal` holds what you recorded. Reset the account and rebuild the
+  asset.
+- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it
+  drains the usage graph but does **not** delete `Asset` records, and
+  `build_quote_to_asset.py` matches on account + product, so a leftover asset for
+  the same SKU makes the next build ambiguous. Use the full per-account reset
+  (`RLM_AccountUtilities`, or Account Utilities in the org) first.
+
+## A commitment rate that is not live
+
+**DO NOT** assume a freshly sold commitment's rate is live on an org built before
+`Commitment_based_Rate_Adjustment` was added to the `CreateAssetOrderEvent` refresh
+chain (`RLM_Platform_Event_CreateAssetOrderEvent_Stamp_Asset_Renewal_Info`). That flow now
+queues the table's refresh on order activation with the asset and binding-object tables
+in the chain (it ran as the activating user and refreshed for a non-admin [Measured: 2026-11-18, 264, scratch,
+one org]; see decision-tables rule 1), but on an older org
+nothing re-syncs the table and consumption rates at the undiscounted anchor rate with no
+error. Check `LastSyncDate` is after the `AssetRateAdjustment` rows
+
+## A zero overage amount
+
+**DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
+commitment as "nothing to bill" when its rated summary is non-zero. The platform's
+`Create_Liable_Summary_v4` DPE bills that overage as 0 (an `ISNULL` branch on the missing
+commitment rate). `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
+built earlier needs that task run by hand, then the row reset to `LiableSummaryComplete`
+and orchestrated again [Measured: 2026-12-07, 264, scratch, one org; todo 047]

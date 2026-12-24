@@ -22,14 +22,13 @@ metadata:
 
 Use this skill when work involves **metered/consumption products**: building assets
 that carry usage entitlements, recording usage, driving rating and drawdown,
-verifying the result, or resetting it. It covers the QuantumBit consumption demo and
-the general Revenue Cloud usage model behind it.
+verifying the result, or resetting it, for the QuantumBit consumption demo and
+the general usage model behind it.
 
 The defining hazard of this domain: **almost every mistake is silent.** A wrong
 ordering does not error — it produces a rated summary of zero, or a plausible price
 that is not the one you configured. Assume nothing worked until a validator says so.
 
-Objects and fields: `skills/revenue-cloud-data-model/references/domains/usage.md`.
 Scenarios and worked arithmetic: `docs/guides/qb-consumption-demo-scenarios.md`.
 End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 
@@ -38,19 +37,12 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
    Getting this wrong is unrecoverable for that period.
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
-   period *completes*. A period is picked up for summarising once its end is less than one
-   day after the run time (and it has started); run the orchestration after that. Running it
-   earlier in the same period (more than about a day before the end) creates nothing, so a demo
-   cannot settle the current period early. No other completion trigger was found
-   [Platform behaviour, traced in part]. The platform's own orchestration and scheduled
-   flow templates are Draft with a one-time schedule, so nothing runs them automatically.
-   This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
-   Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
-   so a scheduled run can close an eligible period on its own. A backdated asset's
+   period *completes*. Run the orchestration once the period's end is less than one day after the run time; run
+   earlier, it creates nothing, so a demo cannot settle the current period early
+   [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is deployed Active with a
+   Daily schedule, so a scheduled run can close an eligible period on its own. A backdated asset's
    past periods are eligible as soon as it exists, so record their usage before the next
-   daily run (00:00 UTC); otherwise that run closes them empty, as a first manual pass
-   would (Example 1, step 3) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
-   period dates can be edited.
+   daily run (00:00 UTC); otherwise that run closes them empty `[inferred]`. [Evidence, and what is not established](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Orchestrate several times.** One pass does not settle the pipeline —
@@ -76,18 +68,14 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   reset and an asset rebuild
 - **DO NOT** assume a freshly sold commitment's rate is live on an org built before
   `Commitment_based_Rate_Adjustment` was added to the `CreateAssetOrderEvent` refresh
-  chain (`RLM_Platform_Event_CreateAssetOrderEvent_Stamp_Asset_Renewal_Info`). That flow now
-  queues the table's refresh on order activation with the asset and binding-object tables
-  in the chain (it ran as the activating user and refreshed for a non-admin [Measured: 2026-11-18, 264, scratch,
-  one org]; see decision-tables rule 1), but on an older org
-  nothing re-syncs the table and consumption rates at the undiscounted anchor rate with no
+  chain: nothing there re-syncs the table, and consumption rates at the undiscounted anchor rate with no
   error. Check `LastSyncDate` is after the `AssetRateAdjustment` rows
+  ([detail](references/orchestration-and-reset.md#a-commitment-rate-that-is-not-live))
 - **DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
-  commitment as "nothing to bill" when its rated summary is non-zero. The platform's
-  `Create_Liable_Summary_v4` DPE bills that overage as 0 (an `ISNULL` branch on the missing
-  commitment rate). `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
+  commitment as "nothing to bill" when its rated summary is non-zero: the platform's liable-summary job bills that
+  overage as 0. `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
   built earlier needs that task run by hand, then the row reset to `LiableSummaryComplete`
-  and orchestrated again [Measured: 2026-12-07, 264, scratch, one org; todo 047]
+  and orchestrated again ([detail](references/orchestration-and-reset.md#a-zero-overage-amount))
 - **DO NOT** read a non-zero `UsageRatableSummary.OverageQuantity` as commitment
   exhaustion — on ordinary rows it mirrors `TierQuantity` and means "beyond the
   included allowance"
@@ -102,8 +90,6 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   live and record it
 - **DO NOT** wrap a usage teardown in a savepoint that rolls back on failure — the
   rollback hides all progress and you will chase a different error every run
-
----
 
 ## Entry Conditions
 
@@ -121,8 +107,6 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 | Change the rating/rates SFDMU plans themselves | Partly | Also read `sfdmu-data-plans/SKILL.md`. |
 | Wire a pricing procedure or lookup step | No | Use `pricing-wiring/SKILL.md`. |
 
----
-
 ## The Pipeline
 
 ```
@@ -135,8 +119,6 @@ orchestrate (xN)    → UsageSummary → UsageRatableSummary
 verify              → amount = qty × rate, commitment before grant
 ```
 
-Each stage is covered below; the two detailed stages have sub-files.
-
 ### 1. Build the asset — [building-usage-assets.md](references/building-usage-assets.md)
 
 Usage needs an asset carrying entitlements, and the interesting cases are
@@ -144,8 +126,7 @@ Usage needs an asset carrying entitlements, and the interesting cases are
 state reproducibly. Read the sub-file before touching quote creation — it records
 which v67.0 endpoints are gone and the billing-frequency rule for TermDefined lines
 ([billing-setup](../billing-setup/SKILL.md) item 3). Use Place, as the script
-does: direct `QuoteLineItem` DML gives un-priced, inconsistent lines without the derived
-children (`scripts/df_workshop/README.md` → *Why replay, not DML*).
+does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
 
 ### 2. Record usage
 
@@ -174,26 +155,18 @@ jobs. **Branch on the exit code, not on the last line of output:**
 | `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded |
 
 The command polls the rating jobs itself, so exit `0` already covers them; treat exit
-`1` as "check again", not as a failed run. Contract is stated at the top of
-`scripts/qb_usage.py`. The chain runs its steps a few seconds apart, ending with
-`Create_Liable_Summary_v4`, so between two steps nothing is running yet rating is not done.
-Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) with no job
-running and none created between them. Once no journal is pending, later passes stop re-running
-orchestration and only poll: each run restarts the chain, so re-running it every pass kept
-the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
-previous one is the case the exit code cannot cover, so confirm before verifying:
+`1` as "check again", not as a failed run. A rating step that starts more than `--quiet-window` (default 60 seconds) after
+the previous one escapes the exit code, so confirm before verifying:
 
 ```bash
 sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 ```
 
-That query keys on **status, not job name** — deliberately, and so does the script. The
-`_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a
-hand-written wait keyed to a name matches nothing and reads as "rating finished" the
-moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the
-measured timings.
+Key any wait on **status, not job name**: a wait keyed to a name absent from the org matches nothing and reads as "rating
+finished" at once. How the command decides, and measured timings:
+[orchestration-and-reset.md](references/orchestration-and-reset.md#how-orchestrate-decides-it-is-done).
 
-Watch for batch failures rather than assuming success —
+Watch for batch failures; do not assume success —
 `troubleshooting/references/usage-and-billing-errors.md` → *Async rating/entitlement batch failed*.
 
 ### 4. Verify — [verification.md](references/verification.md)
@@ -212,23 +185,15 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>   # org
 Per-account, the in-org utility is `RLM_AccountUtilities.delAccountRelatedObjects`
 (destructive: it clears the account's transactional records **and** its usage graph).
 It is **admin-only**: a user without Modify All Data and View All Data is refused before
-anything is read, and `RLM_UtilitiesPermset` is not what enables it. Detail, delete
-blockers and the junction rule: [usage-operations.md](references/usage-operations.md).
+anything is read, and `RLM_UtilitiesPermset` does not enable it. Detail,
+delete blockers and the junction rule: [usage-operations.md](references/usage-operations.md).
 
-Both use a **convergent loop** — attempt every object each round, stop when a round
-makes no progress — and both clamp each delete to the transaction's remaining DML
-row budget, reporting a partial teardown rather than throwing. Two consequences
-worth knowing:
+Both use a **convergent loop** and clamp each delete to the transaction's remaining DML row budget:
 
 - **Re-run until the remaining counts read zero.** A partial teardown is expected on
-  a large graph and is real progress, not a failure. Account Utilities says so on
-  its result screen: a run that stops early asks to be run again.
-- **Usage teardown must sit outside any rollback boundary.** In
-  `RLM_AccountUtilities` it deliberately runs *before* the savepoint: inside it, one
-  later exception would roll back every usage row removed and the reset could never
-  converge across reruns.
-
----
+  a large graph and is real progress, not a failure.
+- **Usage teardown must sit outside any rollback boundary.** Why:
+  [orchestration-and-reset.md](references/orchestration-and-reset.md#why-the-reset-converges).
 
 ## How Drawdown Actually Works
 
@@ -251,8 +216,6 @@ you cannot tell from runtime data which applied:
 
 **Commit and Pack are opposites.** A Commit product *discounts* a rate and carries no
 grant; a Pack product *adds* allowance and carries a grant but no commitment policy.
-
----
 
 ## Examples
 
@@ -290,24 +253,15 @@ Pick the tool by what must survive:
   one, so deleting them strands a rate-less asset. Set
   `DELETE_ASSET_RATE_CARD_ENTRIES = true` only when reloading `qb-rates` or when
   the assets are going away too.
-- **Re-testing the SAME period**: a usage clear is **not enough**. The clear drains
-  the summaries but leaves the period closed, so the next journals strand with
-  *"stranded behind a period that already closed"* and the graph reads zero while
-  `TransactionJournal` holds what you recorded. Reset the account and rebuild the
-  asset.
-- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it
-  drains the usage graph but does **not** delete `Asset` records, and
-  `build_quote_to_asset.py` matches on account + product, so a leftover asset for
-  the same SKU makes the next build ambiguous. Use the full per-account reset
+- **Re-testing the SAME period**: a usage clear is **not enough**; the period stays closed and the next journals
+  strand. Reset the account and rebuild the asset.
+- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records,
+  and a leftover asset for the same SKU makes the next build ambiguous. Use the full per-account reset
   (`RLM_AccountUtilities`, or Account Utilities in the org) first.
-
-Re-run either until the reported remaining counts read 0.
 
 If a reset fails with a delete error, do not add another ordered delete step —
 confirm the teardown is a convergent loop and that no savepoint is discarding its
 progress.
-
----
 
 ## Validation Checks
 
@@ -330,7 +284,7 @@ Before a PR that touches usage data or behaviour:
 ### Org read-back
 
 Record `SELECT COUNT() FROM TransactionJournal WHERE UsageType = 'UsageManagement'` before each
-write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
+write below, as `N0`.
 
 - **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
   itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
@@ -340,10 +294,9 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
   in [verification.md](references/verification.md).
 - **Record usage** (`consumeUsageProfile.apex`). Wait for: none (synchronous). Read the script's
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
-  `Pending`. The script's per-journal quantities and `USAGE_DATE` are not read back here; the arithmetic
-  is checked by the rated results below.
+  `Pending`. Per-journal quantities and `USAGE_DATE` are not read back here; the rated results below check the arithmetic.
 - **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
-  returning no rows (it lists only jobs not yet in a final status; rows still running after about 15 minutes, a limit
+  returning no rows (rows still running after about 15 minutes, a limit
   and not a measured duration, are a failure). Also query
   `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
@@ -359,12 +312,9 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
 
 ## Related Skills
 
-- **Rate Management** — `skills/rate-management/SKILL.md` (rate cards, rating procedures)
+- `skills/rate-management/SKILL.md`, `skills/sfdmu-data-plans/SKILL.md`,
+  `skills/troubleshooting/SKILL.md`, `skills/txn-data-harness/SKILL.md` (transaction demo data, invoices),
+  `skills/pricing-wiring/SKILL.md`, `skills/revenue-cloud-docs/SKILL.md` (grounding)
 - **Usage setup** — [usage-setup.md](references/usage-setup.md)
 - **Operating, resetting and reading usage** — [usage-operations.md](references/usage-operations.md)
-- **Data model** — `skills/revenue-cloud-data-model/references/domains/usage.md`
-- **SFDMU plans** — `skills/sfdmu-data-plans/SKILL.md`
-- **Troubleshooting** — `skills/troubleshooting/SKILL.md`
-- **Transaction demo data (invoices)** — `skills/txn-data-harness/SKILL.md`
-- **Pricing wiring** — `skills/pricing-wiring/SKILL.md`
-- **Grounding sources** — `skills/revenue-cloud-docs/SKILL.md`
+- **Timing, exit codes, reset loop** — [orchestration-and-reset.md](references/orchestration-and-reset.md)

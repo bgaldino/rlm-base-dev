@@ -51,6 +51,9 @@ Monthly, and Term Annual — so `--selling-model` picks which `PricebookEntry` t
 Choosing the wrong one produces a validation error that names the *field*, not the model,
 which sends you looking in the wrong place.
 
+Use Place, as the script does: direct `QuoteLineItem` DML gives un-priced, inconsistent lines without the derived
+children (`scripts/df_workshop/README.md` → *Why replay, not DML*).
+
 Frequency rules and measured rows: [billing-setup](../../billing-setup/SKILL.md).
 
 ⚠ **Type is not unique.** `Term Monthly` and `Term Annual` are both `TermDefined`, so
