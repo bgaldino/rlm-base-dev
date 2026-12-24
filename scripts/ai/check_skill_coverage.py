@@ -118,12 +118,14 @@ def names(text: str) -> set[str]:
         found.update(m[2].partition("#")[0] for m in LINK.finditer(block))
         block = LINK.sub(lambda m: m[1], block)
         # A code span cannot cross a table cell, so a stray backtick in one cell stays there. The whole row
-        # is read too, for a span with a pipe that should have been escaped. When a backtick of the row has no
-        # partner, the text between two spans can be read as a span: the space at each of its ends tells.
+        # is read too, for a span with a pipe that should have been escaped. In a reading that leaves a
+        # backtick without a partner, a "span" with a space at each end is the text between two spans.
         cells = re.split(r"(?<!\\)\|", block) if block.startswith("|") else []
-        stray = any("`" in SPAN.sub("", cell) for cell in cells)
-        spans = [flat(m[2]).strip() for piece in [*cells, block] for m in SPAN.finditer(piece)
-                 if not (stray and m[1] == "`" and m[2][0] == m[2][-1] == " ")]
+        spans = []
+        for piece in [*cells, block]:
+            stray = bool(cells) and "`" in SPAN.sub("", piece)
+            spans += [flat(m[2]).strip() for m in SPAN.finditer(piece)
+                      if not (stray and m[1] == "`" and m[2][0] == m[2][-1] == " ")]
         found.update(s for s in spans if re.fullmatch(r"[\w$*./:-]*[A-Za-z][\w$*./:-]*", s))
         found.update(t for t in TAG.findall(flat(block)) if not re.fullmatch(r"\[[\w ]+\]", t))
         pieces += spans
