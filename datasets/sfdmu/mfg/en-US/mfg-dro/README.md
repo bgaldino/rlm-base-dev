@@ -54,12 +54,24 @@ FulfillmentTaskAssignmentRule.csv        # 0 records
 
 ## After a load
 
-The decomposition rules need no further step. The plan does not load `SourceIdentifier`, as `qb-dro` does not: the platform fills it from
-the rule's source product when a rule is created or updated (264, 2026-12-24).
+The decomposition rules need no further step. The plan does not load `SourceIdentifier` for these rules, as `qb-dro` does not: the
+platform fills it from the rule's source product when a rule is created or updated (264, 2026-12-24).
 
-Two cases need `cci task run update_product_fulfillment_decomp_rules --org <cci_alias>`, which saves every decomposition rule again:
+**If an earlier version of this plan was loaded more than once,** run `update_product_fulfillment_decomp_rules` once:
 
-- **An earlier version of this plan was loaded more than once.** It wrote product ids of the org the data came from into
-  `SourceIdentifier`. Loading this version does not correct them; running the task once does (264, 2026-12-24).
-- **You add a rule with a condition (`ConditionData`).** The platform creates that rule's rule set when the rule is saved again, not when
-  it is inserted. The six rules here have no condition, so their `ExecuteOnRuleId` is empty, and stays empty after the task.
+```bash
+cci task run update_product_fulfillment_decomp_rules --org <cci_alias>
+```
+
+That version wrote product ids of the org the data came from into `SourceIdentifier`. Loading this version does not correct them; the
+task does (264, 2026-12-24). It saves every decomposition rule in the org, your own included, so see
+[Updates and runtime](../../../../../skills/dro-plans/references/updates-and-runtime.md) before you use it for anything else.
+
+**Conditions:** the six rules have none, so their `ExecuteOnRuleId` is empty, and stayed empty after the task (264, 2026-12-24). To add
+one, put `ConditionData` in both the query and the CSV: neither this plan nor `qb-dro` queries it, so a value in the CSV alone is not
+loaded. The task was written for a 260 bug that left a rule inserted with its condition without a rule set. On 264 the rule set was
+created at insert ([measured 2026-12-15](../../../../../skills/dro-plans/references/updates-and-runtime.md#loading-conditions-and-scenario-rules)).
+That was not tried with this plan, so check `ExecuteOnRuleId` after the load.
+
+**Scenarios:** `ProductFulfillmentScenario` still loads `SourceIdentifier` and `SourceClassIdentifier`, as in `qb-dro`. Both are `#N/A` in
+the CSV and empty on all 11 scenarios in the org, and no reload changed a scenario (264, 2026-12-24).
