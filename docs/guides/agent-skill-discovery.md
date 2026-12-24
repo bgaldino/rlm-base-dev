@@ -261,8 +261,8 @@ What to expect:
 - **Not refused:** `sf data query` (it runs, with a line of advice), and `sf` calls that this repository's scripts
   and CumulusCI tasks make themselves.
 - **In Codex** these commands run. The plugin adds a line of advice, if you have trusted its hooks.
-- **Deploys and deletes have separate checks.** In both clients the plugin also looks at `sf project deploy` and
-  `sf project delete`. It can stop them on a production org, and on any org it cannot reach or identify (an expired
+- **Deploys and deletes have separate checks.** In Claude Code, and in Codex once you have trusted its hooks, the
+  plugin also looks at `sf project deploy` and `sf project delete`. It can stop them on a production org, and on any org it cannot reach or identify (an expired
   sign-in, or no target org). Loading a skill does not clear those checks, and the setting below does not change
   them. Your agent should tell you what the message says and wait for your answer.
 
@@ -281,8 +281,9 @@ What the [`setup`](../../skills/setup/SKILL.md) skill leaves to the plugin when 
 [its own page](../../skills/setup/salesforce-plugin.md).
 
 [Measured: 2026-12-23, plugin 2.11.0, Claude Code `2.1.353` and Codex CLI `0.179.0`, Linux containers with no org signed
-in and scripted replies in place of a model; that the variable wins comes from the plugin's own check run alone, and the deploy and delete checks were read in its source. Loading the named skill and going on was also seen once with a live model, for
-`sf apex run` in Claude Code.]
+in and scripted replies in place of a model. Loading the named skill when asked, then running the same command again, was
+also seen once with a live model, for `sf apex run` in Claude Code. From the plugin's own check run alone: that the
+variable wins, and the Codex advice for all but one command. Read in its source: the deploy and delete checks.]
 
 ## Use a clone
 
