@@ -20,6 +20,7 @@ org is touched):
     mapping no longer reports perpetual ``~ changed`` drift, while a genuine
     SObject/hydration change on the row is still detected.
 """
+import copy
 import os
 import sys
 
@@ -310,6 +311,65 @@ def test_traversal_refuses_a_different_binding():
         t, lines, error = _conflict_error(detail, dry_run=True)
         check(f"{label}: a dry run logs it without raising",
               not error and any(current in line for line in lines))
+
+
+class HopReplacingTransport(RecordingTransport):
+    """A fake org whose definition detail changes as the platform's does: a
+    node-mapping PATCH gives the re-sent first hop a new id, and a POSTed second
+    hop appears under the first."""
+
+    def __init__(self):
+        super().__init__(soql_responses=_cam_probe_response())
+        self.detail = _detail_with_hydration([])
+        version = self.detail["contextDefinitionVersionList"][0]
+        version["contextNodes"] = [{"name": "SalesTransaction", "contextNodeId": "11o1"}]
+        node = version["contextMappings"][0]["contextNodeMappings"][0]
+        node.update(contextNodeId="11o1", sObjectName="Quote")
+        node["attributeMappings"].append(
+            {"contextAttributeName": "Plain__c", "contextAttributeId": "11n2"})
+        self.hop = node["attributeMappings"][0]["contextAttrHydrationDetailList"][0]
+
+    def request(self, method, path, body=None, *, dry_run=None):
+        super().request(method, path, body, dry_run=dry_run)
+        if method == "PATCH" and "camKeep" in str(body):
+            self.hop["contextAttrHydrationDetailId"] = "hop1-replaced"
+        return copy.deepcopy(self.detail) if method == "GET" else {}
+
+    def sobject(self, method, sobject, record_id=None, body=None, *, dry_run=None):
+        response = super().sobject(method, sobject, record_id, body, dry_run=dry_run)
+        self.hop["childDetails"] = [{"contextAttrHydrationDetailId": response["id"],
+                                     "sObjectDomain": body["ObjectName"],
+                                     "queryAttribute": body["QueryAttribute"]}]
+        return response
+
+
+def _apply_plain_and_traversal_rules():
+    t = HopReplacingTransport()
+    plain = {"contextAttribute": "Plain__c", "mappingName": "QuoteEntitiesMapping",
+             "contextNode": "SalesTransaction", "sObject": "Quote",
+             "sObjectField": "Description"}
+    returned = _applier(t)._apply_mapping_rules(
+        "11O1", "Ctx", {"mappingRules": [plain, _rule()]}, copy.deepcopy(t.detail))
+    return t, returned
+
+
+def test_traversal_step_reads_the_detail_after_the_plain_rule_patch():
+    # The PATCH re-sends the half-bound sibling, which replaces its first hop.
+    t, _ = _apply_plain_and_traversal_rules()
+    check("the plain rule went out as one PATCH",
+          [r[0] for r in t.requests].count("PATCH") == 1)
+    posts = _hydration_posts(t)
+    check("the second hop hangs off the first hop the PATCH left behind",
+          [p[3]["ParentHydrationDetailId"] for p in posts] == ["hop1-replaced"])
+
+
+def test_mapping_rules_return_the_detail_after_the_traversal_step():
+    # Later updates merge siblings from this detail: without the new hop in it,
+    # they would re-send the row without that hop and lose it.
+    t, returned = _apply_plain_and_traversal_rules()
+    check("the returned detail has the second hop the traversal step added",
+          _apply._existing_sobject_hydration(returned)["camKeep"][0]["childDetails"]
+          == t.hop["childDetails"] != [])
 
 
 def test_traversal_skips_unresolvable_node_mapping():

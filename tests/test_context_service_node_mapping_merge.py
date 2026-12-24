@@ -285,6 +285,25 @@ class FlowSnapshotTest(unittest.TestCase):
              "contextMappingUpdates": {"contextMappings": []}})
         return seen
 
+    def test_additive_traversal_step_uses_a_snapshot_from_after_the_patch(self):
+        # The PATCH re-sends a half-bound sibling, which replaces its first hop;
+        # the second hop must hang off the new one, not the one read before.
+        self.task.options = {"context_definition_id": "11OCTX"}
+        self.task._validate_plan = lambda *a: None
+        state = {"version": 0}
+        self.task._fetch_context_definition = lambda cid: dict(state)
+        self.task._translate_mapping_rules = lambda *a, **k: {"contextMappings": []}
+        self.task._resolve_context_mapping_ids = lambda detail, payload: payload
+        self.task._apply_context_mapping_updates = (
+            lambda *a, **k: state.update(version=1))
+        seen = []
+        self.task._apply_traversal_hydration = (
+            lambda rules, detail, dry_run: seen.append(detail["version"]))
+        traversal = TraversalHydrationRerunTest.RULE
+        plain = {k: v for k, v in traversal.items() if not k.startswith("child")}
+        self.task._run_plan_for_context({"mappingRules": [plain, traversal]})
+        self.assertEqual(seen, [1])
+
     def test_additive_flow_uses_a_fresh_snapshot(self):
         self.assertEqual(
             self._snapshot_given_to_later_updates(self.task._run_plan_for_context), [1])
