@@ -48,7 +48,7 @@ configurator when a product is added. The closest setup is **Hide Add for Config
 Configure button, so the rep has to go through Configure. It covers the product list only, not Quick Add or API lines. [inferred]
 
 **Objects other than quote and order.** Browse Catalogs works on quotes and orders, and an account page has **View
-Catalogs**. [Help: `ind.qocal_discover_and_configure_products`] Other objects, such as an opportunity, need a custom component that writes the records
+Catalogs**. [Help: `ind.qocal_discover_and_configure_products`] On other objects, such as an opportunity, the route described is a custom component that hosts the Product List Page and writes the records
 [Help: `ind.product_catalog_example_create_custom_flow_for_browsing_and_adding_products`] ([steps](../../product-catalog-loading/references/browsing-setup.md#browse-products-on-another-object)).
 For an opportunity, adding the products on a quote and syncing is the supported route
 ([quote-negotiation-rounds](../../quote-negotiation-rounds/SKILL.md#final-round-to-order)).

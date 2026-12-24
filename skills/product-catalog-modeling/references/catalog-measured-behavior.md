@@ -34,7 +34,7 @@
 
 ## Decimal quantities
 
-Set the unit of measure Type, and set its scale (required). Both Designtime and Runtime pricing
+The unit of measure needs its Type and its scale set (the scale is required). Both Designtime and Runtime pricing
 permission sets are needed; PST prices the unrounded entry. A quantity in (0,1) is promoted to 1 in
 the configurator solver (see constraint-models). [M]
 

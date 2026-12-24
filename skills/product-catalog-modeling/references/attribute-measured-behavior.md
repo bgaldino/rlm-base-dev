@@ -38,5 +38,5 @@ list. The textarea reference for exclusions is stale. [M]
 - Inline attributes need `ConfigureDuringSale = Allowed` and are read-only while the option is
   unselected. Configurator render rules also cover Add/Select, Display Clone Option and Compact
   Mode. [M]
-- The Add Components picker columns come from the `Bundled_Products_List_View` list view; edit it by
+- The Add Components picker columns come from the `Bundled_Products_List_View` list view; it is edited by
   Metadata API. A filter plus a search term behaves unexpectedly. [M]

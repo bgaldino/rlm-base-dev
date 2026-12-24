@@ -92,7 +92,8 @@ On a termed asset only the single price amendment is measured, not the job. Read
 
 ## Temporary price: two price amendments
 
-Why this pattern, its limits and what it measured: [commercial-patterns.md](../../product-catalog-modeling/references/commercial-patterns.md#temporary-price).
+The pattern was run on monthly evergreen and term assets [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. Why this pattern, its limits and
+the results: [commercial-patterns.md](../../product-catalog-modeling/references/commercial-patterns.md#temporary-price).
 
 1. Amend now to the reduced price (a Price Amendment: delta 0, credit the old price and charge the new from the effective date). [Help: `ind.qocal_field_and_pricing_amendments`]
    Needs the Sales Price Amendments setting. [Help: same article] Estimated tax on quotes and orders was off in the measured run; with it on, a

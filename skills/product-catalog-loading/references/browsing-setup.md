@@ -28,15 +28,13 @@ What reps see is not in any of these. If nobody opens Browse Catalogs, report th
 
 ## Hide prices in Browse Catalogs
 
-The steps as run [Measured: 2026-11-26, 264, scratch]:
-
 1. Save a copy of the shipped Discover Products flow (`RLM_DiscoverProducts` in this repo).
 2. On the product list screen component, turn off **View Product Prices**. To hide the quote-line
    panel's amounts too, turn off **View Line Item Price** and **View Total Price**.
 3. Remove the flow override link from the copy (one override per standard flow), activate it, and
    select it under Product Discovery Settings, Select a Custom Flow.
 
-What the reps then see, and the trade-offs: [measured results](../../product-catalog-modeling/references/discovery-and-clone.md#browse-catalogs-prices-and-selling-model-choice).
+A copy with these properties off was selected and its effect measured [Measured: 2026-11-26, 264, scratch]. What the reps then see, and the trade-offs: [measured results](../../product-catalog-modeling/references/discovery-and-clone.md#browse-catalogs-prices-and-selling-model-choice).
 
 ## Add fields to a custom browse flow
 
