@@ -646,7 +646,11 @@ Billing home page and the Disputes tab of the Collections account page without
 
 After Phases 2 and 3 pass independently:
 
-1. Run `cci flow run prepare_rlm_org --org <fresh-org>` end-to-end
+1. Build a fresh org end-to-end with the [build harness](../guides/build-harness.md#before-the-first-build),
+   which records each step and can `resume` a failed build:
+   `python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`.
+   The org lasts one day unless you raise `days`.
+   (Plain CumulusCI, which can't resume: `cci flow run prepare_rlm_org --org <fresh-org>`.)
 2. Confirm all UX deploys succeed at step 30
 3. Spot-check record pages in the org UI:
    - Quote Record Page: all actions present in correct order

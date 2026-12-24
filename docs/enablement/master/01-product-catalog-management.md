@@ -9,7 +9,7 @@ authors:
 data_shape: qb
 scenario_anchor: infinitech-cloud-deal
 prerequisites:
-  - "`cci flow run prepare_rlm_org` completed against the target org"
+  - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`, a one-day org unless you raise `days`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
   - "QuantumBit catalog loaded (`qb=true`) — 162 products, 18 classifications, 3 catalogs, 18 categories, 5 bundles, 27 component groups"
   - "QuantumBitBundle + Server2 CML constraint models active (default in QB orgs with `constraints=true`, `constraints_data=true`)"
 sources:

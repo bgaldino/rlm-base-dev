@@ -152,8 +152,8 @@ toolchain (`build`). If you work in an org somebody else built, start from
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
 | Set up my workstation to build orgs | Audit and install the toolchain without breaking it | [Toolchain](../../skills/toolchain/SKILL.md) |
-| Build or change an org | Run, sequence and flag the build flows | [CCI orchestration](../../skills/cci-orchestration/SKILL.md) |
-| Repeat a build with progress and resume | Run a harness profile and report | [Build harness](../../skills/build-harness/SKILL.md) |
+| Build a new org | Build it through the harness, with progress and a report, and resume a failed build | [Build harness](../../skills/build-harness/SKILL.md) |
+| Change an org you already have | Run single flows and tasks, and choose feature flags | [CCI orchestration](../../skills/cci-orchestration/SKILL.md) |
 | Layer a customer-specific pack on a base build | Define or run a private overlay pack: manifest, loader behavior, resume and rerun checks | [Overlay pack](../../skills/overlay-pack/SKILL.md) |
 | Operate a built org from a runner with no checkout | Produce paste-ready anonymous Apex (refresh decision tables, set the default app, enable Einstein and Agentforce settings) | [Headless org operations](../../skills/headless-org-operations/SKILL.md) |
 | Build a partner development org | Apply the runtime-only feature overrides and verify they revert | [PDE org build](../../skills/pde-org-build/SKILL.md) |
@@ -225,7 +225,7 @@ Chain skills in this order. Each step names the decision or proof it produces.
 5. [Collections](../../skills/collections/SKILL.md): recover what is overdue.
 
 **Prove quote to cash on a scratch org**
-1. [CCI orchestration](../../skills/cci-orchestration/SKILL.md): build the org.
+1. [Build harness](../../skills/build-harness/SKILL.md): build the org.
 2. [Transaction data harness](../../skills/txn-data-harness/SKILL.md):
    run a quote through order, activation, invoice, credit and payment; the
    [Quote-to-Cash Runbook](quote-to-cash-runbook.md) has the one command and the
