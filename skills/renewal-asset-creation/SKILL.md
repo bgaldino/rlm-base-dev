@@ -40,7 +40,7 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
    and the Initial-Sale action/state period. Direct `Asset` DML skips that path. Direct
    `QuoteLineItem` DML gives un-priced lines without the derived children, and a billing frequency that differs
    from the pricing term needs an Active treatment with Change Billing Frequency
-   (`billing-setup` item 3); use Place (`scripts/df_workshop/README.md` → *Why replay, not
+   ([billing-setup](../billing-setup/SKILL.md) item 3); use Place (`scripts/df_workshop/README.md` → *Why replay, not
    DML*).
 2. **Expiry-bucket spread comes from `build_renewal_buckets.py`.** It computes the
    4 windows from *today*, back-solves `start = end − term + 1 day` (inclusive term),
@@ -162,7 +162,7 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
-was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment)).
+was refused on one 264 build and accepted on a later one (Renewal stacking, in `asset-lifecycle-changes` → `cancel-swap-and-linking.md`).
 
 **Auto-renew template.** It renews for a full term [Platform behaviour, traced]. In a billing org its renewal order does
 not activate without the account's billing and shipping address and a bill-to contact, and the template's own activation
