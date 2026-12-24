@@ -29,7 +29,7 @@ renewal **expiry windows** (≤30 / 30-60 / 60-90 / >90 days), and optionally gi
 them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
-The toolkit's file-level reference and provenance: `scripts/renewal_assets/README.md`.
+File-level reference and provenance: `scripts/renewal_assets/README.md`.
 
 ## Quick Rules
 
@@ -40,7 +40,7 @@ The toolkit's file-level reference and provenance: `scripts/renewal_assets/READM
    and the Initial-Sale action/state period. Direct `Asset` DML skips that path. Direct
    `QuoteLineItem` DML gives un-priced lines without the derived children, and a billing frequency that differs
    from the pricing term needs an Active treatment with Change Billing Frequency
-   ([billing-setup](../billing-setup/SKILL.md) item 3); use Place (`scripts/df_workshop/README.md` → *Why replay, not
+   (`billing-setup` item 3); use Place (`scripts/df_workshop/README.md` → *Why replay, not
    DML*).
 2. **Expiry-bucket spread comes from `build_renewal_buckets.py`.** It computes the
    4 windows from *today*, back-solves `start = end − term + 1 day` (inclusive term),
@@ -81,7 +81,7 @@ The toolkit's file-level reference and provenance: `scripts/renewal_assets/READM
    - **Renewal term error.** `initiateRenewal` returns `INVALID_API_INPUT` ("... must have values for RenewalTermUnit and
      RenewalTerm") for a Term Defined asset with a null `RenewalTerm` whose contract has no `RenewalTerm2`
      (traced: co-term contracts skip this check). Set the contract's `RenewalTerm2` and unit, or both asset fields: 12 and Months
-     cleared it [Measured: 2026-12-18, as above; one asset], but on a yearly model use 1 and Annual [inferred].
+     cleared it on one asset [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build], but on a yearly model use 1 and Annual [inferred].
    - **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
      6 Months renewed for 6 years. For a shorter or odd length pass both dates, and set both
      asset fields before a dated renewal (1 and Annual worked; a fraction is refused) [Measured: 2026-12-13, 264.15.3,
@@ -129,7 +129,7 @@ The toolkit's file-level reference and provenance: `scripts/renewal_assets/READM
 | A usage-rating demo (assets with usage wallets/buckets) | No → `build_quote_to_asset.py` directly (it verifies usage buckets by default — `--verify-usage` is a `build_renewal_buckets.py` flag, not one this script takes); see `usage-consumption/SKILL.md` |
 | Seed transaction/invoice demo data (stops before assets) | No → `txn-data-harness/SKILL.md` |
 | Prep a DF Hands-On workshop clone | No → `df-workshop-setup/SKILL.md` |
-| Renew, amend or cancel the assets once they exist (credits, Opportunity linking, stacked renewals, timing) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md`; timing: `lifecycle-recipes.md` |
+| Renew, amend or cancel the assets once they exist (credits, Opportunity linking, stacked renewals) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md`; timing: `lifecycle-recipes.md` |
 
 ## Workflow
 
@@ -150,7 +150,7 @@ python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_userna
 Prints the bucket / start / end / sku / account for every scheduled asset.
 
 ### 3. Build the assets
-Run the same command without `--dry-run`; `--accounts` takes a comma-separated list. Results are
+Run the same command without `--dry-run`, here with `--accounts "Infinitech,Kingsbridge Digital"`. Results are
 logged to a unique per-run CSV in the OS temp dir (the path is printed in the
 final summary). Total assets = `4 × --per-bucket`.
 
