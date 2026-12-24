@@ -241,4 +241,13 @@ check("mfg-dro matches a workspace item on its workspace and step group",
       dict(first_pass(MFG / "mfg-dro"))["FulfillmentWorkspaceItem"]["externalId"],
       "FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name")
 
+# SourceIdentifier held product ids of the org the data came from. The platform fills it from the rule's source product, and a
+# reload overwrote that. SourceClassIdentifier, its twin for a source classification, was empty. qb-dro loads neither.
+rule = dict(first_pass(MFG / "mfg-dro"))["ProductFulfillmentDecompRule"]
+with (MFG / "mfg-dro/ProductFulfillmentDecompRule.csv").open(encoding="utf-8", newline="") as f:
+    header = next(csv.reader(f))
+check("mfg-dro loads no record id into a decomposition rule",
+      [c for c in ("SourceIdentifier", "SourceClassIdentifier")
+       if c in header or re.search(rf"\b{c}\b", rule["query"])], [])
+
 sys.exit(harness.finish())

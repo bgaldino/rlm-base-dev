@@ -11,7 +11,7 @@
           "excluded": false
         },
         {
-          "query": "SELECT DestinationProductId, Id, Name, Priority, SourceProductId, SourceProductClassificationId, SourceClassIdentifier, SourceIdentifier, SourceProduct.StockKeepingUnit, DestinationProduct.StockKeepingUnit FROM ProductFulfillmentDecompRule ORDER BY SourceProduct.StockKeepingUnit ASC, DestinationProduct.StockKeepingUnit ASC",
+          "query": "SELECT DestinationProductId, Id, Name, Priority, SourceProductId, SourceProductClassificationId, SourceProduct.StockKeepingUnit, DestinationProduct.StockKeepingUnit FROM ProductFulfillmentDecompRule ORDER BY SourceProduct.StockKeepingUnit ASC, DestinationProduct.StockKeepingUnit ASC",
           "operation": "Upsert",
           "externalId": "Name",
           "excluded": false

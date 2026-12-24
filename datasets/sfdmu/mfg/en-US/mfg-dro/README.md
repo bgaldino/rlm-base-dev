@@ -52,14 +52,14 @@ FulfillmentTaskAssignmentRule.csv        # 0 records
 ```
 <!-- generate_plan_readme:end -->
 
-## After every load
+## After a load
 
-Run `update_product_fulfillment_decomp_rules`, reloads included:
+The decomposition rules need no further step. The plan does not load `SourceIdentifier`, as `qb-dro` does not: the platform fills it from
+the rule's source product when a rule is created or updated (264, 2026-12-24).
 
-```bash
-cci task run update_product_fulfillment_decomp_rules --org <cci_alias>
-```
+Two cases need `cci task run update_product_fulfillment_decomp_rules --org <cci_alias>`, which saves every decomposition rule again:
 
-A reload writes product ids of the org the data came from into `SourceIdentifier` on the six decomposition rules. They stay wrong until
-this task saves the rules again, which puts this org's ids back (264, 2026-12-24). Nothing runs the task for this plan, because no
-flow loads it.
+- **An earlier version of this plan was loaded more than once.** It wrote product ids of the org the data came from into
+  `SourceIdentifier`. Loading this version does not correct them; running the task once does (264, 2026-12-24).
+- **You add a rule with a condition (`ConditionData`).** The platform creates that rule's rule set when the rule is saved again, not when
+  it is inserted. The six rules here have no condition, so their `ExecuteOnRuleId` is empty, and stays empty after the task.
