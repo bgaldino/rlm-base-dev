@@ -1,6 +1,6 @@
 # Data Load and Metadata Deploy Errors
 
-Moved from `SKILL.md`; text unchanged. SFDMU data-load failures and metadata deploy failures (steps 5, 8-9, 11). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+SFDMU data-load failures, metadata deploy failures (steps 5, 8-9, 11), and a raw `sf` command that Claude Code refuses to run. Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
 
 ## SFDMU Data Loading Errors
 
@@ -144,3 +144,41 @@ org types. Nothing in the repo references them or grants access to them, so dele
   ```
 
   Flags as listed by each command's `--help`. [inferred]
+
+---
+
+## Claude Code Refuses a Raw `sf` Command
+
+**Symptom:** a raw `sf` command from a skill here is refused before `sf` starts, and the message names one or
+more `salesforce-development:` skills to load first.
+
+**Cause:** Salesforce's `salesforce-development` plugin is installed. By default it refuses `sf data` writes,
+`sf apex run`, `sf apex run test`, `sf project retrieve` and `sf project generate manifest` until one of its
+own skills for that command is loaded. Loading a skill of this library does not count. The setting behind it is described in
+[the install guide](../../docs/guides/agent-skill-discovery.md#with-salesforces-own-plugin-installed).
+
+**Not this section:** a refused `sf project deploy` or `sf project delete`. The plugin checks those
+separately: it can stop them on a production org, or on an org it cannot reach or identify, and its message can name
+a skill too. Tell the person what the message says, and do not run the command again until they answer [Read: 2026-12-23, the plugin's source].
+
+**Fix:**
+
+1. Load one skill the message names, by its full name (`salesforce-development:<skill>`), in the main session. A
+   load by the bare name or in a subagent covers only the current prompt.
+2. Run the refused command again as it was, against the same org, and go on with the skill you were following,
+   its org read-back included. The load clears the plugin's check only: a write that needs the person's OK still needs it.
+3. A later refusal for another kind of command names another skill. Do the same. What you loaded lasts for the
+   session, a resumed one too; a new session, `/clear` or a compaction forgets it. A subagent does not have it in later
+   prompts: there, load the skill in the subagent.
+
+**Do not** change the plugin's setting, and do not rewrite the command or wrap it in a script to get it past the
+check. If the named skill cannot be loaded, or the message still names the skill you loaded, stop and tell the person.
+A line with several `sf` commands can be refused once for each kind, naming a different skill each time
+[Read: 2026-12-23, the plugin's documentation].
+
+[Measured: 2026-12-23, plugin 2.11.0, Claude Code `2.1.353`, no org signed in: once with a live model, for
+`sf apex run`, which loaded the named skill when asked, reran the command unchanged and reached `sf`. The list of
+commands and a load lasting into a resumed session come from the client with scripted replies; the bare name, subagent, new session, `/clear` and
+compaction from the plugin's own check run alone.]
+[Open: with a live model, a second kind of command in the same session, a run against a real org, and a skill of
+this library going on with its own steps after the load.]
