@@ -80,8 +80,9 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
      null it [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
    - **Renewal term error.** `initiateRenewal` returns `INVALID_API_INPUT` ("... must have values for RenewalTermUnit and
      RenewalTerm") for a Term Defined asset with a null `RenewalTerm` whose contract has no `RenewalTerm2`
-     (traced: co-term contracts skip this check). Set the contract's `RenewalTerm2` and unit, or both asset fields: 12 and Months
-     cleared it on one asset [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build], but on a yearly model use 1 and Annual [inferred].
+     (traced: co-term contracts skip this check). On one asset, setting the contract's
+     `RenewalTerm2` 1 and unit Annual cleared it, and so did asset values 12 and Months [Measured: 2026-12-18, 264.15.6
+     (USA1016), ent-r1 harness build]; for those on a yearly model use 1 and Annual [inferred].
    - **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
      6 Months renewed for 6 years. For a shorter or odd length pass both dates, and set both
      asset fields before a dated renewal (1 and Annual worked; a fraction is refused) [Measured: 2026-12-13, 264.15.3,
