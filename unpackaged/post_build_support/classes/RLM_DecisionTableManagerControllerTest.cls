@@ -2199,6 +2199,18 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
     static void aRelationshipNameResolvesToItsLookupField() {
         Map<String, SObjectType> allTypes = Schema.getGlobalDescribe();
 
+        // The fallback returns the lookup field the relationship belongs to, not just any field.
+        Map<String, SObjectField> contactFields = Contact.SObjectType.getDescribe().fields.getMap();
+        Assert.areEqual(Contact.AccountId,
+            RLM_DecisionTableManagerController.fieldByNameOrRelationship(contactFields, 'Account'),
+            'Contact.Account resolves to Contact.AccountId.');
+        Assert.areEqual(Contact.AccountId,
+            RLM_DecisionTableManagerController.fieldByNameOrRelationship(contactFields, 'AccountId'),
+            'The field name resolves directly.');
+        Assert.isNull(
+            RLM_DecisionTableManagerController.fieldByNameOrRelationship(contactFields, 'NoSuchRelationship'),
+            'A name that is neither a field nor a relationship resolves to nothing.');
+
         RLM_DecisionTableManagerController.Contributors lookupColumn =
             new RLM_DecisionTableManagerController.Contributors();
         RLM_DecisionTableManagerController.recordContributor(

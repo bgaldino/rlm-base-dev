@@ -60,10 +60,11 @@ header — read it there rather than re-deriving it.
 `DecisionTableParameter.FieldPath` is not always a field name. For a lookup column it can hold the
 **relationship** name while `FieldName` holds the field: on `FulfillmentFalloutRules` the column has
 `FieldName = FalloutQueueId` and `FieldPath = FalloutQueue` [Platform behaviour, traced]. The
-describe map the check walks is keyed by field name, so before the fix that column read "names no
-field on FulfillmentFalloutRule" and the table was **Not comparable** on every fresh build.
+describe map is keyed by field name, so a walker that looks segments up by field name alone reports
+that column as "names no field on FulfillmentFalloutRule" and the table as **Not comparable** on
+every fresh build.
 
-The fix resolves a segment by field name first, then by `getRelationshipName()`, for a same-object
+The check resolves a segment by field name first, then by `getRelationshipName()`, for a same-object
 column, every hop and the terminal alike. A name that is neither a field nor a relationship is still
 refused: do not turn that into Fresh.
 
