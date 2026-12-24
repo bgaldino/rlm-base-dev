@@ -84,9 +84,8 @@ name is never the instruction. It belongs in a clearly-labelled example, in a "w
 today" table (marked as a snapshot that will age, with the discovery command that supersedes it), or in
 the record of a deliberate, genuinely repo-specific policy decision.
 
-**Scope the claim, too**: "only one X may be active" is not "only one X per family may be active". Read
-[`structure.md`](references/structure.md#instances-vs-mechanism) for the do and don't
-table and the model to copy.
+**Scope the claim, too**: "only one X may be active" is not "only one X per family may be active". The do and
+don't table and the model to copy are in `references/structure.md`.
 
 ## Entry Conditions
 
@@ -109,8 +108,8 @@ examples, decision tables, validation commands or troubleshooting branches; it w
 longer without helping every agent; agents should load it only after recognizing a task type; it may
 grow sub-files, references, scripts or templates.
 
-**Update `AGENTS.md`** for a rule agents must see before they choose a skill: safety-critical DO NOT
-rules, repository-wide conventions, entry-point changes that affect all tools.
+**Update `AGENTS.md`** for what agents must see before they choose a skill: safety-critical DO NOT rules,
+repository-wide conventions, entry-point changes that affect all tools.
 
 **Update an existing skill** when the guidance extends an existing workflow and needs no independent
 routing. If it is large or optional, add a linked sub-file.
@@ -119,28 +118,31 @@ routing. If it is large or optional, add a linked sub-file.
 
 ### Discovery metadata
 
-Every top-level `SKILL.md` must start with YAML frontmatter holding `name` and `description`
-([Agent Skills specification](https://agentskills.io/specification)); sub-files do not need it.
+Every top-level `SKILL.md` must start with YAML frontmatter holding `name` and `description`;
+sub-files do not need it.
 
 - **`name`**: match the parent directory exactly; 1–64 lowercase letters, digits, or hyphens, with no
   leading, trailing, or consecutive hyphens. Preserve existing names and directories.
 - **`description`**: at most 1,024 characters, with the capability and concrete task triggers. Distinguish
-  adjacent skills where scopes overlap; keep procedures in the body. **Put what sets the skill apart in the first 90
-  characters**, in a user's words, and keep the other trigger words after them.
-- Only plain or quoted single-line strings and folded or literal blocks pass the gate
-  ([example and details](references/front-matter.md#discovery-metadata)).
+  adjacent skills where scopes overlap; keep procedures in the body. **Put what sets the skill apart in the
+  first 90 characters**, in a user's words, not "Revenue Cloud" or a list of verbs; keep the other trigger
+  words after them.
+- Only plain or quoted single-line strings and folded or literal blocks pass the gate.
 
 ### Index metadata
 
 A `metadata` map after `name` and `description` generates the `AGENTS.md` list, the router and each
-skill's **Needs** line. Read [`front-matter.md`](references/front-matter.md#index-metadata) before
-writing or changing a key: it has an example, each key's values and what the generator refuses.
+skill's **Needs** line. `references/front-matter.md` has an example, each key's values and what the
+generator refuses.
 
 - Every skill: `area` (router section), `title`, `router` (the "I need to..." cell), `min_door` (what a
-  person needs to read the skill and plan from it) and `full_doors` (the doors it works fully in).
+  person needs to read the skill and plan from it) and `full_doors` (the doors it works fully in). The doors:
+  `knowledge` (skill files only), `mcp` (a Salesforce MCP Server connector on a prepared org), `workstation`
+  (`sf` CLI or Python, plus repository files), `build` (a full clone with the build toolchain).
 - When it applies: `mcp_measured` (date of the live check, required for an `mcp` door), `index_note`,
-  `writes_org`, `org_needs`, and `version`, required when the manifest entry has a non-empty `consumed_by_pmos`: bump MINOR when the guidance changes in
-  substance, MAJOR when you remove or rename something a consumer may rely on, PATCH for fixes.
+  `writes_org`, `org_needs`, and `version`, required when the manifest entry has a non-empty
+  `consumed_by_pmos`: bump MINOR when the guidance changes in substance, MAJOR when you remove or rename
+  something a consumer may rely on, PATCH for fixes.
 - Double-quote every value except `area`, each on one line. Never edit between generated markers.
 
 **Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first pass; read the skill to
@@ -160,17 +162,16 @@ Something is a need when both are true:
    inside a full build, or only when a build flag is on, does not count as creating it.
 
 A license or feature the skill is about is a need when one query can show it. Applied state and a setting
-no query shows stay in the skill's own steps. Keep a need coarse. Read
-[`front-matter.md`](references/front-matter.md#org-needs) before adding or changing one: when to write
-`"none"`, the registry `config/org_needs.json` (never a build flag) and worked examples.
+no query shows stay in the skill's own steps. Keep a need coarse. Each id is
+defined once in `config/org_needs.json`, and an entry never names a build flag. Read
+`references/front-matter.md` before adding or changing one: when to write `"none"`, the format, examples.
 
 ### Instruction body
 
-Near the top, in this order where practical: `# <Skill Name> — <Short Purpose>`; an intro (what the
-skill is for, who can consume it); **Quick Rules** (5-8 numbered); **DO NOT**; **Entry Conditions**,
-with adjacent cases that should use another skill or `AGENTS.md`; the main workflow; **Examples**;
-**Validation Checks**. Use imperative wording, and prefer concise tables and short examples over long
-narrative. [What each section holds](references/structure.md#instruction-body).
+Near the top, in this order where practical: `# <Skill Name> — <Short Purpose>`; an intro (what it is for,
+who can consume it); **Quick Rules** (5-8 numbered); **DO NOT**; **Entry Conditions**, with adjacent cases for
+another skill or `AGENTS.md`; the main workflow; **Examples**; **Validation Checks**. Use imperative
+wording, and prefer concise tables and short examples over long narrative. What each section holds: `references/structure.md`.
 
 ### Validation Checks and the org read-back
 
@@ -182,12 +183,12 @@ List **offline checks** (no org needed) first. **Org read-backs** prove that a w
    reads, with the fields that matter.
 2. **What to wait for**: the asynchronous work the write starts and how to tell it has finished, or
    "none" when the write is synchronous.
-3. **The comparison**: which stored values must equal what, so a mismatch is visible.
+3. **The comparison**: which stored values must equal what.
 
 Where that is field values on records found by equality filters, known before the write, give the bullet
 an expected-state check with `scripts/verify_org_state.py`. The write's own success response is never the
 read-back. Where no query can read the value back, say so and tell the agent to label the result
-"unverified: human must read back". Read [`org-read-back.md`](references/org-read-back.md) before
+"unverified: human must read back". Read `references/org-read-back.md` before
 writing one: the script's command and limits, a worked example, the generator's checks.
 
 ### Source tags and open items
@@ -200,24 +201,25 @@ A tag names the kind of evidence, never an internal source: this repository is m
 so no tag, claim or note may cite a core path, class, method or line, a branch, a ticket or work
 item id, a chat or an internal tool by name. `[Platform behaviour, traced]` stays bare; describe an
 internal gate by its effect. Keep the claim and drop the source. Run `check_mirror_safety.py` with the
-maintainer's private denylist before each push; without it only structural patterns run
-([more](references/structure.md#source-tags)).
+maintainer's private denylist before each push; without it only structural patterns run.
 When a claim is not settled, add `[Open: <the check that would settle it>]`; if a live check ran, first
-state what it showed with a `[Measured: …]` tag. List open items with `rg -n '\[Open:' skills`.
+state what it showed with a `[Measured: …]` tag.
 
 ## Progressive Disclosure: When to Split Sub-Files
 
 Split when the skill is hard to scan, its body is over 18,000 characters
 (`python scripts/ai/check_skill_size.py`; the gate only prints a notice), only some tasks need the
-content, it is reference-heavy or changes on a different cadence, or a Cursor rule or another skill
-points at it ([full list](references/structure.md#when-to-split)).
+content, it is reference-heavy or changes on a different cadence, or a Cursor rule or another skill needs
+to point agents at that topic. `references/structure.md` has every reason and rule.
 
-1. Place it in `references/`, `examples/` (a worked example), `assets/` (a template, a data file) or
-   `scripts/`. Only `SKILL.md`, an optional `README.md` and `tests/` may sit beside them.
+1. Place it directly in `references/` when possible, or in `examples/`, `assets/` (a template, a data file)
+   or `scripts/`. Only `SKILL.md`, an optional `README.md` and `tests/` may sit beside them.
+   Avoid nested reference chains.
 2. Link it from the parent `SKILL.md` with a clear "read this when..." condition, and describe it in
-   its sub-file list, the only registry. Write the filename as a code span or a Markdown link.
-3. Avoid nested reference chains. Mark a generated sub-file as generated, with its refresh command.
-   Start one of more than 500 lines with a `## Contents` list.
+   its sub-file list, the only registry. Write the filename as a code span or a Markdown link. Then run
+   `python scripts/ai/generate_skill_manifest.py`.
+3. Mark a generated sub-file as generated, with its refresh command. Start any sub-file of more than 500
+   lines with a `## Contents` list.
 4. After you shorten or split a skill, run
    `python scripts/ai/check_skill_coverage.py --base origin/main --verbose <skill>`. Restore a lost name
    or route, or be able to say why it went, and read the text list: only it shows a changed number or a
@@ -225,23 +227,22 @@ points at it ([full list](references/structure.md#when-to-split)).
 
 ## Registration Checklist
 
-Read [`registration.md`](references/registration.md) when you add or retire a skill, edit an index file or
-a manifest entry, or change the required skill structure. In every case:
+Read `references/registration.md` when you add or retire a skill, add a sub-file or a script folder, edit an
+index file or a manifest entry, or change the required skill structure. Always:
 
-- Update both symlink sets in the same change when you add or retire a skill: relative links to the whole
-  directory, never copies.
-- Never add a router row or an `AGENTS.md` list entry by hand. In `skills/README.md`, do update the rules
-  table for a Cursor rule, and give a new *directory* of helper scripts one **Script Reference** row.
-- Do not describe a skill's needs anywhere else in prose; point at its Needs line. Keep every file a
-  reader needs in order to plan inside the skill's folder.
+- Symlink the whole skill directory, relatively, never a copy; retiring a skill updates both link sets too.
+- Never add a router row or an `AGENTS.md` list entry by hand. Do give a new *directory* of
+  helper scripts one **Script Reference** row in `skills/README.md`.
+- Do not describe a skill's needs anywhere else in prose, a declared org need included; point at the Needs line
+  and `setup-tiers`. Keep every file a reader needs in order to plan inside the skill's folder.
 - In the manifest, never edit `related_skills` by hand.
 
 ## Sub-files
 
-- `references/front-matter.md`: every key, doors, the org needs registry.
-- `references/org-read-back.md`: Validation Checks and read-backs, with an example.
-- `references/registration.md`: symlink commands, index files, the skills zip.
-- `references/structure.md`: real names, new skill or not, section contents, source tags, splits.
+- [`front-matter.md`](references/front-matter.md): read before editing any front matter or org need.
+- [`org-read-back.md`](references/org-read-back.md): read before writing Validation Checks or a read-back.
+- [`registration.md`](references/registration.md): read when registering anything; it has the symlink commands.
+- [`structure.md`](references/structure.md): read when writing, laying out or splitting a skill, or tagging a claim.
 - [`cursor-rules-and-consumption.md`](references/cursor-rules-and-consumption.md): read when adding a Cursor rule that
   injects a skill by file pattern, when testing that a non-Cursor tool consumes a skill, or
   when checking that a skill still works from a zip, installer or plugin install.

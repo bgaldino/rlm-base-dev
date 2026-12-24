@@ -3,7 +3,7 @@
 Read this when you write a new skill, decide between a new skill, an existing one and `AGENTS.md`,
 lay out a skill's body, or split a sub-file out. It has the do and don't table for real names, good
 skill candidates, what each section holds, the source tags, and every reason and rule for a split.
-The short form is in [`SKILL.md`](../SKILL.md); this text moved from there.
+[`SKILL.md`](../SKILL.md) states each rule in short; the full text is here.
 
 ## Instances vs. mechanism
 

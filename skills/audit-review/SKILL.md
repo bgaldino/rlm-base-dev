@@ -211,7 +211,7 @@ local copy knowingly.
 
 Read [`branch-scope-check.md`](references/branch-scope-check.md) when the check reports either finding, or
 before changing the script: how each signal works, four things that are **not** findings, the incidents, why
-the two weaker checks fail. `tests/test_branch_scope.py` (83 checks, no network) pins its behavior: run it
+the two weaker checks fail, how to extend the tests. `tests/test_branch_scope.py` (83 checks, no network) pins its behavior: run it
 if you change the script.
 
 ### Step 0 — Detect branch-side reverts of inherited main content (do this before trusting Step 1)

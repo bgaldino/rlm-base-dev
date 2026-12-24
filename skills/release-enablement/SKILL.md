@@ -205,7 +205,7 @@ The feature index for each release is the **authoring input**. It contains a per
 
 ## Auto-Gen (planned)
 
-One command will produce every distribution artifact for a release. It is not built: build the render task
+The goal is one command that produces every distribution artifact for a release. It is not built: build the render task
 once the Markdown structure is stable, and until then run Pandoc by hand. Read
 [`auto-gen-plan.md`](references/auto-gen-plan.md) before either, for the design and the command.
 
@@ -213,7 +213,7 @@ once the Markdown structure is stable, and until then run Pandoc by hand. Read
 
 This skill plus `docs/enablement/`, `docs/salesforce/` and `datasets/sfdmu/qb/` are everything an agent needs
 to pick up the work mid-cycle on any workstation. Read
-[`resume-enablement-work.md`](references/resume-enablement-work.md#handoff-workflow) when you do.
+[`resume-enablement-work.md`](references/resume-enablement-work.md) when you do.
 
 ## Sub-Files
 
