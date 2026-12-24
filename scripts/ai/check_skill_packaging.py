@@ -8,7 +8,8 @@ skills, so those keys are refused, and so is any file or folder at the repositor
 plugin install activates on its own. No manifest may pin `version`: a pinned version keeps every
 installed user on the cached copy until it changes, and with none the commit is the version.
 A symlink or missing file inside a skill is refused here too, as the zip build would, and so is
-anything at a skill's root other than SKILL.md, README.md and the folders in SKILL_FOLDERS.
+anything at a skill's root other than SKILL.md, README.md and the folders in SKILL_FOLDERS, a
+skill folder with no SKILL.md, and a file directly under `skills/` other than its README.md.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -66,17 +67,23 @@ def load(root: Path, rel: str, problems: list):
 
 
 def layout_problems(root: Path) -> list:
-    """One line per entry at a skill's root that the layout does not allow. Reads git's list
+    """One line per entry that the layout does not allow, directly under skills/ or at a skill's
+    root, and per folder under skills/ with no SKILL.md. Reads git's list
     (untracked files included, ignored ones not), so a stray local cache is not a finding."""
     skills = SKILLS_PATH[2:].rstrip("/")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     listed = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
          "--", skills], capture_output=True, text=True, env=env, check=True).stdout
-    found = set()
-    for rel in filter(None, listed.split("\0")):
-        parts = rel.split("/")
-        if len(parts) == 3 and parts[2] not in SKILL_ROOT_FILES:
+    entries = [rel.split("/") for rel in listed.split("\0") if rel]
+    have = {parts[1] for parts in entries if parts[2:] == ["SKILL.md"]}
+    found = {f"{skills}/{parts[1]}/: a skill folder needs a SKILL.md"
+             for parts in entries if len(parts) > 2 and parts[1] not in have}
+    for parts in entries:
+        rel = "/".join(parts)
+        if len(parts) == 2 and parts[1] != "README.md":
+            found.add(f"{rel}: only README.md and skill folders belong directly under {skills}/")
+        elif len(parts) == 3 and parts[2] not in SKILL_ROOT_FILES:
             found.add(f"{rel}: not allowed at a skill's root; put a sub-file in "
                       f"{skills}/{parts[1]}/references/ (allowed: {', '.join(SKILL_ROOT_FILES)})")
         elif len(parts) > 3 and parts[2] not in SKILL_FOLDERS:

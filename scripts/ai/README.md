@@ -536,14 +536,15 @@ rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expressio
 
 Prints the size of every skill's `SKILL.md` body, largest first: the characters after the front
 matter's closing `---` (not bytes or lines). Sub-files are not measured. It marks bodies over
-`DEFAULT_LIMIT` and exits 0. The `skill_size` pr_gate check runs it and shows its WARN
+the 18,000-character target (`DEFAULT_LIMIT`), which leaves headroom under the length some clients
+flag, and exits 0. The `skill_size` pr_gate check runs it and shows its WARN
 line, which names the over-long bodies; that never fails the gate. To bring a body
 down, move reference material into a sub-file under the skill's `references/` folder and list it in
 `SKILL.md` (`skill-authoring`).
 
 ```bash
 python scripts/ai/check_skill_size.py                      # table only; exit 0
-python scripts/ai/check_skill_size.py --fail-over 20000    # exit 1 when a body is over the limit given
+python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body is over the limit given
 ```
 
 Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:

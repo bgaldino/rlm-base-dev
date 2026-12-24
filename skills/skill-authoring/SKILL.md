@@ -477,8 +477,9 @@ ran, first state what it showed with a `[Measured: …]` tag. List every open it
 
 Split a sub-file when any of these are true:
 
-- The top-level skill is becoming difficult to scan or is approaching a few
-  hundred lines.
+- The top-level skill is becoming difficult to scan or its `SKILL.md` body is over 18,000
+  characters. That is the target, which leaves headroom under the length some clients flag;
+  `python scripts/ai/check_skill_size.py` measures it, and the gate only prints a notice.
 - Only some tasks need the content, such as one product domain, one framework,
   one release, or one advanced troubleshooting path.
 - The content is reference-heavy: generated indexes, object maps, feature

@@ -46,6 +46,7 @@ class SkillSize(unittest.TestCase):
                          {"accents": 5, "crlf": 5})
 
     def test_reports_largest_first_and_exits_zero_by_default(self):
+        self.assertEqual(size.DEFAULT_LIMIT, 18000)
         self.skill("small", FRONT + "a" * 10)
         self.skill("large", FRONT + "a" * (size.DEFAULT_LIMIT + 1))
         code, out, _ = self.run_main()

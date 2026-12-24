@@ -208,6 +208,14 @@ def test_skill_root_layout():
         expect(f"{rel} at a skill's root", f"{rel}: not allowed at a skill's root", mutate_tree=add(rel))
     expect("a folder outside the allowed set", "skills/alpha/elements/: not an allowed skill folder",
            mutate_tree=add("skills/alpha/elements/x.md"))
+    expect("a stray file beside the skill folders", "skills/stray.md: only README.md and skill folders",
+           mutate_tree=add("skills/stray.md"))
+    expect("a folder with no SKILL.md", "skills/empty/: a skill folder needs a SKILL.md",
+           mutate_tree=add("skills/empty/references/x.md"))
+    # Written out, so that widening the allowed set fails here until this line changes too.
+    check("the allowed set is unchanged",
+          (csp.SKILL_ROOT_FILES, csp.SKILL_FOLDERS)
+          == (("SKILL.md", "README.md"), ("references", "scripts", "assets", "examples", "tests")))
     for rel in ("skills/alpha/README.md", "skills/README.md", "skills/alpha/references/elements/x.md",
                 *(f"skills/alpha/{folder}/x.md" for folder in csp.SKILL_FOLDERS)):
         found = problems(mutate_tree=add(rel))

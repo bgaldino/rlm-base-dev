@@ -11,7 +11,7 @@ shows its last line, a WARN naming the over-long bodies, as a notice.
 
 Usage:
     python scripts/ai/check_skill_size.py                      # table; marks bodies over the default limit
-    python scripts/ai/check_skill_size.py --fail-over 20000    # exit 1 when a body is over the limit given
+    python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body is over the limit given
 
 Stdlib only.
 Exit codes: 0 = reported (or nothing over --fail-over), 1 = a body over --fail-over, 2 = tool error.
@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DEFAULT_LIMIT = 20000
+DEFAULT_LIMIT = 18000  # the target; leaves headroom under the length some clients flag
 FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 
 
