@@ -101,7 +101,8 @@ def parsed(*argv):
     return seen[0]
 
 
-expect("no option means no target", parsed().binding_target, "")
+expect("no option means no target", parsed().binding_target, None)
+expect("an empty value is refused", parsed("--binding-target", ""), None)
 expect("'account' is accepted", parsed("--binding-target", "account").binding_target, "account")
 expect("'account' works for several accounts",
        parsed("--binding-target", "account", "--accounts", "A,B") is not None, True)

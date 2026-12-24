@@ -85,7 +85,9 @@ Design-time checks mirror the offline suite against the org, scoped to the
 QuantumBit SKUs. Runtime checks (`AssetRateCardEntry` currency alignment, and
 per-asset entitlement shape compared across assets of the same product)
 **self-skip when no assets exist**, so a clean run on an empty org is not
-evidence — build assets first.
+evidence — build assets first. Assets bound to an account, contract or custom object pass the
+"has rates" check through `BindingObjectRateCardEntry`; their rate currency and shape are not
+compared, and the log prints a `SKIPPED` line with the count.
 
 ```bash
 python scripts/qb_usage.py audit  --org <sf-alias>   # design-time: products, policies, rates

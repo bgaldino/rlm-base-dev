@@ -355,10 +355,16 @@ if (qbAssets.isEmpty()) {
     for (AssetRateCardEntry a : arces) { assetsWithRates.add(a.AssetId); }
     // An asset bound to an account, contract or custom object has no AssetRateCardEntry:
     // its rates are BindingObjectRateCardEntry rows on the target, naming the asset as
-    // their source. The currency and shape checks below still read only the asset rows.
+    // their source. Checks 6 and 7 below read only the asset rows, so say so in the report.
+    Set<Id> targetRated = new Set<Id>();
     for (BindingObjectRateCardEntry e : [SELECT SourceAssetId FROM BindingObjectRateCardEntry
                                          WHERE SourceAssetId IN :qbAssets.keySet()]) {
-        assetsWithRates.add(e.SourceAssetId);
+        if (!assetsWithRates.contains(e.SourceAssetId)) targetRated.add(e.SourceAssetId);
+    }
+    assetsWithRates.addAll(targetRated);
+    if (!targetRated.isEmpty()) {
+        passed.add('SKIPPED rate currency and shape for ' + targetRated.size() + ' asset(s) bound to '
+            + 'an account, contract or custom object -- those checks read AssetRateCardEntry only');
     }
     List<String> rateless = new List<String>();
     for (Id assetId : qbAssets.keySet()) {
@@ -453,7 +459,8 @@ if (!arces.isEmpty()) {
             + arceCountByAsset.size() + ' asset(s) built, in '
             + (new Set<String>(ccyByAsset.values())).size() + ' currencies');
     }
-
+}
+if (!qbAssets.isEmpty()) {
     // 8. The SAME product must yield the same entitlement shape in any currency.
     //    Grouped per asset and keyed by product, not lumped per currency: accounts
     //    deliberately hold different consumption products now, so a per-currency

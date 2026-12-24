@@ -115,7 +115,9 @@ consumption quietly drains the anchor's grant at the anchor's undiscounted rate.
 >       WHERE DeveloperName = 'Commitment_based_Rate_Adjustment'"
 > ```
 
-**A Pack product needs an anchor** it can draw against:
+**A Pack product needs an anchor** it can draw against. If the anchor is bound to an account,
+contract or custom object, bind the pack to that same target with `--binding-target` instead
+([binding targets](../../skills/usage-consumption/references/binding-targets.md)):
 
 ```bash
 python scripts/build_quote_to_asset.py --org <alias> --accounts "Infinitech" \
@@ -315,7 +317,7 @@ To rebuild from clean, the asset must go too:
 |------|---------|
 | Clear usage, then use a **different** period | `clearUsageData.apex` alone (leave `DELETE_ASSET_RATE_CARD_ENTRIES = false`) |
 | Re-test the **same** period | Full per-account reset via **Account Utilities** (admins only), then rebuild the asset — a usage clear is not enough (see above) |
-| Reload `qb-rates` design-time data | `clearUsageData.apex` with `DELETE_ASSET_RATE_CARD_ENTRIES = true` — ARCEs reference the RateCardEntry rows and block their replacement |
+| Reload `qb-rates` design-time data | `clearUsageData.apex` with `DELETE_ASSET_RATE_CARD_ENTRIES = true` — ARCEs reference the RateCardEntry rows and block their replacement. The script doesn't touch `BindingObjectRateCardEntry`, the rates of assets bound to an account, contract or custom object; reloading over those is not measured |
 | Rebuild the asset from scratch | Full per-account reset via **Account Utilities** in the org, admins only (removes assets, orders, quotes **and** the usage graph), then rebuild |
 
 Re-run whichever you use until the reported remaining counts read **0** — a partial

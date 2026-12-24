@@ -109,6 +109,10 @@ and the CPU row ended `RatingFailed`, "We couldn't find the net unit rate and th
 account-bound asset and a Self asset failed the same way. If you negotiate a line this way, give it an
 entry for every resource it uses [inferred; not measured]. Negotiating in the UI wasn't tried.
 
+One target holds one rate per resource. When assets on the same target carry different negotiated
+rates, Usage Management picks the cheapest, and a later asset or pack overrides the existing rates
+[Help: ind.qocal_grant_binding], so one deal's rate can reprice the others.
+
 ## Validation Checks
 
 ### Org read-back
@@ -129,4 +133,6 @@ entry for every resource it uses [inferred; not measured]. Negotiating in the UI
   Transaction), and access for users other than an admin.
 - A commitment linked to an anchor that is itself bound to an account, contract or custom object.
 - Amending, renewing or cancelling one of several assets that share a wallet.
+- Different negotiated rates on one target.
 - Invoicing a shared wallet.
+- Reloading `qb-rates` while `BindingObjectRateCardEntry` rows exist.

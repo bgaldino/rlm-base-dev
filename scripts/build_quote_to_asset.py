@@ -1173,7 +1173,7 @@ def main():
                     help="bind the line to this product's existing asset on the "
                          "account (a Pack product draws down against an anchor and can't "
                          "stand alone, so it needs this or --binding-target)")
-    ap.add_argument("--binding-target", default="", metavar="account|RECORD_ID",
+    ap.add_argument("--binding-target", default=None, metavar="account|RECORD_ID",
                     help="bind the --sku line to the quote's own account ('account'), or to a "
                          "Contract or BindingObjectCustomExt record id, so every asset bound to "
                          "it shares one wallet. Can't be changed once the asset exists. Not for "
@@ -1258,7 +1258,9 @@ def main():
                      "wouldn't end on the anniversary; pick another --start")
 
     accounts = [a.strip() for a in args.accounts.split(",") if a.strip()]
-    if args.binding_target:
+    # `is not None`: an empty value (an unset shell variable) must fail, not sell an unbound
+    # asset whose binding can never be corrected.
+    if args.binding_target is not None:
         if args.anchor_sku:
             ap.error("--binding-target and --anchor-sku both set the line's one binding target; pass one")
         if args.link_commitment:
