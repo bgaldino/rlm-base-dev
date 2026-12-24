@@ -169,8 +169,8 @@ sf org display --target-org rlm-base__beta
 (`user@company.com`), not a generated one.
 
 ```bash
-# A sandbox
-cci org connect my-sandbox
+# Sandbox
+cci org connect my-sandbox --sandbox
 sf org login web --alias rlm-base__my-sandbox -r https://test.salesforce.com
 
 # CCI: --org my-sandbox
