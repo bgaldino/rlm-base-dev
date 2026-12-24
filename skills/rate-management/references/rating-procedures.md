@@ -91,6 +91,18 @@ an element, that element is skipped when fetching, so test with an input that ex
 each step [Help: ind.rm_rating_discovery_procedure_elements]. The procedure's lookup
 tables are listed in [Help: ind.rm_rating_discovery_procedures].
 
+## Lookup tables in short
+
+Rating elements call lookup tables (decision tables): Rate Card Entries 2, Rate
+Adjustment by Volume/Tier/Attribute Entries 2 for non-negotiable rates. Negotiable rates
+drop the Attribute table and add the asset, binding object, by-Rate-Card-Entry-ID and
+Commitment-based tables
+[Help: ind.rm_prereqs_to_build_rating_procedures]. Discovery uses its own lookup tables,
+mostly resolution tables [Help: ind.rm_rating_discovery_procedures]. Help offers
+real-time data as an alternative to decision tables for six elements (listed
+under Real-time data), trading performance for freshness; real-time does not support
+"not matches" or "contains" [Help: ind.rm_implementation_considerations].
+
 ## Real-time data
 
 Since Summer '25 an admin may choose real-time data over decision tables for six elements:
@@ -108,6 +120,8 @@ once the transaction is final; with persistence, every transaction stores detail
 a storage cost [Help: ind.rm_enable_rating_waterfall_persistence]. Read the persisted
 waterfall through the API in
 [SKILL.md](../SKILL.md) (APIs).
+For pricing, `ref` is the `PriceWaterfallIdentifier` part before its last colon, and a Place-created line's 
+record id fails (`pricing-debug` → runtime-and-observability.md) [Open: the same for rating; control: the pricing waterfall call]
 
 ## Negotiated tiers and rates as of a date
 
