@@ -107,16 +107,16 @@ which CumulusCI 4.10.0+ doesn't support. See
 
 ### `sf` or `node` not found in IDE / CI
 
-Non-interactive shells (IDE tasks, CI runners, Claude Code's Bash tool) read `~/.zshenv`, not `~/.zshrc`. Merge the `~/.zshenv`
+Non-interactive shells (IDE tasks, CI runners, Claude Code's Bash tool) don't source `~/.zshrc`. Merge the `~/.zshenv`
 template's Homebrew, NVM and pyenv blocks from `docs/guides/dev-environment-setup.md` §2, in its order. Don't add an `nvm.sh`
-source line of your own to `~/.zshrc` or `~/.zshenv`. Why, and what goes in each file:
+source line of your own to `~/.zshrc` or `~/.zshenv`. Why, and what goes where:
 [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#sf-or-node-not-found-in-ide--ci).
 
 ### "Org not found" or "auth failed" errors
 
 CCI and `sf` keep **separate org registries**: `cci --org beta` is `sf --target-org rlm-base__beta`, and a username works with `sf`.
 `cci org list` and `sf org list` show each side's aliases. In Python tasks use `self.org_config.username` for `sf` calls, never
-`access_token` (it fails and leaks the secret). Common mistakes and commands:
+`access_token` (it fails and leaks the secret). Common mistakes, commands:
 [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#org-not-found-or-auth-failed-errors).
 
 ### `INVALID_AUTH_HEADER` / "Expired session" on a healthy scratch org
@@ -133,8 +133,8 @@ when the upgrade fails or leaves an older version (Python 3.10, pipx 1.21+), or 
 A scratch-only `sf` command (`sf org create user`, `sf org generate password`; the `create_personas_sales_rep_user` task) fails on an
 org you created as a scratch org, commonly on Enterprise "ent" shapes: an SF CLI bug writes `"isScratch": false` to the local auth file.
 `prepare_rlm_org` repairs it by itself (`prepare_core` step 1). Outside the flow run
-`cci task run fix_scratch_org_identity --org <cci_alias>`, which is safe to repeat and never tags a real non-scratch org. Cause and what the
-task checks: [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#nonscratchorgerror-this-command-works-with-only-scratch-orgs).
+`cci task run fix_scratch_org_identity --org <cci_alias>`, which is safe to repeat and never tags a real non-scratch org. Cause and
+checks: [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#nonscratchorgerror-this-command-works-with-only-scratch-orgs).
 
 ---
 
@@ -200,7 +200,8 @@ sf data query --target-org $ORG -q "SELECT Status, CalculationStatus, Validation
 2. **Interpret the signals.** `RevenueTransactionErrorLog.ErrorMessage` is usually the
    real reason; `CalculationStatus` is the pricing lifecycle; `ValidationResult != null`
    means "prices not current"; `AsyncOperationTracker.Status=Failure` pinpoints the failed
-   async job. Settings/config live in metadata, not SOQL — retrieve them (see below).
+   async job. Settings/config live in metadata, not SOQL — retrieve them (see below), do
+   not expect them in a query.
 
 3. **Settings caution.** `sf project retrieve start -m Settings:RevenueManagement`
    decomposes org settings back into **existing** source paths (it can clobber
