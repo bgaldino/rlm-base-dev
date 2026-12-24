@@ -514,9 +514,10 @@ CHECKS = [
     dict(
         name="permission_set_dependencies",
         cmd=["python", "scripts/ai/check_permission_set_dependencies.py"],
-        # Account read depends on Contact read because of the person accounts in the TSO orgs;
-        # a permission set granting one without the other fails at deploy time. It reads every
-        # tracked permission set, so it selects on the suffix rather than a subtree.
+        # A missing label, or read or view all on an object without the same on an object it
+        # depends on (Entitlement without Account, for example), can fail the deploy; the script
+        # holds the pairs. It reads every tracked permission set, so it selects on the suffix
+        # rather than a subtree.
         triggers=["scripts/ai/check_permission_set_dependencies.py"],
         suffixes=[".permissionset-meta.xml"],
         deps=[], gating=True,

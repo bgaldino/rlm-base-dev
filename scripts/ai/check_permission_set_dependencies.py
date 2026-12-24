@@ -10,14 +10,16 @@ patched that after a failed deploy in RLM_RenewalQuotes and RLM_BillingUI (Accou
 and in RLM_MFG_RCA (Entitlement without Account). This lint moves the failure to the PR.
 
 Account needs Contact because of the person accounts in the TSO orgs; an org without them accepts
-the set. Every other pair in the
-tables below was read from the platform: Tooling API `PermissionDependency`, object permission to
-object permission, for each object a permission set here names [Measured: 2026-12-24, Release 264
-scratch org]. The platform lists more pairs than it enforces. Left out are those that exist only
-through a required lookup with several possible parents (BillingBatchScheduler to
-PaymentBatchRunCriteria, UsageEntitlementAccount to Contract): permission sets here deploy without
-them. Leave out any further pair of that kind. An object that no set granted on that date is not
-checked, so add its pairs when a set first grants it.
+the set. Every other pair in the tables below was read from the platform: Tooling API
+`PermissionDependency`, object permission to object permission, for each object a permission set
+here names [Measured: 2026-12-24, Release 264 scratch org]. Apart from Entitlement read without
+Account read, those pairs were not each proven with a failing deploy.
+
+The platform lists more pairs than it enforces. Left out are those that exist only through a
+required lookup with several possible parents (BillingBatchScheduler to PaymentBatchRunCriteria,
+UsageEntitlementAccount to Contract): permission sets here deploy without them. Leave out any
+further pair of that kind. An object that no set granted on that date is not checked, so add its
+pairs when a set first grants it.
 
 Scope: every tracked or untracked-not-ignored `*.permissionset-meta.xml` (the gate selects on a
 new, unstaged one), except the generated `unpackaged/post_ux/`.
@@ -82,6 +84,7 @@ REQUIRES = {
     "PriceAdjustmentTier": ("PriceAdjustmentSchedule",),
     "PriceBookEntryDerivedPrice": ("ProductSellingModel",),
     "PriceBookRateCard": ("RateCard",),
+    # The one Product2 pair here: the platform lists it for view all too, unlike the others.
     "Pricebook2": ("Product2",),
     "ProductAttributeDefinition": ("AttributeDefinition", "ProductClassificationAttr"),
     "ProductCategory": ("ProductCatalog",),
@@ -121,14 +124,16 @@ REQUIRES_READ_ONLY = {
     "ProductRampSegment": ("Product2",),
     "ProductUsageResource": ("Product2",),
 }
-# Added to the message of a pair that only some orgs enforce.
-NOTES = {("Account", "Contact"): " in an org with person accounts, such as a TSO"}
+LISTED = "The platform lists this dependency, and a deploy can fail without it"
+# The reason to print for a pair that is not in the platform's list.
+REASONS = {("Account", "Contact"): "The deploy fails in an org with person accounts, such as a TSO"}
 
 
 def objects_with(root, flags):
-    """The objects on which the set grants any of `flags`."""
+    """The objects on which the set grants any of `flags`; a block that names no object is skipped."""
     return {perm.findtext(NS + "object") for perm in root.iter(NS + "objectPermissions")
-            if any(perm.findtext(NS + flag) == "true" for flag in flags)}
+            if perm.findtext(NS + "object")
+            and any(perm.findtext(NS + flag) == "true" for flag in flags)}
 
 
 def violations(path):
@@ -146,8 +151,7 @@ def violations(path):
             for parent in (p for table in tables for p in table.get(child, ())):
                 if parent not in granted:
                     problems.append(f"{path}: grants {child} {level} without {parent} {level}. "
-                                    f"{child} depends on {parent}{NOTES.get((child, parent), '')}, and "
-                                    f"the deploy fails without it; set {fix} true in an "
+                                    f"{REASONS.get((child, parent), LISTED)}; set {fix} true in an "
                                     f"objectPermissions block for {parent}.")
     return problems
 

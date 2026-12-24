@@ -106,6 +106,32 @@ class PermissionSetDependencies(unittest.TestCase):
         self.assertEqual(len(check(line, perm("ServiceContract", allowRead=True))), 1)
         self.assertEqual(check(line, perm("ServiceContract", allowRead=True, modifyAllRecords=True)), [])
 
+    def test_invoice_needs_account_at_both_levels(self):
+        found = check(perm("Invoice", allowRead=True, viewAllRecords=True))
+        self.assertEqual(len(found), 2)
+        self.assertIn("grants Invoice read without Account read", found[0])
+        self.assertIn("grants Invoice view all without Account view all", found[1])
+
+    def test_product_component_group_read_needs_product_read(self):
+        found = check(perm("ProductComponentGroup", allowRead=True))
+        self.assertEqual(len(found), 1)
+        self.assertIn("grants ProductComponentGroup read without Product2 read", found[0])
+
+    def test_pricebook_view_all_needs_product_view_all(self):
+        found = check(perm("Pricebook2", allowRead=True, viewAllRecords=True),
+                      perm("Product2", allowRead=True))
+        self.assertEqual(len(found), 1)
+        self.assertIn("grants Pricebook2 view all without Product2 view all", found[0])
+
+    def test_block_without_an_object_is_skipped(self):
+        nameless = "<objectPermissions><allowRead>true</allowRead></objectPermissions>"
+        self.assertEqual(check(nameless, perm("Opportunity", allowRead=True)), [])
+
+    def test_number_of_pairs(self):
+        """The test below reads the tables, so a deleted or moved row would pass it. Update with them."""
+        self.assertEqual(sum(map(len, cpd.REQUIRES.values())), 79)
+        self.assertEqual(sum(map(len, cpd.REQUIRES_READ_ONLY.values())), 13)
+
     def test_every_pair_in_the_tables(self):
         """Each pair fails with its one parent short of the level, and passes with it granted."""
         read, view_all = {"allowRead": True}, {"allowRead": True, "viewAllRecords": True}
