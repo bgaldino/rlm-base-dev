@@ -39,10 +39,10 @@ Three properties make this distinct from a raw PATCH:
      an inherited tag.
 
 2. **Op-specific active-state guard (the ADD-vs-MODIFY/DELETE asymmetry).** The
-   platform rule is literal in its own error text — "Cannot **modify/delete** an
-   active context definition": **adding a new child is allowed on an active
-   version; many edits and deletes of an *existing* artifact are blocked.** By wire
-   operation:
+   platform's error text reads "Cannot **modify/delete** an active context
+   definition", but not every endpoint enforces it: **adding a new child is
+   allowed on an active version; many edits and deletes of an *existing* artifact
+   are blocked.** By wire operation:
 
    * ``add-tag`` — POSTs a **new** child tag → **allowed on an active version**.
    * ``add-mapping`` — POSTs a **new** ``ContextAttributeMapping`` (+ hydration

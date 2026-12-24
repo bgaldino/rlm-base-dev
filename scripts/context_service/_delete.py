@@ -323,9 +323,10 @@ class ContextDeleter:
     def is_active(self, detail: Dict[str, Any]) -> bool:
         """Whether the definition (its active version) is currently active.
 
-        A live read, so it is accurate even under dry-run. Deletes — both the
-        whole-definition DELETE and structural granular deletes — are blocked by
-        the platform while the version is active, so callers pre-flight this.
+        A live read, so it is accurate even under dry-run. The deletes this
+        module sends — both the whole-definition DELETE and structural granular
+        deletes — are blocked by the platform while the version is active, so
+        callers pre-flight this.
         """
         return self._applier._is_active(detail)
 
@@ -348,9 +349,9 @@ class ContextDeleter:
         the ES-reference guard in :meth:`deactivate`) and returns the refreshed
         detail. No-op when already inactive.
 
-        Delete's trigger is *unconditional* (every structural delete is blocked
-        on active); the shared body in :func:`_client.guard_active` handles the
-        refuse-or-deactivate mechanics.
+        Delete's trigger is *unconditional* (every structural delete this module
+        sends is blocked on active); the shared body in
+        :func:`_client.guard_active` handles the refuse-or-deactivate mechanics.
         """
         return _client.guard_active(
             detail, context_id=context_id, auto_deactivate=auto_deactivate,

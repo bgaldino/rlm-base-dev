@@ -358,9 +358,12 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   emitted shape is what this doc describes. Any change to accept-shape rules
   must be reflected in both `translate_mapping_rules` and the projection
   helpers.
-- **Active-version guard:** `_guard_active_for_patch` in `_apply.py` — routes
-  the two Connect/SObject PATCH hazard points through a deactivate-first
-  wrapper when `deactivate_before=True` was passed to `apply_plan`.
+- **Active-version guard:** `_guard_active_for_patch` in `_apply.py` — covers
+  the two PATCH surfaces that are blocked on an active version: `IsTransient` on
+  `ContextAttribute` (SObject REST) and `context-mappings` (Connect). It
+  deactivates first when `deactivate_before=True` was passed to `apply_plan`, and
+  otherwise raises. It does not cover the `context-node-mappings` PATCH, which
+  deactivating does not make safe; the sibling merge above does that.
 - **Destructive-PATCH block:** in `_apply_mapping_updates` (`_apply.py`), a
   non-empty shape-check `violations` list on `verb == "PATCH"` raises
   `ContextClientError` before `self.t.request(verb, …)` — refusing to fire a
