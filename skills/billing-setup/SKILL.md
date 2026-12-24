@@ -27,7 +27,7 @@ metadata:
 <!-- END GENERATED: needs -->
 
 Use this when a commercial source says how customers are billed ("annually in
-advance", "services in milestones", "Net 45") and you must turn that into
+advance", "services in milestones", "Net 45") and you turn that into
 records and line values. Objects: `revenue-cloud-data-model` → `references/domains/billing.md`. Each
 `[Measured: Mn]` tag is a row in [measured-264.md](references/measured-264.md), measured on 264 between 2026-11-10 and
 2026-11-18; a dated tag is a later measurement. Read the scope before generalising. After setup:
