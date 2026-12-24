@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.1.1"
+  version: "2.1.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -350,7 +350,7 @@ Three files in `skills/cci-orchestration/` are **auto-generated** from `cumulusc
 python scripts/ai/generate_cci_reference.py
 ```
 
-To write one of them or preview, add `--tasks-only`, `--flows-only`, `--flags-only` or `--dry-run`.
+To write one or preview: [flags](references/common-workflows.md#write-one-reference).
 
 ---
 
