@@ -318,11 +318,6 @@ class UnboundRuleTest(unittest.TestCase):
         rule = dict(self.RULE, sObjectField="Product2Id", childSObject="Product2", childSObjectField="Name")
         self.assertIsNone(self.task._translate_mapping_rules([rule], self.detail))
 
-    def test_a_field_without_its_object_is_refused(self):
-        rule = {k: v for k, v in self.RULE.items() if k != "sObject"}
-        with self.assertRaisesRegex(TaskOptionsError, "SalesTransactionItem.Total__c.*sObject"):
-            self.task._translate_mapping_rules([dict(rule, sObjectField="TotalPrice")], self.detail)
-
     def test_the_binding_survives_a_patch_for_another_attribute(self):
         other = dict(self.RULE, contextAttribute="Quantity__c", sObjectField="Quantity")
         payload = self.task._translate_mapping_rules([self.RULE, other], self.detail)
@@ -418,6 +413,7 @@ REFUSALS = {
     "an error list in a 200 body": lambda: _Response(ERRORS),
     "isSuccess false in a 200 body": lambda: _Response({"isSuccess": False}),
     "success false in a 200 body": lambda: _Response({"success": False, "errors": ERRORS}),
+    "a failed entry in a 200 list": lambda: _Response([{"isSuccess": True}, {"isSuccess": False}]),
 }
 
 
@@ -558,7 +554,7 @@ class RefusedRequestTest(unittest.TestCase):
         for index in steps:
             with self.subTest(index=index):
                 org = _FakeOrg(refuse_at=index, refusal=lambda: _Response({}))
-                with self.assertRaisesRegex(CumulusCIException, "Trav"):
+                with self.assertRaisesRegex(CumulusCIException, "(?s)Trav.*still inactive"):
                     _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
     def test_a_refusal_after_deactivating_says_the_definition_is_inactive(self):
@@ -570,6 +566,41 @@ class RefusedRequestTest(unittest.TestCase):
         with self.assertRaises(CumulusCIException) as raised:
             _run_task({**FULL_PLAN, "deactivateBefore": False}, org, context_definition_id="11OCTX")
         self.assertNotIn("inactive", str(raised.exception))
+
+
+class IncompleteRuleTest(unittest.TestCase):
+    """A rule that cannot be bound is refused before the first request, not part-way or silently."""
+
+    TRAV = {"mappingName": "M", "contextNode": "Quote", "contextAttribute": "Trav",
+            "sObject": "Quote", "sObjectField": "OpportunityId",
+            "childSObject": "Opportunity", "childSObjectField": "Name"}
+    PLAIN = {k: v for k, v in TRAV.items() if not k.startswith("child")}
+
+    def _refused(self, rule, names, **options):
+        org = _FakeOrg()
+        with self.assertRaisesRegex(TaskOptionsError, f"M -> Quote.Trav.*{names}"):
+            _run_task({"mappingRules": [rule], "deactivateBefore": True}, org,
+                      context_definition_id="11OCTX", **options)
+        self.assertEqual(org.calls, [])
+
+    def test_a_traversal_rule_missing_a_part_is_refused(self):
+        for key in ("sObject", "sObjectField", "childSObject"):
+            with self.subTest(missing=key):
+                self._refused({k: v for k, v in self.TRAV.items() if k != key}, key)
+
+    def test_a_field_without_its_object_is_refused(self):
+        self._refused({k: v for k, v in self.PLAIN.items() if k != "sObject"}, "sObject")
+
+    def test_validate_only_refuses_it_too(self):
+        self._refused({k: v for k, v in self.PLAIN.items() if k != "sObject"}, "sObject", validate_only=True)
+
+    def test_rules_that_are_not_applied_are_not_checked(self):
+        rule = {k: v for k, v in self.PLAIN.items() if k != "sObject"}
+        _run_task({"mappingRules": [rule]}, _FakeOrg(), context_definition_id="11OCTX", translate_plan=False)
+
+    def test_a_rule_without_a_field_is_accepted(self):
+        rule = {k: v for k, v in self.PLAIN.items() if k != "sObjectField"}
+        _run_task({"mappingRules": [rule]}, _FakeOrg(), context_definition_id="11OCTX")
 
 
 class LookupByNameTest(unittest.TestCase):
@@ -588,6 +619,21 @@ class LookupByNameTest(unittest.TestCase):
         org = _FakeOrg(known=False)
         _run_task(self.PLAN, org, dry_run=True)
         self.assertEqual([call for call in org.calls if call[0] != "get"], [])
+
+    def test_a_failed_lookup_by_name_is_not_read_as_no_such_definition(self):
+        for status in (401, 403, 500):
+            for options in ({}, {"validate_only": True}):
+                with self.subTest(status=status, options=options):
+                    org = _FakeOrg(refuse_at=1, refusal=lambda: _Response(ERRORS, status), known=False)
+                    with self.assertRaisesRegex(CumulusCIException, f"HTTP {status}"):
+                        _run_task(self.PLAN, org, **options)
+                    self.assertEqual(len(org.calls), 2)
+
+    def test_a_404_for_the_name_is_no_such_definition(self):
+        org = _FakeOrg(refuse_at=1, refusal=lambda: _Response(ERRORS, 404), known=False)
+        with mock.patch.object(ManageContextDefinition, "_run_create_flow"):
+            _run_task(self.PLAN, org)
+        self.assertIn(("post", "connect/context-definitions"), org.calls)
 
     def test_a_refused_list_falls_back_to_the_lookup_by_name(self):
         org = _FakeOrg(refuse_at=0, refusal=REFUSALS["an HTTP error"])

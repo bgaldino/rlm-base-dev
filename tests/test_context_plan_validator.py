@@ -323,6 +323,17 @@ def test_traversal_child_field_without_child_object_errors():
     )
 
 
+def test_traversal_child_field_without_first_hop_field_errors():
+    p = _clone(_minimal_extend_plan())
+    p["mappingRules"][0].update(childSObject="Product2", childSObjectField="ProductCode")
+    del p["mappingRules"][0]["sObjectField"]
+    r = _validate(p)
+    check(
+        "childSObjectField without sObjectField errors",
+        _has(_errors(r), "'childSObjectField' without 'sObjectField'"),
+    )
+
+
 # ----------------------------------------------------------------------
 # Tests — hierarchy hydration mappings
 # ----------------------------------------------------------------------

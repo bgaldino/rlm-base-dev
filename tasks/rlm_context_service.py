@@ -40,18 +40,44 @@ _REQUEST_TIMEOUT = 30  # seconds — prevents hangs on slow networks or CI
 class ContextRequestRefused(CumulusCIException):
     """The platform refused a request, so the plan was not (fully) applied."""
 
+    # True when the answer was that the record asked for does not exist.
+    not_found = False
+
 
 def _is_refusal(body: Any) -> bool:
     """True when a 2xx response body still reports a failure.
 
     Connect answers ``isSuccess: false`` (a GET of an unknown definition does, with HTTP 200),
-    SObject REST ``success: false``, and either can carry a list of ``errorCode`` entries.
+    SObject REST ``success: false``, and an error list has an ``errorCode`` per entry.
     """
-    if isinstance(body, dict):
-        return body.get("isSuccess") is False or body.get("success") is False or bool(body.get("errorCode"))
-    if isinstance(body, list):
-        return any(isinstance(entry, dict) and entry.get("errorCode") for entry in body)
-    return False
+    return any(
+        isinstance(entry, dict)
+        and (entry.get("isSuccess") is False or entry.get("success") is False or bool(entry.get("errorCode")))
+        for entry in (body if isinstance(body, list) else [body])
+    )
+
+
+def _check_mapping_rules(rules: Any) -> None:
+    """Raise for an SOBJECT rule that cannot be bound as written.
+
+    Checked before the first request, so a mistake in the plan neither stops a run part-way nor
+    leaves the attribute unbound. A rule without a field is complete: it maps the attribute only.
+    """
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, dict) or (rule.get("mappingType") or "SOBJECT").upper() != "SOBJECT":
+            continue
+        needs = ()
+        if rule.get("childSObjectField"):
+            needs = ("sObject", "sObjectField", "childSObject")
+        elif rule.get("sObjectField"):
+            needs = ("sObject",)
+        missing = [key for key in needs if not rule.get(key)]
+        if missing:
+            raise TaskOptionsError(
+                f"mappingRules: the rule for {rule.get('mappingName')} -> {rule.get('contextNode')}."
+                f"{rule.get('contextAttribute')} names a field but not {', '.join(missing)}, "
+                "so it cannot be bound"
+            )
 
 
 class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
@@ -182,6 +208,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         activate = self._flag_or_plan("activate", plan.get("activate"))
         verify = self._flag("verify")
         deactivate_before = self._flag_or_plan("deactivate_before", plan.get("deactivateBefore", "false"))
+        translate_plan = self._flag("translate_plan", True)
+        if translate_plan:
+            _check_mapping_rules(plan.get("mappingRules"))
         context_id = self.options.get("context_definition_id") or plan.get("contextDefinitionId")
         developer_name = self.options.get("developer_name") or plan.get("developerName")
         if not context_id:
@@ -207,8 +236,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 raise TaskOptionsError(f"Unable to resolve context definition for {developer_name}. Set 'create: true' in the plan to create it.")
 
         self.logger.info(f"Using ContextDefinitionId: {context_id}")
-
-        translate_plan = self._flag("translate_plan", True)
 
         self._validate_plan(context_id, plan)
         if validate_only:
@@ -560,16 +587,25 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             return {}
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT)
         response = requests.request(method, url, **kwargs)
+        body = None
         if response.ok:
             body = response.json() if response.text else {}
             if not _is_refusal(body):
                 return body
-        message = f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
+        refused = self._refused(
+            f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
+        )
+        refused.not_found = response.status_code == 404 or (
+            isinstance(body, dict) and body.get("isSuccess") is False
+        )
+        raise refused
+
+    def _refused(self, message: str) -> ContextRequestRefused:
         if self._deactivated_id:
             message += (
                 f"\nThis run deactivated context definition {self._deactivated_id} first, and it is still inactive."
             )
-        raise ContextRequestRefused(message)
+        return ContextRequestRefused(message)
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers("connect/context-definitions")
@@ -592,12 +628,14 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
     def _resolve_context_definition_id_fallback(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers(f"connect/context-definitions/{developer_name}")
-        # The API answers an unknown name with a stub whose isSuccess is false and whose id is
-        # the name itself, so a refusal here means "not found".
+        # The API answers an unknown name with HTTP 200 and a stub whose isSuccess is false and
+        # whose id is the name itself. Any other refusal says nothing about whether it exists.
         try:
             response = self._make_request("get", url, headers=headers)
-        except ContextRequestRefused:
-            return None
+        except ContextRequestRefused as refused:
+            if refused.not_found:
+                return None
+            raise
         return response.get("contextDefinitionId") if isinstance(response, dict) else None
 
     def _post_context_nodes(self, context_id: str, payload: Dict[str, Any], dry_run: bool):
@@ -987,12 +1025,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             if not dry_run:
                 self._created_id(child_resp, "second-hop ContextAttrHydrationDetail", attr_name)
 
-    @staticmethod
-    def _created_id(response: Any, what: str, attr_name: str) -> str:
+    def _created_id(self, response: Any, what: str, attr_name: str) -> str:
         """The id of a row a traversal rule just created; without one the rule is not applied."""
         record_id = _record_id(response)
         if not record_id:
-            raise ContextRequestRefused(
+            raise self._refused(
                 f"No id returned for the {what} of {attr_name}, so its traversal is not bound: {response}"
             )
         return record_id
@@ -1537,11 +1574,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     )
                     continue
             else:
-                if requested_input and not rule.get("sObject"):
-                    raise TaskOptionsError(
-                        f"mappingRules: the rule for {mapping_name} -> {node_name}.{attr_name} has "
-                        f"sObjectField '{requested_input}' but no sObject, so it cannot be bound"
-                    )
                 if attr_mapping_id and (not requested_input or rule.get("childSObjectField")):
                     # Nothing to bind here, and the platform clears the binding of a row re-sent
                     # without hydration. Left out, the row keeps what it has.

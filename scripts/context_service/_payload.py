@@ -573,8 +573,8 @@ def translate_mapping_rules(
 
     Returns ``(payload_or_None, side_effects)``. The
     ``(mapping_id, node_id, sObject)`` grouping (:1463) is the DUPLICATE_VALUE
-    guard; traversal rules (``childSObjectField`` set) are excluded from the PATCH
-    (:1453) and handled by the orchestrator via SObject REST.
+    guard. A traversal rule (``childSObjectField`` set) maps an attribute that is not
+    mapped yet, without a binding; the orchestrator binds it via SObject REST.
     """
     if not isinstance(mapping_rules, list):
         raise ValueError("mappingRules must be a list")
