@@ -118,6 +118,8 @@ isolated yet.
 - **The org lasts one day.** Every shipped scenario sets `days` to `1`, and `--keep-orgs` only stops the
   harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
   raise `days` (30 at most) on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
+- **Pass `--keep-orgs` to `resume` as well.** `resume` does not remember it from `run`, and without it a
+  successful resume deletes the org.
 - **It asks nothing.** `run` starts creating the org and building at once.
 - **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
   under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
