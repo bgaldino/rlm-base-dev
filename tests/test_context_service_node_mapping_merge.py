@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import requests
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
@@ -576,6 +578,14 @@ class RefusedRequestTest(unittest.TestCase):
             _run_task({**FULL_PLAN, "deactivateBefore": False}, org, context_definition_id="11OCTX")
         self.assertNotIn("inactive", str(raised.exception))
 
+    def test_a_lost_connection_says_that_the_definition_is_inactive(self):
+        def lost():
+            raise requests.ConnectionError("reset")
+
+        org = _FakeOrg(refuse_at=5, refusal=lost)
+        with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*reset.*11OCTX, still inactive"):
+            _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
+
     def test_a_refusal_names_every_definition_the_run_left_inactive(self):
         contexts = [{"contextDefinitionId": f"11OCTX{n}", "deactivateBefore": True} for n in "AB"]
         contexts[1]["contextTags"] = {"contextTags": [{"name": "U"}]}
@@ -643,6 +653,49 @@ class IncompleteRuleTest(unittest.TestCase):
     def test_a_rule_without_a_field_is_accepted(self):
         rule = {k: v for k, v in self.PLAIN.items() if k != "sObjectField"}
         _run_task({"mappingRules": [rule]}, _FakeOrg(), context_definition_id="11OCTX")
+
+
+class RawSectionRerunTest(unittest.TestCase):
+    """The platform refuses a node or a tag that is already there (HTTP 400, measured on 264,
+    API v68.0, 2026-12-24), so a re-run must not send it again."""
+
+    def _posted(self, plan):
+        org, sent = _FakeOrg(), []
+        detail, request = org.detail, org.request
+
+        def with_tags():
+            body = detail()
+            node = body["contextDefinitionVersionList"][0]["contextNodes"][0]
+            node["tags"] = [{"name": "NodeTag"}]
+            node["attributes"][0]["attributeTags"] = [{"name": "AttrTag"}]
+            return body
+
+        def record(method, url, **kwargs):
+            if method == "post":
+                sent.append(kwargs["json"])
+            return request(method, url, **kwargs)
+
+        org.detail, org.request = with_tags, record
+        _run_task(plan, org, context_definition_id="11OCTX")
+        return sent
+
+    def test_a_node_that_exists_is_not_posted_again(self):
+        self.assertEqual(self._posted({"contextNodes": {"contextNodes": [{"name": "Quote"}]}}), [])
+        self.assertEqual(
+            self._posted({"contextNodes": {"contextNodes": [{"name": "Quote"}, {"name": "Other"}]}}),
+            [{"contextNodes": [{"name": "Other"}]}])
+
+    def test_a_new_child_under_a_node_that_exists_is_not_dropped(self):
+        # The platform refuses it, which fails the task: better than passing without the child.
+        nodes = {"contextNodes": [{"name": "Quote", "childNodes": {"contextNodes": [{"name": "Kid"}]}}]}
+        self.assertEqual(self._posted({"contextNodes": nodes}), [nodes])
+
+    def test_a_tag_that_exists_is_not_posted_again(self):
+        there = [{"contextNodeId": "11oQ", "name": "NodeTag"}, {"contextAttributeId": "11ePlain", "name": "AttrTag"}]
+        self.assertEqual(self._posted({"contextTags": {"contextTags": there}}), [])
+        # On another node or attribute it is a different request, and the platform's to refuse.
+        new = [{"contextNodeId": "11oQ", "name": "New"}, {"contextAttributeId": "11eTrav", "name": "AttrTag"}]
+        self.assertEqual(self._posted({"contextTags": {"contextTags": there + new}}), [{"contextTags": new}])
 
 
 class LookupByNameTest(unittest.TestCase):

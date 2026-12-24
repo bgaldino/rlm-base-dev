@@ -42,7 +42,7 @@ _REQUEST_TIMEOUT = 30  # seconds — prevents hangs on slow networks or CI
 
 
 class ContextRequestRefused(CumulusCIException):
-    """The platform refused a request, so the plan was not (fully) applied."""
+    """The platform refused or never answered a request, so the plan was not (fully) applied."""
 
     # True when the answer was that the record asked for does not exist.
     not_found = False
@@ -319,7 +319,14 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 plan["contextMappingUpdates"] = resolved_updates
 
         if plan.get("contextNodes"):
-            self._post_context_nodes(context_id, plan["contextNodes"], dry_run)
+            names = self._collect_node_names(self._fetch_context_definition(context_id))
+            payload = self._without_existing(
+                plan["contextNodes"], "contextNodes",
+                # With its children: one that is new must reach the platform, not be dropped here.
+                lambda n: self._collect_node_names({"contextDefinitionVersionList": [{"contextNodes": [n]}]}) <= names,
+            )
+            if payload:
+                self._post_context_nodes(context_id, payload, dry_run)
         # contextMappings already handled above (before attributes) to ensure
         # mapping IDs are available for translate_plan mapping rules; skip here.
         if plan.get("contextMappingUpdates"):
@@ -329,7 +336,13 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             if resolved:
                 self._post_context_tags(context_id, {"contextTags": resolved}, dry_run)
         if plan.get("contextTags"):
-            self._post_context_tags(context_id, plan["contextTags"], dry_run)
+            tags = self._collect_tags(self._fetch_context_definition(context_id))
+            payload = self._without_existing(
+                plan["contextTags"], "contextTags",
+                lambda t: (t.get("contextAttributeId") or t.get("contextNodeId"), t.get("name")) in tags,
+            )
+            if payload:
+                self._post_context_tags(context_id, payload, dry_run)
 
         if verify:
             detail = self._fetch_context_definition(context_id)
@@ -581,7 +594,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             self.logger.info(f"[dry-run] {method.upper()} {url} {kwargs.get('json')}")
             return {}
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT)
-        response = requests.request(method, url, **kwargs)
+        try:
+            response = requests.request(method, url, **kwargs)
+        except requests.RequestException as error:
+            raise self._refused(f"{method.upper()} {url} failed: {error}") from error
         body = None
         if response.ok:
             body = response.json() if response.text else {}
@@ -1679,6 +1695,39 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
         walk(nodes)
         return names
+
+    def _collect_tags(self, detail: Dict[str, Any]) -> set:
+        """Return ``(contextNodeId or contextAttributeId, tag name)`` for every tag in the definition."""
+        found: set = set()
+
+        def items(container, key):
+            entries = container.get(key) if isinstance(container, dict) else container
+            return [entry for entry in entries or [] if isinstance(entry, dict)]
+
+        def walk(nodes):
+            for node in nodes:
+                found.update((node.get("contextNodeId"), tag.get("name")) for tag in items(node.get("tags"), "contextTags"))
+                for attr in items(node.get("attributes"), "contextAttributes"):
+                    attr_tags = items(attr.get("attributeTags") or attr.get("tags"), "attributeTags")
+                    found.update((attr.get("contextAttributeId"), tag.get("name")) for tag in attr_tags)
+                walk(items(node.get("childNodes"), "contextNodes"))
+
+        versions = items(detail, "contextDefinitionVersionList")
+        walk(items(versions[0], "contextNodes") if versions else [])
+        return found
+
+    def _without_existing(self, payload: Any, key: str, exists) -> Any:
+        """``payload`` without the entries under ``key`` that the definition already has, or None if
+        none is left. The platform refuses a duplicate, which would fail every re-run of the plan."""
+        if not isinstance(payload, dict) or not isinstance(payload.get(key), list):
+            return payload
+        entries = []
+        for entry in payload[key]:
+            if isinstance(entry, dict) and entry.get("name") and exists(entry):
+                self.logger.info(f"{key}: {entry['name']} already exists; not sending it again")
+            else:
+                entries.append(entry)
+        return {**payload, key: entries} if entries else None
 
     def _filter_existing_mappings(self, context_id: str, payload: Dict[str, Any]):
         detail = self._fetch_context_definition(context_id)
