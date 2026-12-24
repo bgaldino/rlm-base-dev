@@ -118,7 +118,7 @@ accepted and billed that way, and what happens if I leave it out?
 **Choose billing operations**
 
 ```text
-Use the billing-operations skill. List the choices I make on the operate side after
+Use the billing-operations and billing-payments skills. List the choices I make on the operate side after
 setup: how invoices are generated, how tax is calculated, how payments are applied,
 and how credits and write-offs work. For each, say what to query to confirm it.
 ```

@@ -84,7 +84,7 @@ because the picklists were empty on that build. With a value added, the call suc
 `WriteOffStatus` Completed, up to about three minutes later. The remaining tax counted as charge in the write-off fields
 [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. That run called the API and the `writeOffInvoices` action from its own flow, not the
 quick action's flow. Amounts, ledger entries and what to do after a part payment:
-[billing-operations](../../billing-operations/references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest). After a
+[billing-payments](../../billing-payments/references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest). After a
 write-off no further credits or payments can be applied or unapplied
 [Help: ind.billing_write_off_invoices_impact], but the harness could unapply a payment, which reopened the invoice
 [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Invoice write-off].
@@ -99,7 +99,7 @@ Resolve Case quick action [Help: ind.billing_disputes_overview] [Help: ind.billi
 
 **Reminders.** The repo removed the no-op Send Reminder button; none is built
 [Repo: unpackaged/post_billing_ui/lwc/rlmCollectionsDashboard/__tests__/rlmCollectionsDashboard.test.js].
-Payment retry rules: `billing-operations` → `payments-and-credits.md`.
+Payment retry rules: `billing-payments` → `payments-and-credits.md`.
 
 ## Headless limits
 
@@ -114,7 +114,7 @@ needs a UI run to count as measured.
 3. As the specialist, create a plan and add both invoices; read `TotalInvoiceBalance`.
 4. Enter `DaysPastDue` and `Duedate`; set a Status value you added.
 5. Record a promise on the plan (the shipped flow is plan-level, see Promise to pay); apply a
-   payment to one invoice (`billing-operations`); read the schedule items.
+   payment to one invoice (`billing-payments`); read the schedule items.
 6. Write the other invoice off; read its write-off fields and balance.
 7. Close the plan; read `IsClosed`.
 8. Open the dashboard as a collector persona and as a bare billing persona; compare

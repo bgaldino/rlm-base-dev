@@ -1,4 +1,4 @@
-# Billing Operations — Legal Entities, Accounting Periods and the Ledger
+# Billing Payments — Legal Entities, Accounting Periods and the Ledger
 
 Read this when setting up legal entities, accounting periods, ledger accounts or journal
 rules, or closing a period. Parent: [SKILL.md](../SKILL.md). Mostly a read of Help; measured items
@@ -28,7 +28,7 @@ Where the legal entity comes from [Help: ind.billing_legal_entity_default]:
 
 Decision: one entity is enough when billing and tax treatments do not vary; add entities
 when tax locations, currencies or ledgers differ, since treatment selection of Legal Entity
-is per entity ([billing-setup](../../billing-setup/SKILL.md) → treatments, [tax.md](tax.md))
+is per entity ([billing-setup](../../billing-setup/SKILL.md) → treatments, [tax.md](../../billing-operations/references/tax.md))
 [inferred]. Email preferences resolve billing account first, then legal entity
 [Help: ind.billing_invoice_pdf_document_delivery_through_email].
 
@@ -130,14 +130,14 @@ To block quote and order creation yourself
 - The platform refuses an order line that starts before its order, so on a new order the `Order`
   rule also covers backdated lines [inferred].
 - A Place whose only line failed on a validation rule or an order-line refusal still commits the header with no lines (not every
-  refusal does); see [rlm-business-apis](../../rlm-business-apis/SKILL.md) → Place failures and line dates.
+  refusal does); see [rlm-business-apis](../../rlm-business-apis/references/transaction-request-details.md#place-failures-and-line-dates) → Place failures and line dates.
 
 Not measured:
 
 - Platform-created amendment, renewal and integration orders would need the bypass too, and lines
   added later to an order already dated in the closed period need the `OrderItem` rule [inferred].
 - A quote line may start before its quote, which is why the `QuoteLineItem` rule is there
-  [inferred]; the check is in [rlm-business-apis](../../rlm-business-apis/SKILL.md) → Place failures
+  [inferred]; the check is in [rlm-business-apis](../../rlm-business-apis/references/transaction-request-details.md#place-failures-and-line-dates) → Place failures
   and line dates.
 - The rules read a date, not the period status. A flow that reads `LegalEntyAccountingPeriod.Status`
   and blocks anything other than Open or Reopened would follow the real close [inferred]. A
@@ -178,7 +178,7 @@ What the runs showed about rules and rows:
   same direction as the apply, so receivables were off by twice the amount unapplied. Separate rules with the criterion `Type` Equals Applied and Unapplied, with the
   accounts swapped, posted it correctly [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
 - **`ActivityDate` is when the source record was processed**, measured as its
-  [`LastModifiedDate`](scheduler-and-invoice-measured.md#reporting-and-visibility), not its business date: invoices posted for 1 and 2 December and
+  [`LastModifiedDate`](../../billing-operations/references/scheduler-and-invoice-measured.md#reporting-and-visibility), not its business date: invoices posted for 1 and 2 December and
   applications effective on 5 and 10 December all carried the day they were entered [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
 - **Criteria** take up to 10 conditions on standard or custom fields of the transaction [Help: ind.billing_general_ledger_account_assignment_rules_criteria].
 

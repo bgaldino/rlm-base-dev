@@ -90,7 +90,7 @@ where to report a gap.
 |---|---|---|
 | Solution architect or functional consultant | Learn a feature, plan from a customer's source, check a design against the platform | Outcome guide, implementation-planning, product-catalog-modeling, pricing-setup |
 | Developer or technical architect | Build with a coding agent: data plans, procedures, Apex, LWC, APIs | rlm-business-apis, sfdmu-data-plans, expression-sets, apex-authoring |
-| Admin or support (day 2) | Keep a built org healthy: stale lookups, index, approvals, billing runs | decision-tables, troubleshooting, billing-operations, headless-org-operations |
+| Admin or support (day 2) | Keep a built org healthy: stale lookups, index, approvals, billing runs | decision-tables, troubleshooting, billing-operations, billing-payments, headless-org-operations |
 | Presales or SE | Prepare and run demos on a QuantumBit org | qb-demo-script, txn-data-harness, ramped-quotes |
 | Trainer or enablement lead | Re-run these labs with your teams | This workshop, example prompts, outcome guide |
 | Contributor | Fix a gap you found | skill-authoring, CONTRIBUTING.md |

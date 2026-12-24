@@ -46,12 +46,14 @@ Other changes since the tag are in the commit log until the next release section
 |---|---|---|
 | [setup](../../skills/setup/SKILL.md) | Connecting an org with the Salesforce CLI, installing only what is missing (asking first), and one read-only check | New |
 | [setup-tiers](../../skills/setup-tiers/SKILL.md) | Which setups a person has, which skills they can use, and the next step for a missing setup | New |
+| [billing-payments](../../skills/billing-payments/SKILL.md) | Payments, credits, write-offs, period close and the ledger, split out of billing-operations | New |
 
 ### Behavior changes and things to know
 
 | Change | What to do |
 |---|---|
 | The skills moved from `.cursor/skills/` to `skills/`, with no skill renamed | Change scripts, notes and bookmarks that name the old path. Nothing is left at the old path: a script or a web link to a file on `main` there no longer resolves |
+| `billing-operations` now covers schedules, invoicing and tax; payments, credits, write-offs, period close and the ledger moved to the new skill `billing-payments`, with the files `payments-and-credits.md` and `accounting.md` | Ask for `billing-payments` by name in saved prompts, and change notes and bookmarks that link those two files: nothing is left at the old path |
 | A zip holds the skill folders and the license, and an installer copy the skill folders: neither has `scripts/`, `docs/`, `datasets/` or `AGENTS.md` | Read a file a skill names on GitHub, or use the plugin or a clone when a step runs a script |
 | A plugin install is a copy of the whole repository in the client's plugin cache (in Claude Code, replaced on update) | Run scripts from your own folder, not the install folder ([how](agent-skill-discovery.md#running-scripts-from-a-plugin-install)) |
 | The new `utils` flag (on by default) controls the optional demo and admin tools in `unpackaged/post_utils` and their permission sets, whatever `quantumbit` or `tso` says | Nothing for a default build. A build with `quantumbit` and `tso` off now gets the tools, the Account page's Add Usage and View Usage tabs among them; set `utils: false` to leave them out |
@@ -110,7 +112,7 @@ At `264.14` the skills lived under `.cursor/skills/`; the links below point to `
 | [advanced-approvals](../../skills/advanced-approvals/SKILL.md) | Approval workflows, matrices, Smart Approvals, headless testing | New |
 | [apex-authoring](../../skills/apex-authoring/SKILL.md) | Sharing, bulk-safe SOQL and DML, test patterns | New |
 | [asset-lifecycle-changes](../../skills/asset-lifecycle-changes/SKILL.md) | Amend, swap, cancel, renew and roll back sold assets | New |
-| [billing-operations](../../skills/billing-operations/SKILL.md) | Invoices, tax, payments, credits, refunds, ledger | New |
+| [billing-operations](../../skills/billing-operations/SKILL.md) | Invoices, tax, payments, credits, refunds, ledger (payments, credits, refunds and the ledger are now in [billing-payments](../../skills/billing-payments/SKILL.md)) | New |
 | [billing-setup](../../skills/billing-setup/SKILL.md) | Billing frequency, policies, treatments, milestones, payment terms | New |
 | [collections](../../skills/collections/SKILL.md) | Collection plans, promises, dunning, disputes, persona access | New |
 | [dro-plans](../../skills/dro-plans/SKILL.md) | Order fulfillment decomposition and plan authoring | New |

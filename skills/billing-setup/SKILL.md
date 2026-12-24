@@ -26,12 +26,12 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Use this skill when a commercial source says how customers are billed ("annually in
-advance", "services in milestones", "Net 45") and you must turn that into Revenue Cloud
-records and line values. The objects are in `revenue-cloud-data-model` → `references/domains/billing.md`. Each
+Use this when a commercial source says how customers are billed ("annually in
+advance", "services in milestones", "Net 45") and you turn that into
+records and line values. Objects: `revenue-cloud-data-model` → `references/domains/billing.md`. Each
 `[Measured: Mn]` tag is a row in [measured-264.md](references/measured-264.md), measured on 264 between 2026-11-10 and
-2026-11-18; a dated tag is a later measurement. Read the scope before generalising. After setup (invoice runs, tax, payments, credits, ledger):
-[billing-operations](../billing-operations/SKILL.md).
+2026-11-18; a dated tag is a later measurement. Read the scope before generalising. After setup:
+[billing-operations](../billing-operations/SKILL.md) (runs, tax), [billing-payments](../billing-payments/SKILL.md) (payments, credits, ledger).
 
 ## Quick Rules
 

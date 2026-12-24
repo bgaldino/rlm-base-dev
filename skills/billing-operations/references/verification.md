@@ -3,7 +3,7 @@
 Read this when checking, without writing anything, that invoices, invoice lines,
 payments, credit memos, refunds, write-offs and payment schedules agree with the rows
 applied to them. Parent: [SKILL.md](../SKILL.md). What the application levels do and how
-they were measured is in [payments-and-credits.md](payments-and-credits.md) →
+they were measured is in [payments-and-credits.md](../../billing-payments/references/payments-and-credits.md) →
 *Measured: Line Level application*, and for Header Level in the harness's
 `docs/contracts-billing-settlement.md` → *Header Level*
 [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md]; this page does not
@@ -129,7 +129,7 @@ posting and two credit memos applied to one line:
   application was unapplied (the original rows stay Applied with `UnappliedStatus` Yes, so
   do not read an Applied row alone as in force)
   [Measured: 2026-11-27, 264, fresh scratch build, API 68.0, Line Level]
-  (*Measured: unapply* in [payments-and-credits.md](payments-and-credits.md)).
+  (*Measured: unapply* in [payments-and-credits.md](../../billing-payments/references/payments-and-credits.md)).
 - The invoice total to use is `TotalAmountWithTax`. `TotalChargeAmountWithTax` held the
   charge without tax, and `InvoiceLine.ChargeAmountWithTax` equalled `ChargeAmount`
   with `ChargeTaxAmount` 0, although the line carried `TaxAmount`.

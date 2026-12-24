@@ -8,8 +8,8 @@ description: >-
   and the traps in reading collections data (refused reads that look like zero, Status picklists
   that ship empty, multi-currency sums, governor limits). Use when running a collections
   workshop, giving a user collections access, reading back plans or promises, debugging a
-  collections figure, or writing collections Apex or LWC. Billing runs, payments and credit
-  memos: billing-operations. Collections and Recovery (FSC, Automotive) is a different product.
+  collections figure, or writing collections Apex or LWC. Invoice runs: billing-operations;
+  payments and credit memos: billing-payments. Collections and Recovery (FSC, Automotive) is a different product.
 metadata:
   area: transactions
   title: "Collections"
@@ -27,8 +27,9 @@ metadata:
 
 Use this skill when the work is about collecting what invoices are owed: opening a plan, adding
 the overdue invoices, recording a promise to pay, chasing, charging a late fee, handling a
-dispute, or writing the balance off. The upstream stages (schedules, invoices, cash application)
-are in [billing-operations](../billing-operations/SKILL.md); this skill starts where an invoice is
+dispute, or writing the balance off. The upstream stages are in
+[billing-operations](../billing-operations/SKILL.md) (schedules, invoices) and
+[billing-payments](../billing-payments/SKILL.md) (cash application); this skill starts where an invoice is
 Posted and unpaid.
 
 **Collections here means Billing collections** (`CollectionPlan` and friends, Help
@@ -112,8 +113,8 @@ Anything untagged is a pointer to a sub-file.
 - Checking a build or a persona, read-backs: [verification.md](references/verification.md).
 - A figure reads zero, a read throws, a page is missing, a picklist is empty:
   [troubleshooting.md](references/troubleshooting.md).
-- Invoices, payments, credit and debit memos, application rules, write-off effects on the
-  invoice: `billing-operations` → `payments-and-credits.md`.
+- Invoices: `billing-operations`. Payments, credit and debit memos, application rules, write-off effects on the
+  invoice: `billing-payments` → `payments-and-credits.md`.
 - Orchestration steps for dunning: `dro-plans`. Schema: `revenue-cloud-data-model` →
   `references/domains/billing.md`. Persona deploy and USER_MODE hygiene: `apex-security-hardening`.
 - Collections and Recovery (FSC, Automotive): `revenue-cloud-docs`; not this skill.
@@ -201,7 +202,7 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Type, Status, U
   (`SELECT Id, Balance, WriteOffStatus, WriteOffTotalChargeAmount, WriteOffTotalTaxAmount FROM Invoice WHERE Id = '<id>'`)
   and the credit memo (`SELECT Id, Category, ReasonCode, Status, Balance FROM CreditMemo WHERE ReferenceEntityId = '<invoice id>'`):
   expect the invoice's `Balance` 0, the two write-off totals adding up to the balance you recorded, and one new `Posted` credit memo carrying
-  the reason code you sent ([measured](../billing-operations/references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)). An API call answers success before
+  the reason code you sent ([measured](../billing-payments/references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)). An API call answers success before
   this is done, so its response is not the check.
 - **Late fee and dunning** have no headless route. Say so and label the result "unverified: human
   must read back" after the UI run.

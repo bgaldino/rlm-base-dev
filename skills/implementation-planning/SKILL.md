@@ -110,7 +110,7 @@ decides it, the golden tests and how the work is split, in the
 | Building the approval matrix | No | `advanced-approvals` |
 | Bid rounds as quote versions | No | `quote-negotiation-rounds` |
 | Billing frequency, treatments, milestones, payment terms | No | `billing-setup` |
-| Invoice runs, tax, payments, credits, ledger | No | `billing-operations` |
+| Invoices, tax; payments, credits, ledger | No | `billing-operations`; `billing-payments` |
 | Usage products, rate cards, rating | No | `usage-consumption` → `usage-setup.md`, `rate-management` |
 | Contracts and generated documents | No | `salesforce-contracts`; `document-generation`, `odt-authoring` |
 | Order fulfillment | No | `dro-plans` |

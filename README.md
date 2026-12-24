@@ -134,7 +134,7 @@ the installer do not carry those, the plugin and a clone do.
 | Edit procedures or fix a stale lookup | [Expression sets](skills/expression-sets/SKILL.md) · [Decision tables](skills/decision-tables/SKILL.md) |
 | Extend context definitions and mappings | [Context Service](skills/context-service/SKILL.md) |
 | Configure quotes, ramps, approvals and negotiation rounds | [Line editor](skills/transaction-line-editor/SKILL.md) · [Ramped quotes](skills/ramped-quotes/SKILL.md) · [Advanced approvals](skills/advanced-approvals/SKILL.md) · [Negotiation rounds](skills/quote-negotiation-rounds/SKILL.md) |
-| Decide how lines are billed, then run and verify billing | [Billing setup](skills/billing-setup/SKILL.md) · [Billing operations](skills/billing-operations/SKILL.md) |
+| Decide how lines are billed, then run and verify billing | [Billing setup](skills/billing-setup/SKILL.md) · [Billing operations](skills/billing-operations/SKILL.md) · [Billing payments](skills/billing-payments/SKILL.md) |
 | Set up usage and rates, then build and verify a consumption scenario | [Usage setup](skills/usage-consumption/references/usage-setup.md) · [Rate management](skills/rate-management/SKILL.md) · [Usage and consumption](skills/usage-consumption/SKILL.md) |
 | Set up collections and read back plans, promises and disputes | [Collections](skills/collections/SKILL.md) |
 | Apply a Unified Promotion to a quote line on an existing org (manual runbook, not in a default build) | [Promotions](skills/promotions/SKILL.md) |

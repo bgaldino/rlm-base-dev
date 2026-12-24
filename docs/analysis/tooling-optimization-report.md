@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **361** Markdown files under `skills/`
+- Skills inventoried: **366** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -54,13 +54,18 @@
 - `skills/audit-review/references/external-review-briefing.md`
 - `skills/audit-review/references/merge-and-review-procedures.md`
 - `skills/billing-operations/SKILL.md`
-- `skills/billing-operations/references/accounting.md`
 - `skills/billing-operations/references/invoicing.md`
 - `skills/billing-operations/references/open-questions.md`
-- `skills/billing-operations/references/payments-and-credits.md`
+- `skills/billing-operations/references/org-read-backs.md`
 - `skills/billing-operations/references/scheduler-and-invoice-measured.md`
+- `skills/billing-operations/references/shipped-and-decisions.md`
 - `skills/billing-operations/references/tax.md`
 - `skills/billing-operations/references/verification.md`
+- `skills/billing-payments/SKILL.md`
+- `skills/billing-payments/references/accounting.md`
+- `skills/billing-payments/references/open-questions.md`
+- `skills/billing-payments/references/org-read-backs.md`
+- `skills/billing-payments/references/payments-and-credits.md`
 - `skills/billing-setup/SKILL.md`
 - `skills/billing-setup/references/billing-frequency.md`
 - `skills/billing-setup/references/measured-264.md`
@@ -443,13 +448,14 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
 - Present: **True**
 - Manifest version: `2`
 - Last verified: `2026-11-24`
-- Manifest skill count: **55**
+- Manifest skill count: **56**
   - `advanced-approvals`
   - `apex-authoring`
   - `apex-security-hardening`
   - `asset-lifecycle-changes`
   - `audit-review`
   - `billing-operations`
+  - `billing-payments`
   - `billing-setup`
   - `build-harness`
   - `cci-orchestration`
