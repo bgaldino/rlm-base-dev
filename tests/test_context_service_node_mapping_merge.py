@@ -6,16 +6,22 @@ sent (on 264, API v68.0, they were kept). Plans that share a node mapping (the
 Approvals, PrmPricing and ConstraintEngineNodeStatus plans all map
 SalesTransactionItem on QuoteEntitiesMapping) re-emit each other's rows, complete.
 
-Also covers the task's traversal step: a second apply is a no-op.
+Also covers the task's traversal step (a second apply is a no-op) and requests the
+platform refuses, which fail the task.
 """
+import json
 import logging
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
+
+from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
 NM_ID = "11bNM0000000001"
 
@@ -312,6 +318,205 @@ class FlowSnapshotTest(unittest.TestCase):
         self.assertEqual(self._snapshot_given_to_later_updates(
             lambda plan: self.task._run_create_flow(
                 "11OCTX", "Ctx", plan, dry_run=False, activate=False, verify=False)), [1])
+
+
+class _Response:
+    def __init__(self, body, status=200):
+        self.status_code = status
+        self.ok = status < 400
+        self.text = "" if body is None else json.dumps(body)
+
+    def json(self):
+        return json.loads(self.text)
+
+
+ERRORS = [{"errorCode": "RECORD_UPDATE_FAILED", "message": "Cannot modify an active context definition"}]
+REFUSALS = {
+    "an HTTP error": lambda: _Response(ERRORS, 400),
+    "an error list in a 200 body": lambda: _Response(ERRORS),
+    "isSuccess false in a 200 body": lambda: _Response({"isSuccess": False}),
+    "success false in a 200 body": lambda: _Response({"success": False, "errors": ERRORS}),
+}
+
+
+class _FakeOrg:
+    """Answers the task's HTTP requests, and refuses the one at index ``refuse_at``."""
+
+    def __init__(self, refuse_at=None, refusal=None, active=True, known=True):
+        self.refuse_at, self.refusal, self.active, self.known = refuse_at, refusal, active, known
+        self.calls = []
+
+    def request(self, method, url, **kwargs):
+        path = url.split("/v68.0/")[1]
+        self.calls.append((method, path))
+        if len(self.calls) - 1 == self.refuse_at:
+            return self.refusal()
+        if method == "get":
+            if path == "query":
+                return _Response({"records": []})
+            if path == "connect/context-definitions":
+                return _Response({"contextDefinitionList": [], "isSuccess": True})
+            if not self.known or path.endswith("dry-run-id"):
+                return _Response({"contextDefinitionVersionList": [], "isSuccess": False})
+            return _Response(self.detail())
+        if path == "connect/context-definitions/11OCTX" and method == "patch":
+            self.active = kwargs["json"]["isActive"] == "true"
+        if path.startswith("sobjects/"):
+            if method == "patch":
+                return _Response(None, 204)
+            return _Response({"id": f"new{len(self.calls)}", "success": True, "errors": []}, 201)
+        return _Response({"isSuccess": True, "contextDefinitionId": "11OCTX"})
+
+    def detail(self):
+        def attrs(*names):
+            return [{"name": n, "contextAttributeId": f"11e{n}", "isTransient": False} for n in names]
+
+        return {
+            "isSuccess": True, "contextDefinitionId": "11OCTX", "isActive": self.active,
+            "contextDefinitionVersionList": [{
+                "contextNodes": [
+                    {"name": "Quote", "contextNodeId": "11oQ",
+                     "attributes": attrs("Plain", "Trav", "Ctx", "Total")}],
+                "contextMappings": [
+                    {"name": "M", "contextMappingId": "11jM", "contextNodeMappings": [
+                        {"contextNodeMappingId": NM_ID, "contextNodeName": "Quote",
+                         "contextNodeId": "11oQ", "sObjectName": "Quote", "attributeMappings": [
+                             _row("11cTotal", "11eTotal", "Total")]}]},
+                    {"name": "C", "contextMappingId": "11jC", "contextNodeMappings": [
+                        {"contextNodeMappingId": "11bC", "contextNodeName": "Quote",
+                         "contextNodeId": "11oQ", "attributeMappings": []}]},
+                ]}],
+        }
+
+
+# One entry per kind of request the task can send.
+FULL_PLAN = {
+    "contextNodeDefinitions": [{"name": "Line", "parentNodeName": "Quote"}],
+    "contextMappings": {"contextMappings": [{"name": "New"}]},
+    "contextAttributesByName": [
+        {"nodeName": "Quote", "name": "Added"},
+        {"nodeName": "Quote", "name": "Total", "isTransient": True}],
+    "mappingRules": [
+        {"mappingName": "M", "contextNode": "Quote", "contextAttribute": "Plain",
+         "sObject": "Quote", "sObjectField": "Name"},
+        {"mappingName": "M", "contextNode": "Quote", "contextAttribute": "Trav",
+         "sObject": "Quote", "sObjectField": "OpportunityId",
+         "childSObject": "Opportunity", "childSObjectField": "Name"},
+        {"mappingName": "C", "contextNode": "Quote", "contextAttribute": "Ctx",
+         "mappingType": "CONTEXT", "sourceContextNode": "Quote", "sourceContextAttribute": "Total"}],
+    "contextMappingUpdates": {"contextMappings": [{"name": "M", "description": "x"}]},
+    "contextNodes": {"contextNodes": [{"name": "Other"}]},
+    "contextTagsByName": [{"name": "T", "nodeName": "Quote"}],
+    "contextTags": {"contextTags": [{"name": "U"}]},
+    "deactivateBefore": True,
+    "activate": True,
+}
+
+
+def _run_task(plan, org, **options):
+    """Run the task against ``org`` through its real request path; return its log messages."""
+    task = ManageContextDefinition.__new__(ManageContextDefinition)
+    task.logger = logging.getLogger("test.refused")
+    task.instance_url, task.access_token, task.api_version = "https://x", "t", "68.0"
+    task._prep_runtime = lambda: None
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "plan.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(plan, handle)
+        task.options = {"plan_file": path, **options}
+        with mock.patch("tasks.rlm_context_service.requests.request", org.request):
+            task._run_task()
+
+
+class RefusedRequestTest(unittest.TestCase):
+    """A request the platform refuses fails the task: a build step must not pass with nothing applied."""
+
+    def test_an_accepted_plan_passes_and_sends_every_kind_of_write(self):
+        org = _FakeOrg()
+        _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
+        writes = [call for call in org.calls if call[0] != "get"]
+        self.assertEqual(writes, [
+            ("patch", "connect/context-definitions/11OCTX"),
+            ("post", "connect/context-definitions/11OCTX/context-nodes"),
+            ("post", "connect/context-definitions/11OCTX/context-mappings"),
+            ("post", "connect/context-nodes/11oQ/context-attributes"),
+            ("patch", "sobjects/ContextAttribute/11eTotal"),
+            ("patch", "connect/context-mappings/11jM/context-node-mappings"),
+            ("post", "sobjects/ContextAttributeMapping"),
+            ("post", "sobjects/ContextAttrHydrationDetail"),
+            ("post", "sobjects/ContextAttrHydrationDetail"),
+            ("patch", "connect/context-mappings/11jC/context-node-mappings"),
+            ("patch", "sobjects/ContextNodeMapping/11bC"),
+            ("post", "connect/context-definitions/11OCTX/context-nodes"),
+            ("patch", "connect/context-definitions/11OCTX/context-mappings"),
+            ("post", "connect/context-definitions/11OCTX/context-tags"),
+            ("post", "connect/context-definitions/11OCTX/context-tags"),
+            ("patch", "connect/context-definitions/11OCTX"),
+        ])
+
+    def test_each_request_refused_in_turn_fails_the_task(self):
+        accepted = _FakeOrg()
+        _run_task(FULL_PLAN, accepted, context_definition_id="11OCTX")
+        for index, (method, path) in enumerate(accepted.calls):
+            for shape, refusal in REFUSALS.items():
+                with self.subTest(request=f"{method} {path}", index=index, shape=shape):
+                    org = _FakeOrg(refuse_at=index, refusal=refusal)
+                    with self.assertRaises(CumulusCIException) as raised:
+                        _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
+                    self.assertIn(f"{method.upper()} ", str(raised.exception))
+                    self.assertIn(path, str(raised.exception))
+                    self.assertEqual(len(org.calls), index + 1, "the task went on after the refusal")
+
+    def test_a_traversal_write_that_returns_no_id_fails_the_task(self):
+        accepted = _FakeOrg()
+        _run_task(FULL_PLAN, accepted, context_definition_id="11OCTX")
+        steps = [i for i, (method, path) in enumerate(accepted.calls)
+                 if method == "post" and path.startswith("sobjects/")]
+        self.assertEqual(len(steps), 3)
+        for index in steps:
+            with self.subTest(index=index):
+                org = _FakeOrg(refuse_at=index, refusal=lambda: _Response({}))
+                with self.assertRaisesRegex(CumulusCIException, "Trav"):
+                    _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
+
+    def test_a_refusal_after_deactivating_says_the_definition_is_inactive(self):
+        org = _FakeOrg(refuse_at=5, refusal=REFUSALS["an HTTP error"])
+        with self.assertRaisesRegex(CumulusCIException, "still inactive"):
+            _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
+        self.assertFalse(org.active)
+        org = _FakeOrg(refuse_at=5, refusal=REFUSALS["an HTTP error"])
+        with self.assertRaises(CumulusCIException) as raised:
+            _run_task({**FULL_PLAN, "deactivateBefore": False}, org, context_definition_id="11OCTX")
+        self.assertNotIn("inactive", str(raised.exception))
+
+
+class LookupByNameTest(unittest.TestCase):
+    """Looking a definition up by name: "no such definition" is an answer, not a refusal."""
+
+    PLAN = {"developerName": "Ctx", "create": True,
+            "contextMappings": {"contextMappings": [{"name": "M"}]}}
+
+    def test_an_unknown_name_is_created(self):
+        org = _FakeOrg(known=False)
+        with mock.patch.object(ManageContextDefinition, "_run_create_flow"):
+            _run_task(self.PLAN, org)
+        self.assertIn(("post", "connect/context-definitions"), org.calls)
+
+    def test_a_dry_run_create_still_passes(self):
+        org = _FakeOrg(known=False)
+        _run_task(self.PLAN, org, dry_run=True)
+        self.assertEqual([call for call in org.calls if call[0] != "get"], [])
+
+    def test_a_refused_list_falls_back_to_the_lookup_by_name(self):
+        org = _FakeOrg(refuse_at=0, refusal=REFUSALS["an HTTP error"])
+        _run_task({"developerName": "Ctx"}, org)
+        self.assertEqual(org.calls[1], ("get", "connect/context-definitions/Ctx"))
+
+    def test_a_refused_list_is_not_read_as_no_such_definition(self):
+        org = _FakeOrg(refuse_at=0, refusal=REFUSALS["an HTTP error"], known=False)
+        with self.assertRaisesRegex(CumulusCIException, "RECORD_UPDATE_FAILED"):
+            _run_task(self.PLAN, org)
+        self.assertNotIn(("post", "connect/context-definitions"), org.calls)
 
 
 if __name__ == "__main__":
