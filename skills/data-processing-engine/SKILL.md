@@ -11,9 +11,15 @@ metadata:
   title: "Data Processing Engine"
   router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `node-reference.md`, `context-service-transforms.md`, `execution-platforms.md`"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Data Processing Engine — Definitions, Runs & Context Transforms
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 A **Data Processing Engine (DPE) definition** is a node graph: data sources feed filter, join,
 append, formula, group-aggregate and hierarchy nodes, which end in writebacks (object or JSON).

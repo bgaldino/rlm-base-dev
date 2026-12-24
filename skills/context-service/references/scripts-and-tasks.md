@@ -73,6 +73,8 @@ the third is the **runtime instance** lifecycle (verify-live, gate caveats); see
 | Script | Org? | Purpose |
 |--------|------|---------|
 | `validate_context_plan.py` | No (offline) | Lint plan JSON: enums, required keys, limits, `__c` rule, `primaryDomainObject` / `primaryObject` (either key is an error), Quote/Order lens parity for custom attributes |
+| `link_transformation.py` | Writes (metadata deploy) | Link a deployed DPE to a context definition (`contextDefinitionTfrms`), `--remove` (refused on an active version), `--list` what is linked, `--dry-run`; reads the link back. A DocGen template naming an unlinked DPE fails with "not associated with this context definition" |
+| `manage_context_filter.py` | Writes (Connect API) | List/get/create/update/delete saved context filters (`--spec` JSON: `all`/`any` groups, typed operands, sort, limit); unescapes `GET`; reads each write back; `--dry-run`. Filters run before a DPE transform; see `data-processing-engine/context-service-transforms.md` |
 | `list_contexts.py` | Read-only | One row per definition: name, active version, isActive, isUpgradeAvailable |
 | `describe_context.py` | Read-only | Pretty-print one definition: version → nodes → attrs → mappings → hydration |
 | `trace_context.py` | Read-only | Trace field↔tag↔attribute both directions (hydration/persistence, gated by intents + fieldType); `--field`/`--tag`/`--attribute`/`--unmapped` |
@@ -154,3 +156,11 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
   exactly one version record ([Versioning](authoring-and-lifecycle.md#versioning)).
 - **A live run, not a dry run alone:** a plan applying cleanly on one org's inherited base is the real test
   of a change to `tasks/rlm_context_service.py` or `tasks/rlm_extend_stdctx.py`.
+
+## Active-version edits to know (measured 2026-12-17)
+
+On an **active** context version, adding a plain (non-key) attribute with its mapping applies in place by
+metadata deploy. A `<key>true</key>` attribute fails with "Parent node should be transposable", and changing a
+node's `transposable` fails with "isTransposable changed for node X"; settle key and transposable settings
+before first activation. To link a DPE transformation to a definition, use `link_transformation.py`; a
+Connect POST for it is rejected.
