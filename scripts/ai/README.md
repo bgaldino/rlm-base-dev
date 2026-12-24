@@ -158,8 +158,29 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   undecodable value, or a missing or repeated marker is reported and nothing is written.
   Bytes outside the markers are kept.
 
+- **Org needs:** a skill's optional `org_needs` metadata key names what an org must hold
+  before the skill's commands and scripts run: ids from `config/org_needs.json`,
+  comma-separated with no spaces, or `"none"`. The generator copies the key into the manifest
+  entry and writes a block right after the skill's Needs region, between
+  `<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`: each need's
+  title, its queries, what they return when the need is met and where it comes from, then what
+  to do when one is not met. `"none"`, or no key, means no block. Reported, with nothing
+  written: a malformed value (empty, `none` beside an id, a repeated id, a space), an id the
+  registry does not define, a registry need no skill names, a registry file that is not
+  `{"version": 1, "needs": {...}}`, writes a key twice or holds text that is not valid UTF-8
+  (an unpaired surrogate escape), a malformed entry, a skill with
+  only one org needs marker, a repeated one or the two out of order, a `from` folder that
+  does not hold the file the item's type maps to (for a record, a row of `<sobject>.csv` with
+  those values), and a `scratch_feature` that no org definition under `orgs/` lists. The
+  registry names no build flag. The rules for what is a need are in
+  `skills/skill-authoring/SKILL.md` → **Org needs**.
+
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
-comments. Covered by `tests/test_generate_skill_manifest.py`.
+comments. It leaves no file empty or half-written: it encodes every output and stages it
+beside its target before it replaces any file, so a failure up to there leaves the manifest,
+`AGENTS.md`, the router and every `SKILL.md` as they were. A failure while it replaces them
+can leave some replaced and some not; the run names both and exits 1, and a rerun finishes
+it. Covered by `tests/test_generate_skill_manifest.py`.
 
 **Data source:** `.claude/skill-manifest.yml`
 **Used by:** `skills/pmos-integration/SKILL.md`, `pr_gate.py`

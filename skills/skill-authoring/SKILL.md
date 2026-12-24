@@ -225,6 +225,7 @@ metadata:
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
+  org_needs: "usage-tools,qb-catalog"
 ```
 
 - **`area`**: the router section: `knowledge`, `configuration`, `transactions`,
@@ -278,20 +279,71 @@ metadata:
   Omit it for a skill that only reads, plans or edits local files; there is no
   `"false"`. The generator checks it (see the section linked above) but does not copy
   it into the indexes or the manifest.
+- **`org_needs`** (optional): what an org must already hold before the skill's commands and
+  scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
+  `"none"`, which stands alone. See [Org needs](#org-needs).
 - Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
-  `version` and `writes_org` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+  `version`, `writes_org` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
   be plain.
 
 The generator also keeps a **Needs** line in each `SKILL.md`, between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` on the lines
 after the first `# ` heading. It inserts the region when absent and rewrites it
 from `min_door` and `full_doors`; never edit between the markers. A skill with no
-`# ` heading, or with only one marker, is refused. `version`, `min_door`, `full_doors` and
-`mcp_measured` (when set) are also copied into the skill's manifest entry.
+`# ` heading, or with only one marker, is refused. `version`, `min_door`, `full_doors`, and
+`mcp_measured` and `org_needs` (when set) are also copied into the skill's manifest entry.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes, the
-per-skill Needs lines and the manifest; `--check`, and `skill_manifest.py --check`
+per-skill Needs lines and org needs blocks, and the manifest; `--check`, and `skill_manifest.py --check`
 in the PR gate, fail when any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
+
+### Org needs
+
+Doors say what the workstation must have; `org_needs` says what the org must already hold.
+Something is a need when both are true:
+
+1. A command or script of the skill reads or calls it. A prose example is not a need.
+2. No step of the skill creates it on the org the skill is used against. A step that runs only
+   inside a full build, or only when a build flag is on, does not count as creating it.
+
+A platform license or feature the skill is about is a need when one query can show it. Applied
+state (an overlay applied, a job patched, a procedure active) and a setting no query shows stay
+in the skill's own steps. Keep a need coarse: about one per part of a build that skills lean on,
+with one to three things to look for. It is a spot check that the part is there, not a list of
+its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
+has looked. Skills gain the key area by area.
+
+| Skill | `org_needs` | Why |
+|---|---|---|
+| `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and stops with instructions when there is none |
+| `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
+| `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
+
+Each id is defined once in `config/org_needs.json`, and only while a skill names it:
+
+- `title` (what the block calls it), `source` (where it comes from, in words), `basis`
+  (`measured` or `derived`) and, when measured, `measured`: the date, release and org shape.
+- `look_for`: one or more of `apex_class`, `flow` (met when active), `permission_set`,
+  `object`, `license`, `field` (`Object.Field`) and `record`
+  (`{"sobject": "Product2", "where": {"StockKeepingUnit": "QB-DB"}}`: text fields only, met
+  by one row or more).
+- Each `look_for` item says where it comes from: `from`, a folder of this repository, which the
+  generator checks for the matching file (for a record, a row of `<sobject>.csv`);
+  `scratch_feature`, which it checks against the org definitions under `orgs/`; or neither, for
+  a platform thing no file here provides, and then `basis` must be `measured`.
+- Never a build flag. Which flags deploy a folder is in `cumulusci.yml`, and a hand-kept copy
+  of that goes stale.
+
+The generator writes a block right after the Needs region, between
+`<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`; never edit
+between the markers, and a skill with only one of them is refused. It holds each need's
+queries, what they return when the need is met, where the need comes from, and what an agent
+does when one is not met: report it and let the person choose. The block stands without the registry, so it still works in a skills-only install. A
+skill with `"none"` or no key has no block. A met need shows the thing exists, not that the
+skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
+264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
+queries were not. [Open: run a block's queries as a user without admin permissions, on an org
+this repository did not build, and on a build without the optional bundles]
 
 ### Native discovery links
 
@@ -473,7 +525,8 @@ rule.
   [Index metadata](#index-metadata)), then regenerate: the **Needs** line under the
   title and the router's *Needs* column come from them. Do not describe a skill's
   needs anywhere else in prose; guides point at the Needs line and at
-  [`setup-tiers`](../setup-tiers/SKILL.md).
+  [`setup-tiers`](../setup-tiers/SKILL.md). The same holds for an org need once the skill
+  declares it (see [Org needs](#org-needs)): do not restate it in prose as a flag name.
 - List `mcp` only with a dated `mcp_measured`: the live check that showed the skill works
   through a Salesforce MCP Server connector. What has been measured is in
   [`mcp-door.md`](../mcp-integration/mcp-door.md).
@@ -630,6 +683,9 @@ Also review:
 - `git diff --stat` for unintended generated or runtime files.
 - A skill whose guidance writes to an org sets `writes_org: "true"`, and its
   `### Org read-back` gives the query, what to wait for and the comparison.
+- A skill that declares `org_needs`: each need passes both rules in [Org needs](#org-needs),
+  or is a license or feature one query shows, and each query in its block was run on an org,
+  or its need's basis is `derived` and its row says so.
 - `AGENTS.md` Script Reference table (the Skill Index list is generated), plus `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for
   truncation after changing root instructions.

@@ -194,7 +194,7 @@ rlm-base-dev/
 │   │   ├── git-commit-stamping.md
 │   │   └── headless-configurator-context-plan.md
 │   └── salesforce/             # Salesforce Help and developer documentation snapshots (Markdown)
-├── config/                     # Access catalog (assign_org_access, report_org_access), per-shape baselines, feature flag rules (check_flag_rules)
+├── config/                     # Access catalog (assign_org_access, report_org_access), per-shape baselines, feature flag rules (check_flag_rules), org needs registry (generate_skill_manifest.py)
 ├── orgs/                       # Scratch org definitions
 ├── cumulusci.yml               # CumulusCI configuration
 ├── sfdx-project.json           # Salesforce DX configuration

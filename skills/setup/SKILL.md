@@ -13,6 +13,7 @@ metadata:
   router: "Get connected: sign in to an org, install only what is missing, run a read-only check"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
 # Setup — Connect an Org, Install Only What Is Missing
@@ -291,6 +292,10 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 3. The check you ran and what it returned.
 4. What they can do now: skills whose Needs line stops at the CLI, Python and the repository's files
    (see [`setup-tiers`](../setup-tiers/SKILL.md) → Reporting). Offer one read-only first task.
+   Some skills list what they need in the org, with the queries to run, as **Org needs** under
+   their Needs line (a skill with no such block has not been checked for this, unless its front
+   matter says `org_needs: "none"`): run those queries before you use such a skill, or when the
+   person asks what this org supports.
 5. Anything still missing, and what that rules out. After an install of this library, when its
    skills will be in the list (`installs.md`).
 6. What the `build` door would add: creating and building orgs, loading data and running `cci`

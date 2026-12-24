@@ -13,6 +13,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "promotions-license"
 ---
 
 # Promotions — Create, Apply and Verify a Unified Promotion (Post-Spin Runbook)
@@ -20,6 +21,16 @@ metadata:
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
+
+<!-- BEGIN GENERATED: org needs -->
+**Org needs.** This skill's commands and scripts read, call or depend on each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
+
+| Need | Query | When present | Where it comes from |
+|---|---|---|---|
+| the Global Promotions Management Basic license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'GlobalPromotionsMgmtBasicPsl'` | 1 row | the org's licenses; a scratch org gets it from the scratch feature `GlobalPromotionsMgmtBasic` |
+
+Fewer rows than shown, or `IsActive` false: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. Unless a row says otherwise, the queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
+<!-- END GENERATED: org needs -->
 
 Use this skill to make a promotion real on an org: a `Promotion` whose rule is compiled into the promotions
 rule library, active, and applied to a quote line by the quote recommendation engine, with a query that
