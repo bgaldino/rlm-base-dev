@@ -7,7 +7,7 @@ the previous release. For the full history, see the repository's commit log.
 
 ## After 264.14 (not yet tagged)
 
-Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, and some changes to the build's step order.
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, some changes to the build's step order, and the journals a sample invoice line gets.
 Other changes since the tag are in the commit log until the next release section is written.
 
 ### Highlights
@@ -77,6 +77,7 @@ Other changes since the tag are in the commit log until the next release section
 | The build starts the product search index build earlier: `rebuild_search_index` is now the last step of `prepare_pricing_discovery`, which runs before the personas, pages and sample accounts, not a step of its own near the end (34). The wait at the end of the build still covers it. Steps 35 to 38 keep their numbers | If you added a step after step 27 that loads or changes products, move it before step 27, or run `rebuild_search_index` after it. Running `prepare_pricing_discovery` on its own now also starts an index build |
 | The build adds the approval steps to the default pricing procedure when it first activates it, instead of deactivating and reactivating it afterwards. Step 18 of `prepare_rlm_org` is now `apply_context_approvals` and step 19 is `activate_and_deploy_expression_sets`; `prepare_approvals_pricing` is no longer in the build. The other steps keep their numbers. The build should be shorter by that second activation; this has not been measured | Nothing for a build. If you skip or configure `prepare_approvals_pricing` in your own copy of `prepare_rlm_org`, change that. On an org already built, `prepare_approvals_pricing` still adds the steps (with the flag on, after `prepare_approvals`). If you run `activate_and_deploy_expression_sets` yourself with `approvals` on, run `apply_context_approvals` first, or pass `-o apply_overlay false` to leave the steps out |
 | The readiness wait at the end of a build (`wait_for_org_readiness`, and `wait_for_snapshot_org_readiness` for an org from a snapshot) checks every 10 seconds, not every 30. Its 20-minute limit is unchanged | Nothing. Pass `-o poll_seconds 30` to a task run for the old interval |
+| The `qb` billing data keeps one invoice line ledger rule of priority 1 Active. Before, three posted every US invoice line, so a line got three debit and credit pairs of journals; now it gets one (debit 1100, credit 4100). Until a filtered split is designed, no rule credits deferred revenue (2200) | Nothing for a new build. On an existing org, set `USD Invoice Line Hardware` and `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` Inactive by hand, or run `insert_billing_data` again if nobody has edited its billing data or closed a period: the load also writes the plan's other values. Journals already posted stay as they were |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
 
 ## 264.14

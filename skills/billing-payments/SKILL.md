@@ -15,7 +15,7 @@ metadata:
   area: transactions
   title: "Billing Payments"
   router: "**Settle and account for invoices**: payments and payment runs, application rules, refunds, credit and debit memos, write-offs, legal entities, period close, ledger rules and journals"
-  version: "1.0.0"
+  version: "1.1.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -78,7 +78,8 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
   the same direction as the apply. Use one rule with `Type` Equals Applied and one with Unapplied, the second with the accounts swapped
   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
   ([rules and journals](references/accounting.md#chart-of-accounts-rules-and-journals)).
-- **DO NOT** demonstrate the ledger on the rules this repo loads as they are: three active invoice line rules of priority 1 for the US entity overlap
+- **DO NOT** set the sample data's Inactive invoice line rules (hardware, SaaS deferred revenue) Active as they are: they have no criteria, and with all
+  three priority-1 rules Active each wrote its own pair on every line [Measured: 2026-12-24, 264, default harness build]. The build has no deferred revenue example
   [Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]
   ([What the repo ships](references/accounting.md#what-the-repo-ships)).
 - **DO NOT** state a number, amount, count or elapsed time for any stage as fact unless a
@@ -137,7 +138,7 @@ A snapshot; the files are the source [Repo]:
 sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Status FROM LegalEntity"
 sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod"
-sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LegalEntityId FROM GeneralLedgerAcctAsgntRule"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LegalEntityId, TransactionType, Priority, Status, FilterCriteria FROM GeneralLedgerAcctAsgntRule"
 ```
 
 Confirm a field that errors with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
