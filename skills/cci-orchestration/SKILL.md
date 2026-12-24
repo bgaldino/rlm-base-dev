@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -87,7 +87,7 @@ cci flow run <flow_name> --org <alias>  # run a flow against an org
 
 ```bash
 cci org list                            # list all configured orgs
-cci org info <alias>                    # show org details (username, instance)
+sf org display --target-org rlm-base__<alias>  # org details (never cci org info: see below)
 cci org scratch <config> <alias>        # create a scratch org
 cci org connect <alias>                 # connect to a persistent org (sandbox/prod)
 cci org default <alias>                 # set the default org
@@ -145,10 +145,8 @@ cci org list
 # List SF CLI orgs (shows sf aliases with rlm-base__ prefix)
 sf org list
 
-# Get full details for a CCI org (shows username, instance URL, etc.)
-cci org info beta
-
-# Get SF CLI details
+# Get an org's username, instance URL, etc. Never cci org info: if the
+# scratch org is expired or not created yet, it creates a new one
 sf org display --target-org rlm-base__beta
 ```
 
@@ -228,7 +226,7 @@ anchors: they are the `sets` of `config/access_catalog.yml`, which a step names 
 
 ### 5. Tasks (`tasks`)
 
-~197 custom task definitions using this naming convention:
+Custom task definitions use this naming convention:
 - `insert_qb_{plan}_data` / `insert_quantumbit_{plan}_data` — load a data plan
 - `delete_qb_{plan}_data` / `delete_quantumbit_{plan}_data` — delete plan data
 - `extract_qb_{plan}_data` — extract from org to CSV
