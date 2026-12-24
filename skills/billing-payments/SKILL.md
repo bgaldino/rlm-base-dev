@@ -96,7 +96,7 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
 | Legal entities, accounting periods, ledger accounts, journals | [accounting.md](references/accounting.md) |
 | Check that balances agree with their applications; an invoice's balance on a past date | `billing-operations` → [verification.md](../billing-operations/references/verification.md) |
 | Schedules, invoice runs, previews, voiding and rebilling an invoice, tax engines and treatments | [billing-operations](../billing-operations/SKILL.md) |
-| Collection plans, promises to pay, dunning, late fees, disputes, the write-off quick action and console, collections permissions and dashboards | `collections` (Billing collections; Collections and Recovery is a different product) |
+| Collection plans, promises to pay, dunning, late fees, disputes, the write-off call, quick action and console, collections permissions and dashboards | `collections` (Billing collections; Collections and Recovery is a different product) |
 | Billing frequency, policies, treatments, milestones, payment terms | `billing-setup` |
 | Credit values after an amendment, cancellation or backdated change | `asset-lifecycle-changes`; `rlm-business-apis` → `backdated-asset-lifecycle.md` |
 | Payments and credits on demo invoices in bulk | `txn-data-harness` (settlement stages) |
@@ -165,8 +165,8 @@ check that the previous period is closed and a next one exists, then close and w
 
 **Routing.** "Why was this account not invoiced?" is `billing-operations`; "why did the run not charge this
 invoice?" is this skill; "send a reminder for the overdue invoice" is `collections`.
-"Write off what is left after a short payment", its API call and its journals are this skill, and so is a write-off sent
-straight to the API with no payment; a collector writing off an overdue balance from the invoice page is `collections`.
+"Write off what is left after a short payment", and what a write-off does to balances, credits and journals, are this skill. The write-off call's
+[request body](../collections/references/setup-and-operate.md#operate), a write-off with no payment and the quick action on the invoice page are `collections`.
 
 ## Validation Checks
 

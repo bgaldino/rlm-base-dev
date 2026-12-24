@@ -66,8 +66,8 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
    [Help: ind.billing_tax_policies_and_treatments_create] [Help: ind.billing_tax_configuration_engine]. Pick the engine with [tax.md](references/tax.md).
 6. **Cash, credits, write-offs and the books are [billing-payments](../billing-payments/SKILL.md).** How they settle an invoice
    (application level, rule order) changes what its balance means [Help: ind.billing_setup_payments_configure].
-7. **Legal entity is the accounting key**, and selects tax treatments when a tax policy says Legal Entity
-   [Help: ind.billing_legal_entity_default]: [billing-payments](../billing-payments/SKILL.md#quick-rules), rule 5. Billing treatment selection by legal entity is in
+7. **Legal entity is the accounting key**, and selects tax treatments when a tax policy says Legal Entity [Help:
+   ind.billing_legal_entity_default]; the rest is rule 5 of [billing-payments](../billing-payments/SKILL.md#quick-rules). Billing treatment selection by legal entity is in
    [billing-setup](../billing-setup/references/treatment-selection.md#how-an-order-product-gets-its-treatment).
 8. **Read back each stage before the next.** Schedules, then invoices, then tax; queries per
    stage: the sub-files and Validation Checks.
@@ -163,9 +163,6 @@ sf data query --target-org <sf_alias_or_username> -q \
 Field names above and in the sub-files come from the data-model reference; confirm any that
 errors with `sf sobject describe -s <Object> -o <sf-alias>`.
 
-Settle with the customer how often and on what date to invoice, whether invoices post automatically, how they group
-(account, contract or PO), which tax engine and jurisdictions, and one legal entity or several.
-
 ## Examples
 
 **"Invoice monthly, post automatically, one invoice per account."** Create an active invoice
@@ -225,17 +222,17 @@ is a failure to investigate. Exceptions and unmeasured cases (merged lines, part
   `SELECT Id, Status, Balance FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>` to number exactly the invoices the due
   schedules should add (about two minutes), none `... In Progress`; compare the lines as above and record `Balance` without comparing it.
 - **Draft to posted.** Wait for: each invoice in `SELECT Id, Status, Balance FROM Invoice WHERE Id IN ('<ids>')` to read `Posted`
-  (about two minutes). Compare as for on-demand generation.
+  (about two minutes). Compare the lines as above; record `Balance` without comparing it.
 - **Void, correct, rebill.** Record each schedule's `NextBillingDate`. Wait for: `Voided` (about two minutes; query as above). `Balance` is 0,
   `SELECT Status, TotalAmountWithTax FROM CreditMemo WHERE ReferenceEntityId = '<invoice>'` has one `Posted` memo equal to the invoice's
   `TotalAmountWithTax`, and the schedule's `NextBillingDate` moved back. Then check the rebill as on-demand generation.
 - **Next billing date override.** Wait for: none. `SELECT NextBillingDateOverride, EffectiveNextBillingDate FROM BillingScheduleGroup WHERE Id = '<group>'`
   has the override you set and the effective date unchanged.
 - **Standalone schedule amendment.** Record
-  `SELECT Quantity, BillingScheduleStartDate, BillingScheduleEndDate FROM BillingSchedule WHERE BillingScheduleGroupId = '<group>'`.
+  `SELECT Id, Quantity, UnitPrice, BillingTermUnit, BillingScheduleStartDate, BillingScheduleEndDate, CancellationDate FROM BillingSchedule WHERE BillingScheduleGroupId = '<group>'`.
   Wait for: the returned `statusUrl` to report completion (about two minutes). Rerun it and compare the net per period, not each added row: recorded `Quantity` plus the signed change (it is a delta). Price, frequency and
   end-date changes compare differently: see the full item.
-- **Billing Forecast run.** Count the schedules in `PendingForecast` first. Wait for: the new run in
+- **Billing Forecast run.** Count the schedules with `ForecastStatus` `PendingForecast` first. Wait for: the new run in
   `SELECT Id, Status, TotalForecastLines FROM InvoiceBatchRun WHERE JobType = 'Forecast' ORDER BY CreatedDate DESC` to read `Completed` (stop after
   five minutes). `TotalForecastLines` equals the rows of
   `SELECT ChargeAmount, BillingSchedule.BillingPeriodAmount FROM BillingForecast WHERE InvoiceBatchRunId = '<run>'`, each
@@ -243,4 +240,4 @@ is a failure to investigate. Exceptions and unmeasured cases (merged lines, part
 - **Invoice document.** Wait for: `SELECT Status FROM DocumentGenerationProcess WHERE Id = '<id>'` to read `Success`
   (stop at `Failure`, `Blocked` or five minutes). Then download the `ContentVersion` file and apply the PDF checks in [invoicing.md](references/invoicing.md).
 - **Tax.** No tested read-back: label the result "unverified: human must read back" unless you query `InvoiceLineTax` and compare it with what you intended.
-- **Payments, credits, debit memos, period close, ledger:** [billing-payments](../billing-payments/SKILL.md#org-read-back).
+- **Payments, credits, refunds, write-offs, debit memos, period close, ledger:** [billing-payments](../billing-payments/SKILL.md#org-read-back).
