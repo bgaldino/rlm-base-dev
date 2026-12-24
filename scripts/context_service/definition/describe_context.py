@@ -37,6 +37,7 @@ from scripts.context_service._client import (  # noqa: E402
     node_attributes,
 )
 from scripts.context_service._resolve import resolve_definition_id  # noqa: E402
+from scripts.context_service._stored import NOT_SHOWN, show_stored_bindings  # noqa: E402
 
 
 def _resolve_id(developer_name: str, target_org: str, api_version: str):
@@ -119,6 +120,8 @@ def _print_human(defn: dict):
                         parts.extend(_model._hydration_hops(h, sobj))
                     if parts:
                         hy = f"  <= {', '.join(parts)}"
+                    if attr_map.get(NOT_SHOWN):
+                        hy += "  (stored; not shown by the Connect GET)"
                 print(
                     f"          {attr_map.get('contextAttributeName')} "
                     f"(in={attr_map.get('contextInputAttributeName')}){hy}"
@@ -139,7 +142,7 @@ def main(argv=None) -> int:
         "--api-version", default=DEFAULT_API_VERSION,
         help=f"Salesforce API version (default {DEFAULT_API_VERSION})."
     )
-    parser.add_argument("--json", action="store_true", help="Emit raw normalized JSON.")
+    parser.add_argument("--json", action="store_true", help="Emit raw normalized JSON; a binding the GET leaves out is added and marked bindingNotShown.")
     args = parser.parse_args(argv)
 
     try:
@@ -166,6 +169,7 @@ def main(argv=None) -> int:
     if not isinstance(defn, dict) or not defn:
         eprint("Error: empty or unexpected response for the context definition.")
         return 1
+    defn = show_stored_bindings(defn, args.target_org, args.api_version)
 
     if args.json:
         print(json.dumps(defn, indent=2))

@@ -9,10 +9,7 @@ The parity target is the task itself.
 
 Every function takes a **normalized GET detail snapshot** (the
 ``connect/context-definitions/<id>`` response) plus plan rows and returns
-payload dicts. Where the task performs a side effect *inside* the translation
-loop (setting ``MappedContextDefinition`` via SObject REST), the pure version
-instead **returns side-effect descriptors** the orchestrator (``_apply.py``)
-executes afterward — keeping this module network-free and testable.
+payload dicts, so this module stays network-free and testable.
 
 Cited line numbers refer to ``tasks/rlm_context_service.py`` at port time.
 """
@@ -21,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import _client  # leaf module (no network at import) — for the shared tag-unwrap
 from ._model import _hydration_hops  # canonical GET-hydration flattener (import-only)
+from ._stored import NOT_SHOWN, not_shown_text
 
 
 # --------------------------------------------------------------------------- #
@@ -134,7 +132,7 @@ def collect_context_indexes(
     for mapping in mappings or []:
         if not isinstance(mapping, dict):
             continue
-        for node_map in mapping.get("contextNodeMappings", []):
+        for node_map in mapping.get("contextNodeMappings") or []:
             if not isinstance(node_map, dict):
                 continue
             node_name = node_map.get("contextNodeName")
@@ -559,27 +557,24 @@ def resolve_context_mapping_ids(
 def translate_mapping_rules(
     mapping_rules: Any,
     detail: Dict[str, Any],
-    developer_name: Optional[str] = None,
     logger=None,
-) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> Optional[Dict[str, Any]]:
     """Translate flat ``mappingRules`` into a nested ``contextMappings`` PATCH body.
 
     Port of ``_translate_mapping_rules`` (rlm_context_service.py:1279-1492), which
-    does not fill in a CONTEXT rule's ``sObjectName`` as this does, and with one
-    purity change: where the task calls ``_set_mapped_context_definition``
-    *inside* the loop (:1393-1406), this returns a **side-effect descriptor** in
-    the second element of the tuple instead:
-    ``{"type": "set_mapped_context_definition", "node_mapping_id", "developer_name"}``.
+    does not fill in a CONTEXT rule's ``sObjectName`` as this does.
 
-    Returns ``(payload_or_None, side_effects)``. The
+    Returns the payload, or None when there is nothing to write. The
     ``(mapping_id, node_id, sObject)`` grouping (:1463) is the DUPLICATE_VALUE
-    guard. A traversal rule (``childSObjectField`` set) maps an attribute that is not
-    mapped yet, without a binding; the orchestrator binds it via SObject REST.
+    guard. A CONTEXT rule's ``MappedContextDefinition`` is not part of this write:
+    the caller sets it on the node mapping afterwards. A traversal rule
+    (``childSObjectField`` set) maps an attribute that is not mapped yet, without a
+    binding; the orchestrator binds it via SObject REST.
     """
     if not isinstance(mapping_rules, list):
         raise ValueError("mappingRules must be a list")
     if not isinstance(detail, dict):
-        return None, []
+        return None
 
     version0 = _version0(detail)
     version0_mappings = version0.get("contextMappings", [])
@@ -604,7 +599,6 @@ def translate_mapping_rules(
                         return attr_map.get("contextAttributeMappingId")
         return None
 
-    side_effects: List[Dict[str, Any]] = []
     grouped: Dict[tuple, Dict] = {}
 
     for rule in mapping_rules:
@@ -661,26 +655,9 @@ def translate_mapping_rules(
                 logger(f"Skipping TransactionType mapping update for {mapping_name} -> {node_name}")
             continue
         if mapping_type == "CONTEXT":
-            existing_mapped_ctx = (
-                mapping_meta.get("mappedContextDefinitionId")
-                or mapping_meta.get("mappedContextDefinitionName")
-            )
-            needs_ctx_def_update = not existing_mapped_ctx
-            if attr_mapping_id and (requested_input is None or requested_input == existing_input_name) and not needs_ctx_def_update:
+            if attr_mapping_id and (requested_input is None or requested_input == existing_input_name):
                 if logger:
                     logger(f"Skipping existing attribute mapping for {mapping_name} -> {node_name}.{attr_name}")
-                continue
-            if attr_mapping_id and (requested_input is None or requested_input == existing_input_name) and needs_ctx_def_update:
-                # Purity change: defer the SObject-REST MappedContextDefinition set
-                # (task calls _set_mapped_context_definition here at :1405).
-                mapped_ctx_def_name = developer_name or detail.get("developerName") or detail.get("contextDefinitionId")
-                node_mapping_id = (node_map_meta or {}).get("contextNodeMappingId")
-                if mapped_ctx_def_name and node_mapping_id:
-                    side_effects.append({
-                        "type": "set_mapped_context_definition",
-                        "node_mapping_id": node_mapping_id,
-                        "developer_name": mapped_ctx_def_name,
-                    })
                 continue
             if attr_mapping_id and requested_input and requested_input != existing_input_name:
                 if logger:
@@ -699,7 +676,6 @@ def translate_mapping_rules(
             "contextInputAttributeName": attr_name,
         }
         mapped_context_node_id = None
-        mapped_context_definition = None
         if mapping_type == "CONTEXT":
             source_node = rule.get("sourceContextNode")
             source_attr = rule.get("sourceContextAttribute")
@@ -720,7 +696,6 @@ def translate_mapping_rules(
                 ]
             }
             mapped_context_node_id = source_node_id
-            mapped_context_definition = developer_name or detail.get("developerName") or detail.get("contextDefinitionId")
         else:
             if rule.get("sObject") and rule.get("sObjectField"):
                 hydration_entry: Dict[str, Any] = {
@@ -758,7 +733,6 @@ def translate_mapping_rules(
                         }
                     ]
                 },
-                "mappedContextDefinitionName": mapped_context_definition,
             }
         grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0][
             "attributeMappings"
@@ -766,8 +740,8 @@ def translate_mapping_rules(
 
     updates = list(grouped.values())
     if not updates:
-        return None, side_effects
-    return {"contextMappings": updates}, side_effects
+        return None
+    return {"contextMappings": updates}
 
 
 # --------------------------------------------------------------------------- #
@@ -858,7 +832,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     ``(mapping, node, attr)`` tuples), ``found_attrs`` (sorted names),
     ``found_tags`` (sorted ``node.attr:tag`` strings), ``missing_attrs`` /
     ``missing_tags`` (declared-but-absent, sorted), ``hydration_gaps`` (matched
-    SOBJECT rules with no hydration detail), ``binding_mismatches`` (matched
+    rules with no hydration detail, input-only ones aside), ``hidden_bindings`` (matched rules whose
+    stored binding the definition read does not show; not a gap), ``binding_mismatches`` (matched
     rules whose org ``sObjectName`` / hydration ``queryAttribute`` chain differs
     from the plan's requested ``sObject`` / ``sObjectField`` / traversal),
     ``missing_nodes`` (plan-declared nodes absent from the org),
@@ -880,6 +855,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         "missing_attrs": [],
         "missing_tags": [],
         "hydration_gaps": [],
+        "hidden_bindings": [],
         "binding_mismatches": [],
         "missing_nodes": [],
         "missing_mappings": [],
@@ -906,6 +882,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     attrs_by_name = plan.get("contextAttributesByName", []) or []
 
     matched_rules = []
+    context_gaps = []
+    hidden_bindings = []
     binding_mismatches = []
     for mapping in version0.get("contextMappings", []):
         if not isinstance(mapping, dict):
@@ -931,9 +909,9 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                     # source field (a direct ``sObjectField`` or the terminal
                     # ``childSObjectField`` of a traversal). Input-only attribute
                     # mappings — a CAM carrying only ``contextInputAttributeName``
-                    # with no source field — and CONTEXT/ctx-source rules
-                    # legitimately hydrate nothing from an SObject, so they are
-                    # NOT hydration gaps. (Live-confirmed on the standard
+                    # with no source field — legitimately hydrate nothing, so they
+                    # are NOT hydration gaps. A CONTEXT rule wants a context
+                    # source instead, which is checked below. (Live-confirmed on the standard
                     # RLM_SalesTransactionContext: 1114 of 2009 attribute mappings
                     # are input-only and carry an empty contextAttrHydrationDetailList;
                     # canonical grounding: an attribute mapping with an empty
@@ -947,9 +925,17 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                         "sObject": sobject,
                         "contextAttribute": attr_name,
                         "contextInputAttribute": attr.get("contextInputAttributeName"),
-                        "hasHydrationDetail": bool(attr.get("contextAttrHydrationDetailList")),
+                        "hasHydrationDetail": bool(attr.get(
+                            "contextAttrContextHydrationDetailList" if is_context
+                            else "contextAttrHydrationDetailList")),
                         "wantsField": wants_field,
                     })
+                    if is_context and not matched_rules[-1]["hasHydrationDetail"]:
+                        context_gaps.append((node_name, attr_name, mapping_name, sobject))
+                    if attr.get(NOT_SHOWN):
+                        hidden_bindings.append(
+                            f"{node_name}.{attr_name} in {mapping_name} is bound to "
+                            f"{not_shown_text(attr[NOT_SHOWN])}.")
                     # Finding 1 — a matched rule is not enough: compare the actual
                     # SObject field binding against the plan's request. CONTEXT
                     # rules bind a context source (no sObjectField), so skip them.
@@ -1006,7 +992,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         for item in matched_rules
         if item.get("sObject") and item.get("wantsField")
         and not item.get("hasHydrationDetail")
-    ]
+    ] + context_gaps
 
     # Declared-but-absent attributes/tags. Without this, a plan that declares
     # only attributes or only tags returned ok=true even when NONE of them were
@@ -1123,13 +1109,14 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["missing_attrs"] = missing_attrs
     result["missing_tags"] = missing_tags
     result["hydration_gaps"] = hydration_gaps
+    result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes
     result["missing_mappings"] = missing_mappings
     result["default_mapping_gaps"] = default_mapping_gaps
     # ``ok`` must include every failure the result reports (per the contract):
     # missing mapping rules, missing declared attributes/tags, hydration gaps (a
-    # matched SObject rule with no hydration detail), field-binding mismatches (a
+    # matched rule with no hydration detail), field-binding mismatches (a
     # matched rule bound to the wrong sObject/field — Finding 1), and missing
     # structural artifacts (nodes / mapping shells / requested default — Finding 2).
     result["ok"] = not (

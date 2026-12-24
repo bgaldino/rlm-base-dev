@@ -880,8 +880,17 @@ CHECKS = [
         # scripts/context_service/_apply.py and the mapping-rule check from the offline
         # validator, so a change to any of them runs this suite.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
+                  "scripts/context_service/_stored.py", "scripts/context_service/_payload.py",
                   "scripts/context_service/definition/validate_context_plan.py",
                   "tests/test_context_service_node_mapping_merge.py"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
+        name="context_stored_state",
+        cmd=["python", "tests/test_context_stored_state.py"],
+        # Runs both apply paths, the CCI task and the scripts, against one fake platform.
+        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+                  "tests/test_context_stored_state.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(

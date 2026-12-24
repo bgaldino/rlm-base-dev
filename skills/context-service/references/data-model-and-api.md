@@ -141,11 +141,11 @@ Key facts:
   result; (2) **field PRESENT but the running user lacks FLS** → the write
   *persists* (`ContextAttributeMapping` + `ContextAttrHydrationDetail` rows
   exist at the SObject layer) but the **Connect aggregated GET honors FLS and
-  filters the binding out**, so the GET (and any tool reading it, incl.
-  `trace_context.py`) shows `contextAttrHydrationDetailList: []` / "no field
-  bound." Granting FLS surfaces it **immediately — no activate/deactivate cycle
-  and no definition change** (live-verified v67.0). So "(no field bound)" when a
-  data-layer row exists means **missing FLS**, not a failed mapping. (This is
+  filters the binding out**, so the GET shows
+  `contextAttrHydrationDetailList: []`. `trace_context.py` and `describe_context.py`
+  read the stored rows as well and mark the binding. Granting FLS surfaces it **immediately — no activate/deactivate cycle
+  and no definition change** (live-verified v67.0). So an empty list when a
+  data-layer row exists usually means **missing FLS**, not a failed mapping. (This is
   the real cause of the Setup-UI "cycle + refresh before the new field appears"
   behavior — an FLS/describe-cache effect, not a version recompile: the bind
   itself lands in place on the *active* version.)
@@ -262,7 +262,7 @@ requires the **fully versioned path** (a bare `connect/...` 404s with
 | Context nodes / attributes / tags / node-mappings / mappings — granular create/update/**delete-by-id** | Connect (POST/PATCH/DELETE) | `connect/context-definitions/<id>/<subresource>[/<subId>]` |
 | **Runtime context instances** — create / query-record / update-attributes / query-tags[-leaner] / write-through-tags / persist-records / delete; clear runtime schema; definition interfaces | Connect (POST/GET/PATCH/DELETE) | `connect/contexts[/…]`, including `connect/contexts/query-tags` / `connect/contexts/query-tags-leaner` for memory-optimized tag reads; `connect/context-runtime-schema/clear`; `connect/context-definition-interfaces[/…]`. **Not** used by the build tasks, but exercised by the **runtime helper scripts** (`context_session.py` et al.) for debugging/validation — see `runtime-and-persistence.md`. `create` + `context-definition-interfaces` are GA; **`query-record`/`query-tags` were gated on the 262 orgs measured** (`API_DISABLED_FOR_ORG`) [Measured: date not recorded, 262, scratch and production], and a `contextId` is REQUEST-scoped by default (doesn't survive across separate calls; `context_session.py` selects SESSION when a later step is requested, which may be gated on some orgs). On a gated org, drive the lifecycle in one request via **Apex `Context.IndustriesContext`** (or one Flow) — see `runtime-and-persistence.md` → *Start here* |
 | **Relationship-traversal hydration** | **SObject REST**; also Connect (PATCH) | `sobjects/ContextAttributeMapping` + `sobjects/ContextAttrHydrationDetail`, the way plans are applied. `connect/context-mappings/<id>/context-node-mappings` also takes both hops of an existing two-hop attribute mapping, with `childDetails` wrapped [Measured: 2026-12-24, 264, scratch]; the `context-mappings` PATCH was not tried |
-| **`MappedContextDefinition` (CONTEXT `mappedContextDefinitionName`)** | **SObject REST** | (Connect PATCH silently ignores it) |
+| **`MappedContextDefinition` (CONTEXT `mappedContextDefinitionName`)** | **SObject REST** | The Connect POST that adds a node mapping refuses it, so set it in a second call [Measured: 2026-12-24, 264, scratch] |
 | **`IsTransient` on an attribute** | **SObject REST** | (not honored by Connect PATCH) |
 
 > **Source.** Verbs/resources above are from the public **Context Service API
@@ -299,8 +299,9 @@ CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 >
 > **To re-point one `SOBJECT` binding**, the smallest way is SObject REST
 > `PATCH sobjects/ContextAttrHydrationDetail/{id}` with `QueryAttribute`. Take the id from the
-> Connect GET: a SOQL list or filter on that object returns no rows
-> [Measured: 2026-12-24, 264, scratch].
+> Connect GET, or for a binding it leaves out from a child subquery on
+> `ContextAttributeMapping` (`authoring-and-lifecycle.md` → *Gotchas*): a SOQL list or filter
+> on that object itself returns no rows [Measured: 2026-12-24, 264, scratch].
 >
 > See `authoring-and-lifecycle.md` → *Activation & deactivation* for the per-endpoint matrix
 > and `docs/references/context-service-patch-shapes.md` for the payloads.
@@ -362,7 +363,7 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `contextMappings` | Mapping shells (name/description) + `generateInputMappings` / `generateSObjectMappings` |
 | `mappingRules` | The three mapping types above (`mappingName`, `contextNode`, `contextAttribute`, `mappingType`, `sObject`/`sObjectField` \| `sourceContext*` \| `childSObject*`) |
 | `contextTagsByName` | Context tags (the expression-set contract) |
-| `contextMappingUpdates` | In-place updates to existing mappings |
+| `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row with its binding but without the row id is sent with only a warning, and the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch] |
 | `defaultMapping` | Name of the mapping to flag `isDefault:true` before activation (required to activate a freshly-created definition — else `DATA_MAPPING_NOT_FOUND`) |
 | `activate` | Activate the version after applying |
 

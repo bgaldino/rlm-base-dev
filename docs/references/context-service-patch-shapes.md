@@ -54,6 +54,28 @@ Rebroadcasting a GET row unchanged as the PATCH body will fail with
 `JSON_PARSER_ERROR: Unrecognized field "<name>"` on the first response-only
 field the parser encounters.
 
+**The GET also leaves out stored state**, so a row that looks unbound may not be:
+
+- A **field binding** is missing (`contextAttrHydrationDetailList: []`, or a chain
+  without its last hop) when the running user has no access to a field it names. One
+  binding was also left out for an administrator and shown later, unchanged [Measured: 2026-12-24, 264, scratch].
+- A node mapping's **`MappedContextDefinition`** comes back once per *context mapping*, as
+  `mappedContextDefinitionName`, as soon as any of its node mappings has one. It does not
+  say which [Measured: 2026-12-24, 264, scratch].
+
+Read both with SOQL before a write that depends on them. A direct list of
+`ContextAttrHydrationDetail` returns no rows; the child records do come back:
+
+```sql
+SELECT Id, (SELECT Id, ObjectName, QueryAttribute, ParentHydrationDetailId
+            FROM ContextAttrHydrationDetails)
+FROM ContextAttributeMapping WHERE ContextNodeMappingId = '<id>'
+
+SELECT Id, MappedContextDefinition FROM ContextNodeMapping WHERE Id = '<id>'
+```
+
+The first query pages at the size of a full definition, so follow `nextRecordsUrl`.
+
 **Implication for callers doing a read-modify-write:** you must **project**
 the GET row down to the PATCH accept-shape before re-emitting it. See
 [`_project_attribute_mapping_for_patch`](../../scripts/context_service/_apply.py)
@@ -80,10 +102,12 @@ active and an inactive version:
 | An existing row with other hydration | HTTP 200, the row is re-bound under a new hydration id |
 | An existing two-hop row with **only its first hop** | Success, and **the second hop is gone**. Send `childDetails` too, or leave the row out |
 
-An existing row must carry its `contextAttributeMappingId`. On an active version, a
-body without it failed with `INVALID_DEFINITION`: `"One-to-many mapping isn't
-allowed…"` when it named another field, `"Invalid mapping for given context"` when it
-named the same one [Measured: 2026-12-24, 264, scratch].
+An existing row must carry its `contextAttributeMappingId`. On an active and on an
+inactive version, a body without it failed with `INVALID_DEFINITION`: `"One-to-many
+mapping isn't allowed…"` when it named another field, `"Invalid mapping for given
+context"` when it named the same one. Two such bodies were accepted and added a second
+row for the attribute: one without `hydrationDetails`, and one that named the same field
+where the GET did not show the stored binding [Measured: 2026-12-24, 264, scratch].
 
 > **Earlier record, not reproduced.** On Release 262 / API v67.0 this endpoint was
 > recorded as deleting every sibling row the body left out, on an active version,
@@ -92,9 +116,21 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 > reproduced nor disproved [Measured: 2026-12-24, 264, scratch].
 
 > **Two-layer guard in `_apply.py`.** (1) `_merge_existing_attribute_mappings`
-> folds every existing non-inherited sibling back into the body, so the body
-> names the complete custom child set whether or not the platform deletes omitted
-> rows. (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
+> folds every existing bound, non-inherited sibling back into the body, whether or
+> not the platform deletes omitted rows. A sibling whose stored binding the GET does
+> not show is left out and named in a warning: sent as the GET shows it, it would lose
+> that binding. When the stored rows cannot be read, or do not account for what the GET
+> shows, the apply fails before it writes to those mappings. `_refuse_unsafe_rows` runs
+> before the first of these writes. It refuses a plan's own row for a mapped attribute
+> that carries no binding in `hydrationDetails` while a binding is stored, and any node
+> mapping, row or attribute id that the GET does not show in the same form (for a mapped
+> attribute, the id under `attributeMappings`). A row whose attribute id is not
+> the one its row id maps and a list that mixes node mappings with and without
+> `contextNodeMappingId` are refused too. A missing `contextAttributeMappingId` is not
+> by itself a reason to refuse: if such a row for a mapped attribute passes the checks above,
+> the apply sends it, with a warning that names the id of the stored row. A plan's
+> `mappingRules` are written before its `contextMappingUpdates` are checked.
+> (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`
 > before the wire. A **POST** stays log-only (the platform rejects a bad POST
 > loudly). The CCI task (`tasks/rlm_context_service.py`,
@@ -329,7 +365,9 @@ Active-version behavior: **BLOCKED** — same
 
 ### SObject REST PATCH `sobjects/ContextNodeMapping/{id}`
 
-Used to set/clear `MappedContextDefinition` on a node mapping:
+Used to set/clear `MappedContextDefinition` on a node mapping. A Connect POST that adds a
+node mapping to an existing context mapping refuses the property (`JSON_PARSER_ERROR`) and
+leaves the field empty, so it takes this second call [Measured: 2026-12-24, 264, scratch]:
 
 ```json
 { "MappedContextDefinition": "AssetContext__stdctx" }   /* a developer name; null clears it */
@@ -390,8 +428,10 @@ POST (new ids). All three were read back on an active and an inactive version
 
 **Finding the id.** Do not list this object with SOQL: an unfiltered query, and one
 filtered on `ContextAttributeMappingId` or `Id`, returned no rows for rows that exist.
-Take the id from the Connect GET, use `COUNT(Id)` to test that a row exists, or read
-`sobjects/ContextAttrHydrationDetail/{id}` [Measured: 2026-12-24, 264, scratch].
+Take the id from the child subquery on `ContextAttributeMapping`
+([shown above](#the-get-vs-patch-shape-gap)) or from the Connect GET, which leaves some
+bindings out. `COUNT(Id)` tests that a row exists, and
+`sobjects/ContextAttrHydrationDetail/{id}` reads one [Measured: 2026-12-24, 264, scratch].
 
 ---
 
@@ -486,8 +526,10 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 - **Inherited-row detection:** `_is_inherited_row` in `_apply.py`.
 - **Sibling merge:** `_merge_existing_attribute_mappings` in `_apply.py` —
   the write side of the P2 fix. Given a plan payload with `contextMappings`
-  and a `detail` snapshot, folds every existing non-inherited sibling back
-  into the PATCH so the body names the complete custom child set.
+  and a `detail` snapshot, folds every existing bound, non-inherited sibling back
+  into the PATCH.
+- **What the GET leaves out:** `with_stored_bindings` and `mapped_definitions` in
+  `scripts/context_service/_stored.py`, used by the scripts and by the CCI task.
 - **Primary builder (write-shape source of truth):**
   `_payload.translate_mapping_rules` — the plan→PATCH translator, whose
   emitted shape is what this doc describes. Any change to accept-shape rules
