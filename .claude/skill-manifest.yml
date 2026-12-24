@@ -388,6 +388,11 @@ foundations:
         - skills/implementation-planning/references/build-order.md
         - skills/implementation-planning/references/acceptance-chain.md
         - skills/implementation-planning/references/golden-tests.md
+        - skills/implementation-planning/references/intake-and-inventory.md
+        - skills/implementation-planning/references/measuring-the-build.md
+        - skills/implementation-planning/references/org-truth-probe.md
+        - skills/implementation-planning/references/phases-and-repeat.md
+        - skills/implementation-planning/references/worked-examples.md
       related_skills:
         - advanced-approvals
         - asset-lifecycle-changes
@@ -575,7 +580,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.1.1"
+      version: "2.1.2"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"

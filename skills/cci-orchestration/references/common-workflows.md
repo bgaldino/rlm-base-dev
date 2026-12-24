@@ -52,3 +52,7 @@ cci task info insert_quantumbit_pricing_data
 cci flow info prepare_rlm_org
 ```
 
+## Write one reference
+
+`python scripts/ai/generate_cci_reference.py` regenerates three files from `cumulusci.yml`: `tasks-reference.md`, `flows-reference.md` and `feature-flags.md`.
+To write one of them or preview, add `--tasks-only`, `--flows-only`, `--flags-only` or `--dry-run`.
