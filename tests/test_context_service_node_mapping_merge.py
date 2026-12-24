@@ -147,7 +147,10 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
 
     def test_reemitted_row_is_not_duplicated(self):
         detail = _detail([_bound(_row("11cAPR", "11eAttr3", "RLM_Approval__c"), "Approval__c")])
-        self._apply(_payload("11eAttr3", "RLM_Approval__c"), detail)
+        payload = _payload("11eAttr3", "RLM_Approval__c")
+        payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]["hydrationDetails"] = {
+            "contextAttrHydrationDetails": [{"sObjectDomain": "QuoteLineItem", "queryAttribute": "Approval__c"}]}
+        self._apply(payload, detail)
         self.assertEqual(len(self._sent_rows()), 1)
 
     def test_inherited_siblings_are_not_reemitted(self):

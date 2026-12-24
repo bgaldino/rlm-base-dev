@@ -119,7 +119,7 @@ named the same one [Measured: 2026-12-24, 264, scratch].
 > not show is left out and named in a warning: sent as the GET shows it, it would lose
 > that binding. When the stored rows cannot be read, or do not account for what the GET
 > shows, the apply fails before it writes to those mappings. It also refuses a plan's
-> own row that names a `contextAttributeMappingId` without `hydrationDetails` while a
+> own row for a mapped attribute that carries no binding in `hydrationDetails` while a
 > binding is stored. (2) The accept-shape
 > pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`

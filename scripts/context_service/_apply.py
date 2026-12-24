@@ -998,6 +998,15 @@ def _written_node_mapping_ids(node_maps: List[Dict[str, Any]], answer: Any, dry_
     return ids
 
 
+def _mapped_from_a_context(detail: Dict[str, Any]) -> set:
+    """``(contextNodeMappingId, contextAttributeName)`` of every row that reads from a context."""
+    return {
+        (nm_id, row.get("contextAttributeName"))
+        for nm_id, rows in _existing_node_mapping_children(detail).items()
+        for row in rows if row.get("contextAttrContextHydrationDetailList")
+    }
+
+
 def definitions_to_set(
     context_rules: List[Dict[str, Any]], detail: Dict[str, Any], name: str, soql,
 ) -> Tuple[List[str], List[str]]:
@@ -1010,11 +1019,7 @@ def definitions_to_set(
     mapped from a context now: one that was skipped says nothing about its node mapping.
     """
     index = _index_node_mapping_ids(detail)
-    from_context = {
-        (nm_id, row.get("contextAttributeName"))
-        for nm_id, rows in _existing_node_mapping_children(detail).items()
-        for row in rows if row.get("contextAttrContextHydrationDetailList")
-    }
+    from_context = _mapped_from_a_context(detail)
     label_by_id: Dict[str, str] = {}
     notes = []
     for rule in context_rules:
@@ -1040,9 +1045,11 @@ def verify_plan(detail: Dict[str, Any], plan: Dict[str, Any], soql) -> Dict[str,
     ids = {(r.get("mappingName"), r.get("contextNode")): None for r in rules}
     ids = {key: index[key] for key in ids if key in index}
     result = _payload.plan_verification(with_stored_bindings(detail, soql, ids.values()), plan)
+    from_context = _mapped_from_a_context(detail)
     context_ids = {
         "/".join(key): ids[key] for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
-        for key in [(r.get("mappingName"), r.get("contextNode"))] if key in ids
+        for key in [(r.get("mappingName"), r.get("contextNode"))]
+        if key in ids and (ids[key], r.get("contextAttribute")) in from_context
     }
     stored = mapped_definitions(context_ids.values(), soql)
     accepted = {plan.get("developerName"), detail.get("developerName"), detail.get("contextDefinitionId")}
@@ -1279,11 +1286,11 @@ def _merge_existing_attribute_mappings(
             inner = [a for a in raw if isinstance(a, dict)]
     elif isinstance(outer, list):
         inner = [a for a in outer if isinstance(a, dict)]
-    stored = {s.get("contextAttributeMappingId"): s for s in existing}
+    stored = {s.get(key): s for s in existing for key in ("contextAttributeId", "contextAttributeMappingId")}
     for row in inner:
-        current = stored.get(row.get("contextAttributeMappingId") or "")
-        if current and not row.get("hydrationDetails") and _project_attribute_mapping_for_patch(
-                current).get("hydrationDetails"):
+        current = stored.get(row.get("contextAttributeMappingId") or row.get("contextAttributeId") or "")
+        if current and _project_attribute_mapping_for_patch(current).get("hydrationDetails") \
+                and not any((row.get("hydrationDetails") or {}).values()):
             hops = current.get("contextAttrHydrationDetailList")
             raise _client.ContextClientError(
                 f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "

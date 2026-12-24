@@ -388,12 +388,15 @@ class HiddenSiblingTest:
                  "attributeMappings": [row]}]}]}})
 
     def test_a_plans_own_row_without_a_binding_is_refused_when_one_is_stored(self):
-        for hidden in ((), {"Covered_Asset__c"}):
+        empty = {"hydrationDetails": {"contextAttrHydrationDetails": []}}  # a hidden binding, re-shaped
+        by_attribute = {"contextAttributeMappingId": None}  # names the attribute, not its row
+        for hidden, more in (((), {}), ({"Covered_Asset__c"}, {}), ({"Covered_Asset__c"}, empty),
+                             ({"Covered_Asset__c"}, by_attribute)):
             platform = FakePlatform(hidden=hidden)
-            with self.subTest(hidden=hidden), self.assertRaisesRegex(
-                    FAILURES, "Covered.*QuoteLineItem.Covered_Asset__c"):
-                self.own_row(platform)
-            self.assertEqual(platform.writes, [])
+            with self.subTest(hidden=hidden, more=more):
+                with self.assertRaisesRegex(FAILURES, "Covered.*QuoteLineItem.Covered_Asset__c"):
+                    self.own_row(platform, **more)
+                self.assertEqual(platform.writes, [])
 
     def test_a_plans_own_row_with_a_binding_is_written(self):
         platform = FakePlatform()
@@ -493,9 +496,13 @@ class MappedDefinitionTest:
     def test_a_rule_that_was_not_applied_does_not_set_it(self):
         # The source does not exist, so the quote's own node mapping is not mapped from a context.
         platform = FakePlatform()
-        self.apply(platform, plan(context_rule("Item", "Total", "Asset", "Mistyped", mapping="QuoteMap"),
-                                  context_rule("Item", "Status", "Asset", "Mistyped", mapping="QuoteMap")))
+        log = self.apply(platform, plan(
+            context_rule("Item", "Total", "Asset", "Mistyped", mapping="QuoteMap"),
+            context_rule("Item", "Status", "Asset", "Mistyped", mapping="QuoteMap")), verify=True)
         self.assertEqual(platform.writes, [])
+        # Verify names the rules, and does not ask for a definition that does not belong there.
+        self.assertIn("missing hydration detail for Item.Total", log)
+        self.assertNotIn("MappedContextDefinition NOT", log)
 
     def own_name(self, **answer):
         """Apply a plan whose own ``contextMappingUpdates`` names the definition of a new node mapping."""
