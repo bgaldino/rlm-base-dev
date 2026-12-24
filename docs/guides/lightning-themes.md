@@ -37,6 +37,9 @@ with it off, `deploy_post_brand_placeholders` deploys a plain grey image under e
 never deploy together, because a content asset deployed again under the same name keeps its first
 image, although the deploy succeeds [Measured: 2026-12-22, 264].
 
+`unpackaged/post_badger` holds a second brand, Badger, with its own files under the same two names.
+No build step deploys it yet.
+
 To show your own logos, build with `quantumbit` off and replace the two `.asset` files in
 `unpackaged/post_brand_placeholders/contentassets/` first, keeping the names. On an org that already
 has an image under these names, deploying another does not change it: see the

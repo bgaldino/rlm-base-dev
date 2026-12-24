@@ -1,6 +1,6 @@
 # Brand Placeholders
 
-Plain grey images for a build with no brand. The quote document page (`post_docgen`) names the content asset `RLM_Brand_Logo` and the Revenue Cloud app names `RLM_Brand_Logo_Square`, so both must exist on every build. A brand bundle ships its own files under those names (`post_quantumbit` for QuantumBit). This bundle ships them when no brand is on: `deploy_post_brand_placeholders`, step 18 of `prepare_quantumbit`, runs only with `quantumbit` off.
+Plain grey images for a build with no brand. The quote document page (`post_docgen`) names the content asset `RLM_Brand_Logo` and the Revenue Cloud app names `RLM_Brand_Logo_Square`, so both must exist on every build. A brand bundle ships its own files under those names (`post_quantumbit` for QuantumBit; `post_badger` for Badger, which no build step deploys yet). This bundle ships them when no brand is on: `deploy_post_brand_placeholders`, step 18 of `prepare_quantumbit`, runs only with `quantumbit` off.
 
 **Never deploy this bundle and a brand bundle to the same org.** The first file deployed under a content asset's name stays. After a second deploy under the same name, which reported success, each asset still had one version, with the size and checksum of the first file [Measured: 2026-12-22, 264].
 

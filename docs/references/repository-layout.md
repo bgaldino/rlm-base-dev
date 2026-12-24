@@ -53,6 +53,7 @@ rlm-base-dev/
 │   │   └── 6_fields/           # Custom fields core context plans map before the first procedure deploy
 │   ├── post_agent_access/      # Revenue Cloud agent tool access permission sets (prepare_agents step 11)
 │   ├── post_approvals/         # Approvals metadata
+│   ├── post_badger/            # Badger theme and logos, the manufacturing brand (no build step deploys it yet)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
 │   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 12)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
@@ -65,6 +66,7 @@ rlm-base-dev/
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
+│   ├── post_mfg_images/        # Product images the manufacturing data names (no build step deploys it yet)
 │   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
