@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "2.0.0"
+      version: "2.1.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -136,6 +136,7 @@ foundations:
         - skills/revenue-cloud-data-model/references/domains/rates.md
         - skills/revenue-cloud-data-model/references/domains/transactions.md
         - skills/revenue-cloud-data-model/references/domains/usage.md
+        - skills/revenue-cloud-data-model/references/release-history.md
       related_skills:
         - advanced-approvals
         - asset-lifecycle-changes
@@ -492,12 +493,16 @@ foundations:
 
     - id: txn-data-harness
       path: skills/txn-data-harness/SKILL.md
-      version: "1.1.0"
+      version: "1.2.0"
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
+      sub_skills:
+        - skills/txn-data-harness/references/scenario-kinds.md
+        - skills/txn-data-harness/references/settlement.md
+        - skills/txn-data-harness/references/workflow-and-commands.md
       related_skills:
         - billing-setup
       tooling:
@@ -508,11 +513,16 @@ foundations:
 
     - id: revenue-cloud-docs
       path: skills/revenue-cloud-docs/SKILL.md
-      version: "1.0.0"
+      version: "1.1.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Help portal mirror access patterns; grep/extract/diff"
       consumed_by_pmos: [sales-enablement, demo-script, presentation, documentation, release-notes]
+      sub_skills:
+        - skills/revenue-cloud-docs/references/areas-and-corpora.md
+        - skills/revenue-cloud-docs/references/change-log.md
+        - skills/revenue-cloud-docs/references/known-limitations.md
+        - skills/revenue-cloud-docs/references/refresh-and-capture.md
       related_skills:
         - doc-consistency
         - release-enablement
@@ -1106,6 +1116,11 @@ foundations:
       consumed_by_pmos: []
       sub_skills:
         - skills/schema-validation/references/release-data-plan-audit.md
+        - skills/schema-validation/references/contracts-clm-extension.md
+        - skills/schema-validation/references/orphan-pitfalls.md
+        - skills/schema-validation/references/reconcile-behaviour.md
+        - skills/schema-validation/references/release-refresh.md
+        - skills/schema-validation/references/verification-history.md
       related_skills:
         - doc-consistency
       grounding_inputs:
