@@ -145,7 +145,7 @@ Two limits can leave a stale table reading **Fresh**:
   Sharing that can hide rows from that user turns Fresh into Not comparable, but restriction rules and external
   users' sharing are unchecked.
 
-So Fresh is a readiness signal, **not** proof the table is current, and no substitute for refreshing
+So Fresh is a readiness signal, **not** proof the table is current, and no substitute for a refresh
 after a data load or a deletion. In full: `references/freshness-verdicts.md`.
 
 ## Refreshing
@@ -154,7 +154,7 @@ after a data load or a deletion. In full: `references/freshness-verdicts.md`.
 |---|---|
 | `cci flow run refresh_all_decision_tables --org <cci_alias>` | After a build, a data load, or any catalog/pricing change. Flag-scoped. |
 | The **Decision Table Manager** component (Home page, utilities accordion; `utils` builds, the default) | Per-table refresh (admin only), status polling, why a table is stale. |
-| Setup → Decision Tables | One Active table, manually. Neither admin permission alone is enough (rule 1). |
+| Setup → Decision Tables | One Active table, manually. Neither admin permission alone is enough (`references/refresh-permissions.md`). |
 | `RLM_Refresh_Decision_Tables_Bulk` flow | From Apex or another flow; the only way Apex can reach the refresh action. From `with sharing` Apex it queued for an admin, not for a user with neither admin permission. |
 
 An **incremental** sync moves `LastIncrementalSyncDate` and usually not `LastSyncDate`. ⚠ In Release 264
@@ -191,11 +191,11 @@ Before pricing:
 > triggering row is written.**
 
 A table that filters on `...ContractId.StatusCode = 'Activated'`, refreshed at contract creation,
-excludes those rows and still advances `LastSyncDate`. Before wiring any automatic refresh, read the
+excludes those rows and still advances `LastSyncDate`. Before automating a refresh, read the
 table's `DecisionTableSourceCriteria` and fire when a row **reaches** the state that satisfies them.
 
-⚠ An unhandled fault in a record-triggered **after-save** flow rolls back the triggering DML: a refresh
-that fails must not take the contract with it.
+⚠ An unhandled fault in a record-triggered **after-save** flow rolls back the triggering DML: a failed
+refresh must not take the contract with it.
 
 ## Wiring a new table into the build
 
@@ -221,7 +221,7 @@ that fails must not take the contract with it.
 
 A write here is not done when the task returns, and the freshness check alone is not the read-back:
 `refresh_all_decision_tables` skips inactive or missing tables, and a table never synced stays Stale.
-Check the tables you wrote, and record the time `T0` (UTC) before the write.
+Check the tables you wrote, and record `T0` (UTC) before the write.
 
 - **Refresh** (`refresh_all_decision_tables`, `refresh_dt_*`, `manage_decision_tables -o operation refresh`,
   `refresh_decision_table.py`, the Manager, the `refreshDecisionTable` action). `isSuccess` or `Queued`
