@@ -75,7 +75,7 @@ the files, tag each claim, mark anything inferred.
   assistant or into the repository. Use QuantumBit names and your own invented numbers.
 - Never post an invoice. Draft and preview only. `[Repo: billing-operations/SKILL.md]`
 - Never refresh decision tables in a loop. One refresh, then wait and poll. The platform
-  limits refreshes per hour. `[Repo: decision-tables/SKILL.md]`
+  limits refreshes per hour. `[Repo: decision-tables/references/lifecycle-and-refresh.md]`
 - Promotions are not part of the standard build. They are an on-demand runbook after the
   org exists. `[Repo: promotions/SKILL.md]`
 - A feature that is off by default in the build is marked "off by default". Check the
