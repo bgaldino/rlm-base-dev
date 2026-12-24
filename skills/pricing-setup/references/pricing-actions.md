@@ -114,7 +114,7 @@ its context definition
 
 1. Open a record, click Calculate Price; confirm no error.
 2. Confirm which procedure ran via the waterfall/logs
-   ([runtime-and-observability.md](../../pricing-procedures/references/runtime-and-observability.md)).
+   ([runtime-and-observability.md](../../pricing-debug/references/runtime-and-observability.md)).
 3. To prove the binding, point the parameter at a procedure with a distinguishing output (for
    example a constant-assigned value) and confirm it appears after the click (inferred technique).
 4. Confirm the parameter is inside its effective window and the layout carries the button.

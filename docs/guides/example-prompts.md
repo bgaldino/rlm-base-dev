@@ -227,7 +227,7 @@ Needs: the Salesforce CLI signed in to the org, plus Python and the repository's
 the workstation setup (`workstation`). An
 org you were given is enough: nothing here builds one. To sign in, see
 [Connect an org you were given](org-operations.md#connect-an-org-you-were-given). Where
-a skill's own Needs line asks for the build toolchain for a step (promotions, decision-tables and pricing-procedures do), ask
+a skill's own Needs line asks for the build toolchain for a step (promotions, decision-tables, pricing-procedures and pricing-debug do), ask
 the agent to stop at that step and tell you.
 
 State the org and what the agent may change. Use a scratch or sandbox org first.
@@ -253,7 +253,7 @@ after I confirm, then verify the result with the queries the skill gives.
 **Explain a price that looks wrong**
 
 ```text
-Use the decision-tables and pricing-procedures skills on <my org>. Quote line <name>
+Use the pricing-debug and decision-tables skills on <my org>. Quote line <name>
 shows a price that does not match the price book. Check whether a lookup is stale,
 read-only first. Tell me what you found before you refresh or change anything.
 ```

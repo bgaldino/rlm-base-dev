@@ -41,7 +41,7 @@ hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments
    Help says to validate migrated records in the Pricing Operations Console and run a validation transaction
    [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]; the per-rule waterfall check is
    repo advice [inferred]
-   (`../../pricing-procedures/references/pricing-preference-and-plan-cache.md`, section 3, for reading it).
+   (`../../pricing-debug/references/pricing-preference.md`, section 2, for reading it).
 
 ## When an adjustment does not apply
 

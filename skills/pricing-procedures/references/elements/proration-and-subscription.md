@@ -210,7 +210,7 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 Read `PricingTermCount` on the priced line to confirm proration, not only the price. Renewal on a yearly selling model [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]: 6 months gave 0.4959, 18 months 1.4973, a 12-month term 1. With no dates on the line the unit is swapped (6 Months became 6 years, `PricingTermCount` 6). An evergreen line priced with `PricingTermCount` 1.
 
 ## Related
-- `ind.qocal_ramp_schedule_with_trial_and_proration_segments.htm` covers the Create Ramp Schedule flow (TRIAL and PRORATED segment types), not this element; see ../../ramped-quotes/SKILL.md.
+- `ind.qocal_ramp_schedule_with_trial_and_proration_segments.htm` covers the Create Ramp Schedule flow (TRIAL and PRORATED segment types), not this element; see ../../../ramped-quotes/SKILL.md.
 - Generic lifecycle (Connect CRUD, activation): `../../../expression-sets/SKILL.md`.
 
 ## Open questions

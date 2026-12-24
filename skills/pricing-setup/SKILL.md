@@ -32,6 +32,7 @@ The neighbouring skills own the rest:
 | Concern | Owner |
 |---|---|
 | Pricing elements: Builder fields, parameters, ordering, Simulate, which procedure runs | [`../pricing-procedures/SKILL.md`](../pricing-procedures/SKILL.md) |
+| Why a price is wrong; waterfall, price logs, Force/System/Skip | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
 | This repo's build: recipe-table mapping tasks, plan overlays, flow order, CPI data load | [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md) |
 | Decision-table authoring, refresh, staleness | [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) |
 | Expression Set CRUD, overlays, activation mechanics | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md) |
@@ -92,7 +93,7 @@ The neighbouring skills own the rest:
 | New org; pricing pages missing; who needs which permission set; sharing | [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) |
 | Price books, entries, currency, validity, selling model on an entry | [`price-books.md`](references/price-books.md) |
 | Product cost, margin inputs, cost-based List Price | [`cost-books.md`](references/cost-books.md) |
-| A full-term (commitment) value, cost or margin next to the quote total | [`examples/full-term-value.md`](examples/full-term-value.md) |
+| A full-term (commitment) value, cost or margin next to the quote total, on amendments and group ramps too | [`examples/full-term-value.md`](examples/full-term-value.md) |
 | Volume, tier, attribute or bundle adjustments; tiers; schedule migration | [`price-adjustment-schedules.md`](references/price-adjustment-schedules.md) |
 | Viewing, syncing, exporting/importing or bulk-loading pricing data | [`import-export-and-bulk-data.md`](references/import-export-and-bulk-data.md) |
 | Recipes: which tables a procedure may read; subtype; sync | [`pricing-recipes.md`](references/pricing-recipes.md) |
@@ -148,34 +149,18 @@ The Help basic setup, with the owner of each step:
 6. Clone a procedure, configure its elements, Simulate, activate, point Revenue Settings at
    it ([`../pricing-procedures/SKILL.md`](../pricing-procedures/SKILL.md)).
 7. Waterfall, price logs, page layouts, sharing, pricing actions
-   ([`../pricing-procedures/references/runtime-and-observability.md`](../pricing-procedures/references/runtime-and-observability.md),
+   ([`../pricing-debug/references/runtime-and-observability.md`](../pricing-debug/references/runtime-and-observability.md),
    [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md),
    [`pricing-actions.md`](references/pricing-actions.md)).
 
 ## Examples
 
-**Runtime user prices nothing in the UI.** Check the Run Time permission set, then the
-org-wide defaults for Price Book, Expression Set and Price Adjustment Schedule
-([`references/org-enablement-and-permissions.md` → Record sharing](references/org-enablement-and-permissions.md#record-sharing)).
+- **A runtime user prices nothing in the UI.** Check the Run Time permission set, then record sharing.
+- **A new volume discount is ignored.** Check that the tiers are in date, refresh the adjustment tier table,
+  then check the Volume Discount element.
 
-**New volume discount is ignored.** Confirm the tiers are in date (an inactive schedule still prices on 264)
-([`price-adjustment-schedules.md`](references/price-adjustment-schedules.md)), refresh the adjustment
-tier table, then check the Volume Discount element
-([`../pricing-procedures/references/elements/volume-and-tier-discount.md`](../pricing-procedures/references/elements/volume-and-tier-discount.md)).
-
-**Price Propagation is off in the shipped procedures, on purpose.** Every pricing procedure the repo ships sets
-`IsPropagationEnabled` false on its Pricing Setting step, and the owner decided to keep it off (todo 506). Before
-turning it on in a copy, read
-[`../pricing-procedures/references/elements/price-propagation.md`](../pricing-procedures/references/elements/price-propagation.md):
-what the element computes, its placement rules next to Discount Distribution Service, and what was measured.
-
-**A custom decision table is not offered in the Builder.** Map it in the recipe for the
-procedure's subtype and sync ([`pricing-recipes.md`](references/pricing-recipes.md)).
-
-**Renewal uplift by CPI.** Create the index rates and revision policy
-([`price-revision-policies.md`](references/price-revision-policies.md)), then configure the Price
-Revision element ([`../pricing-procedures/references/elements/price-revision.md`](../pricing-procedures/references/elements/price-revision.md)).
-This repo's CPI data load is in [`../pricing-wiring/references/price-revision-cpi.md`](../pricing-wiring/references/price-revision-cpi.md).
+Both worked, with Price Propagation (off on purpose in the shipped procedures), a table the Builder does not
+offer, and a CPI renewal uplift: [`worked-examples.md`](references/worked-examples.md).
 
 ## Validation Checks
 
@@ -242,46 +227,25 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
 
 ## Sub-files
 
-- [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) — turn on
-  Salesforce Pricing, basic and advanced setup, settings, page layouts, permission sets and
-  personas, record sharing, Einstein tag suggestions, a pre-build checklist.
-- [`price-books.md`](references/price-books.md) — price books and entries: selling model, currency,
-  validity, and how List Price reads them.
-- [`cost-books.md`](references/cost-books.md) — cost books and entries, and the Help-vs-repo note on
-  cost-based pricing.
-- [`price-adjustment-schedules.md`](references/price-adjustment-schedules.md) — volume, tier,
-  attribute and bundle adjustment schedules, tiers, and migration.
-- [`attribute-adjustment-bulk-load.md`](references/attribute-adjustment-bulk-load.md) — runbook for bulk-creating
-  attribute-based adjustments: load order, one batch per rule, hash mismatch repair.
-- [`import-export-and-bulk-data.md`](references/import-export-and-bulk-data.md) — viewing and syncing
-  pricing data, the after-load refresh rule, packaged export/import, bulk loads and edits.
-- [`pricing-recipes.md`](references/pricing-recipes.md) — recipe concept, the active recipe, subtype,
-  table mappings, sync paths, scheduled refresh flows.
-- [`proration-and-selling-models.md`](references/proration-and-selling-models.md) — selling models,
-  term settings, proration policies, worked period examples.
-- [`price-revision-policies.md`](references/price-revision-policies.md) — flat and price-index
-  policies, index rates, regions, overlap rules, renewal math.
-- [`pricing-actions.md`](references/pricing-actions.md) — Calculate Price actions, action parameters,
-  button or LWC placement, constant resources, how an action picks its procedure.
-- [`multicurrency.md`](references/multicurrency.md) — currency rules, lookup `CurrencyIsoCode`, wrong-currency
-  symptoms; this repo's currency flows are in `../pricing-wiring/references/multicurrency-build.md`.
-- [`elevated-data-access.md`](references/elevated-data-access.md) — pricing for reps without FLS on an input,
-  the setting, measured behavior and how to test with a no-FLS rep.
-- [`contract-pricing.md`](references/contract-pricing.md) — what a contract price does to a bundle root and its children, and when its
-  decision tables refresh.
-- [`examples/README.md`](examples/README.md) — index of Help end-to-end walkthroughs:
-  - [`examples/simple-pricing-procedure.md`](examples/simple-pricing-procedure.md) — list
-    price, volume and manual discount, aggregate.
-  - [`examples/lowest-price-across-price-books.md`](examples/lowest-price-across-price-books.md)
-    — minimum list price with output resolution.
-  - [`examples/sequential-discounts.md`](examples/sequential-discounts.md) — discounts
-    applied one after another.
-  - [`examples/pricing-action-button.md`](examples/pricing-action-button.md) — Calculate
-    Price on an Opportunity.
-  - [`examples/cost-and-margin.md`](examples/cost-and-margin.md) — unit cost, line
-    cost and margin, and a quote total cost, from cost book entries (repo wiring; Help has only an
-    illustrative custom-field example); term-line cost × `PricingTermCount`; `Margin` in percent units.
-  - [`examples/full-term-value.md`](examples/full-term-value.md) — a full-term value,
-    cost and margin next to the platform's one-period total: per-line fields written by the
-    procedure, quote roll-ups and formulas, a fee on a product subset; the months left on
-    an amendment and the segment's months in a group ramp.
+[Entry Conditions](#entry-conditions) says when to read each file. What it does not say:
+
+- [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) also holds page layouts,
+  personas, Einstein tag suggestions and a pre-build checklist.
+- [`price-books.md`](references/price-books.md) also covers how List Price reads the entries.
+- [`pricing-recipes.md`](references/pricing-recipes.md) also covers the active recipe, sync paths and scheduled
+  refresh flows.
+- [`proration-and-selling-models.md`](references/proration-and-selling-models.md) also holds term settings and
+  worked period examples.
+- [`price-revision-policies.md`](references/price-revision-policies.md) also holds the overlap rules.
+- [`attribute-adjustment-bulk-load.md`](references/attribute-adjustment-bulk-load.md): runbook for bulk-creating
+  attribute-based adjustments (load order, one batch per rule, hash mismatch repair).
+- [`import-export-and-bulk-data.md`](references/import-export-and-bulk-data.md) holds the after-load refresh rule.
+- [`pricing-actions.md`](references/pricing-actions.md) also covers how an action picks its procedure.
+- [`multicurrency.md`](references/multicurrency.md) covers the lookup `CurrencyIsoCode` and wrong-currency
+  symptoms; this repo's currency flows are in
+  [`multicurrency-build.md`](../pricing-wiring/references/multicurrency-build.md).
+- [`elevated-data-access.md`](references/elevated-data-access.md) also says how to test with a no-FLS rep.
+- [`worked-examples.md`](references/worked-examples.md): the requests under [Examples](#examples), worked.
+- [`examples/README.md`](examples/README.md): index of the end-to-end walkthroughs in `examples/*.md`
+  (a simple procedure, lowest price across price books, sequential discounts, a Calculate Price button, cost and
+  margin, a full-term value); it says what each one covers.

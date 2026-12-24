@@ -163,7 +163,7 @@ and One-Time children:
   procedure's ramp uplift step is an alternative; not measured).
 - That partial PATCH also re-uplifted the lines it didn't touch (one org). Untouched lines re-run,
   and a non-idempotent uplift re-applies, when delta pricing doesn't apply
-  ([rule](../../pricing-procedures/references/runtime-and-observability.md#delta-pricing)). Help adds that a
+  ([rule](../../pricing-debug/references/runtime-and-observability.md#delta-pricing)). Help adds that a
   Compound Uplift Price Revision step reprices every line in the ramp group on each run regardless
   of delta pricing [Help: `ind.pricing_use_the_price_revision_element_in_a_pricing_procedure`]; that
   fits the re-uplift of untouched ramp lines [inferred]. The 2026-11-11 org was built from the

@@ -52,7 +52,7 @@ For each change, record the state after every step:
    [Measured: 2026-11-26, 264, ent-sb0 harness build]. A Force reprice touches every line [Platform behaviour, traced], so it
    shows the effect most `[inferred]`. Use Reprice All or a Place request with Force pricing; a
    System request with a line record may not reprice every line where Delta Pricing applies
-   ([Delta pricing](../../pricing-procedures/references/runtime-and-observability.md#delta-pricing)).
+   ([Delta pricing](../../pricing-debug/references/runtime-and-observability.md#delta-pricing)).
    A graph-style Place request that patches only the quote header isn't priced under System
    pricing: it is priced only when it carries at least one quote or order line (or line
    attribute) record, so a header-only PATCH leaves the lines untouched and "nothing moved"

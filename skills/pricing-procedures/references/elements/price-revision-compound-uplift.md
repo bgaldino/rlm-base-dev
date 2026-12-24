@@ -118,7 +118,7 @@ All [Help: ind.qocal_considerations_ramp_deals.htm] unless noted.
   [Help: ind.qocal_ramp_deal_compound_uplift_sales_reps.htm]. Delta pricing cannot be used with Dual
   Persistence mode [Help: ind.qocal_use_delta_pricing_for_quotes_and_orders.htm];
   when delta pricing applies is defined in
-  [runtime and observability](../runtime-and-observability.md#delta-pricing); otherwise every line
+  [runtime and observability](../../../pricing-debug/references/runtime-and-observability.md#delta-pricing); otherwise every line
   reruns.
 - **Ramp limits**: up to 12 group ramp segments per schedule, 10 ramp schedule groups per transaction
   (Multiple Ramp Schedules on), 10 segments per line ramp; group and line ramps can't share a quote or

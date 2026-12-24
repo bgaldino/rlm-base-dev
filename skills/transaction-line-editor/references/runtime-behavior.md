@@ -220,7 +220,7 @@ header-only change through that path would reprice; which path a given client re
 not determined, and the context-id case was not measured. After changing a header field that
 pricing reads, use Force pricing or click Reprice All. A line record in the same request makes
 the request priced, but where Delta Pricing applies it may not reprice every line
-([Delta pricing](../../pricing-procedures/references/runtime-and-observability.md#delta-pricing); its
+([Delta pricing](../../pricing-debug/references/runtime-and-observability.md#delta-pricing); its
 always-run steps, such as compound uplift, still move untouched lines, as in the measured ramp
 case below); the header-change case was not measured. Whether Delta Pricing applies to a
 context-id request, and which lines it then moves, is not traced. Pricing can
@@ -229,7 +229,7 @@ behaviour, traced].
 A line PATCH on the graph-style Place path reprices the transaction, but on a Compound group ramp a partial line edit can re-apply the
 uplift to lines you didn't touch. Delta pricing (on in every Foundations-built org
 [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml]) is defined once in
-[pricing-procedures](../../pricing-procedures/references/runtime-and-observability.md#delta-pricing);
+[pricing-debug](../../pricing-debug/references/runtime-and-observability.md#delta-pricing);
 when it doesn't apply, every line reprices, and a non-idempotent uplift step re-applies.
 Help adds that a Compound Uplift Price Revision step reprices every line in the ramp group on each
 run regardless of delta pricing [Help:
@@ -249,7 +249,7 @@ Quote header (for orders it covers Order records too)
 distribution (**Equal**, or **Proportionate** to each line's list price × quantity). Where Delta
 Pricing is on (Help: `ind.qocal_use_delta_pricing_for_quotes_and_orders`; every repo build enables
 it, and it applies only when all its conditions hold, see [runtime and
-observability](../../pricing-procedures/references/runtime-and-observability.md#delta-pricing)), Help says to
+observability](../../pricing-debug/references/runtime-and-observability.md#delta-pricing)), Help says to
 click **Reprice All** afterwards. The quote action itself saves the header values and then runs
 a full (Force) reprice [Platform behaviour, traced]. After a header field is edited by other
 means, use Reprice All or Force pricing: a graph-style System request with only the header

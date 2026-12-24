@@ -51,7 +51,7 @@ when the field is 3 or more). All rows: [Measured: 2026-11-26, 264 (USA796), ent
 - The price waterfall exposes the protected input. The waterfall GET called as the rep returned the
   field's value in the discount step's input parameters. Treat the waterfall as readable by anyone who
   can open the line (see
-  [`../../pricing-procedures/references/runtime-and-observability.md`](../../pricing-procedures/references/runtime-and-observability.md)).
+  [`../../pricing-debug/references/runtime-and-observability.md`](../../pricing-debug/references/runtime-and-observability.md)).
   [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org]
 - Why it fails silently [Platform behaviour, traced]: the context access check drops attributes the user cannot
   access, without an error.

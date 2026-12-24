@@ -104,7 +104,7 @@ Recipe, following the shipped attribute-save service
    `RecordWithReferenceRequest`) and whose other nodes PATCH or POST the lines or attributes.
 3. Call `execute` with `PricingPreferenceEnum.SYSTEM` and `ConfigurationExecutionEnum.SYSTEM` when the change must
    re-run the bundle configurator and pricing; use Force when a reprice must happen whatever changed, Skip when it
-   must not (see `pricing-procedures/references/pricing-preference-and-plan-cache.md` for what each does).
+   must not (see `pricing-debug/references/pricing-preference.md` for what each does).
 4. Read `isSuccess` and `errorResponse` from the response and return a short, user-safe message; the shipped agent
    instructions forbid exposing raw platform errors, stack traces or record ids
    [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent].
@@ -127,4 +127,4 @@ an existing flow through `Invocable.Action.createCustomAction('flow', name)` and
   The Skip measurement was on direct orders, not quotes [Measured: 2026-11-28, 264, scratch]. Whether a Skip call leaves the
   quote needing a Force reprice before an order is [Open: place a quote with `pricingPref` Skip and read `ValidationResult`
   and the line totals; `TransactionIncomplete` or null totals mean a Force reprice is needed, `Complete` with totals means not]
-  (see `pricing-procedures/references/pricing-preference-and-plan-cache.md`).
+  (see `pricing-debug/references/pricing-preference.md`).

@@ -130,6 +130,7 @@ the installer do not carry those, the plugin and a clone do.
 | Build integrations and work with Revenue Cloud APIs | [Business APIs](skills/rlm-business-apis/SKILL.md) |
 | Turn commercial offerings into a product catalog | [Product catalog modeling](skills/product-catalog-modeling/SKILL.md) · [Constraint models](skills/constraint-models/SKILL.md) |
 | Set up pricing and control how a price is calculated | [Pricing setup](skills/pricing-setup/SKILL.md) · [Pricing procedures](skills/pricing-procedures/SKILL.md) · [Pricing wiring](skills/pricing-wiring/SKILL.md) (this repository's build order) |
+| Find out why a price is wrong | [Pricing debug](skills/pricing-debug/SKILL.md) |
 | Edit procedures or fix a stale lookup | [Expression sets](skills/expression-sets/SKILL.md) · [Decision tables](skills/decision-tables/SKILL.md) |
 | Extend context definitions and mappings | [Context Service](skills/context-service/SKILL.md) |
 | Configure quotes, ramps, approvals and negotiation rounds | [Line editor](skills/transaction-line-editor/SKILL.md) · [Ramped quotes](skills/ramped-quotes/SKILL.md) · [Advanced approvals](skills/advanced-approvals/SKILL.md) · [Negotiation rounds](skills/quote-negotiation-rounds/SKILL.md) |

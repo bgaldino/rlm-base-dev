@@ -130,8 +130,9 @@ Use this skill when you are:
   `references/lifecycle-and-refresh.md` → *The CCI refresh tasks* first)
 
 Not this skill: authoring the pricing procedures that *consume* a lookup
-(`skills/pricing-wiring/SKILL.md`), or expression-set overlays
-(`skills/expression-sets/SKILL.md`).
+(`skills/pricing-wiring/SKILL.md`), expression-set overlays
+(`skills/expression-sets/SKILL.md`), or a wrong price once the lookups are known to be fresh
+([`pricing-debug`](../pricing-debug/SKILL.md)).
 
 ## Toolkit and authoring routes
 

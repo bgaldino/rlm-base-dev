@@ -1,11 +1,11 @@
-# Pricing Procedures: Runtime and Observability
+# Pricing Debug: Runtime and Observability
 
-> Sub-file of `skills/pricing-procedures/SKILL.md`. Release 264 / API v68.0. Sources:
+> Sub-file of `skills/pricing-debug/SKILL.md`. Release 264 / API v68.0. Sources:
 > Help `ind.pricing_*` articles (cited inline); the platform (264) for the runtime model. Not
 > live-verified, except the headless pricing action (measured on 2026-11-10 and 2026-11-11,
-> below) and the persisted waterfall read (2026-11-11). Companion to [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md), which covers
-> procedure selection, Simulate/activate, plans, output resolution, tag mapping, decision-table
-> sync and the cross-element symptom table.
+> below) and the persisted waterfall read (2026-11-11). Companion to [`../../pricing-procedures/references/operations-and-troubleshooting.md`](../../pricing-procedures/references/operations-and-troubleshooting.md), which covers
+> procedure selection, Simulate/activate, plans, output resolution and tag mapping, and to
+> [`symptoms.md`](symptoms.md), which covers decision-table sync and the cross-element symptom table.
 
 How to see what a pricing run did (waterfall, logs, decision explainer, Operations Console,
 batch jobs, execution messages) and how a run executes (Place Sales Transaction order, parallel
@@ -42,7 +42,7 @@ SESSION scope or context reuse enabled, plus the query pilot. Which path fits wh
 
 **Measured: `runSalesforceHeadlessPricing` against a named procedure** [Measured: 2026-11-10, 264,
 scratch]; worked example in
-[elements/commitment-term-discount.md](elements/commitment-term-discount.md):
+[../../pricing-procedures/references/elements/commitment-term-discount.md](../../pricing-procedures/references/elements/commitment-term-discount.md):
 
 - Request: `POST /services/data/v68.0/actions/standard/runSalesforceHeadlessPricing` with
   `{"inputs":[{"contextDefinitionId":"<RLM_SalesTransactionContext 11O…>","contextMappingId":"<QuoteEntitiesMapping 11j…>","pricingProcedureId":"<procedure API name>","pricingData":"<JSON string>","skipDiscovery":true,"isSkipWaterfall":true,"persistContext":false,"useSessionScopedContext":false,"displayContext":false,"taggedData":false}]}`.
@@ -118,7 +118,7 @@ An order whose custom Order plan is active can fail every Place with a generic c
 | Advanced price logs | Salesforce Pricing Setup > Advanced Price Log Settings | Per-element input values and exceptions (Attribute-Based, Derived, Price Propagation, Pricing Promotion). Needs Salesforce Pricing Admin. Turn off after debugging (performance). Read via Pricing Waterfall API; `ind.pricing_advanced_price_log_settings.htm` |
 | Decision explainer | Setup > Decision Explainer: Expression Set Message Token, Explainability Message Template (Step Type Business Element, Usage Type Pricing) | Then in the Builder: deactivate, refresh, element gear > Show decision explainer, pick success/failure templates, map tokens (`${TokenName}`) to tags; `ind.pricing_configure_decision_explainer_for_price_waterfall.htm` |
 | API execution logs | App Launcher > Revenue Cloud Operations Console | Every headless/pricing API run (discovery and pricing) incl. failures; Details and Debug Details tabs. Deleting a log removes it from PricingApiExecution / PricingProcessExecution but the waterfall still shows it; `ind.pricing_view_pricing_api_execution_logs.htm` |
-| Price history tracking | Salesforce Pricing Setup > min/max price tracking, duration | Max 30 days, default 7. Changing it resets the daily history jobs; avoid; `ind.pricing_set_price_history_tracking.htm`. Once it is on, `runSalesforceHeadlessPricing` can fail when the request sends neither `discoveryProcedure` nor `skipDiscovery`: see [price-tracking → Measured](elements/price-tracking.md#measured) |
+| Price history tracking | Salesforce Pricing Setup > min/max price tracking, duration | Max 30 days, default 7. Changing it resets the daily history jobs; avoid; `ind.pricing_set_price_history_tracking.htm`. Once it is on, `runSalesforceHeadlessPricing` can fail when the request sends neither `discoveryProcedure` nor `skipDiscovery`: see [price-tracking → Measured](../../pricing-procedures/references/elements/price-tracking.md#measured) |
 
 ### Pricing adjustment batch jobs
 
@@ -130,7 +130,7 @@ Bundle Based Adjustment, Price Adjustment Tier. Update types: Amount, Percentage
 (negative number to decrease). Max 200 records per batch; run one job at a time. Price
 adjustment schedules need effective dates; price book entries do not. Failed or partial jobs:
 App Launcher > Price Adjustment Batch Jobs > Related > Pricing Adjustment Batch Job Log, edit
-records, Rerun. After bulk price changes, refresh decision tables ([`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) → section 8).
+records, Rerun. After bulk price changes, refresh decision tables ([`symptoms.md`](symptoms.md) → *Decision table sync*).
 Bulk load order and packaged export/import: [`../../pricing-setup/references/import-export-and-bulk-data.md`](../../pricing-setup/references/import-export-and-bulk-data.md).
 
 ### API execution messages
@@ -294,7 +294,7 @@ to use that element.
   procedure count is rejected at design time. Limits are org values (table below); the
   element-count check and both runtime-timeout checks are skipped only when an internal
   performance-environment gate is open (not a production path); the procedure-count check is not gated [Platform behaviour, traced].
-- Version selection rank: [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) → section 2.
+- Version selection rank: [`../../pricing-procedures/references/operations-and-troubleshooting.md`](../../pricing-procedures/references/operations-and-troubleshooting.md) → section 2.
 
 ### Delta pricing
 
@@ -326,7 +326,7 @@ successful pricing run (otherwise a full reprice), and can't be used with Dual P
 whatever the delta setting [Help: ind.qocal_reprice_all_quotes_and_orders]. Compound Uplift lines
 in a ramp group reprice on every run regardless of delta pricing [Help:
 ind.pricing_use_the_price_revision_element_in_a_pricing_procedure]; what System PATCHes did to
-compound ramp lines when measured is in [Price Revision](elements/price-revision.md).
+compound ramp lines when measured is in [Price Revision](../../pricing-procedures/references/elements/price-revision.md).
 
 ### Pricing limits
 [Help] `ind.pricing_limits.htm` (raise via Support ticket)
@@ -341,7 +341,7 @@ compound ramp lines when measured is in [Price Revision](elements/price-revision
 | Elements per pricing procedure | 200 | 2 | 200 |
 | Element active duration | 60 s | 4 ms | 80 s |
 | Map Line Item mappings | 70 | 1 | 100 |
-| Assignment context tag mappings | 20 (platform default 25 [Platform behaviour, traced]; see [assignment](elements/assignment.md)) | 1 | 50 |
+| Assignment context tag mappings | 20 (platform default 25 [Platform behaviour, traced]; see [assignment](../../pricing-procedures/references/elements/assignment.md)) | 1 | 50 |
 | Line items per pricing execution (org value, API 262+) | 1000 | 1000 | 3000 |
 | Sub-lines (breakdown lines) per pricing execution (API 262+) | 2000 | 1000 | 3000 |
 | Threads per parallel request | 5 | 1 | 20 |
@@ -403,7 +403,7 @@ line, and include a line that should not change as the control. With the helper,
 Three one-time lines (list 1499, 599 and 889, the last with a 10 percent discount) priced through the default and through a
 copy whose discount step was altered: the first two matched, the third was 800.1 against 879 [Measured: 2026-12-14,
 264.15.3, ent-r1 harness build]. A procedure with a Promotion Execution step fails the whole call while the org's
-promotions settings are off: [elements/promotion-execution.md](elements/promotion-execution.md#troubleshooting).
+promotions settings are off: [../../pricing-procedures/references/elements/promotion-execution.md](../../pricing-procedures/references/elements/promotion-execution.md#troubleshooting).
 
 ### Reference key, waterfall detail and the console
 
@@ -418,9 +418,8 @@ promotions settings are off: [elements/promotion-execution.md](elements/promotio
 - A waterfall row's `pricingElement.name` is the step Label. A description-only edit does not change it. An explainer message set on a step comes back on `pricingElement.description` in the persisted waterfall response, but the line-editor hover never renders it.
 - The hover omits formula and assignment rows and any row that did not change the price (including a renamed volume row with no effect). It renders Override and Amount adjustments identically (currency, unlabeled) although the API returns `AdjustmentType` Override, Amount or Percentage; an amount discount shows no percent. A formula row appears only for a component named "Uplift" with a non-zero output [Platform behaviour, traced]. The default procedure's own "Uplift" step is a Price Revision step: it raised a line's net price and the hover still showed no row for it, nor for the line's formula steps, while the waterfall API returned them [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]. To show a customer-readable reason, use a custom line field, not the hover.
 
-### A post-pricing Apex hook, and deploying a new version
+### A post-pricing Apex hook
 - Wiring and measured behaviour of an Apex section (signaling processor writing a mapped attribute): `../../pricing-wiring/references/procedure-plans-and-overlays.md` -> "An Apex section".
-- Deploying a procedure version: the refusal depends on the package shape. A whole package that carries the current version Inactive alone, or edited, is refused ("You can't update the expression set version ... because it's active"); one that carries it Inactive with a new Active version gives `LatestVersionSnapshotId not found`; a new higher-unique-Rank version deployed alone succeeds [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Those sets had no procedure plan. A plan needs no edit for such a cutover because it names the procedure, not a version [inferred], but an active plan version that references the set locks the deploy, and deactivating it makes pricing fall back to the Revenue Settings default procedure until it is reactivated, so a plan-referenced set has a window [inferred]. The messages by shape: `../../expression-sets/references/metadata-vs-connect.md` -> "Activating a new version by deploy". The plan lock on deploys is stated once, in `operations-and-troubleshooting.md` section 2 (Simulate and activate), plan-lock bullet.
 
 ## Open questions
 

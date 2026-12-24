@@ -1,4 +1,4 @@
-# Pricing Procedures: Operations and Troubleshooting
+# Pricing Procedures: Operations
 
 > Release 264 / API v68.0. Sources: Help `ind.pricing_*` articles (cited inline);
 > shipped XML and `cumulusci.yml` in this repo. Live only where a repo measurement is cited. Generic Expression Set
@@ -6,8 +6,8 @@
 > [`../../expression-sets/SKILL.md`](../../expression-sets/SKILL.md); do not repeat it here.
 
 Ongoing management of pricing procedures in a live org: which one runs, how to test and
-activate, and a cross-element symptom table. How to observe a run, the execution model and the
-limits are in [`runtime-and-observability.md`](runtime-and-observability.md).
+activate. The cross-element symptom table, how to observe a run, the execution model and the
+limits are in the [`pricing-debug`](../../pricing-debug/SKILL.md) skill.
 
 ## 1. Which procedure does the org run?
 
@@ -102,6 +102,74 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   plan-referenced set.]` Until that is run, deactivate the plan version for a cutover too [inferred]; while it is inactive, pricing
   falls back to the Revenue Settings default procedure, so a plan-referenced set has a window, and the
   plan version's reactivation and `IsActive` state are part of the read-back.
+- Deploying a procedure version: the refusal depends on the package shape. A whole package that carries the current version Inactive alone, or edited, is refused ("You can't update the expression set version ... because it's active"); one that carries it Inactive with a new Active version gives `LatestVersionSnapshotId not found`; a new higher-unique-Rank version deployed alone succeeds [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Those sets had no procedure plan. A plan needs no edit for such a cutover because it names the procedure, not a version [inferred], but an active plan version that references the set locks the deploy, and deactivating it makes pricing fall back to the Revenue Settings default procedure until it is reactivated, so a plan-referenced set has a window [inferred]. The messages by shape: `../../expression-sets/references/metadata-vs-connect.md` -> "Activating a new version by deploy". The plan lock on deploys is the bullet above.
+
+### What the offline pre-flight covers
+
+`python scripts/ai/validate_expression_set.py <path> --overlay` (or `--definition`):
+
+Offline pre-flight of a definition or overlay JSON. It errors unless the first top-level step of a
+DefaultPricing or PricingDiscovery definition is PricingSettings, so it rejects a derived-pricing discovery
+procedure (starts with Discovery Settings or Fetch Pricing Rules) and a DDS-only or lone Commerce procedure
+that the platform saves. It also checks none of the ordering rules (formula after DDS, two DDS, DDS plus
+Derived Price and two Pricing Settings all pass), so check those by hand or by Simulate. An unknown actionType
+is only a warning (--strict fails on every warning, that one included).
+
+### Checking a change to the tracked procedure XML
+
+Only for a change to the tracked `force-app` procedure XML, on a disposable or freshly
+built org: `cci task run deploy_expression_sets --org <cci_alias>`. It deploys the TRACKED
+XML (not your clone) with placeholders resolved, so it cannot validate a clone or new
+version. It overwrites the org's copy, and an active version blocks the deploy: the
+`prepare_expression_sets` flow deactivates versions first and
+`activate_and_deploy_expression_sets` flips the tracked Drafts back to Active and fails
+when a deployed version is not the one that executes; with the `approvals` flag on it also adds the approval
+steps, whose context tags `apply_context_approvals` must have added first (see the expression-sets skill →
+Multi-version orgs). Never run it to "check" a working org.
+
+### After a deploy: cycle the plan version, then refresh the tables
+
+An active plan version that references the expression set locks it from Metadata API updates, so the version must be
+deactivated for the deploy [Repo: skills/pricing-wiring/SKILL.md]. Whether a procedure plan is also read through
+a cache, what keys it, how long an entry lives and what evicts it is not documented in the Help or developer-guide
+snapshot for this release, so none of that is stated here; only its existence is open (see the [Open] below).
+
+Recipe after deploying or editing a procedure that an active plan version runs:
+
+1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), run `deactivate_expression_sets`, deploy, then set `IsActive = true` again. The deploy needs the plan version inactive, and without it
+   fails with a generic "unexpected error"; the expression-set version gate (`deactivate_expression_sets`) is a second gate.
+   Deploy with `activate_and_deploy_expression_sets`: it substitutes the `__LOOKUPID_*__` placeholders a raw deploy of a shipped procedure fails on,
+   flips the tracked Draft versions to Active and reads each version back. With the `approvals` flag on it also adds the approval steps to the
+   default pricing procedure: run `apply_context_approvals` first, or pass `-o apply_overlay false` for an org without approvals. `deploy_expression_sets` keeps the Draft statuses, so after
+   `deactivate_expression_sets` the procedure stays inactive and reactivating the plan does not restore it. Both tasks cover `force-app` only;
+   deploy a feature-bundle procedure with that bundle's own task and activate its version
+   [Repo: skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml].
+2. Refresh the decision tables the procedure reads after the activation rather than before, so the refreshed lookups
+   are read by the plan version that is live [inferred]. (The decision-tables timing rule concerns source data, not
+   plan activation: `../../decision-tables/SKILL.md`.)
+3. Price one line and read its waterfall ([`../../pricing-debug/references/pricing-preference.md`](../../pricing-debug/references/pricing-preference.md) section 2) to confirm the new step ran.
+
+Query to find the version to cycle:
+
+```bash
+sf data query -o <sf_alias> -q "SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion"
+```
+
+Activating the shipped plan version and forcing a reprice changed nothing visible, because the plan runs the same
+pricing procedure as the default (21 waterfall elements before and after, counted on the pricing run made for that
+comparison) [Measured: 2026-11-28, 264, scratch], so that comparison cannot tell a cached plan from a fresh one.
+
+[Open: whether a plan cache exists and whether cycling the plan version evicts it. (1) Give the plan a procedure whose output
+differs (a step that sets a visible value) and price a quote line with the plan version active as the baseline. (2) Deactivate the plan
+version, deploy a visible change to that step, reactivate. (3) Price once with Force: the new value means no cache survived the cycle; the
+old value means a cache survived it. (4) To test eviction separately, change only data the procedure reads (a decision-table row, then a
+refresh) without cycling the plan, and price with Force: the old value means data changes do not evict it.]
+
+A related cache is documented for a pricing procedure with parallel execution on: custom tag mappings are cached when
+the procedure is activated, so deactivate and reactivate the procedure after modifying a custom tag mapping in a rule library version
+[Help: ind.pricing_procedure_plan_limits]. Decision-table
+lookups in the shipped procedures have a shorter note in
+[`elements/decision-table-lookups.md`](elements/decision-table-lookups.md#plan-cache-after-a-deploy).
 
 ## 3. Procedure plans (summary only)
 
@@ -197,12 +265,12 @@ unfilled) [Measured: 2026-11-30, 264, fresh scratch build].
 ## <a name="5-observability"></a>5. Observability
 
 Headless checks, waterfall, price logs, decision explainer, Operations Console, price history,
-batch jobs and execution messages: [`runtime-and-observability.md`](runtime-and-observability.md#observability).
+batch jobs and execution messages: [`../../pricing-debug/references/runtime-and-observability.md`](../../pricing-debug/references/runtime-and-observability.md#observability).
 
 ## <a name="6-execution"></a>6. Execution
 
 PST order of execution, parallel execution, Apex hooks, runtime guardrails and the limits table:
-[`runtime-and-observability.md`](runtime-and-observability.md#execution).
+[`../../pricing-debug/references/runtime-and-observability.md`](../../pricing-debug/references/runtime-and-observability.md#execution).
 
 ## 7. Context tag mapping
 
@@ -223,47 +291,11 @@ where the tag name is required
 
 ## 8. Decision table sync
 
-[Help] `ind.pricing_sync_decision_tables_in_a_pricing_recipe.htm`, `ind.pricing_automate_pricing_data_sync.htm`
-
-Pricing reads decision-table snapshots, not the source rows. A stale table prices silently and
-plausibly with no error. Refresh paths: Pricing Recipes > Sync (one recipe); Salesforce Pricing
-Setup > Sync Pricing Data; a schedule-triggered Flow calling the **Refresh Decision Table**
-action (one action per table, off-peak, add a fault path, pause during bulk loads, hourly
-refresh limit exists; Help gives Manage Flow to create and activate the flow, Salesforce
-Pricing Design Time to enable data sync (measured on one 264 org, the Setup page also needed Customize Application; [pricing-setup](../../pricing-setup/references/import-export-and-bulk-data.md#sync-pricing-data)) and Assetize Order for a complete sync; the action
-itself is admin-only, with measured exceptions that include the repo's contract- and order-activation flows; the Connect refresh route has a different gate; see
-[decision-tables](../../decision-tables/SKILL.md)).
-Verify with the sync stamp and `RefreshStatus`; the Last Refreshed timestamp alone doesn't show a warned refresh ([the wait
-rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)). Authoring and refresh: [`../../decision-tables/SKILL.md`](../../decision-tables/SKILL.md).
+Moved to [`../../pricing-debug/references/symptoms.md`](../../pricing-debug/references/symptoms.md#decision-table-sync): how pricing reads decision-table snapshots, and the refresh paths.
 
 ## 9. Troubleshooting (cross-element)
 
-Deploy and Connect mutation errors are not repeated here; see the *Troubleshooting Decision
-Tree* in [`../../pricing-wiring/SKILL.md`](../../pricing-wiring/SKILL.md) and *Known errors &
-conditions* in [`../../../docs/references/expression-set-connect-api-reference.md`](../../../docs/references/expression-set-connect-api-reference.md).
-Element-specific errors are in the element files under [`elements/`](./elements/).
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| Plausible but wrong price, no error | Stale decision table [Help] (section 8); missing `CurrencyIsoCode` input on a lookup (multicurrency): with several currency rows for the product, resolution off gives a duplicate-value error (an error, not this symptom) and, on a List Price or Price Tracking step with resolution on, a pick by resolution strategy [Help] and candidate priority [Platform behaviour, traced, via pricing-wiring] that can be another currency's row [inferred]; a Price Adjustment Matrix with Stack or Sequence resolution and Tier Discount lookups behave differently (pricing-wiring); a lone row in another currency prices the line [inferred]; wrong procedure selected [inferred] | Check freshness (section 8); pricing-wiring wrong-currency entry; confirm procedure in Revenue Settings (section 1) |
-| Element appears ignored | Not "Include in Output"; condition/list filter excludes the line; output variable overwritten by a later element; another enabled version takes precedence [inferred] (section 2) | Simulate with the waterfall; check ordering ([procedure-anatomy-and-ordering.md](./procedure-anatomy-and-ordering.md)) and the enabled versions (section 2) |
-| Only one line fails | Per-line failure (bad adjustment type, no matching table row) [inferred] | Operations Console > Debug Details tab troubleshoots a failed API call [Help] `ind.pricing_operations_console.htm`; expand the line [inferred] |
-| Error status, empty error log | A line item was not executed for pricing, so the status is Error while the log is empty [Help] `ind.pricing_understand_and_resolve_api_execution_messages.htm` | Check line filters and procedure plan routing [inferred] |
-| Price Waterfall error about Map Line Item | `price_water_fall` unmapped in Map Line Item | Map in Pricing Setting and Map Line Item [Help] `ind.pricing_map_context_tags_in_pricing_procedures.htm` ([`runtime-and-observability.md`](runtime-and-observability.md#observability)) |
-| Pricing slow or timing out | Procedure over its 1 min default (max 2 min), element over its 60 s default (max 80 s) [Help] `ind.pricing_limits.htm`; advanced price logs left on, Apex hook callouts, many Map Line Item mappings [inferred] | Disable advanced logs; trim elements; query lean tags; enable parallel execution (an org-wide setting that affects every active procedure, and not with Map Line Item); limits: [`runtime-and-observability.md`](runtime-and-observability.md#pricing-limits) |
-| Procedure never invoked | Wrong selection in Revenue Settings vs Salesforce Pricing Setup vs Product Discovery Settings [Help] (section 1); version not active or start date earlier than context definition Effective From [Help, cloning rules]; plan routes elsewhere [inferred] | Section 1; list versions with `list_expression_sets.py` |
-| Place Sales Transaction returns "We couldn't find the default pricing procedure"; a quote line never saves after Browse Catalogs and the quote sits at SaveFailedOrIncomplete | Revenue Settings > Set Up Salesforce Pricing has no procedure. A procedure set on the CorePricingSetup page does not cover it [Measured: 2026-11-29, 264, fresh scratch] | Rerun `configure_revenue_settings`; section 1 |
-| Procedure plan skips procedures | Plan inactive (repo default `procedureplans_active: false`) [Repo], orchestration setting off [Help], rule-based section criteria unmet [inferred] | Check plan version status and Revenue Settings; see pricing-wiring section C |
-| Price revision or header discount applied twice | Active plan: the Revenue Settings procedure re-runs, or with `skipOrgSttPricing=true` the plan's distribution procedure re-distributes [Repo, measured] (section 3) | Deactivate the plan version, or keep one pricing procedure per run |
-| Waterfall shows only the last procedure | Multiple procedures chained in one plan | Consolidate into one procedure |
-| Promotions misapplied after editing tag mappings | Parallel execution caches custom tag mappings at activation [Help] `ind.pricing_procedure_plan_limits.htm` | Deactivate and reactivate |
-| Hook change to Start Date/Quantity ignored by validation | ARC validation precedes the pre-pricing hook [inferred] | Set values in the PST payload [inferred] |
-| Output resolution stops a line (List Price or Price Tracking) | No Price Book decision-table row for the product | Add the row, refresh the table. For a Price Adjustment Matrix, check its adjustment table instead |
-| Per-line pricing errors [Platform behaviour, traced]: `DUPLICATE_VALUE_FOUND_IN_LOOKUP` (a lookup returned more than one row: List Price, Minimum Price, Bundle Discount and the other lookup-based discount elements incl. Price Adjustment Matrix, Base Rate in rating), `UNEXPECTED_ERROR_DURING_LOOKUP` (the lookup returned errors: List Price, Volume/Tier Discount, Bundle Discount, others), `OVERLAPPING_ADJUSTMENT_TIERS` (Tier Discount, tier range matches more than once; overlapping Volume rows give the duplicate-value error instead, see [volume-and-tier-discount.md](./elements/volume-and-tier-discount.md)), `INVALID_FORMULA` (Formula-Based Pricing, any failure evaluating the formula) | Duplicate rows or overlapping tiers in the decision table or matrix; lookup failure; formula that fails to evaluate | Fix the table data and refresh; fix the formula in the element |
-| Save error "Add Pricing Setting as the first element…" or "You can only add one Pricing Setting element…" [Platform behaviour, traced] | Pricing Setting missing or duplicated | Keep exactly one (see save-time table in procedure-anatomy) |
-| Save error `Ensure that the lookup table in the <name> step is valid and try again.` [Platform behaviour, traced] | Lookup id cannot be resolved from the step; or the element type has no table mapped in the pricing recipe for the procedure's usage subtype (the message then reads "The pricing element type isn’t valid. Use elements that are associated with lookup tables and try again."; Discount Distribution Service is exempt from this check); or the step's table is not among the tables mapped for that type. The recipe check is skipped during package install; Minimum Price has its own table checks | Map the table in the pricing recipe for the procedure's usage subtype (pricing-wiring section A) |
-| Bulk price change not reflected | Decision tables not refreshed | Refresh (section 8) |
-| Amend/cancel/renew with Order output, a plain reprice of an existing order, or a new order placed with pricing, fails with UNKNOWN_EXCEPTION "We couldn't fetch the data for RLM_SalesTransactionContext context definition"; Quote output works | A stock tag the procedure declares whose attribute has a Quote-lens row and no Order-lens row: on two orgs this was `ItemSubscriptionTermUnit` (attribute `SubscriptionTermUnit`; `OrderItem` has no such field). On a 2026-11-12 org a plain reprice of an existing order (Place with System or Force) failed while Skip and order creation from the quote (`createOrdersFromQuote`) succeeded, and bisecting the declared tags (an Apex tag query on the Order lens) found this tag [Measured: 2026-11-12, 264, scratch, one org]. A new Order created by Place (Order and OrderItem POST, `pricingPref` System) failed the same way when the procedure had a group whose filter reads `ItemSubscriptionTermUnit`: the Order was left with no items and `PriceCalculationFailed`, while a group on `ItemSubscriptionTerm` instead priced a new Order [Measured: 2026-11-29, 264, fresh scratch, one org; clone set in Revenue Settings; mapping by SOQL on `ContextAttributeMapping`, field by describe]. A custom tag with the same gap is untested. Or a custom attribute the procedure reads mapped on `QuoteEntitiesMapping` but not `OrderEntitiesMapping` [Repo]. [Open: whether a field-less SubscriptionTermUnit Order-lens row lets a new Order created by Place price with an ItemSubscriptionTermUnit filter] | Query the procedure's declared tags on the Order lens, halving the set to find the offender, and add a field-less Order-lens row for it: for `SubscriptionTermUnit` that cleared the tag-query failure; a Force reprice (which had failed) and an Order-output amend (not run without the row) then succeeded (System pricing was not rerun after the fix) [Measured: 2026-11-12, 264, scratch, one org]. The row leaves the tag empty on Orders ([`../../context-service/references/authoring-and-lifecycle.md`](../../context-service/references/authoring-and-lifecycle.md) → the Order lens), so for a new Order filter an order-capable procedure on `ItemSubscriptionTerm`, not `ItemSubscriptionTermUnit` [inferred from the empty mapping]. Also map custom attributes on both lenses; `validate_context_plan.py` flags those. Details: [`../../rlm-business-apis/references/backdated-asset-lifecycle.md`](../../rlm-business-apis/references/backdated-asset-lifecycle.md); mappings: [`../../context-service/references/authoring-and-lifecycle.md`](../../context-service/references/authoring-and-lifecycle.md) → *Populate an attribute from org data* |
+Moved to [`../../pricing-debug/references/symptoms.md`](../../pricing-debug/references/symptoms.md#troubleshooting-cross-element): the cross-element symptom table. Element-specific errors are in the element files.
 
 ## Open questions
 

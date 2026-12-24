@@ -110,7 +110,8 @@ At `264.14` the skills lived under `.cursor/skills/`; the links below point to `
 | [lwc-authoring](../../skills/lwc-authoring/SKILL.md) | Lightning web components: accessibility, errors, Jest | New |
 | [mcp-integration](../../skills/mcp-integration/SKILL.md) | MCP servers, client app, gateway endpoints, client tooling | New |
 | [overlay-pack](../../skills/overlay-pack/SKILL.md) | Layering a private build's data and metadata on a base build | New |
-| [pricing-procedures](../../skills/pricing-procedures/SKILL.md) | Pricing procedure elements, ordering, day-2 operations | New |
+| [pricing-debug](../../skills/pricing-debug/SKILL.md) | Why a price is wrong: symptoms, waterfall, price logs, headless checks | New |
+| [pricing-procedures](../../skills/pricing-procedures/SKILL.md) | Pricing procedure elements, ordering, versions and plans | New |
 | [pricing-setup](../../skills/pricing-setup/SKILL.md) | Pricing enablement, price books, recipes, revision policies | New |
 | [product-catalog-modeling](../../skills/product-catalog-modeling/SKILL.md) | Turning offerings into a catalog model | New |
 | [promotions](../../skills/promotions/SKILL.md) | Create, activate, apply and revert a Unified Promotion (on demand) | New |

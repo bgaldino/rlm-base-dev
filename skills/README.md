@@ -56,7 +56,8 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans | Context Service | knowledge → build | [context-service/SKILL.md](context-service/SKILL.md) |
 | Inspect/author/manage, refresh, diagnose, or verify decision tables | Decision Tables | knowledge → build | [decision-tables/SKILL.md](decision-tables/SKILL.md) |
 | Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays | Expression Sets | knowledge → build | [expression-sets/SKILL.md](expression-sets/SKILL.md) |
-| Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations | Pricing Procedures | knowledge → build | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
+| Find out why a price is wrong, missing or stale: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, runtime limits | Pricing Debug | knowledge → build | [pricing-debug/SKILL.md](pricing-debug/SKILL.md) |
+| Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans | Pricing Procedures | knowledge → build | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
 | Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions | Pricing Setup | knowledge → build | [pricing-setup/SKILL.md](pricing-setup/SKILL.md) |
 | Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order | Pricing Wiring | knowledge → build | [pricing-wiring/SKILL.md](pricing-wiring/SKILL.md) |
 | Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | knowledge → build | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
@@ -142,7 +143,7 @@ Route by the prefix of a 264 Help article id (`docs/salesforce/264/help/articles
 
 | Help prefix or cluster | Owning skill |
 |------------------------|--------------|
-| `ind.pricing_` | [pricing-setup] (org setup), [pricing-procedures] (elements, runtime) |
+| `ind.pricing_` | [pricing-setup] (org setup), [pricing-procedures] (elements, plans), [pricing-debug] (waterfall, logs, runtime) |
 | `ind.product_` | [product-catalog-modeling]; configurator rules: [constraint-models] |
 | `ind.qocal_` | [transaction-line-editor], [quote-negotiation-rounds], [asset-lifecycle-changes], [ramped-quotes] as the topic fits; API calls: [rlm-business-apis] |
 | `ind.billing_` setup (policies, treatments, milestones, terms) | [billing-setup] |
@@ -171,6 +172,7 @@ Cross-cutting topics:
 [pricing-setup]: pricing-setup/SKILL.md
 [promotions]: promotions/SKILL.md
 [pricing-procedures]: pricing-procedures/SKILL.md
+[pricing-debug]: pricing-debug/SKILL.md
 [product-catalog-modeling]: product-catalog-modeling/SKILL.md
 [constraint-models]: constraint-models/SKILL.md
 [transaction-line-editor]: transaction-line-editor/SKILL.md
@@ -193,7 +195,8 @@ Cross-cutting topics:
 [feature-flags]: cci-orchestration/references/feature-flags.md
 
 Pricing skill split: pricing-setup is org setup (books, schedules, recipes);
-pricing-procedures is procedure elements and runtime; pricing-wiring is this
+pricing-procedures is procedure elements, versions and plans; pricing-debug is why a
+price is wrong and what a run did; pricing-wiring is this
 repo's build sequencing; expression-sets is generic expression-set CRUD and
 overlays, including non-pricing procedures.
 

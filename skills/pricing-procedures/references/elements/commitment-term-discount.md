@@ -13,7 +13,7 @@
 >
 > Tags follow the skill's legend: Help, Dev guide and Repo name the source, and a Measured tag
 > gives the date, release and org kind of a live result: a headless pricing run (request and
-> response shapes in [runtime-and-observability.md](../runtime-and-observability.md)), a describe,
+> response shapes in [runtime-and-observability.md](../../../pricing-debug/references/runtime-and-observability.md)), a describe,
 > or a save. The 2026-11-10 run was on a scratch org. The 2026-11-11 run, on a fresh ent-sb0
 > scratch org, priced real quotes (Place Sales Transaction, configuration rules on, and a group
 > ramp built in the quote UI) as well as headless requests. The 2026-11-16 build was on one scratch org.
@@ -329,7 +329,7 @@ No `addVariables` and no `externalDependencies`: every reference is a standard t
 
 A disposable clone of `RLM_DefaultPricingProcedure` with the overlay above, priced through
 `runSalesforceHeadlessPricing` with the procedure named (see
-[`../runtime-and-observability.md`](../runtime-and-observability.md) → API-based verification).
+[`../../../pricing-debug/references/runtime-and-observability.md`](../../../pricing-debug/references/runtime-and-observability.md) → API-based verification).
 Products: a QuantumBit Term Annual product (price book list 6,500 USD, illustrative) on lines 1, 2, 4 and 5, and
 an Evergreen product (illustrative list 310 USD) on line 3. Lines 1 to 4 pass
 `UnitPrice` 1,000 and `Discount` 14.5, which the shipped procedure uses as the input unit price and

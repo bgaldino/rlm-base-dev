@@ -272,6 +272,7 @@ foundations:
         - asset-lifecycle-changes
         - constraint-models
         - context-service
+        - pricing-debug
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
@@ -325,7 +326,7 @@ foundations:
         - constraint-models
         - decision-tables
         - dro-plans
-        - pricing-procedures
+        - pricing-debug
         - pricing-setup
         - pricing-wiring
         - product-catalog-modeling
@@ -381,6 +382,7 @@ foundations:
         - dro-plans
         - expression-sets
         - overlay-pack
+        - pricing-debug
         - pricing-procedures
         - pricing-setup
         - pricing-wiring
@@ -464,6 +466,7 @@ foundations:
         - constraint-models
         - decision-tables
         - mcp-integration
+        - pricing-debug
         - pricing-procedures
         - product-catalog-modeling
         - quote-negotiation-rounds
@@ -575,6 +578,7 @@ foundations:
       related_skills:
         - constraint-models
         - context-service
+        - pricing-debug
         - pricing-procedures
         - ramped-quotes
       caveats:
@@ -582,18 +586,16 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "2.0.0"
+      version: "3.0.0"
       min_door: "knowledge"
       full_doors: "build"
-      purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
+      purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + traced platform behaviour for element parameters and validation
       sub_skills:
         - skills/pricing-procedures/references/procedure-anatomy-and-ordering.md
         - skills/pricing-procedures/references/discovery-procedures.md
         - skills/pricing-procedures/references/operations-and-troubleshooting.md
-        - skills/pricing-procedures/references/runtime-and-observability.md
-        - skills/pricing-procedures/references/pricing-preference-and-plan-cache.md
         - skills/pricing-procedures/references/elements/aggregate-price.md
         - skills/pricing-procedures/references/elements/assignment.md
         - skills/pricing-procedures/references/elements/attribute-adjustment-matrix.md
@@ -620,6 +622,8 @@ foundations:
         - skills/pricing-procedures/references/elements/rounding-values.md
         - skills/pricing-procedures/references/elements/stop-pricing.md
         - skills/pricing-procedures/references/elements/volume-and-tier-discount.md
+        - skills/pricing-procedures/references/custom-element-encoding.md
+        - skills/pricing-procedures/references/worked-examples.md
       related_skills:
         - asset-lifecycle-changes
         - collections
@@ -627,14 +631,13 @@ foundations:
         - context-service
         - decision-tables
         - expression-sets
+        - pricing-debug
         - pricing-setup
         - pricing-wiring
         - product-catalog-modeling
         - promotions
         - ramped-quotes
         - rate-management
-        - rlm-business-apis
-        - salesforce-contracts
         - transaction-line-editor
         - usage-consumption
       caveats:
@@ -691,11 +694,13 @@ foundations:
         - skills/pricing-setup/examples/pricing-action-button.md
         - skills/pricing-setup/examples/cost-and-margin.md
         - skills/pricing-setup/examples/full-term-value.md
+        - skills/pricing-setup/references/worked-examples.md
       related_skills:
         - asset-lifecycle-changes
         - context-service
         - decision-tables
         - expression-sets
+        - pricing-debug
         - pricing-procedures
         - pricing-wiring
         - revenue-cloud-data-model
@@ -723,6 +728,7 @@ foundations:
         - skills/decision-tables/references/examples-and-platform-facts.md
         - docs/references/decision-table-api-reference.md
       related_skills:
+        - pricing-debug
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
@@ -994,6 +1000,7 @@ foundations:
       related_skills:
         - decision-tables
         - expression-sets
+        - pricing-debug
         - pricing-procedures
         - toolchain
 
@@ -1222,6 +1229,32 @@ foundations:
         - decision-tables
         - setup-tiers
         - toolchain
+
+    - id: pricing-debug
+      path: skills/pricing-debug/SKILL.md
+      version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
+      purpose: "Why a price is wrong, missing or stale, and what pricing did at runtime: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, delta pricing, hooks and limits"
+      consumed_by_pmos: [spec, technical-review]
+      sub_skills:
+        - skills/pricing-debug/references/pricing-preference.md
+        - skills/pricing-debug/references/runtime-and-observability.md
+        - skills/pricing-debug/references/symptoms.md
+      related_skills:
+        - asset-lifecycle-changes
+        - constraint-models
+        - context-service
+        - decision-tables
+        - pricing-procedures
+        - pricing-setup
+        - pricing-wiring
+        - ramped-quotes
+        - rlm-business-apis
+        - salesforce-contracts
+        - transaction-line-editor
+        - troubleshooting
+        - txn-data-harness
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.

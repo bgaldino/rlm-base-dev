@@ -43,8 +43,8 @@ Management (Enterprise, Unlimited, and Developer). Lightning Experience only. [H
 | 2 | Pricing recipes setup (decision tables associated to objects, used by procedures) | [pricing-recipes](pricing-recipes.md); repo build: [pricing-wiring](../../pricing-wiring/SKILL.md) |
 | 3 | Select a pricing procedure (clone a template; a template is not executable) | [operations-and-troubleshooting section 1](../../pricing-procedures/references/operations-and-troubleshooting.md#1-which-procedure-does-the-org-run) |
 | 4 | Sync pricing data (active decision tables mapped to a recipe; Help adds usage type Pricing, the platform does not filter on it) | [import-export-and-bulk-data](./import-export-and-bulk-data.md#sync-pricing-data) |
-| 5 | Set up Price Waterfall (configure + persistence; needs Design Time) | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
-| 6 | Set up Price Logs Capture | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
+| 5 | Set up Price Waterfall (configure + persistence; needs Design Time) | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
+| 6 | Set up Price Logs Capture | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
 | 7 | Configure Salesforce Pricing objects (page layouts) | below |
 | 8 | Configure record sharing | below |
 
@@ -61,8 +61,8 @@ Advanced setup (`ind.pricing_understand_advanced_pricing_setup.htm`) is optional
 |---|---|
 | Price Tracking history settings | [price-tracking](../../pricing-procedures/references/elements/price-tracking.md) |
 | Proration settings | [proration-and-subscription](../../pricing-procedures/references/elements/proration-and-subscription.md) |
-| Parallel pricing element execution | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
-| Advanced price log settings | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
+| Parallel pricing element execution | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
+| Advanced price log settings | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
 | Einstein generative AI for pricing | below |
 | Pricing action parameters for standard objects | Help `ind.pricing_configure_pricing_action_parameters_for_standards_objects.htm` (not summarized here) |
 
@@ -77,11 +77,11 @@ Setup has two similarly named pages. "Salesforce Pricing Settings" holds only th
 | Setting (Setup) | Effect | Details |
 |---|---|---|
 | Salesforce Pricing (on/off) | Enables the pricing objects and features | this file |
-| Price Waterfall | Step-by-step breakdown of a priced transaction | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
-| Price Waterfall Persistence | Stores waterfall detail for later audit | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
-| Price Logs Capture | Captures pricing API logs for the Pricing Operations Console | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
-| Advanced price log settings | Finer-grained log categories | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
-| Parallel element execution | Runs elements concurrently | [runtime-and-observability](../../pricing-procedures/references/runtime-and-observability.md) |
+| Price Waterfall | Step-by-step breakdown of a priced transaction | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
+| Price Waterfall Persistence | Stores waterfall detail for later audit | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
+| Price Logs Capture | Captures pricing API logs for the Pricing Operations Console | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
+| Advanced price log settings | Finer-grained log categories | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
+| Parallel element execution | Runs elements concurrently | [runtime-and-observability](../../pricing-debug/references/runtime-and-observability.md) |
 | Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo]. After it was enabled on two built orgs, `runSalesforceHeadlessPricing` calls sent with neither `discoveryProcedure` nor `skipDiscovery` failed [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds]; the linked file has the workaround | [price-tracking](../../pricing-procedures/references/elements/price-tracking.md) |
 
 **Decimal places are on Revenue Settings, not on either page above.** **Decimal Places for Unit Price** (off until turned on;

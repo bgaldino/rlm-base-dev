@@ -57,7 +57,7 @@
   segment created by clone can keep its clone-time price indefinitely.
   Delta pricing (on in every Foundations-built org
   [Repo: `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`]) is defined once in
-  [pricing-procedures](../../pricing-procedures/references/runtime-and-observability.md#delta-pricing);
+  [pricing-debug](../../pricing-debug/references/runtime-and-observability.md#delta-pricing);
   when it doesn't apply, every line reprices
   ([transaction-line-editor → runtime behavior](../../transaction-line-editor/references/runtime-behavior.md)).
 

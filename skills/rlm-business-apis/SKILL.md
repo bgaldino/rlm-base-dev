@@ -221,7 +221,7 @@ Line Level]
 - `GET /connect/core-pricing/waterfall/{ref}/{executionId}` — Pricing waterfall (audit trail); `ref` is the
   `PriceWaterfallIdentifier` part before its last colon, used as stored; for a line created by a Place
   graph it is the graph referenceId, and the line record id fails
-  (`pricing-procedures` -> runtime-and-observability.md)
+  (`pricing-debug` -> runtime-and-observability.md)
 - Rate Management uses `/connect/core-rating/rate-plan` for usage-based pricing
 
 ### Billing APIs
