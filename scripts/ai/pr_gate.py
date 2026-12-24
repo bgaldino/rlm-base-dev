@@ -901,6 +901,16 @@ CHECKS = [
         deps=["cumulusci"], gating=True,
     ),
     dict(
+        name="aaf_tasks",
+        cmd=["python", "tests/test_aaf_tasks.py"],
+        # The mfg-aaf load resolves every parent before SFDMU deletes anything and reads the facts
+        # back; the category fix refuses an extraction it cannot settle. Runs the shipped plan.
+        triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_aaf_category_fix.py",
+                  "tasks/rlm_sfdmu.py", "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py",
+                  "scripts/sfdmu_export.py", "datasets/sfdmu/mfg/en-US/mfg-aaf/", "tests/test_aaf_tasks.py"],
+        deps=["cumulusci"], gating=True,
+    ),
+    dict(
         name="context_node_mapping_merge",
         cmd=["python", "tests/test_context_service_node_mapping_merge.py"],
         # tasks/rlm_context_service.py imports cumulusci and requests unconditionally (as

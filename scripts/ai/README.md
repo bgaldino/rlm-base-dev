@@ -1139,7 +1139,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1001 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1004 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
