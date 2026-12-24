@@ -97,7 +97,7 @@ Run this first — it checks everything:
 | Node.js not found | **If nvm already has a Node** (`nvm ls`), run only `scripts/bash/update-toolchain.sh`, with the owner's OK: it installs Node and `sf` under it, then sets nvm's default to the exact version; a standalone `nvm install` first can move a floating default to a Node without `sf`. On a first-time setup, `nvm install 26` (the line pinned in `.nvmrc`), then the script. Other npm globals are listed, not moved. Don't run `nvm alias default` by hand |
 | Robot Framework deps missing | Auto-fixed by default. Manual: `pipx runpip cumulusci install -r robot/requirements.txt` |
 | Chrome/ChromeDriver missing | Install Chrome; `pip install webdriver-manager` |
-| Chrome/ChromeDriver versions mismatch or an override path that does not run, or a Robot step dies with "Unable to receive message from renderer" or `StaleElementReferenceException` | See [Chrome and ChromeDriver](references/environment-and-auth-errors.md#chrome-and-chromedriver) |
+| Chrome/ChromeDriver versions mismatch, a browser override with no `CHROMEDRIVER_PATH`, an override path that does not run, or a Robot step dies with "Unable to receive message from renderer" or `StaleElementReferenceException` | See [Chrome and ChromeDriver](references/environment-and-auth-errors.md#chrome-and-chromedriver) |
 | urllib3 < 2.6.3 (CVE) | `pipx runpip cumulusci install "urllib3>=2.6.3"` |
 
 If `cci` stops on `This project requires CumulusCI version 4.10.1 or later` and upgrading
@@ -200,8 +200,7 @@ sf data query --target-org $ORG -q "SELECT Status, CalculationStatus, Validation
 2. **Interpret the signals.** `RevenueTransactionErrorLog.ErrorMessage` is usually the
    real reason; `CalculationStatus` is the pricing lifecycle; `ValidationResult != null`
    means "prices not current"; `AsyncOperationTracker.Status=Failure` pinpoints the failed
-   async job. Settings/config live in metadata, not SOQL — retrieve them (see below), do
-   not expect them in a query.
+   async job. Settings/config live in metadata, not SOQL — retrieve them (see below).
 
 3. **Settings caution.** `sf project retrieve start -m Settings:RevenueManagement`
    decomposes org settings back into **existing** source paths (it can clobber

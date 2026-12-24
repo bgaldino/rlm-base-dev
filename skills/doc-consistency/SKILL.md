@@ -56,12 +56,12 @@ The core lookup: **when X changes, verify Y**.
 | `robot/**` (new suite, renamed keyword) | `robot-testing/SKILL.md` task tables, `patterns.md`, `docs/guides/org-operations.md` troubleshooting |
 | `templates/` or UX assembly logic | `ux-assembly-retrieve.md`, `docs/features/dynamic-ux-assembly.md` |
 | A new `skills/` file; a skill's `min_door`, `full_doors`, `mcp_measured` or `org_needs`; `config/org_needs.json`, or a class, flow, permission set, object, field, data row or scratch feature that file names; `.claude-plugin/`, `.codex-plugin/` or `skills.sh.json`; `scripts/ai/build_skills_zip.py` or `.github/workflows/skills-zip.yml`; `scripts/ai/check_mirror_safety.py` or what it refuses | The matching row in [`change-map-skills-scripts-setup.md`](references/change-map-skills-scripts-setup.md) names them |
-| How to get the skills, which setups exist, connecting an org, or installing the build toolchain | The one canonical page for each, in the same file. Every other doc gives a short pointer and a link, and does not restate the steps |
+| How to get the skills, which setups exist, connecting an org, or installing the build toolchain | The one canonical page for each, listed in `change-map-skills-scripts-setup.md`. Every other doc gives a short pointer and a link, and does not restate the steps |
 | `orgs/*.json` (scratch org definitions) | `docs/guides/org-operations.md` Quick Start if it names specific configs |
 | `scripts/apex/*.apex` | `troubleshooting/SKILL.md` if it references the script |
 | `.forceignore` | No doc update, but verify retrieve/deploy intent is consistent |
 | `scripts/ai/*.py` | The skill that owns the script (see `skills/README.md` **Script Reference**). Only a brand-new script *directory* earns a row there |
-| **New** `scripts/<dir>/` with a `README.md`, `scripts/*.py` (top level) or `scripts/apex/*.apex` | The index that must list it, in the same file; `analyze_agent_tooling.py check` fails on a missing `scripts/<dir>/` row |
+| **New** `scripts/<dir>/` with a `README.md`, `scripts/*.py` (top level) or `scripts/apex/*.apex` | `change-map-skills-scripts-setup.md` says which index must list it, and when; `analyze_agent_tooling.py check` fails on a missing `scripts/<dir>/` row |
 | **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible (gated: `scripts/ai/check_docs_entry_paths.py`, which also keeps a `git clone` command and the retired hosted-MCP product name to their allowed files) |
 | `unpackaged/**/classes/*.cls` behavior change | `docs/references/revenue-cloud-permissions.md` if the class is permission-gated — especially when its **destructive scope** grows |
 | A **product/SKU added** to any dataset | *Every* plan CSV that carries that SKU, and each of their READMEs — see below |
@@ -72,7 +72,7 @@ The core lookup: **when X changes, verify Y**.
 ### Excluded from the sweep ≠ never updated
 
 `EXCLUDED_PREFIXES` in `scripts/ai/bump_api_version.py` keeps some paths out of the mechanical sweep, for two
-reasons; read that list, not a copy. **Frozen, never bump, in the sweep or by hand:** `docs/salesforce/**`
+reasons; read it there. **Frozen, never bump, in the sweep or by hand:** `docs/salesforce/**`
 and `postman/`, which record a past release. **Excluded, with nothing to retarget:** `.agents/context/**` and
 `.agents/artifacts/**`. In code, keep "verified on" or "observed at" on the same line as a capture's version, so
 `PROVENANCE_LINE_RE` spares it.
@@ -106,9 +106,9 @@ python scripts/ai/check_plan_readme_consistency.py --strict   # no argument = al
 
 ## Doc Layers in This Repo
 
-Generated, never hand-edited: the three CCI references in `skills/cci-orchestration/references/`. Must match the plan's
-`export.json` and CSVs: each SFDMU plan README. Single source: `AGENTS.md`. Pointer only: `.github/copilot-instructions.md`.
-Everything else is manual. When unsure which doc holds the truth, read [`doc-layers.md`](references/doc-layers.md).
+Generated: the CCI references in `skills/cci-orchestration/references/`, and the skill indexes and manifest (Quick Rule 7). Must
+match the plan's `export.json` and CSVs: each SFDMU plan README. Single source: `AGENTS.md`. When unsure which doc is
+the source or how it is kept current, read [`doc-layers.md`](references/doc-layers.md).
 
 ---
 

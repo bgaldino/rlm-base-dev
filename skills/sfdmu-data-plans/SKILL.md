@@ -82,7 +82,7 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 | Read-only reference (already loaded by another plan) | `Readonly` | `false` | Just resolves IDs for child lookups |
 | Updating existing records (set fields) | `Update` | `false` | Only modifies matched records |
 | Empty CSV (no records yet) | mark `excluded: true` | — | Prevents destructive delete-on-load |
-| Another task later rewrites a field (e.g. an overlay resequences), and a rerun must not undo it | `Upsert` + `skipExistingRecords: true` | `false` | Inserts missing rows, never touches matched ones. **Cost:** a correction to *any* field of an existing row no longer lands on rerun (see *Reloading a Plan Into a Live Org*). Don't use `excludedFromUpdateFields` for this: in 5.8.0 it strips the field from inserts too |
+| Another task later rewrites a field (e.g. an overlay resequences), and a rerun must not undo it | `Upsert` + `skipExistingRecords: true` | `false` | Inserts missing rows, never touches matched ones. **Cost:** a correction to *any* field of an existing row no longer lands on rerun (see *Reloading a Plan Into a Live Org*). Don't use `excludedFromUpdateFields` for this: in 5.8.0 it [strips the field from inserts too](references/reload-and-status-objects.md#a-field-that-another-task-rewrites) |
 
 ## Bug 4 — `$$` Lookup Reference Columns That Don't Match the Parent's Key
 
@@ -227,11 +227,11 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 
 ## Additional References
 
-- [`reload-and-status-objects.md`](references/reload-and-status-objects.md): read before re-running a plan into an org that already holds data (*Reloading a Plan
-  Into a Live Org*: by operation, and what to check first), and for how status-bearing objects and their child lookups reload
-  (*Reload-Safe Status Objects and Child Lookups*, the qb-rating pattern)
-- [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): *Where a plan's CSVs live*: which CSV set a plan reads and where each one lives;
-  *Which empty-CSV remedy*: choosing the remedy when a plan needs an empty CSV; the gitignored *Developer scratch area*
+- [`reload-and-status-objects.md`](references/reload-and-status-objects.md): read before re-running a plan into an org that already
+  holds data (*Reloading a Plan Into a Live Org*, by operation), for how status-bearing objects and their child lookups reload
+  (*Reload-Safe Status Objects and Child Lookups*), and before scoping a delete
+- [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): *Where a plan's CSVs live* and which set a plan reads;
+  *Which empty-CSV remedy* a plan needs; the gitignored *Developer scratch area*; composite key values and variant plans
 - [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the *Self-Lookup Edge Case*: how a self-referencing lookup loads; *Multi-Pass
   Architecture*: the multi-pass layout, with one effective pass per object declaration
 - [`v5-bugs.md`](references/v5-bugs.md): Bug 4 with examples, and the four fixed bugs

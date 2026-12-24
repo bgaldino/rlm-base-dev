@@ -27,7 +27,7 @@ CCI and `sf` CLI maintain **separate org registries** with different aliases.
 |------|-------------|---------|
 | `cci` (`--org`) | Short alias | `beta` |
 | `sf` (`--target-org`) | Project-prefixed | `rlm-base__beta` |
-| Either | Username (always works) | `test-abc123@example.com` |
+| `sf` (`--target-org`) | Username (always works) | `test-abc123@example.com` |
 
 **Common mistakes:**
 - Using CCI alias `beta` with `sf` CLI → **fails** (use `rlm-base__beta`)

@@ -24,24 +24,15 @@ prefixed form of the CCI alias (`<project>__<alias>`; `cci-orchestration`).
 records its exit, end time and seconds. On a nonzero exit, print the log's tail and
 `resume with --from <id>`, then exit with the step's code.
 
-The loader and gate-runner commands show how the proved build laid them out
+The loader and gate-runner commands in `SKILL.md` → **Running a load** show how the proved build laid them out
 (`tools/load.py`, `tools/gate.py` in the pack); yours take whatever names and paths
 your pack gives them.
 
 A person can do Setup-only steps while the loader runs earlier layers, since they need
 only the base build. On the proved load the `check` passed when the loader reached it.
 
-## Options in full
-
-| Option | Does |
-|--------|------|
-| `--org <cci alias>` | Target org; the sf alias is derived from it. |
-| `--from <id>`, `--to <id>` | Run a slice of the step list; an unknown id is refused with the list of ids. |
-| `--only <layer,...>` | Run only these layers, within the slice. |
-| `--dry-run` | Print each resolved step (layer, id, kind, command or folder) and run nothing. |
-| `--restage` | Restage before a `--from` resume, to pick up pack edits. |
-| `verify` | The on-org half of the deploy check for every `deploy` step, without deploying. Exits 1 if any member is missing. |
-| `changed --since <ISO time>` | The idempotency count (see [`rerun-and-idempotency.md`](rerun-and-idempotency.md)). |
+**Options.** The option table is in `SKILL.md` → **Loader behaviour**. An unknown `--from` or `--to` id is refused with the
+list of ids, and `--dry-run` prints each resolved step's layer, id, kind, and command or folder.
 
 ## Gate runner
 

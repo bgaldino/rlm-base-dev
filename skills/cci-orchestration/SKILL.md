@@ -204,7 +204,7 @@ project:
 
 ### 3. Feature Flags (`project.custom`)
 
-47 boolean flags control which features are deployed. For what the common ones do, read
+Boolean flags control which features are deployed. For what the common ones do, read
 [`project-configuration.md`](references/project-configuration.md#common-feature-flags). A task step names a flag in its `when:`
 clause, alone or in a compound condition (**`when:` Clause Reference** below).
 
@@ -329,7 +329,7 @@ when: "not (project_config.project__custom__quantumbit or project_config.project
 
 ## Custom Task Classes (`tasks/`)
 
-40 Python files in `tasks/` define 49+ custom CCI task classes: SFDMU data operations, REST, Connect and Tooling API calls,
+The Python files in `tasks/` define custom CCI task classes: SFDMU data operations, REST, Connect and Tooling API calls,
 metadata deploys, Robot Framework wrappers, PRM and CML. To find the class that already does a job, and its base class, read
 [`project-configuration.md`](references/project-configuration.md#custom-task-classes).
 
