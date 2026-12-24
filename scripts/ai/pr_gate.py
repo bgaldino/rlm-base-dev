@@ -1197,7 +1197,7 @@ CHECKS = [
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
-                  "scripts/usage_tools_check.py",
+                  "scripts/usage_tools_check.py", "scripts/build_pde_dev_r1.sh",
                   "cumulusci.yml", "force-app/", "unpackaged/",
                   # The harness and the TUI check a build's flags through this module before an org exists.
                   "tasks/flag_rules.py", "config/flag_rules.yml"],

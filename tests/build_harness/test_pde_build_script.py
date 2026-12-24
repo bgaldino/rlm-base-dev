@@ -35,7 +35,12 @@ echo new > unpackaged/post_ux/new.xml
 if [[ -n "${STUB_CHECKPOINT:-}" ]]; then
   mkdir -p "$STUB_CHECKPOINT" && echo '{}' > "$STUB_CHECKPOINT/checkpoint.json"
 fi
-if [[ -n "${STUB_HANG:-}" ]]; then touch "$STUB_HANG"; exec sleep 60; fi
+if [[ -n "${STUB_HANG:-}" ]]; then
+  # Like the harness: on SIGINT, a moment to clean up, still writing, then exit 130.
+  trap 'sleep 0.5; echo more > unpackaged/post_ux/late.xml; cat unpackaged/post_ux/page.xml > "$STUB_STOPPED"; exit 130' INT
+  touch "$STUB_HANG"
+  for _ in $(seq 600); do sleep 0.1; done
+fi
 exit "${STUB_RC:-0}"
 """
 
@@ -111,17 +116,20 @@ def test_resume_needs_a_run_id(repo: Path, args: "tuple[str, ...]") -> None:
     assert not recorded
 
 
-@pytest.mark.parametrize("code", ["0", "10", "20", "30"])
+@pytest.mark.parametrize("code", ["0", "2", "10", "20", "30"])
 def test_the_harness_exit_code_is_the_scripts_and_churn_is_reverted(repo: Path, code: str) -> None:
     result, _ = _run(repo, STUB_RC=code)
     assert result.returncode == int(code)
     assert _git(repo, "status", "--porcelain") == ""
 
 
-def test_an_interrupted_build_is_reverted_and_names_the_resume_command(repo: Path) -> None:
-    hanging = repo.parent / "hanging"
+@pytest.mark.parametrize("stop", ["terminal", "INT", "TERM", "HUP"])
+def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: str) -> None:
+    """"terminal" is Ctrl-C, sent to the script's process group; the others reach the script alone."""
+    hanging, stopped = repo.parent / "hanging", repo.parent / "stopped"
     process = subprocess.Popen(
-        **_command(repo, RUN_ID="pde-demo", STUB_HANG=str(hanging), STUB_CHECKPOINT=CHECKPOINT),
+        **_command(repo, RUN_ID="pde-demo", STUB_HANG=str(hanging), STUB_STOPPED=str(stopped),
+                   STUB_CHECKPOINT=CHECKPOINT),
         stdout=subprocess.PIPE,
         # Its own process group, with SIGINT at its default: a background shell hands
         # its children an ignored SIGINT, which bash cannot take back.
@@ -131,15 +139,38 @@ def test_an_interrupted_build_is_reverted_and_names_the_resume_command(repo: Pat
     deadline = time.monotonic() + 30
     while not hanging.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
-    os.killpg(process.pid, signal.SIGINT)
+    if stop == "terminal":
+        os.killpg(process.pid, signal.SIGINT)
+    else:
+        os.kill(process.pid, getattr(signal, f"SIG{stop}"))
     output, _ = process.communicate(timeout=30)
-    assert process.returncode != 0
+    assert process.returncode == 130
+    # What the harness still wrote while stopping was there to be reverted.
+    assert stopped.read_text(encoding="utf-8") == "built\n"
     assert _git(repo, "status", "--porcelain") == ""
     assert "build_pde_dev_r1.sh resume pde-demo" in output
     assert "SUCCEEDED" not in output
 
 
-@pytest.mark.parametrize("env", [{"STUB_RC": "10"}, {"STUB_RC": "20", "STUB_CHECKPOINT": CHECKPOINT},
+@pytest.mark.parametrize("args", [("--help",), ("resume", "-h")])
+def test_help_builds_nothing(repo: Path, args: "tuple[str, ...]") -> None:
+    (repo / TRACKED).write_text("mine\n", encoding="utf-8")
+    result, recorded = _run(repo, *args)
+    assert result.returncode == 0
+    assert "Usage:" in result.stdout and "SUCCEEDED" not in result.stdout
+    assert not recorded
+
+
+def test_a_failing_git_status_stops_the_build(repo: Path) -> None:
+    (repo / ".git" / "index").write_text("not an index", encoding="utf-8")
+    result, args = _run(repo)
+    assert result.returncode == 20
+    assert "git status failed" in result.stderr
+    assert not args
+
+
+@pytest.mark.parametrize("env", [{"STUB_RC": "10"}, {"STUB_RC": "2", "STUB_CHECKPOINT": CHECKPOINT},
+                                 {"STUB_RC": "20", "STUB_CHECKPOINT": CHECKPOINT},
                                  {"STUB_RC": "30", "STUB_CHECKPOINT": CHECKPOINT}])
 def test_resume_is_not_suggested_when_it_cannot_help(repo: Path, env: "dict[str, str]") -> None:
     result, _ = _run(repo, RUN_ID="pde-demo", **env)

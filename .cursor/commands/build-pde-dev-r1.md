@@ -43,8 +43,8 @@ The script:
 3. Runs the profile through `scripts/build_harness/harness.py`, which creates the org, runs
    `prepare_rlm_org` step by step and records each step under `.harness/runs/<run-id>/`. It
    always passes `--keep-orgs`, so the finished org is not deleted.
-4. On exit (success, failure or Ctrl-C) reverts all churn under those two paths, tracked
-   edits and build-created files.
+4. On exit (success, failure, Ctrl-C, or a `kill` other than `-9`) reverts all churn under
+   those two paths, tracked edits and build-created files, once the harness has ended.
 
 Options after the command go to the harness. For another shape, lifetime or alias prefix,
 edit a copy of `scripts/build_harness/scenarios.json` (keep the scenario id `pde`) and pass
@@ -82,7 +82,7 @@ checkout: two builds in one checkout share the paths the script reverts.
 
 When automating, **poll for completion** rather than assuming success, and gate any
 follow-up action (opening a PR, notifying) on the exit status: `0` success, `10` build
-failure, `20` configuration error, `30` resume blocked.
+failure, `20` configuration error, `30` resume blocked, `2` unknown option.
 
 ## Notes / guardrails
 

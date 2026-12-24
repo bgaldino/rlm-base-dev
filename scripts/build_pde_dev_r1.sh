@@ -13,7 +13,8 @@
 #   * The build regenerates files under unpackaged/post_ux/ (UX assembly) and
 #     writes to datasets/sfdmu/ (SFDMU export.json) in the checkout. The script
 #     REQUIRES those paths to be clean before it starts, then reverts all churn
-#     there on exit (tracked + untracked): success, failure or Ctrl-C.
+#     there on exit (tracked + untracked): success, failure, Ctrl-C or a kill
+#     other than -9. It first lets the harness stop, so no file changes under it.
 #
 # Usage:
 #   scripts/build_pde_dev_r1.sh [harness run options]
@@ -30,7 +31,8 @@
 #   CLEAN_BUILD_ARTIFACTS=true   require/clean post_ux + datasets build churn
 #
 # Exit codes are the harness's: 0 success, 10 build failure, 20 configuration
-# error (also this script's own checks), 30 resume blocked.
+# error (also this script's own checks), 30 resume blocked; 2 is an option the
+# harness does not know.
 #
 set -euo pipefail
 
@@ -49,6 +51,13 @@ die() { printf '[build-pde] ERROR: %s\n' "$@" >&2; exit "$EXIT_CONFIG_ERROR"; }
 # --untracked-files=all is mandatory: with status.showUntrackedFiles=no, git would
 # hide the caller's untracked files here and the revert below would delete them.
 artifact_changes() { git status --porcelain --untracked-files=all -- "${ARTIFACT_PATHS[@]}"; }
+
+for arg in "$@"; do
+  if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
+    sed -n '3,/^set /s/^# \{0,1\}//p' "scripts/${BASH_SOURCE[0]##*/}"
+    exit 0
+  fi
+done
 
 # Earlier versions of this script read these. Ignoring one would build a different
 # org from the one asked for.
@@ -81,8 +90,12 @@ fi
 "$PYTHON" -c 'import yaml' 2>/dev/null ||
   die "${PYTHON} cannot run the build harness (it needs PyYAML). Set PYTHON to an interpreter that has it."
 
-if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" && -n "$(artifact_changes)" ]]; then
-  artifact_changes >&2
+changes=""
+if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
+  changes="$(artifact_changes)" || die "git status failed, so ${ARTIFACT_PATHS[*]} cannot be checked for your edits."
+fi
+if [[ -n "$changes" ]]; then
+  printf '%s\n' "$changes" >&2
   die "uncommitted changes under ${ARTIFACT_PATHS[*]}." \
       "The build regenerates and then reverts these paths, which would discard them." \
       "Your own edits: commit or stash them first. Left by a build that was killed: revert them;" \
@@ -93,13 +106,17 @@ fi
 # Installed only now that the paths are known to be clean (or are the caller's to
 # manage), so an early exit never reverts the caller's files.
 #
-# rc is set only when the harness returns: on Ctrl-C, bash 3.2 (macOS) enters the
-# trap with $? = 0, which would report an interrupted build as a success.
+# rc is set only when the harness returns, so an exit before that is never
+# reported as a success.
 rc=130
 finish() {
-  if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" && -n "$(artifact_changes)" ]]; then
+  if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
-    if git restore --staged --worktree -- "${ARTIFACT_PATHS[@]}" && git clean -fdq -- "${ARTIFACT_PATHS[@]}"; then
+    if ! changes="$(artifact_changes)"; then
+      log "WARNING: git status failed, so ${ARTIFACT_PATHS[*]} was not reverted. Check it before committing."
+    elif [[ -z "$changes" ]]; then
+      :
+    elif git restore --staged --worktree -- "${ARTIFACT_PATHS[@]}" && git clean -fdq -- "${ARTIFACT_PATHS[@]}"; then
       log "Reverted build-generated churn under ${ARTIFACT_PATHS[*]}."
     else
       log "WARNING: could not revert ${ARTIFACT_PATHS[*]}. Check git status there before committing."
@@ -107,10 +124,11 @@ finish() {
   fi
   if [[ $rc -eq 0 ]]; then
     log "PDE build SUCCEEDED (run ${RUN_ID}). The report above names the org; its sf alias is rlm-base__<org_alias>."
-  elif [[ $rc -eq 20 || $rc -eq 30 ]]; then
+  elif [[ $rc -eq 2 || $rc -eq 20 || $rc -eq 30 ]]; then
     log "PDE build stopped (run ${RUN_ID}, exit ${rc}): see the message above."
   elif [[ -f ".harness/runs/${RUN_ID}/scenarios/${SCENARIO}/checkpoint.json" ]]; then
-    log "PDE build did not finish (run ${RUN_ID}, exit ${rc}). Once the cause is fixed, continue it with the same options:"
+    log "PDE build did not finish (run ${RUN_ID}, exit ${rc}). Once the cause is fixed, continue it"
+    log "(add --scenarios-file <copy> if the build had one):"
     log "  scripts/build_pde_dev_r1.sh resume ${RUN_ID}"
   else
     log "PDE build did not finish its first step (run ${RUN_ID}, exit ${rc}), so there is nothing to resume: start a new build."
@@ -118,9 +136,30 @@ finish() {
 }
 trap finish EXIT
 
+# The harness runs in its own process group (set -m) while the script waits. A
+# signal to the script alone would otherwise end it at once, and the revert would
+# change files under a build that is still running. Every signal becomes the
+# Ctrl-C the harness stops cleanly on, sent to its whole group as a terminal would.
+harness_pid=""
+interrupt_harness() {
+  if [[ -z "$harness_pid" ]]; then exit 130; fi
+  log "Stopping the harness; waiting for the running step to clean up."
+  kill -INT -- "-${harness_pid}" 2>/dev/null || true
+}
+trap interrupt_harness INT TERM HUP
+
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
-harness_rc=0
+set -m
 # -u: without it, output sent to a file or a pipe shows nothing for minutes.
-"$PYTHON" -u scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@" || harness_rc=$?
+# /dev/null: a background process group that read the terminal would be suspended.
+"$PYTHON" -u scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@" </dev/null &
+harness_pid=$!
+set +m
+# A signal ends wait early, so wait again until the harness is gone.
+while :; do
+  harness_rc=0
+  wait "$harness_pid" || harness_rc=$?
+  kill -0 "$harness_pid" 2>/dev/null || break
+done
 rc=$harness_rc
 exit "$rc"

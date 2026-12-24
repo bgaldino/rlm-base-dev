@@ -43,7 +43,7 @@ scenarios file with `build-harness` directly.
 3. The flags are **build only**. The harness writes them into the run's own copy of
    `cumulusci.yml`; the one in the checkout is never edited.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `10`
-   build failure, `20` configuration error, `30` resume blocked), not on the visible
+   build failure, `20` configuration error, `30` resume blocked, `2` unknown option), not on the visible
    log tail, which a terminal can cut off on a long build. The full log is
    `.harness/runs/<run-id>/scenarios/pde/scenario.log`.
 5. The build regenerates files under `unpackaged/post_ux/` and writes to
@@ -93,8 +93,9 @@ The script adds what the harness does not do (see its source for the exact logic
    would build a different org from the one asked for.
 3. Picks a run id that differs between two builds started in the same second.
 4. Always passes `--keep-orgs`.
-5. On exit (success, failure or Ctrl-C), reverts all churn under those two paths. On
-   Ctrl-C the harness first waits for the running step to clean up after itself.
+5. On exit, reverts all churn under those two paths: on success, on failure, and on Ctrl-C,
+   `kill` or a closed terminal. For those three it passes a Ctrl-C to the harness, which
+   waits for the running step to clean up, and reverts only once the harness has ended.
 
 A script that is killed outright (`kill -9`, a power cut) reverts nothing. The next run or
 `resume` then stops at check 1 and lists the files: look at them, revert them, and run it again.
