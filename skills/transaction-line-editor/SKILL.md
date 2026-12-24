@@ -30,7 +30,7 @@ The line editor is the grid on a quote or order record page where reps add, conf
 group, discount and price lines. This skill covers how an admin configures it in Lightning
 App Builder, how this repo ships that configuration through `templates/flexipages/`, and how
 the editor and the configurator behave at run time on 264, including behaviour measured
-on demo orgs that the Help does not describe.
+on demo orgs that the Help does not describe. It assumes no org access.
 
 Two components exist. The **Sales Transaction Line Editor (STLE)** is the one Salesforce
 recommends; the older **Transaction Line Editor (TLE)** "remains available" but is "no
@@ -43,7 +43,7 @@ longer being enhanced" [Help: ind.qocal_customize_transaction_line_editor]. Help
 `demo org`; `scratch`, a scratch org whose build history was not recorded; `fresh ent-sb0 scratch org`, freshly built from
 this repo with the `ent-sb0` shape; `ent-sb0 harness build`, built by the build harness on that shape; and
 `264.15.6 (USA1016), ent-r1 harness build`, by the harness on the `ent-r1` shape (release 264.15.6 on pod USA1016).
-`[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
+`[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` one whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
 Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 
 ## Quick Rules

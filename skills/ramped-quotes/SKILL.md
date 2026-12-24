@@ -28,7 +28,7 @@ per-segment **price uplift**, **compound** included, right.
 > on the target release. The compound-uplift *engine* (the pricing procedure's `PriceRevision` element) belongs to
 > [price-revision-compound-uplift.md](../pricing-procedures/references/elements/price-revision-compound-uplift.md).
 
-Two distinct ramp mechanisms exist — do not confuse them:
+Two ramp mechanisms exist; do not confuse them:
 
 - **Group ramp** (this skill): one `QuoteLineGroup` per period. The group holds `RampUpliftType`, so uplift can compound;
   compound uplift requires it.
@@ -86,10 +86,9 @@ The legacy `/commerce/` ramp deal is out of scope; routes and shapes:
 
 - **DO NOT** write system-generated / read-only fields on the graph: on the line,
   `EndQuantity`, `NetUnitPrice`, `TotalPrice`; on the Quote, `GrandTotal`,
-  `TotalPrice`, `CalculationStatus`, `QuoteNumber`. They are computed — the call
-  fails if you set them.
+  `TotalPrice`, `CalculationStatus`, `QuoteNumber`. They are computed; setting one fails the call.
 - **DO NOT** set `RampIdentifier` or `SegmentIdentifier` on a line — the ramp
-  actions stamp them ([field-legality.md](references/field-legality.md)).
+  actions stamp them [Open: is a caller write refused?] ([field-legality.md](references/field-legality.md)).
 - **DO NOT** write `RampUpliftType` on `QuoteLineItem`/`OrderItem` via Place — it
   is engine-owned there (rejected as not-writeable even when FLS shows editable). Set it on the ramp **group**
   (Quick Rule 5).
@@ -156,7 +155,7 @@ Poll between calls (Quick Rule 4) and read the groups back before the prices ([v
 % of TCV and the ramp-by-product matrix ([each step](references/build-sequence.md#worked-example-step-by-step)).
 
 Expected compound shape (base 360, uplifts 5/3%): 360 → 378 → 389.34 (applied % 0 → 5 → 8.15). It needs the
-`PriceRevision` engine.
+fully configured `PriceRevision` engine.
 
 ## Validation Checks
 
@@ -164,9 +163,8 @@ Expected compound shape (base 360, uplifts 5/3%): 360 → 378 → 389.34 (applie
 - [ ] The `Yearly` segment 1 sent to EditGroup is **exactly 365 days** and doesn't contain
       29 February; `Custom` used for variable/calendar durations.
 - [ ] `BillingTreatmentId` resolved on each line whose frequency differs from the term
-      unit (Active, account
-      currency, `CanChangeBillingFrequency=true`).
-- [ ] No read-only/system fields written on the graph ([`field-legality.md`](references/field-legality.md)).
+      unit (Active, account currency, `CanChangeBillingFrequency=true`).
+- [ ] No read-only/system fields written on the graph ([field-legality.md](references/field-legality.md)).
 - [ ] `RampUpliftType='Compound'` on the ramp **group** (Quick Rule 5), never on the line;
       per-segment `UnitPriceUplift` set on lines, then repriced with `pricingPref:"Force"`.
 - [ ] `CalculationStatus` polled to a settled state between calls, and every in-org group action's response and records
@@ -174,10 +172,8 @@ Expected compound shape (base 360, uplifts 5/3%): 360 → 378 → 389.34 (applie
 - [ ] Group shape asserted before prices: segment fields set, one segment per period, and in
       multi-schedule mode one `RampScheduleGroup` parent that every segment points at.
 - [ ] Read-back grouped on `RampIdentifier`; every ramped line carries both
-      `RampIdentifier` and `SegmentIdentifier` (proves it went through
-      `groupRampAction`); TCV reconciles.
-- [ ] Compound arithmetic verified against a read-back (applied % compounds on the
-      prior factor).
+      `RampIdentifier` and `SegmentIdentifier` (proves it went through `groupRampAction`); TCV reconciles.
+- [ ] Compound arithmetic verified against a read-back (applied % compounds on the prior factor).
 - [ ] Any mutating run executed against a confirmed **writable** live 264 org.
 
 ### Org read-back
@@ -186,12 +182,11 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
 `--target-org <sf_alias_or_username>` after every build call, not only the last.
 
 - **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
-  terminal value for the org (`CompletedWithTax` or `TaxCalculationSuccess` where tax runs; `CompletedWithPricing` where tax is off,
+  terminal value for the org (`CompletedWithTax` or `TaxCalculationSuccess` where tax runs; `CompletedWithPricing` where estimated tax is off,
   `taxPref` is `Skip` or every line has a negative quantity: `Status` section of that file; any value
   containing `Failed`, `QuoteRequestPartiallySaved`, `PartialSaveSuccess` or an unlisted value is a stop); still unsettled
-  after about 5 minutes is a failure. Then read the
-  `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record
-  `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` (or `AccountId`) before and after: one new quote, so a retry that made two shows. Compare against the request: segment count equals
+  after about 5 minutes is a failure. Then read the `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record
+  `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` (or `AccountId`) before and after: one new quote, so a retry that made two shows (the read by `QuoteId` alone cannot). Compare against the request: segment count equals
   the periods (extra groups are duplicate clones), every segment has `IsRamped`, `SortOrder` and
   `SegmentType`, exactly one `RampScheduleGroup` parent in multi-schedule mode and each segment's
   `ParentQuoteLineGroupId` is its Id, `RampUpliftType` on the group equals the value sent (`Compound` or `Standard`), each segment-1 `RampIdentifier` has one line in every segment (lines = products x periods), and each line's
@@ -216,11 +211,9 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
 - `references/pitfalls.md` — measured detail behind Quick Rules 9 and 10 and the DO NOT list. Read it when a result looks wrong.
 - `references/compound-uplift.md` — quote-side prerequisites for Compound, a read-back check, the unrounded precision. Read it when applying or checking Compound.
 - `references/field-legality.md` — which ramp and pricing line fields are writable on live 264, including `QuoteLineGroup.UnitPriceUplift`. Read it when a call rejects a field.
-- `references/custom-ramp-flow.md` — the Create Ramp Schedule admin flow contract (no inputs on 264), editing a segment's uplift after creation, and ramping products automatically. Read it before customizing the ramp flow.
-- `references/bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to
-  segment 1, what a UI-built bundle ramp carries, assetization shape, the amend/cancel 500 on API-built bundles, renewal
+- `references/custom-ramp-flow.md` — the Create Ramp Schedule flow contract, editing uplift after creation, ramping products automatically. Read it before customizing the ramp flow.
+- `references/bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting it to segment 1, what a UI-built bundle ramp carries, assetization shape, the amend/cancel 500 on API-built bundles, renewal
   rules, lifecycle prerequisites. Read it before amending, cancelling or renewing a ramped bundle.
 - `references/segment-editing-and-recipes.md` — the six `groupRampAction` values, in-org clone, deleting or converting a segment, Browse Catalogs scope, delete limits, configure-then-clone, per-segment attributes, names and dates, trial segment, Flexible Start Dates, a segment-gated rule, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `references/group-action-read-back.md` — expected-state files and queries. Read it before a `DeleteSegment` or `ConvertToNonRampedGroup` call.
-- `references/ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, expected
-  prices and assets, how to verify. Read it for a UI build.
+- `references/ui-group-ramp.md` — a Standard or Compound group ramp in the 264 quote UI, expected prices and assets, how to verify. Read it for a UI build.
