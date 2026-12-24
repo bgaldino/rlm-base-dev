@@ -47,7 +47,7 @@ decides it, the golden tests and how the work is split, in the
    rule in [knowledge-sources.md](references/knowledge-sources.md): the per-area table holds the
    evidence, and the per-rule decision record holds each rule's decision.
 4. **Spike live only what the repo can't answer:** a rule that meets one of the four
-   triggers in [knowledge-sources.md](references/knowledge-sources.md). Everything else is modeled
+   triggers there. Everything else is modeled
    directly and proved at its build gate.
 5. **Golden tests come from the source's own worked examples.** Every expected value
    traces to a cell, a page or a sentence in the source. Recompute calculated values
@@ -55,7 +55,8 @@ decides it, the golden tests and how the work is split, in the
    (cross-rule parity) before trusting them.
 6. **Test past the first placement.** Reprice, order, amend and renew, and read
    attributes as well as prices. A price that is right once can still drift.
-7. **Name the skills each phase reads, and the gaps.** A phase that needed knowledge no skill held becomes a proposed skill or skill
+7. **Name the skills each phase reads, and the gaps.** A phase that needed knowledge no skill held becomes a proposed
+   skill or skill
    extension.
 8. **The plan is reviewed before anything is built.** Present it, stop, and wait for
    approval.
@@ -63,7 +64,7 @@ decides it, the golden tests and how the work is split, in the
    the predictions; `plan.md` is revised to as-built, each change citing its ledger ID
    ([step 9](#9-measure-the-build-against-the-plan)).
 10. **Run the prediction checks before you predict.** Each check in
-    [prediction-checks.md](references/prediction-checks.md) is a step whose omission modified or
+    `prediction-checks.md` is a step whose omission modified or
     refuted a prior plan's prediction, or sharpens a guard that build showed too weak; check 16 applies
     guidance, not a measured miss.
 
@@ -72,12 +73,13 @@ decides it, the golden tests and how the work is split, in the
 - **DO NOT** start building (data plans, CML, procedures, org changes) before the plan
   is approved.
 - **DO NOT** call something in the source an inconsistency until you have read the
-  source's own notes on it. Real inconsistencies become decisions, not silent choices. When a note
-  states a rule and a formula breaks it, recommend the stated rule. When a stated rule breaks a worked example's stated
-  outcome, follow a resolution the source states itself; otherwise recommend a reading that keeps both, and if none does,
-  the stated rule. Unless the source resolves it, put the recommended and the literal reading to the source's owner with
-  their numbers, and don't adopt either before the owner answers
-  ([the full order](references/intake-and-inventory.md#when-the-source-contradicts-itself)).
+  source's own notes on it. Real inconsistencies become decisions, not silent choices. When a note states a rule and a
+  formula breaks it, recommend the stated rule, and keep the formula's cached values only to check the extraction. When a
+  stated rule breaks a worked example's stated outcome, follow a resolution the source states itself; otherwise recommend
+  a reading that keeps both (of several, the one that also keeps the examples' stated reasons), and if none does, the
+  stated rule. Unless the source resolves it, put the recommended and the literal reading to the source's owner with their
+  numbers and the examples the literal one breaks, and don't adopt either before the owner answers
+  ([in full](references/intake-and-inventory.md#when-the-source-contradicts-itself)).
 - **DO NOT** put customer, brand or third-party commercial data in the public repo.
   Decide where the plan and data live (Quick Rule 1). A private plan may name real
   data; this skill and anything public may not.
@@ -89,20 +91,20 @@ decides it, the golden tests and how the work is split, in the
   (`transaction-line-editor` → `runtime-behavior.md`).
 - **DO NOT** plan CCI or build-harness work in a git worktree; use the main checkout
   or a regular clone, with separate orgs and file ownership
-  ([session-orchestration.md](references/session-orchestration.md) Rule 2).
+  (`session-orchestration.md` Rule 2).
 - **DO NOT** let a test pass on configuration with rules off. Place quotes with
   configuration rules on, and assert each rejection's own message.
 - **DO NOT** assume a source's lifecycle examples can run in the order it lists them. Replay them as
   a dated sequence first. Whether a change dated before an existing later change is refused is open, so an example that
-  depends on it is a live check; on a ramped asset it's refused either way (traced, and measured with a future renewal), and that case is a decision
+  depends on it is a live check; on a ramped asset it's refused either way (traced, and measured with a future
+  renewal), and that case is a decision
   ([evidence](references/intake-and-inventory.md#lifecycle-examples-as-a-dated-sequence)).
 
 ## Entry Conditions
 
 | Situation | Use this skill? | Instead / also |
 |---|---|---|
-| "Model this spreadsheet / store / price list in Revenue Cloud" | Yes | — |
-| "Write a build plan for this demo", from an external source | Yes | — |
+| "Model this spreadsheet / store / price list in Revenue Cloud"; "write a build plan for this demo" with an external source | Yes | — |
 | Revising a plan after review | Yes | Keep the decision log and evidence log intact |
 | Modeling or building the catalog | No | `product-catalog-modeling`, then `sfdmu-data-plans` to load it |
 | Building pricing | No | `pricing-setup`, `pricing-procedures`, `pricing-wiring`, `expression-sets` |
@@ -123,8 +125,8 @@ decides it, the golden tests and how the work is split, in the
 
 - [plan-template.md](assets/plan-template.md): read when writing the plan. Section order, what each section must hold,
   and a self-review checklist.
-- [intake-and-inventory.md](references/intake-and-inventory.md): read for steps 1 and 2, or when the source contradicts
-  itself.
+- [intake-and-inventory.md](references/intake-and-inventory.md): read for steps 1 and 2: what each intake answer changes,
+  what to list per source type, a source that contradicts itself, lifecycle examples as a dated sequence.
 - [concept-map.md](references/concept-map.md): read when mapping. Common commercial concepts, the feature to try first,
   the skill that covers it, and rounding.
 - [knowledge-sources.md](references/knowledge-sources.md): read when deciding which rules need a live org. The decision
@@ -132,9 +134,10 @@ decides it, the golden tests and how the work is split, in the
 - [org-truth-probe.md](references/org-truth-probe.md): read when running the read-only
   [`org_truth.py`](scripts/org_truth.py) (step 4).
 - [prediction-checks.md](references/prediction-checks.md): read before writing decisions, the rule decision record,
-  spikes and goldens. Checks a prior build's measurements showed the planner must run.
+  spikes and goldens. Checks a prior build showed the planner must run.
 - [golden-tests.md](references/golden-tests.md): read when writing the golden tests.
-- [phases-and-repeat.md](references/phases-and-repeat.md): read for steps 6 and 7.
+- [phases-and-repeat.md](references/phases-and-repeat.md): read for steps 6 and 7: decisions, phases, route
+  prerequisites, and the pack or flag that repeats the build.
 - [build-order.md](references/build-order.md): read when ordering phases. The cross-domain prerequisite graph, each edge
   cited or tagged `[inferred]`, refresh triggers, and a cross-check against `prepare_rlm_org`.
 - [acceptance-chain.md](references/acceptance-chain.md): read when writing the end-to-end goldens, quote to renewal.
@@ -162,18 +165,19 @@ who answers what the source *means*.
   and legend colors, and how to capture a store: read it first.
 - **Number the rules.** A rule is one behavior the source states and that can be tested on its own. Use the source's own
   IDs, or give each one an ID. The register goes in the plan's section 3.0 (`plan-template.md`);
-  the mapping, the rule decision record and the golden tests all refer to these IDs, so the counts agree.
+  everything after it refers to these IDs, so the counts agree.
 
 ### 3. Map each concept to Revenue Cloud
 
-Use [concept-map.md](references/concept-map.md). For every concept, write the feature to try first
+Use `concept-map.md`. For every concept, write the feature to try first
 and the skill that covers it, and keep the source's own numbers next to it. Write down the
-source's order of application and where it rounds, decide where the build rounds, and add a golden case off the source's own
+source's order of application and where it rounds, decide where the build rounds, and add a golden case off the
+source's own
 examples that would show a rounding difference ([how](references/concept-map.md#order-of-application-and-rounding)).
 
 ### 4. Decide each rule's knowledge source
 
-Use [knowledge-sources.md](references/knowledge-sources.md). Run the coverage sweep, then apply the
+Use `knowledge-sources.md`. Run the coverage sweep, then apply the
 decision rule. The plan gets both records of Quick Rule 3. A rule can carry two decisions, for example
 **Repo** on a new sale and **Live (c)** on an amendment.
 
@@ -183,35 +187,37 @@ prediction checks 1–4 first: a measurement covers only the shape and route it 
 **Read the org first.** Before a plan relies on what an org has, read it:
 `python3 skills/implementation-planning/scripts/org_truth.py --target-org <sf_alias_or_username>`. The script only reads.
 `unreadable` is not "none", and it does not judge freshness or index readiness: run `check_decision_table_freshness` and
-`check_search_index_readiness`. Read an MCP row as configured, not served. Sections, flags and exit codes: [org-truth-probe.md](references/org-truth-probe.md).
+`check_search_index_readiness`. Read an MCP row as configured, not served. Sections, flags and exit codes:
+`org-truth-probe.md`.
 
 ### 5. Golden tests
 
-Read [golden-tests.md](references/golden-tests.md#5-golden-tests): the sets per area and how they line up with the
-acceptance chain.
+Read [golden-tests.md](references/golden-tests.md): the sets per area, and how they line up with the acceptance chain.
 
 ### 6. Decisions, phases, sessions, skills
 
 Write these in the template's order ([full text](references/phases-and-repeat.md#6-decisions-phases-sessions-skills)).
-- **Decisions:** each one decided or recommended, with the alternative; recommendations and fallbacks checked against the Quick Rules of the domain
+- **Decisions:** each one decided or recommended, with the alternative; recommendations and fallbacks checked against
+  the Quick Rules of the domain
   skills it touches. A decision that depends on a marker or flag names what sets it, on every path that creates the
   record. Run prediction checks 5–8.
 - **Phases:** each with a gate and its skills, ordered by `build-order.md`. Record each
   `[inferred]` or unstated edge the order relies on as a decision.
 - **Route prerequisites:** a spike that chooses between routes lists what each needs from the catalog and the model; the
   catalog phase waits for it or builds them all, and the dependency line shows that edge.
-- **Sessions:** see `session-orchestration.md`.
-- **Skills and gaps:** a phase-by-skill matrix, and each gap proposed as a skill or extension, drafted after the phase
+- **Sessions, skills and gaps:** `session-orchestration.md`, a phase-by-skill matrix, and each gap proposed as a skill
+  or extension, drafted after the phase
   that exercises it, so it holds measured facts.
 
 ### 7. How the build repeats
 
 Decide how the finished build is loaded again on a new org, and write it into the
-plan. Read [the detail](references/phases-and-repeat.md#7-how-the-build-repeats) before planning the loader.
+plan. Read [this](references/phases-and-repeat.md#7-how-the-build-repeats) before planning the loader.
 - **Overlay pack (private first):** one folder outside the public tree with the build's data plans, constraint models,
   procedure overlays, metadata and a manifest. The repo ships no pack format or
-  loader: plan them as build work, to the contract in [overlay-pack](../overlay-pack/SKILL.md). **Write the loader at the
-  end of the catalog phase and extend it at each later gate.** After every deploy, query the org for the components.
+  loader: plan them as build work, to the contract in [overlay-pack](../overlay-pack/SKILL.md). **Write the loader at
+  the end of the catalog phase and extend it at each later gate.** After every deploy, query the org for the
+  components.
 - **Feature flag (public):** the same content in the repo, behind a flag (`repo-integration`, `cci-orchestration`).
 - **Flow or task only:** when the build is small enough to live in one task.
 
@@ -228,19 +234,17 @@ audit, and edits on a copy, with the blind plan kept unchanged
 ### 9. Measure the build against the plan
 
 Keep a verification ledger with `scripts/ledger.py`, run from the
-plan's folder. Read [the ledger rules](references/measuring-the-build.md#the-verification-ledger) first, and to score a later blind
+plan's folder. Read [the ledger rules](references/measuring-the-build.md#the-verification-ledger) first, and to score
+a later blind
 regeneration.
 - **Freeze the plan at approval.** Copy it to `plan-as-approved.md` and commit the copy; `init --plan` reads that copy.
-  `plan.md` then tracks the build (Quick Rule 9).
 - Each row gets an origin and an outcome (`affirmed`, `modified`, `refuted`, `inconclusive`) with its evidence.
 - Findings never go into `plan-as-approved.md`, so the predictions stay measurable. A refuted skill claim is fixed in
-  that skill ([knowledge-sources.md](references/knowledge-sources.md#after-the-build)).
+  that skill (`knowledge-sources.md` → After the build).
 
 ## Examples
 
-Examples 1 and 2 [in full](references/worked-examples.md).
-
-**Example 1 — a pricing workbook**.
+**Example 1 — a pricing workbook** ([1 and 2 in full](references/worked-examples.md)).
 - **Mapping:** bundles → configurable bundles with component groups; options → attributes or components; tiers → volume
   and tier discounts.
 - **Knowledge sources:** sweep each area; don't carry a decision over from another plan or release.
@@ -248,7 +252,8 @@ Examples 1 and 2 [in full](references/worked-examples.md).
 
 **Example 2 — a public web store**.
 - **Mapping:** one configurable root per model plus a root per preset; options as attributes with attribute-based price;
-  service plans as bundle components with their own selling models, unless a plan must be renewed alone, or is required or evergreen and must be canceled alone;
+  service plans as bundle components with their own selling models, unless a plan must be renewed alone, or is
+  required or evergreen and must be canceled alone (then it is its own line);
   option exclusions and dependencies as CML.
 - **Golden tests:** every preset price, sample custom configurations, and allowed and disallowed options through the
   configure API with rules on.
@@ -261,8 +266,10 @@ Cloud do this?" is this skill, starting with the intake questions.
 
 Before presenting the plan:
 
-- Every skill named in the plan exists (this one may still be on an unmerged branch). Run from the Foundations repo root with `PLAN` set to the plan's path (it may be in a private repo). The first
-  command lists every hyphenated name in backticks that is not a skill (check single-word names by eye); the second lists
+- Every skill named in the plan exists (this one may still be on an unmerged branch). Run from the Foundations repo
+  root with `PLAN` set to the plan's path (it may be in a private repo). The first
+  command lists every hyphenated name in backticks that is not a skill, to check by hand (single-word names by eye);
+  the second lists
   every `.md` file named: look up the skill of any printed without one, then check it with `ls`.
 
   ```bash
