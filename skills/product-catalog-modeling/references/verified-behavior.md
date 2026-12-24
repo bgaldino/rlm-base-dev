@@ -2,7 +2,7 @@
 
 Read this when searching, sorting or translating catalog data through the PCM and Connect APIs, or when
 testing a partner user's bundle configure. Results of runs on sale, order, asset and renewal behavior sit next to
-their rules in the other sub-files. Tag meanings and org kinds are defined in `SKILL.md` (the paragraph that opens the skill).
+their rules in the other sub-files. Tag meanings and org kinds are defined in [`source-tags.md`](source-tags.md).
 
 ## 1. Searching and sorting products through the API
 

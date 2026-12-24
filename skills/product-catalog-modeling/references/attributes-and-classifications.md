@@ -104,51 +104,10 @@ deactivation, value add/remove and default changes, but **not** attributes under
 class, or newly added attributes. [Help: ind.product_configurator_sync_cml_and_pcm.htm]
 Adding an attribute a rule must read is therefore a CML change too (`constraint-models`).
 
-## Adding attributes to an existing product
+## Adding and loading attributes
 
-A product with `BasedOnId` null has no classification, so it cannot carry attributes. Order
-for giving such a product picklist attributes (sf CLI `data create record` or any API):
-
-1. `AttributePicklist` as `Draft`. **`Code` is required.**
-2. `AttributePicklistValue` rows (`Name`, `Code`, `DisplayValue`, `Value`, `Sequence`, `IsDefault`, `Status = Active`, `PicklistId`).
-3. Activate the picklist (`Status = Active`).
-4. `AttributeDefinition` with `DataType = Picklist` and `PicklistId`.
-5. `ProductClassification` (`Name`, `Code`), then activate it.
-6. Optional grouping: `AttributeCategory` (`Name`, `Code`), plus one `AttributeCategoryAttribute`
-   per attribute definition linking it to the category.
-7. `ProductClassificationAttr` per attribute. **`Name` is required.** Set `AttributeCategoryId`
-   **at insert** (it is create-only; to add it later, delete and recreate the row), `DefaultValue`
-   to the default picklist value's `Value`, `IsPriceImpacting`, `Sequence` and `Status = Active`.
-8. Set `Product2.BasedOnId` to the classification.
-
-Setting `BasedOnId` on a product created no `ProductAttributeDefinition` rows (count 0), yet a quote placed
-on it carried a `QuoteLineItemAttribute` for the classification's attribute at its default value
-[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
-
-Use a Number picklist for numeric choices. No `ProductAttributeDefinition` row is needed: the
-product inherits from its classification, so add one only to override a value for that product.
-
-Moving the default of a picklist is an `IsDefault` change on two `AttributePicklistValue` rows
-(Wait for: none; the write is synchronous). In
-Apex, setting one value false and another true in one DML raised `UNKNOWN_EXCEPTION`, and so did
-setting a second value true while the first stayed true; two separate updates (unset, then set)
-worked. One REST `composite/sobjects` PATCH worked when it listed the value to unset first and the
-value to set second, with `allOrNone` true. Read it back with
-`SELECT Id, IsDefault FROM AttributePicklistValue WHERE PicklistId='<id>'` and expect exactly one
-`IsDefault = true`, on the intended Id. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-This moves only the picklist rows. `ProductClassificationAttr.DefaultValue` (step 7) and a product
-attribute's default are separate edits that do not follow it (see **Changes do not cascade**), and
-a CML `@(defaultValue)` is separate again (`constraint-models` -> `measured-cml-behavior.md`).
-[Open: whether the configurator's runtime default follows the picklist `IsDefault`, the
-classification `DefaultValue`, or both; not measured.]
-
-## Loading attributes
-
-Measured on a 264 build of one PCM plan (the QuantumBit plan does not need a second pass; see [`SKILL.md`](../SKILL.md#loading-the-model)): after the **first** SFDMU insert on a fresh org,
-classification attributes' `AttributeNameOverride` and `IsRequired` held the attribute definition's values rather than the plan's;
-a second, update pass applied the plan's values. [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] Run `scripts/check_classification_attrs.py` after the load and follow `catalogs-and-loading.md` step 5; one pass is enough for QuantumBit [Measured: 2026-11-23, 264, org kind not recorded]. Traced explanation: on **insert** of a classification attribute the platform copies the attribute definition's `IsRequired`, `DefaultValue`, descriptions, help text and name (`AttributeNameOverride`) into the new row (overwriting a supplied value when the definition's is valid), except for a row that overrides an inherited attribute; an **update** copies nothing, so the stored values stay and a later pass does not reset them. No equivalent copy was found for `ProductAttributeDefinition`. [Platform behaviour, traced] `IsComponentRequired` and `MinBundleComponents` take no value from a definition: no defaulting was found in their save checks (entity defaults not read) (see [`bundles-and-cardinality.md`](bundles-and-cardinality.md#two-kinds-of-cardinality)). A first insert with values that differed from the definition's stored the definition's values in all five fields
-(`AttributeNameOverride`, `DefaultValue`, `Description`, `HelpText`, `IsRequired`) [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org], and `ProductAttributeDefinition` was not copied [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Number attributes with a min and max and a blank default were refused (the default must be between min and max) [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]; give them a default.
-
-`ProductAttributeDefinition.AttributeCategoryId` and `ProductClassificationAttr.AttributeCategoryId`
-are create-only: a row first inserted without its category keeps it blank on reload.
-[Repo: [sfdmu-data-plans/references/reload-and-status-objects.md](../../sfdmu-data-plans/references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org) → *Reloading a Plan Into a Live Org*]
+Giving attributes to a product that has none, moving a picklist default, and what a load does to classification attribute values are in
+[`product-catalog-loading`](../../product-catalog-loading/SKILL.md):
+[`editing-in-an-org.md`](../../product-catalog-loading/references/editing-in-an-org.md) (an edit in an org) and
+[`plan-loading.md`](../../product-catalog-loading/references/plan-loading.md#loading-attributes) (a plan load). For the design: `AttributeCategoryId` on
+`ProductAttributeDefinition` and `ProductClassificationAttr` is create-only, so decide the attribute category before the rows exist.

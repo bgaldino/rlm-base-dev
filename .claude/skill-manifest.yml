@@ -411,6 +411,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - pricing-wiring
+        - product-catalog-loading
         - product-catalog-modeling
         - quote-negotiation-rounds
         - ramped-quotes
@@ -800,7 +801,7 @@ foundations:
     - id: product-catalog-modeling
       path: skills/product-catalog-modeling/SKILL.md
       min_door: "knowledge"
-      full_doors: "build"
+      full_doors: "workstation"
       purpose: "Turn commercial offerings into a PCM catalog model: product vs attribute vs component, bundles and cardinality, classifications and attribute overrides, selling models, IsAssetizable/IsSoldOnlyWithOtherProds, catalogs, categories and Family"
       consumed_by_pmos: []
       sub_skills:
@@ -813,6 +814,10 @@ foundations:
         - skills/product-catalog-modeling/references/discovery-and-clone.md
         - skills/product-catalog-modeling/references/attribute-measured-behavior.md
         - skills/product-catalog-modeling/references/catalog-measured-behavior.md
+        - skills/product-catalog-modeling/references/discovery-queries.md
+        - skills/product-catalog-modeling/references/modeling-decisions.md
+        - skills/product-catalog-modeling/references/open-questions.md
+        - skills/product-catalog-modeling/references/source-tags.md
       related_skills:
         - advanced-approvals
         - asset-lifecycle-changes
@@ -820,12 +825,12 @@ foundations:
         - decision-tables
         - pricing-procedures
         - pricing-setup
+        - product-catalog-loading
         - promotions
         - quote-negotiation-rounds
         - ramped-quotes
         - sfdmu-data-plans
         - skill-authoring
-        - transaction-line-editor
       provenance: grounded in the 264 Help and dev-guide snapshots plus repo skills; load facts measured on live 264 builds 2026-11; sale, order, asset and renewal behavior measured on scratch orgs 2026-11-26; product search 2026-11-27; uncategorized-product findability 2026-11-26, confirmed through the list and search APIs 2026-11-28
       caveats:
         - "Some runtime behaviours are still open and need live verification (a static kit's child with several selling-model options, invoices of a static kit, the mismatch message blocking save or Place, sort rules with the gate on); SKILL.md → Open questions lists them"
@@ -853,6 +858,7 @@ foundations:
       related_skills:
         - advanced-approvals
         - decision-tables
+        - product-catalog-loading
         - product-catalog-modeling
         - ramped-quotes
         - troubleshooting
@@ -1347,6 +1353,26 @@ foundations:
         - billing-setup
         - collections
         - rlm-business-apis
+
+    - id: product-catalog-loading
+      path: skills/product-catalog-loading/SKILL.md
+      version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
+      purpose: 'Load a product catalog into an org, edit it there, rebuild the catalog search index, set up browsing and qualification, and clone products (deep clone) in Revenue Cloud Product Catalog Management (PCM), and read each change back. Covers turning a catalog model into a data plan, load order, the classification attribute check and when a second pass is needed, attributes and picklist defaults changed on a live org, product images (DisplayUrl), searchable and filterable fields, Full and Partial index rebuilds, and guided selection. Use when Place says "Could not find product", a loaded product does not show in search, a load left attribute values wrong, or a category became its own parent. Use product-catalog-modeling to decide what the catalog should be, sfdmu-data-plans for export.json, externalIds and passes, and quote-negotiation-rounds to clone a quote.'
+      consumed_by_pmos: []
+      sub_skills:
+        - skills/product-catalog-loading/references/browsing-setup.md
+        - skills/product-catalog-loading/references/deep-clone.md
+        - skills/product-catalog-loading/references/editing-in-an-org.md
+        - skills/product-catalog-loading/references/plan-loading.md
+        - skills/product-catalog-loading/references/search-index.md
+      related_skills:
+        - decision-tables
+        - product-catalog-modeling
+        - quote-negotiation-rounds
+        - sfdmu-data-plans
+        - transaction-line-editor
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.

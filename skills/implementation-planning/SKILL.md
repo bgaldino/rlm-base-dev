@@ -104,7 +104,7 @@ decides it, the golden tests and how the work is split, in the
 |---|---|---|
 | "Model this spreadsheet / store / price list in Revenue Cloud"; "write a build plan for this demo" with an external source | Yes | — |
 | Revising a plan after review | Yes | Keep the decision log and evidence log intact |
-| Modeling or building the catalog | No | `product-catalog-modeling`, then `sfdmu-data-plans` to load it |
+| Modeling or building the catalog | No | `product-catalog-modeling`, then `product-catalog-loading` |
 | Building pricing | No | `pricing-setup`, `pricing-procedures`, `pricing-wiring`, `expression-sets` |
 | Building configuration rules, or sizing quantities from answers | No | `constraint-models` → `quantities-from-attributes.md` |
 | Building the approval matrix | No | `advanced-approvals` |
