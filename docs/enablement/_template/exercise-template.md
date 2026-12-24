@@ -12,7 +12,7 @@ authors:
   - Brian Galdino
 data_shape: qb                  # Which dataset this exercise assumes (qb | mfg | q3)
 prerequisites:
-  - prepare_rlm_org flow completed
+  - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`, a one-day org unless you raise `days`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
   - QuantumBit catalog loaded (qb=true)
 ---
 
@@ -85,6 +85,6 @@ The auto-gen reads the structure literally — keep section headers consistent.
 
 - Use **QuantumBit catalog** product names and SKUs in all data references. Look them up in `datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv`.
 - For pricing-specific data (price books, adjustment schedules), use names from `datasets/sfdmu/qb/en-US/qb-pricing/`.
-- Screenshots: capture against an org provisioned by `cci flow run prepare_rlm_org` so visuals match user environment.
+- Screenshots: capture against an org built by the `prepare_rlm_org` flow, through the build harness (`python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`; the org lasts one day unless you raise `days`, see `docs/guides/build-harness.md`), so visuals match user environment.
 - New features that depend on org setup not in `prepare_rlm_org` should call out the prerequisite explicitly at the top of the feature section.
 - "Carry-forward features" list keeps each release exercise scoped to net-new content. Readers reference prior-release exercise PDFs in the historical archive (`docs/enablement/258/` and earlier) for stable features.

@@ -39,10 +39,16 @@ cci task run enable_constraints_settings --org my-scratch
 cci task run configure_revenue_settings --org my-scratch
 cci task run configure_core_pricing_setup --org my-scratch
 cci task run configure_product_discovery_settings --org my-scratch
-
-# As part of the full org build
-cci flow run prepare_rlm_org --org my-scratch
 ```
+
+The full org build runs them too. The [build harness](../../../../docs/guides/build-harness.md#before-the-first-build)
+creates a scratch org, builds it, and can `resume` a build that fails at one of these steps:
+
+```bash
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+```
+
+The org lasts one day unless you raise `days`. With plain CumulusCI, which can't resume, it is `cci flow run prepare_rlm_org --org my-scratch`.
 
 ### Via Robot Framework directly
 
@@ -178,4 +184,4 @@ All tests detect current state before making changes:
 
 ## Generated Output
 
-Running any test produces log and report files in `robot/rlm-base/results/` (or `--outputdir`). On failure, screenshots are saved automatically. This directory is in `.gitignore`; do not commit its contents. To remove local run artifacts: `rm -f robot/rlm-base/results/*`.
+Each setup task above writes a run's log and report files to a new `robot/rlm-base/results/<suite>_<timestamp>/` folder, stamped in local time (its `outputdir` option sets the parent). A direct `robot` run, and the generic `robot` CCI task, write straight into their output folder and replace what the last run left there. On failure, screenshots are saved automatically. This directory is in `.gitignore`; do not commit its contents. To remove local run artifacts: `rm -rf robot/rlm-base/results/*`.

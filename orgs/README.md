@@ -4,8 +4,10 @@ Standard scratch-org definitions live here (`orgs/*.json`) and in `orgs/internal
 for instance-specific shapes. Trialforce template pointers are separate — see
 [`orgs/tfid/README.md`](tfid/README.md).
 
-**Building your own scratch org?** Use `ent` (`cci org scratch ent <alias>`), or `dev` for a
-Developer Edition org. The files in `orgs/internal/` pin a Salesforce instance, which
+**Building your own scratch org?** Use `ent`, or `dev` for a Developer Edition org. The
+[build harness](../docs/guides/build-harness.md#before-the-first-build) creates and builds one
+(scenario `ent-default` or `dev-default`; the org lasts one day unless you raise `days`); `cci org scratch ent <alias>` only registers one, which
+CumulusCI creates, unbuilt, on first use. The files in `orgs/internal/` pin a Salesforce instance, which
 needs a Dev Hub that can create orgs there (assume yours cannot), and
 the `orgs/tfid/*` files point at Trialforce templates you cannot create orgs from without
 access to them. The instance-pinned and template rows in the tables below are for maintainers.

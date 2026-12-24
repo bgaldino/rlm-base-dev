@@ -767,7 +767,7 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             'A direct path naming no real field must be recorded, not passed over: ' +
             noSuchOwnField.unresolvedPaths);
 
-        // A blank FieldPath reaches the same lookup as get('') and must not pass either.
+        // A column with no FieldPath and no FieldName resolves to no field and must not pass.
         RLM_DecisionTableManagerController.Contributors blankPath =
             new RLM_DecisionTableManagerController.Contributors();
         RLM_DecisionTableManagerController.recordContributor(
@@ -2190,5 +2190,85 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             Assert.fail('Fixture missing: no decision table with an sObject source in this org.');
         }
         Assert.isTrue(missing.isEmpty(), 'readsObjects lacks the source for: ' + String.join(missing, ', '));
+    }
+
+    // A column whose FieldPath is a lookup's RELATIONSHIP name (FalloutQueue for the
+    // field FalloutQueueId) is a same-object column, not a gap; a name that is neither a
+    // field nor a relationship is still refused.
+    @isTest
+    static void aRelationshipNameResolvesToItsLookupField() {
+        Map<String, SObjectType> allTypes = Schema.getGlobalDescribe();
+
+        // The fallback returns the lookup field the relationship belongs to, not just any field.
+        Map<String, SObjectField> contactFields = Contact.SObjectType.getDescribe().fields.getMap();
+        Assert.areEqual(Contact.AccountId,
+            RLM_DecisionTableManagerController.fieldByNameOrRelationship(contactFields, 'Account'),
+            'Contact.Account resolves to Contact.AccountId.');
+        Assert.areEqual(Contact.AccountId,
+            RLM_DecisionTableManagerController.fieldByNameOrRelationship(contactFields, 'AccountId'),
+            'The field name resolves directly.');
+        Assert.isNull(
+            RLM_DecisionTableManagerController.fieldByNameOrRelationship(contactFields, 'NoSuchRelationship'),
+            'A name that is neither a field nor a relationship resolves to nothing.');
+
+        RLM_DecisionTableManagerController.Contributors lookupColumn =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            lookupColumn, 'Contact', 'null', 'Account', allTypes);
+        Assert.isTrue(lookupColumn.unresolvedPaths.isEmpty(),
+            'Contact.Account is the relationship of AccountId: ' + lookupColumn.unresolvedPaths);
+        Assert.isTrue(lookupColumn.objects.isEmpty(), 'A same-object column adds no dependency.');
+
+        // A relationship name works as a hop. DomainObject is 'null' so the only way
+        // Account reaches the objects is the walk itself.
+        RLM_DecisionTableManagerController.Contributors hop =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            hop, 'Contact', 'null', 'Account.Name', allTypes);
+        Assert.isTrue(hop.unresolvedPaths.isEmpty(), 'Relationship hop: ' + hop.unresolvedPaths);
+        Assert.isTrue(hop.objects.contains('Account'), 'The hop is a dependency: ' + hop.objects);
+
+        // And as the terminal of a dotted path: Owner is the relationship of
+        // Account.OwnerId. The walk returns null when the terminal does not resolve.
+        Assert.areEqual(new List<String>{ 'Account' },
+            RLM_DecisionTableManagerController.traversedObjects('AccountId.Owner', contactFields),
+            'A relationship-name terminal resolves.');
+        RLM_DecisionTableManagerController.Contributors terminal =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            terminal, 'Contact', 'null', 'Account.Owner', allTypes);
+        Assert.isTrue(terminal.unresolvedPaths.isEmpty(),
+            'Relationship terminal: ' + terminal.unresolvedPaths);
+        Assert.isTrue(terminal.objects.contains('Account'),
+            'The hop before the terminal is a dependency: ' + terminal.objects);
+
+        // The field name still wins, and a missing name is still a gap.
+        RLM_DecisionTableManagerController.Contributors byField =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            byField, 'Contact', 'null', 'AccountId', allTypes);
+        Assert.isTrue(byField.unresolvedPaths.isEmpty(), 'Field name: ' + byField.unresolvedPaths);
+
+        RLM_DecisionTableManagerController.Contributors missing =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            missing, 'Contact', 'null', 'NoSuchRelationship', allTypes);
+        Assert.areEqual(1, missing.unresolvedPaths.size(),
+            'A name that is neither a field nor a relationship is still refused.');
+
+        // Two hops, both relationship names, from Contact: Account (AccountId) then Owner
+        // (OwnerId), then the Name terminal. Each hop must resolve through the fallback
+        // and add its target object, in order. [Measured: 2026-12-24, 264 scratch org;
+        // this test passes there. The live refresh round trip covered the same-object column only.]
+        Assert.areEqual(new List<String>{ 'Account', 'User' },
+            RLM_DecisionTableManagerController.traversedObjects('Account.Owner.Name', contactFields),
+            'A two-hop relationship-name path resolves both objects.');
+        RLM_DecisionTableManagerController.Contributors twoHop =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            twoHop, 'Contact', 'null', 'Account.Owner.Name', allTypes);
+        Assert.isTrue(twoHop.unresolvedPaths.isEmpty(), 'Two-hop path: ' + twoHop.unresolvedPaths);
+        Assert.isTrue(twoHop.objects.contains('Account') && twoHop.objects.contains('User'),
+            'Both hops are dependencies: ' + twoHop.objects);
     }
 }

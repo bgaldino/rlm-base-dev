@@ -262,7 +262,7 @@ pip --version
 python scripts/ai/gate_python.py
 ```
 
-Building orgs does not need this venv; it matters if you contribute changes, because it is the interpreter for the pre-merge gate. You don't need to activate it to run the gate. `.envrc` selects the pyenv Python and doesn't activate `.venv`, so `python scripts/ai/pr_gate.py --base origin/main` starts under the pyenv Python (until direnv is set up, per [dev-environment-setup.md §5](dev-environment-setup.md#5-replicating-on-a-new-workstation), `pyenv exec python scripts/ai/pr_gate.py --base origin/main` does the same). When that interpreter lacks a selected check's dependency, the gate re-runs itself under this `.venv` (also from a git worktree) and prints a `note:` line saying so. If the venv is missing or incomplete, the note names the problem and the affected checks report `MISSING-DEP`.
+Building an org with the [build harness](build-harness.md#before-the-first-build) needs a Python that has PyYAML, and this venv does: run the harness with `.venv/bin/python`. A bare `cci flow run` does not need the venv when CumulusCI is installed with pipx (Step 7). The venv also matters if you contribute changes, because it is the interpreter for the pre-merge gate. You don't need to activate it to run the gate. `.envrc` selects the pyenv Python and doesn't activate `.venv`, so `python scripts/ai/pr_gate.py --base origin/main` starts under the pyenv Python (until direnv is set up, per [dev-environment-setup.md §5](dev-environment-setup.md#5-replicating-on-a-new-workstation), `pyenv exec python scripts/ai/pr_gate.py --base origin/main` does the same). When that interpreter lacks a selected check's dependency, the gate re-runs itself under this `.venv` (also from a git worktree) and prints a `note:` line saying so. If the venv is missing or incomplete, the note names the problem and the affected checks report `MISSING-DEP`.
 
 > **Install the gate requirements even if you install CumulusCI via pipx (recommended, Step 7).** pipx keeps CCI in its own isolated environment, so the CCI you run day to day doesn't come from this venv. The gate does: without `cumulusci` and the other requirements here, `pr_gate.py` reports `MISSING-DEP` for a check whose dependency is absent, and a change to any `.md` file fails the gate for a setup reason. When `DEPS` in `scripts/ai/pr_gate.py` changes, rerun the install command above (`scripts/bash/update-toolchain.sh` does this for you).
 
@@ -357,7 +357,7 @@ For scratch-org creation, authenticate the Dev Hub separately in Salesforce CLI:
 sf org login web --alias devhub --set-default-dev-hub --instance-url https://login.salesforce.com
 ```
 
-Create the target scratch org using the [org-operations quick start](org-operations.md#create-a-scratch-org); `cci org scratch` registers its CCI alias.
+Once Step 11 passes, create and build the target scratch org using the [org-operations quick start](org-operations.md#create-a-scratch-org); the build harness it uses creates the org and registers its CCI alias.
 
 ### Step 11 — Verify the full setup
 

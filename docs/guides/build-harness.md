@@ -97,10 +97,38 @@ the key has to be set in `cumulusci.yml`.
 The workspace (`scenarios/<scenario_id>/cci_project/`) links most repo entries
 to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
-so concurrent runs (each with its own `--run-id`) do not share Robot's
-`output.xml`. Other steps that write into linked repo folders (SFDMU
+so each run (with its own `--run-id`) keeps its own Robot output, one
+`<suite>_<timestamp>/` folder per suite run. That timestamp is the machine's local time; the
+harness's own run and workspace stamps are UTC. Other steps that write into linked repo folders (SFDMU
 `export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
+
+## Before the first build
+
+- **Start from the root of a regular `git clone`**, not a git worktree or a zip download.
+- **Use a Python that has PyYAML.** `harness.py` stops with `No module named 'yaml'` without it. The
+  `.venv` from [local installation, Step 6](local-installation.md#step-6--create-and-activate-a-virtual-environment-venv)
+  has it: write `.venv/bin/python` where the commands say `python`. That changes only the Python that
+  runs the harness. Activating the venv also puts its own `cci` first on `PATH`, and the build then
+  uses that copy instead of the pipx one. If you installed CumulusCI in the venv and not with pipx,
+  do activate it: the harness runs the `cci` it finds on `PATH`. The [Docker image](../../docker/README.md)'s `python` has PyYAML.
+- **Log in to a Dev Hub and make it the default** ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
+- **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
+  take an org you already have. The report printed at the end shows the CCI alias
+  under **Scenarios**, as ``(org `<alias>`)``. The Salesforce CLI alias is `rlm-base__<alias>`.
+- **The org lasts one day.** Every shipped scenario sets `days` to `1`, and `--keep-orgs` only stops the
+  harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
+  raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
+- **Pass `--keep-orgs` to `resume` as well.** `resume` does not remember it from `run`, and without it a
+  successful resume deletes the org.
+- **It asks nothing.** `run` checks the feature flags and the setup (`validate_setup`), then creates the org
+  and builds it, with no confirmation.
+- **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
+  under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
+  `checkpoint.json` in that scenario folder, the build stopped before its first step ended: it can't
+  resume, so start a new `run`. Before you commit anything, check that a stopped data load left no access
+  token in a tracked file:
+  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run).
 
 ## Commands
 
@@ -351,7 +379,7 @@ Each run writes:
 - `scenarios/<scenario_id>/checkpoint.json`
 - `scenarios/<scenario_id>/build_provenance.json`
 - `scenarios/<scenario_id>/scenario.log`
-- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario's last Robot-backed step (kept when the workspace is removed)
+- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario, one `<suite>_<timestamp>/` folder per setup-suite run, retries included (kept when the workspace is removed)
 
 `build_provenance.json` includes:
 

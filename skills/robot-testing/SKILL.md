@@ -177,8 +177,8 @@ assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents
 
 - `robot --dryrun robot/rlm-base/tests/setup/<suite>.robot` resolves keywords and syntax only;
   it is never verification of a behavioral change (see **Verification**).
-- `python scripts/ai/check_robot_session_urls.py` exits 0 on the Robot results of a live run
-  (no session URL in `output.xml` or `log.html`).
+- `python scripts/ai/check_robot_session_urls.py <results dir>` exits 0 on the Robot results of a
+  live run (no session URL in `output.xml` or `log.html`). Name the folder: only then does an empty one fail.
 - `python -m pytest -q tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
   (no org) reports the Chrome and driver pair.
 - Review: no `//` in Robot JavaScript, no authenticated URL in a variable or argument, and a

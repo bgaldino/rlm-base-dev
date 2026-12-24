@@ -26,7 +26,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/reorder_app_launcher.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -55,7 +55,7 @@ class ReorderAppLauncher(BaseSalesforceTask):
             "required": False,
         },
         "outputdir": {
-            "description": "Directory for Robot output (log.html, report.html, output.xml).",
+            "description": "Parent directory for Robot output; each run gets its own <suite>_<timestamp> folder.",
             "required": False,
         },
         "priority_app_labels": {
@@ -150,8 +150,6 @@ class ReorderAppLauncher(BaseSalesforceTask):
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
 
         outputdir = option_text(self.options.get("outputdir"), "outputdir", TaskOptionsError) or DEFAULT_OUTPUT_DIR
-        out_path = repo_root / outputdir
-        out_path.mkdir(parents=True, exist_ok=True)
 
         api_version = project_api_version(self.project_config, TaskOptionsError)
 
@@ -162,6 +160,7 @@ class ReorderAppLauncher(BaseSalesforceTask):
             len(ordered_list),
         )
 
+        out_path = robot_results_dir(repo_root / outputdir, suite_path)
         cmd = [
             sys.executable,
             "-m",

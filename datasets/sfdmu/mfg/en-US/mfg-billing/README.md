@@ -11,7 +11,7 @@
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
 | 1 | AccountingPeriod | 1 | Upsert | Name | 84 |
-| 2 | LegalEntity | 1 | Upsert | Name | 1 |
+| 2 | LegalEntity | 1 | Readonly | Name | — |
 | 3 | LegalEntyAccountingPeriod | 1 | Upsert | Name | 84 |
 | 4 | PaymentTerm | 1 | Upsert | Name | 2 |
 | 5 | PaymentTermItem | 1 | Upsert | PaymentTerm.Name;Type | 2 |
@@ -34,7 +34,6 @@
 
 ```
 AccountingPeriod.csv                     # 84 records
-LegalEntity.csv                          # 1 record
 LegalEntyAccountingPeriod.csv            # 84 records
 PaymentTerm.csv                          # 2 records
 PaymentTermItem.csv                      # 2 records
