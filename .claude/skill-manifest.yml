@@ -370,6 +370,7 @@ foundations:
         - skills/billing-setup/references/verification.md
       related_skills:
         - billing-operations
+        - billing-payments
         - dro-plans
 
     - id: implementation-planning
@@ -397,6 +398,7 @@ foundations:
         - advanced-approvals
         - asset-lifecycle-changes
         - billing-operations
+        - billing-payments
         - billing-setup
         - constraint-models
         - context-service
@@ -432,15 +434,15 @@ foundations:
       sub_skills:
         - skills/billing-operations/references/invoicing.md
         - skills/billing-operations/references/tax.md
-        - skills/billing-operations/references/payments-and-credits.md
-        - skills/billing-operations/references/accounting.md
         - skills/billing-operations/references/verification.md
         - skills/billing-operations/references/open-questions.md
         - skills/billing-operations/references/scheduler-and-invoice-measured.md
+        - skills/billing-operations/references/org-read-backs.md
+        - skills/billing-operations/references/shipped-and-decisions.md
       related_skills:
         - asset-lifecycle-changes
+        - billing-payments
         - billing-setup
-        - collections
         - document-generation
         - revenue-cloud-data-model
         - rlm-business-apis
@@ -463,6 +465,7 @@ foundations:
         - skills/collections/references/troubleshooting.md
       related_skills:
         - billing-operations
+        - billing-payments
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
@@ -1326,6 +1329,24 @@ foundations:
         - transaction-line-editor
         - troubleshooting
         - txn-data-harness
+
+    - id: billing-payments
+      path: skills/billing-payments/SKILL.md
+      version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "workstation"
+      purpose: 'Payments, credits, write-offs, period close and the ledger on billed invoices in Revenue Cloud: apply cash or credit to an invoice, unapply it, payment runs, saved payment methods, retries, lockbox matching, refunds, credit memos, debit memos and turning one into an invoice, legal entities, accounting periods, general ledger accounts and rules, and transaction journals. Use when taking or applying a payment, crediting an invoice or writing off what a payment left, asking why a payment run charged or skipped an item, closing or reopening an accounting period, or finding a missing or doubled journal. Invoice runs, previews, voids and tax: billing-operations. Dunning and overdue accounts: collections. Billing frequency, policies, treatments and payment terms: billing-setup. Schema: revenue-cloud-data-model.'
+      consumed_by_pmos: []
+      sub_skills:
+        - skills/billing-payments/references/accounting.md
+        - skills/billing-payments/references/open-questions.md
+        - skills/billing-payments/references/org-read-backs.md
+        - skills/billing-payments/references/payments-and-credits.md
+      related_skills:
+        - billing-operations
+        - billing-setup
+        - collections
+        - rlm-business-apis
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
