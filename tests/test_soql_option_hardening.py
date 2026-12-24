@@ -5,6 +5,8 @@ Invariant: task options that reach SOQL are escaped or whitelisted, and an accep
     python tests/test_soql_option_hardening.py
 
 Needs `requests` (rlm_cml imports it) and a real CumulusCI install (the stdctx task subclasses its base classes); run it with the repo .venv interpreter.
+Run it as a script, not under pytest: the checks record a failure without raising, and the
+harness's exit hook reports a pytest run as ABORTED.
 
 Covers the pack 457 class sweep of tasks no flow calls: tasks/soql_utils.py, manage_decision_tables
 (sort_by / sort_order / limit), export_cml (developer_name, version), manage_transaction_processing_types

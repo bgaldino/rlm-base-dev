@@ -1385,7 +1385,9 @@ def _project_attribute_mapping_for_patch(row: Dict[str, Any]) -> Dict[str, Any]:
 # ``INVALID_DEFINITION: "Invalid mapping for given context"`` — which does not
 # name the missing field. Detecting client-side saves a round-trip.
 #
-# These three are required on **every** node mapping (root or child).
+# This check asks for all three on **every** node mapping (root or child). That is
+# stricter than the platform in one case: a PATCH of CONTEXT rows without
+# ``sObjectName`` was accepted (measured on 264, API v68.0, 2026-12-24).
 _NODE_MAPPING_PATCH_REQUIRED = frozenset({
     "contextNodeId",
     "contextNodeMappingId",

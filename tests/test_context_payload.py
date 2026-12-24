@@ -8,6 +8,8 @@ with base Python:
     python tests/test_context_payload.py
 
 Exits 0 when all checks pass, 1 otherwise.
+Run it as a script, not under pytest: the checks record a failure without raising, and the
+harness's exit hook reports a pytest run as ABORTED.
 
 Why these two modules: both are **import-only** (no CLI, no network) and carry
 the drift-prone shaping logic. ``_payload`` is a byte-parity port of the CCI

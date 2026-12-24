@@ -80,7 +80,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
   one plan, supply both: the attribute in `contextAttributesByName` (`nodeName`)
   and the bind in `mappingRules` (`contextNode`).
 - **Relationship traversals** (`childSObject` / `childSObjectField`) are applied
-  via **SObject REST**, not the Connect PATCH. The task routes these automatically.
+  via **SObject REST**, in a step of their own. The task routes these automatically.
 - CONTEXT-to-CONTEXT rules need `sourceContextNode` / `sourceContextAttribute`
   (+ `mappedContextDefinitionName`); at most **2 distinct referenced definitions**
   (validator ERROR beyond that). A *referenced definition* is another whole

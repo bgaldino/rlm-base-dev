@@ -200,10 +200,11 @@ def sobjects_request(
 ) -> Any:
     """SObject REST request (``sobjects/{sobject}[/{id}]``).
 
-    Needed for the three operations the Connect PATCH cannot do:
-    ``MappedContextDefinition`` on ContextNodeMapping, relationship-traversal
-    hydration (ContextAttributeMapping + ContextAttrHydrationDetail), and
-    ``IsTransient`` on ContextAttribute.
+    Used for three operations. The Connect PATCH cannot set
+    ``MappedContextDefinition`` on ContextNodeMapping or ``IsTransient`` on
+    ContextAttribute. Relationship-traversal hydration (ContextAttributeMapping +
+    ContextAttrHydrationDetail) goes this way too, although the
+    context-node-mappings PATCH can carry it (see ``_endpoints.py``).
     """
     path = f"sobjects/{sobject}"
     if record_id:

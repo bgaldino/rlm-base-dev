@@ -7,6 +7,8 @@ tests/test_context_payload.py). Run from the repo root with base Python:
     python tests/test_context_apply.py
 
 Exits 0 when all checks pass, 1 otherwise.
+Run it as a script, not under pytest: the checks record a failure without raising, and the
+harness's exit hook reports a pytest run as ABORTED.
 
 Coverage (all offline — a recording transport / monkeypatched connect_get, no
 org is touched):
