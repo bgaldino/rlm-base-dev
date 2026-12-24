@@ -143,7 +143,8 @@ interpreter. Two cautions: it contacts the default org if one is set, and it wri
 folder. Ask before running it, and check for a default org first
 ([how](../setup/salesforce-plugin.md)). Use it here to look only, and decline its offers to install or update: on a
 build workstation `scripts/bash/update-toolchain.sh` updates `sf` and Node, when the user asks.
-[Measured: 2026-12-23, plugin 2.11.0, no org signed in; its offers, and what it does with a default org, were read in its source.]
+[Measured: 2026-12-23, plugin 2.11.0, no org signed in; the newer-release warning, its
+offers, and what it does with a default org were read in its source.]
 
 ## Examples
 

@@ -173,7 +173,8 @@ a skill too. Tell the person what the message says, and do not run the command a
 
 **Do not** change the plugin's setting, and do not rewrite the command or wrap it in a script to get it past the
 check. If the named skill cannot be loaded, or the message still names the skill you loaded, stop and tell the person.
-A line with several `sf` commands can be refused once for each kind, naming a different skill each time.
+A line with several `sf` commands can be refused once for each kind, naming a different skill each time
+[Read: 2026-12-23, the plugin's documentation].
 
 [Measured: 2026-12-23, plugin 2.11.0, Claude Code `2.1.353`, no org signed in: once with a live model, for
 `sf apex run`, which loaded the named skill when asked, reran the command unchanged and reached `sf`. The list of
