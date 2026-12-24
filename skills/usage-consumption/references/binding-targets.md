@@ -71,10 +71,11 @@ and `AssetStatePeriod` (empty for Self), and `GrantBindingTargetId` on
 `UsageBillingPeriodItem` (the asset's own id for Self). **Join rated rows on
 `GrantBindingTargetId`, not on `AssetId`.** `validateRatedUsage.apex` and `qb_usage.py report` do.
 
-**This repo's own rates component misses them.** `rlmAssetRatesGrants` loads its rates through
+**This repo's own rates component shows no rates for a bound asset.** `rlmAssetRatesGrants` loads its rates through
 `RLM_UsageUploaderController.getRatesForAsset`, which reads `AssetRateCardEntry` only: it returned
-5 rates for an unbound `QB-DB` and none for a bound one. Read the rates with the query under
-[Org read-back](#org-read-back) instead.
+5 rates for an unbound `QB-DB` and none for a bound one. Read a bound asset's rates with
+`SELECT UsageResource.Code, NegotiatedRate, RateCardEntry.Rate, RateUnitOfMeasure.UnitCode, RateCard.Name FROM BindingObjectRateCardEntry WHERE SourceAssetId = '<asset>'`.
+`RateCardEntry.Rate` is empty on a tier row, whose rates are in `RateAdjustmentByTier`.
 
 Record usage against an asset, as always. Any asset bound to the target feeds its wallet.
 `GET /revenue/usage-management/binding-objects/{id}/actions/usage-details?effectiveDate=<yyyy-mm-dd>`
