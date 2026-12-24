@@ -161,9 +161,9 @@ def test_traversal_query_is_node_scoped_and_escaped():
           "Ramp\\'Mode" in cam_probe and "'Ramp'Mode'" not in cam_probe)
 
 
-def test_traversal_probes_are_batched():
-    # Three distinct rules → still exactly two SOQL probes (one CAM, one
-    # hydration), not two-per-rule.
+def test_traversal_probe_is_batched():
+    # Three distinct rules → still exactly one SOQL probe (the CAM lookup), not
+    # one per rule. Existing hydration is read from the detail, not by SOQL.
     t = RecordingTransport()
     rules = [_rule("A__c"), _rule("B__c"), _rule("C__c")]
     detail = _detail()
@@ -176,7 +176,9 @@ def test_traversal_probes_are_batched():
         {"contextAttributeName": "C__c", "contextAttributeId": "11n3"},
     ]
     _applier(t)._apply_traversal_hydration(rules, detail)
-    check("exactly 2 SOQL probes for 3 rules (batched)", len(t.soql_calls) == 2)
+    check("exactly 1 SOQL probe for 3 rules (batched)", len(t.soql_calls) == 1)
+    check("existing hydration is not looked up by SOQL",
+          not any("ContextAttrHydrationDetail" in q for q in t.soql_calls))
 
 
 def test_traversal_reuses_existing_mapping_by_scope():
@@ -190,8 +192,6 @@ def test_traversal_reuses_existing_mapping_by_scope():
             {"Id": "camOther", "CreatedDate": "2026-01-03",
              "ContextInputAttributeName": "RampMode__c", "ContextNodeMappingId": "OTHER"},
         ],
-        # hydration probe: none yet
-        "FROM ContextAttrHydrationDetail": [],
     })
     _applier(t)._apply_traversal_hydration([_rule()], _detail())
     posted_cams = [s for s in t.sobjects if s[1] == _apply.ep.SOBJECT_CONTEXT_ATTRIBUTE_MAPPING]
@@ -214,19 +214,77 @@ def test_traversal_creates_mapping_when_absent():
           len(hyd) == 2 and hyd[0][3]["ContextAttributeMappingId"] == "fake1")
 
 
-def test_traversal_skips_when_hydration_exists():
-    t = RecordingTransport(soql_responses={
+def _cam_probe_response():
+    """The CAM lookup finds the row; a SOQL list of ContextAttrHydrationDetail
+    finds nothing, which is what an org returns even when hydration exists."""
+    return {
         "FROM ContextAttributeMapping": [
             {"Id": "camKeep", "CreatedDate": "2026-01-02",
              "ContextInputAttributeName": "RampMode__c", "ContextNodeMappingId": "11b1"},
         ],
-        "FROM ContextAttrHydrationDetail": [
-            {"Id": "hd1", "ContextAttributeMappingId": "camKeep"},
-        ],
-    })
-    _applier(t)._apply_traversal_hydration([_rule()], _detail())
-    hyd = [s for s in t.sobjects if s[1] == _apply.ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL]
-    check("no hydration POST when it already exists (idempotent)", not hyd)
+    }
+
+
+def _detail_with_hydration(child_details, query_attribute="Account"):
+    """``_detail()`` whose attribute mapping already carries a first hop, in the
+    Connect GET shape, with ``child_details`` nested under it."""
+    detail = _detail()
+    row = detail["contextDefinitionVersionList"][0]["contextMappings"][0][
+        "contextNodeMappings"][0]["attributeMappings"][0]
+    row["contextAttributeMappingId"] = "camKeep"
+    row["contextAttrHydrationDetailList"] = [
+        {"contextAttrHydrationDetailId": "hop1", "sObjectDomain": "Quote",
+         "queryAttribute": query_attribute, "childDetails": child_details},
+    ]
+    return detail
+
+
+def _hydration_posts(t):
+    return [s for s in t.sobjects if s[1] == _apply.ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL]
+
+
+def test_traversal_skips_when_hydration_exists():
+    # Second apply of the same plan: both hops are on the definition detail while
+    # the SOQL list is empty. Nothing may be written.
+    t = RecordingTransport(soql_responses=_cam_probe_response())
+    detail = _detail_with_hydration([
+        {"contextAttrHydrationDetailId": "hop2", "sObjectDomain": "Account",
+         "queryAttribute": "Name", "childDetails": []},
+    ])
+    _applier(t)._apply_traversal_hydration([_rule()], detail)
+    check("no write when both hops already exist (idempotent)", not t.sobjects)
+
+
+def test_traversal_completes_a_binding_that_lost_its_second_hop():
+    # The state the earlier sibling merge left behind: the first hop alone. A
+    # re-run adds the missing hop; it must not re-post the first (refused).
+    t = RecordingTransport(soql_responses=_cam_probe_response())
+    _applier(t)._apply_traversal_hydration([_rule()], _detail_with_hydration([]))
+    posts = _hydration_posts(t)
+    check("only the missing second hop is POSTed", len(posts) == 1)
+    check("the second hop is chained to the existing first hop",
+          bool(posts) and posts[0][3] == {
+              "ContextAttributeMappingId": "camKeep", "ObjectName": "Account",
+              "QueryAttribute": "Name", "ParentHydrationDetailId": "hop1"})
+
+
+def test_traversal_completion_dry_run_does_not_raise():
+    t = RecordingTransport(dry_run=True, soql_responses=_cam_probe_response())
+    raised = False
+    try:
+        _applier(t)._apply_traversal_hydration([_rule()], _detail_with_hydration([]))
+    except _client.ContextClientError:
+        raised = True
+    check("dry-run logs the missing second hop without raising",
+          not raised and len(_hydration_posts(t)) == 1)
+
+
+def test_traversal_leaves_a_different_binding_alone():
+    # The attribute is bound to another field: not ours to extend.
+    t = RecordingTransport(soql_responses=_cam_probe_response())
+    _applier(t)._apply_traversal_hydration(
+        [_rule()], _detail_with_hydration([], query_attribute="Description"))
+    check("a binding on another field is not written to", not t.sobjects)
 
 
 def test_traversal_skips_unresolvable_node_mapping():
@@ -321,7 +379,7 @@ def test_traversal_dry_run_never_raises_on_no_id():
 
 
 # --------------------------------------------------------------------------- #
-# _apply_mapping_updates — non-destructive PATCH (P2, whole-body-replace fix)
+# _apply_mapping_updates — non-destructive PATCH (P2, sibling merge)
 # --------------------------------------------------------------------------- #
 
 def _detail_with_siblings():
@@ -380,8 +438,8 @@ def _detail_with_siblings():
 
 def _payload_touching_one_attr():
     """A ``contextMappings`` PATCH body that re-emits only ONE of the two
-    attribute mappings on the node — the shape that would silently delete the
-    other sibling without the merge fix (P2).
+    attribute mappings on the node, so the other is an omitted sibling (P2). API
+    v67.0 was recorded as deleting such a sibling; 264 (API v68.0) kept it.
 
     Mirrors what the real builder (``_payload.translate_mapping_rules``) emits: the
     node mapping carries the four required shell fields (``contextNodeId``,
@@ -467,6 +525,54 @@ def test_apply_mapping_updates_preserves_untouched_siblings():
               set(hyd[0].keys()) == {"sObjectDomain", "queryAttribute"})
 
 
+def _merged_sibling(detail):
+    """Apply the one-attribute payload and return the re-sent Quantity row."""
+    t = RecordingTransport()
+    _applier(t)._apply_mapping_updates("11O1", _payload_touching_one_attr(), detail=detail)
+    patch = next(r for r in t.requests if r[0] == "PATCH")
+    rows = patch[2]["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]
+    return next(a for a in rows if a.get("contextAttributeId") == "11n2")
+
+
+def _quantity_hydration(detail):
+    return detail["contextDefinitionVersionList"][0]["contextMappings"][0][
+        "contextNodeMappings"][0]["attributeMappings"][1]["contextAttrHydrationDetailList"][0]
+
+
+def test_merged_sibling_without_a_child_hop_keeps_its_body():
+    # Pins the exact body for a plain sibling. The GET returns an empty
+    # ``childDetails`` list on it, which must not reach the PATCH.
+    expected = {
+        "contextInputAttributeName": "Quantity",
+        "contextAttributeId": "11n2",
+        "contextAttributeMappingId": "11a2",
+        "hydrationDetails": {"contextAttrHydrationDetails": [
+            {"sObjectDomain": "Quote", "queryAttribute": "Quantity"}]},
+    }
+    check("plain sibling body, no childDetails in the GET",
+          _merged_sibling(_detail_with_siblings()) == expected)
+    detail = _detail_with_siblings()
+    _quantity_hydration(detail)["childDetails"] = []
+    check("plain sibling body, empty childDetails in the GET",
+          _merged_sibling(detail) == expected)
+
+
+def test_merged_traversal_sibling_keeps_its_second_hop():
+    # The platform rewrites a re-sent row's hydration from the body, so the
+    # second hop has to go out too, in the wrapped form the PATCH accepts.
+    detail = _detail_with_siblings()
+    hop = _quantity_hydration(detail)
+    hop["queryAttribute"] = "OpportunityId"
+    hop["childDetails"] = [
+        {"contextAttrHydrationDetailId": "11P1", "sObjectDomain": "Opportunity",
+         "queryAttribute": "Name", "childDetails": [], "baseReference": "std/x/hyd2"}]
+    check("traversal sibling is re-sent with both hops, wrapped",
+          _merged_sibling(detail)["hydrationDetails"] == {"contextAttrHydrationDetails": [
+              {"sObjectDomain": "Quote", "queryAttribute": "OpportunityId",
+               "childDetails": {"contextAttrHydrationDetails": [
+                   {"sObjectDomain": "Opportunity", "queryAttribute": "Name"}]}}]})
+
+
 def test_apply_mapping_updates_deduplicates_by_id():
     # If the caller re-emits an existing row (by contextAttributeMappingId), the
     # merge must not double-count it.
@@ -528,8 +634,7 @@ def test_apply_mapping_updates_deduplicates_by_name_when_id_absent():
 
 def test_apply_mapping_updates_without_detail_is_a_noop_merge():
     # Backward-compat: if the caller doesn't pass a detail snapshot the merge
-    # does nothing and the original behavior is preserved (destructive but
-    # unchanged from historical).
+    # does nothing and only the caller's own row goes out.
     t = RecordingTransport()
     _applier(t)._apply_mapping_updates("11O1", _payload_touching_one_attr(), detail=None)
     patch = next(r for r in t.requests if r[0] == "PATCH")
@@ -573,8 +678,8 @@ def test_apply_mapping_updates_post_branch_is_untouched():
 
 def test_apply_mapping_updates_patch_shape_violation_raises_before_wire():
     # A PATCH whose node mapping is missing the required shell fields is a shape
-    # violation on the whole-body-replace endpoint. Since the merge has already
-    # folded siblings in, sending it risks silent data loss — the applier must
+    # violation on this endpoint. Since the merge has already
+    # folded siblings in, sending it could change them — the applier must
     # RAISE and issue no PATCH, not log-and-send.
     bad_payload = {
         "contextMappings": [

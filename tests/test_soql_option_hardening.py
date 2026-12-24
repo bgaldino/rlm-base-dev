@@ -569,17 +569,11 @@ T = new_task("rlm_context_service", "ManageContextDefinition", instance_url="htt
              api_version="68.0")
 rule = {"contextAttribute": NASTY, "mappingName": "m", "contextNode": "n", "sObject": "Quote", "sObjectField": "Account",
         "childSObject": "Account", "childSObjectField": "Name"}
-sent = grab(T, T._apply_traversal_hydration, [rule], {"contextDefinitionVersionList": [{"contextMappings": []}]}, False)
+detail = {"contextDefinitionVersionList": [{"contextMappings": [
+    {"name": "m", "contextNodeMappings": [{"contextNodeName": "n", "contextNodeMappingId": NASTY}]}]}]}
+sent = grab(T, T._apply_traversal_hydration, [rule], detail, False)
 expect("context_service _apply_traversal_hydration", sent, f"ContextInputAttributeName={LIT} ORDER")
-rule = dict(rule, contextAttribute="Attr")
-T._make_request = lambda method, url, params=None, **k: (sent.append(params["q"]) if params else None,
-                                                         {"records": [{"Id": NASTY}] if params and "FROM ContextAttributeMapping" in params["q"] else []})[1]
-sent = []
-try:
-    T._apply_traversal_hydration([rule], {"contextDefinitionVersionList": [{"contextMappings": []}]}, False)
-except Exception:  # noqa: BLE001 -- only the query text matters
-    pass
-expect("context_service _apply_traversal_hydration: the mapping Id from the org", sent, f"ContextAttributeMappingId={LIT}")
+expect("context_service _apply_traversal_hydration: the node mapping Id from the org", sent, f"ContextNodeMappingId={LIT} AND")
 
 T = new_task("rlm_bre", "ExportBRE", options={"api_name": NASTY, "output_dir": "/nonexistent-467"})
 os.makedirs = lambda *a, **k: None

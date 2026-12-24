@@ -225,20 +225,20 @@ class ContextApplier:
         the context-node-mappings endpoint; set MappedContextDefinition via
         sObject REST; PATCH the remainder via context-mappings.
 
-        **Whole-body-replace hazard on the PATCH branch (v67.0):** Connect
-        ``PATCH context-mappings/{id}/context-node-mappings`` returns
-        ``isSuccess:true`` on an active version but interprets a
-        ``contextAttributeMappings`` list that omits sibling rows as a
-        **delete** of those siblings — a silent data-loss surface. Live-verified
-        against a disposable custom context definition on a scratch org.
+        **Siblings on the PATCH branch:** Connect
+        ``PATCH context-mappings/{id}/context-node-mappings`` with a
+        ``contextAttributeMappings`` list that omits sibling rows was recorded on
+        API v67.0 (2026-07-04) as silently deleting them. That was not reproduced
+        on 264 (API v68.0, 2026-12-24), where omitted siblings were kept, on
+        active and inactive versions, but a row that *is* sent has its hydration
+        rewritten from the body.
 
-        Mitigation on the PATCH path: before issuing, look up the existing
-        ``contextAttributeMappings`` for each target node mapping from the
-        supplied ``detail`` snapshot and merge any siblings we did not re-emit
-        back into the payload. This keeps the PATCH non-destructive without
-        changing the endpoint. If ``detail`` is not supplied the merge is a
-        no-op and the historical destructive behavior is unchanged — new callers
-        should thread the current ``detail`` snapshot in.
+        So before issuing the PATCH we look up the existing
+        ``contextAttributeMappings`` for each target node mapping in the supplied
+        ``detail`` snapshot and merge any siblings we did not re-emit back into
+        the payload, complete, which is right under either behavior. If ``detail``
+        is not supplied the merge is a no-op; callers should thread the current
+        ``detail`` snapshot in.
 
         The POST branch (new node mappings) is unaffected; the platform has no
         siblings to lose.
@@ -296,14 +296,13 @@ class ContextApplier:
                             f"[shape-check] {verb} node-mappings: {v['path']} — "
                             f"{v['rule']}"
                         )
-                    # A shape violation on a PATCH is fatal, not advisory: this is
-                    # the whole-body-replace endpoint, so we have *already* folded
-                    # the existing sibling attribute-mappings into ``body`` via
-                    # ``_merge_existing_attribute_mappings``. Firing a PATCH the
-                    # platform rejects (JSON_PARSER_ERROR / INVALID_DEFINITION)
-                    # after that merge risks the silent sibling-loss the merge
-                    # exists to prevent — so refuse to send it and surface the
-                    # drift instead. POST has no siblings to lose and the platform
+                    # A shape violation on a PATCH is fatal, not advisory: the
+                    # endpoint rewrites every row it is sent, and we have *already*
+                    # folded the existing sibling attribute-mappings into ``body``
+                    # via ``_merge_existing_attribute_mappings``. A body that has
+                    # drifted from the accept-shape could change those siblings, so
+                    # refuse to send it and surface the drift instead. POST has no
+                    # siblings to lose and the platform
                     # rejects a bad POST loudly, so those stay log-only.
                     if verb == "PATCH" and violations:
                         summary = "; ".join(
@@ -359,7 +358,13 @@ class ContextApplier:
         """Create ContextAttributeMapping + chained ContextAttrHydrationDetail rows
         for relationship-traversal mapping rules, via SObject REST.
 
-        Idempotency uses two SOQL probes. Unlike the CCI-task original, both are:
+        A rule whose hydration already exists writes nothing. Existing hydration is
+        read from ``detail`` (the Connect GET), because a SOQL list of
+        ``ContextAttrHydrationDetail`` returns no rows even when they exist
+        (measured on 264, API v68.0, 2026-12-24). A binding that has the rule's
+        first hop and nothing under it gets only the missing second hop.
+
+        The ContextAttributeMapping row is found with one SOQL probe, which is:
           * **node-scoped** — the ContextAttributeMapping probe matches on
             ``ContextInputAttributeName`` *and* ``ContextNodeMappingId``, so a
             same-named attribute on another node/definition can't be mistaken for
@@ -459,45 +464,44 @@ class ContextApplier:
                     dropped.append(p["attr_name"])
             p["keeper_id"] = keeper_id
 
-        keeper_ids = sorted({p["keeper_id"] for p in prepared if p.get("keeper_id")})
-        if keeper_ids:
-            # One batched probe for existing hydration details across all keepers.
-            keepers_with_hydration = {
-                row.get("ContextAttributeMappingId")
-                for row in self.t.soql(
-                    f"SELECT Id,ContextAttributeMappingId FROM ContextAttrHydrationDetail "
-                    f"WHERE ContextAttributeMappingId IN ({_soql_in(keeper_ids)})"
-                )
-            }
+        if any(p.get("keeper_id") for p in prepared):
+            existing_hydration = _existing_sobject_hydration(detail)
 
             for p in prepared:
                 keeper_id = p.get("keeper_id")
                 if not keeper_id:
                     continue  # already recorded in `dropped` above (or dry-run)
-                if keeper_id in keepers_with_hydration:
-                    self.log(f"Traversal hydration already exists for {p['attr_name']}; skipping")
-                    continue
-                self.log(f"Creating traversal hydration for {p['attr_name']}: "
-                         f"{p['s_object']}.{p['s_object_field']} -> "
-                         f"{p['child_s_object']}.{p['child_s_object_field']}")
-                parent_resp = self.t.sobject(
-                    "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
-                    {"ContextAttributeMappingId": keeper_id, "ObjectName": p["s_object"],
-                     "QueryAttribute": p["s_object_field"]},
-                )
-                if self.dry_run:
-                    continue
-                parent_id = _record_id(parent_resp)
-                if not parent_id:
-                    self.log(f"Failed to get parent hydration detail id for {p['attr_name']}")
-                    dropped.append(p["attr_name"])
-                    continue
+                existing = existing_hydration.get(keeper_id)
+                if existing:
+                    parent_id = _first_hop_without_second(
+                        existing, p["s_object"], p["s_object_field"])
+                    if not parent_id:
+                        self.log(f"Traversal hydration already exists for {p['attr_name']}; skipping")
+                        continue
+                    self.log(f"Adding the missing second hop for {p['attr_name']}: "
+                             f"{p['child_s_object']}.{p['child_s_object_field']}")
+                else:
+                    self.log(f"Creating traversal hydration for {p['attr_name']}: "
+                             f"{p['s_object']}.{p['s_object_field']} -> "
+                             f"{p['child_s_object']}.{p['child_s_object_field']}")
+                    parent_resp = self.t.sobject(
+                        "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
+                        {"ContextAttributeMappingId": keeper_id, "ObjectName": p["s_object"],
+                         "QueryAttribute": p["s_object_field"]},
+                    )
+                    if self.dry_run:
+                        continue
+                    parent_id = _record_id(parent_resp)
+                    if not parent_id:
+                        self.log(f"Failed to get parent hydration detail id for {p['attr_name']}")
+                        dropped.append(p["attr_name"])
+                        continue
                 child_resp = self.t.sobject(
                     "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
                     {"ContextAttributeMappingId": keeper_id, "ObjectName": p["child_s_object"],
                      "QueryAttribute": p["child_s_object_field"], "ParentHydrationDetailId": parent_id},
                 )
-                if not _record_id(child_resp):
+                if not self.dry_run and not _record_id(child_resp):
                     self.log(f"Failed to create child hydration detail for {p['attr_name']}")
                     dropped.append(p["attr_name"])
 
@@ -569,9 +573,9 @@ class ContextApplier:
         ``_apply_traversal_hydration`` (POST), ``_apply_tags`` (POST),
         ``_set_mapped_context_definition`` (SObject REST PATCH, allowed on
         active), and any POST of a new artifact. ``_apply_mapping_updates``'s
-        PATCH branch is a *silently destructive* surface — deactivation does
-        NOT fix it; the sibling-merge in ``_merge_existing_attribute_mappings``
-        does.
+        PATCH branch is allowed on active too, but it rewrites every row it is
+        sent (and on API v67.0 was recorded as deleting omitted ones), active or
+        not; ``_merge_existing_attribute_mappings`` covers that.
 
         If already inactive: no-op, returns ``detail`` unchanged.
         If active and ``deactivate_first`` opted in: deactivates, refetches, logs.
@@ -1033,10 +1037,9 @@ def _existing_node_mapping_children(
 ) -> Dict[str, List[Dict[str, Any]]]:
     """Index existing ``attributeMappings`` rows by ``contextNodeMappingId``.
 
-    Used by ``_apply_mapping_updates`` to re-emit sibling rows on a PATCH so the
-    whole-body-replace semantics don't silently delete them (v67.0 hazard,
-    live-verified 2026-07-04). If ``detail`` is None/empty the index is empty
-    and the merge is a no-op.
+    Used by ``_apply_mapping_updates`` to re-emit sibling rows on a PATCH (see
+    :func:`_merge_existing_attribute_mappings`). If ``detail`` is None/empty the
+    index is empty and the merge is a no-op.
 
     The GET response returns ``attributeMappings`` as a bare list of rows
     (``{contextAttributeName, contextAttributeId, contextAttributeMappingId,
@@ -1064,6 +1067,38 @@ def _existing_node_mapping_children(
     return out
 
 
+def _existing_sobject_hydration(
+    detail: Optional[Dict[str, Any]],
+) -> Dict[str, List[Dict[str, Any]]]:
+    """``contextAttributeMappingId`` -> its first-hop hydration entries (GET shape).
+
+    Rows with no SObject hydration are left out.
+    """
+    return {
+        row["contextAttributeMappingId"]: row["contextAttrHydrationDetailList"]
+        for rows in _existing_node_mapping_children(detail).values()
+        for row in rows
+        if row.get("contextAttributeMappingId") and row.get("contextAttrHydrationDetailList")
+    }
+
+
+def _first_hop_without_second(
+    existing: List[Dict[str, Any]], s_object: str, s_object_field: str
+) -> Optional[str]:
+    """Id of the traversal's first hop when it stands alone, else ``None``.
+
+    A first hop alone is what an earlier version of the sibling merge left behind.
+    A binding on any other field, or one that already has a next hop, is not
+    completed.
+    """
+    hop = existing[0]
+    if (hop.get("childDetails")
+            or (hop.get("sObjectDomain") or "").casefold() != s_object.casefold()
+            or (hop.get("queryAttribute") or "").casefold() != s_object_field.casefold()):
+        return None
+    return hop.get("contextAttrHydrationDetailId")
+
+
 def _merge_existing_attribute_mappings(
     node_map: Dict[str, Any],
     existing_by_nm_id: Dict[str, List[Dict[str, Any]]],
@@ -1071,12 +1106,14 @@ def _merge_existing_attribute_mappings(
 ) -> Dict[str, Any]:
     """Merge omitted sibling attribute mappings back into ``node_map``.
 
-    Rationale (v67.0, live-verified 2026-07-04): the Connect endpoint
-    ``PATCH context-mappings/{id}/context-node-mappings`` uses whole-body-replace
-    semantics for the ``attributeMappings.contextAttributeMappings`` child
-    collection. A row that exists on the org but is absent from the outgoing
-    payload is **silently deleted** (response is ``isSuccess:true`` with no
-    diagnostic). To keep the PATCH non-destructive we merge sibling rows from
+    Rationale: on API v67.0 (recorded 2026-07-04) the Connect endpoint
+    ``PATCH context-mappings/{id}/context-node-mappings`` replaced the whole
+    ``attributeMappings.contextAttributeMappings`` child collection: a row that
+    existed on the org but was absent from the outgoing payload was **silently
+    deleted**. This was not reproduced on 264 (API v68.0, 2026-12-24), where an
+    omitted row was kept but a sent row had its hydration rewritten from the body.
+    Re-sending the siblings is right under both, provided each goes out complete.
+    To keep the PATCH non-destructive we merge sibling rows from
     the current ``detail`` snapshot back onto the payload — matching on
     ``contextAttributeMappingId`` first, then on
     ``(contextAttributeId, contextAttributeName)`` for rows the caller
@@ -1207,11 +1244,36 @@ _ATTR_MAPPING_PATCH_FIELDS = frozenset({
 # the sobject side and ``queryAttribute`` + ``parentAttributeMappingId`` for
 # the context side (``_payload.translate_mapping_rules``). All other entry
 # fields (``baseReference``, ``contextAttrHydrationDetailId``,
-# ``mappedAttributeDataTypeInfo``, ``childDetails``, …) are response-only.
+# ``mappedAttributeDataTypeInfo``, …) are response-only. ``childDetails``, a
+# traversal's next hop, is accepted but in another shape: see
+# ``_project_sobject_hydration_entry``.
 _SOBJECT_HYDRATION_ENTRY_FIELDS = frozenset({"sObjectDomain", "queryAttribute"})
 _CONTEXT_HYDRATION_ENTRY_FIELDS = frozenset({
     "queryAttribute", "parentAttributeMappingId",
 })
+
+
+def _project_sobject_hydration_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Return one SObject hydration entry in the shape the PATCH accepts.
+
+    A relationship traversal nests its next hop under ``childDetails``. The GET
+    returns that as a list; the PATCH takes it wrapped, as
+    ``{"contextAttrHydrationDetails": [...]}``, and refuses a bare list or a
+    single object with ``JSON_PARSER_ERROR`` (measured on 264, API v68.0,
+    2026-12-24). The platform rewrites a re-sent row's hydration from the body, so
+    leaving the hop out deletes it. An entry with no next hop gets no
+    ``childDetails`` key.
+    """
+    projected = {k: v for k, v in entry.items() if k in _SOBJECT_HYDRATION_ENTRY_FIELDS}
+    children = entry.get("childDetails") or []
+    if isinstance(children, dict):  # already in the PATCH shape
+        children = children.get("contextAttrHydrationDetails") or []
+    children = [
+        _project_sobject_hydration_entry(c) for c in children if isinstance(c, dict)
+    ]
+    if children:
+        projected["childDetails"] = {"contextAttrHydrationDetails": children}
+    return projected
 
 
 def _project_attribute_mapping_for_patch(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -1224,7 +1286,7 @@ def _project_attribute_mapping_for_patch(row: Dict[str, Any]) -> Dict[str, Any]:
     ``contextAttrContextHydrationDetailList``); the PATCH expects them nested
     under ``hydrationDetails.contextAttrHydrationDetails`` /
     ``contextAttrContextHydrationDetails`` with only the writable sub-fields
-    per entry — so we re-shape here.
+    per entry, a traversal's further hops included — so we re-shape here.
     """
     projected: Dict[str, Any] = {
         k: v for k, v in row.items() if k in _ATTR_MAPPING_PATCH_FIELDS
@@ -1244,7 +1306,7 @@ def _project_attribute_mapping_for_patch(row: Dict[str, Any]) -> Dict[str, Any]:
     hydration: Dict[str, Any] = {}
     if sobj_hyd:
         hydration["contextAttrHydrationDetails"] = [
-            {k: v for k, v in entry.items() if k in _SOBJECT_HYDRATION_ENTRY_FIELDS}
+            _project_sobject_hydration_entry(entry)
             for entry in sobj_hyd
             if isinstance(entry, dict)
         ]

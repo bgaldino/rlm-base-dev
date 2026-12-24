@@ -1,9 +1,12 @@
 """Regression: the CCI context task must not clobber sibling attribute mappings.
 
-``PATCH context-mappings/{id}/context-node-mappings`` replaces a node mapping's
-whole ``contextAttributeMappings`` list. Plans that share a node mapping (the
+``PATCH context-mappings/{id}/context-node-mappings`` rewrites the hydration of
+every row it is sent, and on API v67.0 was recorded as deleting the rows it is not
+sent (on 264, API v68.0, they were kept). Plans that share a node mapping (the
 Approvals, PrmPricing and ConstraintEngineNodeStatus plans all map
-SalesTransactionItem on QuoteEntitiesMapping) must re-emit each other's rows.
+SalesTransactionItem on QuoteEntitiesMapping) re-emit each other's rows, complete.
+
+Also covers the task's traversal step: a second apply is a no-op.
 """
 import logging
 import os
@@ -93,6 +96,26 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
             self.assertNotIn("dataType", row)
             self.assertNotIn("contextAttributeName", row)
 
+    def test_traversal_sibling_keeps_its_second_hop(self):
+        row = _row("11cTRV", "11eAttr2", "OpportunityName__c")
+        row["contextAttrHydrationDetailList"] = [{
+            "contextAttrHydrationDetailId": "11P1", "sObjectDomain": "Quote",
+            "queryAttribute": "OpportunityId",
+            "childDetails": [{
+                "contextAttrHydrationDetailId": "11P2", "sObjectDomain": "Opportunity",
+                "queryAttribute": "Name", "childDetails": [],
+            }],
+        }]
+        self.task._apply_context_mapping_updates(
+            "11OCTX", _payload("11eAttr3", "RLM_Approval__c"), False, detail=_detail([row])
+        )
+        sent = next(r for r in self._sent_rows() if r["contextAttributeId"] == "11eAttr2")
+        self.assertEqual(sent["hydrationDetails"], {"contextAttrHydrationDetails": [{
+            "sObjectDomain": "Quote", "queryAttribute": "OpportunityId",
+            "childDetails": {"contextAttrHydrationDetails": [
+                {"sObjectDomain": "Opportunity", "queryAttribute": "Name"}]},
+        }]})
+
     def test_reemitted_row_is_not_duplicated(self):
         detail = _detail([_row("11cAPR", "11eAttr3", "RLM_Approval__c")])
         payload = _payload("11eAttr3", "RLM_Approval__c")
@@ -109,6 +132,114 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
         )
         names = [r.get("contextInputAttributeName") for r in self._sent_rows()]
         self.assertEqual(names, ["RLM_Approval__c"])
+
+
+class TraversalHydrationRerunTest(unittest.TestCase):
+    """A second apply of a traversal rule reads existing hydration from the detail.
+
+    A SOQL list of ContextAttrHydrationDetail returns no rows even when hydration
+    exists, so the fake org below returns none for it.
+    """
+
+    RULE = {
+        "mappingName": "QuoteEntitiesMapping", "contextNode": "SalesTransactionItem",
+        "contextAttribute": "OpportunityName__c", "sObject": "Quote",
+        "sObjectField": "OpportunityId", "childSObject": "Opportunity",
+        "childSObjectField": "Name",
+    }
+
+    def setUp(self):
+        self.task = ManageContextDefinition.__new__(ManageContextDefinition)
+        self.task.logger = logging.getLogger("test")
+        self.posts = []
+        self.task._build_url_and_headers = lambda path: (path, {})
+        self.task._make_request = self._request
+
+    def _request(self, method, url, headers=None, json=None, params=None, dry_run=False):
+        if method == "get":
+            query = params["q"]
+            # Only this node mapping has the row; an unscoped query finds it too.
+            other_node = "ContextNodeMappingId=" in query and NM_ID not in query
+            found = "FROM ContextAttributeMapping" in query and not other_node
+            return {"records": [{"Id": "11cTRV"}] if found else []}
+        self.posts.append((url, json))
+        return {"id": f"new{len(self.posts)}"}
+
+    def _run(self, hydration):
+        row = _row("11cTRV", "11eAttr2", "OpportunityName__c")
+        row["contextAttrHydrationDetailList"] = hydration
+        self.task._apply_traversal_hydration([self.RULE], _detail([row]), False)
+
+    @staticmethod
+    def _first_hop(child_details):
+        return {"contextAttrHydrationDetailId": "11P1", "sObjectDomain": "Quote",
+                "queryAttribute": "OpportunityId", "childDetails": child_details}
+
+    def test_both_hops_present_is_a_no_op(self):
+        self._run([self._first_hop([{
+            "contextAttrHydrationDetailId": "11P2", "sObjectDomain": "Opportunity",
+            "queryAttribute": "Name", "childDetails": []}])])
+        self.assertEqual(self.posts, [])
+
+    def test_missing_second_hop_is_added_to_the_existing_first(self):
+        self._run([self._first_hop([])])
+        self.assertEqual(self.posts, [("sobjects/ContextAttrHydrationDetail", {
+            "ContextAttributeMappingId": "11cTRV", "ObjectName": "Opportunity",
+            "QueryAttribute": "Name", "ParentHydrationDetailId": "11P1"})])
+
+    def test_same_attribute_on_another_mapping_gets_its_own_binding(self):
+        # The row found for one mapping must not answer for another: the Order
+        # rule would be skipped as "already exists" and stay unbound.
+        row = _row("11cTRV", "11eAttr2", "OpportunityName__c")
+        row["contextAttrHydrationDetailList"] = [self._first_hop([{
+            "contextAttrHydrationDetailId": "11P2", "sObjectDomain": "Opportunity",
+            "queryAttribute": "Name", "childDetails": []}])]
+        detail = _detail([row])
+        detail["contextDefinitionVersionList"][0]["contextMappings"].append({
+            "contextMappingId": "11jMAP000000002", "name": "OrderEntitiesMapping",
+            "contextNodeMappings": [{"contextNodeMappingId": "11bNM0000000002",
+                                     "contextNodeName": "SalesTransactionItem",
+                                     "attributeMappings": []}]})
+        rule = dict(self.RULE, mappingName="OrderEntitiesMapping")
+        self.task._apply_traversal_hydration([rule], detail, False)
+        self.assertEqual(len(self.posts), 3)
+        self.assertEqual(self.posts[0], ("sobjects/ContextAttributeMapping", {
+            "ContextNodeMappingId": "11bNM0000000002", "ContextAttributeId": "11eAttr2",
+            "ContextInputAttributeName": "OpportunityName__c"}))
+
+    def test_no_hydration_creates_both_hops(self):
+        self._run([])
+        self.assertEqual([body["ObjectName"] for _, body in self.posts],
+                         ["Quote", "Opportunity"])
+        self.assertEqual(self.posts[1][1]["ParentHydrationDetailId"], "new1")
+
+
+class AdditiveFlowSnapshotTest(unittest.TestCase):
+    """What the additive flow hands to the merge."""
+
+    def setUp(self):
+        self.task = ManageContextDefinition.__new__(ManageContextDefinition)
+        self.task.logger = logging.getLogger("test")
+
+    def test_updates_after_the_traversal_step_use_a_fresh_snapshot(self):
+        # The merge re-sends siblings from the snapshot it is given. One taken
+        # before the traversal step has the row without its hydration, and a row
+        # re-sent without hydration loses it.
+        self.task.options = {"context_definition_id": "11OCTX"}
+        self.task._validate_plan = lambda *a: None
+        state = {"version": 0}
+        self.task._fetch_context_definition = lambda cid: dict(state)
+        self.task._apply_traversal_hydration = (
+            lambda rules, detail, dry_run: state.update(version=1))
+        self.task._resolve_context_mapping_ids = lambda detail, payload: payload
+        seen = []
+        self.task._apply_context_mapping_updates = (
+            lambda cid, payload, dry_run, detail=None: seen.append(detail["version"]))
+        self.task._run_plan_for_context({
+            "mappingRules": [TraversalHydrationRerunTest.RULE],
+            "contextMappingUpdates": {"contextMappings": []},
+        })
+        self.assertEqual(seen, [1])
 
 
 if __name__ == "__main__":

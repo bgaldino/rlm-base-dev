@@ -738,7 +738,9 @@ def translate_mapping_rules(
                         {
                             "contextNodeId": node_id,
                             "contextNodeMappingId": (node_map_meta or {}).get("contextNodeMappingId"),
-                            "sObjectName": rule.get("sObject"),
+                            # A CONTEXT rule names no sObject, and the pre-flight in _apply.py
+                            # refuses a PATCH without one: keep the node mapping's own.
+                            "sObjectName": rule.get("sObject") or (node_map_meta or {}).get("sObjectName"),
                             "mappedContextNodeId": effective_mapped_node_id,
                             "attributeMappings": {
                                 "contextAttributeMappings": []
