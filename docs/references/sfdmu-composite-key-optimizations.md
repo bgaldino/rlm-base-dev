@@ -105,7 +105,7 @@ Consult each plan's `export.json` and README for its full object list and load s
 | Strategy | Objects |
 |----------|---------|
 | Upsert without `deleteOldData` (keys vary) | Examples: UnitOfMeasure (`UnitCode`), UsageResource (`Code`) and ProductUsageResource (`Product.StockKeepingUnit;UsageResource.Code`) in qb-rating; ProductUsageResourcePolicy and ProductUsageGrant (`ProductUsageResourceId`, resolved per org) in qb-rating-entitlements; FulfillmentWorkspace (`Name`) and FulfillmentWorkspaceItem (`FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name`) in qb-dro; every qb-pricing adjustment, entry and cost object; PriceBookRateCard, RateCardEntry and RateAdjustmentByTier in qb-rates |
-| Upsert with `deleteOldData: true` (deletes before loading) | None in the qb plans (mfg-dro's FulfillmentWorkspaceItem still does; todo 111) |
+| Upsert with `deleteOldData: true` (deletes before loading) | None in the qb plans, nor in mfg-dro (todo 111) |
 
 ### Known limitations (v5)
 
@@ -134,8 +134,8 @@ and its README before deciding which objects need separate handling.
 
 **Historical workaround:** `deleteOldData: true` bypassed matching for objects
 whose logical key used parent lookups. No qb plan carries it any more: qb-rating and qb-rates
-dropped it in todo 298, and qb-dro's `FulfillmentWorkspaceItem` in todo 326. mfg-dro's copy
-goes with the mfg series (todo 111).
+dropped it in todo 298, and qb-dro's `FulfillmentWorkspaceItem` in todo 326. mfg-dro dropped its
+copy in todo 111.
 
 **Current rule (5.6.4+):** Use `Upsert` for all-traversal composite externalIds — matching works. Reserve `deleteOldData: true` for a concrete *current* reason + explicit approval, not this (now-fixed) bug.
 

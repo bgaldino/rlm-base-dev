@@ -17,15 +17,15 @@
 | 5 | Product2 | 1 | Readonly | StockKeepingUnit | — |
 | 6 | CostBook | 1 | Upsert | Name | 1 |
 | 7 | Pricebook2 | 1 | Upsert | Name | 1 |
-| 8 | PriceAdjustmentTier | 1 | Insert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
-| 9 | PriceAdjustmentSchedule | 1 | Update | Name | 3 |
+| 8 | PriceAdjustmentSchedule | 1 | Upsert | Name | 3 |
+| 9 | PriceAdjustmentTier | 1 | Upsert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
 | 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 3 |
-| 11 | AttributeAdjustmentCondition | 1 | Insert | AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit | 2 |
-| 12 | AttributeBasedAdjustment | 1 | Insert | AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 2 |
-| 13 | BundleBasedAdjustment | 1 | Insert | PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ParentProduct.StockKeepingUnit;RootBundle.StockKeepingUnit;ProductSellingModel.Name;ParentProductSellingModel.Name;RootProductSellingModel.Name;CurrencyIsoCode | 0 |
-| 14 | PricebookEntry | 1 | Insert | Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 344 |
-| 15 | PricebookEntryDerivedPrice | 1 | Insert | Pricebook.Name;PricebookEntry.Product2.StockKeepingUnit;PricebookEntry.ProductSellingModel.Name;Product.StockKeepingUnit;ContributingProduct.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 1 |
-| 16 | CostBookEntry | 1 | Insert | CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode | 314 |
+| 11 | AttributeAdjustmentCondition | 1 | Upsert | AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit | 2 |
+| 12 | AttributeBasedAdjustment | 1 | Upsert | AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 2 |
+| 13 | BundleBasedAdjustment | 1 | Upsert | PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ParentProduct.StockKeepingUnit;RootBundle.StockKeepingUnit;ProductSellingModel.Name;ParentProductSellingModel.Name;RootProductSellingModel.Name;CurrencyIsoCode | 0 |
+| 14 | PricebookEntry | 1 | Upsert | Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 344 |
+| 15 | PricebookEntryDerivedPrice | 1 | Upsert | Pricebook.Name;PricebookEntry.Product2.StockKeepingUnit;PricebookEntry.ProductSellingModel.Name;Product.StockKeepingUnit;ContributingProduct.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 1 |
+| 16 | CostBookEntry | 1 | Upsert | CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode | 314 |
 
 ## Required source CSVs
 
@@ -39,8 +39,8 @@ CurrencyType.csv                         # 7 records
 ProrationPolicy.csv                      # 1 record
 CostBook.csv                             # 1 record
 Pricebook2.csv                           # 1 record
-PriceAdjustmentTier.csv                  # 26 records
 PriceAdjustmentSchedule.csv              # 3 records
+PriceAdjustmentTier.csv                  # 26 records
 AttributeBasedAdjRule.csv                # 3 records
 AttributeAdjustmentCondition.csv         # 2 records
 AttributeBasedAdjustment.csv             # 2 records

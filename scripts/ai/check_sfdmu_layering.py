@@ -132,7 +132,7 @@ RELATIONSHIP_PARENT = {
 # when its plan is converted.
 KNOWN_UNRESOLVED_LOOKUPS = {
     # mfg guided selling (todo 111): self-referential and mis-keyed OmniProcess and
-    # AssessmentQuestion references; the plan still uses Insert + deleteOldData.
+    # AssessmentQuestion references.
     ("mfg/en-US/mfg-guidedselling", "AssessmentQuestion.csv", "ActiveVersion"),
     ("mfg/en-US/mfg-guidedselling", "OmniProcessAsmtQuestionVer.csv", "AssessmentQuestionVersion"),
     ("mfg/en-US/mfg-guidedselling", "OmniProcessElement.csv", "ParentElement"),
@@ -269,9 +269,7 @@ KNOWN_INTRA_SHAPE_CONFLICTS: Set[Tuple[str, str, str]] = set()
 # other shapes' records on load; removing the delete needs owner approval (AGENTS.md). A
 # `deleteQuery` or WHERE is listed here too, once a person has checked that it spares the
 # other shapes' records, because this check can't tell what a scope selects.
-KNOWN_CROSS_SHAPE_DELETES = {
-    ("mfg/en-US/mfg-dro", "FulfillmentWorkspaceItem"),  # wipes qb's 4 items: todo 111
-}
+KNOWN_CROSS_SHAPE_DELETES: Set[Tuple[str, str]] = set()
 
 # Written declarations whose rows carry none of their key, so the shared check can't place
 # them: (plan, object). Same new/stale rules.
