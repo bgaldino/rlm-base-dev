@@ -64,7 +64,8 @@ class Check(unittest.TestCase):
 
     def test_every_shipped_scenario_and_profile_breaks_no_rule(self):
         self.assertGreaterEqual({s["scenario_id"] for s in SCENARIOS},
-                                {"dev-lightweight", "ent-lightweight", "ent-no-brand", "ent-baseline", "cdo-template"})
+                                {"dev-lightweight", "ent-lightweight", "ent-no-brand", "ent-baseline", "cdo-template",
+                                 "pde"})
         for scenario in SCENARIOS:
             with self.subTest(scenario["scenario_id"]):
                 self.assertLessEqual(set(scenario["flag_overrides"]), set(CUSTOM))

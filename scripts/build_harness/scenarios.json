@@ -98,6 +98,19 @@
         "commit": "8e1ed0b81"
       },
       "notes": "The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from the shape's template."
+    },
+    {
+      "scenario_id": "pde",
+      "org_shape": "tfid-pde",
+      "org_alias_prefix": "pde",
+      "days": 30,
+      "in_matrix": false,
+      "flag_overrides": {
+        "pde": true,
+        "billing_ui": false
+      },
+      "tested": null,
+      "notes": "Partner Development Environment, without the custom billing components. Build it with scripts/build_pde_dev_r1.sh, which keeps the org and reverts the files the build regenerates. Needs a dev hub that can create orgs from the shape's template."
     }
   ]
 }

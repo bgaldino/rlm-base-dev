@@ -6,11 +6,12 @@ import re
 import subprocess
 import time
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
-from typing import Any, Callable, Dict, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
@@ -20,6 +21,29 @@ from scripts.sf_errors import sf_error_detail
 def make_run_id() -> str:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return f"run-{stamp}"
+
+
+# How long an interrupted command gets to clean up after itself before it is killed.
+INTERRUPT_GRACE_SECONDS = 30.0
+
+
+@contextmanager
+def _wait_for_command_on_interrupt(process: "subprocess.Popen[str]") -> Iterator[None]:
+    """On Ctrl-C, let the command finish its own cleanup before the harness exits.
+
+    Ctrl-C reaches the command as well as the harness. Leaving at once would remove the
+    workspace, and tell the caller the build is over, while a step is still restoring files
+    in the checkout (an SFDMU load puts back the export.json that holds the org's token).
+    """
+    try:
+        yield
+    except KeyboardInterrupt:
+        try:
+            process.wait(timeout=INTERRUPT_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        raise
 
 
 def run_command_stream(
@@ -77,41 +101,42 @@ def run_command_stream(
     terminate_requested_at: Optional[float] = None
     killed = False
 
-    while True:
-        drained_any = False
-        try:
-            while True:
-                line = line_queue.get_nowait()
-                drained_any = True
-                last_output_at = time.monotonic()
-                tail.append(line)
-                if on_line is not None:
-                    on_line(line)
-        except Empty:
-            pass
+    with _wait_for_command_on_interrupt(process):
+        while True:
+            drained_any = False
+            try:
+                while True:
+                    line = line_queue.get_nowait()
+                    drained_any = True
+                    last_output_at = time.monotonic()
+                    tail.append(line)
+                    if on_line is not None:
+                        on_line(line)
+            except Empty:
+                pass
 
-        if stop_event is not None and stop_event.is_set() and process.poll() is None:
-            now = time.monotonic()
-            if terminate_requested_at is None:
-                process.terminate()
-                terminate_requested_at = now
-            elif not killed and now - terminate_requested_at > terminate_grace_seconds:
-                process.kill()
-                killed = True
+            if stop_event is not None and stop_event.is_set() and process.poll() is None:
+                now = time.monotonic()
+                if terminate_requested_at is None:
+                    process.terminate()
+                    terminate_requested_at = now
+                elif not killed and now - terminate_requested_at > terminate_grace_seconds:
+                    process.kill()
+                    killed = True
 
-        if process.poll() is not None:
-            if reader_done.is_set():
-                break
-            if not drained_any and time.monotonic() - last_output_at > 1.0:
-                force_detached = True
-                if on_detached is not None:
-                    on_detached()
-                try:
-                    process.stdout.close()
-                except (OSError, ValueError):
-                    pass
-                break
-        time.sleep(0.05)
+            if process.poll() is not None:
+                if reader_done.is_set():
+                    break
+                if not drained_any and time.monotonic() - last_output_at > 1.0:
+                    force_detached = True
+                    if on_detached is not None:
+                        on_detached()
+                    try:
+                        process.stdout.close()
+                    except (OSError, ValueError):
+                        pass
+                    break
+            time.sleep(0.05)
 
     try:
         process.wait(timeout=30)

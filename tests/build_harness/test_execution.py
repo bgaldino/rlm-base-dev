@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from threading import Event
 
@@ -78,6 +79,32 @@ def test_run_command_stream_honors_stop_event(tmp_path) -> None:
     )
     assert seen["count"] >= 1
     assert result["exit_code"] != 0
+
+
+def _interrupt_once_ready(line: str) -> None:
+    if line == "ready":
+        raise KeyboardInterrupt
+
+
+def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path) -> None:
+    """Ctrl-C reaches the command too: the harness must not leave while it restores files."""
+    marker = tmp_path / "restored"
+    script = f"import time; print('ready', flush=True); time.sleep(1); open({str(marker)!r}, 'w').close()"
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
+    assert marker.exists()
+
+
+def test_an_interrupted_command_that_does_not_stop_is_killed(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.2)
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream(
+            [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(60)"],
+            cwd=tmp_path,
+            on_line=_interrupt_once_ready,
+        )
+    assert time.monotonic() - started < 30
 
 
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:

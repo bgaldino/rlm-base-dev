@@ -1,0 +1,192 @@
+"""Tests for scripts/build_pde_dev_r1.sh, the wrapper that builds a PDE org through the harness.
+
+Each test runs the real script in a throwaway git repo, with a stub in place of the Python
+interpreter, so no harness, CumulusCI or org is involved.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts.build_harness.harness.config import alias_for_scenario
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "scripts" / "build_pde_dev_r1.sh"
+SCENARIOS = REPO_ROOT / "scripts" / "build_harness" / "scenarios.json"
+CHECKPOINT = ".harness/runs/pde-demo/scenarios/pde"
+TRACKED = "unpackaged/post_ux/page.xml"
+
+# Records its arguments, leaves the churn a build leaves, and exits as told.
+STUB = """#!/usr/bin/env bash
+if [[ "$1" == "-c" ]]; then exit "${STUB_IMPORT_RC:-0}"; fi
+printf '%s\\n' "$@" > "$STUB_ARGS"
+echo built > unpackaged/post_ux/page.xml
+echo new > unpackaged/post_ux/new.xml
+if [[ -n "${STUB_CHECKPOINT:-}" ]]; then
+  mkdir -p "$STUB_CHECKPOINT" && echo '{}' > "$STUB_CHECKPOINT/checkpoint.json"
+fi
+if [[ -n "${STUB_HANG:-}" ]]; then touch "$STUB_HANG"; exec sleep 60; fi
+exit "${STUB_RC:-0}"
+"""
+
+
+def _git(repo: Path, *args: str) -> str:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    return subprocess.run(["git", *identity, *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy2(SCRIPT, root / "scripts" / SCRIPT.name)
+    for name in (TRACKED, "datasets/sfdmu/plan/export.json"):
+        (root / name).parent.mkdir(parents=True)
+        (root / name).write_text("committed\n", encoding="utf-8")
+    (root / ".gitignore").write_text(".harness\n", encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "base")
+    return root
+
+
+def _command(repo: Path, *args: str, **env: str) -> "dict[str, Any]":
+    stub = repo.parent / "python-stub"
+    stub.write_text(STUB, encoding="utf-8")
+    stub.chmod(0o755)
+    recorded = repo.parent / "args"
+    recorded.unlink(missing_ok=True)
+    clean = {k: v for k, v in os.environ.items()
+             if k not in {"ORG", "SHAPE", "FLOW", "RUN_ID", "CLEAN_BUILD_ARTIFACTS"}}
+    return {
+        "args": ["bash", str(repo / "scripts" / SCRIPT.name), *args],
+        "cwd": repo.parent,
+        "env": {**clean, "PYTHON": str(stub), "STUB_ARGS": str(recorded), **env},
+        "text": True,
+    }
+
+
+def _run(repo: Path, *args: str, **env: str) -> "tuple[subprocess.CompletedProcess[str], list[str]]":
+    result = subprocess.run(**_command(repo, *args, **env), capture_output=True)
+    recorded = repo.parent / "args"
+    return result, recorded.read_text(encoding="utf-8").splitlines() if recorded.exists() else []
+
+
+def test_a_build_runs_the_profile_through_the_harness_and_keeps_the_org(repo: Path) -> None:
+    result, args = _run(repo, "--skip-validate")
+    assert result.returncode == 0, result.stderr
+    assert args[:2] == ["scripts/build_harness/harness.py", "run"]
+    assert args[args.index("--scenario") + 1] == "pde"
+    assert "--keep-orgs" in args
+    assert args[-1] == "--skip-validate"
+    assert re.fullmatch(r"pde-\d{14}-\d+", args[args.index("--run-id") + 1])
+
+
+def test_the_run_id_can_be_set(repo: Path) -> None:
+    _, args = _run(repo, RUN_ID="pde-demo")
+    assert args[args.index("--run-id") + 1] == "pde-demo"
+
+
+def test_resume_continues_the_same_run_and_keeps_the_org(repo: Path) -> None:
+    result, args = _run(repo, "resume", "pde-demo", "--scenarios-file", "copy.json")
+    assert result.returncode == 0, result.stderr
+    assert args == ["scripts/build_harness/harness.py", "resume", "--run-id", "pde-demo",
+                    "--scenario", "pde", "--keep-orgs", "--scenarios-file", "copy.json"]
+
+
+@pytest.mark.parametrize("args", [("resume",), ("resume", "--scenarios-file", "copy.json")])
+def test_resume_needs_a_run_id(repo: Path, args: "tuple[str, ...]") -> None:
+    result, recorded = _run(repo, *args)
+    assert result.returncode == 20
+    assert not recorded
+
+
+@pytest.mark.parametrize("code", ["0", "10", "20", "30"])
+def test_the_harness_exit_code_is_the_scripts_and_churn_is_reverted(repo: Path, code: str) -> None:
+    result, _ = _run(repo, STUB_RC=code)
+    assert result.returncode == int(code)
+    assert _git(repo, "status", "--porcelain") == ""
+
+
+def test_an_interrupted_build_is_reverted_and_names_the_resume_command(repo: Path) -> None:
+    hanging = repo.parent / "hanging"
+    process = subprocess.Popen(
+        **_command(repo, RUN_ID="pde-demo", STUB_HANG=str(hanging), STUB_CHECKPOINT=CHECKPOINT),
+        stdout=subprocess.PIPE,
+        # Its own process group, with SIGINT at its default: a background shell hands
+        # its children an ignored SIGINT, which bash cannot take back.
+        start_new_session=True,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+    )
+    deadline = time.monotonic() + 30
+    while not hanging.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    os.killpg(process.pid, signal.SIGINT)
+    output, _ = process.communicate(timeout=30)
+    assert process.returncode != 0
+    assert _git(repo, "status", "--porcelain") == ""
+    assert "build_pde_dev_r1.sh resume pde-demo" in output
+
+
+@pytest.mark.parametrize("env", [{"STUB_RC": "10"}, {"STUB_RC": "20", "STUB_CHECKPOINT": CHECKPOINT},
+                                 {"STUB_RC": "30", "STUB_CHECKPOINT": CHECKPOINT}])
+def test_resume_is_not_suggested_when_it_cannot_help(repo: Path, env: "dict[str, str]") -> None:
+    result, _ = _run(repo, RUN_ID="pde-demo", **env)
+    assert "resume pde-demo" not in result.stdout
+
+
+@pytest.mark.parametrize("name", [TRACKED, "datasets/sfdmu/plan/untracked.csv"])
+def test_local_edits_under_the_generated_paths_stop_the_build_and_survive(repo: Path, name: str) -> None:
+    _git(repo, "config", "status.showUntrackedFiles", "no")
+    (repo / name).write_text("mine\n", encoding="utf-8")
+    result, args = _run(repo)
+    assert result.returncode == 20
+    assert not args
+    assert (repo / name).read_text(encoding="utf-8") == "mine\n"
+
+
+def test_cleanup_can_be_turned_off(repo: Path) -> None:
+    (repo / TRACKED).write_text("mine\n", encoding="utf-8")
+    result, args = _run(repo, CLEAN_BUILD_ARTIFACTS="false")
+    assert result.returncode == 0 and args
+    assert (repo / TRACKED).read_text(encoding="utf-8") == "built\n"
+
+
+@pytest.mark.parametrize("name", ["ORG", "SHAPE", "FLOW"])
+def test_a_variable_the_script_no_longer_reads_stops_the_build(repo: Path, name: str) -> None:
+    result, args = _run(repo, **{name: "x"})
+    assert result.returncode == 20
+    assert name in result.stderr
+    assert not args
+
+
+def test_an_interpreter_that_cannot_run_the_harness_stops_before_the_build(repo: Path) -> None:
+    result, args = _run(repo, STUB_IMPORT_RC="1")
+    assert result.returncode == 20
+    assert "PyYAML" in result.stderr
+    assert not args
+
+
+def test_the_profile_keeps_what_the_script_promises() -> None:
+    scenarios = {s["scenario_id"]: s for s in json.loads(SCENARIOS.read_text(encoding="utf-8"))["scenarios"]}
+    pde = scenarios["pde"]
+    assert pde["org_shape"] == "tfid-pde"
+    assert pde["days"] == 30
+    assert pde["flag_overrides"] == {"pde": True, "billing_ui": False}
+    assert pde["in_matrix"] is False
+
+
+def test_two_builds_started_in_one_second_get_different_orgs() -> None:
+    aliases = {alias_for_scenario({"scenario_id": "pde", "org_alias_prefix": "pde"}, f"pde-20260101120000-{pid}")
+               for pid in (98, 4321, 54321, 4194303)}
+    assert len(aliases) == 4
