@@ -19,7 +19,7 @@ CLI harness runs:
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/build_provenance.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/scenario.log`
-- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - one `<suite>_<timestamp>/` folder per setup-suite run, retries included, each with Robot's `output.xml`, `log.html` and `report.html`
+- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - one `<suite>_<timestamp>/` folder per setup-suite run (local time, while the run and workspace stamps are UTC), retries included, each with Robot's `output.xml`, `log.html` and `report.html`
 
 TUI runs, when `persistent_logging` is enabled:
 

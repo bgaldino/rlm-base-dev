@@ -108,14 +108,14 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
 
         outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
-        out_path = robot_results_dir(repo_root / outputdir, suite_path)
-
         catalog = self.options.get("default_catalog") or DEFAULT_CATALOG
         toggle_vars = []
         for option, variable in OPTIONAL_TOGGLES.items():
             on = option_flag(self.options.get(option), option, TaskOptionsError)
             toggle_vars += ["--variable", f"{variable}:{'true' if on else 'false'}"]
 
+        # After every option is read, so a refused one leaves no empty folder.
+        out_path = robot_results_dir(repo_root / outputdir, suite_path)
         cmd = [
             sys.executable,
             "-m",

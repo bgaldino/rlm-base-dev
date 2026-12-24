@@ -19,7 +19,9 @@ Run:  python tests/test_robot_session_url_logging.py     (needs robotframework a
 """
 import ast
 import base64
+import contextlib
 import importlib.util
+import io
 import json
 import logging
 import os
@@ -524,6 +526,16 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 for run in runs:
                     self.assertTrue(run.name.startswith(f"{suite.stem}_2"), run.name)
 
+    def test_refused_toggle_leaves_no_results_folder(self):
+        root = self.root / "refused"
+        module, task = self.make_task("rlm_configure_product_discovery_settings", root, {"pcm_cache": "maybe"})
+        suite = root / module.DEFAULT_SUITE
+        suite.parent.mkdir(parents=True)
+        suite.write_text("")
+        with self.assertRaisesRegex(module.TaskOptionsError, "pcm_cache"):
+            task._run_task()
+        self.assertFalse((root / "robot" / "rlm-base" / "results").exists())
+
     def test_unusable_results_folder_fails_instead_of_looping(self):
         base = self.root / "dangling"
         base.symlink_to(self.root / "deleted")
@@ -766,14 +778,40 @@ class ScannerTest(unittest.TestCase):
             broken[45:60] = b"\xff" * 15
             (root / "lzma.zip").write_bytes(broken)
             (root / "damaged.zip").write_bytes(b"PK\x03\x04 not an archive")
-            (root / "loose.network").write_text(json.dumps({"url": FRONTDOOR}))
-            (root / "shot.png").write_bytes(b"\x89PNG" + FRONTDOOR.encode())
+            for loose in ("loose.network", "loose.trace", "loose.har"):
+                (root / loose).write_text(json.dumps({"url": FRONTDOOR}))
+            for shot in ("shot.png", "shot.jpg", "shot.jpeg"):
+                (root / shot).write_bytes(b"\x89PNG" + FRONTDOOR.encode())
             (root / "clean.png").write_bytes(b"\x89PNG" + bytes(range(256)))
             self.assertFalse(scanner.SESSION_URL_PATTERN.search(
                 (root / "request.zip").read_bytes().decode("utf-8", "replace")), "the leak is not compressed")
             self.assertEqual([p.name for p in scanner.scan_paths([root])],
-                             ["cookie.zip", "damaged.zip", "image.zip", "loose.network", "lzma.zip",
-                              "nested.zip", "request.zip", "shot.png", "zipped-log.zip"])
+                             ["cookie.zip", "damaged.zip", "image.zip", "loose.har", "loose.network",
+                              "loose.trace", "lzma.zip", "nested.zip", "request.zip", "shot.jpeg", "shot.jpg",
+                              "shot.png", "zipped-log.zip"])
+
+    def test_suffix_case_does_not_hide_a_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            inner = io.BytesIO()
+            with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("trace.network", json.dumps({"url": FRONTDOOR}))
+            self.assertFalse(scanner.SESSION_URL_PATTERN.search(inner.getvalue().decode("utf-8", "replace")))
+            (root / "TRACE.ZIP").write_bytes(inner.getvalue())
+            with zipfile.ZipFile(root / "outer.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("inner.ZIP", inner.getvalue())
+            (root / "OUT.XML").write_text(FRONTDOOR)
+            (root / "LOG.HTML").write_text(self.log_html(json.dumps([_pack(FRONTDOOR)])))
+            (root / "CLEAN.XML").write_text("fine")
+            self.assertEqual(sorted(p.name for p in scanner.scan_paths([root])),
+                             ["LOG.HTML", "OUT.XML", "TRACE.ZIP", "outer.zip"])
+
+    def test_archive_member_over_the_size_cap_is_a_finding(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(scanner, "MAX_MEMBER_BYTES", 100):
+            for name, size in (("at-cap.zip", 100), ("over-cap.zip", 101)):
+                with zipfile.ZipFile(Path(d) / name, "w", zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr("a.txt", "x" * size)
+            self.assertEqual([p.name for p in scanner.scan_paths([d])], ["over-cap.zip"])
 
     def test_default_paths_cover_every_harness_layout(self):
         # CLI harness: .harness/runs/<run>/scenarios/<id>/robot_results; TUI:
@@ -790,12 +828,42 @@ class ScannerTest(unittest.TestCase):
             self.assertEqual([p.name for p in scanner.scan_paths(scanner.default_paths(root))],
                              ["output.xml"])
 
+    def run_main(self, *paths):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = scanner.main([str(p) for p in paths])
+        return code, out.getvalue(), err.getvalue()
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(scanner.main([d]), 0)
-            (Path(d) / "output.xml").write_text(FRONTDOOR)
-            self.assertEqual(scanner.main([d]), 1)
-            self.assertEqual(scanner.main([os.path.join(d, "missing")]), 2)
+            result = Path(d) / "output.xml"
+            result.write_text("<msg>fine</msg>")
+            code, out, _ = self.run_main(d)
+            self.assertEqual(code, 0)
+            self.assertIn("read 1 file(s)", out)
+            result.write_text(FRONTDOOR)
+            self.assertEqual(self.run_main(d)[0], 1)
+            self.assertEqual(self.run_main(os.path.join(d, "missing"))[0], 2)
+
+    def test_named_path_with_nothing_to_read_is_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            empty, full, other = root / "empty", root / "full", root / "notes.md"
+            empty.mkdir()
+            full.mkdir()
+            (full / "output.xml").write_text("<msg>fine</msg>")
+            other.write_text("not a result file")
+            for paths in ([empty], [full, empty], [other]):
+                code, _, err = self.run_main(*paths)
+                self.assertEqual(code, 2, paths)
+                self.assertIn(str(paths[-1]), err)
+            (full / "output.xml").write_text(FRONTDOOR)
+            self.assertEqual(self.run_main(full, empty)[0], 1, "a finding outranks an empty path")
+            # With no argument an empty results folder is a clean checkout, and the count says so.
+            with mock.patch.object(scanner, "default_paths", return_value=[empty]):
+                code, out, _ = self.run_main()
+            self.assertEqual(code, 0)
+            self.assertIn("read 0 file(s)", out)
 
 
 # Parameter names of every public SeleniumLibrary 6.x function that takes a ``loglevel`` (a failed

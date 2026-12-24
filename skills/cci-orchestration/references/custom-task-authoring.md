@@ -281,15 +281,16 @@ class RunE2ETests(BaseSalesforceTask):
         cmd = ["python", "-m", "robot"]
         cmd.extend(["--variable", f"ORG_ALIAS:{self.org_config.username}"])
         suite = Path(self.options.get("suite", "robot/rlm-base/tests"))
-        # A new folder per run: Robot reuses its file names, so a shared one loses earlier output.
-        base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
-        cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
 
         # Pass feature flags as Robot variables
         for flag in ["billing", "rating", "dro"]:
             val = self.project_config.project__custom.get(flag, False)
             cmd.extend(["--variable", f"{flag.upper()}:{val}"])
 
+        # A new folder per run: Robot reuses its file names, so a shared one loses earlier output.
+        # Create it last, so a refused option leaves no empty folder.
+        base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
+        cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
         cmd.append(str(suite))
         result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:

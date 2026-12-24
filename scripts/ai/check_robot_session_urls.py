@@ -10,9 +10,10 @@ Robot result trees for that material.
 proves nothing; this decodes them first (each embedded array with ``raw_decode``; an array
 that will not decode is itself a finding) and also reads split-log ``.js`` files.
 
-A browser trace records every request, so one that was running at sign-in holds the session URL.
-Trace archives (``.zip``) are searched member by member; one that cannot be read is a finding.
-Images are searched as bytes only: text visible in a screenshot is not read.
+Any browser trace of a signed-in page holds the session: it records the cookies of every request,
+also when sign-in happened before tracing started. Trace archives (``.zip``) are searched member by
+member; one that cannot be read, or a member over 100 MB, is a finding. Images are searched as
+bytes only: text visible in a screenshot is not read.
 
 Usage:
     python scripts/ai/check_robot_session_urls.py [PATH ...]
@@ -22,7 +23,8 @@ exists: ``.harness/runs/<run>/scenarios/<scenario>/robot_results`` (CLI ``harnes
 ``.harness/tui-runs/<workspace>/robot_results`` (the TUI) (none existing is a pass: a clean checkout has no
 results). Run it on a live run's output directory before declaring a Robot change verified.
 
-Exit 0 clean, 1 on a finding (file and kind only; the match is never printed), 2 on bad usage.
+Exit 0 clean, 1 on a finding (file and kind only; the match is never printed), 2 on bad usage: a
+PATH that does not exist, or one that holds no file this reads (nothing was checked).
 Stdlib only.
 """
 from __future__ import annotations
@@ -53,6 +55,7 @@ _STRINGS_ASSIGN_RE = re.compile(r"window\.strings\d+\s*=\s*")
 _SUFFIXES = {".xml", ".html", ".htm", ".txt", ".log", ".json", ".js",
              ".zip", ".trace", ".network", ".har", ".png", ".jpg", ".jpeg"}
 UNDECODABLE = "<undecodable embedded JSON>"
+MAX_MEMBER_BYTES = 100 * 1024 * 1024
 
 
 def _json_text(text: str) -> str:
@@ -101,13 +104,21 @@ def _decoded_strings(text: str):
             yield _decode_entry(entry)
 
 
+def _member(archive: zipfile.ZipFile, name: str) -> bytes:
+    with archive.open(name) as member:
+        data = member.read(MAX_MEMBER_BYTES + 1)  # the size an archive declares can be wrong
+    if len(data) > MAX_MEMBER_BYTES:
+        raise ValueError("archive member too large to read")
+    return data
+
+
 def _leaks(name: str, data: bytes) -> bool:
-    suffix = Path(name).suffix
+    suffix = Path(name).suffix.lower()
     if suffix == ".zip":
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                return any(_leaks(member, archive.read(member)) for member in archive.namelist())
-        except Exception:  # damaged, encrypted, unknown compression: never assumed clean
+                return any(_leaks(member, _member(archive, member)) for member in archive.namelist())
+        except Exception:  # damaged, encrypted, unknown compression, too large: never assumed clean
             return True
     text = data.decode("utf-8", "replace")
     if SESSION_URL_PATTERN.search(text):
@@ -122,13 +133,15 @@ def scan_file(path: Path) -> bool:
     return _leaks(path.name, path.read_bytes())
 
 
+def result_files(root) -> list[Path]:
+    """The files under ``root`` (or ``root`` itself) that the scan reads."""
+    root = Path(root)
+    files = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
+    return [f for f in files if f.suffix.lower() in _SUFFIXES]
+
+
 def scan_paths(paths) -> list[Path]:
-    hits = []
-    for root in paths:
-        root = Path(root)
-        files = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
-        hits += [f for f in files if f.suffix in _SUFFIXES and scan_file(f)]
-    return hits
+    return [f for root in paths for f in result_files(root) if scan_file(f)]
 
 
 # Where the build harness keeps Robot output, relative to .harness/. The CLI harness makes
@@ -154,11 +167,17 @@ def main(argv=None) -> int:
     if missing:
         print(f"error: not found: {', '.join(map(str, missing))}", file=sys.stderr)
         return 2
-    hits = scan_paths(paths)
+    found = {p: result_files(p) for p in paths}
+    hits = [f for files in found.values() for f in files if scan_file(f)]
     for hit in hits:
         print(f"SESSION URL in Robot results: {hit}")
-    print(f"scanned {len(paths)} results location(s); {len(hits)} file(s) with session URL material")
-    return 1 if hits else 0
+    print(f"scanned {len(paths)} results location(s), read {sum(map(len, found.values()))} file(s); "
+          f"{len(hits)} file(s) with session URL material")
+    # Only for a path the caller named: a clean checkout has an empty default results folder.
+    empty = [p for p, files in found.items() if args and not files]
+    if empty:
+        print(f"error: nothing to scan, so nothing was checked: {', '.join(map(str, empty))}", file=sys.stderr)
+    return 1 if hits else 2 if empty else 0
 
 
 if __name__ == "__main__":

@@ -98,7 +98,8 @@ The workspace (`scenarios/<scenario_id>/cci_project/`) links most repo entries
 to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
 so each run (with its own `--run-id`) keeps its own Robot output, one
-`<suite>_<timestamp>/` folder per suite run. Other steps that write into linked repo folders (SFDMU
+`<suite>_<timestamp>/` folder per suite run. That timestamp is the machine's local time; the
+harness's own run and workspace stamps are UTC. Other steps that write into linked repo folders (SFDMU
 `export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
 
