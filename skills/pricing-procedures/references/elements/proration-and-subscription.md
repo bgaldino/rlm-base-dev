@@ -257,8 +257,9 @@ bound. The line must still pass the step's input checks:
 
 - `ProrationPeriod`: a One Time selling model has no term unit in the shipped data [Repo], so bind this input to a text
   constant such as `Months`, not to `PricingTermUnit`.
-- `EffectiveTo`: the line needs an end date, or a term with its unit ([Platform behaviour, traced], not run here). The same
-  line with neither came back blank. [Measured: 2026-12-24, 264, used Enterprise scratch build]
+- `EffectiveTo`: the line needs an end date, which is what these runs sent. A term with its unit also passes the check
+  [Platform behaviour, traced]; that route wasn't run, and the shipped steps bind `SubscriptionTermUnit` to
+  `PricingTermUnit` [Repo], which is empty on a One Time line. The line with neither came back blank. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 - `StartProrationPeriod`, `AllowPartialProrationPeriods` and `SubscriptionTerm` were bound, but the line sent no value for
   them and still passed, so on a One Time line a blank there is tolerated. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 
@@ -278,8 +279,9 @@ Two such copies, same line, with an end date and no term unit [Measured: 2026-12
 - **Copy B is not a finished recipe.** The line total follows the count, but `NetTotalPrice` and `TotalAmount` don't, and at
   the fresh-org value 0 the line total is 0. [Open: find what else must be rebound for `NetTotalPrice` and `TotalAmount` to
   follow, then save a quote line; every run here was headless]
-- **A failed proration check blanks the totals silently.** With `ProrationPeriod` bound to `PricingTermUnit` and no
+- **In a headless run, a failed proration check blanks the totals and says so only in the waterfall.** With `ProrationPeriod` bound to `PricingTermUnit` and no
   `PricingTermUnit` on the line (field at 0 and at 3), the copy with the Proration step returned a blank
-  `PricingTermCount`, `TotalLineAmount`, `Subtotal` and `TotalAmount`, with status Completed and no errors. So did copy A
-  for a line with no end date and no term (field at 0). The headless response never showed the check's error code.
-  [Measured: 2026-12-24, 264, used Enterprise scratch build]
+  `PricingTermCount`, `TotalLineAmount`, `Subtotal` and `TotalAmount`, with status Completed and an empty
+  `pricingProcessErrors`. So did copy A for a line with no end date and no term (field at 0). The code
+  (`INVALID_PRORATION_PERIOD`, `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build] Place
+  returns such codes to the caller instead ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)).

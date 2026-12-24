@@ -27,6 +27,7 @@ Permission for all steps: Salesforce Pricing Design Time. [Help]
 2. On the recipe's row menu choose **Mark as Default** (the menu also has Clone, Delete and Sync; Mark as Default and Delete are disabled on the recipe that is already the default) [Measured: 2026-12-24, 264, used Enterprise scratch build].
    Help instead sends you to **Select a Pricing Recipe** in Salesforce Pricing Setup [Help: ind.pricing_view_pricing_recipes.htm]; that page had no such setting [Measured: 2026-12-24, 264, used Enterprise scratch build].
    Help also says an org has only one active recipe, while its create article gives each subtype its own default [Help: ind.pricing_create_new_pricing_recipe.htm]; the page itself speaks only of a default [Measured: 2026-12-24, 264, used Enterprise scratch build].
+   The `PricingRecipe` record has an `IsActive` field and no default field [Dev guide: sforce-api-objects-pricingrecipe]. Where these skills say "active recipe", they mean that field; how it relates to Mark as Default wasn't tested. [Open: mark a second recipe as default and read `IsActive` on both]
 3. Activating Salesforce Pricing creates the predefined recipe `NGPDefaultRecipe`, mapped to all predefined decision tables. [Help]
 
 **Create a recipe** (when the predefined one is not enough; decision tables must already exist) [Help: ind.pricing_create_new_pricing_recipe.htm]

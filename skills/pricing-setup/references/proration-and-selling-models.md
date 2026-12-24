@@ -46,7 +46,8 @@ procedure [Measured: 2026-11-11, 264, scratch] an Evergreen line priced one peri
 total was still unit price × quantity; those values
 match the constants and the page's fresh-org values. For One Time, changing the page to 3 and to blank left the count at 0
 on this procedure, and only a copy with a Proration step on One Time lines followed the page [Measured: 2026-12-24, 264, used Enterprise scratch build]. That fits
-the constant as the source; a control on a copy without its step is still open ([the runs](../../pricing-procedures/references/elements/proration-and-subscription.md#where-a-one-time-lines-term-count-comes-from)).
+the constant as the source, but the control, a copy without its step, gave blank in this run and 0.0 in one on 2026-11-30,
+so what a One Time line gets with nothing assigned is unsettled ([the runs](../../pricing-procedures/references/elements/proration-and-subscription.md#where-a-one-time-lines-term-count-comes-from)).
 No Evergreen line was priced to test whether the page affects those that reach the Proration step (an end date with
 partial proration on). [Open: price one at two values of the Evergreen field] A plan that states Evergreen prices per period depends on both: check the procedure's constants and read the
 page in each target org.
