@@ -9,7 +9,7 @@ release, or debugging a lifecycle gotcha.
 > the `datasets/context_plans/` examples, the platform schema, the Connect OAS, and
 > Salesforce Help. **Pinned to Release 264 / API v68.0.** Behaviors below are
 > live-confirmed on 262 / v67.0 unless marked *(verify live)* (inferred from
-> code/docs, not yet confirmed against a live org).
+> code/docs, not yet confirmed against a live org) or tagged with a later measurement.
 
 ## The three definition types
 
@@ -222,8 +222,8 @@ The typical order when standing up context configuration on an org:
   | `isDefault` / mapping metadata PATCH | Connect PATCH `context-definitions/{id}/context-mappings` | **Blocked** — `RECORD_UPDATE_FAILED`. On an inactive version, send `isDefault` every time: a PATCH of the default mapping without it clears the default |
   | Node-mappings PATCH (with partial children) | Connect PATCH `context-mappings/{id}/context-node-mappings` | **Allowed**; sibling rows left out of `contextAttributeMappings` are kept, on an active and an inactive version. ⚠ A row sent **without `hydrationDetails`** loses its own field binding, with HTTP 200 |
   | One attribute mapping, POST | Connect POST `context-node-mappings/{id}/context-attribute-mappings` | **Allowed**; siblings kept |
-  | One attribute mapping, PATCH | Connect PATCH `context-node-mappings/{id}/context-attribute-mappings` | **Allowed** for the input name, or to add hydration to a row that has none (a row sent without `hydrationDetails` keeps its binding here). Cannot re-point a bound row: `INVALID_INPUT`; `isDeleteExistingHydrationDetail` is refused as an unrecognized field |
-  | Re-point one binding | SObject REST PATCH `ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | **Allowed**; both ids kept |
+  | One attribute mapping, PATCH | Connect PATCH `context-node-mappings/{id}/context-attribute-mappings` | **Allowed** for the input name, or to add hydration to a row that has none (a row sent without `hydrationDetails` keeps its binding here). Cannot re-point a row bound to an SObject field: `INVALID_INPUT`; `isDeleteExistingHydrationDetail` is refused as an unrecognized field |
+  | Re-point one SObject binding | SObject REST PATCH `ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | **Allowed**; both ids kept |
   | `MappedContextDefinition` PATCH | SObject REST PATCH `ContextNodeMapping` | **Allowed** (any direction) |
   | Traversal-hydration POST (`ContextAttributeMapping` + `ContextAttrHydrationDetail`) | SObject REST POST | **Allowed** |
   | Add tag POST | Connect POST `context-tags` | **Allowed** |
@@ -489,7 +489,7 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 - **Stale binding after a late field.** Adding the field after the mapping existed: a redeploy
   fixes the Connect GET but not runtime. Deactivate then activate the definition. SOQL on
   `ContextAttrHydrationDetail` is unreliable, a filter on `Id` included; read
-  `sobjects/ContextAttrHydrationDetail/{id}`.
+  `sobjects/ContextAttrHydrationDetail/{id}` [Measured: 2026-12-24, 264, scratch].
 - **Source needs API 68.0** for a `ContextDefinition` that sets `localizationDisabled`.
 - **PICKLIST attributes are insert-only**, and a many-to-one mapping (several attributes bound to
   one field) is refused.

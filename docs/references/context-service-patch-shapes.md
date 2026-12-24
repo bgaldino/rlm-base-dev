@@ -192,11 +192,13 @@ Per-hydration-entry accept-list:
   `queryAttribute` alone kept its source [Measured: 2026-12-24, 264, scratch].
 
 All other entry keys (`baseReference`, `contextAttrHydrationDetailId`,
-`mappedAttributeDataTypeInfo`, …) are response-only.
+`mappedAttributeDataTypeInfo`, …) are response-only. (The granular endpoint below parses
+`contextAttrHydrationDetailId`, but it does not help to re-point a row.)
 
 **Relationship traversal (two hops).** This endpoint accepts the second hop on an
 attribute mapping that already exists, when `childDetails` wraps its list the way
-`hydrationDetails` does:
+`hydrationDetails` does. This is the body as measured; see the note on the parent
+`queryAttribute` below it:
 
 ```json
 "hydrationDetails": {
@@ -225,8 +227,10 @@ name (`Account`, not `AccountId`).
 
 **One kind of hydration per context mapping.** A context mapping cannot hold both
 SObject and `CONTEXT` hydration. Adding an SObject-hydrated row to a mapping that has
-`CONTEXT` ones is refused by the Connect and the SObject POST: `INVALID_INPUT:
-"Context Mapping … cannot have both SObject and Context hydration infos"`. The
+`CONTEXT` ones is refused by the granular Connect POST, and by the SObject REST POST of the
+`ContextAttrHydrationDetail` (the `ContextAttributeMapping` POST before it succeeds, and
+leaves a row with no field): `INVALID_INPUT: "Context Mapping … cannot have both SObject
+and Context hydration infos"`. The
 error names the whole context mapping, not one node mapping
 [Measured: 2026-12-24, 264, scratch].
 
@@ -280,7 +284,8 @@ version then failed with `DATA_MAPPING_NOT_FOUND` [Measured: 2026-12-24, 264, sc
 
 The granular surface: rows of one node mapping, in a `contextAttributeMappings` list
 of the same entry shape as above. `{id}` is the **node mapping** id. All of this was
-measured with one row per call, and was the same on an active and an inactive version
+measured on SObject-hydrated rows, one row per call, and was the same on an active and an
+inactive version; a `CONTEXT`-hydrated row was not tried
 [Measured: 2026-12-24, 264, scratch].
 
 - **POST** adds a row, with its hydration. Siblings are kept.
@@ -359,7 +364,9 @@ active-version allow-list) [Measured: 2026-12-24, 264, scratch].
 
 ### SObject REST PATCH `sobjects/ContextAttrHydrationDetail/{id}`
 
-The smallest way to re-point one existing binding at another field of the same object:
+The smallest way to re-point one existing `SOBJECT` binding at another field of the same
+object. A `CONTEXT` row has no such record: re-send it with its new source on the
+`context-node-mappings` PATCH.
 
 ```json
 { "QueryAttribute": "BillingPostalCode" }
@@ -385,7 +392,7 @@ Every row was measured on an active version [Measured: 2026-12-24, 264, scratch]
 | Endpoint | On active | Notes |
 |---|---|---|
 | Connect `PATCH context-mappings/{id}/context-node-mappings` | ALLOWED | Omitted rows are kept; a row re-sent without `hydrationDetails` loses its binding. Recorded on v67.0 as deleting omitted rows ([details](#connect-patch-context-mappingsidcontext-node-mappings)). |
-| Connect `PATCH context-node-mappings/{id}/context-attribute-mappings` | ALLOWED | Input name, or hydration on a row that has none. Cannot re-point a bound row. |
+| Connect `PATCH context-node-mappings/{id}/context-attribute-mappings` | ALLOWED | Input name, or hydration on a row that has none. Cannot re-point a row bound to an SObject field. |
 | Connect `PATCH context-definitions/{id}/context-mappings` (mapping metadata) | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first, and send `isDefault`. |
 | SObject REST `PATCH sobjects/ContextAttribute/{id}` (`IsTransient`) | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
 | SObject REST `PATCH` of a tag's `Title` or a mapping's `Description` | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |

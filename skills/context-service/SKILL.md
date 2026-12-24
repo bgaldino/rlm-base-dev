@@ -345,7 +345,7 @@ The "After applying" check above is the start of this; the rest is the compariso
   ([authoring-and-lifecycle.md](references/authoring-and-lifecycle.md) -> **Versioning**). Record `VersionNumber` first (a new definition has none), then run
   `SELECT VersionNumber, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = '<definition>'`
   (the query [data-model-and-api.md](references/data-model-and-api.md) runs; standard `__stdctx` definitions return no rows)
-  and expect one row whose `IsActive` is the state you set. After either,
+  and expect one row whose `IsActive` is the state you set. After an activation or deactivation,
   `VersionNumber` must also be higher than the value you recorded. An edit alone does not change it:
   compare the edited values [Measured: 2026-12-24, 264, scratch].
   `list_contexts.py --target-org <sf_alias_or_username>` prints the same version with its `isActive` flag and

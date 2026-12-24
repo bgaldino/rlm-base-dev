@@ -32,7 +32,7 @@ Three properties make this distinct from a raw PATCH:
      creating a **new** ``ContextAttributeMapping`` (+ its
      ``ContextAttrHydrationDetail``) on an existing node mapping. The attribute
      and node it targets may be inherited (this is the additive-binding case
-     ``apply_context_plan.py`` reaches through the whole-body PATCH); no
+     ``apply_context_plan.py`` reaches through the node-mapping PATCH); no
      inheritance refusal. Sibling-loss-safe by construction — a granular POST
      touches only the one new row, never re-emitting siblings.
    * ``remove-tag`` delegates to :class:`_delete.ContextDeleter`, which refuses
@@ -48,7 +48,7 @@ Three properties make this distinct from a raw PATCH:
    * ``add-mapping`` — POSTs a **new** ``ContextAttributeMapping`` (+ hydration
      detail) via SObject REST → **allowed on an active version** (a pure insert,
      live-verified 2026-07-08). This is the granular, sibling-safe alternative
-     to the whole-body node-mapping PATCH.
+     to the ``context-node-mappings`` PATCH.
    * ``set-transient`` — an ``IsTransient`` SObject **PATCH of an existing
      attribute** → **BLOCKED on an active version** (``RECORD_UPDATE_FAILED``
      "Cannot modify/delete an active context definition"). Needs
@@ -370,9 +370,9 @@ class ContextMutator:
         mapping, by creating a new ``ContextAttributeMapping`` + its
         ``ContextAttrHydrationDetail`` via SObject REST.
 
-        This is the granular, **sibling-safe** alternative to the whole-body
-        Connect node-mapping PATCH (which re-emits every sibling and, on a root
-        node, tripped the ``mappedContextNodeId`` shape guard). A pure insert:
+        This is the granular, **sibling-safe** alternative to the Connect
+        ``context-node-mappings`` PATCH, for which the tool re-emits the custom
+        siblings. A pure insert:
         it never touches an existing row, so no siblings can be lost and it runs
         on an **active** version.
 

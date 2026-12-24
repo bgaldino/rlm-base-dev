@@ -292,9 +292,9 @@ CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 > touches siblings. The granular **`ATTR_MAPPING_COLLECTION`** endpoint
 > (`context-node-mappings/{id}/context-attribute-mappings`) also adds one row by POST. Its
 > PATCH can change the input name or add hydration to a row that has none, but cannot
-> re-point a bound row.
+> re-point a row bound to an SObject field.
 >
-> **To re-point one binding**, the smallest way is SObject REST
+> **To re-point one `SOBJECT` binding**, the smallest way is SObject REST
 > `PATCH sobjects/ContextAttrHydrationDetail/{id}` with `QueryAttribute`. Take the id from the
 > Connect GET: a SOQL list or filter on that object returns no rows
 > [Measured: 2026-12-24, 264, scratch].
