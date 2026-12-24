@@ -117,6 +117,7 @@ of that export.
   standalone tiers. Help: deactivate the schedule before adding records, reactivate after. [Help]
   On 264 adding or removing a tier, or changing its bounds, fails while the schedule is active (the guard refuses nothing else it names; an update that leaves the bounds alone is not refused by it, though updates to other tier fields were not traced separately [Platform behaviour, traced in part]) and tiers on an inactive schedule
   still price, so this repo leaves "Standard Price Adjustment Tier" inactive; don't activate it. [Repo, measured]
+  [Dev guide: deployment-salesforce-pricing-additional-info]
   The block is an explicit validation: adding or removing a tier and bound edits are refused while the parent
   schedule is active [Platform behaviour, traced]. Bundle-Based Adjustment rows have no such check
   ([`bundle-based-price.md`](./bundle-based-price.md)).
@@ -125,10 +126,12 @@ of that export.
   from the unit price, per [Platform behaviour, traced] below. Percentage is entered as a whole number (10 for
   10%). [Help, matrix article]
 - Adjustment Method on the schedule: Range (same discount for all) or Slab (different
-  discounts by condition, for example 10% for the first 10 items, 15% for 11-20). The dev guide is
-  explicit: Range gives all items the discount of the highest tier the quantity falls in, Slab gives each item its own tier's discount
-  [Dev guide: sforce-api-objects-priceadjustmentschedule]. On the org the method did not select between
-  these; the element did (see Adjustment Method below). Schedule
+  discounts by condition, for example 10% for the first 10 items, 15% for 11-20). The dev guide
+  disagrees with itself: its object page says Range gives all items the discount of the highest tier the quantity falls in
+  and Slab gives each item its own tier's discount [Dev guide: sforce-api-objects-priceadjustmentschedule]; its deployment
+  page says a schedule's adjustment method and status aren't considered for resolution
+  [Dev guide: deployment-salesforce-pricing-additional-info]. The org matched the second: the element decided, not the
+  method (see Adjustment Method below). Schedule
   Type: Volume, Attribute or Bundle. No Effective To means indefinite. Editing price
   details creates another record. [Help: ind.pricing_create_price_adjustment_schedules.htm]
 - Contract tiers (Contract Pricing Volume Tiers table; refresh it): set each new tier's

@@ -54,7 +54,7 @@ Root bundle and its selling model, parent product and its selling model, product
 
 | UI label | API name | Rules |
 |---|---|---|
-| Adjustment Method | `PriceAdjustmentSchedule.AdjustmentMethod` | Range: same discount options for all; Slab: different discount per band [Help][Dev guide]. On a Volume schedule with percentage tiers it changed no price: the element decides, Volume for one rate on the whole quantity, Tier for band by band [Measured: 2026-12-24, 264, used Enterprise scratch build] ([numbers](../../pricing-procedures/references/elements/volume-and-tier-discount.md#rules-and-limits)) |
+| Adjustment Method | `PriceAdjustmentSchedule.AdjustmentMethod` | Range: same discount options for all; Slab: different discount per band [Help][Dev guide: sforce-api-objects-priceadjustmentschedule]. Another page says the method isn't considered for resolution [Dev guide: deployment-salesforce-pricing-additional-info], and on a Volume schedule with percentage tiers it changed no price: the element decides, Volume for one rate on the whole quantity, Tier for band by band [Measured: 2026-12-24, 264, used Enterprise scratch build] ([numbers](../../pricing-procedures/references/elements/volume-and-tier-discount.md#rules-and-limits)) |
 | Schedule Type | `PriceAdjustmentSchedule.ScheduleType` | Volume / Attribute / Bundle |
 | Effective From / To | `EffectiveFrom`, `EffectiveTo` | Blank To means no end |
 | Active | `PriceAdjustmentSchedule.IsActive` | Deactivate before adding records |

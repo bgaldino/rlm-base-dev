@@ -245,7 +245,7 @@ field, on a used build, not a fresh one [Measured: 2026-12-24, 264, used Enterpr
 - Only the copy with a Proration step followed the field. Help also names the Subscription element
   [Help: ind.pricing_configure_proration_settings.htm], but the Subscription Price step, with its multiplier bound to a
   constant 1 as shipped, did not pick the field up.
-- Every total returned was 3,198. For `TotalLineAmount` and `Subtotal` that is because of the constant 1; `NetTotalPrice`
+- Every total returned in this table's runs was 3,198. For `TotalLineAmount` and `Subtotal` that is because of the constant 1; `NetTotalPrice`
   and `TotalAmount` don't follow that multiplier (copy B below).
 - **Two runs disagree about the copy without the assign step.** It read blank here at every value, and 0.0 in an earlier
   run on a fresh build, whose request shape and One Time value weren't recorded [Measured: 2026-11-30, 264, fresh scratch
@@ -261,8 +261,10 @@ bound. The line must still pass the step's input checks:
 - `EffectiveTo`: the line needs an end date, which is what these runs sent. A term with its unit also passes the check
   [Platform behaviour, traced]; that route wasn't run, and the shipped steps bind `SubscriptionTermUnit` to
   `PricingTermUnit` [Repo], which is empty on a One Time line. The line with neither came back blank. [Measured: 2026-12-24, 264, used Enterprise scratch build]
-- `StartProrationPeriod` reached the step as `Anniversary` (`run_headless_pricing.py` fills it in when the line has none)
-  and `AllowPartialProrationPeriods` as false, so a blank in either wasn't tested. `SubscriptionTerm` and
+- `StartProrationPeriod` reached the step as `Anniversary`: `run_headless_pricing.py` sends the line attribute
+  `PeriodBoundary` with that value when the line has none. A line without it failed with `INVALID_PERIOD_BOUNDARY` in an
+  earlier run ([runtime](../../../pricing-debug/references/runtime-and-observability.md)). `AllowPartialProrationPeriods`
+  reached the step as false, so a blank there wasn't tested. `SubscriptionTerm` and
   `SubscriptionTermUnit` were bound but blank, and the line passed on its end date. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 
 Two such copies, same line, with an end date and no term unit [Measured: 2026-12-24, 264, used Enterprise scratch build]:
