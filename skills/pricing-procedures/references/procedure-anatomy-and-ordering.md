@@ -79,6 +79,43 @@ this order (numbers in parentheses are top-level `sequenceNumber`s; the version 
 Phases 13–14 (plus Rounding Values when present) make up the **closing block**, the
 fixed final section of the procedure. The rules below are about that block.
 
+### Which elements are shipped (snapshot)
+
+"Shipped" is a snapshot of the procedures this repo deploys; check it again with the
+[discovery commands](../SKILL.md#discovery).
+
+| Builder element | Shipped here |
+|---|---|
+| Pricing Setting | yes |
+| Map Line Item | yes |
+| List Price | yes |
+| Derived Price | PRM, Recalc |
+| Decision table / matrix lookup | no |
+| Volume Discount, Tier Discount | volume |
+| Manual Discount | yes |
+| Attribute-Based Price | yes |
+| Bundle-Based Price | yes |
+| Price Adjustment Matrix | PRM |
+| Attribute Adjustment Price | no |
+| Formula-Based Pricing | yes |
+| List Group / List Operation | yes |
+| Assignment | yes |
+| Aggregate Price | yes (SUM) |
+| Price Propagation | no |
+| Discount Distribution Service | yes |
+| Price Revision | yes |
+| Proration, Subscription Price | yes |
+| Rounding Values | no |
+| Stop Pricing | no |
+| Price Tracking | no |
+| Promotion Execution | no |
+
+Discovery-only elements (`MapProduct`, `RuleFetch`, `AssetDiscovery`) are covered in
+[`discovery-procedures.md`](discovery-procedures.md). No element file yet: `PriceGuidance`
+(pilot-gated; see [`price-tracking.md`](elements/price-tracking.md)) and `CommercePricing`
+(must stand alone; see the save-time table below). Qualification elements such as
+`EvaluateQualification` belong to qualification procedures, not pricing.
+
 ## Save-time procedure rules the platform enforces
 
 Each is a save-time error, so the version cannot be saved or activated, with the quoted

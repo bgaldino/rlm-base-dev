@@ -103,6 +103,29 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   falls back to the Revenue Settings default procedure, so a plan-referenced set has a window, and the
   plan version's reactivation and `IsActive` state are part of the read-back.
 
+### What the offline pre-flight covers
+
+`python scripts/ai/validate_expression_set.py <path> --overlay` (or `--definition`):
+
+Offline pre-flight of a definition or overlay JSON. It errors unless the first top-level step of a
+DefaultPricing or PricingDiscovery definition is PricingSettings, so it rejects a derived-pricing discovery
+procedure (starts with Discovery Settings or Fetch Pricing Rules) and a DDS-only or lone Commerce procedure
+that the platform saves. It also checks none of the ordering rules (formula after DDS, two DDS, DDS plus
+Derived Price and two Pricing Settings all pass), so check those by hand or by Simulate. An unknown actionType
+is only a warning (--strict fails on every warning, that one included).
+
+### Checking a change to the tracked procedure XML
+
+Only for a change to the tracked `force-app` procedure XML, on a disposable or freshly
+built org: `cci task run deploy_expression_sets --org <cci_alias>`. It deploys the TRACKED
+XML (not your clone) with placeholders resolved, so it cannot validate a clone or new
+version. It overwrites the org's copy, and an active version blocks the deploy: the
+`prepare_expression_sets` flow deactivates versions first and
+`activate_and_deploy_expression_sets` flips the tracked Drafts back to Active and fails
+when a deployed version is not the one that executes; with the `approvals` flag on it also adds the approval
+steps, whose context tags `apply_context_approvals` must have added first (see the expression-sets skill →
+Multi-version orgs). Never run it to "check" a working org.
+
 ### After a deploy: cycle the plan version, then refresh the tables
 
 An active plan version that references the expression set locks it from Metadata API updates, so the version must be

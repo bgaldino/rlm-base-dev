@@ -622,6 +622,8 @@ foundations:
         - skills/pricing-procedures/references/elements/rounding-values.md
         - skills/pricing-procedures/references/elements/stop-pricing.md
         - skills/pricing-procedures/references/elements/volume-and-tier-discount.md
+        - skills/pricing-procedures/references/custom-element-encoding.md
+        - skills/pricing-procedures/references/worked-examples.md
       related_skills:
         - asset-lifecycle-changes
         - collections
