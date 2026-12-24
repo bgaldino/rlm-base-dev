@@ -1288,7 +1288,8 @@ def _merge_existing_attribute_mappings(
         inner = [a for a in outer if isinstance(a, dict)]
     stored = {s.get(key): s for s in existing for key in ("contextAttributeId", "contextAttributeMappingId")}
     for row in inner:
-        current = stored.get(row.get("contextAttributeMappingId") or row.get("contextAttributeId") or "")
+        current = stored.get(row.get("contextAttributeMappingId") or "") \
+            or stored.get(row.get("contextAttributeId") or "")
         bound = _project_attribute_mapping_for_patch(current).get("hydrationDetails") if current else None
         if bound and not any((row.get("hydrationDetails") or {}).values()):
             hops = current.get("contextAttrHydrationDetailList")

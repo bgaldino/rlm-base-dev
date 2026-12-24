@@ -391,7 +391,8 @@ class HiddenSiblingTest:
         empty = {"hydrationDetails": {"contextAttrHydrationDetails": []}}  # a hidden binding, re-shaped
         by_attribute = {"contextAttributeMappingId": None}  # names the attribute, not its row
         for hidden, more in (((), {}), ({"Covered_Asset__c"}, {}), ({"Covered_Asset__c"}, empty),
-                             ({"Covered_Asset__c"}, by_attribute)):
+                             ({"Covered_Asset__c"}, by_attribute),
+                             ({"Covered_Asset__c"}, {"contextAttributeMappingId": "another form of the id"})):
             platform = FakePlatform(hidden=hidden)
             with self.subTest(hidden=hidden, more=more):
                 with self.assertRaisesRegex(FAILURES, "Covered.*QuoteLineItem.Covered_Asset__c"):

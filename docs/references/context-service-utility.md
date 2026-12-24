@@ -191,7 +191,7 @@ Set `verify` to log the key changes after updates:
 
 - Mapping rule rows found (mapping, node, sObject, attribute, hydration detail presence), and those with no binding. A binding that is stored but not shown by the definition read is reported as bound, and named.
 - Rows bound to something other than what the plan asks for.
-- Node mappings of applied `CONTEXT` rules without `MappedContextDefinition`, or with another definition's. A rule that was not applied is listed as missing.
+- Node mappings of applied `CONTEXT` rules without `MappedContextDefinition`, or with another definition's. A rule that was not applied is listed as a missing mapping or as missing its hydration detail.
 - Attributes created by `contextAttributesByName`.
 - Tags created by `contextTagsByName`.
 
