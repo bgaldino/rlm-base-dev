@@ -99,6 +99,27 @@ describe('c-rlm-decision-table-manager', () => {
         expect(element.shadowRoot.querySelector('section[role="dialog"]')).toBeNull()
     })
 
+    it('offers View details and Open in Setup as labelled row actions', async () => {
+        const element = await mount()
+        const actions = element.shadowRoot
+            .querySelector('lightning-datatable')
+            .columns.filter((c) => c.type === 'button-icon')
+            .map((c) => c.typeAttributes)
+        expect(actions.map((a) => a.name)).toEqual(['details', 'openInSetup'])
+        expect(actions.map((a) => a.alternativeText)).toEqual(['View details', 'Open in Setup'])
+    })
+
+    it.each([undefined, '', 'short', '../../page/home?x=1'])('does not navigate for the row id %p', async (id) => {
+        const element = await mount()
+        const table = element.shadowRoot.querySelector('lightning-datatable')
+        table.dispatchEvent(
+            new CustomEvent('rowaction', {
+                detail: { action: { name: 'openInSetup' }, row: { ...TABLE, id } }
+            })
+        )
+        expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
     // Every mock gets a default, so no test inherits another's implementation (a hung
     // promise, say) and passes or fails by run order.
     beforeEach(() => {
