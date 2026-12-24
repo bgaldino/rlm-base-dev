@@ -22,10 +22,10 @@ metadata:
 <!-- END GENERATED: needs -->
 
 Use this skill to read or change a BRE **Expression Set** (a pricing, qualification,
-discovery, rating or constraint procedure) programmatically: through the **Connect API**
-(runtime CRUD) or the **Metadata API** (source-controlled authoring), including declarative
-overlays that add, remove or update steps and variables. [Entry Conditions](#entry-conditions)
-routes the neighbouring work. Pinned to Release 264 / API v68.0: re-verify enums and
+discovery, rating or constraint procedure) through the **Connect API** (runtime CRUD) or
+the **Metadata API** (source-controlled authoring), including declarative overlays that add,
+remove or update steps and variables. Neighbouring work:
+[Entry Conditions](#entry-conditions). Pinned to Release 264 / API v68.0: re-verify enums and
 behavior on the target release at merge time.
 
 ## Quick Rules
@@ -50,8 +50,8 @@ behavior on the target release at merge time.
 7. **Mutations run deactivate → modify → reactivate** in a guarded `finally`, procedure-plan
    cascade included; the tools enforce it. They also restore step labels after a Connect
    PATCH (opt out: `--no-preserve-labels` in the toolkit, `-o preserve_labels false` in CCI).
-   Give an overlay's new or updated steps a per-step `label` or a top-level `labels` map;
-   without one they show the spaceless `name`.
+   Give an overlay's new or updated steps a per-step `label` or a top-level `labels` map,
+   or they show the spaceless `name`.
 8. **Test Connect CRUD on a disposable clone** (POST-create a renamed copy), never the
    shipped procedure, except for an intentional, approved change.
 9. **Step `name` ≠ `label`.** `name` is the spaceless API name (and the `parentStep` key);
@@ -65,8 +65,8 @@ behavior on the target release at merge time.
 <a name="the-full-enum"></a>Revenue Cloud uses **six** `interfaceSourceType` values.
 PricingProcedure, DiscoveryProcedure, RatingProcedure, RatingDiscoveryProcedure and
 QualificationProcedure are step graphs (this skill). Constraint is **CML**: use [`constraint-models`](../constraint-models/SKILL.md); the
-overlay tooling and activation rules here do not apply to it. Shipped examples, the full
-11-member enum and the two rules that mislead for Constraint sets:
+overlay tooling and activation rules here do not apply to it. Shipped examples, the
+11-member enum and two rules that mislead for Constraint sets:
 [`expression-set-types.md`](references/expression-set-types.md).
 
 ## DO NOT
@@ -120,28 +120,30 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
 
 ## <a name="script-routing"></a>Task + script routing
 
-Use the toolkit in `scripts/expression_sets/` (`sf` CLI transport, no access token) to
-inspect or for one-off changes, and the **CCI tasks** in build work. Scripts marked **W** write:
-they preview until you add `--confirm`. `--target-org` is the *SF CLI* alias, never the CCI alias.
+Use the toolkit in `scripts/expression_sets/` (`sf` CLI, no access token) to inspect or for
+one-off changes, the **CCI tasks** in build work. Scripts marked **W** write, but preview until
+you add `--confirm`. The CCI tasks in those rows write at once (`-o dry_run true` previews);
+the delete task also needs `-o confirm true`. `--target-org` is the *SF CLI* alias, never the CCI alias.
 
 | I need to… | Script |
 |---|---|
 | List every set by type and active version | `list_expression_sets.py` |
 | Print a procedure's steps in execution order | `describe_expression_set.py` |
 | Export a definition to JSON (snapshot or `--for-import`) | `export_expression_set.py` |
-| Trace who produces or consumes a variable, classify a step's scopes, find orphans, draw a Mermaid diagram | `trace_expression_set.py` |
+| Trace who produces or consumes a variable, classify a step's scopes, find orphans, draw Mermaid | `trace_expression_set.py` |
 | Diff org vs org, or org vs JSON | `diff_expression_set.py` |
 | Slice steps into a validated overlay | `export_expression_set_overlay.py` |
 | Create or replace a whole set from JSON | **W** `import_expression_set.py`; CCI `import_expression_set` |
 | Apply a declarative overlay | **W** `apply_expression_set_overlay.py`; CCI `apply_expression_set_overlay` |
 | Change one step's formula on one version | **W** `set_step_formula.py` (`--show` only reads) |
+| Set readable step labels | **W** `relabel_expression_set.py` |
 | Activate or deactivate a version; confirm a `--no-wait` submit (`--wait`, only reads) | **W** `activate_expression_set.py` |
 | Delete a set or one version | **W** `delete_expression_set.py`; CCI `delete_expression_set` |
 | Price lines through one procedure with no quote | `run_headless_pricing.py` |
 | Pre-flight a JSON file offline | `scripts/ai/validate_expression_set.py` |
 
 <a name="quick-start"></a>Full command lines, a worked sequence (export to label
-check), the CCI task table, run times, running from an agent sandbox, example overlays,
+check), the CCI task table, run times, agent sandboxes, example overlays,
 source files and doc links:
 [`toolkit-quick-start-and-examples.md`](references/toolkit-quick-start-and-examples.md).
 
@@ -150,8 +152,8 @@ source files and doc links:
 Read `references/metadata-vs-connect.md` before any Connect mutation or source-controlled edit.
 The Metadata path has no deactivate/reactivate cycle, but can't edit an Active version.
 
-- **After a failed PATCH** the version is **left deactivated** and the error raised (a PATCH is
-  not atomic): re-import a version that may be half-written before you reactivate it. The
+- **After a failed Connect PATCH** (not atomic) the version is **left deactivated** and the
+  error raised: re-import a version that may be half-written before reactivating it. The
   cascaded procedure plans are reactivated once the version is confirmed off, because an
   inactive plan silently skips its procedures. They stay off under `activate_after=false`, or
   when the version can't be confirmed off (don't restore a plan over it). The run prints a
@@ -172,10 +174,10 @@ Measured rules, version-list query, zero-downtime cutover and open questions:
 
 ## Validation Checks
 
-Run before any Connect mutation and before a PR that touches overlays, the tasks or the validator:
+Run before any Connect mutation and any PR that touches overlays, the tasks or the validator:
 
 ```bash
-# Pre-flight a payload offline
+# Pre-flight a payload offline (definition or overlay)
 cci task run validate_expression_set -o file <path> -o kind overlay
 python scripts/ai/validate_expression_set.py <path> --overlay   # CLI form
 
@@ -191,11 +193,11 @@ yes | sf org auth show-access-token --target-org <sf_alias_or_username>
 - [ ] `addSteps` account for all three scopes; custom (`__c`/`__r`) refs are in `externalDependencies`.
 - [ ] Top-level steps carry `placement`; child steps carry `parentStep` + `sequenceNumber`.
 - [ ] POST omits version `id` and keeps `contextDefinitions[].id`; PATCH keeps version `id`.
-- [ ] `resourceInitializationType` matches the stored value (or is set correctly at create).
-- [ ] Applied and verified on a **disposable clone** first; a removal verified by a test run,
+- [ ] `resourceInitializationType` matches the stored value (or is right at create).
+- [ ] Applied and verified on a **disposable clone** first; a removal by a test run,
       not just "it reactivated."
-- [ ] After `cumulusci.yml` task/option edits: `python scripts/ai/generate_cci_reference.py`,
-      and commit the result.
+- [ ] After `cumulusci.yml` task/option edits: `python scripts/ai/generate_cci_reference.py`;
+      commit the result.
 
 ### Org read-back
 
@@ -251,6 +253,5 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   overlays, dependency scopes, resetting a field before conditional assignments, step removal, UI builder notes.
 - [`metadata-vs-connect.md`](references/metadata-vs-connect.md): the two paths, mutation lifecycle,
   field rules, GET gotchas, activation by deploy, create-with-content, step labels.
-- Linked in their sections above: `toolkit-quick-start-and-examples.md`, `multi-version-orgs.md`,
-  `expression-set-types.md`.
+- The other three are linked in their sections above.
 - `scripts/expression_sets/README.md`: script options, safety model, known limits.
