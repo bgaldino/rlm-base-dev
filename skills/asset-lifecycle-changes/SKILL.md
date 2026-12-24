@@ -26,14 +26,14 @@ metadata:
 <!-- END GENERATED: needs -->
 
 Use this skill when a model has to survive after the sale: a customer adds locations,
-moves to a cheaper plan, cancels an add-on or renews at a new price. The domain
-skills cover the individual APIs. This one covers the modeling decisions and the
+moves to a cheaper plan, cancels an add-on or renews at a new price. It
+covers the modeling decisions and the
 behaviour you have to verify: Help describes how to set lifecycle changes up, not the numbers they produce. Claims are tagged `[Help: <article>]`, `[Dev guide: <article>]`,
 `[Repo: <path>]` and `[Measured: <date>, 264]`. `[Platform behaviour, traced]` is a rule
 read from the platform's own behaviour, not measured here (both tags appear where it explains a measured
 claim). `[Platform behaviour, traced in part]` is the same, but only the
-mechanism was read; its scope, path or consequence isn't established. What the
-November 2026 runs were done on: [verification.md](references/verification.md).
+mechanism was read; its scope, path or consequence isn't established. The
+2026-11-05, 11-11 and 11-17 runs' setups: [verification.md](references/verification.md).
 
 ## Quick Rules
 
@@ -48,13 +48,13 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
       or cancellation line reads the source asset's current state and activation changes it [Platform behaviour,
       traced in part]. A full reprice then set a renewal's and a cancellation's lines and total to 0
       [Measured: 2026-11-12 and 2026-11-26, 264]. Read quote values before activation.
-      Scope, the two shapes that did not change, and the test: [verification.md](references/verification.md).
+      Scope, the two shapes that did not change, and the test: `verification.md`.
 2. **Read attributes as well as prices.** A quantity change on an amendment line placed with rules on can reset the
    line's attributes and, when a root answer changes, every answer the request didn't change goes back to its CML
    default. The cause appears to be a **missing configurator node status** on the source asset's action-source rows
    [Open: inferred, not traced]; with the repo's context rule and trigger, which fill it, answers held through repeated
-   amendments and a renewal [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs], and a current build
-   with node status present did not reset [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
+   amendments and a renewal [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs], and the attribute reset
+   didn't recur on a current build with node status present [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
    activation in a multi-step replay, read the root's latest asset action source rows. Add quantity with
    `initiateAmendment` and `quantityChange`.
 3. **Amend, renew and cancel act on top-level assets.** Help says to select a bundle's parent asset
@@ -83,9 +83,10 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
    `QuoteAction.Type`.
 8. **Ramped bundles have their own limits:** amending an API-built group-ramped bundle with a one-time or evergreen
    child failed in the measured shapes [Repo: `ramped-quotes/references/bundle-children-lifecycle.md` → Amend and cancel limitation].
-9. **Amending or cancelling assets whose order is still fulfilling may be limited by in-flight fulfillment.** Enforcement
-   was not tested, so a "no change after step X" rule needs its own validation `[inferred]`; see
-   `rlm-business-apis` → `backdated-asset-lifecycle.md` (the run) and
+9. **Amending or cancelling assets whose order is still fulfilling may be limited by in-flight fulfillment.** A plain
+   amendment was accepted with the Point of No Return flag on the step [Measured: 2026-11-13, 264, scratch, one org];
+   enforcement was not tested, so a "no change after step X" rule needs its own validation `[inferred]`; see
+   `rlm-business-apis` → `backdated-asset-lifecycle.md` and
    [dro-plans → updates-and-runtime.md](../dro-plans/references/updates-and-runtime.md).
 
 ## DO NOT
@@ -112,7 +113,7 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
 |---|---|
 | Map a source's change policy (co-term, re-band, credits, renewal uplift: rules for adds, swaps, cancellations and renewals), or a dated sequence of changes, onto platform actions and what to check | [change-policy-mapping.md](references/change-policy-mapping.md) |
 | Test a change and prove its numbers and attributes end to end: the test, the queries, the measured results, and what's still open | [verification.md](references/verification.md) |
-| Term Defined cancellation, what a cancelled group still bills, evergreen quote vs invoice credit, swaps (refusals, limits, pairing, bundle children), transfers, moving to evergreen, linking renewals and amendments to Opportunities, open quotes and contracts, Managed Asset Viewer filters | [cancel-swap-and-linking.md](references/cancel-swap-and-linking.md) |
+| Cancellation, what a cancelled group still bills, evergreen quote vs invoice credit, swaps (refusals, limits, pairing, bundle children), transfers, moving to evergreen, linking renewals and amendments to Opportunities, open quotes and contracts, Managed Asset Viewer filters | [cancel-swap-and-linking.md](references/cancel-swap-and-linking.md) |
 | Before calling `initiateAmendment` or `initiateRenewal` with a contract id: string ids, `renewContractId`, the date window, and what each refusal means | [amend-contract-assets.md](references/amend-contract-assets.md) |
 | Load a customer's existing subscriptions as assets | [asset-migration.md](references/asset-migration.md) |
 | Whether quote line groups survive order, asset, amend and renew; the asset-to-group join and a capture pattern | [group-continuity.md](references/group-continuity.md) |
@@ -187,9 +188,9 @@ holds both.
 
 ### Org read-back
 
-- **Carrying quote line groups onto an amend quote** ([group-continuity.md](references/group-continuity.md)): Apex inserts `QuoteLineGroup` rows and sets `QuoteLineGroupId` on lines. Nothing asynchronous to wait for, but reprice before ordering, since direct line DML marks the quote Transaction Incomplete. Read back `SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<new quote>'` and `SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE QuoteId = '<new quote>'`; expect one group per captured name and every line in the group its asset's Initial Sale order line carried. This stays a query plus a written comparison: `verify_org_state.py` cannot state the expectation before the write (why: the same file).
+- **Carrying quote line groups onto an amend quote** (`group-continuity.md`): Apex inserts `QuoteLineGroup` rows and sets `QuoteLineGroupId` on lines. Nothing asynchronous to wait for, but reprice before ordering, since direct line DML marks the quote Transaction Incomplete. Read back `SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<new quote>'` and `SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE QuoteId = '<new quote>'`; expect one group per captured name and every line in the group its asset's Initial Sale order line carried. This stays a query plus a written comparison: `verify_org_state.py` cannot state the expectation before the write (why: the same file).
 - **A lifecycle change** (initiate, Place edits, `createOrdersFromQuote`, order activation; the steps
-  in [verification.md](references/verification.md)). Wait for: the asset updates after activation (poll the order's `Status` until `Activated`, then until
+  in `verification.md`). Wait for: the asset updates after activation (poll the order's `Status` until `Activated`, then until
   the change's `AssetAction` row appears and the change shows on the asset: an amendment adds an `AssetStatePeriod` from its
   date, a cancellation ends the periods at the cancel date (a ramped asset keeps only its first period;
   `rlm-business-apis` → `backdated-asset-lifecycle.md`), and a renewal moves

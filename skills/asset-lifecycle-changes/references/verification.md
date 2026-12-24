@@ -13,8 +13,10 @@ node-status rule and trigger ([Measured results, 2026-11-17](#measured-results-f
 
 ## The test
 
-For each change, record the state after every step. Compare money, `Mrr` included, to within half a unit of the currency's
-precision per line, since prices and the monthly division round:
+Compare money, `Mrr` included, to within half a unit of the currency's precision per line, since prices and the monthly
+division round.
+
+For each change, record the state after every step:
 
 1. **Initiate** with the change's invocable action:
    `POST /services/data/v68.0/actions/standard/<action>` with `{"inputs":[{...}]}`, where
