@@ -29,8 +29,9 @@ scenarios file with `build-harness` directly.
 > again on `resume`: the snapshot's pricing recipe has no usage subtype, while the pricing
 > procedures the step deploys declare one
 > [Measured: 2026-12-24, 264 (USA1016), one harness build from `tfid-pde`].
-> The documented alternative is `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh`. It has a different
-> license baseline, a standard Developer Edition instead of a Partner Developer Edition
+> The documented alternative is `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh`, which was built end to
+> end, stopped twice and resumed [Measured: 2026-12-24, 264 (USA1016), dev-r1 harness build].
+> It has a different license baseline, a standard Developer Edition instead of a Partner Developer Edition
 > (**Shape choice**), so decide whether that serves your purpose before you build.
 
 **Source of truth (do not duplicate their logic here):**
@@ -175,10 +176,15 @@ this skill does not repeat. What belongs to this build:
   `sf data query -q "SELECT Name, OrganizationType, IsSandbox, InstanceName FROM Organization" --target-org <sf_alias_or_username>`
   and compare `OrganizationType` with the shape's edition: `edition: developer` in
   `orgs/internal/dev-r1.json` (`dev-r1`), a Partner Developer Edition for `tfid-pde`
-  (`orgs/tfid/README.md`). The exact `OrganizationType` string for a PDE is not recorded in this repo
-  (it may read "Developer Edition"): accept "Developer Edition" or "Partner Developer Edition", and
-  record what the org returns; `IsSandbox` is false. `InstanceName` is the pod the shape lives on
-  (README table). If you cannot map the value, label it "unverified: human must read back".
+  (`orgs/tfid/README.md`). Both return "Developer Edition" with `IsSandbox` false
+  [Measured: 2026-12-24, 264 (USA1016), one org from each shape], so the string does not tell the
+  two apart: the build stamp's `RLM_Org_Definition__c` does (next item). `InstanceName` is the pod
+  the shape lives on (README table). If you cannot map the value, label it "unverified: human must read back".
+- **The flags and shape are the profile's.** Wait for: none. Run
+  `sf data query -q "SELECT RLM_Org_Definition__c, RLM_Feature_Flags__c FROM RLM_Build_Info__mdt" --target-org <sf_alias_or_username> --json`:
+  the shape is the one you chose, and the flags include `pde: true` and `billing_ui: false`. Then
+  `sf data query -q "SELECT Name FROM PermissionSet WHERE Name = 'RLM_BillingUI'" --target-org <sf_alias_or_username>`
+  returns no rows: the custom billing components were not deployed.
 - **Decision tables have drained.** The flow queues refreshes that finish after it exits. Wait
   until `cci task run wait_for_org_readiness --org <cci_alias>` exits 0, then run
   `cci task run check_decision_table_freshness --org <cci_alias>`: no table Stale. Not
