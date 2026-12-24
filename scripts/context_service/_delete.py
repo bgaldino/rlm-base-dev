@@ -33,9 +33,9 @@ Two safety properties make this module distinct from a naive "DELETE the id":
    custom is read from ``baseReference`` (a path into the standard base = inherited;
    ``None`` = custom-added).
 
-3. **Active-state pre-flight.** The platform blocks *every* structural delete —
-   whole-definition and granular, down to a single custom ``__c`` tag — while the
-   version is active (``RECORD_UPDATE_FAILED``: "Cannot modify/delete an active
+3. **Active-state pre-flight.** The platform blocks *every* structural delete this
+   module sends (Connect API) — whole-definition and granular, down to a single
+   custom ``__c`` tag — while the version is active (``RECORD_UPDATE_FAILED``: "Cannot modify/delete an active
    context definition"): a custom leaf-tag DELETE on an active version is blocked
    and the same DELETE succeeds once the version is deactivated (adds, by
    contrast, apply in-place on an active version — an add/delete asymmetry).
@@ -335,9 +335,9 @@ class ContextDeleter:
                            auto_deactivate: bool = False) -> Dict[str, Any]:
         """Refuse (or, if opted in, resolve) a delete against an *active* version.
 
-        The platform blocks **every** structural delete — whole-definition and
-        granular alike, down to a single custom ``__c`` tag — while the version
-        is active, returning ``RECORD_UPDATE_FAILED`` "Cannot modify/delete an
+        The platform blocks **every** structural delete this module sends (Connect
+        API) — whole-definition and granular alike, down to a single custom
+        ``__c`` tag — while the version is active, returning ``RECORD_UPDATE_FAILED`` "Cannot modify/delete an
         active context definition": deleting a custom leaf tag on an active
         version is blocked, and the identical DELETE succeeds once the version is
         deactivated. (Note the asymmetry with *adds*, which DO apply in-place on

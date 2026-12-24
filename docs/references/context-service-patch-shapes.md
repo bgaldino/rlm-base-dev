@@ -289,7 +289,8 @@ exceptions:
    allowed (independent of the Connect PATCH block).
 2. The Connect node-mapping PATCH is not blocked — but its
    whole-body-replace semantics turn a partial payload into a silent delete
-   of the omitted rows. This is worse than a hard block.
+   of the omitted rows. This is worse than a hard block, and deactivating
+   first does not prevent it.
 3. `SObject REST DELETE sobjects/ContextAttributeMapping/{id}` (a leaf row) is
    allowed.
 

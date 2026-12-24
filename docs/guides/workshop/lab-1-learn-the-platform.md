@@ -297,8 +297,8 @@ assistant named → **Mappings** tab.
 Extending keeps the standard nodes intact and adds what this build needs.
 
 **Stretch for experienced attendees:** why can you add a node to an active context
-version in place, but not modify one? (How pricing writes the approval level, and what a
-margin dimension would need, is Lab 3.2's question.)
+version in place, while many changes to what is already there are blocked? (How pricing
+writes the approval level, and what a margin dimension would need, is Lab 3.2's question.)
 
 ## Debrief (5 min)
 

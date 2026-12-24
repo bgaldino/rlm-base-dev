@@ -41,7 +41,7 @@ Three properties make this distinct from a raw PATCH:
 2. **Op-specific active-state guard (the ADD-vs-MODIFY/DELETE asymmetry).** The
    platform rule is literal in its own error text — "Cannot **modify/delete** an
    active context definition": **adding a new child is allowed on an active
-   version; modifying or deleting an *existing* artifact is blocked.** So by wire
+   version; many edits and deletes of an *existing* artifact are blocked.** By wire
    operation:
 
    * ``add-tag`` — POSTs a **new** child tag → **allowed on an active version**.
@@ -89,9 +89,9 @@ from ._delete import ContextDeleter, DeletePreflightError, build_artifact_catalo
 # refuses_inherited: the op modifies an existing base artifact → block inherited.
 # requires_inactive: the op is blocked by the platform while the version active.
 #   Live-verified rule (v67.0): the platform allows *adding a new child* on an
-#   active version but blocks *modifying or deleting an existing artifact*
-#   ("Cannot modify/delete an active context definition"). So every op except
-#   the pure insert (add-tag) requires the version to be inactive.
+#   active version but blocks many edits and deletes of an existing artifact
+#   ("Cannot modify/delete an active context definition"), including the three
+#   marked below. The pure inserts (add-tag, add-mapping) run on an active one.
 OP_RULES = {
     "set-transient":       {"refuses_inherited": True,  "requires_inactive": True},
     "set-default-mapping": {"refuses_inherited": False, "requires_inactive": True},

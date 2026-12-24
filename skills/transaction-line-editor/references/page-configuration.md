@@ -329,7 +329,8 @@ group fields are selectable Display Columns and a custom field needs a context m
 2. Map the field in the sales transaction context definition (`context-service`). On an active version this is an
    insert-only addition: it applied in place [Measured: 2026-11-26, 264, ent-sb0 harness build]. A describe diff confirmed the mapping [Measured: 2026-11-26, 264, ent-sb0 harness build].
    Many edits and deletes of an existing mapping need the version deactivated first; which ones is in the
-   `context-service` skill's `references/authoring-and-lifecycle.md` (Activation & deactivation).
+   `context-service` skill's `references/authoring-and-lifecycle.md` (Activation & deactivation). Deactivating does
+   not make a partial `context-node-mappings` PATCH safe: it still removes the attribute mappings it omits.
 3. In Lightning App Builder (or the page template) add `[Quote Line Group] <Field Label>` to Display Columns
    (template value syntax `QuoteLineItem.QuoteLineGroup.<Field>[QuoteLineGroup]`, section 1). Without it,
    edits to the field in the editor aren't saved [Help: ind.qocal_select_fields_for_the_line_editor].

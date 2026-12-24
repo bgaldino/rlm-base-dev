@@ -368,7 +368,7 @@ opaque platform error mid-teardown), all **live-verified** on v67.0:
   Confirmed live: a custom leaf-tag DELETE was blocked while active and
   succeeded once deactivated. `--deactivate-first` deactivates then deletes in
   one run; otherwise an active definition is refused. (Note the asymmetry:
-  *adds* apply in-place on an active version, but *deletes* do not.)
+  *adds* apply in-place on an active version, but these *deletes* do not.)
 - **Dependents guard** — `--delete-artifact` refuses a target that still has
   custom dependents unless `--cascade` is given (then they delete first, in
   child→parent order).

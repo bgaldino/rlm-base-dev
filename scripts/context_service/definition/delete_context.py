@@ -18,7 +18,7 @@ Safety model (see ``_delete.py``):
     deleted — the script refuses them up front with an actionable message
     instead of surfacing the opaque platform error.
   * **Active-state guard (live-verified).** The platform blocks *every* delete
-    while the version is active. The script refuses up front and points you to
+    this script sends while the version is active. The script refuses up front and points you to
     ``--deactivate-first`` (deactivate, then delete in one run).
 
 Modes (mutually exclusive):
