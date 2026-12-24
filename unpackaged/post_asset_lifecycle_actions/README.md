@@ -6,7 +6,7 @@ Opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycl
 |--------|-------|--------------|
 | **Amend Assets** | Opportunity record page | Amends root assets into a quote linked to that opportunity |
 | **Add Filtered Assets** | Quote record page | Adds the account's assets that can still be amended, and only those, to the quote |
-| **Amend Asset**, **Renew Asset**, **Cancel Asset** | Asset record page (added by hand) | Each creates an amendment, renewal or cancellation quote for the asset being viewed |
+| **Amend Asset**, **Renew Asset**, **Cancel Asset** | Asset record page (root assets) | Each creates an amendment, renewal or cancellation quote for the asset being viewed |
 | **Renewal Quantity** | Asset field + Quote flow | Records the quantity an asset should renew at; a renewal quote's line is set to it once the quote is priced |
 
 The `asset_lifecycle_actions` flexipage patches (`templates/flexipages/patches/asset_lifecycle_actions/`) place the quick actions, show Renewal Quantity on the Asset page after Current Quantity, and show Renewal Quantity Applied after Description in the Quote page's Quote Information section. They are gated in `scripts/ux/_flags.py` on the same two flags.
@@ -39,7 +39,7 @@ Three small screen flows, one per action, each run from the asset's own record p
 
 Each also offers an optional **Opportunity**: the open opportunities of the asset's account. Leave it blank to follow the org's Create Quotes Without Opportunity setting.
 
-- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen. The page patch does not place these actions; add them to the Asset page yourself and restrict them to root assets (for example with a visibility rule on the asset's parent).
+- **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flows do no eligibility check of their own: whatever the platform refuses (an asset already renewed, a date outside the lifecycle window) is shown as the error message on the flow's last screen. The flexipage patch places the three actions first in the Asset page's highlights panel, after Edit, each with a visibility rule that the parent asset's name is blank (`Record.Parent.Name` equal to nothing), which holds only on root assets.
 - The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
 - Do not reprice a renewal or cancellation quote after its order is activated.
 - Not yet measured live: these flows were assembled and checked offline only. Record results here once run against an org.
