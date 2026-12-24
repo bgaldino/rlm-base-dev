@@ -36,13 +36,15 @@ fi
 printf '%s\\n' "$@" > "$STUB_ARGS"
 echo built > unpackaged/post_ux/page.xml
 echo new > unpackaged/post_ux/new.xml
+git add unpackaged/post_ux/page.xml
+if [[ -n "${STUB_LOCK:-}" ]]; then touch .git/index.lock; fi
 if [[ -n "${STUB_CHECKPOINT:-}" ]]; then
   mkdir -p "$STUB_CHECKPOINT" && echo '{}' > "$STUB_CHECKPOINT/checkpoint.json"
 fi
 if [[ -n "${STUB_HANG:-}" ]]; then
   # Like the harness: on SIGINT, a moment to clean up, still writing, then exit 130.
   # A second SIGINT cuts that short.
-  trap 'trap "echo cut > \"$STUB_STOPPED\"; exit 130" INT; sleep 0.5; echo more > unpackaged/post_ux/late.xml; cat unpackaged/post_ux/page.xml > "$STUB_STOPPED"; exit 130' INT
+  trap 'trap "echo cut > \"$STUB_STOPPED\"; exit 130" INT; sleep 0.5; echo more > unpackaged/post_ux/late.xml; cat unpackaged/post_ux/page.xml > "$STUB_STOPPED"; exit "${STUB_STOP_RC:-130}"' INT
   touch "$STUB_HANG"
   for _ in $(seq 600); do sleep 0.1; done
 fi
@@ -156,17 +158,18 @@ def test_the_harness_exit_code_is_the_scripts_and_churn_is_reverted(repo: Path, 
 
 
 @pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "HUP, output closed",
-                                  "TERM, SIGINT ignored"])
+                                  "TERM, SIGINT ignored", "INT, harness exits 10"])
 def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: str) -> None:
     """"terminal" is Ctrl-C, sent to the script's process group; the others reach the script alone.
 
     "HUP, output closed" is a closed terminal: whatever the script prints then fails.
     "TERM, SIGINT ignored" is a build a non-interactive shell started with "&".
+    "INT, harness exits 10": the harness reports the stopped step as a failure.
     """
     hanging, stopped = repo.parent / "hanging", repo.parent / "stopped"
     process = subprocess.Popen(
         **_command(repo, RUN_ID="pde-demo", STUB_HANG=str(hanging), STUB_STOPPED=str(stopped),
-                   STUB_CHECKPOINT=CHECKPOINT),
+                   STUB_CHECKPOINT=CHECKPOINT, STUB_STOP_RC="10" if stop.endswith("10") else "130"),
         stdout=subprocess.PIPE,
         # Its own process group, and a SIGINT that does not depend on how pytest was started.
         start_new_session=True,
@@ -240,6 +243,12 @@ def test_an_option_the_script_sets_itself_stops_the_build(repo: Path, args: "tup
     result, recorded = _run(repo, *args)
     assert result.returncode == 20
     assert not recorded
+
+
+def test_a_failed_revert_is_not_a_success(repo: Path) -> None:
+    result, _ = _run(repo, STUB_LOCK="1")
+    assert result.returncode == 1
+    assert "could not revert" in result.stdout and "SUCCEEDED" not in result.stdout
 
 
 def test_a_failing_git_status_stops_the_build(repo: Path) -> None:

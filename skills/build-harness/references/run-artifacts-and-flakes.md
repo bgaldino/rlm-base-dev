@@ -1,7 +1,7 @@
 # Run artifacts and known flakes
 
 Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when looking for a run's files, reading
-`run_summary.json`, pruning old runs, or when a Robot-backed step fails on a fresh org.
+`run_summary.json`, pruning old runs, removing a token an interrupted load left behind, or when a Robot-backed step fails on a fresh org.
 
 ## Run Artifacts to Inspect
 
@@ -50,6 +50,13 @@ python scripts/build_harness/harness.py prune --prune-older-than 7d
 python scripts/build_harness/harness.py run --prune-older-than 7d
 python scripts/build_harness/harness.py report --run-id <run_id> --prune-older-than 7d
 ```
+
+## Remove a leaked token from a file you edited
+
+Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked
+`datasets/sfdmu/**/export.json`. After such a stop, `git restore` on an `export.json` you had edited would discard your edits.
+Set `"orgs": []` by hand instead, then review the whole diff, because the load also rewrote the file's
+formatting (trailing newline, non-ASCII escapes).
 
 ## Resumable UI flakes on fresh orgs
 

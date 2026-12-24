@@ -46,7 +46,7 @@ Do **not** use this skill when:
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Use JSON mode (`--format json`) when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
-6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`, or `30` for `pde` and `pde-dev-r1`); see **Keep an org for a multi-day build**.
+6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`; `30` for the PDE profiles); see **Keep an org for a multi-day build**.
 7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
 8. Cleanup semantics differ by entrypoint: harness CLI keeps failed orgs for resume; TUI auto-deletes on failure by default only if the org was created in the current run. Set `delete_org_on_failure: false` in `scripts/build_harness/tui/settings.local.json` to preserve failed TUI orgs.
 
@@ -69,7 +69,7 @@ The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/bu
 Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
 Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`),
-`pde` and `pde-dev-r1` (shapes `tfid-pde` and `dev-r1`; build and resume them with `scripts/build_pde_dev_r1.sh`, see `pde-org-build`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
+`pde` and `pde-dev-r1` (built with a script: see `pde-org-build`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.
 
@@ -96,7 +96,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
 ### Keep an org for a multi-day build
 
 - An org's lifetime is fixed when it is created. Harness CLI: the scenario's `days` (`1` in every shipped
-  scenario except `pde` and `pde-dev-r1`, `30`). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
+  scenario except the PDE profiles, `30`). TUI: prefilled with `30`, editable in the wizard (1-30). `run` and `resume` have no `--days` option.
 - For a longer-lived org, set a larger `days` in a copy of the scenarios file and pass `--scenarios-file <copy>`
   to `run` and to `resume`.
 - `--keep-orgs` only skips the delete after a success; it does not lengthen the org's life. Pass it on `resume`
@@ -130,7 +130,7 @@ from one**: it has the ordered steps, what a snapshot does not carry, and what t
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario <scenario_id>
 ```
 
-A run interrupted during its first step has no checkpoint and cannot be resumed; start a new run.
+A run interrupted in its first step has no checkpoint: start a new one.
 
 Resume a run started with `--scenarios-file`, a `--snapshot` run included, with the same `--scenarios-file`:
 otherwise resume reads the scenario from `scripts/build_harness/scenarios.json`. Add `--keep-orgs` to keep the org after a
@@ -199,15 +199,14 @@ the wrapper does not start and you need the manual launch.
 - Scratch org deletion is destructive; confirm intent before manual delete actions.
 - Harness CLI default: orgs of successful runs are deleted automatically, orgs of failed runs are kept for resume.
 - TUI: see Quick Rule 8.
-- `--keep-orgs` retains a successful org for debugging, but it still expires after its `days` (see **Keep an org for a multi-day build**).
+- `--keep-orgs` keeps a successful org, but it still expires after its `days`.
 
 ### Stopping a run
 
-An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load finishes. A process killed mid-load never restores it. Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked `datasets/sfdmu/**/export.json`.
+An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load finishes. A process killed mid-load [never restores it](references/run-artifacts-and-flakes.md#remove-a-leaked-token-from-a-file-you-edited).
 
-- Don't stop a run while an SFDMU load is in progress. Let the step finish, or stop before it starts.
-- Stop it with Ctrl-C (SIGINT to the process group), not `kill`: on Ctrl-C the harness waits up to 30 seconds for
-  the running command to clean up. Any other signal ends the harness at once and may leave the command running.
+- Don't stop a run during an SFDMU load. Let the step finish, or stop before it starts.
+- Stop it with Ctrl-C, not `kill`: only then does the harness wait (up to 30 s) for the running command to clean up.
 - After any interrupted run, check the checkout the build ran from, before committing anything:
 
   ```bash
@@ -215,7 +214,7 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into t
   git diff --stat -- datasets/sfdmu
   ```
 
-  Tracked plans hold no `accessToken`, so the first command prints nothing on a clean tree. For each file listed that you did not edit yourself, run `git restore -- <file>`. If you did edit it, `git restore` would discard your edits: set `"orgs": []` by hand instead, then review the whole diff, because the load also rewrote the file's formatting (trailing newline, non-ASCII escapes).
+  The first command prints nothing on a clean tree. For each file listed that you did not edit, run `git restore -- <file>`. If you did edit it, remove the token by hand (same link).
 
 ## Sub-files
 
@@ -224,7 +223,7 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into t
 - [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md): read before running builds at the
   same time, when an org must outlive a day, or when `resume` says the org is missing or could not be probed.
 - [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, reading or pruning
-  them, or when a Robot-backed step fails on a fresh org.
+  them, removing a leaked token, or when a Robot-backed step fails on a fresh org.
 - [`snapshot-orgs.md`](references/snapshot-orgs.md): read before taking a scratch org snapshot, creating an org from one,
   or diagnosing one that fails.
 - [`tui-org-creation.md`](references/tui-org-creation.md): read when creating an org for a person: the question to

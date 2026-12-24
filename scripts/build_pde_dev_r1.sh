@@ -34,7 +34,8 @@
 #
 # Exit codes are the harness's: 0 success, 10 build failure, 20 configuration
 # error (also this script's own checks), 30 resume blocked, 2 an option the
-# harness does not know. 130 means the build was stopped (Ctrl-C, kill).
+# harness does not know. 130 means the build was stopped (Ctrl-C, kill), and 1
+# that it succeeded but the revert failed.
 #
 set -euo pipefail
 
@@ -145,19 +146,25 @@ rc=130
 finish() {
   # Nothing may cut the revert short: not a second Ctrl-C, not a closed terminal.
   trap '' INT TERM HUP PIPE
+  local reverted=true
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
     if ! changes="$(artifact_changes)"; then
+      reverted=false
       log "WARNING: git status failed, so ${ARTIFACT_PATHS[*]} was not reverted. Check it before committing."
     elif [[ -z "$changes" ]]; then
       :
     elif git restore --staged --worktree -- "${ARTIFACT_PATHS[@]}" && git clean -fdq -- "${ARTIFACT_PATHS[@]}"; then
       log "Reverted build-generated churn under ${ARTIFACT_PATHS[*]}."
     else
+      reverted=false
       log "WARNING: could not revert ${ARTIFACT_PATHS[*]}. Check git status there before committing."
     fi
   fi
-  if [[ $rc -eq 0 ]]; then
+  if [[ $rc -eq 0 && "$reverted" == "false" ]]; then
+    log "PDE build finished (run ${RUN_ID}), but its generated files are still in the checkout: see the warning above."
+    exit 1
+  elif [[ $rc -eq 0 ]]; then
     log "PDE build SUCCEEDED (run ${RUN_ID}). The report above names the org; its sf alias is rlm-base__<org_alias>."
   elif [[ $rc -eq 2 || $rc -eq 20 || $rc -eq 30 ]]; then
     log "PDE build stopped (run ${RUN_ID}, exit ${rc}): see the message above."

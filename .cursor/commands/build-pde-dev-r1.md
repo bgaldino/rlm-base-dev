@@ -1,17 +1,17 @@
 ---
-description: Build a Partner Development Environment (PDE) org through the build harness (the pde profile: tfid-pde shape, pde=true, billing_ui=false), or resume an interrupted build
+description: Build a Partner Development Environment (PDE) org through the build harness (the pde profile, tfid-pde shape, pde=true, billing_ui=false), or resume an interrupted build
 ---
 
 # Build PDE org (`pde` profile, through the build harness)
-
-Build a **Partner Development Environment** in a **fresh** scratch org from the
-`tfid-pde` shape, with two **build-only** feature-flag overrides:
 
 > **Read first: on 264 the default shape stops at step 3** (`prepare_expression_sets`), and
 > again on `resume` [Measured: 2026-12-24, 264 (USA1016), one harness build from `tfid-pde`].
 > `SHAPE=dev-r1` is the documented alternative, with a different license baseline (a standard
 > Developer Edition, not a Partner Developer Edition). Tell the person who asked for the build
 > and let them choose the shape. The cause is in `skills/pde-org-build/SKILL.md`.
+
+Build a **Partner Development Environment** in a **fresh** scratch org from the
+`tfid-pde` shape, with two **build-only** feature-flag overrides:
 
 | Flag         | On `main` | This build | Effect |
 |--------------|-----------|------------|--------|
@@ -92,7 +92,7 @@ checkout: two builds in one checkout share the paths the script reverts.
 When automating, **poll for completion** rather than assuming success, and gate any
 follow-up action (opening a PR, notifying) on the exit status: `0` success, `10` build
 failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped by
-Ctrl-C or `kill`.
+Ctrl-C or `kill`, `1` built but the generated files could not be reverted.
 
 ## Notes / guardrails
 
