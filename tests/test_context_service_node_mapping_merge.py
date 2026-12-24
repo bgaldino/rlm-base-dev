@@ -58,6 +58,27 @@ def _row(mapping_id, attr_id, name, base_reference=None):
     return row
 
 
+def _bound(row, field):
+    """``row`` bound to a field of the quote line."""
+    return {**row, "contextAttrHydrationDetailList": [
+        {"contextAttrHydrationDetailId": f"11P{field}", "sObjectDomain": "QuoteLineItem",
+         "queryAttribute": field, "childDetails": []}]}
+
+
+def _stored_rows(detail):
+    """The answer to the query for the stored bindings, when the GET hides none of them."""
+    def records(entries, parent=None):
+        for entry in entries:
+            yield {"Id": entry["contextAttrHydrationDetailId"], "ObjectName": entry["sObjectDomain"],
+                   "QueryAttribute": entry["queryAttribute"], "ParentHydrationDetailId": parent}
+            yield from records(entry["childDetails"], entry["contextAttrHydrationDetailId"])
+
+    return [{"Id": row["contextAttributeMappingId"], "ContextAttrHydrationDetails": {
+                "records": list(records(row.get("contextAttrHydrationDetailList") or []))}}
+            for mapping in detail["contextDefinitionVersionList"][0]["contextMappings"]
+            for node_map in mapping["contextNodeMappings"] for row in node_map["attributeMappings"]]
+
+
 def _payload(attr_id, name):
     return {
         "contextMappings": [{
@@ -82,18 +103,20 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
             lambda mapping_id, node_maps, dry_run: self.patched.append(node_maps)
         )
 
+    def _apply(self, payload, detail):
+        self.task._soql = lambda query: _stored_rows(detail)
+        self.task._apply_context_mapping_updates("11OCTX", payload, False, detail=detail)
+
     def _sent_rows(self):
         self.assertEqual(len(self.patched), 1)
         return self.patched[0][0]["attributeMappings"]["contextAttributeMappings"]
 
     def test_patch_reemits_custom_siblings(self):
         detail = _detail([
-            _row("11cPRM1", "11eAttr1", "PartnerDiscount__c"),
-            _row("11cCENS", "11eAttr2", "ConstraintEngineNodeStatus__c"),
+            _bound(_row("11cPRM1", "11eAttr1", "PartnerDiscount__c"), "PartnerDiscount__c"),
+            _bound(_row("11cCENS", "11eAttr2", "ConstraintEngineNodeStatus__c"), "Status__c"),
         ])
-        self.task._apply_context_mapping_updates(
-            "11OCTX", _payload("11eAttr3", "RLM_Approval__c"), False, detail=detail
-        )
+        self._apply(_payload("11eAttr3", "RLM_Approval__c"), detail)
         names = {r.get("contextInputAttributeName") for r in self._sent_rows()}
         self.assertEqual(
             names,
@@ -114,9 +137,7 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
                 "queryAttribute": "Name", "childDetails": [],
             }],
         }]
-        self.task._apply_context_mapping_updates(
-            "11OCTX", _payload("11eAttr3", "RLM_Approval__c"), False, detail=_detail([row])
-        )
+        self._apply(_payload("11eAttr3", "RLM_Approval__c"), _detail([row]))
         sent = next(r for r in self._sent_rows() if r["contextAttributeId"] == "11eAttr2")
         self.assertEqual(sent["hydrationDetails"], {"contextAttrHydrationDetails": [{
             "sObjectDomain": "Quote", "queryAttribute": "OpportunityId",
@@ -125,28 +146,25 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
         }]})
 
     def test_reemitted_row_is_not_duplicated(self):
-        detail = _detail([_row("11cAPR", "11eAttr3", "RLM_Approval__c")])
-        payload = _payload("11eAttr3", "RLM_Approval__c")
-        self.task._apply_context_mapping_updates("11OCTX", payload, False, detail=detail)
+        detail = _detail([_bound(_row("11cAPR", "11eAttr3", "RLM_Approval__c"), "Approval__c")])
+        self._apply(_payload("11eAttr3", "RLM_Approval__c"), detail)
         self.assertEqual(len(self._sent_rows()), 1)
 
     def test_inherited_siblings_are_not_reemitted(self):
         detail = _detail([
-            _row("11cSTD", "11eAttr9", "ListPrice",
-                 base_reference="SalesTransactionContext__stdctx/x"),
+            _bound(_row("11cSTD", "11eAttr9", "ListPrice",
+                        base_reference="SalesTransactionContext__stdctx/x"), "ListPrice"),
         ])
-        self.task._apply_context_mapping_updates(
-            "11OCTX", _payload("11eAttr3", "RLM_Approval__c"), False, detail=detail
-        )
+        self._apply(_payload("11eAttr3", "RLM_Approval__c"), detail)
         names = [r.get("contextInputAttributeName") for r in self._sent_rows()]
         self.assertEqual(names, ["RLM_Approval__c"])
 
 
 class TraversalHydrationRerunTest(unittest.TestCase):
-    """A second apply of a traversal rule reads existing hydration from the detail.
+    """A second apply of a traversal rule finds the hydration that exists.
 
     A SOQL list of ContextAttrHydrationDetail returns no rows even when hydration
-    exists, so the fake org below returns none for it.
+    exists, so the fake org below returns none for it, only as child records.
     """
 
     RULE = {
@@ -166,6 +184,8 @@ class TraversalHydrationRerunTest(unittest.TestCase):
     def _request(self, method, url, headers=None, json=None, params=None, dry_run=False):
         if method == "get":
             query = params["q"]
+            if "ContextAttrHydrationDetails" in query:
+                return {"records": _stored_rows(self.detail)}
             # Only this node mapping has the row; an unscoped query finds it too.
             other_node = "ContextNodeMappingId=" in query and NM_ID not in query
             found = "FROM ContextAttributeMapping" in query and not other_node
@@ -176,7 +196,8 @@ class TraversalHydrationRerunTest(unittest.TestCase):
     def _run(self, hydration):
         row = _row("11cTRV", "11eAttr2", "OpportunityName__c")
         row["contextAttrHydrationDetailList"] = hydration
-        self.task._apply_traversal_hydration([self.RULE], _detail([row]), False)
+        self.detail = _detail([row])
+        self.task._apply_traversal_hydration([self.RULE], self.detail, False)
 
     @staticmethod
     def _first_hop(child_details):
@@ -217,6 +238,7 @@ class TraversalHydrationRerunTest(unittest.TestCase):
                                      "contextNodeName": "SalesTransactionItem",
                                      "attributeMappings": []}]})
         rule = dict(self.RULE, mappingName="OrderEntitiesMapping")
+        self.detail = detail
         self.task._apply_traversal_hydration([rule], detail, False)
         self.assertEqual(len(self.posts), 3)
         self.assertEqual(self.posts[0], ("sobjects/ContextAttributeMapping", {
@@ -266,6 +288,8 @@ class NewNodeMappingTraversalTest(unittest.TestCase):
 
         def request(method, url, headers=None, json=None, params=None, dry_run=False):
             if method == "get":
+                if "ContextAttrHydrationDetails" in params["q"]:
+                    return {"records": _stored_rows(state["detail"])}
                 bound = state["detail"] is after
                 return {"records": [{"Id": "11cTRV"}] if bound else []}
             writes.append((url, json))
@@ -334,6 +358,7 @@ class UnboundRuleTest(unittest.TestCase):
         payload = self.task._translate_mapping_rules([self.RULE, other], self.detail)
         patched = []
         self.task._patch_context_node_mappings = lambda mapping_id, maps, dry_run: patched.extend(maps)
+        self.task._soql = lambda query: _stored_rows(self.detail)
         self.task._apply_context_mapping_updates("11OCTX", payload, False, detail=self.detail)
         rows = {r["contextInputAttributeName"]: r
                 for r in patched[0]["attributeMappings"]["contextAttributeMappings"]}
@@ -442,7 +467,11 @@ class _FakeOrg:
             return self.refusal()
         if method == "get":
             if path == "query":
-                return _Response({"records": []})
+                query = kwargs["params"]["q"]
+                if "FROM ContextNodeMapping " in query:
+                    return _Response({"records": [{"Id": "11bC", "MappedContextDefinition": None}]})
+                return _Response({"records": _stored_rows(self.detail())
+                                  if "ContextAttrHydrationDetails" in query else []})
             if path == "connect/context-definitions":
                 return _Response({"contextDefinitionList": [], "isSuccess": True})
             if not self.known or path.endswith("dry-run-id"):

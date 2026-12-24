@@ -41,6 +41,11 @@ import scripts.context_service.definition.patch_context as patch_context  # noqa
 
 
 
+# Here the GET shows every binding that is stored; test_context_stored_state.py covers the ones
+# it hides.
+_apply.with_stored_bindings = _mutate.with_stored_bindings = (
+    lambda detail, soql, node_mapping_ids=None: detail)
+
 harness = Harness("apply/diff")
 check = harness.check
 

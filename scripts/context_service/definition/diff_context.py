@@ -56,6 +56,7 @@ from scripts.context_service._client import (  # noqa: E402
     normalize_definition_list,
 )
 from scripts.context_service._model import normalize_definition, normalize_plan  # noqa: E402
+from scripts.context_service._stored import show_stored_bindings  # noqa: E402
 
 
 # ---- fetch helpers ---------------------------------------------------------
@@ -106,7 +107,7 @@ def _fetch_model(developer_name: str, target_org: str, api_version: str, index: 
         defn = defn[0] if defn and isinstance(defn[0], dict) else {}
     if not isinstance(defn, dict) or not defn:
         return None
-    return normalize_definition(defn)
+    return normalize_definition(show_stored_bindings(defn, target_org, api_version))
 
 
 # ---- diff engine -----------------------------------------------------------

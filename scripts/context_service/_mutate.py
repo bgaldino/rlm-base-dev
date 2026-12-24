@@ -80,6 +80,7 @@ from ._apply import (
 )
 from ._client import Transport
 from ._delete import ContextDeleter, DeletePreflightError, build_artifact_catalog
+from ._stored import with_stored_bindings
 
 
 # --------------------------------------------------------------------------- #
@@ -412,8 +413,10 @@ class ContextMutator:
                 f"has no sObjectName; cannot bind a field."
             )
 
+        # A binding the GET does not show would read as the incomplete state below.
         existing = _existing_attr_binding(
-            detail, node_mapping_id, target["contextAttributeId"])
+            with_stored_bindings(detail, self.t.soql, [node_mapping_id]),
+            node_mapping_id, target["contextAttributeId"])
         # Four states the caller must tell apart (a prior run can die between
         # the CAM POST and the hydration-detail POST, leaving an orphan CAM):
         #   existing is None                 -> nothing bound; full create.

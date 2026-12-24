@@ -22,6 +22,13 @@ from . import _client
 from . import _endpoints as ep
 from . import _payload
 from ._client import Transport  # re-exported here for back-compat with callers
+from ._stored import (
+    NOT_SHOWN,
+    describe_hydration,
+    mapped_definitions,
+    not_shown_text,
+    with_stored_bindings,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -235,8 +242,9 @@ class ContextApplier:
 
         So before issuing the PATCH we look up the existing
         ``contextAttributeMappings`` for each target node mapping in the supplied
-        ``detail`` snapshot and merge any siblings we did not re-emit back into
-        the payload, complete, which is right under either behavior. If ``detail``
+        ``detail`` snapshot and merge the bound siblings we did not re-emit back into
+        the payload, complete. A sibling whose stored binding the GET does not show
+        is left out, with a warning, and so untouched. If ``detail``
         is not supplied the merge is a no-op; callers should thread the current
         ``detail`` snapshot in.
 
@@ -248,7 +256,8 @@ class ContextApplier:
         mappings = payload.get("contextMappings")
         if not isinstance(mappings, list):
             return
-        existing_children = _existing_node_mapping_children(detail)
+        existing_children = _existing_node_mapping_children(
+            with_stored_bindings(detail, self.t.soql, _node_mapping_ids(mappings)) if detail else None)
         remaining = []
         for mapping in mappings:
             if not isinstance(mapping, dict):
@@ -318,12 +327,10 @@ class ContextApplier:
                         )
                     self.log(f"{verb} {len(normalized)} node mapping(s) for "
                              f"mappingId={context_mapping_id}")
-                    self.t.request(verb, nm_path, body)
-                mapped_ctx_def = mapping.get("mappedContextDefinitionName")
-                if mapped_ctx_def:
-                    for nm in normalized:
-                        nm_id = nm.get("contextNodeMappingId")
-                        if nm_id:
+                    answer = self.t.request(verb, nm_path, body)
+                    mapped_ctx_def = mapping.get("mappedContextDefinitionName")
+                    if mapped_ctx_def and not self.dry_run:
+                        for nm_id in _written_node_mapping_ids(normalized, answer):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
                 continue
             remaining.append(mapping)
@@ -359,9 +366,8 @@ class ContextApplier:
         for relationship-traversal mapping rules, via SObject REST.
 
         A rule whose two hops already exist writes nothing. Existing hydration is
-        read from ``detail`` (the Connect GET), because a SOQL list of
-        ``ContextAttrHydrationDetail`` returns no rows even when they exist
-        (measured on 264, API v68.0, 2026-12-24). A binding that has the rule's
+        read from ``detail`` (the Connect GET), completed from the stored rows
+        (``_stored.with_stored_bindings``). A binding that has the rule's
         first hop and nothing under it gets only the missing second hop. A binding to
         anything else is left as it is, and the run raises, naming both.
 
@@ -410,6 +416,8 @@ class ContextApplier:
             })
         if not prepared:
             return
+        # A hop the GET does not show is stored all the same, and must not be added again.
+        detail = with_stored_bindings(detail, self.t.soql, {p["node_mapping_id"] for p in prepared})
 
         # One batched probe for existing ContextAttributeMapping rows, keyed by
         # (attr_name, node_mapping_id). ORDER BY CreatedDate DESC + setdefault
@@ -785,8 +793,7 @@ class ContextApplier:
 
         result = {"context_id": context_id, "created": False}
         if verify:
-            detail = self.fetch_detail(context_id)
-            result["verification"] = _payload.plan_verification(detail, plan)
+            result["verification"] = self._verification(context_id, plan)
         if activate:
             # Guard against DATA_MAPPING_NOT_FOUND if the def has no default
             # mapping yet (only acts when the plan supplies defaultMapping and
@@ -852,8 +859,7 @@ class ContextApplier:
 
         result = {"context_id": context_id, "created": created}
         if verify:
-            detail = self.fetch_detail(context_id)
-            result["verification"] = _payload.plan_verification(detail, plan)
+            result["verification"] = self._verification(context_id, plan)
         if activate:
             # A freshly-created definition cannot activate without a default
             # mapping (DATA_MAPPING_NOT_FOUND). Mirror ExtendStandardContext:
@@ -878,35 +884,36 @@ class ContextApplier:
             traversal_rules = [r for r in sobject_rules if r.get("childSObjectField")]
             patch_rules = _connect_rules(sobject_rules, detail)
             if patch_rules:
-                translated, side_effects = _payload.translate_mapping_rules(
-                    patch_rules, detail, logger=self.log
-                )
+                translated = _payload.translate_mapping_rules(patch_rules, detail, logger=self.log)
                 if translated:
                     resolved = _payload.resolve_context_mapping_ids(detail, translated)
                     self._apply_mapping_updates(context_id, resolved, detail=detail)
                     detail = self.fetch_detail(context_id)
-                self._run_side_effects(side_effects)
             if traversal_rules:
                 self._apply_traversal_hydration(traversal_rules, detail)
                 detail = self.fetch_detail(context_id)
 
         if context_rules:
-            translated, side_effects = _payload.translate_mapping_rules(
-                context_rules, detail, developer_name=developer_name, logger=self.log
-            )
+            translated = _payload.translate_mapping_rules(context_rules, detail, logger=self.log)
             if translated:
                 resolved = _payload.resolve_context_mapping_ids(detail, translated)
                 self._apply_mapping_updates(context_id, resolved, detail=detail)
                 detail = self.fetch_detail(context_id)
-            self._run_side_effects(side_effects)
+            self._point_at_definition(context_rules, detail, developer_name)
         return detail
 
-    def _run_side_effects(self, side_effects: List[Dict[str, Any]]) -> None:
-        for se in side_effects or []:
-            if se.get("type") == "set_mapped_context_definition":
-                self._set_mapped_context_definition(
-                    se["node_mapping_id"], se["developer_name"]
-                )
+    def _point_at_definition(self, context_rules, detail, developer_name) -> None:
+        """Set ``MappedContextDefinition`` on the CONTEXT rules' node mappings that have none."""
+        name = developer_name or detail.get("developerName") or detail.get("contextDefinitionId")
+        to_set, notes = definitions_to_set(context_rules, detail, name, self.t.soql)
+        for note in notes:
+            self.log(note)
+        for nm_id in to_set:
+            self._set_mapped_context_definition(nm_id, name)
+
+    def _verification(self, context_id, plan) -> Dict[str, Any]:
+        """Compare the plan with what the definition holds now, hidden bindings included."""
+        return verify_plan(self.fetch_detail(context_id), plan, self.t.soql)
 
     def _apply_tags(self, context_id, plan, detail):
         if plan.get("contextTagsByName"):
@@ -957,6 +964,81 @@ def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
             if m_name and n_name and n_map_id:
                 index[(m_name, n_name)] = n_map_id
     return index
+
+
+def _node_mapping_ids(mappings: List[Any]) -> set:
+    """The ids of the existing node mappings that a ``contextMappings`` payload writes to."""
+    ids = set()
+    for mapping in mappings:
+        node_maps = mapping.get("contextNodeMappings") if isinstance(mapping, dict) else None
+        if isinstance(node_maps, dict):
+            node_maps = node_maps.get("contextNodeMappings")
+        ids |= {n.get("contextNodeMappingId") for n in node_maps or [] if isinstance(n, dict)}
+    return ids - {None}
+
+
+def _written_node_mapping_ids(node_maps: List[Dict[str, Any]], answer: Any) -> List[str]:
+    """The ids of the node mappings just written; a new one's id is in the platform's answer."""
+    answered = {
+        n.get("contextNodeId"): n.get("contextNodeMappingId")
+        for n in (answer.get("contextNodeMappings") if isinstance(answer, dict) else None) or []
+        if isinstance(n, dict)
+    }
+    ids = [n.get("contextNodeMappingId") or answered.get(n.get("contextNodeId")) for n in node_maps]
+    if not all(ids):
+        raise _client.ContextClientError(
+            "The platform returned no id for a new node mapping, so its MappedContextDefinition "
+            "is not set. Re-run the apply.")
+    return ids
+
+
+def definitions_to_set(
+    context_rules: List[Dict[str, Any]], detail: Dict[str, Any], name: str, soql,
+) -> Tuple[List[str], List[str]]:
+    """``(ids, notes)``: the CONTEXT rules' node mappings without a ``MappedContextDefinition``,
+    and what to log about the others.
+
+    Decided per node mapping from the stored rows. The Connect write that creates a node mapping
+    has no property for it, and the GET shows one node mapping's value for its whole context
+    mapping (measured on 264, API v68.0, 2026-12-24).
+    """
+    index = _index_node_mapping_ids(detail)
+    label_by_id: Dict[str, str] = {}
+    notes = []
+    for rule in context_rules:
+        key = (rule.get("mappingName"), rule.get("contextNode"))
+        if key in index:
+            label_by_id[index[key]] = "/".join(key)
+        else:
+            notes.append(f"{key[0]}/{key[1]} has no node mapping, so MappedContextDefinition={name} "
+                         f"is not set on it (a dry run creates none).")
+    stored = mapped_definitions(label_by_id, soql)
+    accepted = {name, detail.get("developerName"), detail.get("contextDefinitionId")}
+    notes += [
+        f"{label_by_id[i]} already maps from context definition {value}, not {name}; left as it is."
+        for i, value in stored.items() if value and value not in accepted
+    ]
+    return [i for i, value in stored.items() if not value], sorted(set(notes))
+
+
+def verify_plan(detail: Dict[str, Any], plan: Dict[str, Any], soql) -> Dict[str, Any]:
+    """``_payload.plan_verification`` against what the definition stores, not only what the GET shows."""
+    rules = [r for r in plan.get("mappingRules") or [] if isinstance(r, dict)]
+    index = _index_node_mapping_ids(detail)
+    ids = {(r.get("mappingName"), r.get("contextNode")): None for r in rules}
+    ids = {key: index[key] for key in ids if key in index}
+    result = _payload.plan_verification(with_stored_bindings(detail, soql, ids.values()), plan)
+    context_ids = {
+        "/".join(key): ids[key] for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
+        for key in [(r.get("mappingName"), r.get("contextNode"))] if key in ids
+    }
+    stored = mapped_definitions(context_ids.values(), soql)
+    accepted = {plan.get("developerName"), detail.get("developerName"), detail.get("contextDefinitionId")}
+    result["mapped_definition_gaps"] = sorted(
+        label + (f" (it is {stored[i]})" if stored[i] else "")
+        for label, i in context_ids.items() if not stored[i] or stored[i] not in accepted)
+    result["ok"] = result["ok"] and not result["mapped_definition_gaps"]
+    return result
 
 
 def _connect_rules(
@@ -1119,20 +1201,6 @@ def _existing_sobject_hydration(
     }
 
 
-def _describe_hydration(entries: List[Dict[str, Any]]) -> str:
-    """``Quote.OpportunityId -> Opportunity.Name`` for GET-shape hydration entries.
-
-    Every entry and every child is named, so a binding with more than the one chain a
-    rule can ask for never reads as equal to it.
-    """
-    def one(entry: Dict[str, Any]) -> str:
-        text = f"{entry.get('sObjectDomain')}.{entry.get('queryAttribute')}"
-        children = entry.get("childDetails") or []
-        return f"{text} -> {_describe_hydration(children)}" if children else text
-
-    return " and ".join(one(entry) for entry in entries)
-
-
 def _match_traversal(
     existing: List[Dict[str, Any]],
     s_object: str, s_object_field: str, child_s_object: str, child_s_object_field: str,
@@ -1145,7 +1213,7 @@ def _match_traversal(
     naming both bindings>)``.
     """
     hop = existing[0]
-    current = _describe_hydration(existing)
+    current = describe_hydration(existing)
     first = f"{s_object}.{s_object_field}"
     wanted = f"{first} -> {child_s_object}.{child_s_object_field}"
     if current.casefold() == wanted.casefold():
@@ -1158,9 +1226,9 @@ def _match_traversal(
 def _merge_existing_attribute_mappings(
     node_map: Dict[str, Any],
     existing_by_nm_id: Dict[str, List[Dict[str, Any]]],
-    *, logger: Callable[..., None] = None,
+    *, logger: Callable[..., None] = None, warn: Callable[..., None] = None,
 ) -> Dict[str, Any]:
-    """Merge omitted sibling attribute mappings back into ``node_map``.
+    """Merge omitted, bound sibling attribute mappings back into ``node_map``.
 
     Rationale: on API v67.0 (recorded 2026-07-04) the Connect endpoint
     ``PATCH context-mappings/{id}/context-node-mappings`` replaced the whole
@@ -1169,6 +1237,10 @@ def _merge_existing_attribute_mappings(
     deleted**. This was not reproduced on 264 (API v68.0, 2026-12-24), where an
     omitted row was kept but a sent row had its hydration rewritten from the body.
     Re-sending the siblings is right under both, provided each goes out complete.
+    So a sibling goes out only with a binding the GET shows in full. One with a stored
+    binding that the GET hides (:data:`_stored.NOT_SHOWN`) stays out, named to ``warn``,
+    and one that is bound to nothing stays out too: a row sent without hydration loses
+    whatever it is bound to.
     To keep the PATCH non-destructive we merge sibling rows from
     the current ``detail`` snapshot back onto the payload — matching on
     ``contextAttributeMappingId`` first, then on
@@ -1228,11 +1300,19 @@ def _merge_existing_attribute_mappings(
         if _is_inherited_row(sibling):
             skipped_inherited += 1
             continue
+        if sibling.get(NOT_SHOWN):
+            (warn or logger or (lambda message: None))(
+                f"Leaving {sibling.get('contextAttributeName')} on ContextNodeMapping {nm_id} as it is: "
+                f"it is bound to {not_shown_text(sibling[NOT_SHOWN])}.")
+            continue
         # Project to fields the PATCH endpoint accepts. The GET shape carries
         # response-only fields (``baseReference``, ``dataType``, ``sourceObject``,
         # …) that the Connect PATCH rejects with JSON_PARSER_ERROR. Live-verified
         # on a scratch org.
-        inner.append(_project_attribute_mapping_for_patch(sibling))
+        projected = _project_attribute_mapping_for_patch(sibling)
+        if not projected.get("hydrationDetails"):
+            continue
+        inner.append(projected)
         added += 1
     if logger is not None and (added or skipped_inherited):
         parts = []

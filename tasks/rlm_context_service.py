@@ -31,8 +31,14 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _existing_sobject_hydration,
     _match_traversal,
     _merge_existing_attribute_mappings,
+    _node_mapping_ids,
     _record_id,
+    _written_node_mapping_ids,
+    definitions_to_set,
+    verify_plan,
 )
+from context_service._client import ContextClientError  # noqa: E402
+from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
     PlanResult,
     _validate_mapping_rules,
@@ -306,12 +312,13 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     detail = self._fetch_context_definition(context_id)
 
             if context_rules:
-                translated = self._translate_mapping_rules(context_rules, detail, developer_name=developer_name)
+                translated = self._translate_mapping_rules(context_rules, detail)
                 if translated:
                     resolved_updates = self._resolve_context_mapping_ids(detail, translated)
                     if resolved_updates:
                         self._apply_context_mapping_updates(context_id, resolved_updates, dry_run, detail=detail)
                         detail = self._fetch_context_definition(context_id)
+                self._point_at_definition(context_rules, detail, developer_name, dry_run)
 
         if plan.get("contextMappingUpdates"):
             resolved_updates = self._resolve_context_mapping_ids(detail, plan["contextMappingUpdates"])
@@ -437,12 +444,13 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     self._apply_traversal_hydration(traversal_rules, detail, dry_run)
                     detail = self._fetch_context_definition(context_id)
             if context_rules:
-                translated = self._translate_mapping_rules(context_rules, detail, developer_name=developer_name)
+                translated = self._translate_mapping_rules(context_rules, detail)
                 if translated:
                     resolved = self._resolve_context_mapping_ids(detail, translated)
                     if resolved:
                         self._apply_context_mapping_updates(context_id, resolved, dry_run, detail=detail)
                         detail = self._fetch_context_definition(context_id)
+                self._point_at_definition(context_rules, detail, developer_name, dry_run)
 
         # Also handle explicit contextMappingUpdates if specified.
         if plan.get("contextMappingUpdates"):
@@ -732,7 +740,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             len(node_mappings),
             context_mapping_id,
         )
-        self._make_request(
+        return self._make_request(
             "post",
             url,
             headers=headers,
@@ -749,7 +757,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             len(node_mappings),
             context_mapping_id,
         )
-        self._make_request(
+        return self._make_request(
             "patch",
             url,
             headers=headers,
@@ -779,15 +787,18 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         payload omitted was silently deleted; on 264 (API v68.0) omitted rows were
         kept (see ``scripts/context_service/_apply.py``). Several plans share a node
         mapping (e.g. PrmPricing, ConstraintEngineNodeStatus and Approvals on
-        SalesTransactionItem), so with ``detail`` supplied, existing custom
+        SalesTransactionItem), so with ``detail`` supplied, existing bound custom
         siblings not re-emitted are merged back into the PATCH, which is right
-        under both.
+        under both. A sibling whose stored binding the definition read does not
+        show is left out, with a warning, and so untouched.
         """
         if not isinstance(payload, dict):
             return
         mappings = payload.get("contextMappings")
         if not isinstance(mappings, list):
             return
+        if detail:
+            detail = self._stored(with_stored_bindings, detail, self._soql, _node_mapping_ids(mappings))
         existing_children = _existing_node_mapping_children(detail)
 
         # Split mapping updates: node mappings handled via context-node-mappings endpoint.
@@ -806,7 +817,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     if not isinstance(node_map, dict):
                         continue
                     node_map = _merge_existing_attribute_mappings(
-                        node_map, existing_children, logger=self.logger.info
+                        node_map, existing_children, logger=self.logger.info, warn=self.logger.warning
                     )
                     normalized.append(node_map)
                 if normalized:
@@ -817,18 +828,15 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     )
                     # POST if no ids; PATCH if ids provided.
                     if any(m.get("contextNodeMappingId") for m in normalized):
-                        self._patch_context_node_mappings(context_mapping_id, normalized, dry_run)
+                        answer = self._patch_context_node_mappings(context_mapping_id, normalized, dry_run)
                     else:
-                        self._post_context_node_mappings(context_mapping_id, normalized, dry_run)
-                # If the mapping carries mappedContextDefinitionName (CONTEXT-type mapping
-                # source), set it via the ContextNodeMapping sObject REST API. The Connect
-                # API context-mappings PATCH silently ignores this field.
-                mapped_ctx_def = mapping.get("mappedContextDefinitionName")
-                if mapped_ctx_def:
-                    for nm in normalized:
-                        node_mapping_id = nm.get("contextNodeMappingId")
-                        if node_mapping_id:
-                            self._set_mapped_context_definition(node_mapping_id, mapped_ctx_def, dry_run)
+                        answer = self._post_context_node_mappings(context_mapping_id, normalized, dry_run)
+                    # A plan's own mappedContextDefinitionName is set via the ContextNodeMapping
+                    # sObject REST API: the Connect write has no property for it.
+                    mapped_ctx_def = mapping.get("mappedContextDefinitionName")
+                    if mapped_ctx_def and not dry_run:
+                        for node_mapping_id in self._stored(_written_node_mapping_ids, normalized, answer):
+                            self._set_mapped_context_definition(node_mapping_id, mapped_ctx_def)
                 continue
             remaining.append(mapping)
 
@@ -889,6 +897,37 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         self._make_request("patch", url, headers=headers, json=payload, dry_run=dry_run)
 
+    def _point_at_definition(
+        self, context_rules: List[Dict[str, Any]], detail: Dict[str, Any], developer_name: Optional[str], dry_run: bool
+    ):
+        """Set MappedContextDefinition on the CONTEXT rules' node mappings that have none."""
+        name = developer_name or detail.get("developerName") or detail.get("contextDefinitionId")
+        to_set, notes = self._stored(definitions_to_set, context_rules, detail, name, self._soql)
+        for note in notes:
+            self.logger.warning(note)
+        for node_mapping_id in to_set:
+            self._set_mapped_context_definition(node_mapping_id, name, dry_run)
+
+    def _soql(self, query: str) -> List[Dict[str, Any]]:
+        """Every record a query returns, from all pages of the answer. Runs in a dry run too."""
+        url, headers = self._build_url_and_headers("query")
+        params: Optional[Dict[str, str]] = {"q": query}
+        records: List[Dict[str, Any]] = []
+        while url:
+            page = self._make_request("get", url, headers=headers, **({"params": params} if params else {}))
+            page = page if isinstance(page, dict) else {}
+            records.extend(page.get("records") or [])
+            url, params = page.get("nextRecordsUrl"), None
+            url = url and f"{self.instance_url}{url}"
+        return records
+
+    def _stored(self, function, *args):
+        """Call a helper shared with the scripts; what it refuses fails this task."""
+        try:
+            return function(*args)
+        except ContextClientError as error:
+            raise self._refused(str(error)) from error
+
     def _apply_traversal_hydration(
         self, rules: List[Dict[str, Any]], detail: Dict[str, Any], dry_run: bool
     ) -> None:
@@ -899,8 +938,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         without touching anything; if it has the rule's first hop alone, we add the second; if it
         is bound to anything else, we leave it and log a warning naming both. A request the
         platform refuses, or a create that returns no id, raises. Existing hydration is read from ``detail``
-        (the Connect GET), because a SOQL list of ContextAttrHydrationDetail returns no rows even
-        when they exist (measured on 264, API v68.0, 2026-12-24).
+        (the Connect GET), completed from the stored rows, because the GET can leave a hop out
+        (``_stored.with_stored_bindings``).
 
         Two chained ContextAttrHydrationDetail records are created per rule:
           parent: source SObject + relationship field (e.g. Quote.Account)
@@ -925,7 +964,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     node_mapping_id_index[(m_name, n_name)] = n_map_id
 
         _, attr_index = self._collect_context_indexes(detail, {})
-        existing_hydration = _existing_sobject_hydration(detail)
+        rule_ids = {node_mapping_id_index.get((r.get("mappingName"), r.get("contextNode"))) for r in rules}
+        existing_hydration = _existing_sobject_hydration(
+            self._stored(with_stored_bindings, detail, self._soql, rule_ids - {None}))
 
         for rule in rules:
             attr_name = rule.get("contextAttribute")
@@ -954,9 +995,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 f"WHERE ContextNodeMappingId={soql_quote(node_mapping_id)} "
                 f"AND ContextInputAttributeName={soql_quote(attr_name)} ORDER BY CreatedDate DESC"
             )
-            q_url, headers = self._build_url_and_headers("query")
-            resp = self._make_request("get", q_url, headers=headers, params={"q": soql}, dry_run=False)
-            existing_mappings = resp.get("records", []) if isinstance(resp, dict) else []
+            existing_mappings = self._soql(soql)
 
             if existing_mappings:
                 keeper_id = existing_mappings[0]["Id"]
@@ -1443,7 +1482,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             return value != 0
         return str(value).lower() in {"1", "true", "yes"}
 
-    def _translate_mapping_rules(self, mapping_rules, detail, developer_name=None):
+    def _translate_mapping_rules(self, mapping_rules, detail):
         if not isinstance(mapping_rules, list):
             raise TaskOptionsError("mappingRules must be a list")
 
@@ -1548,28 +1587,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 )
                 continue
             if mapping_type == "CONTEXT":
-                # Even if the attribute mapping exists, we may still need to set
-                # mappedContextDefinitionName on the mapping (Mapping Source = Context Definition).
-                existing_mapped_ctx = mapping_meta.get("mappedContextDefinitionId") or mapping_meta.get("mappedContextDefinitionName")
-                needs_ctx_def_update = not existing_mapped_ctx
-                if attr_mapping_id and (requested_input is None or requested_input == existing_input_name) and not needs_ctx_def_update:
+                # The node mapping's MappedContextDefinition is set apart: see _point_at_definition.
+                if attr_mapping_id and (requested_input is None or requested_input == existing_input_name):
                     self.logger.info(
                         f"Skipping existing attribute mapping for {mapping_name} -> {node_name}.{attr_name}"
                     )
-                    continue
-                if attr_mapping_id and (requested_input is None or requested_input == existing_input_name) and needs_ctx_def_update:
-                    # Attribute mapping exists but MappedContextDefinition is not set on the
-                    # ContextNodeMapping sObject. Set it directly via the sObject REST API
-                    # (the Connect API context-mappings PATCH silently ignores this field).
-                    mapped_ctx_def_name = developer_name or detail.get("developerName") or detail.get("contextDefinitionId")
-                    node_mapping_id = (node_map_meta or {}).get("contextNodeMappingId")
-                    if mapped_ctx_def_name and node_mapping_id:
-                        self.logger.info(
-                            f"Attribute mapping exists for {mapping_name} -> {node_name}.{attr_name} "
-                            f"but MappedContextDefinition is not set; updating via sObject API."
-                        )
-                        dry_run = self._flag("dry_run")
-                        self._set_mapped_context_definition(node_mapping_id, mapped_ctx_def_name, dry_run=dry_run)
                     continue
                 if attr_mapping_id and requested_input and requested_input != existing_input_name:
                     self.logger.warning(
@@ -1595,7 +1617,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 "contextInputAttributeName": attr_name,
             }
             mapped_context_node_id = None
-            mapped_context_definition = None
             if mapping_type == "CONTEXT":
                 source_node = rule.get("sourceContextNode")
                 source_attr = rule.get("sourceContextAttribute")
@@ -1617,7 +1638,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     ]
                 }
                 mapped_context_node_id = source_node_id
-                mapped_context_definition = developer_name or detail.get("developerName") or detail.get("contextDefinitionId")
             else:
                 if rule.get("sObject") and rule.get("sObjectField"):
                     hydration_entry: Dict[str, Any] = {
@@ -1654,7 +1674,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                             }
                         ]
                     },
-                    "mappedContextDefinitionName": mapped_context_definition,
                 }
             grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0][
                 "attributeMappings"
@@ -1710,6 +1729,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         return {**payload, "contextMappings": filtered}
 
     def _log_verification(self, detail: Dict[str, Any], plan: Dict[str, Any]):
+        """Log how the definition compares with the plan (``_apply.verify_plan``)."""
         if not isinstance(detail, dict):
             self.logger.warning("Verification skipped: context definition response not a dict.")
             return
@@ -1717,104 +1737,39 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if not versions or not isinstance(versions[0], dict):
             self.logger.warning("Verification skipped: missing contextDefinitionVersionList.")
             return
-
-        mapping_rules = plan.get("mappingRules", []) or []
-        rule_keys = {(r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")) for r in mapping_rules if isinstance(r, dict)}
-        tags_by_name = plan.get("contextTagsByName", []) or []
-        attrs_by_name = plan.get("contextAttributesByName", []) or []
-
-        matched_rules = []
-        missing_rules = []
-        for mapping in versions[0].get("contextMappings", []):
-            if not isinstance(mapping, dict):
-                continue
-            mapping_name = mapping.get("name")
-            for node_map in mapping.get("contextNodeMappings", []) or []:
-                if not isinstance(node_map, dict):
-                    continue
-                node_name = node_map.get("contextNodeName")
-                sobject = node_map.get("sObjectName")
-                for attr in node_map.get("attributeMappings", []) or []:
-                    if not isinstance(attr, dict):
-                        continue
-                    attr_name = attr.get("contextAttributeName")
-                    key = (mapping_name, node_name, attr_name)
-                    if key in rule_keys:
-                        matched_rules.append(
-                            {
-                                "mapping": mapping_name,
-                                "node": node_name,
-                                "sObject": sobject,
-                                "contextAttribute": attr_name,
-                                "contextInputAttribute": attr.get("contextInputAttributeName"),
-                                "hasHydrationDetail": bool(attr.get("contextAttrHydrationDetailList")),
-                            }
-                        )
-        for key in sorted(rule_keys):
-            if not any(
-                item.get("mapping") == key[0] and item.get("node") == key[1] and item.get("contextAttribute") == key[2]
-                for item in matched_rules
-            ):
-                missing_rules.append(key)
-
-        found_attrs = []
-        found_tags = []
-
-        def walk(nodes):
-            for node in nodes or []:
-                if not isinstance(node, dict):
-                    continue
-                node_name = node.get("name")
-                attrs_container = node.get("attributes", {})
-                if isinstance(attrs_container, list):
-                    attrs = attrs_container
-                else:
-                    if not isinstance(attrs_container, dict):
-                        attrs_container = {}
-                    attrs = attrs_container.get("contextAttributes", [])
-                for attr in attrs or []:
-                    if not isinstance(attr, dict):
-                        continue
-                    attr_name = attr.get("name")
-                    if any(a.get("nodeName") == node_name and a.get("name") == attr_name for a in attrs_by_name):
-                        found_attrs.append(f"{node_name}.{attr_name}")
-                    for tag in attr.get("attributeTags") or attr.get("tags") or []:
-                        if isinstance(tag, dict) and any(
-                            t.get("nodeName") == node_name and t.get("attributeName") == attr_name and t.get("name") == tag.get("name")
-                            for t in tags_by_name
-                        ):
-                            found_tags.append(f"{node_name}.{attr_name}:{tag.get('name')}")
-                child_nodes_container = node.get("childNodes", {})
-                if isinstance(child_nodes_container, list):
-                    child_nodes = child_nodes_container
-                else:
-                    if not isinstance(child_nodes_container, dict):
-                        child_nodes_container = {}
-                    child_nodes = child_nodes_container.get("contextNodes", [])
-                walk(child_nodes)
-
-        walk(versions[0].get("contextNodes", []))
-
-        if matched_rules:
+        result = self._stored(verify_plan, detail, plan, self._soql)
+        if result["matched_rules"]:
             self.logger.info("Verification: mapping rules applied:")
-            for item in matched_rules:
+            for item in result["matched_rules"]:
                 self.logger.info(json.dumps(item))
-                if item.get("sObject") and not item.get("hasHydrationDetail"):
-                    self.logger.warning(
-                        "Verification: missing hydration detail for %s.%s in %s (sObject=%s)",
-                        item.get("node"),
-                        item.get("contextAttribute"),
-                        item.get("mapping"),
-                        item.get("sObject"),
-                    )
-        if missing_rules:
+        for text in result["hidden_bindings"]:
+            self.logger.info("Verification: %s", text)
+        for node, attribute, mapping, sobject in result["hydration_gaps"]:
+            self.logger.warning(
+                "Verification: missing hydration detail for %s.%s in %s (sObject=%s)",
+                node, attribute, mapping, sobject,
+            )
+        for item in result["binding_mismatches"]:
+            self.logger.warning("Verification: binding differs from the plan: %s", json.dumps(item))
+        if result["mapped_definition_gaps"]:
+            self.logger.warning(
+                "Verification: MappedContextDefinition NOT set to this definition: %s",
+                ", ".join(result["mapped_definition_gaps"]),
+            )
+        if result["missing_rules"]:
             self.logger.warning("Verification: mapping rules missing:")
-            for key in missing_rules:
+            for key in result["missing_rules"]:
                 self.logger.warning(json.dumps({"mapping": key[0], "node": key[1], "contextAttribute": key[2]}))
-        if found_attrs:
-            self.logger.info("Verification: attributes present: %s", ", ".join(sorted(set(found_attrs))))
-        if found_tags:
-            self.logger.info("Verification: tags present: %s", ", ".join(sorted(set(found_tags))))
+        for key, what in (("found_attrs", "attributes present"), ("found_tags", "tags present")):
+            if result[key]:
+                self.logger.info("Verification: %s: %s", what, ", ".join(result[key]))
+        for key, what in (
+            ("missing_attrs", "attributes"), ("missing_tags", "tags"), ("missing_nodes", "nodes"),
+            ("missing_mappings", "context mappings"),
+            ("default_mapping_gaps", "context mappings not set as default"),
+        ):
+            if result[key]:
+                self.logger.warning("Verification: missing: %s: %s", what, ", ".join(result[key]))
 
     def _activate_context_definition(self, context_id: str, dry_run: bool):
         url, headers = self._build_url_and_headers(

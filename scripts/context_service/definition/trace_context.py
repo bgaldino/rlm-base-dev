@@ -46,15 +46,10 @@ Auth is delegated to the sf CLI (see _client.py) — no tokens are handled here.
 Read-only: this tool never mutates. Pinned to Release 262 / API v67.0; re-verify
 the GET response shape against a live org if the platform changes.
 
-FLS caveat (live-verified v67.0): this tool reads the Connect GET, which HONORS
-the running user's field-level security. A field that is *physically* bound
-(``ContextAttributeMapping`` + ``ContextAttrHydrationDetail`` rows exist) but
-that the running user cannot read is FILTERED OUT of the GET and shows here as
-``(no field bound)`` — indistinguishable from a genuinely unmapped attribute.
-The renderer prints a note when a non-transient attribute is unbound in a lens;
-grant read on the field (or run as a user who has it) to surface a hidden
-binding. This is also why a newly mapped field can look unbound until FLS is
-granted — it is an FLS effect, not a missing activate/deactivate cycle.
+Field access: the Connect GET leaves out a binding to a field the running user has no
+access to. This tool reads the stored rows as well, so such a binding is listed, marked
+``(stored; not shown by the Connect GET)``, and ``(no field bound)`` means that nothing is
+bound. If the stored rows cannot be read it says so on stderr and goes by the GET.
 
 Usage:
     # everything that touches a field (hydration + persistence, every lens)
@@ -98,6 +93,7 @@ from scripts.context_service._client import (  # noqa: E402
     node_attributes,
 )
 from scripts.context_service._resolve import resolve_definition_id  # noqa: E402
+from scripts.context_service._stored import NOT_SHOWN, show_stored_bindings  # noqa: E402
 
 # fieldType read/write eligibility (platform enum). INPUT is hydration-only,
 # OUTPUT is persist-only, INPUTOUTPUT is both, AGGREGATE is computed (rollup) —
@@ -310,6 +306,7 @@ def build_index(defn: Dict[str, Any]) -> Dict[str, Any]:
                     "fields": fields,
                     "bindingKind": src["kind"],   # sobject | context | none
                     "terminal": src["terminal"],  # final source field for a traversal
+                    "notShown": bool(attr_map.get(NOT_SHOWN)),  # the GET leaves the binding out
                     "direction": _direction(
                         intent_set, a.get("fieldType"), a.get("isTransient", False)
                     ),
@@ -408,7 +405,7 @@ def _render_fields(b: Dict[str, Any]) -> str:
 
 
 def _binding_line(b: Dict[str, Any]) -> str:
-    fields = _render_fields(b)
+    fields = _render_fields(b) + (" (stored; not shown by the Connect GET)" if b.get("notShown") else "")
     tags = ",".join(b["tags"]) if b["tags"] else "(untagged)"
     return (
         f"    {b['mapping']}: {fields}  "
@@ -427,7 +424,6 @@ def _print_matches(index: Dict[str, Any], matches: List[Dict[str, Any]], header:
     for b in matches:
         key = f"{b.get('node')}.{b.get('attribute')}"
         by_attr.setdefault(key, []).append(b)
-    unexpected_unbound = False
     for attr_key in sorted(by_attr):
         rows = by_attr[attr_key]
         r0 = rows[0]
@@ -435,20 +431,7 @@ def _print_matches(index: Dict[str, Any], matches: List[Dict[str, Any]], header:
               + (" transient" if r0.get("isTransient") else "") + "]")
         for b in sorted(rows, key=lambda x: x.get("mapping") or ""):
             print(_binding_line(b))
-            # A non-transient attribute that binds no field in a lens is a
-            # candidate FLS-hidden binding: the Connect GET this tool reads
-            # honors FLS, so a physically-bound field the running user cannot
-            # read is filtered out and shows as "(no field bound)". (Transient
-            # / computed attributes bind nothing by design — not flagged.)
-            if not b["fields"] and not b.get("isTransient"):
-                unexpected_unbound = True
         print()
-    if unexpected_unbound:
-        print("  Note: a non-transient attribute shown as \"(no field bound)\" may be "
-              "FLS-hidden, not\n  truly unmapped — this tool reads the Connect GET, "
-              "which honors the running user's\n  field-level security. Verify the "
-              "mapped field's FLS (and its existence) before concluding\n  it is "
-              "unmapped; grant read on the field to surface a hidden binding.\n")
 
 
 def _print_summary(index: Dict[str, Any], mapping: Optional[str]):
@@ -595,7 +578,7 @@ def main(argv=None) -> int:
         eprint("Error: empty or unexpected response for the context definition.")
         return 1
 
-    index = build_index(defn)
+    index = build_index(show_stored_bindings(defn, args.target_org, args.api_version))
 
     # Selector dispatch.
     if args.field is not None:
