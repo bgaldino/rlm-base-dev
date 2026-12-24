@@ -189,7 +189,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   no duplicate on a rerun,
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
-  only here. When the response `salesTransactionId` is empty (`FIELD_INTEGRITY_EXCEPTION`, `INVALID_FIELD_FOR_INSERT_UPDATE`) a header may still be stored, so there is no quote id to query: read it back with the orphan query in `references/measured-api-recipes.md` (`SELECT Id, Name, (SELECT Id FROM QuoteLineItems) FROM Quote WHERE Name LIKE '<prefix>%'`, using the name prefix you sent). On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
+  only here. When the response `salesTransactionId` is empty (`FIELD_INTEGRITY_EXCEPTION`, `INVALID_FIELD_FOR_INSERT_UPDATE`) a header may still be stored, with no id returned: find it with the orphan query in `references/measured-api-recipes.md`, using the name prefix you sent. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
   `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
@@ -223,10 +223,11 @@ actions and order creation: [measured-api-recipes.md](references/measured-api-re
 
 ## Interactive Viewer
 
-Open `docs/api/index.html` in a browser for a searchable reference of every documented endpoint. It is hand-maintained, so the Markdown in `docs/api/` wins on any disagreement.
+Open `docs/api/index.html` in a browser to search every documented endpoint. It is hand-maintained: the `docs/api/` Markdown wins any disagreement.
 
 ## Postman Collection
 
-`postman/`: passed [Measured: 2026-12-24, 264, fresh ent build]: runners, index
-configuration, refunds (mock gateway). Not confirmed: Update Index Setting (no `settingId`),
-Get Eligible Promotions (500), OAuth refresh and `userinfo` (not run). See its README.
+`postman/` is a collection of these APIs from the 264 (v68.0) guide. Its runners, Update Index Configuration,
+Apply Refund and Refund Credit Memo (mock gateway) passed [Measured: 2026-12-24, 264, fresh ent build].
+Not confirmed, among others: Update Index Setting (no `settingId` source), Get Eligible Promotions (500),
+OAuth refresh and `userinfo` (not run). Full list, by org: `postman/README.md`.

@@ -1,6 +1,34 @@
 # Revenue Cloud Postman Collections
 
-API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. Every request was sent to a live org this repository built on release 264, except Billing: Apply Payment, whose route the Billing Runner sends, and the Setup Runner's Get Endpoint from User Info, which needs an OAuth token; the bodies carry the fixes those runs needed; the per-request results are in the private tracker. Sent does not mean confirmed, and not every request could succeed there: one whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, promotion templates, Canonical Catalog access, product variants), or that needs records or runtime state the org lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why. Two more calls failed for a reason that is not settled, and carry a "Not confirmed live" note: PCM: Update Index Setting (it needs a `settingId`, and no source for one was found) and Transaction: Get Eligible Promotions (it returned a server error with promotions set up, cause unknown). The four runners passed in order on a fresh Enterprise org built on 264 and never upgraded; those runs used the Salesforce CLI's session, so the client credentials token refresh in the pre-request script and the Setup Runner's user info step, which needs the OAuth token, were not part of them and are not confirmed. Treat a live org as ground truth.
+API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. [What was run live](#what-was-run-live) says which requests were sent to a live org, and what is not confirmed. Treat a live org as ground truth.
+
+---
+
+## What was run live
+
+The results below rest on two orgs this repository built on release 264, and the bodies carry the fixes those runs needed. Per-request results are in the private tracker. Sent does not mean confirmed.
+
+**A fresh Enterprise org, never upgraded (2026-12-24)** was sent:
+
+- The four runners, in order. They passed. The Setup Runner's Get Endpoint from User Info was left out.
+- 25 of the 161 standalone requests:
+  - PCM: Update Index Configuration, Update Index Setting
+  - Pricing: Create Procedure Plan Definition
+  - Transaction: Create Promotions (GET, POST and PUT), Get Eligible Promotions
+  - Billing: Standalone Credit Memo, Create and Apply Credit Memo, Unapply Credit, Unapply Credit Memo Line, Ingest Invoice, Unapply Payment, Apply Refund, Refund Credit Memo, Create and Update Invoice Scheduler, Create and Update Payment Scheduler, Create and Update Sequence Policy, Assign Sequence Values
+  - Context: Create Context Definition, Create Context Nodes, Create Context Mappings
+
+All of these but Update Index Setting and Get Eligible Promotions succeeded, and each write was read back. Some needed setup that a default build does not have, which their descriptions name; Refund Credit Memo went through a mock gateway that approves every refund, so no real gateway has been tried.
+
+**An earlier org (2026-12-07, while it was on release 264)** was sent the other 136. The bodies of 21 of them have been edited since. Any of those sent again went to that org after it had been upgraded, so their current bodies are not proven on an org that has only been on 264. Billing: Apply Payment is one of the 21, and was sent on its own only with an empty payment ID; the Billing Runner sent its route with real records on the fresh org, and passed.
+
+**Not confirmed:**
+
+- PCM: Update Index Setting needs a `settingId`, and no source for one was found. Its description says "Not confirmed live".
+- Transaction: Get Eligible Promotions returned a server error with promotions set up; the cause is unknown. Its description says "Not confirmed live".
+- The client credentials token refresh in the pre-request script, and Get Endpoint from User Info, were not run: both need an OAuth app, and the run used the Salesforce CLI's session.
+- Billing: Composite Collection Plan returned 201 on release 264 with no record IDs set, so no plan was confirmed there. The Billing Checkout body returned 201, but its result was not read; its description also cites an earlier check of a different body on a separate org. Generate and Retry Invoice Batch Documents reached the route only.
+- Not every other request could succeed. One whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, Canonical Catalog access, product variants), or that needs records or runtime state those orgs lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why.
 
 ---
 
@@ -249,4 +277,4 @@ The lookups retry an empty result; any lookup that finds nothing, or a payment c
 
 ---
 
-*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide; sent to a live org built on 264; what is not confirmed is named at the top of this page and in the request descriptions. Reference guides: Release 264 (Winter '27, API v68.0).*
+*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide; with live results from two orgs built on 264 (see [What was run live](#what-was-run-live)). Reference guides: Release 264 (Winter '27, API v68.0).*
