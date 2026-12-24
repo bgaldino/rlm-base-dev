@@ -10,6 +10,10 @@ Robot result trees for that material.
 proves nothing; this decodes them first (each embedded array with ``raw_decode``; an array
 that will not decode is itself a finding) and also reads split-log ``.js`` files.
 
+A browser trace records every request, so one that was running at sign-in holds the session URL.
+Trace archives (``.zip``) are searched member by member; one that cannot be read is a finding.
+Images are searched as bytes only: text visible in a screenshot is not read.
+
 Usage:
     python scripts/ai/check_robot_session_urls.py [PATH ...]
 
@@ -24,9 +28,11 @@ Stdlib only.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import re
 import sys
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -44,7 +50,8 @@ SESSION_URL_PATTERN = re.compile(
 # fragment's strings in ``window.strings<N> = [...]`` in a separate .js file.
 _CONCAT = 'window.output["strings"].concat('
 _STRINGS_ASSIGN_RE = re.compile(r"window\.strings\d+\s*=\s*")
-_SUFFIXES = {".xml", ".html", ".htm", ".txt", ".log", ".json", ".js"}
+_SUFFIXES = {".xml", ".html", ".htm", ".txt", ".log", ".json", ".js",
+             ".zip", ".trace", ".network", ".har", ".png", ".jpg", ".jpeg"}
 UNDECODABLE = "<undecodable embedded JSON>"
 
 
@@ -94,14 +101,25 @@ def _decoded_strings(text: str):
             yield _decode_entry(entry)
 
 
-def scan_file(path: Path) -> bool:
-    """True when ``path`` holds session-URL material (or an embedded chunk that cannot be read)."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+def _leaks(name: str, data: bytes) -> bool:
+    suffix = Path(name).suffix
+    if suffix == ".zip":
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                return any(_leaks(member, archive.read(member)) for member in archive.namelist())
+        except Exception:  # damaged, encrypted, unknown compression: never assumed clean
+            return True
+    text = data.decode("utf-8", "replace")
     if SESSION_URL_PATTERN.search(text):
         return True
-    if path.suffix not in {".html", ".htm", ".js"}:
+    if suffix not in {".html", ".htm", ".js"}:
         return False
     return any(s == UNDECODABLE or SESSION_URL_PATTERN.search(s) for s in _decoded_strings(text))
+
+
+def scan_file(path: Path) -> bool:
+    """True when ``path`` holds session-URL material (or an embedded chunk that cannot be read)."""
+    return _leaks(path.name, path.read_bytes())
 
 
 def scan_paths(paths) -> list[Path]:

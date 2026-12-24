@@ -280,14 +280,17 @@ class RunE2ETests(BaseSalesforceTask):
     def _run_task(self):
         cmd = ["python", "-m", "robot"]
         cmd.extend(["--variable", f"ORG_ALIAS:{self.org_config.username}"])
-        cmd.extend(["--outputdir", self.options.get("outputdir", "results")])
+        suite = Path(self.options.get("suite", "robot/rlm-base/tests"))
+        # A new folder per run: Robot reuses its file names, so a shared one loses earlier output.
+        base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
+        cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
 
         # Pass feature flags as Robot variables
         for flag in ["billing", "rating", "dro"]:
             val = self.project_config.project__custom.get(flag, False)
             cmd.extend(["--variable", f"{flag.upper()}:{val}"])
 
-        cmd.append(self.options.get("suite", "robot/rlm-base/tests"))
+        cmd.append(str(suite))
         result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:
             raise CommandException(f"Robot exited with {result.returncode}")

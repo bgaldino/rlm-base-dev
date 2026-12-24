@@ -91,7 +91,7 @@ Every Robot suite needs a Python task wrapper in `tasks/`:
 1. Resolve `org_name` from `self.org_config.username`
 2. Call `check_urllib3_for_robot()` from `tasks.robot_utils`
 3. Build command: `[sys.executable, "-m", "robot", "--variable", ...]`
-4. Pass org alias and task options as `--variable` args
+4. Pass org alias and task options as `--variable` args, and `robot_results_dir(...)` from `tasks.robot_utils` as `--outputdir` (E2E: its own `e2e_<timestamp>` folder)
 5. E2E wrappers also pass feature flags from `project__custom`
 6. Run via `subprocess.run(cmd, cwd=str(repo_root))`
 7. Raise `RuntimeError` on non-zero exit code

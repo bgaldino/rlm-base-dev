@@ -19,7 +19,7 @@ CLI harness runs:
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/build_provenance.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/scenario.log`
-- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - Robot `output.xml`, `log.html` and `report.html` of the scenario's last Robot-backed step
+- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - one `<suite>_<timestamp>/` folder per setup-suite run, retries included, each with Robot's `output.xml`, `log.html` and `report.html`
 
 TUI runs, when `persistent_logging` is enabled:
 
@@ -27,7 +27,7 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/events.jsonl`
 - `.harness/tui-runs/<run_id>/command-output.log`
 - `.harness/tui-runs/<run_id>/run_summary.json`
-- `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build (kept whatever `persistent_logging` says)
+- `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build, in the same per-run folders (kept whatever `persistent_logging` says)
 
 ## The policy in `run_summary.json`
 
@@ -60,4 +60,4 @@ These Robot-backed steps have failed on a freshly created `ent-sb0` org and then
 | 10 `prepare_docgen` | `enable_document_builder_toggle` | `Keyword '_EnsureToggleByLabel' failed after retrying`, the locator for the `Document Builder` switch not found; the suite's other tests pass | twice |
 | 27 `prepare_pricing_discovery` | `configure_product_discovery_settings` | `Default Catalog "<catalog>" could not be set within 90s`, last error `page_not_ready` (combobox or its shadow elements not yet rendered) | once |
 
-Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two builds wrote the same `output.xml`. See [Run several builds at once](org-lifetime-and-parallel-runs.md#run-several-builds-at-once).
+Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`. A setup task on current code cannot cause it. See [Run several builds at once](org-lifetime-and-parallel-runs.md#run-several-builds-at-once).

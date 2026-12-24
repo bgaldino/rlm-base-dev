@@ -1156,7 +1156,8 @@ CHECKS = [
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
         triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py"],
-        deps=["robotframework", "robotframework-seleniumlibrary"], gating=True,
+        # It also loads every setup-suite task module, one of which imports requests.
+        deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
     dict(
         name="docgen_suite",

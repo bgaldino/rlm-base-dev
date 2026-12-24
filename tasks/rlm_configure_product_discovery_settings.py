@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci (see tasks/rlm_configure_search_index.py).
-from tasks.robot_utils import check_urllib3_for_robot
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
 from tasks.soql_utils import option_flag
 
 try:
@@ -53,7 +53,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             "required": False,
         },
         "outputdir": {
-            "description": "Directory for Robot output (log.html, report.html, output.xml).",
+            "description": "Parent directory for Robot output; each run gets its own <suite>_<timestamp> folder.",
             "required": False,
         },
         "default_catalog": {
@@ -108,8 +108,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
 
         outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
-        out_path = repo_root / outputdir
-        out_path.mkdir(parents=True, exist_ok=True)
+        out_path = robot_results_dir(repo_root / outputdir, suite_path)
 
         catalog = self.options.get("default_catalog") or DEFAULT_CATALOG
         toggle_vars = []

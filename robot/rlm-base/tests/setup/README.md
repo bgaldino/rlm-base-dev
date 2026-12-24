@@ -178,4 +178,4 @@ All tests detect current state before making changes:
 
 ## Generated Output
 
-Running any test produces log and report files in `robot/rlm-base/results/` (or `--outputdir`). On failure, screenshots are saved automatically. This directory is in `.gitignore`; do not commit its contents. To remove local run artifacts: `rm -f robot/rlm-base/results/*`.
+Each setup task above writes a run's log and report files to a new `robot/rlm-base/results/<suite>_<timestamp>/` folder (its `outputdir` option sets the parent). A direct `robot` run, and the generic `robot` CCI task, write straight into their output folder and replace what the last run left there. On failure, screenshots are saved automatically. This directory is in `.gitignore`; do not commit its contents. To remove local run artifacts: `rm -rf robot/rlm-base/results/*`.
