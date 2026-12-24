@@ -2255,5 +2255,19 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             missing, 'Contact', 'null', 'NoSuchRelationship', allTypes);
         Assert.areEqual(1, missing.unresolvedPaths.size(),
             'A name that is neither a field nor a relationship is still refused.');
+
+        // Two hops, both relationship names, from Contact: Account (AccountId) then Owner
+        // (OwnerId), then the Name terminal. Each hop must resolve through the fallback
+        // and add its target object, in order. [Measured: 2026-12-24, 264 scratch org]
+        Assert.areEqual(new List<String>{ 'Account', 'User' },
+            RLM_DecisionTableManagerController.traversedObjects('Account.Owner.Name', contactFields),
+            'A two-hop relationship-name path resolves both objects.');
+        RLM_DecisionTableManagerController.Contributors twoHop =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            twoHop, 'Contact', 'null', 'Account.Owner.Name', allTypes);
+        Assert.isTrue(twoHop.unresolvedPaths.isEmpty(), 'Two-hop path: ' + twoHop.unresolvedPaths);
+        Assert.isTrue(twoHop.objects.contains('Account') && twoHop.objects.contains('User'),
+            'Both hops are dependencies: ' + twoHop.objects);
     }
 }
