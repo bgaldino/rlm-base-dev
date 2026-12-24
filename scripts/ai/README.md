@@ -556,18 +556,29 @@ Reports what an edit to a skill dropped. For each skill whose files differ from 
 `--base`, in three parts:
 
 - **Names**: identifiers in the skill's markdown at the base that are in none of its files now. They are
-  the tokens in code spans and code blocks (tasks, commands, flags, objects, fields, paths), link targets,
-  source tags with their dates, and numbers with a unit. A name another skill gained in the same change
-  counts as moved, not lost. One that another skill already had is lost here, with a note of where it is.
+  the tokens in code spans and code blocks (tasks, commands, flags, objects, fields, paths), link targets
+  and source tags with their dates. A name another skill gained in the same change counts as moved, not
+  lost. One that another skill already had is lost here, with a note of where it is.
 - **Text**: sentences, list items, table rows and code lines not found word for word. Rewording is
-  legitimate, so this is a list to read: a count, or every piece with `--verbose`.
-- **Routes**: files under `references/`, `examples/` and `assets/` that `SKILL.md` no longer leads to;
-  and the words `SKILL.md` used where it named a sub-file, when neither `SKILL.md` nor a `README.md` of the
-  skill uses them anywhere now. A cut word that is still used for something else is not listed.
+  legitimate, so this is a list to read: a count, or every piece with `--verbose`. Pieces of 12
+  characters or fewer are not compared.
+- **Files and routes**: files the skill no longer has; files under `references/`, `examples/` and
+  `assets/` that `SKILL.md` led to at the base and does not now; and how many it describes with fewer
+  words. `--verbose` lists those words, common ones included, when neither `SKILL.md` nor a `README.md`
+  of the skill uses them anywhere now.
 
-A sub-file keeps its name when it moves between folders, and a renamed one is not a lost name. The check
-compares wording, not meaning: a name that stays somewhere in the skill can still have left the rule that
-needed it, so read the text list.
+A sub-file keeps its name when it moves between folders of the skill. A renamed or deleted one is listed
+as a file, not as a lost name; the script cannot tell the two apart. A citation that you point at another
+file on purpose does show as a lost name.
+
+It compares wording, not meaning. These show only in the text count and its `--verbose` list:
+
+- a reworded sentence that now says the opposite;
+- a deleted table row whose names are used elsewhere in the skill;
+- a number that changed or went, such as a limit, whether or not its old value is still in another place;
+- a name that left the rule that needed it and stays somewhere else.
+
+A new skill has nothing to be compared with, so it is not examined.
 
 ```bash
 python scripts/ai/check_skill_coverage.py --base origin/main                    # every changed skill; exit 0
@@ -576,10 +587,11 @@ python scripts/ai/check_skill_coverage.py --base <ref> --head <ref>             
 python scripts/ai/check_skill_coverage.py --base origin/main --strict           # exit 1 when a name is lost
 ```
 
-The `skill_coverage` pr_gate check runs it with the gate's own `--base` and shows its WARN lines, one for
-each skill that lost a name. That never fails the gate, which does not use `--strict`; with `--all` or
-`--changed-files-from` there is no base, and the notice says that nothing was compared. Exit 2 is a tool
-error (a ref git does not know, a skill that is not at the base). Tests:
+The `skill_coverage` pr_gate check runs it with the gate's own `--base` and shows its WARN lines: one for
+each skill that lost a name, and one for each that lost a file. It never fails the gate. When the script
+does not finish (an unknown base, a crash, a timeout), or there is no base (`--all`,
+`--changed-files-from`), the notice says that nothing was compared. Run by hand, exit 2 is a tool error: a
+ref git does not know, or a named skill that is not at the base, a new one included. Tests:
 `tests/test_check_skill_coverage.py`.
 
 ### `check_skill_staleness.py`

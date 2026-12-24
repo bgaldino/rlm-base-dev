@@ -492,8 +492,8 @@ CHECKS = [
     ),
     dict(
         name="skill_coverage",
-        # What a skill edit dropped. Like skill_size it never fails the gate: without --strict the
-        # script exits 0, and its WARN lines, one for each skill that lost a name, are a notice.
+        # What a skill edit dropped. Like skill_size it is a notice: without --strict a lost name exits
+        # 0 with a WARN line, and run_skill_coverage() turns any other exit into one.
         # It compares two trees, so resolve() adds the gate's own --base.
         cmd=["python", "scripts/ai/check_skill_coverage.py"],
         triggers=["scripts/ai/check_skill_coverage.py", "skills/"],
@@ -1735,7 +1735,11 @@ def run_skill_coverage(base):
     """Compare the changed skills with `base`; --all and --changed-files-from give nothing to compare with."""
     if not base:
         return 0, "WARN skill_coverage: no --base given, so nothing was compared", 0.0
-    return run(["python", "scripts/ai/check_skill_coverage.py", "--base", base])
+    code, out, secs = run(["python", "scripts/ai/check_skill_coverage.py", "--base", base])
+    if code:  # an unknown base, a crash, a timeout: say so, and leave the verdict to the other checks
+        why = (out.strip().splitlines() or ["no output"])[-1]
+        return 0, f"WARN skill_coverage: exit {code}, so nothing was compared: {why}", secs
+    return code, out, secs
 
 
 def resolve(check, base=None):

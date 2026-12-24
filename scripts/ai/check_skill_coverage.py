@@ -5,18 +5,19 @@ Shortening a SKILL.md moves text into sub-files and rewords what stays. Each tim
 go missing without a trace in the diff's size. For each skill whose files differ from the base:
 
 1. NAMES. Identifiers in the skill's markdown at the base that are in none of its files now: tokens
-   in code spans and code blocks (tasks, commands, flags, objects, fields, paths), link targets,
-   source tags such as `[Measured: <date>, ...]`, and numbers with a unit (`40 rows`, `10 minutes`).
+   in code spans and code blocks (tasks, commands, flags, objects, fields, paths), link targets and
+   source tags such as `[Measured: <date>, ...]`. Files of the skill that are gone are listed too.
 2. TEXT. Sentences, list items, table rows and code lines that are nowhere in the skill now. Rewording
    is legitimate, so this is a reading list: a count, or every piece with --verbose.
-3. ROUTES. Sub-files that SKILL.md no longer leads to, directly or through another file of the skill;
-   and, for each sub-file, the words SKILL.md used to describe it that it no longer uses.
+3. ROUTES. Sub-files that SKILL.md led to at the base, directly or through another file of the skill, and
+   does not now; and how many it describes with fewer words (--verbose lists the words).
 
 A name or text that another skill gained in the same change is "moved", with the skill's name. One that
 another skill already had is still lost here (the note says where else it is).
 
-It compares wording, not meaning: a rule whose names all survive can still have changed, and a name that
-stays in one place can have left the rule that needed it. Read the TEXT list; it does not replace a review.
+It compares wording, not meaning. These show in the TEXT list only: a reworded sentence that now says the
+opposite, a deleted table row whose names are used elsewhere, a changed or dropped number, a name that left
+the rule that needed it and stays in another place. It does not replace a review.
 
 Usage:
     python scripts/ai/check_skill_coverage.py --base origin/main                  # every changed skill
@@ -25,7 +26,9 @@ Usage:
     python scripts/ai/check_skill_coverage.py --base origin/main --strict         # exit 1 on a lost name
 
 The base is the merge base of --base and the head; the head is the working tree unless --head is given.
+A new skill has nothing to be compared with: it is not examined, and naming it is a tool error.
 Stdlib only. Exit codes: 0 = reported, 1 = --strict and a name is lost, 2 = tool error.
+pr_gate.py shows the WARN lines as a notice and never fails on this check.
 """
 from __future__ import annotations
 
@@ -42,19 +45,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SUB_FOLDERS = {"references", "examples", "assets"}
 SHOWN = 10  # names in one WARN line; the report above it has them all
-NOT_CONTENT = re.compile(r"\A---\n.*?\n---\n|<!-- BEGIN GENERATED.*?END GENERATED[^>]*-->", re.DOTALL)
+# A generated region starts and ends on its own line, so a code span that quotes the markers is no region.
+NOT_CONTENT = re.compile(r"\A---\n.*?\n---\n|^<!-- BEGIN GENERATED.*?^<!-- END GENERATED[^>]*-->",
+                         re.DOTALL | re.MULTILINE)
 LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(<?([^)\s>]*)[^)]*\)")
-FENCE = re.compile(r"^\s*(?:> ?)*```.*?^\s*(?:> ?)*```", re.DOTALL | re.MULTILINE)
-SPAN = re.compile(r"`([^`]+)`")
+FENCE = re.compile(r"(`{3,}|~{3,})[^`]*")
+SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")  # a run of backticks closes with a run as long
 TAG = re.compile(r"\[(?:Measured|Help|Dev guide|Repo|Platform behaviour)\b[^\[\]]*\]")
-UNITS = {"ms": "ms", "s": "second", "sec": "second", "second": "second", "min": "minute", "minute": "minute",
-         "h": "hour", "hr": "hour", "hour": "hour", "day": "day", "week": "week", "month": "month",
-         "year": "year", "%": "%", "percent": "%", "kb": "KB", "mb": "MB", "gb": "GB", "byte": "byte",
-         "character": "character", "line": "line", "row": "row", "record": "record", "table": "table",
-         "field": "field", "column": "column", "item": "item", "level": "level", "time": "time",
-         "call": "call", "request": "request", "step": "step"}
-AMOUNT = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)*)[\s-]*(?:(%)|(" + "|".join(u for u in UNITS if u != "%")
-                    + r")s?\b)", re.IGNORECASE)
 WORD = re.compile(r"[a-z]{4,}")
 
 
@@ -70,7 +67,7 @@ def tree(root: Path, ref: str | None) -> dict[str, dict[str, str]]:
     files: dict[str, bytes] = {}
     if ref is None:
         for path in sorted((root / "skills").glob("*/**/*")):
-            if path.is_file() and "__pycache__" not in path.parts:
+            if path.is_file():
                 files[path.relative_to(root).as_posix()] = path.read_bytes()
     elif git(root, "ls-tree", ref, "skills"):
         with tarfile.open(fileobj=io.BytesIO(git(root, "archive", ref, "skills"))) as archive:
@@ -86,21 +83,22 @@ def tree(root: Path, ref: str | None) -> dict[str, dict[str, str]]:
 def content(text: str, skill: str, folders: set[str]) -> str:
     """The text without front matter and generated regions, its paths written one way. `folders` holds the
     skills' names and the folders their sub-files sit in: a sub-file that moved into another of them, or
-    is cited from another place, keeps the same name."""
+    is cited from another place, keeps the same name. A prefix goes only when a path follows it, so no
+    code span is emptied: an empty one would pair the backticks after it wrongly."""
     text = NOT_CONTENT.sub("", text)
-    text = re.sub(r"(?<![\w.])(?:\.\.?/)+", "", text)
-    text = re.sub(rf"(?<![\w-])(?:skills/)?{re.escape(skill)}/|(?<![\w-])skills/", "", text)
+    text = re.sub(r"(?<![\w.])(?:\.\.?/)+(?=[\w*<{$])", "", text)
+    text = re.sub(rf"(?<![\w-])(?:(?:skills/)?{re.escape(skill)}/|skills/)(?=[\w*<{{$])", "", text)
     text = re.sub(rf"(?<![\w-])(?:{'|'.join(sorted(SUB_FOLDERS))})/(?=[\w-]+/)", "", text)
     some = "|".join(map(re.escape, sorted(folders, key=len, reverse=True)))
     return re.sub(rf"(?<![\w/-])(?:(?:{some})/)+(?!SKILL\.md)(?=[\w*-]+\.md)", "", text)
 
 
 def flat(text: str) -> str:
-    """One line, no backticks, links as label and target, amounts written one way: what a name is looked up in."""
+    """One line, no backticks, links as label and target: what a name is looked up in."""
     text = " ".join([LINK.sub(lambda m: m[1], text), *(m[2] for m in LINK.finditer(text))])
     text = re.sub(r"\s*\n[\s>]*", " ", text)
     text = re.sub(r"`(?=\w)", " ", text).replace("`", "")
-    return AMOUNT.sub(lambda m: f"{m[1]} {UNITS[(m[2] or m[3]).lower()]}", re.sub(r"\s+", " ", text))
+    return re.sub(r"\s+", " ", text)
 
 
 def is_name(token: str) -> bool:
@@ -109,47 +107,52 @@ def is_name(token: str) -> bool:
 
 def names(text: str) -> set[str]:
     found: set[str] = set()
-    code = FENCE.findall(text)
-    prose = FENCE.sub("\n", text)
-    for target in (m[2] for m in LINK.finditer(prose)):
-        found.add(target.partition("#")[0])
-    prose = LINK.sub(lambda m: m[1], prose)
-    spans = [flat(s) for s in SPAN.findall(prose)]
-    found.update(s for s in spans if re.fullmatch(r"[\w$*./:-]*[A-Za-z][\w$*./:-]*", s))
-    for piece in spans + [flat(c) for c in code]:
-        for token in re.split(r"""[\s'"(),;=<>{}\[\]|]+""", piece):
-            token = token.strip(".:!?\\")
-            if is_name(token):
-                found.add(token)
-    line = flat(prose)
-    found.update(t for t in TAG.findall(line) if not re.fullmatch(r"\[[\w ]+\]", t))
-    found.update(m[0] for m in AMOUNT.finditer(line))
+    pieces: list[str] = []
+    for code, block in blocks(text):
+        if code:
+            pieces.append(flat(block))
+            continue
+        found.update(m[2].partition("#")[0] for m in LINK.finditer(block))
+        block = LINK.sub(lambda m: m[1], block)
+        # A code span cannot cross a table cell, so a stray backtick in one cell stays there.
+        cells = re.split(r"(?<!\\)\|", block) if block.startswith("|") else [block]
+        spans = [flat(m[2]).strip() for cell in cells for m in SPAN.finditer(cell)]
+        found.update(s for s in spans if re.fullmatch(r"[\w$*./:-]*[A-Za-z][\w$*./:-]*", s))
+        found.update(t for t in TAG.findall(flat(block)) if not re.fullmatch(r"\[[\w ]+\]", t))
+        pieces += spans
+    for token in re.split(r"""[\s'"(),;=<>{}\[\]|]+""", " ".join(pieces)):
+        token = token.strip(":!?\\").rstrip(".:!?\\")
+        if is_name(token):
+            found.add(token)
     return {n for n in found if n}
 
 
 def holds(haystack: str, name: str) -> bool:
-    if name not in haystack:
-        return False
-    before = r"(?<!\w)(?<!\d[.,])" if name[0].isdigit() else r"(?<!\w)"
-    return re.search(rf"{before}{re.escape(name)}(?!\w)", haystack) is not None
+    return name in haystack and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", haystack) is not None
 
 
-def blocks(text: str) -> list[str]:
-    """Paragraphs, list items, headings, table rows and code lines, each on one line."""
-    out: list[str] = []
+def blocks(text: str) -> list[tuple[bool, str]]:
+    """(is it code, text on one line) for each paragraph, list item, heading, table row and code line."""
+    out: list[tuple[bool, str]] = []
     para: list[str] = []
-    fence = False
+    fence = ""
     for raw in [*text.splitlines(), ""]:
         line = re.sub(r"^(?:> ?)+", "", raw.strip())
-        mark = line.startswith("```")
-        alone = fence or line.startswith(("|", "#"))
-        if para and (mark or alone or not line or re.match(r"(?:[-*]|\d+\.) ", line)):
-            out.append(" ".join(para))
+        if fence:
+            if re.fullmatch(rf"{fence[0]}{{{len(fence)},}}", line):
+                fence = ""
+            elif line:
+                out.append((True, line))
+            continue
+        mark = FENCE.fullmatch(line)
+        alone = line.startswith(("|", "#"))
+        if para and (mark or alone or not line or re.match(r"(?:[-*+]|\d+[.)]) ", line)):
+            out.append((False, " ".join(para)))
             para = []
         if mark:
-            fence = not fence
-        elif alone and line:
-            out.append(line)
+            fence = mark[1]
+        elif alone:
+            out.append((False, line))
         elif line:
             para.append(line)
     return out
@@ -158,7 +161,7 @@ def blocks(text: str) -> list[str]:
 def units(text: str) -> list[str]:
     """What TEXT compares: sentences of each block; whole rows and code lines."""
     out: list[str] = []
-    for block in blocks(LINK.sub(lambda m: m[1], text)):
+    for _, block in blocks(LINK.sub(lambda m: m[1], text)):
         block = re.sub(r"^(?:#+|[-*]|\d+\.) (?:\[ \] )?|<a [^>]*></a>", "", re.sub(r"\s+", " ", block))
         parts = [block] if block.startswith("|") else re.split(r"(?<=[.:;?!])\s+(?=[A-Z*`(<\[])", block)
         out.extend(p.strip() for p in parts if len(p.strip()) > 12 and not re.fullmatch(r"[|\-: ]+", p))
@@ -187,7 +190,7 @@ def reachable(files: dict[str, str], skill: str) -> set[str]:
 
 
 def mentions(text: str, name: str) -> list[str]:
-    return [b for b in blocks(NOT_CONTENT.sub("", text)) if re.search(rf"(?<![\w-]){re.escape(name)}", b)]
+    return [b for _, b in blocks(NOT_CONTENT.sub("", text)) if re.search(rf"(?<![\w-]){re.escape(name)}", b)]
 
 
 def words(text: str) -> dict[str, str]:
@@ -259,20 +262,26 @@ def split_moved(gone: list[str], skill: str, base: Side, head: Side, has: str) -
 
 
 def compare(skill: str, base: Side, head: Side) -> dict:
-    # A sub-file that no longer exists under that name was renamed: every citation had to change.
+    # The name of a file that no longer exists is not a lost name: every citation had to change. This
+    # skill's own are in "files"; a rename and a deletion look the same here.
     all_names = base.names(skill) - (base.file_names - head.file_names)
     all_units = base.units(skill)
     lost, moved = split_moved(sorted(n for n in all_names if not head.has_name(skill, n)),
                               skill, base, head, "has_name")
     gone, went = split_moved(sorted(all_units - head.units(skill)), skill, base, head, "has_unit")
     old, new = base.files[skill], head.files.get(skill, {})
-    stranded = sorted(f for f in set(new) - reachable(new, skill) if f.split("/")[0] in SUB_FOLDERS) if new else []
-    return {"names": len(all_names), "lost": lost, "moved": moved, "units": len(all_units), "gone": gone,
+    here, led = ({posixpath.basename(f) for f in files} for files in (new, reachable(old, skill)))
+    stranded = sorted(f for f in set(new) - reachable(new, skill)
+                      if f.split("/")[0] in SUB_FOLDERS and posixpath.basename(f) in led) if new else []
+    return {"files": sorted(f for f in old if posixpath.basename(f) not in here), "names": len(all_names),
+            "lost": lost, "moved": moved, "units": len(all_units), "gone": gone,
             "went": went, "stranded": stranded, "shortened": shortened(old, new)}
 
 
 def report(skill: str, r: dict, verbose: bool) -> None:
     print(f"## {skill}")
+    for path in r["files"]:
+        print(f"  file   {path} is not in the skill any more")
     print(f"names: {r['names']} at the base, {len(r['lost'])} lost, {len(r['moved'])} moved")
     for name, where in r["lost"].items():
         more = f", +{len(where) - 3}" if len(where) > 3 else ""
@@ -287,12 +296,14 @@ def report(skill: str, r: dict, verbose: bool) -> None:
     if verbose:
         for unit in r["gone"]:
             print(f"  gone   {unit}")
-    print(f"routes: {len(r['stranded'])} sub-files SKILL.md does not lead to, "
-          f"{len(r['shortened'])} described with fewer words")
+    print(f"routes: {len(r['stranded'])} sub-files SKILL.md no longer leads to, "
+          f"{len(r['shortened'])} described with fewer words"
+          + ("" if verbose or not r["shortened"] else " (--verbose lists them)"))
     for path in r["stranded"]:
         print(f"  no way {path}")
-    for path, gone in r["shortened"].items():
-        print(f"  words  {path}: {', '.join(gone)}")
+    if verbose:
+        for path, gone in r["shortened"].items():
+            print(f"  words  {path}: {', '.join(gone)}")
     print()
 
 
@@ -301,35 +312,40 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("skills", nargs="*", metavar="skill", help="only these skills (default: every changed one)")
     parser.add_argument("--base", required=True, help="git ref to compare with, for example origin/main")
     parser.add_argument("--head", help="git ref to check instead of the working tree")
-    parser.add_argument("--verbose", action="store_true", help="list the text that was not found and the names that moved")
+    parser.add_argument("--verbose", action="store_true", help="list the text not found, names moved, words cut")
     parser.add_argument("--strict", action="store_true", help="exit 1 when a name is lost")
     parser.add_argument("--root", type=Path, default=REPO)
     args = parser.parse_args(argv)
     try:
-        start = git(args.root, "merge-base", args.base, args.head or "HEAD").decode().strip()
-        old, new = tree(args.root, start), tree(args.root, args.head)
+        return run(args)
     except (OSError, tarfile.TarError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+
+def run(args: argparse.Namespace) -> int:
+    start = git(args.root, "merge-base", args.base, args.head or "HEAD").decode().strip()
+    old, new = tree(args.root, start), tree(args.root, args.head)
     if unknown := sorted(set(args.skills) - set(old)):
-        print(f"error: no such skill at the base: {', '.join(unknown)}", file=sys.stderr)
-        return 2
+        raise OSError(f"no such skill at the base: {', '.join(unknown)}")
     folders = SUB_FOLDERS | set(old) | set(new)
     for files in (*old.values(), *new.values()):
         folders.update(part for f in files if f.endswith(".md") for part in f.split("/")[:-1])
     base, head = Side(old, folders), Side(new, folders)
     changed = [s for s in sorted(old) if old[s] != new.get(s) and (not args.skills or s in args.skills)]
     print(f"{len(changed)} changed skill(s) compared with {start[:9]}\n")
-    warnings = []
+    warnings, lost_any = [], False
     for skill in changed:
         result = compare(skill, base, head)
         report(skill, result, args.verbose)
-        if lost := list(result["lost"]):
-            more = f" and {len(lost) - SHOWN} more" if len(lost) > SHOWN else ""
-            warnings.append(f"WARN {skill}: {len(lost)} name(s) in no file of the skill any more: "
-                            f"{', '.join(lost[:SHOWN])}{more}")
-    print("\n".join(warnings) or "No name was lost.")
-    return 1 if warnings and args.strict else 0
+        for what, items in (("name(s) in no file of the skill any more", list(result["lost"])),
+                            ("file(s) deleted, renamed or moved out", result["files"])):
+            if items:
+                more = f" and {len(items) - SHOWN} more" if len(items) > SHOWN else ""
+                warnings.append(f"WARN {skill}: {len(items)} {what}: {', '.join(items[:SHOWN])}{more}")
+        lost_any = lost_any or bool(result["lost"])
+    print("\n".join(warnings + ([] if lost_any else ["No name was lost."])))
+    return 1 if lost_any and args.strict else 0
 
 
 if __name__ == "__main__":

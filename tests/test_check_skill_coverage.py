@@ -33,13 +33,16 @@ class Coverage(unittest.TestCase):
                         "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, env=GIT_ENV)
 
     def write(self, files, commit=None):
-        """Write {path under skills/: text}; None removes the file. SKILL.md files get front matter."""
+        """Write {path under skills/: text or bytes}; None removes it. Text SKILL.md files get front matter."""
         for name, text in files.items():
             path = self.root / "skills" / name
             if text is None:
                 path.unlink()
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(text, bytes):
+                path.write_bytes(text)
+                continue
             path.write_text((FRONT if name.endswith("SKILL.md") else "") + text, encoding="utf-8")
         if commit:
             self.git("add", "-A")
@@ -87,9 +90,15 @@ class Coverage(unittest.TestCase):
             "```bash\nsf data query --target-org me\n```\n\n"
             "Read [the guide](../../docs/guide.md#part).\n", "Nothing.\n"),
             ["--org", "--target-org", "Status", "docs/guide.md", "load_rates"])
+        self.setUp()
+        self.assertEqual(self.lost("In `.agents/adapters/`, run `x --all-of-it`.\n", "No.\n"),
+                         ["--all-of-it", ".agents/adapters/"])
 
     def test_a_longer_name_does_not_stand_in_for_a_shorter_one(self):
-        self.assertEqual(self.lost("Set `IsActive`.\n", "Set `IsActiveNow`.\n"), ["IsActive"])
+        for longer in ("IsActiveNow", "WasIsActive"):
+            with self.subTest(longer):
+                self.setUp()
+                self.assertEqual(self.lost("Set `IsActive`.\n", f"Set `{longer}`.\n"), ["IsActive"])
 
     def test_source_tags_are_names_with_their_dates(self):
         self.assertEqual(self.lost(
@@ -97,9 +106,58 @@ class Coverage(unittest.TestCase):
             "One [Measured: 2026-01-03, 264, scratch]. Two.\n"),
             ["[Help: ind.x; page]", "[Measured: 2026-01-02, 264, scratch]", "x.md"])
 
-    def test_amounts_are_names_however_the_unit_is_written(self):
-        self.assertEqual(self.lost("Wait 10 minutes, at most 40 rows, in 2 parts, 50% full.\n",
-                                   "Wait a 10-min pause, at most 140 rows.\n"), ["40 row", "50 %"])
+    def test_a_number_shows_in_the_text_only(self):
+        self.assertEqual(self.lost("At most 200 approvals in 10 minutes.\n", "At most 20 approvals.\n"), [])
+        self.assertIn("  gone   At most 200 approvals in 10 minutes.", self.run_main("--verbose")[1])
+
+    def test_a_span_that_is_only_a_path_prefix_does_not_hide_the_names_after_it(self):
+        for span in ("skills/", "skills/a/", "a/", "../", "./", "../../skills/", ".agents/adapters/"):
+            with self.subTest(span):
+                self.setUp()
+                self.assertEqual(self.lost(f"Guides live under `{span}` here. Run `load_rates` daily, not `Plain`.\n",
+                                           f"Guides live under `{span}` here.\n"), ["Plain", "load_rates"])
+                self.setUp()
+                self.assertIn("Plain", self.lost(f"Put `{span}` and `Plain` and `{span}` in.\n", "No.\n"))
+
+    def test_spans_pair_as_markdown_pairs_them(self):
+        for text in ("Used in ``when `x` is`` and then `load_rates`.",
+                     "| Used in ``when `x`: `` clauses | then `load_rates` |",
+                     "| a stray ` here | then `load_rates` |",
+                     "- a stray ` here\n- then `load_rates`",
+                     "+ a stray ` here\n+ then `load_rates`",
+                     "1) a stray ` here\n2) then `load_rates`",
+                     "a stray ` here\n\nthen `load_rates`",
+                     "a stray `` run and then `load_rates`",
+                     "``load_rates``",
+                     "`cci task\nrun load_rates`",
+                     "`a `` load_rates`",
+                     "Write `<!-- BEGIN GENERATED: x -->`, `load_rates`, `<!-- END GENERATED: x -->`.",
+                     "Write `<!-- BEGIN GENERATED: x -->`, `load_rates`.\n\n"
+                     "<!-- BEGIN GENERATED: x -->\n<!-- END GENERATED: x -->",
+                     "<!-- BEGIN GENERATED: x -->\n`<!-- END GENERATED: x -->` `z_z`\n<!-- END GENERATED: x -->\n`load_rates`",
+                     "````\n```\nload_rates\n```\n````",
+                     "````\n```\n````\nThen `load_rates`.",
+                     "~~~\n```\n~~~\nThen `load_rates`.",
+                     "~~~\nload_rates\n~~~",
+                     "```sh\n# a `stray\n```\nThen `load_rates`."):
+            with self.subTest(text):
+                self.setUp()
+                self.assertIn("load_rates", self.lost(text + "\n", "Nothing.\n"))
+
+    def test_a_name_in_plain_prose_is_not_read_as_a_name(self):
+        self.assertEqual(self.lost("Set load_rates here, then stop.\n\n```\nx\n```\nAnd sync_rates.\n", "No.\n"), [])
+
+    def test_line_ends_and_binary_files_do_not_count_as_a_change_of_text(self):
+        self.write({"a/SKILL.md": (FRONT + "Run `load_rates`.\n\n- One item stays here.\n").encode(),
+                    "a/assets/x.png": b"\0\x01`gone_name`"}, commit="base")
+        self.write({"a/SKILL.md": (FRONT + "Run `load_rates`.\n\n- One item stays here.\n").replace("\n", "\r\n").encode(),
+                    "a/assets/x.png": b"\0\x02"})
+        self.assertIn("0 changed skill(s)", self.run_main()[1])
+
+    def test_a_folder_without_a_skill_file_is_no_skill(self):
+        self.write({"a/SKILL.md": "A.\n", "shared/notes.md": "Run `load_rates`.\n", "README.md": "`x_y`\n"}, commit="base")
+        self.write({"shared/notes.md": "Run.\n", "README.md": "-\n"})
+        self.assertIn("0 changed skill(s)", self.run_main()[1])
 
     def test_front_matter_and_generated_regions_are_not_read(self):
         region = "<!-- BEGIN GENERATED: needs -->\n**Needs:** `some_tool`\n<!-- END GENERATED: needs -->\n"
@@ -121,7 +179,8 @@ class Coverage(unittest.TestCase):
         self.assertIn("2 changed skill(s)", out)
         self.assertEqual(out.count(" 0 lost, 0 moved"), 2, out)
         self.assertNotIn("  gone   ", out)
-        self.assertEqual(out.count("routes: 0 sub-files SKILL.md does not lead to, 0 described"), 2, out)
+        self.assertNotIn("  file   ", out)
+        self.assertEqual(out.count("routes: 0 sub-files SKILL.md no longer leads to, 0 described"), 2, out)
 
     def test_text_another_skill_gained_is_moved_not_lost(self):
         self.write({"a/SKILL.md": "Prices first.\n\nThe log is in `PriceLog` for a day.\n"}, commit="base")
@@ -141,7 +200,15 @@ class Coverage(unittest.TestCase):
     def test_a_renamed_sub_file_is_not_a_lost_name(self):
         self.write({"a/SKILL.md": "Read `old-name.md`.\n", "a/old-name.md": "One.\n"}, commit="base")
         self.write({"a/SKILL.md": "Read `references/new.md`.\n", "a/old-name.md": None, "a/references/new.md": "One.\n"})
-        self.assertIn("No name was lost.", self.run_main()[1])
+        code, out, _ = self.run_main("--strict")
+        self.assertEqual((code, "0 lost" in out), (0, True))
+        self.assertIn("  file   old-name.md is not in the skill any more\n", out)
+
+    def test_a_deleted_sub_file_is_named(self):
+        self.write({"a/SKILL.md": "Start. Read [why](references/why.md).\n", "a/references/why.md": "Only prose here.\n",
+                    "b/SKILL.md": "Read [why](references/why.md).\n", "b/references/why.md": "B.\n"}, commit="base")
+        self.write({"a/SKILL.md": "Start.\n", "a/references/why.md": None})
+        self.assertIn("WARN a: 1 file(s) deleted, renamed or moved out: references/why.md\n", self.run_main()[1])
 
     # Text
 
@@ -162,10 +229,26 @@ class Coverage(unittest.TestCase):
                  "a/examples/three.md": "Three.\n", "a/assets/four.json": "{}\n", "a/assets/five.json": "{}\n",
                  "a/scripts/six.py": "\n"}
         routes = "[one](references/one.md), `examples/*.md`, `skills/a/assets/five.json`"
-        self.write({"a/SKILL.md": f"{routes}, `assets/four.json`.\n", **files}, commit="base")
+        self.write({"a/SKILL.md": f"{routes}, `assets/four.json`, `scripts/six.py`.\n", **files}, commit="base")
         self.write({"a/SKILL.md": f"{routes}.\n"})
         out = self.run_main()[1]
         self.assertEqual([line for line in out.splitlines() if "  no way " in line], ["  no way assets/four.json"])
+        # Moved to another folder it is still the same file; a new file nothing leads to was never led to.
+        self.write({"a/assets/four.json": None, "a/references/four.json": "{}\n", "a/references/new.md": "N.\n"})
+        out = self.run_main()[1]
+        self.assertEqual([line for line in out.splitlines() if "  no way " in line], ["  no way references/four.json"])
+
+    def test_every_way_to_name_a_sub_file_leads_to_it(self):
+        self.write({"a/SKILL.md": "`references/one.md`, `references/two.md`, `examples/three.md`, `assets/five.json`\n",
+                    "a/references/one.md": "Then [two](two.md).\n", "a/references/two.md": "Two.\n",
+                    "a/examples/three.md": "Three.\n", "a/assets/five.json": "{}\n"}, commit="base")
+        self.write({"a/SKILL.md": "[one](references/one.md), `examples/*.md`, `skills/a/assets/five.json`\n"})
+        self.assertIn("routes: 0 sub-files", self.run_main()[1])
+
+    def test_a_file_the_base_did_not_lead_to_is_not_reported(self):
+        self.write({"a/SKILL.md": "A.\n", "a/references/one.md": "O.\n"}, commit="base")
+        self.write({"a/SKILL.md": "B.\n"})
+        self.assertIn("routes: 0 sub-files", self.run_main()[1])
 
     def test_words_only_the_old_entry_used_are_listed(self):
         self.write({"a/SKILL.md": "- [`full.md`](references/full.md): totals, and the months left on an amendment "
@@ -173,7 +256,8 @@ class Coverage(unittest.TestCase):
                     "a/references/full.md": "F.\n", "a/references/other.md": "O.\n"}, commit="base")
         self.write({"a/SKILL.md": "- [`full.md`](references/full.md): the total.\n"
                                   "- [`other.md`](references/other.md): a ramp.\n"})
-        out = self.run_main()[1]
+        self.assertIn("1 described with fewer words (--verbose lists them)\n\n", self.run_main()[1])
+        out = self.run_main("--verbose")[1]
         self.assertIn("1 described with fewer words\n  words  references/full.md: amendment, help, left, months\n", out)
         # Said again anywhere in SKILL.md, or in a README.md that lists the files, the route is back.
         self.write({"a/SKILL.md": "- [`full.md`](references/full.md): the total, with help.\n"
@@ -216,6 +300,10 @@ class Coverage(unittest.TestCase):
         self.assertEqual((code, "nope" in err), (2, True))
         code, _, err = self.run_main("--head", "no-such-ref")
         self.assertEqual((code, err.startswith("error: git merge-base")), (2, True))
+        # A new skill has nothing to be compared with.
+        self.write({"new/SKILL.md": "N.\n"})
+        self.assertIn("0 changed skill(s)", self.run_main()[1])
+        self.assertEqual(self.run_main("new")[0], 2)
 
 
 class Gate(unittest.TestCase):
@@ -240,6 +328,18 @@ class Gate(unittest.TestCase):
         code, out, _ = pr_gate.resolve(self.check)()
         self.assertEqual((code, len(calls)), (0, 1))
         self.assertIn("nothing was compared", pr_gate.pass_notice(self.check, out))
+
+    def test_an_unknown_base_a_crash_and_a_timeout_are_a_notice(self):
+        code, out, _ = pr_gate.resolve(self.check, "no-such-ref")()
+        self.assertEqual((code, len(out.splitlines())), (0, 1), out)
+        notice = pr_gate.pass_notice(self.check, out)
+        self.assertIn("WARN skill_coverage: exit 2, so nothing was compared: error: git merge-base no-such-ref", notice)
+        self.addCleanup(setattr, pr_gate, "run", pr_gate.run)
+        for output in ("Traceback:\n  line 3\nKeyError: 'x'\n", "timed out after 9s", ""):
+            pr_gate.run = lambda cmd: (1, output, 1.0)
+            code, out, secs = pr_gate.resolve(self.check, "origin/main")()
+            self.assertEqual((code, secs), (0, 1.0))
+            self.assertIn((output.splitlines() or ["no output"])[-1], pr_gate.pass_notice(self.check, out))
 
 
 if __name__ == "__main__":
