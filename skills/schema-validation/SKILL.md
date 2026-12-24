@@ -66,246 +66,55 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 
 ### Contracts CLM extension
 
-The Revenue Cloud release-diff baseline stays in `docs/erds/erd-data.json`.
-The viewer merges that dataset with `docs/erds/contracts-erd-data.json`, whose
-48-object describe union is preserved in `scripts/erd/schema_diff/264-clm-schema.json`.
-The extension is separate because the committed 262 snapshot did not select
-this CLM object set; adding those keys to a 264-only diff would make older CLM
-objects look like release additions. The current 264 snapshot is cross-checked
-against four API v68.0 prepared Enterprise orgs, with feature-gated visibility
-differences recorded in its metadata.
-
-For a later CLM release, keep the object selection stable and release-aligned:
-
-```bash
-python scripts/erd/schema_diff/extract_schema.py --org <prepared_alias> \
-  --objects scripts/erd/schema_diff/clm-object-list.txt \
-  --output /tmp/<release>-clm-schema.json
-```
-
-Cross-check the same-release extract in a second prepared org and compare the
-schema before updating the committed snapshot. For feature-gated fields, use a
-complementary org shape where available and union only positively observed
-fields/targets; absence alone does not prove retirement. Update the extension
-data from the reviewed snapshot, then run `python scripts/erd/build_erds.py` to
-refresh the combined viewer. Keep these CLM diffs separate from the 262→264
-Revenue Cloud baseline until there is a previous-release CLM snapshot with the
-same explicit object selection.
+The Revenue Cloud release-diff baseline stays in `docs/erds/erd-data.json`; the CLM objects stay in a separate file,
+`docs/erds/contracts-erd-data.json`, which the viewer merges with it. Read
+[`contracts-clm-extension.md`](references/contracts-clm-extension.md) before refreshing it for a later release: why it is
+separate, the extract command with its object list, and the second-org cross-check to run before updating the snapshot.
 
 ## Common Workflows
 
 ### A. Refresh ERD after a release upgrade
 
-Worked example: the 262 → 264 refresh as run on 2026-08-15, with placeholder org aliases
-(substitute your own; the committed snapshot is now a later single-build capture). The SF CLI
-aliases `<merged-org-alias>` and `<fresh-org-alias>` are `rlm-base__<merged-cci-alias>` and
-`rlm-base__<fresh-cci-alias>`, where each CCI alias is the `org_alias` the build harness
-records for the build below, in `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
-(for the first build, `.harness/runs/erd-merged/scenarios/ent-default/checkpoint.json`).
-`diff_schemas.py` needs **Python 3.10+** (it uses `X | None` annotations), so run these with
-the interpreter CumulusCI is installed under, not a 3.9 system Python.
+Read [`release-refresh.md`](references/release-refresh.md) before you run a refresh: every command with its options, the
+262 → 264 run as the worked example, why steps 1 and 5 want opposite org pairs, and the count sweep. In order:
 
-```bash
-# 1. Build TWO scratch orgs of the SAME shape on the target release.
-#    Same shape is what step 2 needs: it is an equality check on the extraction, and
-#    it is only meaningful if both orgs expose the same feature set.
-#    Step 5 (orphan classification) wants the opposite — see the note there. The two
-#    checks have genuinely different requirements; a same-shape pair satisfies one.
-#    Build through the harness (AGENTS.md DO NOT 10): one scenario twice, each with its
-#    own --run-id, so the two orgs get distinct aliases.
-python scripts/build_harness/harness.py run --scenario ent-default --run-id erd-merged --keep-orgs
-python scripts/build_harness/harness.py run --scenario ent-default --run-id erd-fresh --keep-orgs
+1. Build TWO scratch orgs of the SAME shape on the target release, through the build harness (`AGENTS.md` DO NOT 10),
+   each with its own `--run-id`, and `--keep-orgs`.
+2. Run `extract_schema.py` on both and confirm they agree field-for-field before trusting either; a difference is org
+   noise, not schema, so resolve it first. Pass no object flag, and do NOT pass `--all-objects` (it fails with
+   `EXCEEDED_ID_LIMIT`). Commit only ONE snapshot per release.
+3. Run `diff_schemas.py` against the PREVIOUS release's committed snapshot, not a live old org.
+4. Change the ERD:
+   - **4a. Additions:** `validate_erd_against_org.py --org <alias> --patch`. The ERD gains a new object only through
+     `--add-objects` with `--add-domain`, never by hand, after you confirm the object in the live org. Scope is the
+     owner's call: an object that belongs to an adjacent cloud is recorded in the diff report, not added.
+   - **4b. Removals:** `--patch` will NOT do these. Back up first, take the diff's `removed` list, delete those fields
+     AND their `relationships` rows, and recompute `stats`.
+5. List orphans with `cleanup_orphan_erd_fields.py --dry-run`. Unlike step 2 this wants COMPLEMENTARY shapes: add a
+   differently shaped org of the same release, or treat the output strictly as candidates and confirm each against the
+   release diff or the platform's schema definitions.
+6. Rewrite the whole `metadata` block, then run `build_erds.py`.
+7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
+   by exactly the release's removals.
 
-# 2. Extract from both, then confirm they agree field-for-field before trusting either.
-#    Pass no object flag: the default reads the list from erd-data.json. Do NOT pass
-#    --all-objects — it fails with EXCEEDED_ID_LIMIT (EntityDefinition has no queryMore).
-#    Only ONE snapshot is committed per release; the second stays in /tmp by design.
-python scripts/erd/schema_diff/extract_schema.py --org <merged-org-alias> \
-  --output scripts/erd/schema_diff/264-schema.json
-python scripts/erd/schema_diff/extract_schema.py --org <fresh-org-alias> \
-  --output /tmp/264-crossval.json
-# any object/field difference between the two is org noise, not schema — resolve it first
-# 264 result (2026-08-15): 254 objects / 3,913 fields each, 0 differences; the committed
-# snapshot is a later single-build capture (2026-11-29): 256 objects / 3,958 fields
+Then sweep the old figures out of the **four** docs that restate them (`docs/erds/README.md`,
+`skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file) by grepping the outgoing numbers, and
+run `python tests/test_erd_doc_counts.py`, which gates part of that sweep. **A domain's object count and a diagram's
+entity count are different numbers**; never read one off the other.
 
-# 3. Diff against the PREVIOUS release's committed snapshot (not a live old org)
-python scripts/erd/schema_diff/diff_schemas.py \
-  --baseline scripts/erd/schema_diff/262-schema.json \
-  --target scripts/erd/schema_diff/264-schema.json \
-  --report scripts/erd/schema_diff/262-vs-264-diff.md \
-  --json scripts/erd/schema_diff/262-vs-264-diff.json \
-  --impact
+Read [`reconcile-behaviour.md`](references/reconcile-behaviour.md) before any `--patch` run, or when a describe errors
+or reads not found: what `--patch` corrects (it now reconciles fields the ERD already has) and what stays a hand edit,
+the retries and aborts, and the evidence. Its rules:
 
-# 4a. Additions: patch what the org has and the ERD lacks
-python scripts/erd/validate_erd_against_org.py --org <merged-org-alias> --patch \
-  --report docs/erds/validation-report.md
-
-# 4a'. New objects: the ERD only ever gains objects through this, never by hand.
-#     Find candidates offline: `diff_schemas.py` lists `objects_discovered_added` (names
-#     other objects point at via `referenceTo` in the target snapshot and not in the
-#     baseline; a lower bound). Confirm the object in the live org, then:
-python scripts/erd/validate_erd_against_org.py --org <sf username> \
-  --add-objects QuoteLineItemRecipient,OrderItemRecipient \
-  --add-domain "Transaction Management (Core Object)"
-#     It describes the objects, writes entries and edges in the ERD's shape and keys
-#     them by the platform's own spelling. Run the --patch pass over them afterwards
-#     (a compound address field is picked up that way), then build_erds.py and the
-#     count test. Scope is the owner's call: an object that belongs to an adjacent
-#     cloud is recorded in the diff report, not added.
-
-# 4a''. Offline repair/gate with no org (reconciles existing fields from the snapshot):
-#     python scripts/erd/validate_erd_against_org.py --snapshot scripts/erd/schema_diff/264-schema.json --patch \
-#       --uncovered-file scripts/erd/schema_diff/264-uncovered-objects.txt
-#     python tests/test_erd_field_gate.py
-
-# 4b. Removals: --patch will NOT do these. Take the diff's `removed` list, delete
-#     those fields AND their `relationships` rows, and recompute `stats`.
-#     Back up first — `docs/erds/erd-data.json.bak*` is gitignored.
-
-# 5. Orphans across both orgs — expect the previous release's documented
-#    feature-gated/cross-cloud set to still be listed. Only entries that appear in
-#    the diff's `removed` list are this release's doing.
-#
-#    Unlike step 2, this wants COMPLEMENTARY shapes. Orphans are unioned across orgs
-#    (`present_in_any`), so the step-1 same-shape pair cannot disagree about a field
-#    gated out of that shape — it produces a list, not a corroborated one. Either add
-#    a differently shaped org of the same release, or treat the output strictly as
-#    candidates and confirm each against the release diff / the platform's schema definitions. The 264 pass
-#    did the latter: both orgs were Enterprise, so it removed only the 8 fields the
-#    release diff independently showed gone and kept all 58 remaining candidates.
-python scripts/erd/cleanup_orphan_erd_fields.py \
-  --orgs <merged-org-alias>,<fresh-org-alias> \
-  --dry-run --report docs/erds/orphan-candidates.md
-
-# 6. Rewrite the whole `metadata` block (release, apiVersion, baseline*, source,
-#    lastRefreshedOn, note), then regenerate the HTML
-python scripts/erd/build_erds.py
-
-# 7. Re-run step 4a WITHOUT --patch. Done means: gaps 0, missing fields 0,
-#    missing relationships 0, and orphans reduced by exactly the release's removals.
-```
-
-Then sweep the figures out of the **four** docs that restate them —
-`docs/erds/README.md`, `skills/revenue-cloud-data-model/SKILL.md`,
-`scripts/ai/README.md`, and this file. All four carry object and field counts with no
-generator behind them, so they go stale silently. The 262→264 refresh swept the first
-two and this one and **missed `scripts/ai/README.md`**, leaving `query_erd.py stats`
-printing 264 figures while its own README described 262 — so sweep by grepping the
-outgoing numbers, not by walking a list from memory.
-
-**Then run `python tests/test_erd_doc_counts.py`, which now gates part of that sweep.**
-It pins the headline triple *and* the per-domain counts — the Domain Overview table in
-`revenue-cloud-data-model/SKILL.md` and every `references/domains/*.md` headline — to
-`erd-data.json`, plus `erd-data.json` against its own `stats` block so a stale
-generator cannot certify the docs. The per-domain layer is what the manual sweep never
-reached: at 264 the headline triple was correct in all seven places while 15 per-domain
-counts under it were wrong — and not merely stale, since those counts are byte-identical at
-`release/262`, so the refresh did not move them. Grepping the outgoing numbers could not
-have caught that. Full account:
-[`doc-consistency/references/erd-count-drift.md`](../doc-consistency/references/erd-count-drift.md).
-
-All four docs above are covered, `scripts/ai/README.md` included — its citation wraps
-mid-phrase (`263` / `objects, 4,292 platform fields, 1,050 verified relationship edges`),
-so the check matches over a sliding window rather than per line, and **each site must
-still state a triple**: asking only whether *any* site matched let that file carry wrong
-numbers behind a reworded phrase and still pass. The Statistics bullet block in
-`docs/erds/README.md` is covered too, in a separate layer, because bullets do not match
-the triple pattern. What it does **not** cover is the other figures those files carry:
-the org-describe pair (256 objects / 3,958 fields in the committed snapshot), the 1,148
-reference-field total, and the orphan and gap baselines. Those still need the grep.
-
-⚠ **A domain's object count and a diagram's entity count are different numbers.** The
-mermaid inventories in `docs/erds/README.md` and `docs/erds/erd-quickstart.md` quote
-entities *drawn* in a `.mermaid` file, which may fall short of its domain, match it
-exactly, or exceed it where a diagram pulls in a node the data tags elsewhere. No fixed
-ratio holds, so the inventories are gated against those files, not `erd-data.json`.
-Conflating the two is what let both inventories keep the stale **domain** counts through
-the very sweep that fixed those numbers elsewhere, in files that sweep already had open.
-
-The count definition it enforces: a domain's objects are all objects carrying that
-domain **including** the `(Core Object)` variants (the only reading that sums to the
-headline), with `Advanced Approvals` folded into `Approvals` as `get_short_domain` does.
-That definition is also why the tally is 15 and not the 13 first published: reading
-Usage Mgmt's 22 as correct requires excluding the core variants, which contradicts it.
-
-It reads only `erd-data.json` and the docs, so it is order-independent with respect to
-re-validation — anywhere after `build_erds.py` is fine. `docs/erds/README.md` therefore
-lists it at its step 5, one before re-validate, rather than last as here.
-
-Two other things the same refresh had to fix by hand, worth checking rather than
-assuming:
-
-- **`--patch` now reconciles fields the ERD already has.** It used to be add-only at
-  field granularity (a wrong `refersTo`, `relationshipName` or `type` survived every
-  run, which left about 1,100 `type` contradictions). `erd_reconcile.py` now corrects
-  `type`, the adjudicable `properties` flags (Create, Update, Nillable), `refersTo`,
-  `relationshipName` and `relationshipType`, then re-syncs the `relationships` rows
-  (a row survives only while its source field names its target; the resync covers the whole
-  ERD) [Repo: scripts/erd/erd_reconcile.py]. A master-detail is never flattened without
-  `cascadeDelete` evidence: a source that lacks it can only turn a nillable
-  master-detail into Lookup [Repo: scripts/erd/erd_reconcile.py]. That a master-detail
-  field is never nillable is the rule the code relies on [inferred]. `description` is not reconciled. The
-  offline form is `--snapshot scripts/erd/schema_diff/264-schema.json --patch`;
-  `tests/test_erd_field_gate.py` fails when any covered field disagrees with the
-  snapshot. The 9 ERD objects the snapshot lacks are listed in
-  `264-uncovered-objects.txt`; their PDF-derived metadata cannot be adjudicated
-  offline (a describe from an org where they exist settles it). The committed snapshot is one
-  `extract_schema.py` capture of a fresh 264 default build. It records `cascadeDelete` but reports it
-  false on every one of its 3,958 fields, so it cannot settle a master-detail offline
-  [Repo: scripts/erd/schema_diff/264-schema.json]; no sidecar file is merged over it
-  [Repo: scripts/erd/erd_reconcile.py]. Its polymorphic `refersTo` lists name the org's custom
-  objects only if the capturing org had any, so capture from an org with none. The Knowledge article
-  types `Knowledge__ka` and `Knowledge__kav` do appear in them: they come with Lightning Knowledge, not
-  with a custom object, so they stay [inferred]. A polymorphic field's
-  targets depend on the org's features, so once the ERD lists more than one target the reconcile
-  keeps the sorted union and a narrower describe never drops one, even a describe naming a single
-  target; a single-target reference takes the source's sorted list. Removing a retired target, or
-  narrowing a wrongly polymorphic list, is a hand edit [Repo: scripts/erd/erd_reconcile.py].
-- **Who runs a live reconcile, and how its failures read.** `relationshipType` comes from the describe's
-  `cascadeDelete` (Master-Detail when true; Lookup for a nillable reference; a required reference with
-  `cascadeDelete: false` keeps its ERD value, because a fresh 264 default build reported false on
-  every field it captured, master-detail-like ones such as `QuoteLineItem.QuoteId` included
-  [Measured: 2026-11-29, 264, scratch, one fresh default build]), and the Create, Update and Nillable
-  flags from `createable`, `updateable` and `nillable` [Repo: scripts/erd/erd_reconcile.py]. Describe
-  reports `createable` and `updateable` for the running user, field-level security included
-  [inferred], and a user without read access to an object got `NOT_FOUND` for it
-  [Measured: 2026-11-19, 264, scratch, one org; decision-tables/references/refresh-permissions.md]. So
-  run a reconcile as a System Administrator on a full build of the release; a restricted user's run records
-  that user's access as schema. Only the platform's own answer counts as not found: an error named `NOT_FOUND`
-  or `INVALID_TYPE`, or the message "The requested resource does not exist". Every other failure (timeout,
-  dropped connection, output that is not JSON) is retried, three attempts with backoff by default
-  (`--attempts`, `--timeout`), and an object still failing is listed as errored, apart from the not-found
-  ones, on the console and in the report. An errored object makes the run exit 1 and `--patch` writes nothing;
-  the orphan cleanup and the schema extractor refuse the same way [Repo: scripts/erd/sf_describe.py]. Before
-  any scan each of the three describes `Account` once and aborts (exit 1, nothing written) when it reads not
-  found, because an sf apiVersion above the org's or a user who cannot read objects makes REST answer
-  not-found for every object; a login error named in `FATAL_NAMES` (`INVALID_SESSION_ID`, `NamedOrgNotFound`,
-  `NoOrgFound`, `NoAuthInfoFound`) is not retried, and after the first one no further `sf` call is made
-  against that org (beyond describes already in flight), so a session that expires mid-scan costs no call per
-  object, while any other failure of the `Account` canary aborts after the retries (which name sf reports for
-  an expired login is [Open: check by running the validator against an org whose login has expired]), and the
-  cleanup also refuses when an org reads every object as not found, printing per-org not-found counts
-  [Repo: scripts/erd/sf_describe.py `check_org`]. `--concurrency` defaults to 4 in all three because each
-  describe is its own `sf` process [inferred]. An ERD object gated by an org setting carries `gatedBy` (and a
-  `note` with its evidence) and is reported as absent as expected, not as missing; the nine objects a default
-  264 build does not describe (tags, Field Service, asset sharing, price tracking, the pricing pilot and data
-  translation) all carry one [Repo: docs/erds/erd-data.json]. `--verbose` and the report list each
-  drifted field with its ERD and org values.
-- **The Mermaid files are generated**, not maintained: `build_mermaid.py` writes them
-  from `erd-data.json` (run by `build_erds.py`), and the gate fails on a stale file or an invalid comment line. A field key whose casing
-  differs from the platform name is a gate failure and `--patch` renames it.
-- **Casing is now checked.** Object describe is case-insensitive, so a wrong-cased
-  ERD key used to read as present. `validate_erd_against_org.py` now reports a key whose
-  describe name differs and exits non-zero; the three keys the 264 refresh carried
-  wrong (`PriceBook2`, `PriceBookEntry`, `PricingAPIExecution`) were renamed with their
-  edges, diagrams and snapshots. Newer Revenue Cloud objects really are `PriceBookRateCard`
-  and `PriceBookEntryDerivedPrice` (capital B); the legacy `Pricebook2`/`PricebookEntry` are
-  lowercase, so never normalise by pattern.
-- **`refersTo` must match an ERD node key exactly.** `query_erd.build_relationship_index`
-  tests `ref in erd["objects"]`, which is case-sensitive, so a target that is right in
-  API terms but spelled differently from the node key (a `PricebookEntry` target against a node keyed
-  `PriceBookEntry`, as the ERD once had) makes traversal stop silently rather than error. The same applies to
-  a target carrying a parenthetical like `Invoice (the master object)`.
+- Run a live reconcile as a System Administrator on a full build of the release: a restricted user's run records that
+  user's access as schema.
+- An object whose describe errors makes the run exit 1 and `--patch` writes nothing; so does an `Account` canary that
+  reads not found. The orphan cleanup and the schema extractor refuse the same way.
+- `description` is not reconciled. Removing a retired `refersTo` target, or narrowing a wrongly polymorphic list, is a
+  hand edit.
+- `cascadeDelete: false` is not evidence that a required reference is a Lookup; it keeps its ERD value.
+- `refersTo` must match an ERD node key exactly, case included, or traversal stops silently. Never normalise casing by
+  pattern: `PriceBookRateCard` has a capital B, `Pricebook2` does not.
 
 ### B. Verify a single field's ownership against the platform's schema definitions
 
@@ -353,30 +162,12 @@ When the validator finds a field in `erd-data.json` that isn't in the org, class
 
 The standard `safe_only` mode of `cleanup_orphan_erd_fields.py` only removes class C (and only if `description` is empty AND `refersTo` is null). For class A/B and class C with descriptions, manual review against the platform's schema definitions is required.
 
-## Common Pitfalls (verified from prior cleanup work)
+## Common Pitfalls
 
-### Pitfall 1: Ignoring the chapter-sweep signature
-The v260 PDF extraction conflated fields from multiple objects in the same chapter into individual object field lists. Watch for:
-- An entity with 20+ orphans where the canonical entity has only 4-10 flexFields → 100% PDF artifacts
-- Top offenders historically: `AttrPicklistExcludedValue` (68 orphans, 4 real fields), `TaxPolicy` (61 vs 4), `QuoteLineRateCardEntry` (56 vs 7)
-
-### Pitfall 2: Self-`Id` suffix orphans
-A field like `EntityNameId` on `EntityName` is almost always a PDF artifact (related-list column harvested as a field). The actual field uses just the relationship name.
-
-### Pitfall 3: Sibling-entity name pollution
-PDF extraction sometimes attaches a sibling entity's fields to the wrong object. Example: `SeqPolicySelectionCondition` field-listed on `SequenceGapReconciliation`.
-
-### Pitfall 4: Definition-vs-runtime split
-DRO has paired entities — `FulfillmentStepDependencyDef` (design-time, references `DependsOnStepDefinition`) vs `FulfillmentStepDependency` (runtime, references `DependsOnStep`). Don't conflate.
-
-### Pitfall 5: Polymorphic lookup confusion
-Fields like `UsageEntitlementBucket.ProductId` don't exist as direct FKs — products reach those entities only through polymorphic `Parent`/`GrantBindingTarget` lookups.
-
-### Pitfall 6: Casing matters
-`Asset.RolledbackAssetAction` (lowercase 'b') is a PDF artifact — canonical is `RolledBackAssetAction` (capital 'B'). Same for `PricingAPIExecution` → canonical `PricingApiExecution`.
-
-### Pitfall 7: Currency-conversion fields are real
-The pattern `*CnvAmount` / `*CnvRate` / `*CnvDate` / `*IsoCode` IS canonical RC schema, gated by invoicing or multi-currency being enabled. Always keep these — they appear identically across CreditMemoLineTax and InvoiceLineTax.
+Read [`orphan-pitfalls.md`](references/orphan-pitfalls.md) while you classify, before you call a field an artifact or
+remove one: the chapter-sweep signature (20+ orphans on an entity with 4-10 real fields), self-`Id` suffixes, sibling
+pollution, the DRO definition and runtime pairs (don't conflate them), polymorphic lookups and casing. **Always keep** currency-conversion fields
+(`*CnvAmount`, `*CnvRate`, `*CnvDate`, `*IsoCode`): they are canonical RC schema, gated by invoicing or multi-currency.
 
 ## What Was Verified
 
@@ -389,41 +180,8 @@ The count fell from 4,291 because `AssetTag` was reworked: two fields read wrong
 `Type` was added, and `ItemId`, `Name` and `TagDefinitionId` were retyped from the dev guide and the
 traced platform behaviour; those rows are not describe-verified.
 
-**264 (2026-08-15).** `erd-data.json` is a 264 capture: 263 objects and 4,252 fields
-(674 relationships) at that refresh. Cross-validated across two 264 `ent` scratch orgs, which
-agreed field-for-field — 254 describable objects, 3,913 platform fields each. 264 had no
-schema definitions or Metadata Coverage Report at this refresh (264 definitions became available
-on 2026-11-24; its verification pass is pending), so the
-verification below carries forward from 262 rather than being re-run, and a live org is ground
-truth for this release. The refresh added 70 fields and 12 relationships, removed the 8 fields
-264 retired, and left the previous release's documented orphan set untouched. The delta file,
-`scripts/erd/schema_diff/262-vs-264-diff.md`, was regenerated on 2026-11-29 against the later
-capture, so its counts differ from this pass's.
-
-Three data-quality classes were also repaired against the org, all pre-existing:
-8 relationship rows whose target contradicted the org (including
-`ProductUsageResourcePolicy.UsageAggregationPolicyId`, which pointed at
-`UsageResource` instead of `UsageResourceBillingPolicy` — the same accumulation
-policy that `UsageResourcePolicy.UsageAggregationPolicyId` also binds, at resource
-rather than product-and-resource level, so neither is the sole binding site);
-94 reference fields with a null `refersTo`;
-and 10 `refersTo` values whose casing matched no ERD node, which silently broke
-traversal (`PricebookEntry` vs the ERD's then-key `PriceBookEntry`, since renamed).
-Later, every reference field gained a relationship row for each of its targets that is
-an ERD node (a polymorphic field one per target), and the field types were aligned with the 264 snapshot
-(`scripts/erd/schema_diff/264-schema.json`) on reference-ness: fields it types as
-references are typed `reference`, and fields it types otherwise lost the `reference` type
-and `refersTo` they had carried from the docs. The relationship count above is after both.
-
-**262 (2026-05-27).** 127 entities individually verified against the platform's
-schema definitions.
-Outcome: 498 PDF artifacts removed, 38 orphans remain (all explicitly-documented
-feature-gated or cross-cloud fields). Findings persisted at:
-
-- `.agents/artifacts/topics/orphan-fields/orphan-field-ownership.json` — structured per-entity classification database
-- `.agents/artifacts/topics/orphan-fields/orphan-field-ownership.md` — narrative research findings
-- The 262 schema audit (private artifacts): the 262 release schema research
-- The 262 cross-validation (private artifacts): cross-validation between the platform's schema definitions and org introspection
+What the 2026-08-15 and 262 refreshes verified, repaired and carried forward, and where the 262 findings are kept:
+[`verification-history.md`](references/verification-history.md). Read it before you rely on an older refresh's result.
 
 ## Validation Checks
 
