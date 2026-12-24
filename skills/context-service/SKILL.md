@@ -57,11 +57,11 @@ expression-set steps that consume it. This skill is consumable by any AI agent
    by default** (`deactivate_before: false`, verified at
    `rlm_context_service.py:160-162`) — additive attribute/tag/mapping changes do
    not require a deactivate cycle. **Per-endpoint behavior on an active version
-   is NOT uniform**: some mutations block with `RECORD_UPDATE_FAILED`, some
-   succeed silently, and one (Connect PATCH `context-node-mappings`) is
-   **silently destructive** (whole-body-replace wipes sibling
-   `ContextAttributeMapping` rows not re-emitted). Before authoring any mutation
-   path, read the full per-endpoint allow/block matrix in
+   is NOT uniform**: some mutations block with `RECORD_UPDATE_FAILED`, others
+   succeed. In a Connect PATCH of `context-node-mappings`, an attribute mapping
+   sent without `hydrationDetails` **loses its field binding**, with HTTP 200;
+   omitted ones are kept [Measured: 2026-12-24, 264, scratch]. Before authoring
+   any mutation path, read the per-endpoint matrix in
    `references/authoring-and-lifecycle.md` → *Activation & deactivation*.
 4. **Deactivation is blocked while an active consumer references the
    definition** (ExpressionSet, ContextRules, PricingActionParameters, decision
@@ -69,9 +69,9 @@ expression-set steps that consume it. This skill is consumable by any AI agent
    procedure** — unlink consumers first.
 5. **Connect API vs SObject REST split.** Connect covers
    definitions/nodes/attributes/tags and **basic SOBJECT/CONTEXT mappings**.
-   **Relationship-traversal hydration, `MappedContextDefinition` (CONTEXT-type
-   `mappedContextDefinitionName`), and `IsTransient`** require **SObject REST** —
-   the Connect PATCH silently ignores or rejects them.
+   Use **SObject REST** for **`MappedContextDefinition`** (CONTEXT-type
+   `mappedContextDefinitionName`), **`IsTransient`** and **relationship-traversal
+   hydration** (one Connect PATCH takes that too: `references/data-model-and-api.md`).
 6. **Preflight before mutating.** `apply_context_*` default to
    execute + activate + verify — they are **not** inherently a dry run. Lint the
    plan offline first (`python scripts/context_service/definition/validate_context_plan.py`), then
@@ -138,10 +138,9 @@ expression-set steps that consume it. This skill is consumable by any AI agent
   — the create endpoint rejects it (`JSON_PARSER_ERROR`). The offline validator
   flags either key as an error.
 - **DO NOT** expect a Connect `PATCH /context-mappings` to set
-  `mappedContextDefinitionName` (silently ignored) or to accept a
-  relationship traversal (rejected). Use **SObject REST** for both. And beware:
-  a Connect PATCH re-run **wipes existing hydration** —
-  `isDeleteExistingHydrationDetail` defaults **true**.
+  `mappedContextDefinitionName` (silently ignored): use **SObject REST**. And
+  **DO NOT** leave `isDefault` out of that PATCH on the default mapping: it clears
+  the default, and activation then fails [Measured: 2026-12-24, 264, scratch].
 - **DO NOT** change `TransactionType` (or other inherited) mappings — they are
   inherited from the standard base and the task skips them.
 - **DO NOT** edit a **Standard** definition (`__stdctx` suffix). Extend it.
@@ -183,8 +182,8 @@ expression-set steps that consume it. This skill is consumable by any AI agent
 | List all definitions in an org | `python scripts/context_service/definition/list_contexts.py --target-org <sf_alias>` |
 | Validate a plan before applying | `python scripts/context_service/definition/validate_context_plan.py` (offline) |
 | Apply a plan **without** CCI (sf-CLI, same plan logic as `manage_context_definition`) | `python scripts/context_service/definition/apply_context_plan.py --target-org <sf_alias> --plan-file <manifest> --dry-run` first; drop `--dry-run` to mutate. Prefer the CCI task for build work |
-| Deactivate a definition, or hard-delete a definition / custom artifacts | `python scripts/context_service/definition/delete_context.py --target-org <sf_alias> --developer-name <name>` (deactivate is the default); hard delete needs `--confirm-delete` (+ `--deactivate-first`, deletes are blocked while active). Destructive |
-| Make one granular in-place edit to an existing definition (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `python scripts/context_service/definition/mutate_context.py --target-org <sf_alias> --developer-name <name> --set-transient <Node.Attr> <bool> \| --set-default-mapping <name> \| --add-tag <Node.Attr> <tag__c> \| --add-mapping <Node.Attr> <mapping> <sObjectField> \| --remove-tag <tag>` — previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute — the only clean way to add a **root**-node binding (whole-body PATCH can't express it) |
+| Deactivate a definition, or hard-delete a definition / custom artifacts | `python scripts/context_service/definition/delete_context.py --target-org <sf_alias> --developer-name <name>` (deactivate is the default); hard delete needs `--confirm-delete` (+ `--deactivate-first`, the script refuses it while active). Destructive |
+| Make one granular in-place edit to an existing definition (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `python scripts/context_service/definition/mutate_context.py --target-org <sf_alias> --developer-name <name> --set-transient <Node.Attr> <bool> \| --set-default-mapping <name> \| --add-tag <Node.Attr> <tag__c> \| --add-mapping <Node.Attr> <mapping> <sObjectField> \| --remove-tag <tag>` — previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
 | Upgrade after a release (Sync) | `references/authoring-and-lifecycle.md` → upgrade/Sync (`upgradeMode` Sync/Preview/Override) |
 | Build the runtime **hydration payload** (the `data` object) for a definition | `python scripts/context_service/instance/build_hydration_data.py --target-org <sf_alias> --developer-name <name> [--mapping-name NAME] [--node NAME] --out records.json` — read-only skeleton; fill in ids (values optional, id-only hydrates from the org). Add `--from-record <id> [--node NAME]` for a ready-to-run **id-only** payload (parent + children hydrate server-side). `businessObjectType` is the **mapped SObject** name, resolved from the chosen mapping (default mapping unless `--mapping-name`) |
 | Run the full **runtime** lifecycle (hydrate → query → persist) end-to-end | `python scripts/context_service/instance/context_session.py --target-org <sf_alias> --developer-name <name> --data-file records.json --query [--persist --target-mapping-name <m>]` — the script sequences the steps, each a separate `sf api request`, and selects SESSION scope when any of `--query`, `--persist`, `--update-attr`, `--write-tag`, `--keep` is given (a reused `--context-id` also works). SESSION is gated by `SessionScopeContext`, shipped with `ContextServicePilot`, on some orgs; where it is gated, use Apex (rule 10). See `references/runtime-and-persistence.md` |
@@ -194,7 +193,7 @@ expression-set steps that consume it. This skill is consumable by any AI agent
 | List context **definition interfaces** in an org | `python scripts/context_service/definition/list_context_interfaces.py --target-org <sf_alias> [--interface <name>]` |
 | Understand the runtime lifecycle, `contextId` scoping/TTL, `data` payload shape, dry-run contract | `references/runtime-and-persistence.md` |
 | Understand the object model, enums, endpoints, plan format, limits | `references/data-model-and-api.md` |
-| Debug a Connect API error (JSON_PARSER, hydration wipe, blocked deactivate) | DO NOT list above + `references/authoring-and-lifecycle.md` → gotchas table |
+| Debug a Connect API error (JSON_PARSER, lost hydration, blocked deactivate) | DO NOT list above + `references/authoring-and-lifecycle.md` → gotchas table |
 | Author a pricing procedure / expression set that reads a context | `skills/expression-sets/SKILL.md`, `skills/pricing-wiring/SKILL.md` |
 
 ## Task + script routing
@@ -226,7 +225,7 @@ the directory `README.md` and `references/runtime-and-persistence.md`):
 | `export_context.py` | Read-only | Serialize a live definition back into repo **plan JSON** (`--custom-only` for the authoring layer) |
 | `apply_context_plan.py` | **Mutates** | Same plan logic as `manage_context_definition` on the sf CLI — apply an additive plan / create a definition without CCI. `--dry-run` previews. **Prefer the CCI task for build work**; never wire this into a flow |
 | `delete_context.py` | **Destructive** | Deactivate (default) or hard-delete a definition / custom artifacts. Hard delete is opt-in (`--confirm-delete`); three pre-flight guards (inheritance / active-state / dependents) refuse a bad delete. Orchestration in `_delete.py`. No production delete task exists |
-| `mutate_context.py` | **Mutates** | One granular in-place edit to an existing definition: `--set-transient` / `--set-default-mapping` / `--add-tag` / `--add-mapping` / `--remove-tag`. Previews unless `--confirm`; op-specific inheritance + active-state guards (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` binds one attribute→field via SObject-REST POST (sibling-safe; the only clean root-node binding). Orchestration in `_mutate.py`. Prefer a plan via `manage_context_definition` for build work |
+| `mutate_context.py` | **Mutates** | One granular in-place edit to an existing definition: `--set-transient` / `--set-default-mapping` / `--add-tag` / `--add-mapping` / `--remove-tag`. Previews unless `--confirm`; op-specific inheritance + active-state guards (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` binds one attribute→field via SObject-REST POST (sibling-safe). Orchestration in `_mutate.py`. Prefer a plan via `manage_context_definition` for build work |
 
 Runtime instance scripts (`scripts/context_service/instance/` — verify-live, gate
 caveats; `context_session.py` sequences the lifecycle from one Python process, but

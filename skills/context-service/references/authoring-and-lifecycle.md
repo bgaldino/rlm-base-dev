@@ -213,31 +213,40 @@ The typical order when standing up context configuration on an org:
   `deactivate_before: false` (`rlm_context_service.py`); the broad rule holds —
   `RECORD_UPDATE_FAILED` "Cannot modify/delete an active context definition" fires
   on many modify/delete paths — but the actual per-URL behavior on an active
-  version is more nuanced (live-probed v67.0):
+  version is more nuanced [Measured: 2026-12-24, 264, scratch]:
 
   | Op | Endpoint | On active |
   |---|---|---|
-  | Insert new node/attr/tag/mapping-shell | Connect POST children of definition | **Allowed** |
+  | Insert new node/attr/tag/mapping-shell/node-mapping-shell | Connect POST children of definition | **Allowed** |
   | `IsTransient` PATCH | SObject REST PATCH `ContextAttribute` | **Blocked** — `RECORD_UPDATE_FAILED` |
-  | `isDefault` / mapping metadata PATCH | Connect PATCH `context-definitions/{id}/context-mappings` | **Blocked** — `RECORD_UPDATE_FAILED` |
-  | Node-mappings PATCH (with partial children) | Connect PATCH `context-mappings/{id}/context-node-mappings` | **⚠ Silently destructive** — returns `isSuccess:true` + empty body, wipes sibling `ContextAttributeMapping` rows not re-emitted |
+  | `isDefault` / mapping metadata PATCH | Connect PATCH `context-definitions/{id}/context-mappings` | **Blocked** — `RECORD_UPDATE_FAILED`. On an inactive version, send `isDefault` every time: a PATCH of the default mapping without it clears the default |
+  | Node-mappings PATCH (with partial children) | Connect PATCH `context-mappings/{id}/context-node-mappings` | **Allowed**; sibling rows left out of `contextAttributeMappings` are kept, on an active and an inactive version. ⚠ A row sent **without `hydrationDetails`** loses its own field binding, with HTTP 200 |
+  | One attribute mapping, POST | Connect POST `context-node-mappings/{id}/context-attribute-mappings` | **Allowed**; siblings kept |
+  | One attribute mapping, PATCH | Connect PATCH `context-node-mappings/{id}/context-attribute-mappings` | **Allowed** for the input name, or to add hydration to a row that has none (a row sent without `hydrationDetails` keeps its binding here). Cannot re-point a bound row: `INVALID_INPUT`; `isDeleteExistingHydrationDetail` is refused as an unrecognized field |
+  | Re-point one binding | SObject REST PATCH `ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | **Allowed**; both ids kept |
   | `MappedContextDefinition` PATCH | SObject REST PATCH `ContextNodeMapping` | **Allowed** (any direction) |
   | Traversal-hydration POST (`ContextAttributeMapping` + `ContextAttrHydrationDetail`) | SObject REST POST | **Allowed** |
   | Add tag POST | Connect POST `context-tags` | **Allowed** |
-  | Leaf DELETE | SObject REST DELETE `ContextAttributeMapping/{id}` | **Allowed** |
+  | DELETE an attribute mapping or a node mapping | Connect, or SObject REST DELETE `ContextAttributeMapping/{id}`, `ContextNodeMapping/{id}` | **Allowed**; an SObject REST delete of a node mapping took its attribute mapping too |
+  | DELETE a node, attribute, tag or context mapping | Connect or SObject REST | **Blocked** — `RECORD_UPDATE_FAILED` |
+  | DELETE the definition | Connect DELETE `context-definitions/{id}` | **Blocked** — `DEPENDENCY_EXISTS` |
+
+  Release 262 / API v67.0 was recorded as deleting the sibling rows that a
+  node-mappings PATCH left out. 264 did not do that; no 262 org was available to
+  repeat it. Payloads and errors: `docs/references/context-service-patch-shapes.md`.
 
   Practical rule: an *additive* plan (nodes/attrs/tags/mapping shells/traversal
   hydration/`MappedContextDefinition`) applies **in place on active** — this is
   what the build path relies on. A plan that flips `IsTransient` or re-points the
   default mapping needs deactivate-first (`deactivate_before: true` on the task,
-  or `mutate_context.py --deactivate-first`). And a plan that PATCHes node-mappings
-  with less than the full existing child set is worse than blocked — it silently
-  destroys the omitted rows; either send the full children or use the granular
-  `context-attribute-mappings` endpoint. To add **one** attribute→field binding,
+  or `mutate_context.py --deactivate-first`). In a hand-written node-mappings PATCH,
+  give every existing row you send its full `hydrationDetails`, or leave the row out.
+  To add **one** attribute→field binding,
   `mutate_context.py --add-mapping <Node.Attr> <mapping> <sObjectField>` posts the
   `ContextAttributeMapping` + `ContextAttrHydrationDetail` pair via SObject REST
-  (runs on active, never touches siblings) — and is the only clean way to bind a
-  **root**-node attribute, whose whole-body PATCH shape can't be expressed.
+  (runs on active, never touches siblings), on a root or a child node. A
+  node-mappings PATCH with one new row also bound a **root**-node attribute, with
+  `mappedContextNodeId` left out [Measured: 2026-12-24, 264, scratch].
 - **Deactivation is blocked while an active consumer references the definition**
   — ExpressionSet, ContextRules, PricingActionParameters, or a decision table.
   The deactivate PATCH fails with **`RECORD_UPDATE_FAILED`**; a definition with
@@ -442,13 +451,16 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 | Hydration write "succeeds" but no rows persist | Mapped `sObjectField` does not exist on the org (phantom no-op) | Deploy the field / fix build order; verify with `FieldDefinition` (see *Hydration, persistence & the mapping intents*) |
 | New field binds (data-layer rows exist) but the Connect GET / trace / Setup picker shows **"(no field bound)"** / `contextAttrHydrationDetailList: []` | **Running user lacks FLS on the mapped field.** The bind *persists* on the active version in place, but the **Connect aggregated GET honors FLS** and filters it out (live-verified v67.0). This — not a version recompile — is what the Setup-UI "deactivate/activate + refresh before the new field appears" behavior actually is | **Grant FLS** (add the field to the permission set that already ships the context's fields, with read) → it surfaces **immediately, no cycle, no definition change.** A deactivate/activate cycle does **not** fix a missing-FLS binding, so don't chase version cycles — FLS is the actual lever. *(Whether an FLS-hidden binding also affects hydration at engine runtime, or is purely a read-view artifact, is worth confirming on the target org if the field is engine-consumed — but it is moot in practice once FLS is granted.)* |
 | `apply_context_plan.py --verify` reports "missing hydration detail" | Verify flags a matched SOBJECT rule that names `sObjectField`/`childSObjectField` while the attribute mapping's `contextAttrHydrationDetailList` is empty; input-only and CONTEXT rules are exempt [Repo: scripts/context_service/_payload.py, scripts/context_service/definition/apply_context_plan.py] | Re-send the field or apply traversal hydration via SObject REST. Setting `sObjectField` on a shipped Order rule on an active definition wrote the detail and verify passed; mapping to `Order.Name` was refused ("Many-to-one mapping isn't allowed") [Measured: 2026-11-30, 264, fresh default scratch build]. [Open: rerun verify with the plan that first reported it; control: the shipped plan, which passes] |
-| Hydration disappears after a re-run | Connect PATCH `isDeleteExistingHydrationDetail` defaults **true** | Re-send hydration, or apply traversal hydration via SObject REST |
+| Hydration disappears after a PATCH that returned 200 | The row was sent without `hydrationDetails` on the `context-node-mappings` PATCH, for `SOBJECT` and `CONTEXT` rows alike [Measured: 2026-12-24, 264, scratch] | Re-send the row with its full `hydrationDetails` and its `contextAttributeMappingId`; next time leave the row out of the body |
 | `mappedContextDefinitionName` never sets | Connect PATCH silently ignores it | Set via **SObject REST** |
-| Relationship traversal rejected on PATCH | Connect does not accept traversals | Use **SObject REST** (`childSObject`/`childSObjectField`) |
+| Relationship traversal rejected on PATCH (`JSON_PARSER_ERROR`) | `childDetails` was sent as a plain list or one object. The `context-node-mappings` PATCH takes a second hop only in the wrapped form, tried on an existing attribute mapping; the `context-mappings` PATCH was not tried [Measured: 2026-12-24, 264, scratch] | Wrap it: `"childDetails": {"contextAttrHydrationDetails": [{"sObjectDomain": …, "queryAttribute": …}]}`. In a plan use `childSObject`/`childSObjectField`, applied through **SObject REST** |
+| `INVALID_INPUT` "cannot have both SObject and Context hydration infos" | One **context mapping** cannot mix `SOBJECT` and `CONTEXT` hydration; the error names the context mapping, not one node mapping [Measured: 2026-12-24, 264, scratch] | Put the two kinds in separate context mappings |
+| `INVALID_INPUT` "can only have one ContextSObjectHydrationInfo object" | A granular `context-attribute-mappings` PATCH tried to re-point a row that is already bound [Measured: 2026-12-24, 264, scratch] | SObject REST PATCH of that row's `ContextAttrHydrationDetail` (`QueryAttribute`), or a node-mappings PATCH of that one row with its full hydration |
+| SOQL on `ContextAttrHydrationDetail` returns no rows, but the binding exists | A listing or filtered query on that object returns nothing, `WHERE Id = …` included, while `COUNT(Id)` counts the row [Measured: 2026-12-24, 264, scratch] | Read the Connect GET, use `COUNT(Id)`, or read `sobjects/ContextAttrHydrationDetail/{id}` |
 | Deactivate fails | An active consumer (ExpressionSet/ContextRules/PricingActionParameters/DecisionTable) references it | Unlink/deactivate consumers first |
 | Pricing procedure breaks | Its context definition was deactivated | Reactivate; don't deactivate a consumed definition |
-| **`RECORD_UPDATE_FAILED` "Cannot modify/delete an active context definition"** on a delete **or an in-place edit** | **The version is active** AND the endpoint enforces the block. Live-probed v67.0: **BLOCKED on active** — Connect PATCH `context-definitions/{id}/context-mappings` (any body, including `isDefault`/`description`), SObject REST PATCH `ContextAttribute` (`IsTransient`), Connect DELETE of any existing artifact. **NOT blocked on active** — Connect POST children (nodes/attrs/tags/mapping shells), SObject REST PATCH `ContextNodeMapping` (`MappedContextDefinition`), SObject REST POST `ContextAttributeMapping`+`ContextAttrHydrationDetail` (traversal), SObject REST DELETE `ContextAttributeMapping/{id}` | **Deactivate first, then edit/delete.** `delete_context.py --deactivate-first` (delete) or `mutate_context.py --deactivate-first --reactivate` (edit) does this in one run; `manage_context_definition -o deactivate_before true` for a plan that edits existing artifacts. See the matrix in *Activation & deactivation* above for the full per-endpoint picture |
-| **Node-mappings PATCH silently wipes sibling `ContextAttributeMapping` rows on an active version** — returns `isSuccess:true` + empty body, no error, but rows not re-emitted in the payload disappear | Connect PATCH `context-mappings/{id}/context-node-mappings` has **whole-body-replace semantics** — an omitted child is interpreted as a delete. Deactivating first does *not* stop this (it's not blocked; it's destructive). Live-verified v67.0 | Re-emit the full existing `contextAttributeMappings` list in the PATCH body, or — to add a single binding — use `mutate_context.py --add-mapping` (SObject-REST POST pair, never touches siblings, and the only clean way to bind a root-node attribute) or the granular `context-attribute-mappings` (`ATTR_MAPPING_COLLECTION`) endpoint one row at a time |
+| **`RECORD_UPDATE_FAILED` "Cannot modify/delete an active context definition"** on a delete **or an in-place edit** | **The version is active** AND the endpoint enforces the block. **BLOCKED on active** — Connect PATCH `context-definitions/{id}/context-mappings` (`isDefault`/`description`), SObject REST PATCH `ContextAttribute` (`IsTransient`), and Connect or SObject REST DELETE of a node, attribute, tag or context mapping. **NOT blocked on active** — Connect POST children (nodes/attrs/tags/mapping shells), SObject REST PATCH `ContextNodeMapping` (`MappedContextDefinition`), SObject REST POST `ContextAttributeMapping`+`ContextAttrHydrationDetail` (traversal), and Connect or SObject REST DELETE of an attribute mapping or a node mapping [Measured: 2026-12-24, 264, scratch] | **Deactivate first, then edit/delete.** `delete_context.py --deactivate-first` (delete) or `mutate_context.py --deactivate-first --reactivate` (edit) does this in one run; `manage_context_definition -o deactivate_before true` for a plan that edits existing artifacts. See the matrix in *Activation & deactivation* above for the full per-endpoint picture |
+| Sibling `ContextAttributeMapping` rows are gone after a node-mappings PATCH that returned `isSuccess:true` | Recorded on 262 / v67.0 for Connect PATCH `context-mappings/{id}/context-node-mappings`, as a delete of the rows the body left out. Not reproduced on 264, on an active or an inactive version [Measured: 2026-12-24, 264, scratch] | On an org where it happens, re-emit every existing custom row with its hydration, or add a single binding with `mutate_context.py --add-mapping` (SObject REST POST pair, never touches siblings) or a POST to the granular `context-attribute-mappings` endpoint |
 | `TransactionType` mapping change ignored | Inherited from the standard base; the task skips it | Leave it; it comes from the base |
 | Orphan definition after a failed create | Payload-create has **no full rollback** on partial failure | Inspect with `describe_context.py`; delete/clean up the orphan before retrying |
 | Context tag rejected / collides | A tag equals a decision table's label/API name | Rename the tag |

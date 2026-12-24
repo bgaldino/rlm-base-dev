@@ -339,7 +339,7 @@ python scripts/context_service/definition/delete_context.py --target-org rlm-bas
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown
 
-# strip every custom (__c) artifact, deactivating first (deletes are blocked while active)
+# strip every custom (__c) artifact, deactivating first (the script refuses it while active)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown \
   --deactivate-first --confirm-delete
@@ -410,8 +410,7 @@ python scripts/context_service/definition/mutate_context.py --target-org rlm-bas
 
 # bind an attribute to an SObject field on an existing node mapping
 # (a granular, sibling-safe insert → runs on the active version). This is the
-# sanctioned way to add a single mapping — especially to a ROOT node, which the
-# whole-body Connect PATCH cannot express (its mappedContextNodeId is null).
+# sanctioned way to add a single mapping, on a root or a child node.
 python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --add-mapping SalesTransaction.TotalCost__c QuoteEntitiesMapping RLM_TotalCost__c \

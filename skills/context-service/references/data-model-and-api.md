@@ -261,7 +261,7 @@ requires the **fully versioned path** (a bare `connect/...` 404s with
 | **Context Definition Filters** — create / get / update / delete filters on a definition | Connect (GET/POST + by-id GET/PATCH/DELETE) | `connect/context-definitions/<id>/filters[/<filterId>]` |
 | Context nodes / attributes / tags / node-mappings / mappings — granular create/update/**delete-by-id** | Connect (POST/PATCH/DELETE) | `connect/context-definitions/<id>/<subresource>[/<subId>]` |
 | **Runtime context instances** — create / query-record / update-attributes / query-tags[-leaner] / write-through-tags / persist-records / delete; clear runtime schema; definition interfaces | Connect (POST/GET/PATCH/DELETE) | `connect/contexts[/…]`, including `connect/contexts/query-tags` / `connect/contexts/query-tags-leaner` for memory-optimized tag reads; `connect/context-runtime-schema/clear`; `connect/context-definition-interfaces[/…]`. **Not** used by the build tasks, but exercised by the **runtime helper scripts** (`context_session.py` et al.) for debugging/validation — see `runtime-and-persistence.md`. `create` + `context-definition-interfaces` are GA; **`query-record`/`query-tags` were gated on the 262 orgs measured** (`API_DISABLED_FOR_ORG`) [Measured: date not recorded, 262, scratch and production], and a `contextId` is REQUEST-scoped by default (doesn't survive across separate calls; `context_session.py` selects SESSION when a later step is requested, which may be gated on some orgs). On a gated org, drive the lifecycle in one request via **Apex `Context.IndustriesContext`** (or one Flow) — see `runtime-and-persistence.md` → *Start here* |
-| **Relationship-traversal hydration** | **SObject REST** | (not settable via Connect PATCH — rejected) |
+| **Relationship-traversal hydration** | **SObject REST**; also Connect (PATCH) | `sobjects/ContextAttributeMapping` + `sobjects/ContextAttrHydrationDetail`, the way plans are applied. `connect/context-mappings/<id>/context-node-mappings` also takes a second hop on an existing attribute mapping, as a wrapped `childDetails` [Measured: 2026-12-24, 264, scratch]; the `context-mappings` PATCH was not tried |
 | **`MappedContextDefinition` (CONTEXT `mappedContextDefinitionName`)** | **SObject REST** | (Connect PATCH silently ignores it) |
 | **`IsTransient` on an attribute** | **SObject REST** | (not honored by Connect PATCH) |
 
@@ -277,25 +277,30 @@ requires the **fully versioned path** (a bare `connect/...` 404s with
 > delete a node/attribute/tag/mapping by id).
 
 The mutating tasks (`rlm_context_service.py`) apply SObject mappings **before**
-CONTEXT-to-CONTEXT mappings so referenced IDs exist. On a Connect PATCH,
-`isDeleteExistingHydrationDetail` defaults **true** — a re-run **wipes existing
-hydration** unless you preserve it.
+CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 
-> **Whole-body-replace hazard on Connect PATCH `context-mappings/{id}/context-node-mappings`.**
-> Live-verified v67.0. This endpoint returns `isSuccess:true` on an active
-> version (no `RECORD_UPDATE_FAILED`) but interprets an omitted
-> `contextAttributeMappings` child as a **delete**, silently wiping sibling
-> attribute-mapping rows that the caller didn't re-emit. Deactivating first does
-> **not** change this — the fix is either re-emit the full existing child list
-> in the payload, or write via the granular **`ATTR_MAPPING_COLLECTION`**
-> endpoint (POST/PATCH one row at a time) which does not have whole-body-replace
-> semantics. To add a single attribute→field binding, use
-> `mutate_context.py --add-mapping` (it posts the `ContextAttributeMapping` +
-> `ContextAttrHydrationDetail` pair via SObject REST — never touches siblings, and
-> is the only clean way to bind a **root**-node attribute, whose whole-body PATCH
-> shape can't be expressed). See `authoring-and-lifecycle.md` → *Activation & deactivation* for
-> the full per-endpoint matrix (which surfaces block on active, which allow,
-> and which are silently destructive).
+> **What a Connect PATCH clears.** On `context-mappings/{id}/context-node-mappings`, an
+> existing attribute mapping sent **without `hydrationDetails` loses its field binding**,
+> with HTTP 200. Rows left out of the body are kept, on an active and an inactive version.
+> On `context-definitions/{id}/context-mappings` (inactive version only), leaving
+> `isDefault` out clears the default. Read back after either
+> [Measured: 2026-12-24, 264, scratch]. Release 262 / API v67.0 was recorded as deleting the
+> rows left out of a node-mappings PATCH; that was not reproduced on 264.
+>
+> **To add one binding**, use `mutate_context.py --add-mapping`: it posts the
+> `ContextAttributeMapping` + `ContextAttrHydrationDetail` pair via SObject REST and never
+> touches siblings. The granular **`ATTR_MAPPING_COLLECTION`** endpoint
+> (`context-node-mappings/{id}/context-attribute-mappings`) also adds one row by POST. Its
+> PATCH can change the input name or add hydration to a row that has none, but cannot
+> re-point a bound row.
+>
+> **To re-point one binding**, the smallest way is SObject REST
+> `PATCH sobjects/ContextAttrHydrationDetail/{id}` with `QueryAttribute`. Take the id from the
+> Connect GET: a SOQL list or filter on that object returns no rows
+> [Measured: 2026-12-24, 264, scratch].
+>
+> See `authoring-and-lifecycle.md` → *Activation & deactivation* for the per-endpoint matrix
+> and `docs/references/context-service-patch-shapes.md` for the payloads.
 
 ## The three mapping types
 
@@ -314,8 +319,7 @@ hydration** unless you preserve it.
 
 **2. Relationship-traversal (chained hydration)** — a SOBJECT rule that carries
 `childSObject` / `childSObjectField` to hydrate across a relationship hop.
-**Applied via SObject REST, not the Connect PATCH** (which rejects traversals);
-the validator emits an INFO note when it sees `childSObjectField`.
+**Plans apply it via SObject REST**, not through the Connect PATCH; the validator emits an INFO note when it sees `childSObjectField`.
 
 **3. CONTEXT-to-CONTEXT** — one context attribute sourced from another:
 
@@ -326,6 +330,10 @@ the validator emits an INFO note when it sees `childSObjectField`.
   "sourceContextAttribute": "AssetConstraintEngineNodeStatus__c"
 }
 ```
+
+One context mapping cannot mix `SOBJECT` and `CONTEXT` hydration: adding an SObject-hydrated
+row to one that holds `CONTEXT` hydration is refused (`INVALID_INPUT`, "cannot have both SObject
+and Context hydration infos") [Measured: 2026-12-24, 264, scratch].
 
 ## Repo plan-file format
 

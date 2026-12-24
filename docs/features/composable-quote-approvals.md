@@ -207,8 +207,10 @@ Run these checks before treating an approval-flow change as ready:
   before it adds, `tasks/rlm_expression_set_connect.py`). Apply it with
   `cci task run apply_approval_flags_overlay -o overlay_file <one-off.json> --org <cci_alias>`.
   Never add `updateSteps` for the overlay's own steps to the shipped file: on a fresh org
-  those steps don't exist yet, so the task fails. Deactivate the context version before changing a
-  mapping (`skills/context-service/`). Reprice before testing.
+  those steps don't exist yet, so the task fails. Check whether your edit needs the context version
+  deactivated: adding or re-pointing an attribute mapping does not, changing the context mapping
+  itself (its default flag or description) does (the matrix in
+  `skills/context-service/references/authoring-and-lifecycle.md`). Reprice before testing.
 - Preview Approvals doesn't show steps whose entry conditions depend on the
   `QueryApprovalData` background step's subflow. The Help workaround, mock output values set
   in Flow Builder, edits the flow: do it only in a throwaway version that is never committed

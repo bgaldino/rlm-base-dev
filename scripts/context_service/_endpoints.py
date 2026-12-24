@@ -18,8 +18,10 @@ Notes / gotchas surfaced by the reference:
   -> definition.
 - ``ATTR_MAPPING_COLLECTION`` (context-node-mappings/{id}/context-attribute-mappings)
   writes ONE attribute mapping at a time and accepts ``hydrationDetails``
-  directly — a granular alternative to the whole-``context-mappings`` PATCH the
-  CCI task uses (which wipes hydration via isDeleteExistingHydrationDetail).
+  directly — a granular alternative to the ``context-node-mappings`` PATCH the
+  CCI task uses. Its PATCH cannot re-point a row that is already bound, and it
+  refuses ``isDeleteExistingHydrationDetail`` as an unrecognized field
+  [Measured: 2026-12-24, 264, scratch].
 - ``NODE_CONFIGURE_RELATIONSHIP`` (since 61.0) attaches EXISTING nodes as
   children of a node — hierarchy assembly after node creation.
 - The node-mapping POST/PATCH body field ``mappedContextNodeId`` is NOT in the
@@ -121,10 +123,13 @@ TAG_ITEM = (
 #   sObjectDomain(opt), queryAttribute(opt), parentAttributeMappingId(req),
 #   parentDetailId(req), childDetails[](req, nested), contextAttrHydrationDetailId(update only)
 
-# --- SObject-REST-only operations (Connect PATCH can't do these) ---------- #
-# MappedContextDefinition on a ContextNodeMapping; IsTransient on a
-# ContextAttribute; relationship-traversal hydration (ContextAttributeMapping +
-# ContextAttrHydrationDetail). Built via _client.sobjects_request(...).
+# --- Operations done through SObject REST ---------------------------------- #
+# MappedContextDefinition on a ContextNodeMapping and IsTransient on a
+# ContextAttribute (Connect PATCH can't do these); relationship-traversal
+# hydration (ContextAttributeMapping + ContextAttrHydrationDetail), which the
+# context-node-mappings PATCH also accepts on an existing attribute mapping,
+# with childDetails wrapped as {"contextAttrHydrationDetails": [...]}
+# [Measured: 2026-12-24, 264, scratch]. Built via _client.sobjects_request(...).
 SOBJECT_CONTEXT_NODE_MAPPING = "ContextNodeMapping"
 SOBJECT_CONTEXT_ATTRIBUTE = "ContextAttribute"
 SOBJECT_CONTEXT_ATTRIBUTE_MAPPING = "ContextAttributeMapping"

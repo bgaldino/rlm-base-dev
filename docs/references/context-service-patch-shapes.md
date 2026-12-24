@@ -1,9 +1,11 @@
 # Context Service — PATCH payload shapes
 
 > Live-verified accept-shapes for the Context Service Connect and SObject REST
-> mutation endpoints. Endpoints target **Release 264 / API v68.0**; every shape
-> below was **live-verified on Release 262 / API v67.0 and has not been
-> re-verified on 264**. Each rule is grounded in an observed platform error and
+> mutation endpoints. Endpoints target **Release 264 / API v68.0**. The shapes
+> were live-verified on Release 262 / API v67.0; a statement tagged
+> `[Measured: 2026-12-24, 264, scratch]` was measured again, or for the first time,
+> on one 264 scratch org with throwaway definitions. An untagged one has not been
+> re-verified on 264. Each rule is grounded in an observed platform error and
 > its resolution — re-verify edge behavior on the target release at merge time.
 >
 > **Audience:** authors of `scripts/context_service/*`, the production
@@ -20,11 +22,13 @@
 
 - [The GET vs PATCH shape gap](#the-get-vs-patch-shape-gap)
 - [Endpoint accept-shapes](#endpoint-accept-shapes)
-  - [Connect PATCH `context-mappings/{id}/context-node-mappings`](#connect-patch-context-mappingsidcontext-node-mappings) — the destructive PATCH surface
+  - [Connect PATCH `context-mappings/{id}/context-node-mappings`](#connect-patch-context-mappingsidcontext-node-mappings)
   - [Connect PATCH `context-definitions/{id}/context-mappings`](#connect-patch-context-definitionsidcontext-mappings)
+  - [Connect POST / PATCH `context-node-mappings/{id}/context-attribute-mappings`](#connect-post--patch-context-node-mappingsidcontext-attribute-mappings)
   - [SObject REST PATCH `sobjects/ContextAttribute/{id}`](#sobject-rest-patch-sobjectscontextattributeid)
   - [SObject REST PATCH `sobjects/ContextNodeMapping/{id}`](#sobject-rest-patch-sobjectscontextnodemappingid)
   - [SObject REST POST `sobjects/ContextAttributeMapping` / `ContextAttrHydrationDetail`](#sobject-rest-post-sobjectscontextattributemapping--contextattrhydrationdetail)
+  - [SObject REST PATCH `sobjects/ContextAttrHydrationDetail/{id}`](#sobject-rest-patch-sobjectscontextattrhydrationdetailid)
 - [Active-version per-endpoint behavior matrix](#active-version-per-endpoint-behavior-matrix)
 - [Common rejections and how to resolve them](#common-rejections-and-how-to-resolve-them)
 - [Where the fixes live in code](#where-the-fixes-live-in-code)
@@ -61,21 +65,37 @@ for the reference implementation.
 
 ### Connect PATCH `context-mappings/{id}/context-node-mappings`
 
-The primary "update node mapping" surface — and the one with the
-**whole-body-replace hazard**: any `contextAttributeMappings` list that omits
-an existing sibling row is interpreted as a request to delete that sibling
-(the platform still returns `isSuccess: true`). Live-verified silent-destroy
-on active versions.
+The primary "update node mapping" surface. It is not blocked on an active
+version, and it returns success for a body that clears a binding, so read back
+after every call.
+
+**What a partial body does** `[Measured: 2026-12-24, 264, scratch]`, the same on an
+active and an inactive version:
+
+| Sent in `contextAttributeMappings` | Result |
+|---|---|
+| Some of the existing rows, or only a new one | HTTP 200. The omitted rows are kept, custom and inherited, `SOBJECT` and `CONTEXT` hydration alike; a new row is added |
+| No `attributeMappings` key, or an empty list | HTTP 200, no change |
+| An existing row **without `hydrationDetails`** | HTTP 200, and **that row loses its own field binding** |
+| An existing row with other hydration | HTTP 200, the row is re-bound under a new hydration id |
+
+An existing row must carry its `contextAttributeMappingId`. On an active version, a
+body without it failed with `INVALID_DEFINITION: "One-to-many mapping isn't
+allowed…"` [Measured: 2026-12-24, 264, scratch].
+
+> **Earlier record, not reproduced.** On Release 262 / API v67.0 this endpoint was
+> recorded as deleting every sibling row the body left out, on an active version,
+> while still returning `isSuccess: true`. On 264 no omitted row was lost, with a
+> v68.0, v67.0 or v62.0 URL. No 262 org was available, so the record was neither
+> reproduced nor disproved [Measured: 2026-12-24, 264, scratch].
 
 > **Two-layer guard in `_apply.py`.** (1) `_merge_existing_attribute_mappings`
-> folds every existing non-inherited sibling back into the body so the
-> whole-body-replace endpoint sees a complete child set. (2) The accept-shape
-> pre-flight (`validate_node_mapping_patch_shape`) now **blocks a PATCH** whose
-> body fails validation, raising `ContextClientError` before the wire — because
-> we have *already* merged siblings into that body, and firing a payload the
-> platform rejects after the merge risks the exact silent sibling-loss the merge
-> exists to prevent. A **POST** stays log-only (no siblings to lose; the platform
-> rejects a bad POST loudly). The CCI task (`tasks/rlm_context_service.py`,
+> folds every existing non-inherited sibling back into the body, so the body
+> names the complete custom child set whether or not the platform deletes omitted
+> rows. (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
+> **blocks a PATCH** whose body fails validation, raising `ContextClientError`
+> before the wire. A **POST** stays log-only (the platform rejects a bad POST
+> loudly). The CCI task (`tasks/rlm_context_service.py`,
 > `manage_context_definition` and the `apply_context_*` tasks) imports the
 > same merge helpers for layer (1), so plans sharing a node mapping (Approvals,
 > PrmPricing and ConstraintEngineNodeStatus on `SalesTransactionItem`) keep
@@ -116,24 +136,23 @@ on active versions.
 ```
 
 **Node-mapping shell required fields:** `contextNodeId`, `contextNodeMappingId`
-(for PATCH), `sObjectName` are required on **every** node mapping. The fourth,
-`mappedContextNodeId`, is required **only for a child node mapping** — it points
-at the parent node. A **root** node mapping legitimately carries
-`mappedContextNodeId: null` (there is no parent to point at); requiring it there
-is a false positive. Omitting a genuinely-required field raises
+(for PATCH), `sObjectName` are required on **every** node mapping. Omitting a
+genuinely-required field raises
 `INVALID_DEFINITION: "Invalid mapping for given context"` (a generic message
 that *does not name the missing field*).
 
-> **Root-node null exception (live-verified 2026-07-08).** On
-> `RLM_SalesTransactionContext`, the `SalesTransaction` root node mapping stores
-> `mappedContextNodeId: null`. The pre-flight shape validator
+The fourth, `mappedContextNodeId`, was recorded on v67.0 as required for a child
+node mapping. On 264 a PATCH of an existing node mapping succeeded without it: on a
+root node mapping, including one that added a new row, on a child node mapping, and
+on a `CONTEXT`-type one, whose node link was kept [Measured: 2026-12-24, 264, scratch].
+
+> **Root nodes.** A **root** node mapping legitimately carries
+> `mappedContextNodeId: null` (seen on the `SalesTransaction` root of
+> `RLM_SalesTransactionContext`, 2026-07-08). The pre-flight shape validator
 > (`validate_node_mapping_patch_shape`) therefore treats `mappedContextNodeId`
 > as required only for nodes the caller identifies as non-root (via
-> `root_node_ids`, from `_payload.collect_root_node_ids`). Before this fix the
-> validator flagged the null unconditionally and **fatally refused** a valid
-> additive root-node PATCH — the whole-body-replace path could never add a
-> mapping to a root node. For additive root-node bindings, prefer the granular
-> SObject-REST path (see below) over the whole-body PATCH.
+> `root_node_ids`, from `_payload.collect_root_node_ids`), so a PATCH that adds a
+> row to a root node mapping passes it.
 
 **Attribute-mapping accept-list** (fields the endpoint accepts; every other
 key raises `JSON_PARSER_ERROR: Unrecognized field`):
@@ -144,7 +163,8 @@ key raises `JSON_PARSER_ERROR: Unrecognized field`):
 - `mappedContextAttributeName`
 - `mappedContextTagName`
 - `isKey`, `isValue`, `sequence`
-- `hydrationDetails` (nested — see below)
+- `hydrationDetails` (nested — see below). Send it for **every** existing row in the
+  body: a row without it loses its binding
 
 **Response-only fields (never emit these back):** `baseReference`,
 `contextAttributeName`, `parentNodeMappingId`, `dataType`, `sourceObject`,
@@ -162,18 +182,52 @@ the PATCH expects them *nested* under `hydrationDetails` with different keys:
 Per-hydration-entry accept-list:
 
 - SObject-domain entries (`contextAttrHydrationDetails`): `sObjectDomain`,
-  `queryAttribute` only.
+  `queryAttribute`, and `childDetails` for a second hop (below).
 - Context-source entries (`contextAttrContextHydrationDetails`):
   `queryAttribute` (source `ContextAttribute` id), `parentAttributeMappingId`
   (source `ContextAttributeMapping` id) only.
 
 All other entry keys (`baseReference`, `contextAttrHydrationDetailId`,
-`mappedAttributeDataTypeInfo`, `childDetails`, …) are response-only.
+`mappedAttributeDataTypeInfo`, …) are response-only.
+
+**Relationship traversal (two hops).** This endpoint accepts the second hop on an
+attribute mapping that already exists, when `childDetails` wraps its list the way
+`hydrationDetails` does:
+
+```json
+"hydrationDetails": {
+  "contextAttrHydrationDetails": [
+    {
+      "sObjectDomain":  "Quote",
+      "queryAttribute": "OpportunityId",
+      "childDetails": {
+        "contextAttrHydrationDetails": [
+          { "sObjectDomain": "Opportunity", "queryAttribute": "Name" }
+        ]
+      }
+    }
+  ]
+}
+```
+
+This was the same on an active and an inactive version. The GET returns `childDetails`
+as a plain list; sent back as a plain list, or as one object, it was refused with
+`JSON_PARSER_ERROR` (tried on an active version). Not tried: more than two hops, a new
+attribute mapping, or the `context-definitions/{id}/context-mappings` PATCH
+[Measured: 2026-12-24, 264, scratch].
+
+**One kind of hydration per context mapping.** A context mapping cannot hold both
+SObject and `CONTEXT` hydration. Adding an SObject-hydrated row to a mapping that has
+`CONTEXT` ones is refused by the Connect and the SObject POST: `INVALID_INPUT:
+"Context Mapping … cannot have both SObject and Context hydration infos"`. The
+error names the whole context mapping, not one node mapping
+[Measured: 2026-12-24, 264, scratch].
 
 **Inherited-row rule:** GET rows with `baseReference` containing `__stdctx/`
 are inherited from the standard base. Re-emitting them raises
 `INVALID_INPUT: "An Inherited mapping for ContextAttribute: <name> already
-exists…"`. Filter them out before the merge. See `_is_inherited_row`.
+exists…"` [Measured: 2026-12-24, 264, scratch]. Filter them out before the merge.
+See `_is_inherited_row`.
 
 **Verb rule:** the endpoint accepts both `POST` (new node mappings) and
 `PATCH` (existing ones). The primary caller inspects each node mapping —
@@ -205,9 +259,35 @@ for attribute-mapping edits. The typical fields:
 }
 ```
 
-Active-version behavior: **BLOCKED**. Setting `isDefault` on an active
-version fails with `RECORD_UPDATE_FAILED: "Cannot modify/delete an active
-context definition"`. Deactivate first.
+Active-version behavior: **BLOCKED**. Setting `isDefault` or `description` on an
+active version fails with `RECORD_UPDATE_FAILED: "Cannot modify/delete an active
+context definition"`. Deactivate first [Measured: 2026-12-24, 264, scratch].
+
+**Send `isDefault` on every PATCH of the default mapping.** On an inactive version, a
+body that left it out returned HTTP 200 and cleared the default; activating the
+version then failed with `DATA_MAPPING_NOT_FOUND` [Measured: 2026-12-24, 264, scratch].
+
+---
+
+### Connect POST / PATCH `context-node-mappings/{id}/context-attribute-mappings`
+
+The granular surface: rows of one node mapping, in a `contextAttributeMappings` list
+of the same entry shape as above. `{id}` is the **node mapping** id. All of this was
+measured with one row per call, and was the same on an active and an inactive version
+[Measured: 2026-12-24, 264, scratch].
+
+- **POST** adds a row, with its hydration. Siblings are kept.
+- **PATCH** can change `contextInputAttributeName`, and can add hydration to a row
+  that has none. A row sent without `hydrationDetails` **keeps** its binding here,
+  unlike on the `context-node-mappings` PATCH. An empty hydration list changes nothing.
+- **PATCH cannot re-point a row that is already bound**: `INVALID_INPUT: "The context
+  mapping can only have one ContextSObjectHydrationInfo object…"`, with or without the
+  hydration detail id. `isDeleteExistingHydrationDetail` is an unrecognized field.
+- The item path (`…/context-attribute-mappings/{id}`) has GET and DELETE; a PATCH of it
+  returns 405.
+
+To re-point a bound row, see
+[SObject REST PATCH `sobjects/ContextAttrHydrationDetail/{id}`](#sobject-rest-patch-sobjectscontextattrhydrationdetailid).
 
 ---
 
@@ -220,7 +300,8 @@ Used to flip `IsTransient` on an existing `ContextAttribute`:
 ```
 
 Active-version behavior: **BLOCKED** — same
-`RECORD_UPDATE_FAILED` error as the Connect mapping PATCH. Deactivate first.
+`RECORD_UPDATE_FAILED` error as the Connect mapping PATCH. Deactivate first
+[Measured: 2026-12-24, 264, scratch].
 
 ---
 
@@ -229,11 +310,11 @@ Active-version behavior: **BLOCKED** — same
 Used to set/clear `MappedContextDefinition` on a node mapping:
 
 ```json
-{ "MappedContextDefinition": "11O…" }   /* or null to clear */
+{ "MappedContextDefinition": "AssetContext__stdctx" }   /* a developer name; null clears it */
 ```
 
 Active-version behavior: **ALLOWED** (silent success on null→value,
-value→value, value→null).
+value→value, value→null) [Measured: 2026-12-24, 264, scratch].
 
 ---
 
@@ -258,56 +339,77 @@ the same-domain concept the Connect PATCH expresses via nested
 confuse the two.** Emitting `mappedField` on the Connect endpoint raises
 `JSON_PARSER_ERROR`.
 
+On 264 this was the body that bound a two-hop traversal: a `ContextAttributeMapping`
+with `ContextNodeMappingId`, `ContextAttributeId` and `ContextInputAttributeName`,
+then two `ContextAttrHydrationDetail` rows with `ContextAttributeMappingId`,
+`ObjectName` and `QueryAttribute`, the second also with `ParentHydrationDetailId`
+[Measured: 2026-12-24, 264, scratch].
+
 Active-version behavior: **ALLOWED** (POST of new artifacts is on the
-active-version allow-list, universally).
+active-version allow-list) [Measured: 2026-12-24, 264, scratch].
+
+---
+
+### SObject REST PATCH `sobjects/ContextAttrHydrationDetail/{id}`
+
+The smallest way to re-point one existing binding at another field of the same object:
+
+```json
+{ "QueryAttribute": "BillingPostalCode" }
+```
+
+The attribute mapping id and the hydration detail id are both kept. Two other ways also
+work: the `context-node-mappings` PATCH with that one row and its full hydration (new
+hydration id), or a DELETE of the `ContextAttributeMapping` row and then the granular
+POST (new ids). All three were read back on an active and an inactive version
+[Measured: 2026-12-24, 264, scratch].
+
+**Finding the id.** Do not list this object with SOQL: an unfiltered query, and one
+filtered on `ContextAttributeMappingId` or `Id`, returned no rows for rows that exist.
+Take the id from the Connect GET, use `COUNT(Id)` to test that a row exists, or read
+`sobjects/ContextAttrHydrationDetail/{id}` [Measured: 2026-12-24, 264, scratch].
 
 ---
 
 ## Active-version per-endpoint behavior matrix
 
-Live-verified on an active version (v67.0).
+Every row was measured on an active version [Measured: 2026-12-24, 264, scratch].
 
-| Endpoint                                                                    | On active           | Notes                                                                 |
-|-----------------------------------------------------------------------------|---------------------|-----------------------------------------------------------------------|
-| Connect `PATCH context-mappings/{id}/context-node-mappings` (attr-mappings) | ⚠ SILENTLY DESTRUCTIVE | `isSuccess:true` + wipes sibling `ContextAttributeMapping` rows not re-emitted. **Mitigated** by the sibling-merge in `_apply.py`, and a shape-violation now **blocks the PATCH** (raises before the wire; POST stays log-only). |
-| Connect `PATCH context-definitions/{id}/context-mappings` (mapping metadata) | BLOCKED             | `RECORD_UPDATE_FAILED`. Deactivate first.                             |
-| SObject REST `PATCH sobjects/ContextAttribute/{id}` (`IsTransient`)          | BLOCKED             | `RECORD_UPDATE_FAILED`. Deactivate first.                             |
-| SObject REST `PATCH sobjects/ContextNodeMapping/{id}` (`MappedContextDefinition`) | ALLOWED         | Silent success.                                                       |
-| Connect `POST context-definitions/{id}/context-tags` (add tag)               | ALLOWED             | INSERT of a new artifact.                                             |
-| SObject REST `POST sobjects/ContextAttributeMapping`                         | ALLOWED             | INSERT of a new artifact.                                             |
-| SObject REST `POST sobjects/ContextAttrHydrationDetail`                      | ALLOWED             | INSERT of a new artifact.                                             |
-| SObject REST `DELETE sobjects/ContextAttributeMapping/{id}`                  | ALLOWED             | Leaf-row delete.                                                      |
-| Connect `POST context-definitions/{id}/context-node-mappings` (new NM shell)| ALLOWED             | INSERT of a new artifact.                                             |
-| Connect `POST context-definitions/{id}/context-attributes` (new attr)       | ALLOWED             | INSERT of a new artifact.                                             |
+| Endpoint | On active | Notes |
+|---|---|---|
+| Connect `PATCH context-mappings/{id}/context-node-mappings` | ALLOWED | Omitted rows are kept; a row re-sent without `hydrationDetails` loses its binding. Recorded on v67.0 as deleting omitted rows ([details](#connect-patch-context-mappingsidcontext-node-mappings)). |
+| Connect `PATCH context-node-mappings/{id}/context-attribute-mappings` | ALLOWED | Input name, or hydration on a row that has none. Cannot re-point a bound row. |
+| Connect `PATCH context-definitions/{id}/context-mappings` (mapping metadata) | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first, and send `isDefault`. |
+| SObject REST `PATCH sobjects/ContextAttribute/{id}` (`IsTransient`) | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
+| SObject REST `PATCH` of a tag's `Title` or a mapping's `Description` | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
+| SObject REST `PATCH sobjects/ContextNodeMapping/{id}` (`MappedContextDefinition`) | ALLOWED | Silent success. |
+| SObject REST `PATCH sobjects/ContextAttributeMapping/{id}` (`Description`) | ALLOWED | |
+| SObject REST `PATCH sobjects/ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | ALLOWED | Re-points one binding. |
+| Connect `POST context-definitions/{id}/context-nodes`, `…/context-tags`, `…/context-mappings` | ALLOWED | INSERT of a new artifact. |
+| Connect `POST context-nodes/{id}/context-attributes` | ALLOWED | INSERT of a new artifact. |
+| Connect `POST context-mappings/{id}/context-node-mappings` (new shell) | ALLOWED | INSERT of a new artifact. |
+| Connect `POST context-node-mappings/{id}/context-attribute-mappings` | ALLOWED | INSERT of a new artifact. |
+| SObject REST `POST sobjects/ContextAttributeMapping`, `sobjects/ContextAttrHydrationDetail` | ALLOWED | INSERT of a new artifact. |
+| Connect or SObject REST `DELETE` of an attribute mapping or a node mapping | ALLOWED | An SObject REST delete of a node mapping removed its attribute mapping too. |
+| Connect or SObject REST `DELETE` of a node, attribute, tag or context mapping | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
+| Connect `DELETE context-definitions/{id}` | BLOCKED | `DEPENDENCY_EXISTS`. Deactivate first. |
 
 **Rule of thumb:** the platform lets you **INSERT** new artifacts on an
 active version (POST of nodes, attributes, mappings, tags, hydration-detail
-leaves), but many calls that **MODIFY / DELETE** an existing one are blocked.
-Known exceptions:
-
-1. `SObject REST PATCH sobjects/ContextNodeMapping/{id}` is silently
-   allowed (independent of the Connect PATCH block).
-2. The Connect node-mapping PATCH is not blocked. On v67.0 a partial payload was
-   recorded as a silent delete of the omitted rows. That did not reproduce on
-   264: no omitted row was lost, on an active or an inactive version. A row
-   re-sent without `hydrationDetails` did lose its field binding, with HTTP 200
-   [Measured: 2026-12-24, 264, scratch].
-3. `SObject REST DELETE sobjects/ContextAttributeMapping/{id}` (a leaf row) is
-   allowed. On 264, SObject REST also allowed an edit of that row's
-   `Description` and the delete of a `ContextNodeMapping` row, which removed its
-   attribute mapping too. Connect allowed both deletes
-   [Measured: 2026-12-24, 264, scratch].
+leaves), but many calls that **MODIFY / DELETE** an existing one are blocked:
+nodes, attributes, tags, context mappings and the definition itself are protected,
+node mappings and attribute mappings are not (deletes and edits measured on custom
+rows).
 
 **To add one attribute→field binding, prefer the granular op, not the PATCH.**
 `scripts/context_service/definition/mutate_context.py --add-mapping
 NODE.ATTR MAPPING SOBJECT_FIELD` posts a `ContextAttributeMapping` +
 `ContextAttrHydrationDetail` pair via SObject REST — both on the
 active-version INSERT allow-list, and it never touches sibling rows. This
-is the sanctioned way to bind an attribute on an **active** definition,
-and it is the **only** clean way to add a binding to a **root** node: the
-whole-body Connect PATCH cannot express a root mapping (its
-`mappedContextNodeId` is legitimately null — see the shell-fields section
-above) and the shape guard now refuses that PATCH before the wire.
+is the sanctioned way to bind an attribute on an **active** definition, on a
+root or a child node. It is not the only one: the `context-node-mappings` PATCH
+also added a row to a root node mapping, with `mappedContextNodeId` left out
+[Measured: 2026-12-24, 264, scratch].
 
 **Partial-failure repair.** The two POSTs are not atomic: a CAM can land while
 its `ContextAttrHydrationDetail` POST fails, leaving an *orphan CAM with no
@@ -333,12 +435,16 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 | `JSON_PARSER_ERROR: Unrecognized field "contextAttributeName"`          | Response-only mirror of `contextInputAttributeName`               | Use `contextInputAttributeName` on writes |
 | `JSON_PARSER_ERROR: Unrecognized field "mappedField"`                   | SObject REST field emitted on Connect PATCH                       | Use nested `hydrationDetails.contextAttrHydrationDetails[{sObjectDomain,queryAttribute}]` on Connect |
 | `JSON_PARSER_ERROR: Unrecognized field "contextNodeName"`               | Response-only field on node-mapping shell                         | Use `contextNodeId` + `sObjectName` |
-| `INVALID_DEFINITION: "Invalid mapping for given context"`               | Node-mapping shell missing a required id, or the payload references an artifact the definition doesn't know about | Always include the three structural fields — `contextNodeId`, `contextNodeMappingId`, `sObjectName`. Add `mappedContextNodeId` **only for a child** node-mapping (it points at the parent); a **root** node-mapping's is legitimately null, so omit it there. Verify ids against a fresh `fetch_detail`. For a root binding, skip the PATCH entirely and use the granular `--add-mapping` op. |
+| `INVALID_DEFINITION: "Invalid mapping for given context"`               | Node-mapping shell missing a required id, or the payload references an artifact the definition doesn't know about | Always include the three structural fields — `contextNodeId`, `contextNodeMappingId`, `sObjectName`. A **root** node-mapping's `mappedContextNodeId` is legitimately null, so omit it there. If the message goes on to say the `sObjectName` and `sObjectDomain` must match, send `sObjectDomain` on the hydration entry (seen on the granular `context-attribute-mappings` PATCH) [Measured: 2026-12-24, 264, scratch]. Verify ids against a fresh `fetch_detail`. |
 | `INVALID_INPUT: "An Inherited mapping for ContextAttribute: <name> already exists…"` | Re-emitted an inherited (`baseReference` contains `__stdctx/`) attribute mapping row | Filter inherited rows via `_is_inherited_row` before the merge |
 | `INVALID_DEFINITION: "Many-to-one mapping isn't allowed"`               | Two attributes binding to the same SObject field                  | Plan-authoring issue, not a payload issue — pick a different `sObjectField` or repurpose the existing binding |
 | `RECORD_UPDATE_FAILED: "Cannot modify/delete an active context definition"` | Modify/delete of an existing artifact on an active version    | Deactivate first (see A2 shared lifecycle guard); reactivate after |
 | `MAX_LIMIT_EXCEEDED: "Version already exists for this Context Definition"` | Attempted to insert a second `ContextDefinitionVersion`         | The version is a 1:1 singleton — deactivate/reactivate bumps `VersionNumber` in place; do not create a second version |
-| PATCH returns `isSuccess: true` but siblings vanish                     | Whole-body-replace semantics on Connect node-mapping PATCH        | Re-emit ALL existing children (P2 fix), or — to add a single binding — use the granular `mutate_context.py --add-mapping` op (SObject-REST POST pair, never touches siblings) instead of the PATCH |
+| A `context-node-mappings` PATCH returns 200 but a row it sent has no field binding | The row was sent without `hydrationDetails` [Measured: 2026-12-24, 264, scratch] | Re-send the row with its full `hydrationDetails`, or leave it out of the body |
+| `INVALID_INPUT: "The context mapping can only have one ContextSObjectHydrationInfo object…"` | A granular `context-attribute-mappings` PATCH tried to re-point a bound row [Measured: 2026-12-24, 264, scratch] | SObject REST PATCH of the row's `ContextAttrHydrationDetail` (`QueryAttribute`) |
+| `INVALID_INPUT: "Context Mapping … cannot have both SObject and Context hydration infos"` | Both kinds of hydration in one context mapping [Measured: 2026-12-24, 264, scratch] | Put them in separate context mappings |
+| `DATA_MAPPING_NOT_FOUND` on activation after a mapping edit | A `context-mappings` PATCH left out `isDefault` and cleared the default [Measured: 2026-12-24, 264, scratch] | PATCH the mapping with `isDefault` before activating |
+| PATCH returns `isSuccess: true` but siblings vanish | Recorded on 262 / v67.0 for the `context-node-mappings` PATCH; not reproduced on 264 [Measured: 2026-12-24, 264, scratch] | Re-emit every existing custom row with its hydration, or add a single binding with `mutate_context.py --add-mapping` (SObject REST POST pair, never touches siblings) |
 
 ---
 
@@ -355,8 +461,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 - **Sibling merge:** `_merge_existing_attribute_mappings` in `_apply.py` —
   the write side of the P2 fix. Given a plan payload with `contextMappings`
   and a `detail` snapshot, folds every existing non-inherited sibling back
-  into the PATCH so the whole-body-replace endpoint sees a complete child
-  set.
+  into the PATCH so the body names the complete custom child set.
 - **Primary builder (write-shape source of truth):**
   `_payload.translate_mapping_rules` — the plan→PATCH translator, whose
   emitted shape is what this doc describes. Any change to accept-shape rules
@@ -368,7 +473,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   version it deactivates first when `deactivate_before=True` was passed to
   `apply_plan`, and otherwise raises. It does not cover the
   `context-node-mappings` PATCH, which is allowed on an active version.
-- **Destructive-PATCH block:** in `_apply_mapping_updates` (`_apply.py`), a
+- **Shape-violation block:** in `_apply_mapping_updates` (`_apply.py`), a
   non-empty shape-check `violations` list on `verb == "PATCH"` raises
   `ContextClientError` before `self.t.request(verb, …)` — refusing to fire a
   post-merge body the platform would reject. POST-verb violations remain
