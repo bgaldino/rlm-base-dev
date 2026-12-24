@@ -141,8 +141,8 @@ private class RLM_MFG_OrderToServiceContractTest {
 
     @isTest
     static void moreThanOneRequest_isRefusedAndCreatesNothing() {
-        // This order succeeds on its own (singleParentLine_createsContractAndLine), so the
-        // refusal can only come from the request count.
+        // A real order with a service contract line passes every check on the request itself,
+        // so the refusal can only come from the request count.
         Id orderId = buildScenario(1);
 
         String message;
