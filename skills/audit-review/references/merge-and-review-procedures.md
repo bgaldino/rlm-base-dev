@@ -145,3 +145,25 @@ Refute false positives (with evidence) rather than changing correct code — but
 reply, and resolve the thread once the point is settled. This matters most on branches
 headed for `main`, which mirror to the internal Salesforce repo for audit: a left-open
 thread is a finding the audit will re-raise.
+
+### Manual commands for a review round
+
+The reply, reaction, thread list and resolve calls of the steps above, ready to run when you do a round
+without `scripts/ai/pr_review.py`. Moved here from `SKILL.md` → *The process*.
+
+```bash
+# in-thread reply to a review comment (pull_number IS in the path — GitHub's documented endpoint)
+gh api --method POST repos/<owner>/<repo>/pulls/<n>/comments/<comment_id>/replies -f body="…"
+# 👍 a valid comment (Reactions API is GA — standard Accept header; quote +1 for the shell)
+gh api --method POST repos/<owner>/<repo>/pulls/comments/<comment_id>/reactions \
+  -H "Accept: application/vnd.github+json" -f content="+1"
+# list review threads (repository-wrapped + paginated) — loop on endCursor until hasNextPage is false
+gh api graphql -f query='query($o:String!,$r:String!,$n:Int!,$after:String){
+  repository(owner:$o,name:$r){ pullRequest(number:$n){
+    reviewThreads(first:100, after:$after){
+      pageInfo{ hasNextPage endCursor }
+      nodes{ id isResolved comments(first:1){ nodes{ databaseId path line } } } } } }' \
+  -f o=<owner> -f r=<repo> -F n=<n>
+# resolve a thread (REST cannot)
+gh api graphql -f query='mutation($tid:ID!){ resolveReviewThread(input:{threadId:$tid}){ thread{ isResolved } } }' -f tid=<thread_id>
+```
