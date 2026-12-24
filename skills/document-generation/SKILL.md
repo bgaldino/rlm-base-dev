@@ -103,8 +103,8 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 | Dynamic images (`IMG_` tokens) | [dynamic-images.md](references/dynamic-images.md) |
 | Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md) |
 | Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](references/large-files-and-limits.md) |
-| What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions; live shape and operators: `data-processing-engine/references/context-service-transforms.md`), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
-| Format currency (or other values) in Context Service tokens with an Apex transform plug-in (`ind_docgen_api.OpenInterface`), with a tested example | `examples/RLM_DocGenCurrencyTransform.cls`, `examples/RLM_DocGenCurrencyTransformTest.cls`; contract in `skills/data-processing-engine/references/context-service-transforms.md` |
+| What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
+| Context Service transforms, filters, DPE totals, or formatting values with an Apex plug-in | `../data-processing-engine/references/context-service-transforms.md`; example `examples/RLM_DocGenCurrencyTransform.cls` |
 
 ## Validation Checks
 
@@ -124,18 +124,8 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
 `.docx` carries, headers and footers included, before anything is uploaded.
 
-### Read the generated output, not the status
-
-With a Context Service template, a section that renders **empty while the process reports `Success`** is the
-failure signature: a transformation that joined nothing, a section name the transformed JSON does not carry,
-or a token that does not match the node. Download the document and read it, and compare the row counts with a
-SOQL count. To see what the template actually receives, point a throwaway `ind_docgen_api.OpenInterface`
-plug-in at the template and return the token data as text (its `invokeMethod` must return `Boolean`; DML in it
-fails silently). See `data-processing-engine/references/context-service-transforms.md`.
-
-`docgen_template_manage.py create/upload/replace` create and verify the `DocumentTemplateContentDoc` link;
-`update` on an active template needs `--reactivate` (it deactivates, edits and reactivates, since an active
-template's fields are read-only); `status` shows the context fields.
+A Context Service section that renders empty while the process reports `Success` is a failure, not a pass: read
+the output (`references/troubleshooting.md` → Read the generated output).
 
 ### Org read-back
 
@@ -143,8 +133,7 @@ Use the SF CLI alias (`<sf_alias_or_username>`) for `--org` and `--target-org`. 
 success line is not the check.
 
 - **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
-  For a Context Service template, `create` and `update` also take `--context-definition`, `--context-mapping`,
-  `--context-filter`, `--context-transformation` and `--custom-class`; `update` needs the template deactivated first.
+  Context Service options (`--context-*`): `references/troubleshooting.md`.
   Wait for: none (synchronous). Run
   `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed

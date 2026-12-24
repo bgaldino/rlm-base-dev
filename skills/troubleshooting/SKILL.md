@@ -76,7 +76,7 @@ above resolve inside it.
 | `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
-| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
+| `references/feature-and-transaction-errors.md` | DocGen (including an empty section with status `Success`), UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
 | [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md) | `sf`, `node` or an org alias is not found, `INVALID_AUTH_HEADER`, `NonScratchOrgError`, CumulusCI on the wrong Python, Chrome or ChromeDriver errors |
 | [`large-deal-preprocess-reference.md`](references/large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 
@@ -214,16 +214,6 @@ behavior, the `PreprocessingStatus` decode, and tax-skip — read
 **`troubleshooting/references/large-deal-preprocess-reference.md`**.
 
 ---
-
-## DocGen output empty but status Success
-
-A Context Service DocGen section that renders no rows while the run reports `Success` is the failure
-signature, not a pass. Read the output document. Usual causes: the transformation joins on a value that does
-not match (a child's parent reference hydrates to the parent record **Id**, so join on an Id attribute, not
-the name); the DPE is not linked to the context definition (explicit error "not associated"; fix with
-`scripts/context_service/definition/link_transformation.py`); the section name is not one the transformed JSON
-carries (`relatedRecords` renders, `children` does not). Detail:
-`skills/data-processing-engine/references/context-service-transforms.md`.
 
 ## Validation Checks
 
