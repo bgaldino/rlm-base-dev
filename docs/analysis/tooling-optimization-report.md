@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **344** Markdown files under `skills/`
+- Skills inventoried: **351** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -50,6 +50,7 @@
 - `skills/asset-lifecycle-changes/references/prices-renewals-credits.md`
 - `skills/asset-lifecycle-changes/references/verification.md`
 - `skills/audit-review/SKILL.md`
+- `skills/audit-review/references/branch-scope-check.md`
 - `skills/audit-review/references/external-review-briefing.md`
 - `skills/audit-review/references/merge-and-review-procedures.md`
 - `skills/billing-operations/SKILL.md`
@@ -280,6 +281,8 @@
 - `skills/rate-management/references/verification.md`
 - `skills/release-enablement/SKILL.md`
 - `skills/release-enablement/references/authoring-patterns.md`
+- `skills/release-enablement/references/auto-gen-plan.md`
+- `skills/release-enablement/references/new-release-and-history.md`
 - `skills/release-enablement/references/resume-enablement-work.md`
 - `skills/renewal-asset-creation/SKILL.md`
 - `skills/repo-integration/SKILL.md`
@@ -339,6 +342,10 @@
 - `skills/sfdmu-data-plans/references/validation-tools.md`
 - `skills/skill-authoring/SKILL.md`
 - `skills/skill-authoring/references/cursor-rules-and-consumption.md`
+- `skills/skill-authoring/references/front-matter.md`
+- `skills/skill-authoring/references/org-read-back.md`
+- `skills/skill-authoring/references/registration.md`
+- `skills/skill-authoring/references/structure.md`
 - `skills/todo-tracker/SKILL.md`
 - `skills/toolchain/SKILL.md`
 - `skills/toolchain/references/managed-workstations.md`

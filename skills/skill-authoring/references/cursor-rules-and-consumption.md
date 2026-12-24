@@ -52,7 +52,7 @@ client smoke tests below; they do not establish native client discovery.
 
 1. **Discovery from repository entry points**
    - Parse the entry point's YAML frontmatter. Check that `name` matches the
-     directory and that both fields meet the [constraints](../SKILL.md#discovery-metadata). Read the
+     directory and that both fields meet the [constraints](front-matter.md#discovery-metadata). Read the
      description alone to confirm it identifies when to choose this skill.
    - For a **top-level skill**: confirm the generated `AGENTS.md` Skill Index lists its
      name and the router links it (`generate_skill_manifest.py --check` and the skill
@@ -106,7 +106,7 @@ Before committing a new or materially changed skill:
 4. **Its needs are honest.** A step that runs a repository script needs the repository's files
    (plugin or clone); a step that runs `cci` or the build harness, with no stated
    alternative, needs a clone with the build toolchain. The rule is under
-   [Index metadata](../SKILL.md#index-metadata), and
+   [Index metadata](front-matter.md#index-metadata), and
    `python scripts/ai/propose_skill_doors.py` gives a first pass.
 
 These are static checks. They do not show that a client discovers the installed skill; record a
