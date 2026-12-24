@@ -100,8 +100,9 @@ python scripts/erd/build_erds.py
 
 Then sweep the figures out of the **four** docs that restate them —
 `docs/erds/README.md`, `skills/revenue-cloud-data-model/SKILL.md`,
-`scripts/ai/README.md`, and `skills/schema-validation/SKILL.md` with its
-`references/` (not the dated `verification-history.md`). All four carry object and field counts with no
+`scripts/ai/README.md`, and
+`skills/schema-validation/SKILL.md` (both skills' `references/` too, but not dated history such
+as `verification-history.md`). All four carry object and field counts with no
 generator behind them, so they go stale silently. The 262→264 refresh swept the first
 two and `skills/schema-validation/SKILL.md` and **missed `scripts/ai/README.md`**, leaving `query_erd.py stats`
 printing 264 figures while its own README described 262 — so sweep by grepping the
@@ -118,7 +119,7 @@ counts under it were wrong — and not merely stale, since those counts are byte
 have caught that. Full account:
 [`doc-consistency/references/erd-count-drift.md`](../../doc-consistency/references/erd-count-drift.md).
 
-All four docs above are covered, `scripts/ai/README.md` included — its citation wraps
+All four docs above are covered (of `schema-validation`, `SKILL.md` only), `scripts/ai/README.md` included — its citation wraps
 mid-phrase (`263` / `objects, 4,292 platform fields, 1,050 verified relationship edges`),
 so the check matches over a sliding window rather than per line, and **each site must
 still state a triple**: asking only whether *any* site matched let that file carry wrong

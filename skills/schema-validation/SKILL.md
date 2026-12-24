@@ -100,14 +100,14 @@ count sweep. In order:
 7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
    by exactly the release's removals.
 
-Then sweep the old figures out of the **four** docs that restate them (`docs/erds/README.md`,
-`skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file with its references) by grepping the outgoing
-numbers, and run `python tests/test_erd_doc_counts.py`, which gates part of that sweep. **A domain's object count and a diagram's
-entity count are different numbers**; never read one off the other.
+Then sweep old figures from the **four** docs that restate them (`docs/erds/README.md`,
+`skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file; both skills' `references/` too,
+not dated history like `verification-history.md`): grep the outgoing numbers, then run
+`python tests/test_erd_doc_counts.py`, which gates part of it. **A domain's object count and a diagram's entity count
+are different numbers**; never read one off the other.
 
 Read [`reconcile-behaviour.md`](references/reconcile-behaviour.md) before any `--patch` run, or when a describe errors
-or reads not found: what `--patch` corrects (existing fields too) and what stays a hand edit, the retries and aborts,
-and the evidence. Its rules:
+or reads not found: what `--patch` corrects (existing fields too), retries, aborts and evidence. Its rules:
 
 - Run a live reconcile as a System Administrator on a full build of the release: a restricted user's run records that
   user's access as schema.
