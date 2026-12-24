@@ -13,7 +13,8 @@ Eleven SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger E
 **Do not load these plans into an org that holds the qb or q3 data yet.** One org is meant to be able to hold both, but
 the shared records are not reconciled. Both sides write some of the same records with
 different values (currency rates, tax and accounting records, fulfillment steps), so the later load changes the
-earlier one's data. `mfg-dro` also deletes every fulfillment workspace item in the org before it loads its own.
+earlier one's data, or fails: the platform rejects a second ledger account with the same code. `mfg-dro` also deletes
+every fulfillment workspace item in the org before it loads its own.
 `python scripts/ai/check_sfdmu_layering.py --list` prints every conflict.
 
 ## Plans and load order
@@ -37,9 +38,11 @@ Objects, operations, keys and record counts are in each plan's README.
 
 `deploy_billing_id_settings` finds its records by name or account code: the billing treatment
 `Billing Treatment - USA - Advance`, the legal entity `Default Legal Entity - US`, the tax treatment `Default Tax Policy`
-and accounts 1100, 4600, 4610, 8500 and 8510. Billing treatments load as Draft and `activate_billing_records` activates them, so it has to run first. A missing or
-inactive record fails that deploy, so don't rename them.
-`tests/test_mfg_billing_names.py` checks all of them against these plans.
+and accounts 1100, 4600, 4610, 8500 and 8510. Billing treatments load as Draft, so run
+`activate_billing_records` first. A missing or inactive record fails that deploy, so don't rename them.
+Payment terms load as Draft too. This deploy does not read them, but a build runs `activate_default_payment_term` just
+before `activate_billing_records`, so do the same.
+`tests/test_mfg_billing_names.py` checks every looked-up record against these plans.
 
 `mfg-billing/SequencePolicies.json` holds the US invoice and credit memo numbering policies, in the format
 `create_sequence_policies` reads. SFDMU does not load it, and no task points at it yet: pass `-o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`.

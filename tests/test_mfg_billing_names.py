@@ -104,10 +104,17 @@ for obj, where in lookups:
 print("Account names")
 # The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is
 # sent. A CSV name that differs never matches on a reload, so the load sends the account again and the
-# platform rejects the duplicate code.
-accounts = rows(MFG / "mfg-billing/GeneralLedgerAccount.csv")
+# platform rejects the duplicate code. Name "is a combination of the accounting code and the account name"
+# and is not createable [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-generalledgeraccount.md].
+accounts = created(MFG / "mfg-billing", "GeneralLedgerAccount")
 check("every account's Name is its code and accounting name",
       [r["Name"] for r in accounts if r["Name"] != f"{r['AccountingCode']} {r['AccountingName']}"], [])
+names = {r["Name"] for r in accounts}
+posting_rules = created(MFG / "mfg-billing", "GeneralLedgerAcctAsgntRule")
+check("the plan creates accounts and posting rules", bool(accounts) and bool(posting_rules), True)
+check("every posting rule's credit and debit account is one the plan creates",
+      [f"{r['Name']}: {side} {r[f'{side}GeneralLedgerAccount.Name']}" for r in posting_rules
+       for side in ("Credit", "Debit") if r[f"{side}GeneralLedgerAccount.Name"] not in names], [])
 
 print("Numbering policies")
 policies = json.loads((MFG / "mfg-billing/SequencePolicies.json").read_text(encoding="utf-8"))
