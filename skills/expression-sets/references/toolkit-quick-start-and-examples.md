@@ -1,6 +1,6 @@
 # Toolkit quick start, CCI tasks, timings and example overlays
 
-Progressive-disclosure sub-file of `skills/expression-sets/SKILL.md`. The full command for each need, the worked command sequence, the CCI task table, measured run times and the shipped overlay examples.
+Progressive-disclosure sub-file of `skills/expression-sets/SKILL.md`. The full command for each need, the worked command sequence, the CCI task tables, measured run times and the shipped overlay examples.
 
 ## <a name="running-the-tools"></a>Running the tools (agents, sandboxes, long procedures)
 
@@ -149,6 +149,26 @@ Common options on the mutation tasks: `dry_run` (log without mutating),
 `skip_validation` (bypass the pre-flight — avoid), `normalize_html_entities`
 (default true — leave on), `activate_after_import`/`activate_after_apply`,
 `cascade_deactivate_procedure_plan`, `max_wait_seconds`/`poll_interval_seconds`.
+
+### Other CCI tasks that write to expression sets
+
+Except for the operations of `manage_expression_sets` that only read, these write as soon as they run.
+`apply_approval_flags_overlay` and `import_cml` take `dry_run`, and the deploy tasks take CumulusCI's
+`check_only`, which validates without saving. The others have no preview.
+
+| Task | What it writes |
+|---|---|
+| `manage_expression_sets` | Lists by default (`operation: list`; `query` and `list_versions` also only read). With `-o operation activate_version`, `deactivate_version`, `activate_versions` or `deactivate_versions` it changes versions. The two bulk operations take every version in `metadata_path` when `version_full_names` is not set. |
+| `activate_expression_sets`, `deactivate_expression_sets` | Activate or deactivate the versions in `force-app/main/default/expressionSetDefinition`. |
+| `activate_prm_expression_sets`, `deactivate_prm_expression_sets` | The same for `unpackaged/post_prm_pricing/expressionSetDefinition`. |
+| `activate_procedure_plan_expression_sets` | Activates `RLM_Price_Distribution_Procedure_V1`. |
+| `deploy_expression_sets` | Deploys the definitions in `force-app/main/default/expressionSetDefinition`. |
+| `activate_and_deploy_expression_sets` | Deploys the same definitions with `Draft` changed to `Active`, adds the approval steps to `RLM_DefaultPricingProcedure` when the `approvals` flag is on, then reads the versions back. |
+| `deploy_post_prm_pricing_expression_sets` | Deploys the PRM pricing definitions. |
+| `deploy_post_procedureplans`, `deploy_full` | Deploy a whole folder that includes expression set definitions. |
+| `reconfigure_pricing_discovery` | Sets the context definition, rank and start date of `Salesforce_Default_Pricing_Discovery_Procedure`, deactivating an active version and reactivating it after. Where that set does not exist, activates `RLM_DefaultPricingDiscoveryProcedure` instead. |
+| `apply_approval_flags_overlay` | `apply_expression_set_overlay` with the approval-flags overlay, on `RLM_DefaultPricingProcedure`. For an org that is already built. |
+| `import_cml` | Creates or updates the expression set of a constraint model, with its context definition link, constraints and model text, from `data_dir`. See [`expression-set-types.md`](expression-set-types.md) and the `constraint-models` skill. |
 
 ## Performance Expectations
 

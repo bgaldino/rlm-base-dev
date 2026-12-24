@@ -576,11 +576,12 @@ It compares wording, not meaning. These show only in the text count and its `--v
 - a reworded sentence that now says the opposite;
 - a deleted table row whose names are used elsewhere in the skill;
 - a number that changed or went, such as a limit, whether or not its old value is still in another place;
-- a name that left the rule that needed it and stays somewhere else.
+- a name that left the rule that needed it and stays somewhere else;
+- a name that stays only as a word in prose, such as `Status` in "Status is set".
 
 A name is kept only as itself: `--org-name` does not stand in for `--org`. It does count as kept where it is
 one part of a longer path, `Object.Field` or `task:option`, so losing `Status` while `Order.Status` stays
-is not reported.
+is not reported. A folder name with a trailing slash, `docs/more/`, is kept by any path below that folder.
 
 A new skill has nothing to be compared with, so it is not examined.
 

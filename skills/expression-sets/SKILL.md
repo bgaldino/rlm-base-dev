@@ -9,7 +9,7 @@ metadata:
   area: configuration
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -143,7 +143,7 @@ the delete task also needs `-o confirm true`. `--target-org` is the *SF CLI* ali
 | Pre-flight a JSON file offline | `scripts/ai/validate_expression_set.py` |
 
 <a name="quick-start"></a>Full command lines, a worked sequence (export to label
-check), the CCI task table, run times, agent sandboxes, example overlays,
+check), the CCI task tables, run times, agent sandboxes, example overlays,
 source files and doc links:
 [`toolkit-quick-start-and-examples.md`](references/toolkit-quick-start-and-examples.md).
 
