@@ -91,7 +91,8 @@ checkout: two builds in one checkout share the paths the script reverts.
 
 When automating, **poll for completion** rather than assuming success, and gate any
 follow-up action (opening a PR, notifying) on the exit status: `0` success, `10` build
-failure, `20` configuration error, `30` resume blocked, `2` unknown option.
+failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped by
+Ctrl-C or `kill`.
 
 ## Notes / guardrails
 

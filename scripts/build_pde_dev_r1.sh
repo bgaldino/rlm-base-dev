@@ -33,8 +33,8 @@
 #   CLEAN_BUILD_ARTIFACTS=true   require/clean post_ux + datasets build churn
 #
 # Exit codes are the harness's: 0 success, 10 build failure, 20 configuration
-# error (also this script's own checks), 30 resume blocked; 2 is an option the
-# harness does not know.
+# error (also this script's own checks), 30 resume blocked, 2 an option the
+# harness does not know. 130 means the build was stopped (Ctrl-C, kill).
 #
 set -euo pipefail
 
@@ -61,6 +61,24 @@ for arg in "$@"; do
     exit 0
   fi
 done
+
+if [[ -z "${PYTHON:-}" ]]; then
+  PYTHON=python3
+  if [[ -x .venv/bin/python ]]; then PYTHON=.venv/bin/python; fi
+fi
+python_rc=0
+"$PYTHON" -c 'import signal, sys, yaml; sys.exit(3 if signal.getsignal(signal.SIGINT) == signal.SIG_IGN else 0)' \
+  2>/dev/null || python_rc=$?
+if [[ $python_rc -eq 3 ]]; then
+  # Started with "&" from a script or an agent's shell, this inherits an ignored
+  # SIGINT, and so would the harness: nothing could then stop the build cleanly.
+  # bash cannot restore an inherited ignore, so start again with the default.
+  exec "$PYTHON" -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp("bash", ["bash", *sys.argv[1:]])' "scripts/${BASH_SOURCE[0]##*/}" "$@"
+elif [[ $python_rc -ne 0 ]]; then
+  die "${PYTHON} cannot run the build harness (it needs PyYAML). Set PYTHON to an interpreter that has it."
+fi
 
 # Earlier versions of this script read these. Ignoring one would build a different
 # org from the one asked for.
@@ -105,13 +123,6 @@ for arg in "$@"; do
   esac
 done
 
-if [[ -z "${PYTHON:-}" ]]; then
-  PYTHON=python3
-  if [[ -x .venv/bin/python ]]; then PYTHON=.venv/bin/python; fi
-fi
-"$PYTHON" -c 'import yaml' 2>/dev/null ||
-  die "${PYTHON} cannot run the build harness (it needs PyYAML). Set PYTHON to an interpreter that has it."
-
 changes=""
 if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
   changes="$(artifact_changes)" || die "git status failed, so ${ARTIFACT_PATHS[*]} cannot be checked for your edits."
@@ -132,7 +143,8 @@ fi
 # reported as a success.
 rc=130
 finish() {
-  trap '' PIPE
+  # Nothing may cut the revert short: not a second Ctrl-C, not a closed terminal.
+  trap '' INT TERM HUP PIPE
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
     if ! changes="$(artifact_changes)"; then
@@ -167,13 +179,12 @@ trap finish EXIT
 harness_pid=""
 stopping=false
 interrupt_harness() {
-  if [[ -z "$harness_pid" ]]; then exit 130; fi
   # Signal before printing: the terminal may be gone.
   trap '' PIPE
-  if [[ "$stopping" == "false" ]]; then
-    stopping=true
+  if [[ "$stopping" == "false" && -n "$harness_pid" ]]; then
     kill -INT -- "-${harness_pid}" 2>/dev/null || true
   fi
+  stopping=true
   log "Stopping the harness; waiting for the running step to clean up."
 }
 trap interrupt_harness INT TERM HUP
@@ -183,13 +194,20 @@ set -m
 # -u: without it, output sent to a file or a pipe shows nothing for minutes.
 # /dev/null: a background process group that read the terminal would be suspended.
 "$PYTHON" -u scripts/build_harness/harness.py "$MODE" --run-id "$RUN_ID" --scenario "$SCENARIO" --keep-orgs "$@" </dev/null &
-harness_pid=$!
 set +m
+# bash 3.2 loses a signal sent to a process it has only just started. Until
+# harness_pid is set the handler only notes the signal, and it is passed on below.
+# The pause ignores Ctrl-C, which would otherwise end it, and the script with it.
+(trap '' INT TERM HUP; sleep 0.2) || true
+harness_pid=$!
+if [[ "$stopping" == "true" ]]; then kill -INT -- "-${harness_pid}" 2>/dev/null || true; fi
 # A signal ends wait early, so wait again until the harness is gone.
 while :; do
   harness_rc=0
   wait "$harness_pid" || harness_rc=$?
   kill -0 "$harness_pid" 2>/dev/null || break
 done
+# wait may have returned the signal's status instead of the harness's.
+if [[ "$stopping" == "true" && $harness_rc -ne 0 ]]; then harness_rc=130; fi
 rc=$harness_rc
 exit "$rc"

@@ -54,7 +54,7 @@ scenarios file with `build-harness` directly.
 3. The flags are **build only**. The harness writes them into the run's own copy of
    `cumulusci.yml`; the one in the checkout is never edited.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `10`
-   build failure, `20` configuration error, `30` resume blocked, `2` unknown option), not on the visible
+   build failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped by Ctrl-C or `kill`), not on the visible
    log tail, which a terminal can cut off on a long build. The full log is
    `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`.
 5. The build regenerates files under `unpackaged/post_ux/` and writes to

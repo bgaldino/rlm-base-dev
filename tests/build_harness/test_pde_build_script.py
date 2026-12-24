@@ -12,6 +12,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,10 @@ TRACKED = "unpackaged/post_ux/page.xml"
 
 # Records its arguments, leaves the churn a build leaves, and exits as told.
 STUB = """#!/usr/bin/env bash
-if [[ "$1" == "-c" ]]; then exit "${STUB_IMPORT_RC:-0}"; fi
+if [[ "$1" == "-c" ]]; then
+  if [[ -n "${STUB_IMPORT_RC:-}" ]]; then exit "$STUB_IMPORT_RC"; fi
+  exec "$REAL_PYTHON" "$@"
+fi
 printf '%s\\n' "$@" > "$STUB_ARGS"
 echo built > unpackaged/post_ux/page.xml
 echo new > unpackaged/post_ux/new.xml
@@ -77,7 +81,7 @@ def _command(repo: Path, *args: str, **env: str) -> "dict[str, Any]":
     return {
         "args": ["bash", str(repo / "scripts" / SCRIPT.name), *args],
         "cwd": repo.parent,
-        "env": {**clean, "PYTHON": str(stub), "STUB_ARGS": str(recorded), **env},
+        "env": {**clean, "PYTHON": str(stub), "REAL_PYTHON": sys.executable, "STUB_ARGS": str(recorded), **env},
         "text": True,
     }
 
@@ -151,21 +155,23 @@ def test_the_harness_exit_code_is_the_scripts_and_churn_is_reverted(repo: Path, 
     assert _git(repo, "status", "--porcelain") == ""
 
 
-@pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "HUP, output closed"])
+@pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "HUP, output closed",
+                                  "TERM, SIGINT ignored"])
 def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: str) -> None:
     """"terminal" is Ctrl-C, sent to the script's process group; the others reach the script alone.
 
     "HUP, output closed" is a closed terminal: whatever the script prints then fails.
+    "TERM, SIGINT ignored" is a build a non-interactive shell started with "&".
     """
     hanging, stopped = repo.parent / "hanging", repo.parent / "stopped"
     process = subprocess.Popen(
         **_command(repo, RUN_ID="pde-demo", STUB_HANG=str(hanging), STUB_STOPPED=str(stopped),
                    STUB_CHECKPOINT=CHECKPOINT),
         stdout=subprocess.PIPE,
-        # Its own process group, with SIGINT at its default: a background shell hands
-        # its children an ignored SIGINT, which bash cannot take back.
+        # Its own process group, and a SIGINT that does not depend on how pytest was started.
         start_new_session=True,
-        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+        preexec_fn=lambda: signal.signal(
+            signal.SIGINT, signal.SIG_IGN if stop.endswith("ignored") else signal.SIG_DFL),
     )
     deadline = time.monotonic() + 30
     while not hanging.exists() and time.monotonic() < deadline:
@@ -180,7 +186,7 @@ def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: s
         if stop.startswith("terminal"):
             os.killpg(process.pid, signal.SIGINT)
         else:
-            os.kill(process.pid, getattr(signal, f"SIG{stop}"))
+            os.kill(process.pid, getattr(signal, "SIG" + stop.split(",")[0]))
         if stop == "terminal twice":
             time.sleep(0.2)
             os.killpg(process.pid, signal.SIGINT)
@@ -192,6 +198,32 @@ def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: s
     if output is not None:
         assert "build_pde_dev_r1.sh resume pde-demo" in output
         assert "SUCCEEDED" not in output
+
+
+def test_a_signal_during_the_revert_does_not_cut_it_short(repo: Path) -> None:
+    """An impatient second Ctrl-C, with the terminal's whole process group getting it."""
+    tools, reverting = repo.parent / "tools", repo.parent / "reverting"
+    tools.mkdir()
+    slow = tools / "git"
+    slow.write_text(f"""#!/usr/bin/env bash
+if [[ "$1" == "restore" ]]; then touch {str(reverting)!r}; sleep 1; fi
+exec {shutil.which("git")!r} "$@"
+""", encoding="utf-8")
+    slow.chmod(0o755)
+    process = subprocess.Popen(
+        **_command(repo, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"),
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+    )
+    deadline = time.monotonic() + 30
+    while not reverting.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    os.killpg(process.pid, signal.SIGINT)
+    output, _ = process.communicate(timeout=30)
+    assert process.returncode == 0
+    assert "WARNING" not in output
+    assert _git(repo, "status", "--porcelain") == ""
 
 
 @pytest.mark.parametrize("args", [("--help",), ("resume", "-h")])
