@@ -289,6 +289,14 @@ def test_deploy_cycle():
     check("failure restores the previous definition active", c.deployed == ["Inactive", "Active", "Active"] and c.live is True)
 
 
+def test_failure_summary():
+    env = {"result": {"details": {"componentFailures": [{"fullName": "A", "problem": "bad element"}]}}}
+    check("names the failed component and cause", _dpe._failure_summary(env) == "A: bad element")
+    one = {"result": {"details": {"componentFailures": {"fullName": "B", "problem": "p"}}}}
+    check("accepts a single failure object", _dpe._failure_summary(one) == "B: p")
+    check("empty when there is no deploy detail", _dpe._failure_summary({"message": "x"}) == "")
+
+
 def main():
     return harness.run_groups(globals())
 

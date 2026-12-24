@@ -31,6 +31,16 @@ def check_name(name: str) -> str:
     return name
 
 
+def _failure_summary(envelope) -> str:
+    """One line per failed deploy component ("Name: problem"), so the cause is not cut off."""
+    result = envelope.get("result") if isinstance(envelope, dict) else None
+    details = result.get("details") or {} if isinstance(result, dict) else {}
+    fails = details.get("componentFailures") or []
+    if isinstance(fails, dict):
+        fails = [fails]
+    return "; ".join(f"{f.get('fullName', '?')}: {f.get('problem', '?')}" for f in fails)
+
+
 def run_sf(args: List[str], *, input_text: Optional[str] = None, timeout: int = 180) -> Dict[str, Any]:
     """Run ``sf <args> --json`` and return the parsed envelope's ``result``."""
     try:
@@ -45,7 +55,7 @@ def run_sf(args: List[str], *, input_text: Optional[str] = None, timeout: int = 
     except ValueError:
         envelope = {}
     if proc.returncode != 0:
-        detail = envelope.get("message") or _error_text(None, proc)
+        detail = _failure_summary(envelope) or envelope.get("message") or _error_text(None, proc)
         raise DpeError(f"sf {' '.join(args[:3])} failed: {detail[:600]}")
     return envelope.get("result", envelope)
 
