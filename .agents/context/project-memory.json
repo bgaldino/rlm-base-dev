@@ -93,8 +93,8 @@
     },
     {
       "path": "tests/",
-      "owner": "Shell integration tests",
-      "notes": "Repository-level integration checks."
+      "owner": "Offline Python test suites",
+      "notes": "scripts/ai/pr_gate.py runs the suites a change selects."
     },
     {
       "path": "robot/rlm-base/",

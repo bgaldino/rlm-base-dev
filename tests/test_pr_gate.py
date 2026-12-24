@@ -377,8 +377,7 @@ check("every exclusion states a reason",
 # only mechanism that puts the decision in front of a reviewer. Laundering one from STDLIB_SUITES
 # into EXCLUDED_SUITES with a plausible-sounding reason was otherwise a green, silent edit.
 check("the set of suites held outside the gate is the reviewed one",
-      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-cleanup.sh", "tests/test-prepare-rlm-org.sh",
-                                        "tests/test-update-toolchain-recovery.sh"},
+      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh"},
       "edit EXCLUDED_SUITES here and in pr_gate.py together: "
       f"{sorted(pr_gate.EXCLUDED_SUITES)}")
 check("no suite is both claimed and excluded",
