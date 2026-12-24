@@ -1,6 +1,6 @@
 # Data Load and Metadata Deploy Errors
 
-SFDMU data-load failures, metadata deploy failures (steps 5, 8-9, 11), and a raw `sf` command that Claude Code refuses to run. Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+SFDMU data-load failures, metadata deploy failures (steps 5, 8-9, 11), a raw `sf` command that Claude Code refuses to run, and the default timeouts. Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## SFDMU Data Loading Errors
 

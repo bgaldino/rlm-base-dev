@@ -1,4 +1,4 @@
-# Validating a plan: every command
+# Validating a plan: the commands
 
 Part of the `sfdmu-data-plans` skill ([`SKILL.md`](../SKILL.md)). Read this for the one-plan and live-org forms of each check, or to
 check a plan kept outside the repository. What must pass before a change is done is in `SKILL.md` → **Validation Checks**.
@@ -46,4 +46,12 @@ snapshot and triage (runbook: `skills/schema-validation/references/release-data-
 ```bash
 python scripts/audit_data_plans.py audit                              # committed snapshot, all plans
 python scripts/audit_data_plans.py audit --target-org <sf_alias> --plans qb/en-US   # live describe
+```
+
+To check for a populated `$$` lookup column that cannot resolve (Bug 4), and for plans that write different values to the
+same record, run the layering check (no org needed; exit 1 on a finding its known lists don't hold, or a listed one that is gone):
+
+```bash
+python scripts/ai/check_sfdmu_layering.py            # check
+python scripts/ai/check_sfdmu_layering.py --list     # every shared conflict, known or not
 ```

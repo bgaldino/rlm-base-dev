@@ -177,13 +177,12 @@ writing the `changed` count or a CML cycle step.
 The load proves the build only when the gates' golden tests pass again on the new org.
 A gate runner reruns them in build order, from the stage, never the pack. It starts each per-org runner from
 empty state and waits for decision-table refreshes to complete before pricing gates
-([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)). Its other duties are in
-`loader-behaviour.md`.
+([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)). Its
+`summary` reads pass and fail per case. More in `loader-behaviour.md`.
 
 ## Running a load
 
-Script names and paths are the proved build's; use your own. A person can do Setup-only
-steps, which need only the base build, while the loader runs earlier layers.
+Names and paths are the proved build's; use your own. A person can do Setup-only steps, which need only the base build, while the loader runs earlier layers.
 
 ```bash
 # 1. Base build (from a Foundations checkout, not a worktree)
