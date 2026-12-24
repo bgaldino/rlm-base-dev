@@ -77,35 +77,61 @@ private class RLM_MFG_OrderToServiceContractTest {
         return (QuoteLineItem) JSON.deserialize(JSON.serialize(m), QuoteLineItem.class);
     }
 
-    @isTest
-    static void singleParentLine_createsContractAndLine() {
-        Id orderId = buildScenario(1);
-
-        Test.startTest();
-        List<RLM_MFG_OrderToServiceContract.Result> results =
+    // Runs the action for one order and returns the message of the class's own exception,
+    // or null when the action did not throw it.
+    private static String refusalMessage(Id orderId) {
+        try {
             RLM_MFG_OrderToServiceContract.createServiceContracts(
                 new List<RLM_MFG_OrderToServiceContract.Request>{ makeRequest(orderId) });
+        } catch (RLM_MFG_OrderToServiceContract.RLM_MFG_OrderToServiceContractException e) {
+            return e.getMessage();
+        }
+        return null;
+    }
+
+    private static void assertNothingWritten() {
+        Assert.areEqual(0, [SELECT COUNT() FROM ServiceContract], 'No service contract is created');
+        Assert.areEqual(0, [SELECT COUNT() FROM Entitlement], 'No entitlement is created');
+        Assert.areEqual(0, [SELECT COUNT() FROM ContractLineItem], 'No contract line item is created');
+    }
+
+    // Apex cannot write QuoteLineItem.NetUnitPrice and nothing prices these quotes, so every
+    // line buildScenario() inserts is unpriced. These tests therefore cover the refusal; creating
+    // contracts from a priced quote needs a run in an org. The lines do carry a UnitPrice, so
+    // the tests also show that the action does not fall back to it.
+    @isTest
+    static void unpricedLine_isRefusedAndWritesNothing() {
+        Id orderId = buildScenario(1);
+        QuoteLineItem line = [SELECT Id, UnitPrice, NetUnitPrice FROM QuoteLineItem];
+        Assert.areEqual(100, line.UnitPrice, 'The line has a unit price');
+        Assert.isNull(line.NetUnitPrice, 'The line has no net unit price');
+
+        Test.startTest();
+        String message = refusalMessage(orderId);
         Test.stopTest();
 
-        System.assertEquals(1, results.size(), 'One result expected');
-        System.assertEquals(1, results[0].serviceContractIds.size(), 'One service contract expected');
-        System.assertEquals(1, [SELECT COUNT() FROM ServiceContract], 'One service contract');
-        System.assertEquals(1, [SELECT COUNT() FROM ContractLineItem], 'One contract line item');
+        Assert.isNotNull(message, 'An unpriced quote line must be refused with the class exception');
+        Assert.isTrue(message.contains('has not been priced'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains(line.Id), 'The message names the quote line: ' + message);
+        Assert.isTrue(message.contains('Generator Service Contract'), 'The message names the product: ' + message);
+        assertNothingWritten();
     }
 
     @isTest
-    static void multipleParentLines_createOneContractEach() {
+    static void severalUnpricedLines_areAllNamed() {
         Id orderId = buildScenario(2);
 
         Test.startTest();
-        List<RLM_MFG_OrderToServiceContract.Result> results =
-            RLM_MFG_OrderToServiceContract.createServiceContracts(
-                new List<RLM_MFG_OrderToServiceContract.Request>{ makeRequest(orderId) });
+        String message = refusalMessage(orderId);
         Test.stopTest();
 
-        System.assertEquals(2, results[0].serviceContractIds.size(), 'Two service contracts expected');
-        System.assertEquals(2, [SELECT COUNT() FROM ServiceContract], 'Two service contracts');
-        System.assertEquals(2, [SELECT COUNT() FROM ContractLineItem], 'Two contract line items');
+        Assert.isNotNull(message, 'Unpriced quote lines must be refused with the class exception');
+        List<QuoteLineItem> lines = [SELECT Id FROM QuoteLineItem];
+        Assert.areEqual(2, lines.size(), 'Two quote lines in the scenario');
+        for (QuoteLineItem line : lines) {
+            Assert.isTrue(message.contains(line.Id), 'The message names every unpriced line: ' + message);
+        }
+        assertNothingWritten();
     }
 
     @isTest

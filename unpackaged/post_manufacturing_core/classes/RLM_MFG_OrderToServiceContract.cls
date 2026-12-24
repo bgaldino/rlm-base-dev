@@ -55,6 +55,26 @@ public with sharing class RLM_MFG_OrderToServiceContract {
                 'No service contract quote lines found on quote ' + ord.QuoteId + '.');
         }
 
+        // The contract line item takes its required UnitPrice from NetUnitPrice. That is empty on
+        // a line that has not been priced, and can be empty on a line that changes an existing
+        // asset (a renewal, for example), where the platform can keep the price on
+        // QuoteLineDetail instead. Check every line before anything is inserted, and do not fall
+        // back to UnitPrice: that would put a price on the contract that pricing never confirmed.
+        // Zero is a valid net price; only a missing one is refused.
+        List<String> linesWithoutPrice = new List<String>();
+        for (QuoteLineItem p : parentQLs) {
+            if (p.NetUnitPrice == null) {
+                linesWithoutPrice.add(p.RLM_MFG_Product_Name_formula__c + ' (' + p.Id + ')');
+            }
+        }
+        if (!linesWithoutPrice.isEmpty()) {
+            throw new RLM_MFG_OrderToServiceContractException(
+                'No net unit price on service contract quote line: ' + String.join(linesWithoutPrice, ', ')
+                + '. Nothing was created. Either the line has not been priced (price the quote and try again),'
+                + ' or it changes an existing asset and its price is on the quote line details, which this'
+                + ' action does not read.');
+        }
+
         Set<Id> parentIds = new Set<Id>();
         Set<Id> parentProductIds = new Set<Id>();
         for (QuoteLineItem p : parentQLs) {
