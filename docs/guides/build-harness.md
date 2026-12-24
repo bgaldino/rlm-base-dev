@@ -120,7 +120,8 @@ isolated yet.
   raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
 - **Pass `--keep-orgs` to `resume` as well.** `resume` does not remember it from `run`, and without it a
   successful resume deletes the org.
-- **It asks nothing.** `run` starts creating the org and building at once.
+- **It asks nothing.** `run` checks the feature flags and the setup (`validate_setup`), then creates the org
+  and builds it, with no confirmation.
 - **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
   under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
   `checkpoint.json` in that scenario folder, the build stopped before its first step ended: it can't
