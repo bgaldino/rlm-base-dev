@@ -591,6 +591,21 @@ def test_a_plugin_copy_is_never_a_clone():
         b = det(which=tools[0][1], run=run, cwd=worktree, repo_root=copies[0][1])["build"]
         check("script in a plugin copy, current folder in a worktree: still sent to the main checkout",
               b["state"] == "partly" and "main checkout" in b["why"] and b["next"] == dd.NEXT_BUILD, b)
+        b = det(which=tools[0][1], run=run, cwd=copies[0][1], repo_root=worktree)["build"]
+        check("script in a worktree, current folder in a plugin copy: sent to the person's own folder",
+              b["state"] == "partly" and "in a plugin's copy" in b["why"]
+              and b["next"] == dd.NEXT_BUILD_PLUGIN, b)
+        cache = base / ".codex" / "plugins" / "cache"
+        b = det(which=tools[0][1], run=run, cwd=cache, repo_root=ROOT)["build"]
+        check("the current folder is plugins/cache itself: sent to the person's own folder",
+              b["state"] == "partly" and "in a plugin's copy" in b["why"]
+              and b["next"] == dd.NEXT_BUILD_PLUGIN, b)
+        cased = _repo_copy(base / "cased" / "Plugins" / "Cache" / "x", True)
+        for place, cwd in (("the person's own folder", own), ("that folder", cased)):
+            b = det(which=tools[0][1], run=run, cwd=cwd, repo_root=cased)["build"]
+            check("a copy reached as Plugins/Cache, run from %s: still a plugin copy" % place,
+                  b["state"] == "partly" and "plugin's copy" in b["why"]
+                  and b["next"] == dd.NEXT_BUILD_PLUGIN, b)
         other = base / "other-project"
         (other / ".git").mkdir(parents=True)
         (other / "cumulusci.yml").write_text("")
@@ -776,6 +791,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=295)
+    harness = Harness("detect_doors", expected=299)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

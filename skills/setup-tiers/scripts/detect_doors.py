@@ -49,8 +49,9 @@ MARKER = "scripts/verify_org_state.py"
 # Where a client keeps its own copies, told apart from a clone by the path, because .git does not
 # tell: Codex keeps .git in the installed plugin, and both clients keep a full clone of the
 # marketplace. Measured in Claude Code (~/.claude/plugins/cache and plugins/marketplaces) and Codex
-# ($CODEX_HOME/plugins/cache and .tmp/marketplaces). scripts/_output_root.py has the same rule for
-# the installed plugin; this script imports nothing from the repository.
+# ($CODEX_HOME/plugins/cache and .tmp/marketplaces). scripts/_output_root.py has a similar rule for
+# the installed plugin only, in exact letter case; this script imports nothing from the repository. A person's own clone kept
+# under such a path counts as a copy too: the path is all there is to go by.
 PLUGIN_COPIES = ("/plugins/cache/", "/plugins/marketplaces/", "/.tmp/marketplaces/")
 DISCOVERY_GUIDE = "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
 
@@ -146,9 +147,10 @@ def _find_root(start):
 
 
 def _in_plugin_copy(folder):
-    """True when `folder` is, or is inside, a copy a client keeps for a plugin (links resolved)."""
+    """True when `folder` is, or is inside, a copy a client keeps for a plugin (links resolved;
+    whole folder names in any case, since macOS opens Plugins/Cache as plugins/cache)."""
     try:
-        path = Path(folder).resolve().as_posix() + "/"
+        path = Path(folder).resolve().as_posix().lower() + "/"
         return any(part in path for part in PLUGIN_COPIES)
     except Exception:  # noqa: BLE001
         return False

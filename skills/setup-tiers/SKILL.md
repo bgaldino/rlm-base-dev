@@ -141,7 +141,8 @@ Run these yourself, in order, and write down yes or no for each.
      still there, so `workstation` is unaffected.
    - a `cumulusci.yml` without that marker is another project's clone, not this repository's.
    - a copy a client keeps for a plugin is never a clone, even with a `.git` directory: its
-     resolved path contains `plugins/cache`, `plugins/marketplaces` or `.tmp/marketplaces`.
+     resolved path has the folders `plugins/cache`, `plugins/marketplaces` or
+     `.tmp/marketplaces` (whole names, any case).
      The client replaces it on update, so nobody should build or work there.
    Report build as not open when the current folder is not in a clone (partly when `cci`
    works, closed when it does not), however you got there. If the repository root from
