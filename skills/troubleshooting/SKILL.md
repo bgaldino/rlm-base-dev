@@ -76,7 +76,7 @@ above resolve inside it.
 | `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
-| `references/feature-and-transaction-errors.md` | DocGen (including an empty section with status `Success`), UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
+| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
 | [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md) | `sf`, `node` or an org alias is not found, `INVALID_AUTH_HEADER`, `NonScratchOrgError`, CumulusCI on the wrong Python, Chrome or ChromeDriver errors |
 | [`large-deal-preprocess-reference.md`](references/large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 

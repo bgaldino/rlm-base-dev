@@ -97,14 +97,13 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 | List, replace, create or download a template; execute an Extract or Transform; lint or diff ODTs; generate end to end; helper scripts; Context Service DGP fields | [template-lifecycle-and-testing.md](references/template-lifecycle-and-testing.md) |
 | Stage-by-stage data flow; token syntax (scalar, section, IF_, IMG_, HYP_, RTB_); page-break rules | [architecture-and-tokens.md](references/architecture-and-tokens.md) |
 | Extract and Transform item fields; the DocumentTemplate record | [item-types-and-template-record.md](references/item-types-and-template-record.md) |
-| Blank or wrong output, engine errors, Extract architecture pitfalls | [troubleshooting.md](references/troubleshooting.md) |
+| Blank or wrong output (even with status `Success`), engine errors; `--context-*` options | [troubleshooting.md](references/troubleshooting.md) |
 | Create Extract and Transform ODTs through the API, cloning patterns, shell escaping | [data-mapper-authoring.md](references/data-mapper-authoring.md) |
 | Formula catalog, filter mechanics, hierarchy and array semantics, Preview API | [extract-engine-reference.md](references/extract-engine-reference.md) |
 | Dynamic images (`IMG_` tokens) | [dynamic-images.md](references/dynamic-images.md) |
 | Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md) |
 | Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](references/large-files-and-limits.md) |
 | What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
-| Context Service transforms, filters, DPE totals, or formatting values with an Apex plug-in | `../data-processing-engine/references/context-service-transforms.md`; example `examples/RLM_DocGenCurrencyTransform.cls` |
 
 ## Validation Checks
 
@@ -124,24 +123,18 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
 `.docx` carries, headers and footers included, before anything is uploaded.
 
-A Context Service section that renders empty while the process reports `Success` is a failure, not a pass: read
-the output (`references/troubleshooting.md` → Read the generated output).
-
 ### Org read-back
 
-Use the SF CLI alias (`<sf_alias_or_username>`) for `--org` and `--target-org`. The script's own
-success line is not the check.
+Pass the SF CLI alias (`<sf_alias_or_username>`) as `--org`/`--target-org`; a script's success line is not the check.
 
 - **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
-  Context Service options (`--context-*`): `references/troubleshooting.md`.
   Wait for: none (synchronous). Run
   `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
   (exact, case-sensitive), `Tokens` is the count you expect. After `create`, `upload` or `replace` the top `ContentVersion` is newer
-  than your write with a size near the new file; `update` and `activate` write no file, so there the top
+  than your write, near the new file's size; `update` and `activate` write no file, so there the top
   `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
-  and compare it with the source: `cmp` for identical bytes, or `docgen_template_extract_tokens.py` on both and
-  diff the token lists.
+  and compare it with the source (`cmp`, or diff the `docgen_template_extract_tokens.py` lists).
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
   Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
@@ -165,18 +158,17 @@ success line is not the check.
   exists: *Deployment & Repo Integration* below).
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
   Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
-  nothing. Timeout is not a result: query
+  nothing. A timeout is not a result: query
   `SELECT Id, Status, ResponseText FROM DocumentGenerationProcess WHERE Id = '<id>'` until `Success`, or `Failure` or
   `Blocked` (failure; the 264 picklist is `Blocked`, `Failure`, `InProgress`, `Success`, `Waiting`, per
-  `scripts/erd/schema_diff/264-clm-schema.json`; `Waiting` and `InProgress` are still running), give up after about 5 minutes (a failure), and read `ResponseText`. Download the output `.docx` (`download --version-id`)
-  and confirm the filled token values equal the quote or record data, not blank: an empty PDF can come
-  back as Success (*Runtime permissions*).
+  `scripts/erd/schema_diff/264-clm-schema.json`; `Waiting` and `InProgress` are still running), give up after about 5 minutes (a failure), and read `ResponseText`. Download the output (`download --version-id`)
+  and confirm the token values equal the record data, not blank: an empty PDF can come back as Success (*Runtime permissions*).
 
 ## Platform Behavior Reference
 
-Verified on Release 262, API v67.0; not re-verified on the active release. These are the key concepts; read
-[`extract-engine-reference.md`](references/extract-engine-reference.md) when designing or debugging complex
-Extracts (hierarchy semantics, array patterns, Preview API).
+Verified on Release 262, API v67.0; not re-verified on the active release. Key concepts; read
+[`extract-engine-reference.md`](references/extract-engine-reference.md) for complex
+Extracts (hierarchy, arrays, Preview API).
 
 ### Critical Rules (quick reference)
 
@@ -258,6 +250,7 @@ Then move the retrieved `.rpt-meta.xml` to `unpackaged/post_docgen/omniDataTrans
 ## Related Skills
 
 - `../odt-authoring/SKILL.md` — ODT architecture, mapper design, and execution patterns
+- `../data-processing-engine/SKILL.md` — DPE totals and transforms for Context Service templates
 - `expression-sets/SKILL.md` — Expression Set authoring (pricing procedures use
   similar Connect/Metadata API patterns)
 - `repo-integration/SKILL.md` — Where to place template metadata in the repo
