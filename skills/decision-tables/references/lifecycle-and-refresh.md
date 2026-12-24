@@ -9,6 +9,19 @@
 > is `docs/references/decision-table-api-reference.md`; the CCI ops cookbook is
 > `docs/references/decision-table-examples.md`.
 
+## Contents
+
+- [Lifecycle at a glance](#lifecycle-at-a-glance)
+- [Deploy paths + source locations](#deploy-paths--source-locations)
+- [Activate / deactivate](#activate--deactivate)
+- [Refresh (data sync) — in depth](#refresh-data-sync--in-depth)
+- [CSV Based tables — upload + version lifecycle](#csv-based-tables--upload--version-lifecycle)
+- [Recipe-table mappings + `validate_lists`](#recipe-table-mappings--validate_lists)
+- [Runtime execution (brief — secondary)](#runtime-execution-brief--secondary)
+- [The CCI refresh tasks — why they are built this way](#the-cci-refresh-tasks--why-they-are-built-this-way)
+- [Runtime-created pricing rows](#runtime-created-pricing-rows)
+- [Related](#related)
+
 ## Lifecycle at a glance
 
 ```

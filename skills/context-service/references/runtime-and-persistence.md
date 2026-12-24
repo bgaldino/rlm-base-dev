@@ -16,6 +16,22 @@ and persisting them back to the mapped SObjects.
 > calls; SESSION scope does, and may be gated on some orgs (below). Apex or one Flow
 > is the portable path. Re-verify edge behavior on the target release at merge.
 
+## Contents
+
+- [Start here — which runtime path works on your org](#start-here--which-runtime-path-works-on-your-org)
+- [What these scripts are for (and are not)](#what-these-scripts-are-for-and-are-not)
+- [The runtime lifecycle](#the-runtime-lifecycle)
+- [`contextId` is request-scoped — the fact that shapes everything](#contextid-is-request-scoped--the-fact-that-shapes-everything)
+- [The REST endpoints resolve — the wall is REQUEST scope, not broken routes](#the-rest-endpoints-resolve--the-wall-is-request-scope-not-broken-routes)
+- [The `data` hydration payload](#the-data-hydration-payload)
+- [Query results: flattening + compound fields](#query-results-flattening--compound-fields)
+- [Persistence](#persistence)
+- [Definition interfaces](#definition-interfaces)
+- [Clearing the runtime schema cache](#clearing-the-runtime-schema-cache)
+- [Dry-run contract (one consistent rule)](#dry-run-contract-one-consistent-rule)
+- [Verification (before relying on the runtime scripts)](#verification-before-relying-on-the-runtime-scripts)
+- [Related](#related)
+
 ## Start here — which runtime path works on your org
 
 Pick the path by what the org has enabled. **Apex or one Flow is the portable path.**

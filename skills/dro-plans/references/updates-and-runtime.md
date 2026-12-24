@@ -1,5 +1,18 @@
 # Updating DRO Configuration and Handling In-Flight Work
 
+## Contents
+
+- [Capture Scope and Before-State](#capture-scope-and-before-state)
+- [Choose the Change Route](#choose-the-change-route)
+- [Explicit Clears and Conditions](#explicit-clears-and-conditions)
+- [Failure, Removal and Recovery](#failure-removal-and-recovery)
+- [Supported Runtime Actions](#supported-runtime-actions)
+- [Measured Runtime Behaviour](#measured-runtime-behaviour)
+- [Measured Behaviour, 264.15 Rounds](#measured-behaviour-26415-rounds)
+- [Tenant Provisioning Callout Step (qb-dro)](#tenant-provisioning-callout-step-qb-dro)
+- [Verify a DRO Step on a Fresh Build](#verify-a-dro-step-on-a-fresh-build)
+- [Update Acceptance Scenarios](#update-acceptance-scenarios)
+
 ## Capture Scope and Before-State
 
 Resolve the requested change to specific configuration IDs and portable keys.

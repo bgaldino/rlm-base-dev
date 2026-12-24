@@ -31,6 +31,21 @@ Worked example: list 1,000, 10% and 5% discounts → net 855.00 → × 0.94 →
 
 All figures here are illustrative; the full note is under [Measured result](#measured-result).
 
+## Contents
+
+- [When to use it](#when-to-use-it)
+- [Inputs it reads](#inputs-it-reads)
+- [Configuration](#configuration)
+- [Placement](#placement)
+- [Rounding before a negotiated discount](#rounding-before-a-negotiated-discount)
+- [Overlay shape](#overlay-shape)
+- [Measured result](#measured-result)
+- [Line inputs on real quotes](#line-inputs-on-real-quotes)
+- [Verify](#verify)
+- [Troubleshooting](#troubleshooting)
+- [Route (a): Price Adjustment Matrix](#route-a-price-adjustment-matrix)
+- [Open questions](#open-questions)
+
 ## When to use it
 
 - The 264 Help and dev-guide snapshots document no pricing element built for term-based or

@@ -13,6 +13,16 @@ Not yet re-verified on 264.
 
 ---
 
+## Contents
+
+- [Formula Engine](#formula-engine)
+- [Filter Mechanics](#filter-mechanics)
+- [Extract Hierarchy — How Sequences Produce Output](#extract-hierarchy--how-sequences-produce-output)
+- [Field Mapping Depth & Array Membership](#field-mapping-depth--array-membership)
+- [Architecture Patterns](#architecture-patterns)
+- [Operational Details](#operational-details)
+- [Transform Engine (Live-Verified)](#transform-engine-live-verified)
+
 ## Formula Engine
 
 ### FormulaConverted — Auto-Generated on Save

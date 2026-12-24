@@ -397,7 +397,19 @@ def generate_feature_flags(data: dict) -> str:
 # Main
 # ---------------------------------------------------------------------------
 
+def with_contents(content: str, over: int = 500) -> str:
+    """The page with a `## Contents` list of its sections before the first one, when it is long."""
+    lines = content.split("\n")
+    titles = [line[3:].strip() for line in lines if line.startswith("## ")]
+    if len(lines) <= over or not titles:
+        return content
+    links = [f"- [{t}](#{re.sub(r'[^a-z0-9_ -]', '', t.lower()).replace(' ', '-')})" for t in titles]
+    first = lines.index(next(line for line in lines if line.startswith("## ")))
+    return "\n".join([*lines[:first], "## Contents", "", *links, "", *lines[first:]])
+
+
 def write_file(path: Path, content: str, dry_run: bool) -> None:
+    content = with_contents(content)
     if dry_run:
         print(f"\n{'='*60}")
         print(f"DRY RUN — would write {path} ({len(content)} chars)")

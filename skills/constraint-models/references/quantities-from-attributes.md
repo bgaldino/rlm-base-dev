@@ -20,6 +20,27 @@ Where the dev guide and the org disagree, this file follows the org and says so.
 
 ---
 
+## Contents
+
+- [Quick Rules](#quick-rules)
+- [DO NOT](#do-not)
+- [Cardinality vs reading quantity](#cardinality-vs-reading-quantity)
+- [One line per component: `@(split = false)`](#one-line-per-component-split--false)
+- [Raising the 9,999 cap: `maxRelationSize`](#raising-the-9999-cap-maxrelationsize)
+- [Deriving quantities from attribute values](#deriving-quantities-from-attribute-values)
+- [Rounding up](#rounding-up)
+- [Chained derivations](#chained-derivations)
+- [Scope: read quantity per instance](#scope-read-quantity-per-instance)
+- [Exclusions](#exclusions)
+- [Checks across top-level lines: a virtual `Quote` container](#checks-across-top-level-lines-a-virtual-quote-container)
+- [Answers on an amendment](#answers-on-an-amendment)
+- [Warnings that don't block](#warnings-that-dont-block)
+- [Testing it headlessly](#testing-it-headlessly)
+- [Examples](#examples)
+- [Measured on 264](#measured-on-264)
+- [Open items](#open-items)
+- [Validation Checks](#validation-checks)
+
 ## Quick Rules
 
 1. **Create and remove components with cardinality: `relation[Type] == <expression>`.**

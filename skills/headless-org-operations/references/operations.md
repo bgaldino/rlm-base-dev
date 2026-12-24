@@ -10,6 +10,13 @@ Tags: [Repo: path] a file in this repo; [Help: article] and [Dev guide: page] a 
 [Measured: date, release, org shape] a live measurement with its release; [inferred] reasoned or recorded
 without a release, not run; [Open: check] unsettled.
 
+## Contents
+
+- [Discovery snippet](#discovery-snippet)
+- [1. Refresh all Active sObject-backed decision tables](#1-refresh-all-active-sobject-backed-decision-tables)
+- [2. Set the System Administrator default app](#2-set-the-system-administrator-default-app)
+- [3. Enable Einstein and Agentforce platform; assign the scriptable Coworker permissions](#3-enable-einstein-and-agentforce-platform-assign-the-scriptable-coworker-permissions)
+
 ## Discovery snippet
 
 Prints what the org has, so the operation can be chosen and the snapshot in SKILL.md checked.

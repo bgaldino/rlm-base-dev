@@ -9,6 +9,17 @@
 
 ---
 
+## Contents
+
+- [Data Maintenance](#data-maintenance)
+- [Data Management - Currency](#data-management---currency)
+- [Data Management - Extract](#data-management---extract)
+- [Data Management - Idempotency](#data-management---idempotency)
+- [E2E Testing](#e2e-testing)
+- [Revenue Lifecycle Management](#revenue-lifecycle-management)
+- [UX Personalization](#ux-personalization)
+- [Uncategorized](#uncategorized)
+
 ## Data Maintenance
 
 *9 task(s)*

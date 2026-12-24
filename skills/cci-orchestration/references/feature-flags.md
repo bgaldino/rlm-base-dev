@@ -7,6 +7,13 @@
 
 ---
 
+## Contents
+
+- [Feature Flags](#feature-flags)
+- [Flag Usage Detail](#flag-usage-detail)
+- [Configuration Values](#configuration-values)
+- [YAML Anchors (lists/maps)](#yaml-anchors-listsmaps)
+
 ## Feature Flags
 
 Boolean flags that gate task/flow execution via `when:` clauses.

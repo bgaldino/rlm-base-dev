@@ -3,6 +3,21 @@
 How to write Python task classes for this CumulusCI project. All custom tasks
 live in `tasks/` and are registered in `cumulusci.yml`.
 
+## Contents
+
+- [Quick Rules](#quick-rules)
+- [DO NOT](#do-not)
+- [Base Class Selection](#base-class-selection)
+- [Import Pattern](#import-pattern)
+- [Task Options](#task-options)
+- [`_run_task()` — The Main Entry Point](#_run_task--the-main-entry-point)
+- [Accessing Project Configuration](#accessing-project-configuration)
+- [Org Identity in Python Tasks](#org-identity-in-python-tasks)
+- [REST API Patterns](#rest-api-patterns)
+- [Registering in `cumulusci.yml`](#registering-in-cumulusciyml)
+- [Existing Task Modules Index](#existing-task-modules-index)
+- [Coding Conventions](#coding-conventions)
+
 ## Quick Rules
 
 1. A task that reads `self.org_config` must have `salesforce_task = True`, or cci

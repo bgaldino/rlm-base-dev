@@ -6,6 +6,25 @@ Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; 
 
 ---
 
+## Contents
+
+- [Repository Structure](#repository-structure)
+- [CCI Task Wiring](#cci-task-wiring)
+- [Python Wrapper Pattern](#python-wrapper-pattern)
+- [Authentication](#authentication)
+- [Shadow DOM Traversal](#shadow-dom-traversal)
+- [LWC Reactivity — Native Setter](#lwc-reactivity--native-setter)
+- [Multi-Tier Fallback Pattern](#multi-tier-fallback-pattern)
+- [E2E Keyword Groups (E2ECommon.robot)](#e2e-keyword-groups-e2ecommonrobot)
+- [Quote line grid (ag-Grid) — vertical-position correlation (what `_Open Line Action Menu` does)](#quote-line-grid-ag-grid--vertical-position-correlation-what-_open-line-action-menu-does)
+- [Sales Transaction Line Editor (STLE) grid — editing cells](#sales-transaction-line-editor-stle-grid--editing-cells)
+- [Ramp segment choice (Browse Catalogs from a ramp segment)](#ramp-segment-choice-browse-catalogs-from-a-ramp-segment)
+- [⚠ `Execute JavaScript` continuation lines are joined WITHOUT newlines](#-execute-javascript-continuation-lines-are-joined-without-newlines)
+- [Variables](#variables)
+- [Naming Conventions](#naming-conventions)
+- [Writing New Tests](#writing-new-tests)
+- [Salesforce Interaction Layers](#salesforce-interaction-layers)
+
 ## Repository Structure
 
 ```
