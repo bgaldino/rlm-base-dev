@@ -250,8 +250,9 @@ field, on a used build, not a fresh one [Measured: 2026-12-24, 264, used Enterpr
 - **Two runs disagree about the copy without the assign step.** It read blank here at every value, and 0.0 in an earlier
   run on a fresh build, whose request shape and One Time value weren't recorded [Measured: 2026-11-30, 264, fresh scratch
   build]. So these runs show that the shipped step writes 0, not what a One Time line gets with no step writing the
-  count. [Open: send this same literal JSON to that copy on a fresh org with One Time read back as 0; 0.0 there points to
-  the org, blank to the request]
+  count. [Open: send the same line to that copy on a fresh org with One Time read back as 0; 0.0 there points to
+  the org, blank to the request. The line, through `run_headless_pricing.py`: `Product`, `PricebookEntry`,
+  `ProductSellingModel`, `SellingModelType` `OneTime`, `Quantity` 2, `UnitPrice` 1599, `EndDate` a year out]
 
 **Making the field drive `PricingTermCount`.** Send One Time lines through a Proration step with `SellingModelType`
 bound. The line must still pass the step's input checks:
