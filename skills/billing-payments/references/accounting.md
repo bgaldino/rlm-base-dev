@@ -173,7 +173,7 @@ What the runs showed about rules and rows:
 
 - **Equal priorities add up.** Three invoice line rules of priority 1 each wrote a debit and a credit, so every line got six journals
   [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. Give segment rules different priorities, or criteria that exclude each other.
-  The rules this repo loads have this problem: see [What the repo ships](#what-the-repo-ships).
+  The sample data avoids this by keeping one invoice line rule of priority 1 active: see [What the repo ships](#what-the-repo-ships).
 - **Split application rules by `Type`.** With one unfiltered rule on `PaymentLineInvoiceLine` and on `CreditMemoLineInvoiceLine`, an unapply posted in the
   same direction as the apply, so receivables were off by twice the amount unapplied. Separate rules with the criterion `Type` Equals Applied and Unapplied, with the
   accounts swapped, posted it correctly [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
@@ -243,11 +243,20 @@ legal entity accounting periods; it reads the legal entities that `qb-tax` creat
 [Repo: datasets/sfdmu/qb/en-US/qb-billing/README.md,
 datasets/sfdmu/qb/en-US/qb-tax/README.md, billing-setup/references/shipped-billing.md].
 
-**The shipped invoice line rules overlap.** The plan loads three active rules of priority 1 for `InvoiceLine` on the US entity (USD Revenue Rule, USD Invoice Line
-Hardware and the SaaS deferred revenue rule), all debiting 1100, and loads no criteria records for the last two
-[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. A harness build with three priority-1 invoice line rules wrote three debit and credit pairs
-for every line [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build], so each line would debit receivables for three times its charge [inferred]. Before you demonstrate the ledger, deactivate two of the
-rules or give them criteria that exclude each other.
+**One shipped rule posts invoice line charges.** For `InvoiceLine` on the US entity the plan loads USD Revenue Rule Active at priority 1 (debit 1100, credit 4100), and
+loads USD Invoice Line Hardware (1100, 4100) and the SaaS deferred revenue rule (1100, 2200) Inactive
+[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. After that load, a one-line posted invoice got one debit and one credit for its line, both from USD
+Revenue Rule [Measured: 2026-12-24, 264, default harness build]. Those two rules have the same priority as the general one and no criteria records, so on a build that loaded all
+three Active each wrote its own pair on every line [Measured: 2026-12-24, 264, default harness build]. USD Intercompany Revenue Rule is Active at priority 2 and wrote nothing in
+either case.
+
+- **The deferred revenue split is not shipped.** No active rule in the sample data credits 2200, and there is no tested recipe for one here. The shipped rules have no criteria records, so
+  setting the SaaS rule Active adds a second pair to every line [inferred].
+- **An org that holds all three rules Active**: set USD Invoice Line Hardware and the SaaS deferred revenue rule Inactive. Where nobody has changed the billing data since the
+  build, loading the plan again (`insert_billing_data`) does the same: it changed the two statuses and nothing else in the plan's objects, and a second load changed nothing
+  [Measured: 2026-12-24, 264, default harness build]. Do not reload an org with edited billing data or closed periods: the load also writes the CSV's ledger rules and accounts,
+  product billing policies, retry rules and period statuses (all Open) [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json]. What it does to a closed period is not measured.
+  Journals already posted stay as they were, so demonstrate on an invoice posted after the change.
 
 ## Read-backs
 
@@ -255,14 +264,16 @@ rules or give them criteria that exclude each other.
 SELECT Id, Name, Status FROM LegalEntity
 SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod
 SELECT Id, Name, AccountingCode FROM GeneralLedgerAccount
-SELECT Id, Name, LegalEntityId FROM GeneralLedgerAcctAsgntRule
+SELECT Id, Name, LegalEntityId, TransactionType, Priority, Status, FilterCriteria FROM GeneralLedgerAcctAsgntRule
+SELECT BatchCriteriaId, COUNT(Id) FROM BillingBatchFilterCriteria GROUP BY BatchCriteriaId
 SELECT Id, ActivityDate, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, ReferenceTransactionRecordId, GeneralLedgerAcctAsgntRuleId, GenlLdgrJournalEntryRuleId FROM TransactionJournal
 SELECT Id, PrimaryRecordId, PrimaryRecord2Id, ErrorMessage, Request FROM RevenueTransactionErrorLog WHERE Category = 'Transaction Journal Generation'
 SELECT Id, LegalEntityAccountingPeriodId FROM GeneralLdgrAcctPrdSummary
 ```
 
 Check: every legal entity used by a treatment has an Open period covering the invoice date;
-each transaction type per entity has an assignment rule; a posted invoice produces a
+each transaction type per entity has an Active assignment rule, and no two Active ones of equal priority match the same record (`FilterCriteria` only says how conditions combine: a rule with no
+`BillingBatchFilterCriteria` rows matches every record of its type and entity); a posted invoice produces a
 balanced pair of journals for each rule that applies, or for each of that rule's journal entry rules when it has them; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
 (the balances were not compared in the measured close). A draft posted after its period closed lands in the next open one
