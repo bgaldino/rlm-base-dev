@@ -4,8 +4,11 @@ Eleven SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger E
 **without** the qb plans, so it carries its own currencies, price book rows, legal entity, tax, billing and accounts.
 
 > **Not wired into `cumulusci.yml` yet.** No CCI task, flow or feature flag loads these plans. They have to be
-> loaded by hand, in the order below, after what each one needs. Loading the whole set into an org without qb data has
-> not been verified.
+> loaded by hand, in the order below, after what each one needs. Plans 1 to 4 were loaded this way into a 264 scratch
+> org without qb data on 2026-12-24, and every loaded field was read back. Plans 5 to 10 have not been loaded.
+>
+> To load one, give a qb load task this plan's folder, for example
+> `cci task run insert_quantumbit_pcm_data -o pathtoexportjson datasets/sfdmu/mfg/en-US/mfg-pcm --org <cci_alias>`.
 
 **Do not load these plans into an org that holds the qb or q3 data yet.** One org is meant to be able to hold both, but
 the shared records are not reconciled. Both sides write some of the same records with
@@ -22,7 +25,7 @@ Objects, operations, keys and record counts are in each plan's README.
 | 1 | [`mfg-pcm`](en-US/mfg-pcm/README.md) | Products, classifications, attributes, selling models, bundles, catalogs and categories | The static resources its README names, or product images do not resolve. The platform already has a `Default Proration Policy`, so expect that one row to be rejected as a duplicate; `LoadSFDMUData` then reports a failure unless `ignore_row_errors_for` lists it, as the qb and q3 tasks do |
 | 2 | [`mfg-pricing`](en-US/mfg-pricing/README.md) | Currencies, standard price book, prices, volume and attribute adjustments, costs | `mfg-pcm`. The price adjustment schedules must exist: this plan only updates them |
 | 3 | [`mfg-tax`](en-US/mfg-tax/README.md) | US legal entity, tax policy and treatment; products' tax policy | `mfg-pcm`, and the tax engine from `create_tax_engine`: this plan sends only the engine's name and status, not the provider and credential a new one requires. That task needs the named credential `RLM_MockTax` (`unpackaged/post_integrations/`) and the Apex class `RLM_MockTaxAdapter` (`unpackaged/pre/4_tax/`) |
-| 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm` |
+| 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`. The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
 | 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only `LoadSFDMUData` with `dynamic_assigned_to_user: true` replaces, so a plain `sf sfdmu run` leaves those steps without a user. After the load, run `update_product_fulfillment_decomp_rules`: a decomposition rule gets its rule set only when it is saved again. The six rules also carry record ids of the source org in `SourceIdentifier`, whose effect in another org has not been checked |
 | 6 | [`mfg-constraints-p`](en-US/mfg-constraints-p/README.md), [`mfg-constraints-prc`](en-US/mfg-constraints-prc/README.md) | Which products and bundle components the `GeneratorSet` constraint model covers | **Use the model import instead** ([`datasets/constraints/`](../../constraints/README.md), `mfg/genSet`), which finds components by product and position. `mfg-constraints-prc` names them by the source org's auto-numbers, which another org does not share |
 | 7 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Assessment questions and the guided selling OmniScript's records | The five OmniScripts it refers to. This repository ships only `ProductGuidedSelection_Integration_English_1` (`unpackaged/post_guidedselling/`). Three of its lookups are known not to resolve (`KNOWN_UNRESOLVED_LOOKUPS` in `scripts/ai/check_sfdmu_layering.py`), so some links stay empty |
@@ -39,7 +42,7 @@ inactive record fails that deploy, so don't rename them.
 `tests/test_mfg_billing_names.py` checks all of them against these plans.
 
 `mfg-billing/SequencePolicies.json` holds the US invoice and credit memo numbering policies, in the format
-`create_sequence_policies` reads. SFDMU does not load it, and no task points at it yet.
+`create_sequence_policies` reads. SFDMU does not load it, and no task points at it yet: pass `-o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`.
 
 ## What the set leaves out
 
@@ -50,6 +53,8 @@ inactive record fails that deploy, so don't rename them.
 ## Reloading
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
+`mfg-pcm`, `mfg-tax` and `mfg-billing` are: loaded again, they kept the same records and Ids, and `mfg-billing` left activated
+treatments Active (264, 2026-12-24). The others are not, or have not been tried:
 
 - `mfg-pricing` inserts seven objects, and `mfg-configflow` one, without matching, so a second load adds duplicates or is rejected.
 - `mfg-constraints-p` and `mfg-constraints-prc` match on a key that many of their rows share (135 keys for 231 rows, 36 for

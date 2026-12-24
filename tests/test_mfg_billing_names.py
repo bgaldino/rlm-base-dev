@@ -101,6 +101,14 @@ for obj, where in lookups:
     check(f"{obj} {where}: the plan creates its parents",
           [m for r in created(MFG / OWNER[obj], obj) + hits for m in missing_parents(obj, r)], [])
 
+print("Account names")
+# The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is
+# sent. A CSV name that differs never matches on a reload, so the load sends the account again and the
+# platform rejects the duplicate code.
+accounts = rows(MFG / "mfg-billing/GeneralLedgerAccount.csv")
+check("every account's Name is its code and accounting name",
+      [r["Name"] for r in accounts if r["Name"] != f"{r['AccountingCode']} {r['AccountingName']}"], [])
+
 print("Numbering policies")
 policies = json.loads((MFG / "mfg-billing/SequencePolicies.json").read_text(encoding="utf-8"))
 check("one policy for invoices and one for credit memos",
