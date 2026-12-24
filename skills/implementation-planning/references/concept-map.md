@@ -132,3 +132,16 @@ disagrees with itself, that is trigger (d).
 | Columns the rep needs (margin, product line, uplift) | Line editor display columns | `transaction-line-editor` → `page-configuration.md` |
 | Grouping lines | Line groups in the line editor | `transaction-line-editor`; `ramped-quotes` (groups) |
 | Header actions (reprice, ramp schedule, header adjustment) | Line editor action buttons | `transaction-line-editor` |
+
+## Order of application and rounding
+
+Workflow step 3 in [SKILL.md](../SKILL.md#3-map-each-concept-to-revenue-cloud) points here before you settle where the
+build rounds.
+
+Order matters as much as the features do: write down the source's order of application and
+where it rounds. Some sources round once at the end. Decide where the build rounds (a
+Rounding Values step or a `ROUND()` in a formula; the shipped procedures have no
+Rounding Values step, `pricing-procedures` → `references/elements/rounding-values.md`), and again
+after a later step that multiplies, such as a ramp uplift, only where the source rounds
+after it ([prediction-checks.md](prediction-checks.md) check 11). Add a golden case off the
+source's own examples that would show a rounding difference.
