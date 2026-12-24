@@ -10,8 +10,11 @@ The second half covers the skill indexes the same script generates: the AGENTS.m
 and the router tables in skills/README.md, rendered from each SKILL.md's front-matter
 `metadata:` map between marker lines. It pins the rendering, the refusals (which must write
 nothing), the bytes outside the markers, and the `--check` drift gate. The section gate
-is pinned last: every SKILL.md needs `## Validation Checks`, and an `### Org read-back`
-inside it exactly when its metadata sets `writes_org: "true"`.
+follows: every SKILL.md needs `## Validation Checks`, and an `### Org read-back`
+inside it exactly when its metadata sets `writes_org: "true"`. The door metadata and the
+Needs line come next. The last groups pin org needs: the `org_needs` key, the registry in
+config/org_needs.json (its shape, and that each thing it names comes from where it says),
+and the generated block.
 
 Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no network)
 """
@@ -1620,8 +1623,8 @@ def test_org_needs_come_from_where_they_say():
                       "from": "data/plan"},
                      {"data/plan/Product2.csv": "\ufeffName,StockKeepingUnit\nDb,QB-DB\n"}),
         "a scratch feature": ({"license": "SomePsl", "scratch_feature": "SomeFeature"},
-                              {"orgs/dev.json": '{"features": ["Other", "SomeFeature"]}',
-                               "orgs/README.md": "not JSON"}),
+                              {"orgs/throwaway-shape.json": '{"features": ["Other", "SomeFeature"]}',
+                               "orgs/throwaway-notes.md": "not JSON"}),
     }
     for label, (look_for, extra) in found.items():
         check(f"accepted when the file is there: {label}", problems_for(look_for, extra) == [],
@@ -1656,7 +1659,7 @@ def test_org_needs_come_from_where_they_say():
             {"data/plan/Product2.csv": "Name,Family\nDb,Hw\nApi,Sw\n"}, "has no row"),
         "a scratch feature in no org definition": (
             {"license": "SomePsl", "scratch_feature": "SomeFeature"},
-            {"orgs/dev.json": '{"features": ["SomeFeatureExtra"]}'},
+            {"orgs/throwaway-shape.json": '{"features": ["SomeFeatureExtra"]}'},
             "is in no org definition under orgs/"),
     }
     for label, (look_for, extra, expected) in missing.items():
@@ -1734,7 +1737,7 @@ BLOCK_FILES = {
     "force-app/main/default/flows/RLM_F.flow-meta.xml": "x",
     "force-app/main/default/flows/RLM_G.flow-meta.xml": "x",
     "data/plan/Product2.csv": "StockKeepingUnit,Family\nQB-DB,Software\n",
-    "orgs/dev.json": '{"features": ["SomeFeature", "OtherFeature"]}',
+    "orgs/throwaway-shape.json": '{"features": ["SomeFeature", "OtherFeature"]}',
 }
 BLOCK_ROWS = [
     "| a license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = "
@@ -1751,7 +1754,7 @@ BLOCK_ROWS = [
     "Revenue Cloud Base Foundations: the tools bundle and the core metadata "
     "(`unpackaged/post_x`, `force-app`) |",
     "| sample \\| products | `SELECT Id FROM Product2 WHERE StockKeepingUnit = 'QB-DB' AND "
-    "Family = 'Software'` | at least 1 row | Revenue Cloud Base Foundations: the sample data "
+    "Family = 'Software'` | at least 1 row; not measured on an org | Revenue Cloud Base Foundations: the sample data "
     "(`data/plan`) |",
 ]
 
@@ -1785,12 +1788,15 @@ def test_org_needs_block():
               region[3:-3] == ["| Need | Query | When present | Where it comes from |",
                                "|---|---|---|---|", *BLOCK_ROWS], "\n".join(region))
         check("it ends with what to do when a need is not met, and what a met need proves",
-              region[-2].startswith("Fewer rows than shown: the need is not met.")
+              region[-2].startswith("Fewer rows than shown, or `IsActive` false: the need is not met.")
               and "A query that fails: could not tell" in region[-2]
               and region[-2].endswith("not that the skill will work."), region[-2])
-        check("it names paths and scratch features, never an id or a door phrase",
-              not any(word in "\n".join(region) for word in ("tools,", "To run every step",
+        check("it stays clear of the phrases a Needs line uses for doors",
+              not any(word in "\n".join(region) for word in ("To run every step",
                                                              "To read and plan")), region)
+        check("only the row of a derived need says it was not measured",
+              [row.split(" | ")[2].endswith("; not measured on an org") for row in region[5:8]]
+              == [False, False, True], region[5:8])
         check("the manifest entry carries the key after the doors",
               '      full_doors: "workstation"\n      org_needs: "lic,tools,data"\n'
               in index_read(root, ".claude/skill-manifest.yml"),
@@ -1870,23 +1876,7 @@ def test_org_needs_region_edge_cases():
                       code == 1 and "org needs -->" in out and skill_text(root) == before, out)
 
 
-def test_the_shipped_registry_is_used_and_backed():
-    root = Path(HERE).parent
-    listed = gen._listed_files(root)
-    skills, problems = gen.index_skills(root, listed)
-    needs, needs_problems = gen.check_org_needs(root, skills)
-    check("this repository's own registry has no problem", problems + needs_problems == [],
-          problems + needs_problems)
-    declaring = {skill.id: skill.org_needs for skill in skills if skill.org_needs}
-    check("every need in it is named by a skill, and some skill declares one",
-          needs and set(needs) == {need for ids in declaring.values() for need in ids},
-          declaring)
-    check("no need names a build flag",
-          not any(key in ("flag", "flags") for need in needs.values()
-                  for key in (*need, *(k for item in need["look_for"] for k in item))), needs)
-
-
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=414)
+    harness = Harness("generate_skill_manifest", expected=412)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

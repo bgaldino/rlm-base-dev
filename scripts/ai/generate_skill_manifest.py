@@ -120,8 +120,10 @@ malformed entry are reported, and then nothing is written. A declaring skill get
 generated block right after its Needs region, between `<!-- BEGIN GENERATED: org needs -->`
 and `<!-- END GENERATED: org needs -->`: a table of each need's title, queries, what they
 return when the need is met and where it comes from, then what to do when one is not met.
+The row of a need whose basis is `derived` says its queries were not measured on an org.
 The block is complete without the registry. A skill that declares `"none"`, or drops the
-key, has no block (an existing one is removed). The key is copied into the manifest entry.
+key, has no block (an existing one is removed). A skill with only one org needs marker, a
+repeated one or the two out of order is refused. The key is copied into the manifest entry.
 
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
@@ -1006,12 +1008,14 @@ LOOK_FOR_TYPES = (*_NAMED, "field", "record")
 _ORG_NEEDS_LEAD = ("**Org needs.** A command or script of this skill reads or calls each thing "
                    "below, so check them before the first one runs. Each query is a read and "
                    "runs with plain `sf data query` (no Tooling API flag).")
-_ORG_NEEDS_CLOSE = ("Fewer rows than shown: the need is not met. Say which need and where it "
-                    "comes from, and do not run the steps that use it until the person chooses. "
-                    "A query that fails: could not tell; say so, and do not count it as present. "
-                    "The queries were measured as an admin user; as another user, treat an "
-                    "empty result as could not tell. A met need shows the thing exists, not "
-                    "that the skill will work.")
+_ORG_NEEDS_CLOSE = ("Fewer rows than shown, or `IsActive` false: the need is not met. Say which "
+                    "need and where it comes from, and do not run the steps that use it until "
+                    "the person chooses. A query that fails: could not tell; say so, and do not "
+                    "count it as present. Unless a row says otherwise, the queries were measured "
+                    "as an admin user; as another user, treat an empty result as could not tell. "
+                    "A met need shows the thing exists, not that the skill will work.")
+#: Ends the "When present" cell of a need whose basis is `derived`.
+_NOT_MEASURED = "; not measured on an org"
 
 
 def parse_org_needs(meta: dict[str, str]) -> tuple[str, ...] | None:
@@ -1286,7 +1290,8 @@ def _need_queries(need: dict) -> list[tuple[str, str]]:
 
 def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
     """The lines between a skill's org needs markers: one table row per declared need, then
-    what to do when a need is not met. It names paths and scratch features, never a flag."""
+    what to do when a need is not met. It names paths and scratch features, never a flag,
+    and says so in the row of a need whose queries were not measured (basis `derived`)."""
     rows = []
     for need_id in ids:
         need = needs[need_id]
@@ -1303,7 +1308,8 @@ def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
                        f"{', '.join(f'`{f}`' for f in features)}")
         rows.append("| " + " | ".join(_cell(cell) for cell in (
             need["title"], " and ".join(f"`{query}`" for query, _ in queries),
-            ", and ".join(present for _, present in queries), origin)) + " |")
+            ", and ".join(present for _, present in queries)
+            + (_NOT_MEASURED if need["basis"] == "derived" else ""), origin)) + " |")
     return [_ORG_NEEDS_LEAD, "", "| Need | Query | When present | Where it comes from |",
             "|---|---|---|---|", *rows, "", _ORG_NEEDS_CLOSE]
 

@@ -27,12 +27,12 @@
 #   - foundations.skills is partly generated: run
 #     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
 #     sub-file or changing a link to another skill. It writes each entry's id,
-#     path, version, min_door, full_doors, mcp_measured (when set), sub_skills and
-#     related_skills (the
+#     path, version, min_door, full_doors, mcp_measured and org_needs (when set),
+#     sub_skills and related_skills (the
 #     other skills its Markdown links to), and adds an entry for a new skill
 #     folder; purpose and every other field stay hand-written. It also writes each
-#     skill's Needs line (from its SKILL.md metadata), the AGENTS.md skill list
-#     and the router. There is no cliTools field: nothing reads one.
+#     skill's Needs line and org needs block (from its SKILL.md metadata and
+#     config/org_needs.json), the AGENTS.md skill list and the router. There is no cliTools field: nothing reads one.
 #     `skill_manifest.py --check` fails while the list is out of date.
 #   - version is copied from the SKILL.md `metadata:` map ("MAJOR.MINOR.PATCH").
 #     Every skill with a non-empty consumed_by_pmos must have one. Bump MINOR when
@@ -476,7 +476,7 @@ foundations:
 
     - id: txn-data-harness
       path: skills/txn-data-harness/SKILL.md
-      version: "1.0.0"
+      version: "1.1.0"
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"

@@ -28,7 +28,7 @@ metadata:
 |---|---|---|---|
 | the document generation permission set | `SELECT Name FROM PermissionSet WHERE Name = 'RLM_DocGen'` | 1 row | Revenue Cloud Base Foundations: the optional document generation bundle (`unpackaged/post_docgen`) |
 
-Fewer rows than shown: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. The queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
+Fewer rows than shown, or `IsActive` false: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. Unless a row says otherwise, the queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
 <!-- END GENERATED: org needs -->
 
 Use this skill when creating, modifying, or troubleshooting Salesforce OmniStudio

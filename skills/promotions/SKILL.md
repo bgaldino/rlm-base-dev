@@ -29,7 +29,7 @@ metadata:
 |---|---|---|---|
 | the Global Promotions Management Basic license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'GlobalPromotionsMgmtBasicPsl'` | 1 row | the org's licenses; a scratch org gets it from the scratch feature `GlobalPromotionsMgmtBasic` |
 
-Fewer rows than shown: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. The queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
+Fewer rows than shown, or `IsActive` false: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. Unless a row says otherwise, the queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
 <!-- END GENERATED: org needs -->
 
 Use this skill to make a promotion real on an org: a `Promotion` whose rule is compiled into the promotions

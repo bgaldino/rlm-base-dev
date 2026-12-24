@@ -165,8 +165,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   `<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`: each need's
   title, its queries, what they return when the need is met and where it comes from, then what
   to do when one is not met. `"none"`, or no key, means no block. Reported, with nothing
-  written: an id the registry does not define, a registry need no skill names, a malformed
-  entry, a `from` folder that does not hold the file the item's type maps to (for a record,
+  written: a malformed value (empty, `none` beside an id, a repeated id, a space), an id the
+  registry does not define, a registry need no skill names, a malformed entry, a skill with
+  only one org needs marker, a repeated one or the two out of order, a `from` folder that does not hold the file the item's type maps to (for a record,
   a row of `<sobject>.csv` with those values), and a `scratch_feature` that no org definition
   under `orgs/` lists. The registry names no build flag. The rules for what is a need are in
   `skills/skill-authoring/SKILL.md` → **Org needs**.
