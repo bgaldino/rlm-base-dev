@@ -78,7 +78,7 @@ class FakeOrg:
         return ["ORCH: ok"]
 
     def needs(self, org, *args, **kwargs):
-        self.needs_checks.append(org)
+        self.needs_checks.append((org, args, kwargs))
         return list(self.missing)
 
     def sleep(self, seconds):
@@ -221,7 +221,11 @@ print("orchestrate checks the org before it sends anything")
 fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1)
 check("a run with nothing missing asked once, for the org it was given",
-      fake.needs_checks == ["x"] and code == 0, f"{fake.needs_checks} code={code}")
+      [c[0] for c in fake.needs_checks] == ["x"] and code == 0, f"{fake.needs_checks} code={code}")
+_, extra, options = fake.needs_checks[0]
+check("for the default flow, with the environment its other reads use",
+      extra == () and set(options) == {"env"}
+      and options["env"].get("SF_TEMP_SHOW_SECRETS") == "true", f"{extra} {sorted(options)}")
 
 fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE],
                missing=["this org has no Apex class X, which this command calls."])
@@ -313,8 +317,8 @@ check("no flow: one sentence that names it and where it comes from",
       and "force-app" in found[0], str(found))
 
 found, err, _ = problems(HAS_CLASS, INACTIVE)
-check("a flow with no active version is a problem too",
-      len(found) == 1 and "no active version" in found[0] and "force-app" in found[0], str(found))
+check("a flow with no active version is a warning on stderr, not a stop",
+      found == [] and "warning" in err and "no active version" in err, f"{found} {err!r}")
 
 found, err, _ = problems([], [])
 check("both missing: two sentences, the class first",

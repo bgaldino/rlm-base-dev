@@ -184,6 +184,29 @@ def test_rate_stops_before_any_apex_when_the_org_lacks_what_it_calls(monkeypatch
     assert "Kicking off" not in captured.out
 
 
+def test_rate_carries_on_when_the_org_could_not_be_read(monkeypatch, capsys) -> None:
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command[:3])
+        failed = command[:3] == ["sf", "data", "query"]
+        return type("Proc", (), {
+            "returncode": 1 if failed else 0,
+            "stdout": json.dumps({"status": 1, "message": "no auth"}) if failed else "started\n",
+            "stderr": "",
+        })()
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+
+    exit_code = cli.main(["rate", "--org", "sf-alias"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert commands == [["sf", "data", "query"], ["sf", "data", "query"], ["sf", "apex", "run"]]
+    assert captured.err.count("could not check") == 2 and "no auth" in captured.err
+    assert "Nothing was started." not in captured.err
+
+
 def test_rate_refuses_a_bad_flow_name_before_it_reads_the_org(monkeypatch, capsys) -> None:
     seen = _rate_stubs(monkeypatch, [])
 

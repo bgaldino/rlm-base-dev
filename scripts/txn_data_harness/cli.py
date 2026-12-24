@@ -161,10 +161,10 @@ def _cmd_rate(args: argparse.Namespace) -> int:
     minutes, and rates every usage product in the org -- run it ONCE per batch
     of generated usage data, not per scenario.
 
-    Before any Apex is sent, two reads check that the org holds the class and an
-    active version of the flow (``scripts/usage_tools_check.py``). If either is
-    missing the command says which and returns 1 without starting anything; a read
-    that fails is reported and not counted.
+    Before any Apex is sent, two reads check that the org holds the class and the
+    flow (``scripts/usage_tools_check.py``). If either is missing the command says
+    which and returns 1 without starting anything. A read that fails, or a flow
+    with no active version, is reported and does not stop the command.
     """
     flow = args.flow_name
     if not _FLOW_NAME_RE.match(flow):

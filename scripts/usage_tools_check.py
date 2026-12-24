@@ -3,14 +3,19 @@
 `qb_usage.py orchestrate` and `python -m scripts.txn_data_harness.cli rate` both send
 anonymous Apex that calls `RLM_UsageOrchestrationController.startOrchestration(<flow>)`.
 On an org without that class the Apex does not compile, and the error names an unknown
-type, not what is missing or where it comes from. Without an active version of the flow
-the class answers only that the orchestration could not be started.
+type, not what is missing or where it comes from. When the flow cannot be started, the
+class answers only that the orchestration could not be started.
 
 `usage_tools_problems` runs the two reads that the `usage-tools` need in
 `config/org_needs.json` stands for (the queries a skill's Org needs block prints) and
-returns one plain sentence for each thing that is not there. A read that fails is not
-counted either way: it is reported on stderr as "could not check" and the caller carries
-on, so the command then behaves as it did before this check existed.
+returns one plain sentence for each thing that is not in the org: the class, or the flow.
+
+Two cases are reported on stderr and leave nothing in the list, so the caller carries on
+and the command then behaves as it did before this check existed:
+
+- a read that fails ("could not check"): it is not counted either way;
+- a flow that is there with no active version: whether the class can still start it for
+  the running user has not been measured, so this is a warning, not a stop.
 
 Reads only (`sf data query`). Stdlib only.
 """
@@ -32,8 +37,10 @@ DEFAULT_FLOW_SOURCE = "force-app"
 _PROJECT = "Revenue Cloud Base Foundations"
 
 
-def _records(org: str, soql: str, env: Optional[dict], run: Callable) -> Optional[list]:
+def _records(org: str, soql: str, env: Optional[dict],
+             run: Optional[Callable]) -> Optional[list]:
     """The rows `soql` returned, or None when the read itself failed (after saying so)."""
+    run = run or subprocess.run  # looked up at call time, so a test can replace it
     try:
         proc = run(["sf", "data", "query", "-q", soql, "--target-org", org, "--json"],
                    capture_output=True, text=True, env=env)
@@ -51,11 +58,12 @@ def _records(org: str, soql: str, env: Optional[dict], run: Callable) -> Optiona
 
 
 def usage_tools_problems(org: str, flow: str = DEFAULT_FLOW, *, env: Optional[dict] = None,
-                         run: Callable = subprocess.run) -> List[str]:
+                         run: Optional[Callable] = None) -> List[str]:
     """One sentence for each thing the usage orchestration calls that `org` does not hold.
 
     An empty list means nothing was found missing. That is not proof that all of it is
-    there: a read that failed is reported on stderr and leaves nothing in the list.
+    there and usable: a read that failed, and a flow with no active version, are reported
+    on stderr and leave nothing in the list.
     """
     problems: List[str] = []
     rows = _records(org, f"SELECT Name FROM ApexClass WHERE Name = {soql_quote(USAGE_CLASS)}",
@@ -72,7 +80,7 @@ def usage_tools_problems(org: str, flow: str = DEFAULT_FLOW, *, env: Optional[di
         if not rows:
             problems.append(f"this org has no flow {flow}, which this command starts.{source}")
         elif not any(row.get("IsActive") is True for row in rows if isinstance(row, dict)):
-            problems.append(f"the flow {flow} has no active version in this org, so it "
-                            f"cannot be started.{source}")
+            print(f"  warning: the flow {flow} has no active version in this org, so it "
+                  "may not start.", file=sys.stderr)
     return problems
 
