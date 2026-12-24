@@ -2164,6 +2164,60 @@ def test_nav_patch_refuses_other_elements(tmp_path, body):
     assert app.read_text(encoding="utf-8") == before
 
 
+def _app_brand(app):
+    """{element: text} of an app's <brand>."""
+    return {e.tag.rsplit("}", 1)[-1]: e.text for e in ET.parse(app).getroot().find(f"{{{NS}}}brand")}
+
+
+def _branded_app(tmp_path):
+    app = tmp_path / "App.app-meta.xml"
+    app.write_text(
+        f'<CustomApplication xmlns="{NS}"><brand><headerColor>#0070D2</headerColor><logo>RLM_X</logo></brand>'
+        "<label>App</label></CustomApplication>", encoding="utf-8")
+    return app
+
+
+def test_brand_patch_sets_only_the_values_it_names(tmp_path):
+    from scripts.ux._assemble import UxAssembler
+
+    app = _branded_app(tmp_path)
+    patch = _nav_patch(tmp_path, "<brand><headerColor>#CC0000</headerColor></brand>")
+    UxAssembler(_ctx())._apply_app_action_overrides_patch(app, patch)
+    assert _app_brand(app) == {"headerColor": "#CC0000", "logo": "RLM_X"}
+    first = app.read_text(encoding="utf-8")
+    UxAssembler(_ctx())._apply_app_action_overrides_patch(app, patch)
+    assert app.read_text(encoding="utf-8") == first
+
+
+@pytest.mark.parametrize("body", [
+    "<brand><headerColour>#CC0000</headerColour></brand>",
+    "<label>Other</label>",
+])
+def test_app_patch_refuses_what_it_cannot_merge(tmp_path, body):
+    from scripts.ux._assemble import UxAssembler
+
+    app = _branded_app(tmp_path)
+    before = app.read_text(encoding="utf-8")
+    with pytest.raises(UxError):
+        UxAssembler(_ctx())._apply_app_action_overrides_patch(app, _nav_patch(tmp_path, body))
+    assert app.read_text(encoding="utf-8") == before
+
+
+def test_badger_changes_the_base_apps_header_color_and_nothing_else(tmp_path):
+    name = "RLM_Revenue_Cloud.app-meta.xml"
+
+    def app(*flags):
+        out = tmp_path / "-".join(f.replace("=", "") for f in flags)
+        return _assemble_with(out, *flags) / "applications" / name
+
+    plain, badger = app("quantumbit=false"), app("quantumbit=false", "badger=true")
+    assert _app_brand(badger) == {**_app_brand(plain), "headerColor": "#CC0000"}
+    assert badger.read_text(encoding="utf-8").replace("#CC0000", "#0070D2") == plain.read_text(encoding="utf-8")
+    # The quantumbit and tso apps keep their color whatever badger says.
+    for other in (("quantumbit=true",), ("quantumbit=false", "tso=true")):
+        assert app(*other, "badger=true").read_bytes() == app(*other).read_bytes()
+
+
 def test_nav_patch_mapping_needs_a_console_app(tmp_path):
     from scripts.ux._assemble import UxAssembler
 
@@ -2226,7 +2280,7 @@ PAGE_FLAG_CHANGES = [
     ("approvals=false",), ("utils=false",), ("docgen=false",), ("collections=false",), ("constraints=false",),
     ("rates=false",), ("guidedselling=true",), ("large_stx=true",), ("large_stx=true", "utils=false"),
     ("payments=false", "prm=false"), ("payments=false", "billing_ui=false"),
-    ("personas=false",), ("asset_lifecycle_actions=true",),
+    ("personas=false",), ("asset_lifecycle_actions=true",), ("badger=true", "mfg_core=true"),
 ]
 
 

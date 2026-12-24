@@ -365,7 +365,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ### Assemble and Deploy UX Metadata
 
 ```bash
-# Assemble all UX metadata and deploy (same as step 30)
+# Assemble all UX metadata and deploy (same as step 31)
 cci flow run prepare_ux
 
 # Dry-run only — inspect unpackaged/post_ux/ without deploying

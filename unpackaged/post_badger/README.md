@@ -1,8 +1,8 @@
 # Badger Brand
 
-The manufacturing demo brand: the `Badger` theme and its branding set, the logos, and the setting that makes the theme active (`settings/LightningExperience.settings-meta.xml`). It holds the brand only. The products and other data are in `datasets/sfdmu/mfg`, the product images in [`post_mfg_images`](../post_mfg_images/README.md), and the manufacturing capability (settings, fields, flows, Apex, permission sets) in `post_manufacturing` and `post_manufacturing_core`. An unused static resource named `Badger`, an archive with copies of the logos and product images, is still in `post_manufacturing/core_assets`.
+The manufacturing demo brand: the `Badger` theme and its branding set, the logos, and the setting that makes the theme active (`settings/LightningExperience.settings-meta.xml`). It holds the brand only. The products and other data are in `datasets/sfdmu/mfg`, the product images in [`post_mfg_images`](../post_mfg_images/README.md), and the manufacturing capability (settings, fields, flows, Apex, permission sets) in `post_manufacturing_settings`, `post_manufacturing_core` and `post_manufacturing`. An unused static resource named `Badger`, an archive with copies of the logos and product images, is still in `post_manufacturing/core_assets`.
 
-**No build step deploys this bundle yet**, it is not a package directory in `sfdx-project.json`, and it has no flag.
+`deploy_post_badger`, step 20 of `prepare_quantumbit`, deploys this bundle when the `badger` flag is on (off by default). Turn `quantumbit`, which is on by default, off with it. Except on a `tso` build, the page assembler then also sets the Revenue Cloud app's header color to red (`templates/applications/patches/badger`), but the app does not override the org's theme, so the active theme decides the colors it sets. Deploying the bundle to a scratch org made `Badger` the active theme [Measured: 2026-12-24, 264]; how it looks on screen, and a build with the flag on, have not been checked.
 
 | Content asset | Image | Size | Used by |
 |---|---|---|---|
@@ -10,6 +10,6 @@ The manufacturing demo brand: the `Badger` theme and its branding set, the logos
 | `RLM_Brand_Logo_Square` | The badger from the full logo, without the wordmark, centered on a transparent background | 114 x 101 | The Revenue Cloud app |
 | `BadgerEquipmentprimarylogocolor1`, `BadgerEquipmentprimarylogocolor2` | The full logo, the same file twice | 1200 x 564 | Nothing. `RLM_Brand_Logo_Square` was cropped from it |
 
-**Never deploy this bundle to an org that has, or will get, `post_quantumbit` or `post_brand_placeholders`.** All three ship the two `RLM_Brand_` names, and the first file deployed under a content asset's name stays ([why](../post_brand_placeholders/README.md)). When this brand gets a flag, `deploy_post_brand_placeholders` must not run with it on, and only one brand may be on.
+**Never deploy this bundle to an org that has, or will get, `post_quantumbit` or `post_brand_placeholders`.** All three ship the two `RLM_Brand_` names, and the first file deployed under a content asset's name stays ([why](../post_brand_placeholders/README.md)). A build keeps them apart: `deploy_post_brand_placeholders` runs only with both brand flags off, and `check_flag_rules` stops a build with both on.
 
 See [Lightning themes](../../docs/guides/lightning-themes.md#brand-images-with-neutral-names).

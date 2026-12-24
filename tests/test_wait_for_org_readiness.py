@@ -736,6 +736,8 @@ class Polling(unittest.TestCase):
             "deploy_post_large_stx_settings", "deploy_post_large_stx", "seed_large_deal_billing_treatment",
             "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
+            "deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "recalculate_permission_set_groups",
+            "assign_org_access", "deploy_post_manufacturing_flows",
             "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
             "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
             "stamp_git_commit", "wait_for_org_readiness"])

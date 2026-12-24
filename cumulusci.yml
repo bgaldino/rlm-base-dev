@@ -116,6 +116,7 @@ project:
     calmdelete: true          # CALM Delete
     collections: true        # Collections tier (post_collections: flows, quick actions, timelines, omniUiCard, queue; post_collections_case_flow; RLM_CollectionsUI permission set) + CollectionConsole UX. On by default; native CollectionsAndRecoveryPsl is always assigned.
     large_stx: false          # Large Sales Transaction
+    mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). No theme, logos, pages or data. One flow adds sample obligations, some naming Badger Chemicals, to every new contract that has a source quote
 
     # ── Revenue Orchestration ──────────────────────────────────────────────────
     dro: true                 # Dynamic Revenue Orchestration
@@ -155,6 +156,7 @@ project:
     qb: true                  # QuantumBit data
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
+    badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
     sample_data: true         # Sample data
@@ -1036,13 +1038,25 @@ tasks:
     description: >
       Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
       brand images, and the QuantumBit flow and permission sets. Not for an
-      org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed
-      again under the same name keeps its first image. The brand's CRM Analytics setting
+      org that has the Badger brand (deploy_post_badger) or the placeholder logos
+      (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps
+      its first image. The brand's CRM Analytics setting
       (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers
       (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit
+
+  deploy_post_badger:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the Badger brand (unpackaged/post_badger): the theme and its branding set, the logos,
+      and the setting that makes the theme active. Not for an org that has the QuantumBit bundle
+      (deploy_quantumbit) or the placeholder logos (deploy_post_brand_placeholders): a content asset
+      deployed again under the same name keeps its first image.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_badger
 
   deploy_quantumbit_analytics_settings:
     group: Revenue Lifecycle Management
@@ -2392,6 +2406,27 @@ tasks:
     class_path: tasks.rlm_deactivate_changed_decision_tables.DeactivateChangedDecisionTables
     options:
       path: unpackaged/pre/5_decisiontables
+
+  deploy_post_manufacturing_settings:
+    group: Revenue Lifecycle Management
+    description: Turn on Manufacturing, Sales Agreements with Revenue Management, and Rebates (unpackaged/post_manufacturing_settings) before deploy_post_manufacturing_core; the Sales Agreement objects exist only once the settings are on
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_settings
+
+  deploy_post_manufacturing_core:
+    group: Revenue Lifecycle Management
+    description: Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_core
+
+  deploy_post_manufacturing_flows:
+    group: Revenue Lifecycle Management
+    description: Deploy the manufacturing flows and quick actions (unpackaged/post_manufacturing/flows_and_actions) after deploy_post_manufacturing_core, whose Apex and fields they use. The deploying user must already hold the permission set group RLM_MFG_scratch, or the org refuses the two flows that write Sales Agreements
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing/flows_and_actions
 
   deactivate_changed_post_prm_pricing_decision_tables:
     group: Revenue Lifecycle Management
@@ -3997,10 +4032,11 @@ flows:
       29:
         flow: prepare_personas
       30:
+        # After prepare_constraints (step 24), whose fields its permission set grants, and before
+        # prepare_ux, so that a page can name what it ships.
+        flow: prepare_manufacturing
+      31:
         flow: prepare_ux
-      # There is no step 31: the In-App Learning framework that ran here was removed
-      # (owner decision, todo 429, 2026-11-28). The numbering gap keeps the later steps
-      # at the numbers docs cite.
       32:
         flow: prepare_scratch
       33:
@@ -4323,7 +4359,7 @@ flows:
       13:
         # Ship the QuantumBit Demo Setup guide (Visualforce page). It is
         # referenced by pageName on the RLM_Home_Page_Default flexipage, which is
-        # assembled/deployed later by assemble_and_deploy_ux (prepare_ux, step 30
+        # assembled/deployed later by assemble_and_deploy_ux (prepare_ux, step 31
         # of prepare_rlm_org) — so the page must exist first. This whole flow runs
         # at step 7, well before UX assembly.
         task: deploy_post_setup_guide
@@ -4336,7 +4372,7 @@ flows:
       16:
         # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
         # quote redirect component, so with utils off this deploy fails. Before prepare_ux
-        # (prepare_rlm_org step 30), which places the quick actions and the two fields on the
+        # (prepare_rlm_org step 31), which places the quick actions and the two fields on the
         # Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions
         when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
@@ -4349,16 +4385,20 @@ flows:
           api_names:
             - RLM_AssetLifecycleActions
       18:
-        # No brand is on: a second brand adds its flag here. Never together with a brand's
+        # No brand is on: another brand adds its flag here. Never together with a brand's
         # bundle, because the first file deployed under a content asset's name stays. Before
-        # prepare_docgen and prepare_ux (steps 10 and 30 of prepare_rlm_org), which name both images.
+        # prepare_docgen and prepare_ux (steps 10 and 31 of prepare_rlm_org), which name both images.
         task: deploy_post_brand_placeholders
-        when: not project_config.project__custom__quantumbit
+        when: not project_config.project__custom__quantumbit and not project_config.project__custom__badger
       19:
         # Apart from step 3, so that analytics off leaves this setting out: an org built that
         # way refused it, which failed the whole bundle.
         task: deploy_quantumbit_analytics_settings
         when: project_config.project__custom__quantumbit and project_config.project__custom__analytics
+      20:
+        # The other brand, in place of step 3: check_flag_rules stops a build with both on.
+        task: deploy_post_badger
+        when: project_config.project__custom__badger
 
   prepare_tso:
     group: Revenue Lifecycle Management
@@ -4407,6 +4447,43 @@ flows:
       4:
         task: seed_large_deal_billing_treatment
         when: project_config.project__custom__large_stx and project_config.project__custom__billing
+
+  prepare_manufacturing:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the manufacturing core: settings, then fields, Apex and access, then flows. Every step
+      is gated on the mfg_core feature flag. It loads no data and places nothing on a page. One of the
+      flows acts on every new contract that has a source quote.
+    steps:
+      # On its own first, as in prepare_large_stx: the Sales Agreement objects that step 2 adds
+      # fields to exist only once these settings are on.
+      1:
+        task: deploy_post_manufacturing_settings
+        when: project_config.project__custom__mfg_core
+      2:
+        task: deploy_post_manufacturing_core
+        when: project_config.project__custom__mfg_core
+      3:
+        # An assignment to a group that is still being calculated grants nothing yet. The waits are
+        # short because the task polls: recalculate_personas_sales_rep_psg uses the same ones.
+        task: recalculate_permission_set_groups
+        when: project_config.project__custom__mfg_core
+        options:
+          access_set: mfg_core_groups
+          initial_delay_seconds: 0
+          post_trigger_delay_seconds: 10
+      4:
+        # The build user only: the scratch shape has one Rebate Management seat and two Sales
+        # Agreement seats.
+        task: assign_org_access
+        when: project_config.project__custom__mfg_core
+        options:
+          access_set: mfg_core_groups
+      5:
+        # Last, because it needs step 4: an active flow that writes Sales Agreements deploys only when
+        # the deploying user can create and edit them, which that group grants.
+        task: deploy_post_manufacturing_flows
+        when: project_config.project__custom__mfg_core
 
   prepare_mcp:
     group: Revenue Lifecycle Management
@@ -5255,7 +5332,7 @@ flows:
     # Collections flexipages (RLM_Collections_Home_Page, RLM_Collection_Plan_Record_Page,
     # RLM_Collections_Account_Record_Page) and the two apps (the standard__CollectionConsole
     # override and RLM_Receivables_Management) are assembled + deployed by
-    # assemble_and_deploy_ux (prepare_ux flow, step 30), gated on the same collections flag.
+    # assemble_and_deploy_ux (prepare_ux flow, step 31), gated on the same collections flag.
     # The native CollectionsAndRecoveryPsl is always assigned via
     # the core_licenses set in prepare_core.
 
@@ -5306,10 +5383,10 @@ flows:
     group: UX Personalization
     description: >
       Assemble and deploy all project UX personalization metadata (flexipages, layouts,
-      applications, profiles) from feature-conditional templates. Runs at step 30 of
-      prepare_rlm_org, after all feature provisioning (including personas at step 29)
-      is complete, ensuring all referenced objects, fields, and components exist before
-      UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+      applications, profiles) from feature-conditional templates. Runs at step 31 of
+      prepare_rlm_org, after all feature provisioning (including personas at step 29 and
+      manufacturing at step 30) is complete, ensuring all referenced objects, fields, and
+      components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
     steps:
       1:
         task: assemble_and_deploy_ux
@@ -5327,7 +5404,7 @@ flows:
       and create the Sales Rep persona user (scratch and
       non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of
       prepare_rlm_org, before prepare_ux
-      (step 30), so that persona profile templates are assembled and deployed by
+      (step 31), so that persona profile templates are assembled and deployed by
       the UX assembler in the same pass.
     steps:
       1:

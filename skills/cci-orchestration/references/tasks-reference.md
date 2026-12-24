@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**293 tasks** across **8 groups**.
+**297 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*206 task(s)*
+*210 task(s)*
 
 ### `activate_agents`
 
@@ -1818,6 +1818,18 @@
 
 ---
 
+### `deploy_post_badger`
+
+**Description:** Deploy the Badger brand (unpackaged/post_badger): the theme and its branding set, the logos, and the setting that makes the theme active. Not for an org that has the QuantumBit bundle (deploy_quantumbit) or the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_badger`
+
+---
+
 ### `deploy_post_billing_portal`
 
 **Description:** Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal. The deploy package gets the Billing Portal Network's own sender address from the org in place of the repo's placeholder; no repo file is written.
@@ -1925,6 +1937,42 @@
 **Options:**
 
 - `path`: `unpackaged/post_large_stx_settings`
+
+---
+
+### `deploy_post_manufacturing_core`
+
+**Description:** Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_core`
+
+---
+
+### `deploy_post_manufacturing_flows`
+
+**Description:** Deploy the manufacturing flows and quick actions (unpackaged/post_manufacturing/flows_and_actions) after deploy_post_manufacturing_core, whose Apex and fields they use. The deploying user must already hold the permission set group RLM_MFG_scratch, or the org refuses the two flows that write Sales Agreements
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing/flows_and_actions`
+
+---
+
+### `deploy_post_manufacturing_settings`
+
+**Description:** Turn on Manufacturing, Sales Agreements with Revenue Management, and Rebates (unpackaged/post_manufacturing_settings) before deploy_post_manufacturing_core; the Sales Agreement objects exist only once the settings are on
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_settings`
 
 ---
 
@@ -2099,7 +2147,7 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The brand's CRM Analytics setting (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the Badger brand (deploy_post_badger) or the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The brand's CRM Analytics setting (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 

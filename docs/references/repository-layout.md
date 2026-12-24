@@ -37,7 +37,7 @@ rlm-base-dev/
 │   │   ├── billing/            # Billing-specific layouts
 │   │   └── constraints/        # OrderItem + QuoteLineItem overrides
 │   ├── applications/           # RLM_Revenue_Cloud variants (base, quantumbit, tso) + standalones
-│   │   └── patches/            # Feature-conditional actionOverride patches (billing, rates)
+│   │   └── patches/            # Feature-conditional app patches: page overrides, and the Badger header color
 │   ├── appMenus/
 │   │   └── base/               # AppSwitcher snapshot (reference only; not assembled/deployed — order applied via reorder_app_launcher)
 │   ├── objects/                # Object-level UX bindings + compact layouts + list views
@@ -53,19 +53,22 @@ rlm-base-dev/
 │   │   └── 6_fields/           # Custom fields core context plans map before the first procedure deploy
 │   ├── post_agent_access/      # Revenue Cloud agent tool access permission sets (prepare_agents step 11)
 │   ├── post_approvals/         # Approvals metadata
-│   ├── post_badger/            # Badger theme and logos, the manufacturing brand (no build step deploys it yet)
+│   ├── post_badger/            # Badger theme and logos, the manufacturing demo brand (badger flag)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
 │   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 12)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions
-│   ├── post_brand_placeholders/ # Grey logos for a build with no brand (quantumbit off)
+│   ├── post_brand_placeholders/ # Grey logos for a build with no brand (quantumbit and badger off)
 │   ├── post_build_support/     # What the build itself uses: build stamp type, readiness controller, bulk refresh flow (every build)
 │   ├── post_commerce/          # Commerce metadata
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
+│   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
+│   ├── post_manufacturing_core/ # Manufacturing fields, Apex, permission set and group (mfg_core flag)
+│   ├── post_manufacturing_settings/ # Manufacturing, Sales Agreement and Rebate settings, deployed first (mfg_core flag)
 │   ├── post_mfg_images/        # Product images the manufacturing data names (no build step deploys it yet)
 │   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata

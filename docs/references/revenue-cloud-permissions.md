@@ -275,6 +275,12 @@ These Salesforce-managed PSGs are assigned in these contexts:
 | `UnifiedCatalogAdminPsl` | every build, when the org has it and its license has a free seat (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
 | `UnifiedCatalogDesignerPsl` | every build, when the org has it (set `unified_catalog_groups`) | `assign_feature_permission_sets` step 3 |
 
+### Manufacturing PSG (set `mfg_core_groups`) -- `mfg_core: true`
+
+`RLM_MFG_scratch` deploys with `unpackaged/post_manufacturing_core`, not with the core groups, because most of its members exist only on an org with the Manufacturing licenses (scratch shape `ent-mfg`). It holds the repo-owned set `RLM_MFG_RCA` and 16 platform sets: Copilot (admin and user), decimal quantity (design and run time), account forecast, advanced account forecast, account manager targets, sales agreements and their pricing, catalog and bulk update sets, rebate management and ship-and-debit management (admin and user), and `OmniStudioExecution`. `RLM_MFG_RCA` gives access to three Apex classes, the manufacturing fields, service contracts, their line items and entitlements, and the configurator status field on quote and order lines, which ships with `constraints`.
+
+`prepare_manufacturing` recalculates the group and assigns it to the build user, and to nobody else: the scratch shape has one Rebate Management seat and two Sales Agreement seats [Measured: 2026-12-24, 264].
+
 ---
 
 ## Feature-Gated Permission Sets
@@ -441,6 +447,9 @@ The following table shows the sequence of all permission-related steps across th
 | 29.11 | `prepare_personas` > `assign_permission_sets` | `RLM_Approvals` (salesrep user) | `personas` + `approvals` |
 | 29.16 | `prepare_personas` > `assign_permission_sets` | `RLM_AgentAccess` (salesrep user) — the user side of Revenue Cloud agent tool access only; `RLM_AgentAccessAdmin` stays with the running user | `personas` + `agents` |
 | 29.17 | `prepare_personas` > `assign_permission_sets` | `RLM_DocGen` (salesrep user) — read on the Quote fields the quote documents print; a field the generating user cannot read comes out empty | `personas` + `docgen` |
+| 30.2 | `prepare_manufacturing` > `deploy_post_manufacturing_core` | Deploy the `RLM_MFG_RCA` set and the `RLM_MFG_scratch` PSG | `mfg_core` |
+| 30.3 | `prepare_manufacturing` > `recalculate_permission_set_groups` | Recalculate `RLM_MFG_scratch` (set `mfg_core_groups`) | `mfg_core` |
+| 30.4 | `prepare_manufacturing` > `assign_org_access` | `RLM_MFG_scratch` PSG (running user) | `mfg_core` |
 | 36.3 | `prepare_mcp` > `assign_permission_sets` | `RLM_McpSalesTransactions` (running user) — class access to `RLM_CloneSalesTransaction` only, so a non-admin user authorized on the MCP server can call the CLASSIC-bound clone tool. Every other MCP user needs it assigned separately (`sf org assign permset --on-behalf-of`) | `mcp` + `mcp_custom_server` |
 
 ---
@@ -705,6 +714,7 @@ longer be needed for the batch create; nothing watches for this.
 | `tso` + `constraints` | -- | -- | `RLM_Constraints` |
 | `prm` + `prm_exp_bundle` + `tso` | -- | -- | `RLM_PRM` |
 | `agents` | -- | Copilot (2) | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` |
+| `mfg_core` | -- | `RLM_MFG_scratch` | -- |
 | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` | `BillingAdvancedExpCloudUserPsl` (sample portal user) | -- | `BillingExperienceCloudUser` (sample portal user) |
 
 ---
