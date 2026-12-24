@@ -2191,4 +2191,42 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
         }
         Assert.isTrue(missing.isEmpty(), 'readsObjects lacks the source for: ' + String.join(missing, ', '));
     }
+
+    // A column whose FieldPath is a lookup's RELATIONSHIP name (FalloutQueue for the
+    // field FalloutQueueId) is a same-object column, not a gap; a name that is neither a
+    // field nor a relationship is still refused.
+    @isTest
+    static void aRelationshipNameResolvesToItsLookupField() {
+        Map<String, SObjectType> allTypes = Schema.getGlobalDescribe();
+
+        RLM_DecisionTableManagerController.Contributors lookupColumn =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            lookupColumn, 'Contact', 'null', 'Account', allTypes);
+        Assert.isTrue(lookupColumn.unresolvedPaths.isEmpty(),
+            'Contact.Account is the relationship of AccountId: ' + lookupColumn.unresolvedPaths);
+        Assert.isTrue(lookupColumn.objects.isEmpty(), 'A same-object column adds no dependency.');
+
+        // The same name works as a hop and as a terminal in a dotted path.
+        RLM_DecisionTableManagerController.Contributors hop =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            hop, 'Contact', 'Account', 'Account.Name', allTypes);
+        Assert.isTrue(hop.unresolvedPaths.isEmpty(), 'Relationship hop: ' + hop.unresolvedPaths);
+        Assert.isTrue(hop.objects.contains('Account'), 'The hop is a dependency: ' + hop.objects);
+
+        // The field name still wins, and a missing name is still a gap.
+        RLM_DecisionTableManagerController.Contributors byField =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            byField, 'Contact', 'null', 'AccountId', allTypes);
+        Assert.isTrue(byField.unresolvedPaths.isEmpty(), 'Field name: ' + byField.unresolvedPaths);
+
+        RLM_DecisionTableManagerController.Contributors missing =
+            new RLM_DecisionTableManagerController.Contributors();
+        RLM_DecisionTableManagerController.recordContributor(
+            missing, 'Contact', 'null', 'NoSuchRelationship', allTypes);
+        Assert.areEqual(1, missing.unresolvedPaths.size(),
+            'A name that is neither a field nor a relationship is still refused.');
+    }
 }

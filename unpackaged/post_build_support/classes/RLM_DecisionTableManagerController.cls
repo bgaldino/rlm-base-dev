@@ -1276,7 +1276,7 @@ public with sharing class RLM_DecisionTableManagerController {
             // saw; a column naming a field the primary does not have was therefore
             // treated as fully covered by the primary probe and could carry the table to
             // Fresh. A blank FieldPath lands here too, via sourceFields.get('').
-            SObjectField ownField = sourceFields.get(path.toLowerCase());
+            SObjectField ownField = fieldByNameOrRelationship(sourceFields, path);
             if (ownField == null) {
                 // ⚠ Only a path that NAMES something is a gap. A blank one is not, and
                 // a live run proved it: 193 of 309 parameters carry no FieldPath because
@@ -1777,6 +1777,29 @@ public with sharing class RLM_DecisionTableManagerController {
     }
 
     /**
+     * The field a column path segment names. A decision table's FieldPath may carry the
+     * RELATIONSHIP name of a lookup (FalloutQueue) while the describe map is keyed by
+     * field name (FalloutQueueId) [Platform behaviour, traced]. Field name wins; a
+     * relationship name is only a fallback, so a name that matches neither still returns
+     * null and the caller refuses rather than claiming coverage.
+     */
+    @TestVisible
+    private static SObjectField fieldByNameOrRelationship(Map<String, SObjectField> fields, String name) {
+        String key = name == null ? '' : name.trim().toLowerCase();
+        SObjectField direct = fields.get(key);
+        if (direct != null || String.isBlank(key)) {
+            return direct;
+        }
+        for (SObjectField candidate : fields.values()) {
+            String rel = candidate.getDescribe().getRelationshipName();
+            if (rel != null && rel.toLowerCase() == key) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
      * One walk of a field path, answering BOTH questions any caller has: which objects
      * it crosses, and which field it lands on.
      *
@@ -1798,7 +1821,7 @@ public with sharing class RLM_DecisionTableManagerController {
         List<String> objects = new List<String>();
         // The last segment is the field itself, not a hop.
         for (Integer i = 0; i < segments.size() - 1; i++) {
-            SObjectField hop = currentFields.get(segments[i].trim().toLowerCase());
+            SObjectField hop = fieldByNameOrRelationship(currentFields, segments[i]);
             if (hop == null) {
                 return resolved;
             }
@@ -1811,7 +1834,7 @@ public with sharing class RLM_DecisionTableManagerController {
             objects.add(target.getName());
             currentFields = target.fields.getMap();
         }
-        SObjectField terminal = currentFields.get(segments[segments.size() - 1].trim().toLowerCase());
+        SObjectField terminal = fieldByNameOrRelationship(currentFields, segments[segments.size() - 1]);
         // ⚠ A missing terminal field fails the WHOLE walk, exactly as a missing hop does
         // above — it does not yield "resolved, with a null field". Both callers classify
         // the terminal to decide whether watching the hops is enough, and

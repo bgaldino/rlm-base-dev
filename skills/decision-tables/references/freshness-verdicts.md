@@ -54,3 +54,26 @@ a sync stamped at the **same instant** as the newest change reads **Stale**, bec
 tie establishes no ordering — nothing says whether the sync's read snapshot included
 that write. The reasoning behind each refusal is documented in the controller's class
 header — read it there rather than re-deriving it.
+
+## A column path can name a lookup by its relationship name
+
+`DecisionTableParameter.FieldPath` is not always a field name. For a lookup column it can hold the
+**relationship** name while `FieldName` holds the field: on `FulfillmentFalloutRules` the column has
+`FieldName = FalloutQueueId` and `FieldPath = FalloutQueue` [Platform behaviour, traced]. The
+describe map the check walks is keyed by field name, so before the fix that column read "names no
+field on FulfillmentFalloutRule" and the table was **Not comparable** on every fresh build.
+
+The fix resolves a segment by field name first, then by `getRelationshipName()`, for a same-object
+column, every hop and the terminal alike. A name that is neither a field nor a relationship is still
+refused: do not turn that into Fresh.
+
+Verified live on a 264 scratch org:
+
+1. Describe: `SELECT FieldName, FieldPath FROM DecisionTableParameter WHERE DecisionTable.DeveloperName
+   = 'FulfillmentFalloutRules'` shows the `FalloutQueueId` / `FalloutQueue` pair.
+2. Deploy the controller and its test, then `cci task run check_decision_table_freshness --org <alias>`:
+   42 of 42 Fresh.
+3. Round trip: change `FulfillmentFalloutRule.RetriesAllowed` on one row (3 to 4), read it back, rerun
+   the check (Stale, reason names `FulfillmentFalloutRule`), refresh the table with
+   `RLM_DecisionTableManagerController.refreshTables(new List<String>{'FulfillmentFalloutRules'}, false)`,
+   rerun (Fresh), restore the value (4 to 3), read it back, refresh once more, rerun (42 of 42 Fresh).
