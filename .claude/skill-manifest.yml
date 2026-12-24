@@ -678,6 +678,7 @@ foundations:
         - promotions
         - ramped-quotes
         - rate-management
+        - rlm-business-apis
         - transaction-line-editor
         - usage-consumption
       caveats:
