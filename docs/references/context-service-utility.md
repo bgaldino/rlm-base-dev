@@ -177,7 +177,7 @@ When `mappingType` is `CONTEXT`, the utility:
 
 ### Bindings the Definition Read Does Not Show
 
-The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings. It also refuses a row in a plan's own `contextMappingUpdates` for an attribute that is already bound when the row carries no binding of its own, because the write would clear it.
+The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings. It also refuses a row in a plan's own `contextMappingUpdates` for an attribute that is already bound when the row carries no binding of its own, because the write would clear it. A row with a different binding is written, and a warning names a stored binding that it replaces and the read did not show.
 
 ### Refused Requests
 
@@ -191,7 +191,7 @@ Set `verify` to log the key changes after updates:
 
 - Mapping rule rows found (mapping, node, sObject, attribute, hydration detail presence), and those with no binding. A binding that is stored but not shown by the definition read is reported as bound, and named.
 - Rows bound to something other than what the plan asks for.
-- Node mappings of `CONTEXT` rules without `MappedContextDefinition`, or with another definition's.
+- Node mappings of applied `CONTEXT` rules without `MappedContextDefinition`, or with another definition's. A rule that was not applied is listed as missing.
 - Attributes created by `contextAttributesByName`.
 - Tags created by `contextTagsByName`.
 

@@ -377,11 +377,11 @@ class HiddenSiblingTest:
             self.apply(platform, self.PLAN)
         self.assertEqual(platform.writes, [])
 
-    def own_row(self, platform, **more):
+    def own_row(self, platform, attribute="Covered", **more):
         """Apply a plan whose own ``contextMappingUpdates`` names an existing row."""
-        row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items() if r["attribute"] == "Covered")
-        row = {"contextAttributeMappingId": row_id, "contextAttributeId": "11nCovered",
-               "contextInputAttributeName": "Covered", **more}
+        row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items() if r["attribute"] == attribute)
+        row = {"contextAttributeMappingId": row_id, "contextAttributeId": f"11n{attribute}",
+               "contextInputAttributeName": attribute, **more}
         return self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
             {"name": "QuoteMap", "contextNodeMappings": [
                 {"contextNodeMappingId": "11bItem", "contextNodeId": "11oItem", "sObjectName": "QuoteLineItem",
@@ -397,6 +397,18 @@ class HiddenSiblingTest:
                 with self.assertRaisesRegex(FAILURES, "Covered.*QuoteLineItem.Covered_Asset__c"):
                     self.own_row(platform, **more)
                 self.assertEqual(platform.writes, [])
+
+    def test_a_plans_own_row_that_replaces_a_hidden_binding_is_named(self):
+        # As copied from a read that shows the first of two hops.
+        first = {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Product2Id"}
+        second = {"sObjectDomain": "Product2", "queryAttribute": "Secret__c"}
+        both = {**first, "childDetails": {"contextAttrHydrationDetails": [second]}}
+        for sent, said in ((first, True), (both, False)):
+            platform = FakePlatform(hidden={"Secret__c"})
+            with self.subTest(sent=sent):
+                log = self.own_row(platform, "Product", hydrationDetails={"contextAttrHydrationDetails": [sent]})
+                self.assertEqual("Replacing the binding of Product" in log, said)
+                self.assertEqual(said, len(platform.binding("11bItem", "Product")) == 1)
 
     def test_a_plans_own_row_with_a_binding_is_written(self):
         platform = FakePlatform()

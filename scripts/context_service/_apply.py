@@ -1289,14 +1289,19 @@ def _merge_existing_attribute_mappings(
     stored = {s.get(key): s for s in existing for key in ("contextAttributeId", "contextAttributeMappingId")}
     for row in inner:
         current = stored.get(row.get("contextAttributeMappingId") or row.get("contextAttributeId") or "")
-        if current and _project_attribute_mapping_for_patch(current).get("hydrationDetails") \
-                and not any((row.get("hydrationDetails") or {}).values()):
+        bound = _project_attribute_mapping_for_patch(current).get("hydrationDetails") if current else None
+        if bound and not any((row.get("hydrationDetails") or {}).values()):
             hops = current.get("contextAttrHydrationDetailList")
             raise _client.ContextClientError(
                 f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} without "
                 f"hydrationDetails, which would clear its binding to "
                 f"{describe_hydration(hops) if hops else 'another context'}. Add the binding to that row, "
                 f"or leave the row out.")
+        if bound and current.get(NOT_SHOWN) and \
+                _project_attribute_mapping_for_patch(row).get("hydrationDetails") != bound:
+            (warn or logger or (lambda message: None))(
+                f"Replacing the binding of {current.get('contextAttributeName')} on ContextNodeMapping {nm_id}, "
+                f"as the plan says: it was bound to {not_shown_text(current[NOT_SHOWN])}.")
     outgoing_ids = {a.get("contextAttributeMappingId")
                     for a in inner if a.get("contextAttributeMappingId")}
     outgoing_keys = {
