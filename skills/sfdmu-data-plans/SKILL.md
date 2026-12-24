@@ -215,8 +215,8 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 - **Plan rerun for idempotency.** After the second run, repeat the comparison above; the org row
   count per object must equal the count after the first run, and `Update`/`skipExistingRecords`
   objects must still show the values the plan or a later task set (*Reloading a Plan Into a Live Org*).
-- **Catalog loads** (`qb-pcm`, `q3-pcm`, after any layered, renamed or partly failed load). Wait for:
-  none. Baseline: `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3> --out <before>`
+- **Catalog loads** (`qb-pcm`, `q3-pcm`, `mfg-pcm`, after any layered, renamed or partly failed load). Wait for:
+  none. Baseline: `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3|mfg> --out <before>`
   taken before the load, from the same plan revision unless the load changes the catalog on purpose.
   Capture again to `<after>`, then `compare <before> <after>`: it exits 0 for an unchanged catalog; after an
   intended change it exits 1 and the diff must list exactly the intended changes and nothing else.

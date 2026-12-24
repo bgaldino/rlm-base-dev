@@ -49,6 +49,7 @@
           "query": "SELECT BillingPolicyId, BillingPolicy.Name, CurrencyIsoCode, Description, IsMilestoneBilling, ExcludeFromBilling, LegalEntityId, LegalEntity.Name, Name, Status FROM BillingTreatment",
           "operation": "Upsert",
           "externalId": "Name",
+          "skipExistingRecords": true,
           "excluded": false
         },
         {

@@ -186,7 +186,7 @@ the time `T0` (UTC) before the write.
   synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:
   query by each object's `externalId` and compare with its CSV (missing rows, duplicates, wrong
   values). For a catalog, capture before the load and after it:
-  `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3> --out <file>.json`,
+  `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3|mfg> --out <file>.json`,
   then `compare <baseline>.json <candidate>.json` (exit 1 on any difference), shows what the configurator sees.
 - **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
   (read-only; `--plan` defaults to `datasets/sfdmu/qb/en-US/qb-pcm`, so pass it for any other plan) exits

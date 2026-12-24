@@ -25,7 +25,12 @@
 | 13 | GeneralLedgerAccount | 1 | Upsert | Name | 34 |
 | 14 | GeneralLedgerAcctAsgntRule | 1 | Upsert | Name | 6 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
 AccountingPeriod.csv                     # 84 records
