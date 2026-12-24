@@ -30,11 +30,12 @@ The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields
 `scripts/erd/schema_diff/264-schema.json` (256 objects / 3,958 fields).
 
 **262 → 264:** the generated diff, `scripts/erd/schema_diff/262-vs-264-diff.md` (with the SFDMU plan `--impact`
-cross-reference), reports 14 field removals. Six are tax fields a tax-off build does not describe, not retirements. Seven of the other 8 (table below) are one change: 264 moved
-the usage policy bindings onto `ProductUsageResourcePolicy` (PURP), the **product-and-resource-specific** binding site.
+cross-reference), reports 14 field removals. Six are tax fields a tax-off build does not describe, not
+retirements. Seven of the other 8 (table below) are one change: 264 moved the usage policy bindings onto
+`ProductUsageResourcePolicy` (PURP), the **product-and-resource-specific** binding site.
 `TransactionUsageEntitlement.DrawdownOrder` is a separate change. Read
 [`release-history.md`](references/release-history.md) when an older query or plan names a field that is gone, for the
-260 → 262 or 262 → 264 delta and how the 264 ERD was verified, or before you cross-validate the snapshot in a second org.
+260 → 262 or 262 → 264 delta and how the 264 ERD was verified, or before a cross-validation.
 
 ⚠ **PURP is the new binding site, not the only one.** `UsageResourcePolicy` still
 carries the same four lookups (`RatingFrequencyPolicyId`,
@@ -229,6 +230,7 @@ This skill is read-only reference; it writes nothing to an org.
   absolute. `--patch` only ever adds and cannot reduce the field gap. Trust the generated report over
   any count quoted in prose.
 - `scripts/erd/schema_diff/{260,262,264}-schema.json` — fresh-org schema snapshots, **one committed per release**; 264 is the current one. Field metadata in these files is a **dict keyed by field name**, not a list — an accessor written for a list returns `None` for every field and any check built on it silently passes
-- ⚠ **The second-org cross-validation is not a committed artifact**, and the committed 2026-11-29 capture is a single
-  build with no second-org check. To cross-validate it, pass `extract_schema.py`
-  **neither** `--objects` nor `--all-objects`; steps and internal-only sources: `release-history.md`
+- ⚠ **The second-org cross-validation is not a committed artifact**, and the committed 2026-11-29 capture is one
+  build with no second-org check. To cross-validate it, extract a second org
+  **of the same release** with **neither** `--objects` nor `--all-objects`, and diff; steps and internal-only sources:
+  `references/release-history.md`
