@@ -132,10 +132,11 @@ queries were not measured on an org. The file is complete without the registry. 
 body gets one line that points to it, inside the Needs region after the Needs line and a
 blank line, so the body pays for the pointer and not for the table. A skill that declares
 `"none"`, or has no key, gets neither. The file name is the generator's, and it writes the
-whole file, the heading included: a file there with no line that starts an org needs BEGIN
+whole file, the heading included: a file there with no line that is an org needs BEGIN
 marker is refused (rename it), and so is one in a skill that declares no need (delete it;
 the generator deletes nothing). A SKILL.md that still holds an org needs
-marker of its own, from when the table sat in the body, is refused: delete those lines. The
+marker of its own, from when the table sat in the body, is refused: delete those lines. (A
+marker counts when it is the whole line, from the first column, outside a code fence.) The
 key is copied into the manifest entry.
 
 Usage:
@@ -1018,9 +1019,10 @@ ORG_NEEDS_BEGIN = ("<!-- BEGIN GENERATED: org needs (the whole file, by "
                    "scripts/ai/generate_skill_manifest.py; edit the skill's org_needs key or "
                    "config/org_needs.json) -->")
 ORG_NEEDS_END = "<!-- END GENERATED: org needs -->"
-#: How every org needs BEGIN marker starts: the one above however its words change, and the
-#: one a SKILL.md body used to hold. A file is the generator's when a line starts with it.
-_ORG_NEEDS_MARKER = "<!-- BEGIN GENERATED: org needs"
+#: A line that is an org needs BEGIN marker: the one above however the words in its
+#: brackets change, and the bare one a SKILL.md body used to hold. A file with such a line
+#: is the generator's.
+_ORG_NEEDS_MARKER = re.compile(r"<!-- BEGIN GENERATED: org needs(?: \(.*\))? -->")
 #: The line a declaring skill's Needs region ends with.
 ORG_NEEDS_POINTER = (f"**Org needs:** run the queries in [org-needs.md]({ORG_NEEDS_FILE}) before "
                      "the first command.")
@@ -1628,8 +1630,8 @@ def _replace_needs(text: str, region_lines: list[str]) -> str:
         raise ValueError("has no `# ` heading to put its Needs line after")
     # A marker in a code fence or an HTML comment is an example, not the region.
     content = [item.index for item in _content_lines(lines)]
-    if any(lines[i].strip().startswith(_ORG_NEEDS_MARKER) or lines[i].strip() == ORG_NEEDS_END
-           for i in content):
+    if any(_ORG_NEEDS_MARKER.fullmatch(lines[i].rstrip("\r"))
+           or lines[i].rstrip("\r") == ORG_NEEDS_END for i in content):
         raise ValueError(f"holds an org needs marker; the table is in {ORG_NEEDS_FILE} now, so "
                          f"delete the lines from the BEGIN marker to `{ORG_NEEDS_END}`")
     begins = [i for i in content if lines[i].rstrip("\r") == NEEDS_BEGIN]
@@ -1723,11 +1725,11 @@ def render_indexes(root: Path) -> IndexResult:
                 result.problems.append(
                     f"{rel}: this skill declares no org need, and the generator writes that "
                     f"file only for a skill that does; delete it, or rename it if it is yours")
-        elif current is not None and not any(line.startswith(_ORG_NEEDS_MARKER)
-                                             for line in current.splitlines()):
+        elif current is not None and not any(map(_ORG_NEEDS_MARKER.fullmatch,
+                                                 current.splitlines())):
             result.problems.append(
-                f"{rel}: is not a generated org needs file (no line starts with "
-                f"`{_ORG_NEEDS_MARKER}`), and the generator would write over it; rename it")
+                f"{rel}: is not a generated org needs file (no line is an org needs BEGIN "
+                f"marker), and the generator would write over it; rename it")
         elif not needs_problems:
             result.files[rel] = (current or "", org_needs_file(skill.org_needs, needs))
     if result.problems:

@@ -243,7 +243,7 @@ print("the check itself: scripts/usage_tools_check.py")
 from scripts import usage_tools_check as needs  # noqa: E402
 
 # The queries a skill's `references/org-needs.md` lists for the `usage-tools` need, built by the
-# generator from the registry, so the check and the block cannot drift apart unnoticed.
+# generator from the registry, so the check and the file cannot drift apart unnoticed.
 gen_spec = importlib.util.spec_from_file_location(
     "generate_skill_manifest", REPO / "scripts/ai/generate_skill_manifest.py")
 gen = importlib.util.module_from_spec(gen_spec)

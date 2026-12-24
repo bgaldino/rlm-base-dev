@@ -1927,13 +1927,15 @@ def test_org_needs_file():
               and index_run("--check", "--root", root)[0] == 0, out + manifest)
     with TemporaryDirectory() as root:
         block_tree(root, declared='"data"')
-        index_write(root, ORG_FILE, "# My own notes on org needs\n")
+        notes = ("# My own notes on org needs\n\nThe generated file has a `<!-- BEGIN GENERATED: "
+                 "org needs -->` line.\n<!-- BEGIN GENERATED: org needs-summary -->\n")
+        index_write(root, ORG_FILE, notes)
         before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
         code, out = index_run("--root", root)
-        check("a file of that name the generator did not write is refused, not written over",
+        check("a file of that name the generator did not write is refused, not written over, "
+              "even when it names the marker inside a line or starts another marker with it",
               code == 1 and f"[ERROR] {ORG_FILE}: is not a generated org needs file" in out
-              and "rename it" in out
-              and index_read(root, ORG_FILE) == "# My own notes on org needs\n"
+              and "rename it" in out and index_read(root, ORG_FILE) == notes
               and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
               out)
     with TemporaryDirectory() as root:
@@ -2124,12 +2126,21 @@ def test_org_needs_edge_cases():
         code, out = index_run("--root", root)
         check("org needs markers inside a code fence are an example, and the run goes ahead",
               code == 0 and example in skill_text(root) and Path(root, ORG_FILE).is_file(), out)
+    for label, quoted in {
+            "in an indented code block": f"    {old_begin}\n    {gen.ORG_NEEDS_END}\n",
+            "in a code span": f"The old `{old_begin}` line.\n",
+            "as the start of another marker's name": "<!-- BEGIN GENERATED: org needs-summary -->\n"
+            }.items():
+        with TemporaryDirectory() as root:
+            block_tree(root, declared='"data"', body=f"# S\n\nIntro.\n\n{quoted}")
+            code, out = index_run("--root", root)
+            check(f"a marker that is not a whole line from the first column is text: {label}",
+                  code == 0 and quoted in skill_text(root), out)
     for label, body in {
             "the block the body used to hold": f"# S\n\n{stale}",
             "today's begin marker": f"# S\n\n{gen.ORG_NEEDS_BEGIN}\nx\n{gen.ORG_NEEDS_END}\n",
             "a begin marker with no end": f"# S\n\n{old_begin}\n",
-            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n",
-            "an indented block": f"# S\n\n  {old_begin}\n  x\n  {gen.ORG_NEEDS_END}\n"}.items():
+            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n"}.items():
         for declared in ('"data"', '"none"'):
             with TemporaryDirectory() as root:
                 block_tree(root, declared=declared, body=body)
@@ -2143,6 +2154,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=450)
+    harness = Harness("generate_skill_manifest", expected=451)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
