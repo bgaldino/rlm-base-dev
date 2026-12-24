@@ -2258,7 +2258,8 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
 
         // Two hops, both relationship names, from Contact: Account (AccountId) then Owner
         // (OwnerId), then the Name terminal. Each hop must resolve through the fallback
-        // and add its target object, in order. [Measured: 2026-12-24, 264 scratch org]
+        // and add its target object, in order. [Measured: 2026-12-24, 264 scratch org;
+        // this test passes there. The live refresh round trip covered the same-object column only.]
         Assert.areEqual(new List<String>{ 'Account', 'User' },
             RLM_DecisionTableManagerController.traversedObjects('Account.Owner.Name', contactFields),
             'A two-hop relationship-name path resolves both objects.');
