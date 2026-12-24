@@ -46,8 +46,8 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
    [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0].
 3. **A payment run takes only items that are Ready for Processing on Open schedules**
    [Help: ind.billing_payment_batch_run_overview]. Route items to different runs with
-   `PaymentRunMatchingValue`, stamped when the item is created [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]; its picklist ships
-   empty, so add the values first ([Payment runs](references/payments-and-credits.md#payment-runs)).
+   `PaymentRunMatchingValue`, stamped when the item is created; its picklist ships
+   empty, so add the values first [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build] ([Payment runs](references/payments-and-credits.md#payment-runs)).
 4. **Apply the payment first, then write off the rest** under its own reason code. A payment applied after the write-off was
    refused [Measured: 2026-12-11, 264.15.2 (USA1000, R0), ent-r0 harness build]. The platform ships the Reason Code picklist
    empty [Measured: 2026-11-27, 264, fresh scratch build, API 68.0], so add the value first (a build with `collections` on adds "Bad Debt") ([steps](references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest)).

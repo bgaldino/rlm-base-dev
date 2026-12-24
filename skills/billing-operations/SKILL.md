@@ -145,7 +145,7 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
 
 [shipped-and-decisions.md](references/shipped-and-decisions.md) lists both. The quote-to-cash chain was run end to end
 (quote through an applied credit and payment, Line Level, 2026-11-26, `docs/guides/quote-to-cash-runbook.md`). Do not re-run the Billing UI's
-generator script: it is a one-shot bootstrap. Treat any other procedure as not run here unless its sub-file carries a dated
+generator script: it is a one-shot bootstrap. Treat any other procedure as not run here unless its passage carries a dated
 `[Measured: …]` tag (or `T13` to `T16`), or says the harness measured it.
 
 ## Discovery
