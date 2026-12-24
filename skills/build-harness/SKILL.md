@@ -96,7 +96,7 @@ Start harness and TUI builds from the main checkout or from a regular `git clone
 worktree: CumulusCI resolves past it to the enclosing checkout and builds that code, or finds no project.
 `cci project info` looks normal there, so check that `test -d .git` succeeds in the folder you start from.
 
-Before any org is created or resumed, the harness checks this and the scenario's flags. **When `run` or `resume`
+Before any org is created or resumed, the harness checks this and the scenario's flags. **When a build
 stops with target `project_root_flags` or `flag_rules`, read
 [`build-location-and-preflight.md`](references/build-location-and-preflight.md)** for the cause and whether to retry.
 
