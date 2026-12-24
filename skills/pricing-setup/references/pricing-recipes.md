@@ -4,7 +4,7 @@
 > `ind.pricing_pricing_recipes.htm`, `ind.pricing_create_new_pricing_recipe.htm`,
 > `ind.pricing_view_pricing_recipes.htm`, `ind.pricing_sync_decision_tables_in_a_pricing_recipe.htm`,
 > `ind.pricing_automate_pricing_data_sync.htm`; repo: `../../pricing-wiring/SKILL.md` section A,
-> `datasets/tooling/PricingRecipeTableMappings/README.md`. Page paths read on a 264 Enterprise scratch
+> `datasets/tooling/PricingRecipeTableMappings/README.md`. Page paths read on a used 264 Enterprise scratch
 > build on 2026-12-24; the rest not live-verified.
 
 A pricing recipe groups the decision tables a pricing procedure may read, and is the single place that

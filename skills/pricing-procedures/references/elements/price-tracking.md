@@ -6,7 +6,7 @@
 > `ind.pricing_update_your_product_price_range_entries_decision_table.htm`,
 > `ind.pricing_set_price_history_tracking.htm` (referenced); shipped XML: none;
 > traced platform behaviour; steps saved and run on fresh 264 scratch orgs on 2026-11-30 and
-> 2026-12-07, and the element read in the Builder with tracking off on 2026-12-24 (see [Measured](#measured)).
+> 2026-12-07, and the element read in the Builder with tracking off on a used build on 2026-12-24 (see [Measured](#measured)).
 
 Fetches and/or saves a product's historical minimum and maximum recorded price
 for a product, selling model, price book and currency combination, so the
