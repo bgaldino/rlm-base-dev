@@ -45,8 +45,8 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 3. **After a load that adds products, run the `refresh_all_decision_tables` flow and the `rebuild_search_index` task, then
    wait for both** with `wait_for_org_readiness`, before placing a quote. Until then Place answered "Could not find product
    with ID …" [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] and the catalog can't be browsed [Owner, 2026-11-29].
-4. **Category codes are unique across the org, including codes loaded by other plans, compared case-insensitively.** A
-   child that reuses its parent's code becomes its own parent [Measured: 2026-11, 264, org kind not recorded].
+4. **Category codes are unique across the org, including codes loaded by other plans, compared case-insensitively.** In a
+   plan keyed on `ProductCategory.Code`, a child that reuses its parent's code becomes its own parent [Measured: 2026-11, 264, org kind not recorded].
 5. **The index configuration call replaces the whole list.** GET it, PUT the full intended list, GET it again, then run a
    Full rebuild and wait for that rebuild before judging a search
    ([search-index.md](references/search-index.md#indexed-search-and-guided-selection)).

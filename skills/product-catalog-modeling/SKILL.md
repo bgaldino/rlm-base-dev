@@ -61,7 +61,7 @@ fresh builds ([source-tags.md](references/source-tags.md)).
 7. **Category codes must be unique across the org, including codes loaded by other plans, compared case-insensitively.** A plan keyed on
    `ProductCategory.Code` resolves a parent by code, so a child that reuses its parent's
    code becomes its own parent. [Measured: 2026-11, 264, org kind not recorded]
-8. **Load the finished model with `product-catalog-loading`**, which has the checks a first insert needs.
+8. **Load the finished model with `product-catalog-loading`**: it has the first-insert checks.
 
 ## DO NOT
 
@@ -98,7 +98,7 @@ fresh builds ([source-tags.md](references/source-tags.md)).
 | Design a catalog for a new offering, vertical or demo shape | Yes | Start at [Discovery](#discovery), then the decision table. |
 | Decide whether an option is an attribute, a component or a separate product | Yes | [Product vs attribute vs component](#product-vs-attribute-vs-component). |
 | Set group/component cardinality, defaults, required components | Yes | `bundles-and-cardinality.md`. |
-| Choose selling models, proration policy, `IsAssetizable`, `IsSoldOnlyWithOtherProds` | Yes | `selling-models-and-lifecycle.md`; proration setup itself is `pricing-setup/references/proration-and-selling-models.md`. |
+| Choose selling models, proration policy, `IsAssetizable`, `IsSoldOnlyWithOtherProds` | Yes | `selling-models-and-lifecycle.md`; proration setup: `pricing-setup/references/proration-and-selling-models.md`. |
 | Review a PCM plan's CSVs for modeling mistakes before a PR | Yes | Then `product-catalog-loading` for the load and `sfdmu-data-plans` for plan mechanics. |
 | Load a plan, edit records in an org, rebuild the search index, clone a product | No | `product-catalog-loading`. |
 | Write or fix `export.json`, externalIds, passes, `$$` columns | No | `sfdmu-data-plans`; the PCM-specific load facts are in `product-catalog-loading`. |
@@ -113,8 +113,8 @@ read-only queries (product shapes, classifications and attributes, one bundle, s
 
 ## The modeling decisions
 
-Trade-offs, full effects, sources and the `IsAssetizable` row are in [`modeling-decisions.md`](references/modeling-decisions.md); read the row there before
-you commit to a choice.
+Trade-offs, full effects, sources and the `IsAssetizable` row: [`modeling-decisions.md`](references/modeling-decisions.md); read the
+row before you choose.
 
 | Choice | When | Downstream effect |
 |---|---|---|
@@ -125,7 +125,7 @@ you commit to a choice.
 | **Cardinality** | See [`bundles-and-cardinality.md`](references/bundles-and-cardinality.md). | CML sync carries component cardinality and *required*; group changes do not sync. |
 | **Where an attribute value is set** | Definition → classification attr → product attr → bundle override. | Bundle overrides break attribute-based pricing. |
 | **Selling model** | One Time / Term-Defined / Evergreen from the pricing basis. | Proration, renewal and the Subscription price element read it. |
-| **`IsSoldOnlyWithOtherProds`** | True for add-ons that must not be sold alone. | The platform refuses it in a category, so offer it as a bundle component. Not refused at sale time: an API quote with it alone was ordered and activated [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. |
+| **`IsSoldOnlyWithOtherProds`** | True for add-ons that must not be sold alone. | The platform refuses it in a category, so offer it as a bundle component. No refusal was found at sale time [Platform behaviour, traced in part]: an API quote with it alone was ordered and activated [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. |
 | **Catalog / category placement** | Catalogs by audience or business unit; categories for browsing. | Categories, not catalogs, hold products. |
 | **Family** | A coarse product line other systems filter on. | Whatever keys on it (search facets, Apex, rules) breaks on a rename. |
 
