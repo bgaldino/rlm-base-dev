@@ -14,7 +14,7 @@ metadata:
   area: transactions
   title: "Transaction Line Editor"
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
-  version: "1.1.0"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"

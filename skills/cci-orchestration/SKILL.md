@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "1.0.0"
+  version: "2.0.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"

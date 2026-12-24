@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "1.0.3"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -150,7 +150,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "1.0.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
@@ -179,7 +179,7 @@ foundations:
 
     - id: rate-management
       path: skills/rate-management/SKILL.md
-      version: "1.0.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
@@ -218,7 +218,7 @@ foundations:
 
     - id: rlm-business-apis
       path: skills/rlm-business-apis/SKILL.md
-      version: "1.0.1"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
@@ -256,7 +256,7 @@ foundations:
 
     - id: transaction-line-editor
       path: skills/transaction-line-editor/SKILL.md
-      version: "1.1.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
@@ -441,7 +441,7 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "1.0.1"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
@@ -511,7 +511,7 @@ foundations:
 
     - id: release-enablement
       path: skills/release-enablement/SKILL.md
-      version: "1.0.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
@@ -542,7 +542,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "1.0.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
@@ -559,7 +559,7 @@ foundations:
 
     - id: expression-sets
       path: skills/expression-sets/SKILL.md
-      version: "1.0.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Expression Set (pricing procedure, etc.) programmatic CRUD + overlay authoring via Connect/Metadata API; dependency capture; activation lifecycle"
@@ -582,7 +582,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "1.1.0"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
@@ -708,7 +708,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "1.0.2"
+      version: "2.0.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"

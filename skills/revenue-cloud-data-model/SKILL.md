@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
-  version: "1.0.3"
+  version: "2.0.0"
   min_door: "knowledge"
   full_doors: "workstation"
 ---

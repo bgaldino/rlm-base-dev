@@ -12,7 +12,7 @@ metadata:
   area: enablement
   title: "Release Enablement"
   router: "Author/update enablement exercises"
-  version: "1.0.0"
+  version: "2.0.0"
   min_door: "knowledge"
   full_doors: "workstation"
 ---
