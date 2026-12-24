@@ -40,6 +40,9 @@ it stopped at with the run id the script printed:
 scripts/build_pde_dev_r1.sh resume <run-id>
 ```
 
+A build that stopped before its first step ended can't be resumed. The script then says so, and
+how to delete the scratch org it may have left: start a new build.
+
 The script:
 
 1. Requires `unpackaged/post_ux/` and `datasets/sfdmu/` to be **clean** before
@@ -75,7 +78,7 @@ When you (the agent) run this command:
 1. From the repo root, execute `scripts/build_pde_dev_r1.sh` and note the run id.
 2. Follow `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`. If the build fails, surface
    the failing step and consult `skills/troubleshooting/SKILL.md`; then use
-   `resume <run-id>`, not a new build.
+   `resume <run-id>`, not a new build, unless the script says there is nothing to resume.
 3. After the run, confirm `git status` shows no change you did not make. If the script was
    killed before it could revert, follow `skills/build-harness/SKILL.md` → **Stopping a run**.
 4. Read the org back as `skills/pde-org-build/SKILL.md` → **Org read-back** says.

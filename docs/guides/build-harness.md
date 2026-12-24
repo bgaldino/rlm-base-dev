@@ -333,8 +333,9 @@ On each successful step, it writes `checkpoint.json`:
 - `effective_flags`
 
 If a step fails, `failed_step` and failure metadata are written. `resume` continues from the failed step.
-If the harness itself is interrupted, `resume` continues from the step after `last_successful_step`; a run
-interrupted during its first step has no checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
+If the harness itself is interrupted, `resume` continues from `failed_step` if the checkpoint has one,
+otherwise from the step after `last_successful_step`; a run interrupted during its first step has no
+checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
 30 seconds for the running command to clean up before it exits.
 
 Resume safety guard:
