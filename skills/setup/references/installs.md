@@ -140,8 +140,9 @@ it later: other system tools may come to use it.
 The commands on this page name one repository, `bgaldino/rlm-base-dev`, and its marketplace, `rlm-base`. If the
 person gave you the link to another copy of this library, take both names from that copy's README.
 
-It brings the repository's files: the scripts, docs and data that many skills use. It is the least
-disruptive way to get them, and to get later updates.
+It brings the repository's files: the scripts, docs and data that many skills run or read. It is the least
+disruptive way to get them, and to get later updates. The detector looks for them from its own real folder upward,
+so it finds them in a plugin copy and in a clone.
 
 **Fits when** all of these hold:
 

@@ -76,6 +76,16 @@ exported win, and one invalid line rejects the whole file with a warning.
 
 Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock subprocesses for TUI runner coverage instead of creating real orgs.
 
+## Create the TUI venv
+
+If the repo-scoped TUI venv is missing:
+
+```bash
+python -m venv .harness/tui-venv
+.harness/tui-venv/bin/python -m pip install -r scripts/build_harness/tui/requirements.txt
+.harness/tui-venv/bin/python -m pytest tests/build_harness/
+```
+
 ## Known Follow-Ups
 
 - Operational hygiene: keep `.harness/runs/` pruning opt-in; avoid automatic deletion without explicit operator intent.

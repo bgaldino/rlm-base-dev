@@ -1,7 +1,7 @@
 # Run artifacts and known flakes
 
-Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when looking for a run's files, or when a Robot-backed
-step fails on a fresh org.
+Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when looking for a run's files, reading
+`run_summary.json`, pruning old runs, or when a Robot-backed step fails on a fresh org.
 
 ## Run Artifacts to Inspect
 
@@ -28,6 +28,28 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/command-output.log`
 - `.harness/tui-runs/<run_id>/run_summary.json`
 - `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build (kept whatever `persistent_logging` says)
+
+## The policy in `run_summary.json`
+
+`run_summary.json` includes an agent-facing policy per scenario:
+
+- `recommended_action`: `none`, `resume`, `rerun_full`, `manual_fix_required`
+- `confidence`: `high`, `medium`, `low`
+- `operator_message`: suggested next command
+
+Failure classes are heuristic:
+
+- `transient`: timeout, network, or platform availability patterns
+- `deterministic`: configuration, schema, validation, or metadata patterns
+- `unknown`: not clearly classified
+
+## Prune old run artifacts (opt-in)
+
+```bash
+python scripts/build_harness/harness.py prune --prune-older-than 7d
+python scripts/build_harness/harness.py run --prune-older-than 7d
+python scripts/build_harness/harness.py report --run-id <run_id> --prune-older-than 7d
+```
 
 ## Resumable UI flakes on fresh orgs
 

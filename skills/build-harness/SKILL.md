@@ -16,13 +16,6 @@ metadata:
 **Needs:** To read, plan and run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Use this skill when working with the local build harness for:
-
-- automated profiling/testing runs of `prepare_rlm_org`
-- investigation of `.harness/runs/<run_id>/` artifacts
-- implementation or test changes under `scripts/build_harness/`
-- creating a scratch org for an end user through the harness/TUI path
-
 ## Trigger Conditions
 
 Use this skill when the request includes any of the following:
@@ -73,18 +66,9 @@ Do **not** use this skill when:
 
 The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/build_harness/scenarios.json` against scratch orgs and writing structured artifacts under `.harness/runs/<run_id>/`.
 
-Current scenario matrix, built by a `run` with no `--scenario`:
+Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
-- `dev-default`
-- `ent-default`
-- `dev-lightweight`
-- `ent-lightweight`
-
-Profiles (`in_matrix: false`), built only when named. `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`:
-
-- `ent-no-brand`
-- `ent-baseline`
-- `cdo-template` (shape `tfid-cdo`)
+Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`). `harness.py profiles` lists their shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.
 
@@ -96,26 +80,16 @@ Start harness and TUI builds from the main checkout or from a regular `git clone
 worktree: CumulusCI resolves past it to the enclosing checkout and builds that code, or finds no project.
 `cci project info` looks normal there, so check that `test -d .git` succeeds in the folder you start from.
 
-Before any org is created or resumed, the harness checks this and the scenario's flags. **When a build
+The harness checks this and the scenario's flags before it creates or resumes an org. **When a build
 stops with target `project_root_flags` or `flag_rules`, read
 [`build-location-and-preflight.md`](references/build-location-and-preflight.md)** for the cause and whether to retry.
 
-### Run every scenario in the matrix
+### Run scenarios
 
 ```bash
-python scripts/build_harness/harness.py run
-```
-
-### Run selected scenarios
-
-```bash
-python scripts/build_harness/harness.py run --scenario dev-default --scenario ent-default
-```
-
-### Keep successful orgs for debugging
-
-```bash
-python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+python scripts/build_harness/harness.py run                                                    # every scenario in the matrix
+python scripts/build_harness/harness.py run --scenario dev-default --scenario ent-default      # only these
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs                 # keep a successful org for debugging
 ```
 
 ### Keep an org for a multi-day build
@@ -136,11 +110,10 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 Concurrent runs are supported for Robot output only. SFDMU loads, the settings files under
 `unpackaged/pre/2_settings/` and `unpackaged/post_ux/` are still shared, so overlapping runs can collide there.
-Give each run its own `--run-id` and each scenario its own `org_alias_prefix` (or none, so the default
-`harness-<scenario_id>` applies). The alias ends in the last 12 characters of the run id (every `run-` removed,
-lowercased), so two runs of one scenario whose ids match there, ignoring case, build the same org.
+Give each run its own `--run-id` and each scenario its own `org_alias_prefix`, or none. **Two runs of one
+scenario build the same org when, with every `run-` removed, the last 12 characters of their run ids match, ignoring case.**
 **Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
-before starting a second run**, for the commands and naming rules.
+before starting a second run**, for the commands and the exact naming rule.
 
 ### Start an org from a snapshot
 
@@ -156,9 +129,8 @@ from one**: it has the ordered steps, what a snapshot does not carry, and what t
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario <scenario_id>
 ```
 
-A run started with `--scenarios-file` resumes with the same `--scenarios-file`: resume reloads the
-scenario from that file and otherwise reads `scripts/build_harness/scenarios.json`. A `--snapshot`
-run built from a scenarios-file copy is no exception. Add `--keep-orgs` to keep the org after a
+Resume a run started with `--scenarios-file`, a `--snapshot` run included, with the same `--scenarios-file`:
+otherwise resume reads the scenario from `scripts/build_harness/scenarios.json`. Add `--keep-orgs` to keep the org after a
 successful resume.
 
 ### Render report
@@ -169,33 +141,15 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 
 ### Prune old run artifacts (opt-in)
 
-```bash
-python scripts/build_harness/harness.py prune --prune-older-than 7d
-python scripts/build_harness/harness.py run --prune-older-than 7d
-python scripts/build_harness/harness.py report --run-id <run_id> --prune-older-than 7d
-```
+`harness.py prune --prune-older-than 7d`; `run` and `report` take the same option ([commands](references/run-artifacts-and-flakes.md#prune-old-run-artifacts-opt-in)).
 
 ### JSON mode for agent automation
 
-```bash
-python scripts/build_harness/harness.py run --format json
-python scripts/build_harness/harness.py resume --run-id <run_id> --scenario <scenario_id> --format json
-python scripts/build_harness/harness.py report --run-id <run_id> --format json
-```
+Add `--format json` to `run`, `resume` or `report`.
 
 ### Run harness tests
 
-```bash
-.harness/tui-venv/bin/python -m pytest tests/build_harness/
-```
-
-If the repo-scoped TUI venv is missing:
-
-```bash
-python -m venv .harness/tui-venv
-.harness/tui-venv/bin/python -m pip install -r scripts/build_harness/tui/requirements.txt
-.harness/tui-venv/bin/python -m pytest tests/build_harness/
-```
+Quick Rule 5 has the command. If the repo-scoped TUI venv is missing, [create it first](references/implementation-notes.md#create-the-tui-venv).
 
 ## Run Artifacts to Inspect
 
@@ -205,33 +159,14 @@ the TUI's files, see [`run-artifacts-and-flakes.md`](references/run-artifacts-an
 
 ## Resume and Failure Policy
 
-The harness executes top-level `prepare_rlm_org` steps in order. On success it writes `checkpoint.json` with:
+The harness executes top-level `prepare_rlm_org` steps in order. On success it writes `checkpoint.json` with
+`last_successful_step`, `last_successful_target`, `org_alias` and `effective_flags`. On failure, it also records `failed_step` and failure metadata. `resume` starts from the failed step, but blocks if checkpoint prerequisites are missing or current scenario effective flags differ from checkpoint `effective_flags`; perform a full re-run after fixing blockers.
 
-- `last_successful_step`
-- `last_successful_target`
-- `org_alias`
-- `effective_flags`
+Exit codes: `0` success, `10` scenario/build failure, `20` harness configuration/validation error, `30` resume blocked.
 
-On failure, it also records `failed_step` and failure metadata. `resume` starts from the failed step, but blocks if current scenario effective flags differ from checkpoint `effective_flags`.
-
-Exit codes:
-
-- `0` - success
-- `10` - scenario/build failure
-- `20` - harness configuration/validation error
-- `30` - resume blocked
-
-`run_summary.json` includes an agent-facing policy per scenario:
-
-- `recommended_action`: `none`, `resume`, `rerun_full`, `manual_fix_required`
-- `confidence`: `high`, `medium`, `low`
-- `operator_message`: suggested next command
-
-Failure classes are heuristic:
-
-- `transient`: timeout, network, or platform availability patterns
-- `deterministic`: configuration, schema, validation, or metadata patterns
-- `unknown`: not clearly classified
+`run_summary.json` gives each scenario a `recommended_action` (`none`, `resume`, `rerun_full` or
+`manual_fix_required`), a `confidence` and an `operator_message` with the suggested next command. The failure
+class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what each means](references/run-artifacts-and-flakes.md#the-policy-in-run_summaryjson).
 
 ### Resumable UI flakes on fresh orgs
 
@@ -245,72 +180,23 @@ Exit 252 with `ParseError: not well-formed` after the tests passed is not a flak
 
 ## End-User Scratch Org Creation (Harness/TUI Path)
 
-Use this path when the user wants a guided scratch org create + build flow.
+1. **Before opening the TUI, ask the user to confirm or override all three defaults** (Quick Rules 6 and 7), and share
+   a generated alias before creation.
+2. Launch it from the repo root with `./tui-cci`. If it exits unexpectedly, run `./tui-cci --debug-launch`.
+3. In the wizard, choose the shape, set alias and days, review the flag overrides (they affect the build itself, not
+   only the display), then monitor the build.
 
-### Step 1: Confirm defaults and ask for overrides
-
-Before opening the TUI, ask the user to confirm these defaults:
-
-- org shape: `ent`
-- days: `30`
-- alias: auto-generated
-
-Ask explicitly and allow override of **all three** before creation.
-
-Suggested prompt:
-"I can create this with shape `ent`, days `30`, and an auto-generated alias. Do you want to override shape, days, or alias before I start?"
-
-### Step 2: Launch TUI
-
-```bash
-./tui-cci
-```
-
-If startup exits unexpectedly, run:
-
-```bash
-./tui-cci --debug-launch
-```
-
-Fallback manual launch:
-
-```bash
-python -m venv .harness/tui-venv
-.harness/tui-venv/bin/python -m pip install -r scripts/build_harness/tui/requirements.txt
-.harness/tui-venv/bin/python -m scripts.build_harness.tui
-```
-
-### Step 3: Apply values in wizard
-
-- Step 1: choose org shape (default `ent`, unless user overrode)
-- Step 2: set alias and days (default `30`; alias can be generated, then user-approved)
-- Step 3: review runtime flag overrides
-- Step 4: monitor build output and status
-
-The wizard's flag overrides affect the build itself, not only the display.
-
-### Alias auto-generation guidance
-
-If user accepts auto-generated alias, generate a unique, readable alias (<= 60 chars) with short random suffix, for example:
-
-- `ent-tui-a3f9`
-
-Always share the generated alias with the user before creation.
+**Read [`tui-org-creation.md`](references/tui-org-creation.md) when** you write the question to the user, name an alias yourself, or
+the wrapper does not start and you need the manual launch.
 
 ---
 
 ## Safety and Cleanup Behavior
 
 - Scratch org deletion is destructive; confirm intent before manual delete actions.
-- Harness CLI default behavior:
-  - successful run orgs are deleted automatically
-  - failed run orgs are kept for resume
-- TUI behavior:
-  - failed runs trigger scratch delete only if the org was created in that same TUI run
-  - `delete_org_on_failure` defaults to `true`; set it to `false` in `scripts/build_harness/tui/settings.local.json` to preserve the org for inspection
-  - alias defaults use `<shape>-tui-<4char>` and retry on collisions
-- Use `--keep-orgs` when you need to retain successful orgs for debugging. It prevents the delete only; the org still expires after its `days`, and a later `cci org info <alias>` recreates a new, unbuilt org under the alias (see **Keep an org for a multi-day build**).
-- Resume is blocked when checkpoint prerequisites are missing or flags changed; perform a full re-run after fixing blockers.
+- Harness CLI default: orgs of successful runs are deleted automatically, orgs of failed runs are kept for resume.
+- TUI: see Quick Rule 8.
+- `--keep-orgs` retains a successful org for debugging, but it still expires after its `days` (see **Keep an org for a multi-day build**).
 
 ### Stopping a run
 
@@ -332,10 +218,12 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into t
   `project_root_flags` or `flag_rules`, or to see why a worktree build uses the wrong checkout.
 - [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md): read before running builds at the
   same time, when an org must outlive a day, or when `resume` says the org is missing or could not be probed.
-- [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, or when a
-  Robot-backed step fails on a fresh org.
+- [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, reading or pruning
+  them, or when a Robot-backed step fails on a fresh org.
 - [`snapshot-orgs.md`](references/snapshot-orgs.md): read before taking a scratch org snapshot, creating an org from one,
   or diagnosing one that fails.
+- [`tui-org-creation.md`](references/tui-org-creation.md): read when creating an org for a person: the question to
+  ask, manual launch, wizard steps, alias naming.
 - [`implementation-notes.md`](references/implementation-notes.md): read before changing `scripts/build_harness/` or
   `tui-cci`: key modules, `when:` evaluation, scenario workspaces, profiles' `tested` field, which test covers what, known follow-ups.
 
@@ -386,4 +274,4 @@ harness's own record, not the org's state, so read the org after a build or resu
 - `docs/guides/build-harness.md`
 - `scripts/build_harness/tui/README.md`
 - `skills/cci-orchestration/SKILL.md`
-- `skills/toolchain/references/sandboxed-agents.md` - verifying on a harness-built org from a sandboxed agent: the `sf` recipe, metadata deploys and `DeployRequest` readback, browser checks (`scripts/ui_check/ui_check.py`)
+- `skills/toolchain/references/sandboxed-agents.md` - verifying a harness-built org from a sandboxed agent, `DeployRequest` readback and `scripts/ui_check/ui_check.py` included

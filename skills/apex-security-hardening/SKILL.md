@@ -83,19 +83,8 @@ default sharing Private]. So the class keyword alone no longer states the intent
   query: `WITH SYSTEM_MODE` on static SOQL, `AccessLevel.SYSTEM_MODE` on dynamic SOQL. Keep `USER_MODE` where the
   query is meant to enforce the caller (rule 1); do not convert those.
 - Return only what the caller needs (a boolean, a count, ids for a delete), as the billing modal's existence check does.
-- Repo state: the non-test `without sharing` classes (two test classes, `RLM_AccountUtilitiesTest` and
-  `RLM_AccountUtilitiesCommitmentTest`, also declare it) are `RLM_DFOTenantProvisioningCallout` and
-  `RLM_BillingScheduleGroupService.HiddenBillingAccounts` (already explicit), `RLM_ARC_AssetValidator`
-  (five validation reads `WITH SYSTEM_MODE`; the one display query is `WITH USER_MODE`, and blockers the user
-  cannot see are returned only as `hiddenBlockedAssetCount`; the id lists still carry hidden ids, names and dates do not; a user without Asset read gets every blocker counted hidden) and `RLM_AccountUtilities` (every query explicit;
-  the two `UserPermissionAccess` reads stay plain because they describe the running user) [Repo: force-app/main/default/classes/RLM_DFOTenantProvisioningCallout.cls, unpackaged/post_billing_ui/classes/RLM_BillingScheduleGroupService.cls, unpackaged/post_utils/classes]. Sweep with `rg -n "without sharing" force-app unpackaged`; it also matches comments, five flow descriptions and one README row, which are not declarations.
-- Test seam: a `runAs` test can only reproduce this on an object whose org-wide default is Private, which is
-  an org setting a test cannot set, so the repo's unit tests do not pin it. Reproduced in a throwaway test:
-  a Standard User holding the billing permission set license and permission set, one BillingAccount owned by
-  another user. In a `without sharing` class at API 68 the plain count was 0, `WITH SYSTEM_MODE` was 1,
-  `Database.countQuery(..., AccessLevel.SYSTEM_MODE)` was 1, and a `with sharing` plain count was 0
-  [Measured: 2026-11-28, 264, scratch org]. The user needs the billing permission set license, or the query
-  fails with "Access to entity denied" before sharing is reached.
+- **Read [`without-sharing-api-68.md`](references/without-sharing-api-68.md)** for which of the repository's classes
+  declare it and how each query is set, the command that finds them, and why the unit tests cannot pin this behavior.
 
 ## Admin and back-office raw diagnostics (owner decision, 2026-11-25)
 
@@ -236,15 +225,18 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
 
 ## The gotchas table (hard-won)
 
-| Symptom on deploy / runtime | Cause | Fix |
-|---|---|---|
-| `Invalid field permission field name … Account.ShippingCountry` | Standard compound-address component; not perm-set-FLS-settable | Drop the FLS row; object read covers it |
-| Deploy "succeeds" but object perm not in org read-back | Master-detail child (CRUD parent-controlled) | Grant the master object; omit the child |
-| An audit finds no grant for `OrderAction`, `OrderItem`, `OrderAction.Type` or `ProductSellingModel.SellingModelType` and predicts a user-mode failure | `OrderAction` and `OrderItem` have no object permissions of their own (no permission set in the org, admin included, has a row for either); access follows `Order`. `OrderAction.Type`, `OrderAction.OrderId` and `SellingModelType` are not permissionable | Grant `Order`, Read on `ProductSellingModel`, `Product2` and `Pricebook2` (the last two are needed before `OrderItem` is readable; see **DO NOT** above), and FLS on the permissionable `OrderItem` fields the queries read (for this class `ServiceDate`, `EndDate` and `ProductSellingModelId`); no `OrderAction` or `OrderItem` object row. As a partner community user with no `OrderAction` grant, `RLM_OrderItemContractingUtility` returned what the sales rep got: one Add action, one subscription line, a 12-month term, no error (todo 424) [Measured: 2026-11-30, 264, TSO scratch build with the PRM bundle] |
-| `Permission Read X depends on permission(s): Read Y` | Object-perm dependency chain | Add the dependency (read/edit) |
-| `Delete X depends on Edit X` | Delete requires Edit | Set `allowEdit=true` on X |
-| Field-presence check always false for mixed-case API name | `getMap()` keys are lowercase | Compare `apiName.toLowerCase()` |
-| A "priced/ready" signal is null even on success | Field not stamped on that path (e.g. `LastPricedDate`) | Gate on the field the platform actually checks (e.g. `ValidationResult==null`), not a proxy |
+**Read [`gotchas.md`](references/gotchas.md) when** a permission-set deploy fails or drops a row (`Invalid field
+permission field name`, `Permission Read X depends on permission(s): Read Y`, `Delete X depends on Edit X`, an
+object permission missing from the read-back), when an audit reports no grant for `OrderAction`, `OrderItem`,
+`OrderAction.Type` or `ProductSellingModel.SellingModelType` (grant `Order` and the reads that file names,
+`ProductSellingModel` included, never an `OrderAction` or `OrderItem` object row), or when a
+field-presence check or a "priced/ready" signal is wrong at run time.
+
+## Sub-files
+
+- [`gotchas.md`](references/gotchas.md): read when a deploy, an audit finding or a runtime check shows one of the symptoms above.
+- [`without-sharing-api-68.md`](references/without-sharing-api-68.md): read before changing one of the repository's
+  `without sharing` classes, or before writing a test for one.
 
 ## Examples
 
@@ -273,7 +265,7 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
   Compare with the file: one org row per `objectPermissions` and `fieldPermissions` entry, each
   `PermissionsRead`/`Create`/`Edit`/`Delete` equal to the file's flags (add `PermissionsViewAllRecords` and
   `PermissionsModifyAllRecords` to the `ObjectPermissions` query when the file sets `viewAllRecords` or `modifyAllRecords`), and no org row the file lacks.
-  A missing row is a silent drop (a master-detail child's CRUD is parent-controlled; see the gotchas table).
+  A missing row is a silent drop (a master-detail child's CRUD is parent-controlled; see [`gotchas.md`](references/gotchas.md)).
   A deploy that reports success is not the check.
 - **Run-as probe** (`scripts/run_as_probe.py`). It creates a temporary Tooling API test class and rolls
   back its test DML. Wait for: the class delete, which the script does before it exits (not with
