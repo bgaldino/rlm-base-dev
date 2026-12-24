@@ -47,8 +47,8 @@ scratch org built by this repo.
    - Smart Approvals: the Help says Number or Text only and no NOT operator
      [Help: `ind.approvals_smart_approval_limitations`]. The traced allow-list is wider
      (datatypes and operators in [limitations.md](references/limitations.md) → Smart Approvals);
-     treat Number and Text as the documented-safe types. A roll-up summary, picklist and
-     percent-formula condition passed with equal values; roll-up and percent followed the range rule when values changed, and picklist went to review on a change ([limitations.md](references/limitations.md) → Questions settled by a measured run).
+     treat Number and Text as the documented-safe types. Roll-up summary, picklist and percent-formula
+     conditions were measured too (same file → Questions settled by a measured run).
 3. **Model "each level also needs the levels below" as one serial chain.** Step N starts
    when the level is at least N and step N−1 was approved. Give each independent
    dimension its own chain name so it runs in parallel. The repo ships this
@@ -62,12 +62,9 @@ scratch org built by this repo.
     - The repo uses the invocable Apex `RLM_AA_Submit_Approval`.
     - Review, override, reassign, recall and cancel have standard actions
       ([actions-and-objects.md](references/actions-and-objects.md)).
-    - The Help says standard fields on approval objects can't be written through the sObject
-      APIs [Help: `ind.approvals_design_build_activation`], but the dev guide lists `update()`
-      on `ApprovalWorkItem` for a few fields
-      [Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`]. A direct update of the
-      standard fields is refused; custom fields you add can be updated [Platform behaviour,
-      traced, not run live]. Use the actions ([limitations.md](references/limitations.md)).
+    - A direct update of the standard fields on approval objects is refused; custom fields you add can be updated
+      [Platform behaviour, traced, not run live]. Use the actions. What the Help and the dev guide say:
+      [limitations.md](references/limitations.md) → Open questions.
 6. **Extend the shipped workflow rather than adding a second one.** Follow the nine-step
    recipe in `docs/features/composable-quote-approvals.md` → Adding A New Approval Dimension;
    it is the one list to keep current. The two steps most often missed:
@@ -127,41 +124,22 @@ scratch org built by this repo.
 ## What the repo ships
 
 With the `approvals` flag on, `prepare_rlm_org` builds a working quote
-approval, with or without `quantumbit` (the alert definitions also need `qb`; both default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`].
-This table is a snapshot as of 264 and will age. To see what ships now, run
-`grep -n -i approv cumulusci.yml` for the tasks, flows and flags, and
-`grep -rl "<processType>ApprovalWorkflow" unpackaged` for the approval orchestrations:
+approval, with or without `quantumbit` (the alert definitions also need `qb`; both default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`]:
 
-| Piece | What it does |
-|---|---|
-| `unpackaged/post_approvals` (`deploy_post_approvals`) | Fields (`Quote.RLM_Approval_Level__c`, a MAX roll-up of `QuoteLineItem.RLM_Approval_Level_Calc__c`; `RLM_Approval__c` flag; `RLM_Approval_Status__c`; `RLM_Payment_Terms__c`), the flows, the `RLM_Submit_for_Approval` quick action, the Apex bridge, the `RLM_Approvals` permission set, and `RLM_ApprovalStatusEdit` (edit on the status field; assigned only on `tso` builds, to the running user) |
-| `datasets/expression_set_overlays/approval_flags.json` (`activate_and_deploy_expression_sets` in the build; `apply_approval_flags_overlay` on a built org) | Sets each line's level from its discount on every reprice: 15% to under 25% → 1 Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP |
-| `datasets/context_plans/Approvals` (`apply_context_approvals`) | Maps the two line fields into `RLM_SalesTransactionContext` so pricing can write them |
-| `RLM_Quote_Smart_Approval` (orchestration) | Background data step → approval stage with a Discount chain (Manager → Director → VP, cumulative) and a Finance chain (payment terms other than Net 30) → Approved or Rejected stage. Level 0 with Net 30 skips approval |
-| `force-app/main/default/groups/` | The `Manager`, `Director` and `VP` public groups the steps assign to, shipped with no members. The main build adds none; the opt-in `assign_approver_group_members` (run by `prepare_partner_workshop`, `scripts/apex/assignApproverGroupMembers.apex`) adds the running user [Measured: 2026-12-19, 264, scratch, one org: added the running user, a rerun added nothing, an unknown username failed with no member added] and any named usernames [Inferred: adding a second valid user not run live]. Nothing ships the reviewer persona (Run Flows, Read on the approval objects) or shares the quotes with the groups, which a member needs to review ([matrix-modeling.md](references/matrix-modeling.md) §4) |
-| `RLM_AA_Reset_Quote_Status` (record-triggered on `ApprovalSubmission`) | Sets the quote's `RLM_Approval_Status__c` (a custom field, not the standard `Quote.Status`) to `Recalled` on recall and clears it to blank on cancel (`Set_Quote_Status_Recalled`, `Clear_Quote_Status`). Clearing on cancel is deliberate: a canceled submission leaves the quote with no approval state, not a `Canceled` value. The shipped orchestration has no recall path and nothing that runs on cancel |
-| `datasets/sfdmu/qb/en-US/qb-approvals` + `create_approval_email_templates` | Lightning email templates and the alert definitions that link them to steps |
+- **Level.** The approval-flags overlay sets each line's level from its discount on every reprice: 15% to under 25% → 1
+  Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP. `Quote.RLM_Approval_Level__c` is the maximum.
+- **Chains.** `RLM_Quote_Smart_Approval` runs a cumulative Discount chain (Manager → Director → VP) and a Finance chain
+  (payment terms other than Net 30). Level 0 with Net 30 skips approval.
+- **Approvers.** The steps assign to the `Manager`, `Director` and `VP` public groups, shipped with no members; the
+  opt-in `assign_approver_group_members` adds the running user. Nothing ships the reviewer persona (Run Flows, Read on
+  the approval objects) or shares the quotes with the groups, which a member needs to review.
+- **Status.** `RLM_AA_Reset_Quote_Status` sets `RLM_Approval_Status__c` to `Recalled` on recall and clears it to blank on
+  cancel, on purpose.
 
-The approval-flags bands are fixed in the overlay, so a source banded differently can't use
-`Quote.RLM_Approval_Level__c` as its discount level: against one such policy it put two
-quotes one level below the policy [Measured: 2026-11-12, 264]. Band the source's own
-thresholds in the approval data flow, from each line's `Discount` in a line loop
-([matrix-modeling.md](references/matrix-modeling.md) §2), or change the overlay's bands for every
-build (the design doc's Verification Checklist).
-
-Measured end to end on a QuantumBit build [Measured: 2026-11-10, 264]:
-- A 30% line discount priced to level 2 ("Director"), 20% to level 1, and 5% to level 0.
-- Submitting a level-2 quote created one Discount work item (Manager). The Director item
-  appeared only after the Manager approved. After the Director approved, the submission
-  and the quote were both Approved.
-- Rejecting the Discount item while a Finance item was open set the Finance item to
-  Withdrawn, and the submission and the quote to Rejected.
-- A level-0 quote with Net 30 was Approved at once.
-- Recall set the submission and its work item to Recalled, and the quote to Recalled.
-  Resubmitting created a new submission, and approving it set the quote to Approved.
-  Cancel set the submission and work item to Canceled and cleared the quote's status
-  [Measured: 2026-11-10, 264, with `RLM_AA_Reset_Quote_Status`]. Before that flow
-  shipped, recall left the quote at Pending.
+The bands are fixed in the overlay, so a source banded differently can't use `Quote.RLM_Approval_Level__c` as its discount
+level. Band the source's own thresholds in the approval data flow ([matrix-modeling.md](references/matrix-modeling.md) §2), or
+change the overlay's bands for every build. The files, tasks and permission sets, commands that list what ships now, and the
+measured runs: [shipped-quote-approval.md](references/shipped-quote-approval.md).
 
 ## Sub-files
 
@@ -178,6 +156,10 @@ Measured end to end on a QuantumBit build [Measured: 2026-11-10, 264]:
 - [approval-operations.md](references/approval-operations.md): read when setting approver types, unanimous
   approval or delegation, deciding who can act and see, or diagnosing screens, notifications and
   Flow Builder saves.
+- [shipped-quote-approval.md](references/shipped-quote-approval.md): read when you need the file or task behind a shipped
+  piece, or before changing the bands or approver groups.
+- [flow-redeploy-versions.md](references/flow-redeploy-versions.md): read when a redeploy adds a flow version, or before
+  deploying an approval flow as Active to production.
 
 ## Examples
 
@@ -216,40 +198,16 @@ items:
 
 - `cci flow run prepare_approvals --org <cci_alias>` succeeds, and a rerun is idempotent
   [Repo: `docs/features/composable-quote-approvals.md` → Verification Checklist].
-- A rerun is idempotent only if no flow gets a new version. An mdapi redeploy of an unchanged
-  autolaunched flow (a generated approval data flow) made a new version every time until the
-  file was byte-identical to a retrieved copy; the approval orchestration redeployed without
-  a new version [Measured: 2026-11-12, 264]. The deploy compares the file with the stored
-  form, where named lists (formulas, constants, text templates, decisions, assignments,
-  stages and similar) are sorted by name ignoring case; the file is read in its own order and
-  strings must match exactly, so a file whose named lists are out of name order, or whose
-  strings differ, counts as changed [Platform behaviour, traced]. Which property differed in
-  the measured run is not established, and a numeric literal compares as a number (other
-  numeric properties were not audited), so the trace gives no support for a `0.0` rule for
-  those literals; a string-typed value holding a number would differ on `0` versus `0.0`. An Active latest version plus an identical file
-  creates no version; for a file deploy of an unversioned flow name, a changed file over a Draft (or
-  InvalidDraft) latest version overwrites it in place and one over an Active or Obsolete
-  latest version creates a new one; a versioned name uses a separate path (not traced to a
-  rule); a change set always creates a new version; a deploy requesting
-  Active over a non-Active latest version counts as changed. A deploy that does not request
-  Active compares against the stored status, so a status-only change to Draft over an Active
-  flow is not a change [Platform behaviour, traced]; measured, it created no version and the
-  flow stayed Active [Measured: 2026-11-12, 264, scratch]. Deploying an
-  approval flow as Active in a production org needs the org setting that lets flows deploy
-  as active (the repo's Apex test skip messages call it Deploy-as-active); a non-production org allows it regardless. Without it,
-  deploy as Draft and activate separately [Platform behaviour, traced; production gating is
-  not measured]. In a scratch org built by this repo the setting read off (Metadata API field
-  `enableFlowDeployAsActiveEnabled` in FlowSettings; false on a fresh never-built org too [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]); a changed approval orchestration
-  deployed as Active still became the new Active version and the old one became Obsolete, and
-  an unchanged redeploy as Active created no version. A redeploy with only the status changed
-  to Draft over an Active flow also created no version and did not deactivate the flow
-  [Measured: 2026-11-12, 264, scratch; non-production]. Steps inside
-  orchestrated stages keep their saved order, a possible reason an orchestration redeploys
-  unchanged; that is not proven for the measured run. For a new or generated flow, deploy it, retrieve it and commit the retrieved form. Compare
+- A rerun is idempotent only if no flow gets a new version. Compare
   `SELECT VersionNumber, Status FROM Flow WHERE Definition.DeveloperName = '<flow>'`
-  (Tooling API) before and after a rerun. A new version of the approval orchestration flow
+  (Tooling API) before and after. A new version of the approval orchestration flow
   also ends Smart Approvals eligibility for resubmissions
-  [Help: `ind.approvals_smart_approval_limitations`].
+  [Help: `ind.approvals_smart_approval_limitations`]. A file that differs from the stored form, even in the order of its
+  named lists, counts as changed, so for a new or generated flow, deploy it, retrieve it and commit the retrieved form.
+  Deploying an approval flow as Active in a production org needs the org setting that lets flows deploy as active;
+  without it, deploy as Draft and activate separately [Platform behaviour, traced; production gating is not measured].
+  A redeploy with only the status changed to Draft does not deactivate an Active flow [Measured: 2026-11-12, 264, scratch;
+  non-production]. Detail: [flow-redeploy-versions.md](references/flow-redeploy-versions.md).
 - The approval-flags overlay and the approvals context plan are not applied by
   `prepare_approvals`. A fresh build applies them in `prepare_rlm_org` steps 18 and 19; on an org
   built without them, turn the `approvals` flag on, then run `prepare_approvals` (the fields) and
