@@ -110,7 +110,7 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
 Script paths are under `scripts/context_service/`. All but `validate_context_plan.py` (offline) need
 `--target-org <sf_alias>`, and most `--developer-name <name>`.
 
-| I need to... | Do this |
+| I need to | Do this |
 |---|---|
 | Extend a standard context | `extend_context_*` task (or `extend_standard_context` with `name`/`baseReference`); `references/authoring-and-lifecycle.md` → extend-vs-clone |
 | Add a custom attribute a procedure will read (field, attribute, Quote and Order rows, tag) | `references/authoring-and-lifecycle.md` → *Procedure: add a new custom attribute* |
@@ -125,7 +125,7 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 | Make one granular in-place edit (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `definition/mutate_context.py`: previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
 | Upgrade after a release (Sync) | `references/authoring-and-lifecycle.md` → upgrade/Sync (`upgradeMode` Sync/Preview/Override) |
 | Build the runtime **hydration payload** (`data`) | `instance/build_hydration_data.py` (a skeleton to fill in, or with `--from-record <id>` a ready-to-run id-only payload) |
-| Run the full **runtime** lifecycle (hydrate → query → persist), or one step of it (reuse-on org or debugging) | `instance/context_session.py` (where SESSION is gated, use Apex: rule 10); one step: `create_`, `query_` (`--tags` reads by **tag**), `persist_` or `delete_context_instance.py` |
+| Run the full **runtime** lifecycle (hydrate → query → persist), or one step of it (reuse-on org or debugging) | `instance/context_session.py` (where SESSION is gated, use Apex: rule 10); one step: `create_` (REQUEST by default), `query_` (`--tags` reads by tag), `persist_` or `delete_context_instance.py` |
 | Clear a definition's cached **runtime schema** (force re-read after a mapping change) | `instance/delete_context_instance.py --clear-schema-cache` |
 | Debug a Connect API error (JSON_PARSER, lost hydration, blocked deactivate) | DO NOT list above + `references/authoring-and-lifecycle.md` → gotchas table |
 | Author a pricing procedure / expression set that reads a context | `skills/expression-sets/SKILL.md`, `skills/pricing-wiring/SKILL.md` (the pricing layering model) |
@@ -134,13 +134,13 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 
 [scripts-and-tasks.md](references/scripts-and-tasks.md): each CCI task (class, options, defaults) and helper script
 (reads, mutates or destroys; guards; caveats), with full commands. Read it before running one you do not know. The
-mutators (`apply_context_plan.py`, `mutate_context.py`, `delete_context.py`) are for one-off exploration & updates: org
-builds use `manage_context_definition`, and never wire `apply_context_plan.py` into a flow.
+design-time mutators (`apply_context_plan.py`, `mutate_context.py`, `delete_context.py`) are for one-off exploration &
+updates: org builds use `manage_context_definition`, and never wire `apply_context_plan.py` into a flow.
 
 ## Examples
 
 ```bash
-# Extend a standard context (a custom, auto-upgradable layer), then apply a plan to it
+# Extend a standard context, then apply a plan to it
 cci task run extend_context_sales_transaction --org beta
 cci task run apply_context_constraint_engine_node_status --org beta
 
@@ -168,7 +168,7 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 - **Before applying any plan:** `validate_context_plan.py` must report 0 errors on the 9 active plans; then the dry run
   and `-o verify true` of Quick Rule 6.
 - **After applying:** `describe_context.py` (nodes/attrs/mappings/hydration landed as intended), `list_contexts.py`
-  (active version, upgrade state), then the *Org read-back*.
+  (active version, upgrade state), then *Org read-back*.
 - **Behavioral changes** to `tasks/rlm_context_service.py` / `tasks/rlm_extend_stdctx.py` must be run against a **live
   scratch org**, not a dry run alone: applying cleanly on an inherited base is the test.
 - **After editing `cumulusci.yml`** context tasks: run `python scripts/ai/generate_cci_reference.py` and update any docs
@@ -203,7 +203,7 @@ Use the sf alias, never the CCI alias, with these scripts.
 ## Related Skills / references
 
 - `references/data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST endpoints, three mapping
-  types, repo plan-file format, guardrail limits, MDAPI.
+  types, repo plan-file format, guardrail limits, MDAPI. Read before writing a plan.
 - `references/authoring-and-lifecycle.md` — three definition types, extend-vs-clone, activation/deactivation,
   versioning, upgrade/Sync, standard contexts, gotchas.
 - `references/runtime-and-persistence.md` — the runtime instance lifecycle (hydrate → query → persist → delete),

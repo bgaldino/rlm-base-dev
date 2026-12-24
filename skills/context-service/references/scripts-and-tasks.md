@@ -2,8 +2,8 @@
 
 Read this before running a context task or a helper script whose effect, flags or guards you do not
 know, or to choose between two of them. It holds the task table, the active plans, the full command for
-each need in `SKILL.md` → *Entry Conditions*, what each script reads or changes, a command index, a
-longer runtime example, and how to read the output the *Org read-back* compares.
+each helper-script need in `SKILL.md` → *Entry Conditions*, what each script reads or changes, a command
+index, a longer runtime example, and how to read the output the *Org read-back* compares.
 
 ## Contents
 
@@ -67,7 +67,7 @@ the third is the **runtime instance** lifecycle (verify-live, gate caveats); see
 
 | Script | Org? | Purpose |
 |--------|------|---------|
-| `validate_context_plan.py` | No (offline) | Lint plan JSON: enums, required keys, limits, `__c` rule, `primaryDomainObject`, Quote/Order lens parity for custom attributes |
+| `validate_context_plan.py` | No (offline) | Lint plan JSON: enums, required keys, limits, `__c` rule, `primaryDomainObject` / `primaryObject` (either key is an error), Quote/Order lens parity for custom attributes |
 | `list_contexts.py` | Read-only | One row per definition: name, active version, isActive, isUpgradeAvailable |
 | `describe_context.py` | Read-only | Pretty-print one definition: version → nodes → attrs → mappings → hydration |
 | `trace_context.py` | Read-only | Trace field↔tag↔attribute both directions (hydration/persistence, gated by intents + fieldType); `--field`/`--tag`/`--attribute`/`--unmapped` |
