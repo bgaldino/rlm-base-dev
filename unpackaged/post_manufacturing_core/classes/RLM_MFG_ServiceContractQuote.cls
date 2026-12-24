@@ -1,7 +1,16 @@
 public with sharing class RLM_MFG_ServiceContractQuote {
 
-    @InvocableMethod(label='Create Service Contract Quote' description='Creates a service contract quote for one or more assets and returns the quote id' category='Quote')
+    @InvocableMethod(label='Create Service Contract Quote' description='Creates a service contract quote for one or more assets and returns the quote id. Takes one request per call.' category='Quote')
     public static List<String> createUpdateQuote(List<svcContractRequest> svcContractRequests) {
+        // One request per call, on purpose: the callers are screen flows, which send one.
+        // A flow that runs for many records sends one request per record in a single call,
+        // so refuse those instead of reading only the first request.
+        if (svcContractRequests != null && svcContractRequests.size() > 1) {
+            throw new RLM_MFG_ServiceContractQuoteException(
+                'Create Service Contract Quote: only one request at a time is supported, but ' + svcContractRequests.size()
+                + ' were received. Nothing was created. Call this action from a screen flow, not from a'
+                + ' flow that runs for many records at once.');
+        }
         if (svcContractRequests == null || svcContractRequests.isEmpty()
                 || svcContractRequests[0].assets == null || svcContractRequests[0].assets.isEmpty()) {
             return new List<String>();

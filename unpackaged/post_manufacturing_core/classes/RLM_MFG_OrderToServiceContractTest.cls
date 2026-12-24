@@ -140,6 +140,50 @@ private class RLM_MFG_OrderToServiceContractTest {
     }
 
     @isTest
+    static void moreThanOneRequest_isRefusedAndCreatesNothing() {
+        // This order succeeds on its own (singleParentLine_createsContractAndLine), so the
+        // refusal can only come from the request count.
+        Id orderId = buildScenario(1);
+
+        String message;
+        Integer queriesUsed;
+        Test.startTest();
+        try {
+            RLM_MFG_OrderToServiceContract.createServiceContracts(
+                new List<RLM_MFG_OrderToServiceContract.Request>{
+                    makeRequest(orderId), makeRequest(orderId)
+                });
+        } catch (RLM_MFG_OrderToServiceContract.RLM_MFG_OrderToServiceContractException e) {
+            message = e.getMessage();
+        }
+        queriesUsed = Limits.getQueries();
+        Test.stopTest();
+
+        Assert.isNotNull(message, 'Two requests must be refused, not answered for the first one only');
+        Assert.isTrue(message.contains('only one request at a time'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains('2 were received'), 'The message states the count: ' + message);
+        Assert.areEqual(0, queriesUsed, 'The refusal comes before any query');
+        Assert.areEqual(0, [SELECT COUNT() FROM ServiceContract], 'No service contract is created');
+    }
+
+    @isTest
+    static void moreThanOneRequest_isRefusedWhenFirstHasNoOrder() {
+        // The count is checked before the first request is read.
+        String message;
+        Test.startTest();
+        try {
+            RLM_MFG_OrderToServiceContract.createServiceContracts(
+                new List<RLM_MFG_OrderToServiceContract.Request>{ makeRequest(null), makeRequest(null) });
+        } catch (RLM_MFG_OrderToServiceContract.RLM_MFG_OrderToServiceContractException e) {
+            message = e.getMessage();
+        }
+        Test.stopTest();
+
+        Assert.isNotNull(message, 'Two requests must be refused');
+        Assert.isTrue(message.contains('only one request at a time'), 'Unexpected message: ' + message);
+    }
+
+    @isTest
     static void invalidOrderId_throwsFriendlyError() {
         RLM_MFG_OrderToServiceContract.Request req = new RLM_MFG_OrderToServiceContract.Request();
         req.orderId = 'not-an-id';
