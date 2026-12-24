@@ -16,6 +16,7 @@ without a release, not run; [Open: check] unsettled.
 - [1. Refresh all Active sObject-backed decision tables](#1-refresh-all-active-sobject-backed-decision-tables)
 - [2. Set the System Administrator default app](#2-set-the-system-administrator-default-app)
 - [3. Enable Einstein and Agentforce platform; assign the scriptable Coworker permissions](#3-enable-einstein-and-agentforce-platform-assign-the-scriptable-coworker-permissions)
+- [Through a Salesforce MCP Server connector](#through-a-salesforce-mcp-server-connector)
 
 ## Discovery snippet
 
@@ -531,3 +532,24 @@ Notes:
   project.
   [Open: confirm on one org that each Settings member updates by a sparse `updateMetadata` on the active
   release, since the 2026-09-13 record shows the members were listed, not that each update succeeded]
+
+## Through a Salesforce MCP Server connector
+
+An agent that has a Salesforce MCP Server connector on a prepared org (`mcp`) can reach that one org with
+no runner and no `sf` CLI. "Prepared" means the org has the Headless Toolkit, a registered agent and the
+server activated; the build's `mcp` feature flag does none of that. How to use it, and every measurement behind it, are in
+[mcp-door.md](../../mcp-integration/references/mcp-door.md); setup is in
+[salesforce-mcp-server.md](../../mcp-integration/references/salesforce-mcp-server.md). This skill links to them and
+does not restate them. As far as `mcp-door.md` supports, on one scratch org with one client:
+
+| Step | Through the connector | Source |
+|------|-----------------------|--------|
+| SOQL read (the **Discovery** queries in `SKILL.md` are of this kind) | Measured for three other queries (one count, and two from another skill's discovery section), which matched `sf`; none of this skill's queries was run this way | `mcp-door.md`, *Reads: SOQL on the REST query path* |
+| Create one record | Measured once | `mcp-door.md`, *Writes* |
+| Update or delete a record | Not measured | `mcp-door.md`, *Writes* |
+| Anonymous Apex, the refresh controller, Profile or Settings metadata, permission and license assignment | Not measured; use a runner or `sf` | Not covered by `mcp-door.md` |
+
+A connector talks to exactly one org, so it is not a fleet route. Before any write through it, follow
+`mcp-door.md`, *Writes* and *Org read-back*; its preconditions are not repeated here. The setup this
+skill's steps need is still the `sf` CLI or Python and the repository files a step names
+(`workstation`); the skill is not labelled for the connector route (`mcp`).

@@ -30,11 +30,6 @@ only tools are **anonymous Apex** and the **`sf` CLI**, often run against many o
 shape of a snippet that survives that: self-contained, discovers names from the org it runs in, and fails
 softly on orgs that differ. Any agent can consume it; the snippets paste into any anonymous-Apex runner.
 
-A third route to a built org exists for a person with neither a runner nor the `sf` CLI: an agent with a
-Salesforce MCP Server connector on a prepared org (the setup the skill router labels `mcp`, which is not
-the build's `mcp` feature flag). This skill's snippets and operations were not
-run through it. See **A third route: the Salesforce MCP Server connector** for how far it reaches.
-
 This skill owns the **no-repo, paste-into-runner** shape only. It routes, and does not restate, decision
 table refresh internals ([decision-tables](../decision-tables/SKILL.md)) or workshop clone preparation
 ([df-workshop-setup](../df-workshop-setup/SKILL.md)).
@@ -175,30 +170,18 @@ metadata deploy or retrieve; choose Apex when the runner can only execute anonym
 
 ### A third route: the Salesforce MCP Server connector
 
-An agent that has a Salesforce MCP Server connector on a prepared org (`mcp`) can reach that one org with
-no runner and no `sf` CLI. "Prepared" means the org has the Headless Toolkit, a registered agent and the
-server activated; the build's `mcp` feature flag does none of that. How to use it, and every measurement behind it, are in
-[mcp-door.md](../mcp-integration/references/mcp-door.md); setup is in
-[salesforce-mcp-server.md](../mcp-integration/references/salesforce-mcp-server.md). This skill links to them and
-does not restate them. As far as `mcp-door.md` supports, on one scratch org with one client:
-
-| Step | Through the connector | Source |
-|------|-----------------------|--------|
-| SOQL read (the **Discovery** queries are of this kind) | Measured for three other queries (one count, and two from another skill's discovery section), which matched `sf`; none of this skill's queries was run this way | `mcp-door.md`, *Reads: SOQL on the REST query path* |
-| Create one record | Measured once | `mcp-door.md`, *Writes* |
-| Update or delete a record | Not measured | `mcp-door.md`, *Writes* |
-| Anonymous Apex, the refresh controller, Profile or Settings metadata, permission and license assignment | Not measured; use a runner or `sf` | Not covered by `mcp-door.md` |
-
-A connector talks to exactly one org, so it is not a fleet route. Before any write through it, follow
-`mcp-door.md`, *Writes* and *Org read-back*; its preconditions are not repeated here. The setup this
-skill's steps need is still the `sf` CLI or Python and the repository files a step names
-(`workstation`); the skill is not labelled for the connector route (`mcp`).
+For a person with neither a runner nor the `sf` CLI, an agent that has a Salesforce MCP Server connector on a
+prepared org (`mcp`, which is not the build's `mcp` feature flag) can reach that one org; it is not a fleet route.
+**None of this skill's queries, snippets or operations was run through it**: SOQL reads and one record create were
+measured, update, delete, anonymous Apex, metadata and assignments were not. **Before using it, read
+[what it covers for this skill](references/operations.md#through-a-salesforce-mcp-server-connector)**, then
+[mcp-door.md](../mcp-integration/references/mcp-door.md), *Writes* and *Org read-back*, before any write.
 
 ## Sub-files
 
 - [operations.md](references/operations.md): read when writing the snippets: the discovery snippet and the three worked
   operations (refresh Active decision tables and verify; set the Administrator default app; enable Einstein
-  and Agentforce platform and assign the scriptable Coworker permissions), each with its caveats.
+  and Agentforce platform and assign the scriptable Coworker permissions), each with its caveats, and what an MCP connector covers.
 
 ## Examples
 
