@@ -296,7 +296,8 @@ inactive version; a `CONTEXT`-hydrated row was not tried
   unlike on the `context-node-mappings` PATCH. An empty hydration list changes nothing.
 - **PATCH cannot re-point a row that is already bound**: `INVALID_INPUT: "The context
   mapping can only have one ContextSObjectHydrationInfo object…"`, with or without the
-  hydration detail id. `isDeleteExistingHydrationDetail` is an unrecognized field.
+  hydration detail id. Sending the field the row already has, without that id, got the
+  same error. `isDeleteExistingHydrationDetail` is an unrecognized field.
 - The item path (`…/context-attribute-mappings/{id}`) has GET and DELETE; a PATCH of it
   returns 405.
 
@@ -472,7 +473,8 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   Emits the accept-shape (allow-listed keys + nested hydration).
 - **Field allow-lists:** `_ATTR_MAPPING_PATCH_FIELDS`,
   `_SOBJECT_HYDRATION_ENTRY_FIELDS`, `_CONTEXT_HYDRATION_ENTRY_FIELDS` in
-  `_apply.py`. Keep in sync with the [Attribute-mapping accept-list](#connect-patch-context-mappingsidcontext-node-mappings)
+  `_apply.py`. What the endpoint itself accepts is in the
+  [Attribute-mapping accept-list](#connect-patch-context-mappingsidcontext-node-mappings)
   section above.
 - **Inherited-row detection:** `_is_inherited_row` in `_apply.py`.
 - **Sibling merge:** `_merge_existing_attribute_mappings` in `_apply.py` —

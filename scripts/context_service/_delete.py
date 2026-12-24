@@ -362,7 +362,7 @@ class ContextDeleter:
             exception_type=DeletePreflightError,
             refuse_message=(
                 f"Context definition {context_id} is ACTIVE; the platform blocks "
-                f"deleting an active definition or its structural artifacts. "
+                f"deleting an active definition and most of its artifacts. "
                 f"Deactivate it first (soft-disable is the preferred teardown), "
                 f"then delete — or re-run with --deactivate-first to do both. "
                 f"Note: deactivation itself is blocked while an Expression Set "
