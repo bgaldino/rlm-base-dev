@@ -57,6 +57,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 |-------------|-------|-------|-------------|
 | Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob` | Constraint Models | knowledge → build | [constraint-models/SKILL.md](constraint-models/SKILL.md) |
 | Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans | Context Service | knowledge → build | [context-service/SKILL.md](context-service/SKILL.md) |
+| Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `references/node-reference.md`, `references/context-service-transforms.md`, `references/execution-platforms.md` | Data Processing Engine | knowledge → workstation | [data-processing-engine/SKILL.md](data-processing-engine/SKILL.md) |
 | Inspect/author/manage, refresh, diagnose, or verify decision tables | Decision Tables | knowledge → build | [decision-tables/SKILL.md](decision-tables/SKILL.md) |
 | Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays | Expression Sets | knowledge → build | [expression-sets/SKILL.md](expression-sets/SKILL.md) |
 | Find out why a price is wrong, missing or stale: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, runtime limits | Pricing Debug | knowledge → build | [pricing-debug/SKILL.md](pricing-debug/SKILL.md) |
@@ -165,6 +166,7 @@ Read it rather than guessing flags:
 | `skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
+| `scripts/dpe/*` | `data-processing-engine` |
 | `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
 | `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
 | `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |

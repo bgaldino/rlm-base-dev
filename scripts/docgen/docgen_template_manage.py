@@ -47,7 +47,9 @@ LIBRARY_DEV_NAME = "DocgenDocumentTemplateLibrary"
 TEMPLATE_FIELDS = (
     "Id, Name, VersionNumber, IsActive, Status, Type, UsageType, "
     "ExtractOmniDataTransformName, MapperOmniDataTransformName, "
-    "TokenMappingMethodType, DocumentGenerationMechanism, TokenList"
+    "TokenMappingMethodType, DocumentGenerationMechanism, TokenList, "
+    "ContextDefinitionName, ContextMappingName, ContextFilterName, "
+    "ContextTransformationName, CustomClassName"
 )
 
 
@@ -200,6 +202,43 @@ def _find_content_doc(template_name, library_id, org, content_doc_id_override=No
     sys.exit(1)
 
 
+def _ensure_content_link(template_id, template_name, doc_id, org):
+    """Make sure the DocumentTemplateContentDoc row linking template to file exists.
+
+    An API-created template is not generatable until this link exists, and it is
+    not created by the ContentVersion upload. Idempotent; reads the row back.
+    Returns True when a link to ``doc_id`` exists afterwards.
+    """
+    rows = _sf_query(
+        "SELECT Id, ContentDocumentId FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template_id)}'", org)
+    if rows is None:
+        return False
+    if any(r["ContentDocumentId"] == doc_id for r in rows):
+        return True
+    result = subprocess.run(
+        ["sf", "data", "create", "record", "--sobject", "DocumentTemplateContentDoc",
+         "--values", f"Name='{template_name}' DocumentTemplateId={template_id} "
+                     f"ContentDocumentId={doc_id}",
+         "--target-org", org, "--json"],
+        capture_output=True, text=True)
+    try:
+        ok = json.loads(result.stdout).get("result", {}).get("success")
+    except json.JSONDecodeError:
+        ok = False
+    if not ok:
+        print(f"ERROR: could not link file to template: {sf_error_or_shape(result)}",
+              file=sys.stderr)
+        return False
+    rows = _sf_query(
+        "SELECT Id FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template_id)}' "
+        f"AND ContentDocumentId = '{soql_escape(doc_id)}'", org)
+    print(f"  Linked file to template (DocumentTemplateContentDoc): "
+          f"{'verified' if rows else 'NOT verified'}")
+    return bool(rows)
+
+
 def _validate_file(file_path):
     """Validate that the file exists and is a valid ZIP (DOCX)."""
     if not os.path.exists(file_path):
@@ -257,6 +296,12 @@ def cmd_status(args):
     print(f"  Usage:             {template.get('UsageType') or 'N/A'}")
     print(f"  Mechanism:         {template.get('DocumentGenerationMechanism') or 'N/A'}")
     print(f"  Mapping Method:    {template.get('TokenMappingMethodType') or 'N/A'}")
+    if template.get("TokenMappingMethodType") == "ContextService":
+        print(f"  Context def:       {template.get('ContextDefinitionName') or 'N/A'}")
+        print(f"  Context mapping:   {template.get('ContextMappingName') or 'N/A'}")
+        print(f"  Context filter:    {template.get('ContextFilterName') or 'N/A'}")
+        print(f"  Transformation:    {template.get('ContextTransformationName') or 'N/A'}")
+        print(f"  Plug-in class:     {template.get('CustomClassName') or 'N/A'}")
     print(f"  Extract ODT:       {template.get('ExtractOmniDataTransformName') or 'N/A'}")
     print(f"  Transform ODT:     {template.get('MapperOmniDataTransformName') or 'N/A'}")
     token_list = template.get("TokenList") or ""
@@ -320,6 +365,7 @@ def cmd_upload(args):
     library_id = _find_library(args.org)
     doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
 
+    _ensure_content_link(template["Id"], template["Name"], doc_id, args.org)
     print(f"Uploading to: {template['Name']} (ContentDocument: {doc_id})")
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 
@@ -350,6 +396,13 @@ def cmd_create(args):
     """Create a new DocumentTemplate and upload the .docx to the library."""
     file_size = _validate_file(args.file)
     library_id = _find_library(args.org)
+
+    # Validate before uploading, so a rejected create leaves no orphan file.
+    if args.mapping_method == "ContextService" and not (
+            args.context_definition and args.context_mapping):
+        print("ERROR: --mapping-method ContextService needs --context-definition and "
+              "--context-mapping.", file=sys.stderr)
+        sys.exit(1)
 
     existing = _sf_query(
         f"SELECT Id, Name FROM DocumentTemplate WHERE Name = '{soql_escape(args.name)}'",
@@ -401,6 +454,9 @@ def cmd_create(args):
         dt_body["MapperOmniDataTransformName"] = args.transform_odt
     if args.usage_type:
         dt_body["UsageType"] = args.usage_type
+    for attr, field in CONTEXT_OPTIONS:
+        if getattr(args, attr, None):
+            dt_body[field] = getattr(args, attr)
 
     dt_resp = requests.post(
         f"{instance_url}/services/data/v68.0/sobjects/DocumentTemplate",
@@ -413,6 +469,14 @@ def cmd_create(args):
         sys.exit(1)
     dt_id = dt_resp.json()["id"]
     print(f"  Created DocumentTemplate: {dt_id}")
+    cd_rows = _sf_query(
+        f"SELECT ContentDocumentId FROM ContentVersion WHERE Id = '{soql_escape(cv_id)}'",
+        args.org)
+    if not cd_rows or not _ensure_content_link(dt_id, args.name,
+                                               cd_rows[0]["ContentDocumentId"], args.org):
+        print("ERROR: template created but its file link is not verified; "
+              "do not activate.", file=sys.stderr)
+        sys.exit(1)
 
     if args.activate:
         print(f"  Activating...")
@@ -430,6 +494,16 @@ def cmd_create(args):
         print(f"  Status: Draft (use 'activate' to make it live)")
 
 
+# CLI option -> DocumentTemplate field, for the Context Service token mapping.
+CONTEXT_OPTIONS = (
+    ("context_definition", "ContextDefinitionName"),
+    ("context_mapping", "ContextMappingName"),
+    ("context_filter", "ContextFilterName"),
+    ("context_transformation", "ContextTransformationName"),
+    ("custom_class", "CustomClassName"),
+)
+
+
 def cmd_update(args):
     """Update template metadata fields."""
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
@@ -445,17 +519,40 @@ def cmd_update(args):
         updates.append(f"DocumentGenerationMechanism={args.mechanism}")
     if args.mapping_method is not None:
         updates.append(f"TokenMappingMethodType={args.mapping_method}")
+    for attr, field in CONTEXT_OPTIONS:
+        if getattr(args, attr, None) is not None:
+            updates.append(f"{field}={getattr(args, attr)}")
 
     if not updates:
         print("ERROR: No fields to update. Use --extract-odt, --transform-odt, "
-              "--usage-type, --mechanism, or --mapping-method.", file=sys.stderr)
+              "--usage-type, --mechanism, --mapping-method, or a --context-*/--custom-class option.", file=sys.stderr)
         sys.exit(1)
 
     values_str = " ".join(updates)
     print(f"Updating: {template['Name']} ({template['Id']})")
     print(f"  Fields: {values_str}")
 
+    # An active template rejects field edits ("You cannot update fields when the
+    # active field is selected"), so --reactivate wraps the edit.
+    was_active = template["IsActive"]
+    if was_active:
+        if not args.reactivate:
+            print("ERROR: template is active; pass --reactivate to deactivate, edit and "
+                  "reactivate it.", file=sys.stderr)
+            sys.exit(1)
+        if not _sf_update("DocumentTemplate", template["Id"],
+                          "IsActive=false Status=Draft", args.org):
+            sys.exit(1)
+
     success = _sf_update("DocumentTemplate", template["Id"], values_str, args.org)
+    if was_active:
+        # Reactivate even when the edit failed, so a failed edit never leaves it down.
+        reactivated = _sf_update("DocumentTemplate", template["Id"],
+                                 "IsActive=true Status=Active", args.org)
+        if not reactivated:
+            print(f"WARNING: reactivation failed; run 'activate {template['Name']}'.",
+                  file=sys.stderr)
+            success = False
     if success:
         print(f"  Done.")
     else:
@@ -469,6 +566,7 @@ def cmd_replace(args):
     library_id = _find_library(args.org)
     doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
 
+    _ensure_content_link(template["Id"], template["Name"], doc_id, args.org)
     print(f"Replace lifecycle for: {template['Name']}")
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 
@@ -628,6 +726,11 @@ def main():
     cr_p.add_argument("--usage-type", help="Usage type (Revenue_Lifecycle_Management, Invoice, etc.)")
     cr_p.add_argument("--mechanism", help="ServerSide or ClientSide (default: ServerSide)")
     cr_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    cr_p.add_argument("--context-definition", help="Context Definition DeveloperName (ContextService)")
+    cr_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService)")
+    cr_p.add_argument("--context-filter", help="Context filter name")
+    cr_p.add_argument("--context-transformation", help="Context transformation (DPE) name")
+    cr_p.add_argument("--custom-class", help="Apex transform plug-in class (ind_docgen_api.OpenInterface)")
     cr_p.add_argument("--activate", action="store_true", help="Activate immediately after creation")
 
     # update
@@ -640,7 +743,14 @@ def main():
     upd_p.add_argument("--usage-type", help="Usage type")
     upd_p.add_argument("--mechanism", help="ServerSide or ClientSide")
     upd_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    upd_p.add_argument("--reactivate", action="store_true",
+                       help="If the template is active: deactivate, apply the edit, reactivate")
 
+    upd_p.add_argument("--context-definition", help="Context Definition DeveloperName (ContextService)")
+    upd_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService)")
+    upd_p.add_argument("--context-filter", help="Context filter name")
+    upd_p.add_argument("--context-transformation", help="Context transformation (DPE) name")
+    upd_p.add_argument("--custom-class", help="Apex transform plug-in class (ind_docgen_api.OpenInterface)")
     # replace
     rep_p = subparsers.add_parser("replace", help="Full lifecycle: deactivate -> upload -> reactivate")
     rep_p.add_argument("name", help="Template name or Id")

@@ -50,7 +50,7 @@ The `docgen_template_manage.py` script manages the full DocumentTemplate
 lifecycle: list, inspect, activate/deactivate, upload/replace binary,
 create new templates, and download source or generated files.
 
-An API-created template needs a `DocumentTemplateContentDoc` link to its `ContentDocument` before any
+An API-created template needs a `DocumentTemplateContentDoc` link (`docgen_template_manage.py` now creates and verifies it) to its `ContentDocument` before any
 generation will run, and its clause tokens stay blank until the token list is saved (see
 [architecture-and-tokens.md](architecture-and-tokens.md#clause-tokens-document-clause-library))
 [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]. `docgen_template_manage.py create`
