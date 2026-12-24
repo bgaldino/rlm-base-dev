@@ -318,13 +318,16 @@ foundations:
         - skills/asset-lifecycle-changes/lifecycle-recipes.md
         - skills/asset-lifecycle-changes/amend-contract-assets.md
         - skills/asset-lifecycle-changes/group-continuity.md
+        - skills/asset-lifecycle-changes/asset-migration.md
       related_skills:
+        - billing-operations
         - billing-setup
         - constraint-models
         - decision-tables
         - dro-plans
         - pricing-procedures
         - pricing-setup
+        - pricing-wiring
         - product-catalog-modeling
         - promotions
         - ramped-quotes

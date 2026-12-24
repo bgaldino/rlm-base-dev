@@ -77,6 +77,8 @@ To check what one user sees or can edit (a rule, a permission set, sharing) with
 
 Creating a restriction rule on Asset is refused ("You can't create restriction rules with this target entity");
 a rule on Contract deployed (inactive). Asset sharing in the org was ReadWrite. [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+Restriction rules support custom objects, external objects, Contract, Event, Quote, Task, TimeSheet and TimeSheetEntry
+[Dev guide: Metadata API `RestrictionRule`, live page read 2026-12-13, not in the snapshot].
 So a restriction rule can't narrow who sees assets. Asset has its own org-wide default, so a Private default with
 sharing rules may do it, though managers above the owner in the role hierarchy would still see the asset [inferred] [Open: set the Asset default to Private, add a sharing rule, and check what the
 Managed Assets viewer and an amendment show a user without access].

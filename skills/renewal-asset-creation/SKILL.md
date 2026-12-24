@@ -98,7 +98,8 @@ skill), adapted to this repo's conventions
    that has no `RenewalTerm2`, returns `INVALID_API_INPUT`: "We couldn't renew the assets. All assets in a request
    must have values for RenewalTermUnit and RenewalTerm." Two fixes cleared it on one asset (Additional API Flex,
    selling model Term Annual, Term Defined): the contract with `RenewalTerm2` 1 and unit Annual set (the asset stayed
-   null and the renewal succeeded), and asset values 12 and Months. Other products, selling models and values were
+   null and the renewal succeeded), and asset values 12 and Months (this cleared the error only; on a yearly model
+   the 12 would be read as years [inferred from the unit rule below], so use 1 and Annual). Other products, selling models and values were
    not tested. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    By the traced check, it reads the term only, so the unit set alongside it in the run is not shown to
    matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
@@ -113,6 +114,15 @@ skill), adapted to this repo's conventions
    documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    Called without `renewContractId`, the renewal quote started the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
+   6 Months renewed for 6 years. For a shorter or odd length pass both `renewStartDate` and `renewEndDate`; the price
+   prorates by day (6 months gave a term count of 0.4959). With the asset's renewal
+   fields blank and a term on the contract, a renewal without dates used the contract's term, but a dated one was
+   refused, with or without `renewContractId`. Set both asset fields before a dated renewal (1 and Annual worked; a fraction is refused). On a cotermed
+   contract named in `renewContractId`, the end can't pass the contract's end; with no dates it ended on it.
+   [Measured: 2026-12-13, 264.15.3, ent-r1 harness build]
+   **Amendments can't be left out of a renewal.** `AssetAction` and `AssetStatePeriod` have no status field, so
+   if history loaded by an integration gives the wrong default start, pass both dates [inferred].
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.
@@ -124,7 +134,7 @@ skill), adapted to this repo's conventions
   derives lifecycle records. (The augment Apex only *adds* history to an asset the
   platform already made, and reuses that asset's own selling model.) This is the
   rule for demo renewal data. Loading a customer's installed base without its order history is a
-  different job, and Help documents inserting the records directly for it
+  different job ([asset-migration.md](../asset-lifecycle-changes/asset-migration.md)), and Help documents inserting the records directly for it
   [Help: [direct asset creation](https://help.salesforce.com/s/articleView?id=ind.rev_asset_migration_flow_direct_assets_creation.htm&type=5), live page read 2026-12-23, not in the snapshot].
 - **DO NOT** expect a second `augment_asset_lifecycle.apex` run to change an
   already-augmented asset — the pristine guard skips it (a no-op, not a duplicate
