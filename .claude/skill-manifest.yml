@@ -694,6 +694,7 @@ foundations:
         - skills/pricing-setup/examples/pricing-action-button.md
         - skills/pricing-setup/examples/cost-and-margin.md
         - skills/pricing-setup/examples/full-term-value.md
+        - skills/pricing-setup/references/worked-examples.md
       related_skills:
         - asset-lifecycle-changes
         - context-service

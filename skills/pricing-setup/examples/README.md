@@ -1,7 +1,7 @@
 # Pricing Scenarios
 
 > Sub-file of `skills/pricing-setup/SKILL.md`. Release 264. End-to-end walkthroughs from Help;
-> setup records are in the sibling files, element detail in `../../pricing-procedures/elements/`.
+> setup records are in the sibling files, element detail in `../../pricing-procedures/references/elements/`.
 
 | Scenario | Goal | Elements | Help source |
 |---|---|---|---|
