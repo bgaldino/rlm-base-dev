@@ -10,7 +10,7 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "1.1.0"
+  version: "1.2.0"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
@@ -29,14 +29,8 @@ renewal **expiry windows** (≤30 / 30-60 / 60-90 / >90 days), and optionally gi
 them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
-The toolkit lives in `scripts/renewal_assets/`; its file-level reference is
-`scripts/renewal_assets/README.md`. The per-asset Quote → Order → Activation flow
-is **reused** from `scripts/build_quote_to_asset.py` — this skill does not
-reimplement it.
-
-Ported from an internal eng toolkit (the `create-revenue-asset-from-quote`
-skill), adapted to this repo's conventions
-(v68.0, feature-branch + PR, reuse of the existing builder).
+The toolkit's file-level reference and provenance: `scripts/renewal_assets/README.md`. The per-asset Quote → Order → Activation flow
+is **reused** from `scripts/build_quote_to_asset.py`, not reimplemented.
 
 ## Quick Rules
 
@@ -44,16 +38,14 @@ skill), adapted to this repo's conventions
    `build_quote_to_asset.py` places the quote via Place Sales Transaction, orders
    via `createOrdersFromQuote`, and activates by the Draft → Activated transition
    — the same path a seller/admin uses, so the platform derives `LifecycleEndDate`
-   and the Initial-Sale action/state period. Direct `Asset` DML skips that path, and direct
-   `QuoteLineItem` DML with a billing frequency that differs from the pricing term needs an
-   Active treatment with Change Billing Frequency
-   ([billing-setup](../billing-setup/SKILL.md) item 3), and in any case gives un-priced lines
-   without the derived children; use Place (`scripts/df_workshop/README.md` → *Why replay, not
+   and the Initial-Sale action/state period. Direct `Asset` DML skips that path. Direct
+   `QuoteLineItem` DML gives un-priced lines without the derived children, and a billing frequency that differs
+   from the pricing term needs an Active treatment with Change Billing Frequency
+   ([billing-setup](../billing-setup/SKILL.md) item 3); use Place (`scripts/df_workshop/README.md` → *Why replay, not
    DML*).
 2. **Expiry-bucket spread comes from `build_renewal_buckets.py`.** It computes the
    4 windows from *today*, back-solves `start = end − term + 1 day` (inclusive term),
-   and shells out to the
-   builder once per asset. There is no second flow implementation to keep in sync.
+   and shells out to the builder once per asset.
 3. **Accounts must pre-exist.** The builder resolves accounts by name and does not
    create them. Reset an account (no existing asset for the SKU) or rely on the
    per-run `--allow-existing-asset` the driver passes so a repeat SKU on the same
@@ -65,64 +57,37 @@ skill), adapted to this repo's conventions
 5. **Augment is additive, pristine-only, and read-your-work.**
    `augment_asset_lifecycle.apex` layers events onto EXISTING assets, reusing each
    asset's real PBE/PSM/`PeriodBoundary` and its **booked, post-discount** per-unit
-   amount + MRR from the Initial-Sale *state period* (never the list `UnitPrice`,
-   which is both pre-discount and per-term — so a discounted asset is not repriced
-   to list). It **only** touches *pristine* assets — exactly one Initial-Sale action
+   amount + MRR from the Initial-Sale *state period*, never the list `UnitPrice`
+   (pre-discount and per-term). It **only** touches *pristine* assets — exactly one Initial-Sale action
    and one state period; any asset that already carries lifecycle history is skipped
-   (logged), never modified. A second run is a **no-op** — the pristine guard skips
-   an already-augmented asset rather than layering a duplicate series, so
-   `reset_augment.apex` first to rebuild. Smoke on one `ASSET_IDS`, verify, then scale
+   (logged), never modified. A second run is therefore a **no-op**: run
+   `reset_augment.apex` (scoped to `ASSET_IDS`) first to rebuild. Smoke on one `ASSET_IDS`, verify, then scale
    by `ACCOUNT_NAME_LIKE`.
    `DELTAS` are **absolute** unit changes (not a fraction of base qty) — tune them to
-   your qty. `reset_augment.apex` deletes **only** records carrying augment's
-   provenance marker (`AssetActionSource.ExternalReference` /
-   `AssetStatePeriod.SegmentName` = `RLM_AUGMENT_LIFECYCLE`), never by the generic
-   `Type='Change'` — and is **preflighted**: an asset that gained real
-   renewal/amendment history *after* augment (surviving unmarked action/period count
-   ≠ 1) is refused entirely, so the restore step can't overlap or clobber genuine
-   history.
+   your qty. `reset_augment.apex` deletes **only** records carrying augment's provenance marker
+   `RLM_AUGMENT_LIFECYCLE`, never by the generic `Type='Change'`, and refuses entirely an
+   asset that gained real renewal/amendment history *after* augment. When either script skips or
+   refuses an asset, read [augment-and-reset.md](references/augment-and-reset.md).
 6. **An asset's renewal term is not the quote line's `SubscriptionTerm`.** At
    activation of a new sale the asset takes `RenewalTerm`/`RenewalTermUnit` from the
    order item's pricing term and unit, only when the order has no contract and both
    values are present; amend, renew and cancel activation copy the asset's existing
-   value [Platform behaviour, traced]. One measurement saw a line sold for 3 Annual
-   give an asset renewal term of 1 Annual [Measured: 2026-11-11, 264, scratch],
-   consistent with the selling model's pricing term. A longer renewal therefore needs a renewal start and end date (`renewStartDate` and `renewEndDate`; an end date alone was refused, step 4) or a selling model whose
-   pricing term matches, not a larger sale term [inferred]. How the line's pricing
-   term is populated was not fully traced.
-   An order linked to a contract with `RenewalTerm2` 1 and unit Annual (set before activation) left the
-   asset's `RenewalTerm` and `RenewalTermUnit` null [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
-   An asset takes both renewal fields or neither ("Provide values for both Renewal Term Unit and Renewal Term, or
-   neither."); `sf data update record` cannot null a numeric field, so clear one with Apex. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   **Renewal term error.** `initiateRenewal` on a Term Defined asset whose `RenewalTerm` is null, with a contract
-   that has no `RenewalTerm2`, returns `INVALID_API_INPUT`: "We couldn't renew the assets. All assets in a request
-   must have values for RenewalTermUnit and RenewalTerm." Two fixes cleared it on one asset (Additional API Flex,
-   selling model Term Annual, Term Defined): the contract with `RenewalTerm2` 1 and unit Annual set (the asset stayed
-   null and the renewal succeeded), and asset values 12 and Months (this cleared the error only; on a yearly model
-   the 12 would be read as years [inferred from the unit rule below], so use 1 and Annual). Other products, selling models and values were
-   not tested. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   By the traced check, it reads the term only, so the unit set alongside it in the run is not shown to
-   matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
-   behaviour, traced]. The date-format and amendment-window refusals for the same
-   calls, and the full error table, are in
-   [`asset-lifecycle-changes/references/amend-contract-assets.md`](../asset-lifecycle-changes/references/amend-contract-assets.md).
-   A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
-   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced]. [Open: reproduce the message
-   and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
-   (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
-   `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the
-   documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   Called without `renewContractId`, the renewal quote started the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
-   6 Months renewed for 6 years. For a shorter or odd length pass both `renewStartDate` and `renewEndDate`; the price
-   prorates by day (6 months gave a term count of 0.4959). With the asset's renewal
-   fields blank and a term on the contract, a renewal without dates used the contract's term, but a dated one was
-   refused, with or without `renewContractId`. Set both asset fields before a dated renewal (1 and Annual worked; a fraction is refused). On a cotermed
-   contract named in `renewContractId`, the end can't pass the contract's end; with no dates it ended on it.
-   [Measured: 2026-12-13, 264.15.3, ent-r1 harness build]
-   **Amendments can't be left out of a renewal.** `AssetAction` and `AssetStatePeriod` have no status field, so
-   if history loaded by an integration gives the wrong default start, pass both dates [inferred].
+   value [Platform behaviour, traced]. A longer renewal therefore needs `renewStartDate` and `renewEndDate` (an end
+   date alone was refused) or a selling model whose pricing term matches, not a larger sale term [inferred].
+   Read [renewal-terms.md](references/renewal-terms.md) before you promise a renewal length or date a renewal, and when
+   `initiateRenewal` is refused for a missing term: the runs, both error messages and `renewContractId`.
+   - An asset takes both renewal fields or neither; clear a numeric one with Apex, since `sf data update record` cannot
+     null it [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+   - **Renewal term error.** `initiateRenewal` returns `INVALID_API_INPUT` ("... must have values for RenewalTermUnit and
+     RenewalTerm") for a Term Defined asset with a null `RenewalTerm` whose contract has no `RenewalTerm2`. Set the
+     contract's `RenewalTerm2` and unit, or both asset fields (1 and Annual on a yearly model)
+     [Measured: 2026-12-18, as above; one asset].
+   - **The renewal term number is read in the selling model's unit.** On a yearly model, a contract or asset term of
+     6 Months renewed for 6 years. For a shorter or odd length pass both dates, and set both
+     asset fields before a dated renewal (1 and Annual worked; a fraction is refused) [Measured: 2026-12-13, 264.15.3,
+     ent-r1 harness build].
+   - **Amendments can't be left out of a renewal.** If history loaded by an integration gives the wrong default start,
+     pass both dates [inferred].
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.
@@ -185,14 +150,10 @@ python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_userna
 Prints the bucket / start / end / sku / account for every scheduled asset.
 
 ### 3. Build the assets
-Drop `--dry-run`. Each asset is built by `build_quote_to_asset.py`; results are
+Run the same command without `--dry-run`; `--accounts` takes a comma-separated list
+(`"Infinitech,Kingsbridge Digital"`). Results are
 logged to a unique per-run CSV in the OS temp dir (the path is printed in the
 final summary). Total assets = `4 × --per-bucket`.
-```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_username> \
-    --accounts "Infinitech,Kingsbridge Digital" --skus QB-DB \
-    --per-bucket 1 --term-months 12 --selling-model "Term Annual" --billing-frequency Annual
-```
 
 ### 4. (Optional) Layer lifecycle history
 Edit the target selector at the top of `augment_asset_lifecycle.apex`
@@ -205,25 +166,10 @@ Test the renewals you will demo against the assets this builds: a second renewal
 was refused on one 264 build and accepted on a later one ([Renewal stacking](../asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment));
 renewal timing, Opportunity linking and credits are in `asset-lifecycle-changes`.
 
-**What the auto-renew template passes.** It sends `initiateRenewal` only the asset ids and the output type
-[Platform behaviour, traced], so it renews for a full term: a copy renewed a 12-month asset for 12 more months. For a one-month
-extension, pass both `renewStartDate` (the day after the asset's end) and `renewEndDate`; an end date alone was refused
-("Enter a renewal term start date"). A copy that did so created a one-month order; once the bill-to contact and addresses were set on it
-by hand and it was activated (next paragraph), the asset ran one month longer. In a flow
-formula `DATETIMEVALUE(TEXT(date))` gave null, and with null dates the action renewed for the full term;
-`DATETIMEVALUE(TEXT(date) & " 00:00:00")` worked [Measured: 2026-12-11, 264.15.2, ent-r0 harness build].
-
-**Auto-renew template, measured.** Scheduled copies of the auto-renew template selected only assets whose quote line
-carried the auto-renew flag and created one Draft renewal order each (an unflagged control got none). In a billing org
-that order does not activate on its own: activation is refused without the account's billing and shipping address and a
-bill-to contact, so the flow needs a step that stamps them after the renewal action, and in the measured org the
-template's own activation step still faulted, so a separate pass set the order Activated. Activation then produced the
-renewed state period and a "Change / Renewals" action. In this run the scheduled copy ran as the user who deployed it, so
-it did not exercise the auto-renew prerequisite that the default workflow user has the InitiateRenewal API permission set
-[Help: `ind.qocal_flow_templates_automate_renewal_opportunity_creation_and_asset_renewal`]. Before enabling auto-renew,
-verify the configured default workflow user and that permission set [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
-
-Re-running? `reset_augment.apex` (scoped to `ASSET_IDS`) first — augment is additive.
+**Auto-renew template.** It renews for a full term, and in a billing org its renewal order does not activate without the
+account's billing and shipping address and a bill-to contact. Before enabling
+auto-renew, verify the configured default workflow user and its InitiateRenewal API permission set. Read [auto-renew-template.md](references/auto-renew-template.md) before you enable, copy
+or demo it, and for a one-month extension.
 
 ## Examples
 
