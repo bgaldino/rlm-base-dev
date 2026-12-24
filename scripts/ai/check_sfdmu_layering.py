@@ -195,11 +195,11 @@ KNOWN_SHARED_CONFLICTS = {
     ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|qb'),
     ('Pricebook2', 'Standard Price Book', 'CostBook.Name', 'mfg|qb'),
     ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|qb'),
-    ('TaxPolicy', 'Default Tax Policy', 'DefaultTaxTreatment.Name', 'mfg|qb'),
+    ('TaxTreatment', 'Default Tax Policy', 'ProductCode', 'mfg|qb'),
     ('UnitOfMeasure', 'EACH', 'Description', 'mfg|qb'),
     ('UnitOfMeasure', 'EACH', 'UnitOfMeasureClass.Code', 'mfg|qb'),
     # mfg against q3: mfg's rate, schedule, cost-book and EACH differences, which q3 now shares
-    # with qb, plus q3's own Standard Tier Based Adjustment schedule date (todo 327).
+    # with qb (todo 327).
     ('CurrencyType', 'AUD', 'ConversionRate', 'mfg|q3'),
     ('CurrencyType', 'CAD', 'ConversionRate', 'mfg|q3'),
     ('CurrencyType', 'CHF', 'ConversionRate', 'mfg|q3'),
@@ -209,7 +209,6 @@ KNOWN_SHARED_CONFLICTS = {
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
     ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
     ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|q3'),
-    ('PriceAdjustmentSchedule', 'Standard Tier Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
     ('Pricebook2', 'Standard Price Book', 'CostBook.Name', 'mfg|q3'),
     ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|q3'),
     ('UnitOfMeasure', 'EACH', 'Description', 'mfg|q3'),

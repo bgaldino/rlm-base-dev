@@ -11,8 +11,8 @@ Name,AccountingCode,AccountingName,AccountingType,CurrencyIsoCode,Description,Fi
 2500 Other Current Liabilities,2500,Other Current Liabilities,,USD,,,Default Legal Entity - US,Liability
 3000 Common Stock,3000,Common Stock,,USD,,,Default Legal Entity - US,Equity
 3200 Retained Earnings,3200,Retained Earnings,,USD,,,Default Legal Entity - US,Equity
-4100 Product Revenue (Equipment & Manufacturing),4100,Product Revenue (Equipment & Mfg),,USD,,,Default Legal Entity - US,Revenue
-4200 Services Revenue (Installation & Field Services),4200,Services Revenue (Install & Field),,USD,,,Default Legal Entity - US,Revenue
+4100 Product Revenue (Equipment & Mfg),4100,Product Revenue (Equipment & Mfg),,USD,,,Default Legal Entity - US,Revenue
+4200 Services Revenue (Install & Field),4200,Services Revenue (Install & Field),,USD,,,Default Legal Entity - US,Revenue
 4300 Maintenance & Support Revenue,4300,Maintenance & Support Revenue,,USD,,,Default Legal Entity - US,Revenue
 4400 Parts & Consumables Revenue,4400,Parts & Consumables Revenue,,USD,,,Default Legal Entity - US,Revenue
 4500 Interest Income,4500,Interest Income,,USD,,,Default Legal Entity - US,Revenue

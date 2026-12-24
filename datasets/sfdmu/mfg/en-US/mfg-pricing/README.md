@@ -12,13 +12,13 @@
 |---|--------|------|-----------|-------------|---------|
 | 1 | CurrencyType | 1 | Upsert | IsoCode | 7 |
 | 2 | ProrationPolicy | 1 | Update | Name | 1 |
-| 3 | ProductSellingModel | 1 | Readonly | Name | 9 |
-| 4 | AttributeDefinition | 1 | Readonly | Code | 33 |
-| 5 | Product2 | 1 | Readonly | StockKeepingUnit | 316 |
+| 3 | ProductSellingModel | 1 | Readonly | Name | — |
+| 4 | AttributeDefinition | 1 | Readonly | Code | — |
+| 5 | Product2 | 1 | Readonly | StockKeepingUnit | — |
 | 6 | CostBook | 1 | Upsert | Name | 1 |
 | 7 | Pricebook2 | 1 | Upsert | Name | 1 |
 | 8 | PriceAdjustmentTier | 1 | Insert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
-| 9 | PriceAdjustmentSchedule | 1 | Update | Name | 4 |
+| 9 | PriceAdjustmentSchedule | 1 | Update | Name | 3 |
 | 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 3 |
 | 11 | AttributeAdjustmentCondition | 1 | Insert | AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit | 2 |
 | 12 | AttributeBasedAdjustment | 1 | Insert | AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 2 |
@@ -27,18 +27,20 @@
 | 15 | PricebookEntryDerivedPrice | 1 | Insert | Pricebook.Name;PricebookEntry.Product2.StockKeepingUnit;PricebookEntry.ProductSellingModel.Name;Product.StockKeepingUnit;ContributingProduct.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 1 |
 | 16 | CostBookEntry | 1 | Insert | CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode | 314 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
 CurrencyType.csv                         # 7 records
 ProrationPolicy.csv                      # 1 record
-ProductSellingModel.csv                  # 9 records
-AttributeDefinition.csv                  # 33 records
-Product2.csv                             # 316 records
 CostBook.csv                             # 1 record
 Pricebook2.csv                           # 1 record
 PriceAdjustmentTier.csv                  # 26 records
-PriceAdjustmentSchedule.csv              # 4 records
+PriceAdjustmentSchedule.csv              # 3 records
 AttributeBasedAdjRule.csv                # 3 records
 AttributeAdjustmentCondition.csv         # 2 records
 AttributeBasedAdjustment.csv             # 2 records
