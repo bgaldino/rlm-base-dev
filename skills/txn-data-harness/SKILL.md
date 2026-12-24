@@ -38,7 +38,8 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 1. **Plan before writes:** run `cli plan` or `generate --dry-run` before creating records.
 2. **Use an sf alias, not a CCI alias:** `--org <sf-alias>`, not a CCI-only alias.
 3. **Use manifests as truth:** inspect and verify by ids in `scripts/txn_data_harness/out/<run_id>.json` (plugin
-   install: same path under your current folder or `RLM_OUTPUT_ROOT`; run with `PYTHONPATH=<install folder>`).
+   install: same path under your current folder or `RLM_OUTPUT_ROOT`; run with
+   `PYTHONPATH=<install folder>`). `cli` is `python -m scripts.txn_data_harness.cli`.
    Run files are found only from the folder they were written under: stay in one folder or set
    `RLM_OUTPUT_ROOT`. `step` and `unapply` save back to the manifest file they were given. Manifests hold org record data.
 4. **Start with smoke:** run one small scenario before any volume or concurrency.
@@ -54,7 +55,7 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
     builtins. To smoke a multi-scenario config, edit the per-scenario `count:` (or comment scenarios out).
 11. **Three scenario kinds.** Read [`scenario-kinds.md`](references/scenario-kinds.md) before you write or choose a
     config.
-    - `kind: sales_txn_quote` (default): a Quote, then its Order, through to a Posted Invoice.
+    - `kind: sales_txn_quote` (default): a Quote, then its Order, then a Posted Invoice.
     - `kind: sales_txn_order`: PST places the Order with no Quote, and the harness adds
       `AppUsageAssignment(RevenueLifecycleManagement)`; without that row, activation can silently skip downstream
       BillingSchedule/Asset work.
@@ -65,19 +66,19 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
     must run `--concurrency 1` (`cli run` refuses otherwise). At most one credit and one payment are created per run.
     The block is fixed once a settlement step records it: new options = a new run. The org's Application Level
     (Billing Settings) puts the payment on invoice lines (Line Level) or the invoice (Header Level). A refused write
-    is resent by a rerun; after a lost response a write is never re-sent. Read
+    is resent by a rerun and normally refused again; after a lost response a write is never re-sent. Read
     [`settlement.md`](references/settlement.md) before a settlement run or when a stage fails; some failures need a
     new run.
-13. **New-product and new-account scaffolds** (more in `scenario-kinds.md`):
+13. **New-product and new-account scaffolds** (more: `scenario-kinds.md`):
     - After creating Product2/PBE rows, run an incremental refresh of `Price_Book_Entry_Decision_Table_v2` before
-      Place, a Force Place or the configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0.
+      Place, a Force Place or the configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0
+      and a Force reprice does not fix it.
     - A direct-placed order needs the account's addresses and a contact before activation; do not require
-      `Order.BillToContactId`. Without the `AppUsageAssignment` row (rule 11) it can reach Activated with no billing
-      schedule and no error.
+      `Order.BillToContactId`.
     - The Account/Contact duplicate rule blocks `sf data create record` on generic names. Use distinctive names, or
       REST with the header `Sforce-Duplicate-Rule-Header: allowSave=true` (scratch orgs only; never on a real org).
-    - A new `TransactionProcessingType` is not in the `Quote.TransactionType` picklist for some minutes; wait or retry
-      before setting it.
+    - A new `TransactionProcessingType` is not in the `Quote.TransactionType` picklist for some minutes; wait or
+      retry.
 
 ## DO NOT
 
@@ -126,19 +127,19 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 ## Workflow
 
 Read [`workflow-and-commands.md`](references/workflow-and-commands.md) before you run, continue or clean up: commands,
-cleanup recipes, files, and `scripts/build_quote_to_asset.py` for **backdated**
+cleanup steps (recipes: `docs/guides/txn-data-harness.md`), files, and `scripts/build_quote_to_asset.py` for **backdated**
 quote-to-asset chains. In order: confirm the `sf` alias, `cli plan`, one smoke `cli run --concurrency 1`, `cli inspect`,
 SOQL by manifest ids, `cli verify` for payments or credits. Scale only after the smoke run verifies cleanly, raising
-`--concurrency` gradually. `cli step` continues a partial run; pass `--account` for older manifests or whenever ambiguity
+`--concurrency` gradually. `cli step` continues a partial run; pass `--account` for older manifests or if ambiguity
 would be risky. Before adding a quote-creation path to either tool, read that script's docstring; use Place, not direct
 `QuoteLineItem` DML.
 
 ## Cleanup
 
-Drive cleanup from manifest ids, child → parent: assets/orders, quote, opportunity. Revert activated orders to Draft
+Delete by manifest ids, child → parent: assets/orders, quote, opportunity. Revert activated orders to Draft
 first. Posted invoices and BillingSchedules are not cleanly deletable; settlement payments, credit memos and
 their applications have no probed delete, void or cancel path (`cli unapply` reverses the applications). Tell the user
-before attempting cleanup.
+before cleanup.
 
 ## Examples
 
