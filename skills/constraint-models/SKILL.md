@@ -24,8 +24,8 @@ Revenue Cloud Constraint Modeling Language models: the rules that decide what a
 configurator lets a user select inside a bundle. Tooling: `scripts/constraint_models/`.
 
 **Related:** `datasets/constraints/README.md` (the `export_cml` / `import_cml` /
-`validate_cml` utility reference) · `skills/expression-sets/SKILL.md` (Expression
-Sets generally — constraint models are Expression Sets with `UsageType=Constraint`).
+`validate_cml` utility reference) · `skills/expression-sets/SKILL.md` (constraint
+models are Expression Sets with `UsageType=Constraint`).
 
 ## Quick Rules
 
@@ -40,7 +40,7 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
    `ExpressionSetVersion.IsActive` update (sObject API, `sf data update`) flips the record but
    never reaches the solver, so the org keeps running the old model. `prepare_constraints`
    cycles the models it names. **A standalone `import_cml` does not**, so cycle it yourself.
-   Commands and reruns: [import-and-deploy.md](references/import-and-deploy.md#making-a-change-reach-an-org).
+   [Commands and reruns](references/import-and-deploy.md#making-a-change-reach-an-org).
 4. **Only the configurator proves deployment.** Reading `ConstraintModel` back proves the
    blob was *stored* — it is the same field `import_cml` writes. It cannot tell you the
    runtime rebuilt.
@@ -55,10 +55,11 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
    software and Server2 for hardware. Discover the org's active models before
    changing versions; unrelated model families can be active together.
 8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold
-   solver, the first configuration-rules run redeploys the models as the running user, who needs Read on those rows; the
+   solver (every template-spun org, since the cache is keyed by org; also any org whose models were activated by an
+   `IsActive` update), the first configuration-rules run redeploys the models as the running user, who needs Read on those rows; the
    sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints` gives it to all internal users.
    Without it, every non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. [When a solver is cold](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
+   admin runs the rules once. [Detail](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
 
 ## DO NOT
 
@@ -72,8 +73,8 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
   associations. A product with a PRC row but no `Type` association appears in the bundle
   and then fails Product Validation — the failure looks like a product problem, not a
   model problem. (`Port` is per bundle **relation**, not per type — a cart-level or
-  virtual-quote type has no port. See below.)
-- **DO NOT** invent a `Sequence` for a new PRC row. Copy the one the SFDMU plan already
+  virtual-quote type has no port.)
+- **DO NOT** invent a `Sequence` for a new PRC row. Copy the one the SFDMU plan
   uses for that product — and if the Port still fails to resolve, check the **org**, which
   is what `import_cml` matches against.
 - **DO NOT** activate a second QuantumBit model without deactivating the current one.
@@ -97,9 +98,9 @@ Use this skill when you are:
 
 **Do not hardcode a model name from this or any other document.** The set of constraint
 models differs per org and per feature flag, and grows as verticals are added. Three
-sources, in order (more in [bundle-records-and-layout.md](references/bundle-records-and-layout.md#discovering-what-models-exist)):
+sources, in order ([more](references/bundle-records-and-layout.md#discovering-what-models-exist)):
 
-1. **What the org actually has**, authoritative for anything you are about to change.
+1. **What the org has**, authoritative for anything you are about to change.
    `ExpressionSet.UsageType = 'Constraint'`, not the name, is what makes something a constraint model:
 
    ```bash

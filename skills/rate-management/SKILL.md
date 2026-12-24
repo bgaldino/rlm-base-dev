@@ -80,7 +80,7 @@ is ground truth over the docs.
   Rate Management does not support them [Help: ind.rm_rate_mngmnt_limits].
 - **DO NOT** assume a fresh decision table after a rate change. Refresh and wait; a stale
   table prices with the old rate and does not error
-  [Repo: datasets/sfdmu/qb/en-US/qb-rates/README.md]. See ../decision-tables/SKILL.md.
+  [Repo: datasets/sfdmu/qb/en-US/qb-rates/README.md]. See `decision-tables`.
 - **DO NOT** reload rate plans into an org with live usage assets without reading
   [`usage-consumption`](../usage-consumption/SKILL.md) DO NOT list.
 
@@ -169,7 +169,7 @@ lines per quote, no mobile support, no Data Cloud records).
 
 ## Rating and discovery procedures
 
-Detail: [rating-procedures.md](references/rating-procedures.md).
+See [rating-procedures.md](references/rating-procedures.md).
 
 | Procedure | Job | Context definition |
 |-----------|-----|--------------------|
@@ -262,9 +262,9 @@ In full, with partial loads and leftover statuses: [verification.md](references/
   Join on the plan's full key (entry: SKU, rate card, usage resource, unit code; tier: those plus
   `LowerBound` and `UpperBound`), find every CSV key exactly once, and compare `Rate`, bounds, type and value to the CSV.
   Compare `Status` to Active after activation (the CSV holds Draft). An existing Active entry keeps its org values, so a
-  changed CSV rate does not show on it.
+  changed CSV rate does not show; the load overwrites `Rate` on Draft entries.
 - **Activation:** `SELECT COUNT() FROM RateCardEntry WHERE Status = 'Draft' AND Product.StockKeepingUnit IN (<the plan's SKUs>)`
-  must be 0 after `activate_rates` (nonzero is a partial or failed activation).
+  must be 0 after `activate_rates` (else a partial or failed activation).
 - **Decision table refresh after a rate change:** asynchronous. Wait (up to about 10 minutes) until each refreshed
   rating table passes the `DecisionTable` query in `decision-tables` -> **Org read-back**: later sync stamp
   after the refresh started, `RefreshStatus` `Completed`. `Failed` or `CompletedWithWarnings` with a stamp after the refresh started is
