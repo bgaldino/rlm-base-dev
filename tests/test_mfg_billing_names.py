@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""The records Billing Settings and the numbering policies look up exist in the mfg plans.
+"""The records Billing Settings and the numbering policies look up exist in the mfg plans, and the
+pricing, billing and fulfillment plans load again without deleting or duplicating.
 
 `deploy_billing_id_settings` finds its records by name or account code, and fails when a query finds
 nothing. The mfg tax treatment once had a name of its own, so a build with only the mfg data
 could not have deployed Billing Settings. This reads the queries out of cumulusci.yml, so a query added or
 changed there is checked too.
+
+The second part pins what makes those three plans safe to load twice: no Insert and no deleteOldData, a
+CSV key for every row that is the declared one and occurs once, and a parent written before the child
+that names it (checked where the lookup has the parent object's own name).
 
 Run from the repo root: python tests/test_mfg_billing_names.py (no org, no dependencies).
 """
@@ -21,7 +26,7 @@ harness = Harness("mfg billing names")
 check = harness.equal
 REPO = Path(__file__).resolve().parents[1]
 MFG = REPO / "datasets/sfdmu/mfg/en-US"
-# The plan that owns each object the queries read. LegalEntity is in both; mfg-tax loads first.
+# The plan that owns each object the queries read. mfg-billing only looks LegalEntity up; mfg-tax loads first.
 OWNER = {"BillingTreatment": "mfg-billing", "GeneralLedgerAccount": "mfg-billing",
          "LegalEntity": "mfg-tax", "TaxTreatment": "mfg-tax"}
 QUERY = re.compile(r'replace_record_id_query:\s*"?SELECT Id FROM (\w+) WHERE (.+?)(?: LIMIT \d+)?"?(?:\s+#.*)?\s*$', re.M)
@@ -60,11 +65,18 @@ def created(plan, obj):
     return rows(plan / f"{obj}.csv") if makes else []
 
 
+def parent_rows(plan, obj):
+    """The parent's rows the plan can look up: the ones it creates, or, for a parent it declares
+    Readonly, the ones the plan that owns that parent creates."""
+    looked_up = any(n == 1 and d["operation"].lower() == "readonly" for n, d in passes(plan, obj))
+    return created(MFG / OWNER[obj], obj) if looked_up and obj in OWNER else created(plan, obj)
+
+
 def missing_parents(obj, row):
-    """The row's parent names ("Parent.Field" columns) that no object of its plan creates."""
+    """The row's parent names ("Parent.Field" columns) that neither its plan nor the owner creates."""
     named = [(c.split("."), v) for c, v in row.items() if c.count(".") == 1 and v and v != "#N/A"]
     return [f"{p}.{f}={v}" for (p, f), v in named
-            if v not in {r.get(f) for r in created(MFG / OWNER[obj], p)}]
+            if v not in {r.get(f) for r in parent_rows(MFG / OWNER[obj], p)}]
 
 
 def final_rows(obj):
@@ -87,6 +99,62 @@ def final_rows(obj):
     return out
 
 
+def first_pass(plan):
+    """[(object, declaration)] of pass 1, in load order, excluded ones left out."""
+    export = json.loads((plan / "export.json").read_text(encoding="utf-8"))
+    return [(re.search(r"\bFROM (\w+)", d["query"]).group(1), d)
+            for d in (export.get("objectSets") or [export])[0]["objects"] if not d.get("excluded")]
+
+
+def part(row, name):
+    """A key part's value: its own column, or its place in a "Parent.$$A$B" lookup column.
+    None when the CSV holds it in the key column only."""
+    if name in row:
+        return row[name]
+    for h, v in row.items():
+        parent, _, fields = h.partition(".$$")
+        if fields and name in [f"{parent}.{f}" for f in fields.split("$")]:
+            return v.split(";")[[f"{parent}.{f}" for f in fields.split("$")].index(name)]
+    return None
+
+
+def key_problems(plan):
+    """Rows of an Upsert object whose key is not the declared one, or not their own. The plans carry a key
+    of several fields in a "$$A$B" column too: the parts joined with ";", empty parts left out."""
+    out = []
+    for obj, d in first_pass(plan):
+        found = rows(plan / f"{obj}.csv") if d["operation"].lower() == "upsert" else []
+        if not found:
+            continue
+        parts = d["externalId"].split(";")
+        column = parts[0] if len(parts) == 1 else "$$" + "$".join(parts)
+        if [h for h in found[0] if h.startswith("$$")] != ([] if len(parts) == 1 else [column]):
+            out.append(f"{obj}: no {column} column, or another key column")
+            continue
+        keys = [r.get(column) for r in found]
+        built = [[v for v in (part(r, p) for p in parts) if v not in ("", "#N/A")] for r in found]
+        same = [bool(b) and len(k.split(";")) == len(b) and all(v in (None, w) for v, w in zip(b, k.split(";")))
+                for k, b in zip(keys, built)] if None not in keys else [False]
+        if not all(same):
+            out.append(f"{obj}: a key differs from its parts or is empty")
+        if len(set(keys)) != len(keys):
+            out.append(f"{obj}: a key occurs twice")
+    return out
+
+
+def late_parents(plan):
+    order = [o for o, _ in first_pass(plan)]
+    out = []
+    for i, (obj, d) in enumerate(first_pass(plan)):
+        path = plan / f"{obj}.csv"
+        if d["operation"].lower() == "readonly" or not path.exists():
+            continue
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            named = {h.split(".")[0] for h in next(csv.reader(f), []) if "." in h and not h.startswith("$$")}
+        out += [f"{obj} before {p}" for p in sorted(named & set(order[i + 1:]))]
+    return out
+
+
 text = (REPO / "cumulusci.yml").read_text(encoding="utf-8")
 lookups, declared = queries(text)
 print("Billing Settings lookups")
@@ -98,7 +166,7 @@ for obj, where in lookups:
         continue
     hits = [r for r in final_rows(obj) if all(r.get(k) == v for k, v in where.items())]
     check(f"{obj} {where} matches one mfg record", len(hits), 1)
-    check(f"{obj} {where}: the plan creates its parents",
+    check(f"{obj} {where}: its parents are created",
           [m for r in created(MFG / OWNER[obj], obj) + hits for m in missing_parents(obj, r)], [])
 
 print("Account names")
@@ -130,5 +198,40 @@ print("Tax policy")
 defaults = {r["DefaultTaxTreatment.Name"] for r in rows(MFG / "mfg-tax/objectset_source/object-set-2/TaxPolicy.csv")}
 treatments = {r["Name"] for r in rows(MFG / "mfg-tax/TaxTreatment.csv")}
 check("the policy's default treatment is one the plan creates", defaults <= treatments and bool(defaults), True)
+
+print("Loading twice")
+for name in ("mfg-pricing", "mfg-billing", "mfg-dro"):
+    export = json.loads((MFG / name / "export.json").read_text(encoding="utf-8"))
+    objects = [d for s in export.get("objectSets") or [export] for d in s["objects"]]
+    label = [(re.search(r"\bFROM (\w+)", d["query"]).group(1), d) for d in objects]
+    check(f"{name} has objects", bool(label), True)
+    check(f"{name} inserts nothing without matching",
+          [o for o, d in label if d["operation"].lower() not in ("upsert", "update", "readonly")], [])
+    check(f"{name} deletes nothing", [o for o, d in label if d.get("deleteOldData")], [])
+    check(f"{name}: each row's key is the declared one, and occurs once", key_problems(MFG / name), [])
+    check(f"{name}: parents are written before their children", late_parents(MFG / name), [])
+
+pricing = json.loads((MFG / "mfg-pricing/export.json").read_text(encoding="utf-8"))["objectSets"][0]["objects"]
+order = [re.search(r"\bFROM (\w+)", d["query"]).group(1) for d in pricing]
+schedule = pricing[order.index("PriceAdjustmentSchedule")]
+# An Update never creates, and a tier whose schedule is not there yet is rejected.
+check("mfg-pricing creates a missing price adjustment schedule", schedule["operation"], "Upsert")
+check("mfg-pricing writes the schedules before their tiers",
+      order.index("PriceAdjustmentSchedule") < order.index("PriceAdjustmentTier"), True)
+# The entry key leaves the price book out, so an entry in a custom price book would match too.
+entries = pricing[order.index("PricebookEntry")]
+check("mfg-pricing matches entries of the standard price book only",
+      "WHERE Pricebook2.IsStandard = true" in entries["query"], True)
+
+check("mfg-billing only looks the legal entity up (mfg-tax writes it)",
+      [d["operation"] for _, d in passes(MFG / "mfg-billing", "LegalEntity")], ["Readonly"])
+check("mfg-billing looks up legal entities mfg-tax creates",
+      {r["Name"] for r in rows(MFG / "mfg-billing/LegalEntity.csv")}
+      <= {r["Name"] for r in created(MFG / "mfg-tax", "LegalEntity")}, True)
+
+# The item's Name is an auto-number, so another org gives its items other names.
+check("mfg-dro matches a workspace item on its workspace and step group",
+      dict(first_pass(MFG / "mfg-dro"))["FulfillmentWorkspaceItem"]["externalId"],
+      "FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name")
 
 sys.exit(harness.finish())

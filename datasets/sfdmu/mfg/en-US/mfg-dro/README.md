@@ -16,9 +16,9 @@
 | 4 | ValTfrm | 1 | Upsert | Name | 0 |
 | 5 | ProductDecompEnrichmentRule | 1 | Upsert | Name | 0 |
 | 6 | FulfillmentStepDefinitionGroup | 1 | Upsert | Name | 14 |
-| 7 | User | 1 | Readonly | Name | 1 |
-| 8 | Group | 1 | Readonly | Name | 0 |
-| 9 | IntegrationProviderDef | 1 | Readonly | DeveloperName | 4 |
+| 7 | User | 1 | Readonly | Name | — |
+| 8 | Group | 1 | Readonly | Name | — |
+| 9 | IntegrationProviderDef | 1 | Readonly | DeveloperName | — |
 | 10 | FulfillmentStepDefinition | 1 | Upsert | Name | 24 |
 | 11 | FulfillmentStepDependencyDef | 1 | Upsert | Name | 19 |
 | 12 | ProductFulfillmentScenario | 1 | Upsert | Name | 11 |
@@ -28,18 +28,19 @@
 | 16 | FulfillmentStepJeopardyRule | 1 | Upsert | Name | 3 |
 | 17 | FulfillmentTaskAssignmentRule | 1 | Upsert | Name | 0 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
 Product2.csv                             # 316 records
 ProductFulfillmentDecompRule.csv         # 6 records
 ValTfrmGrp.csv                           # 0 records
 ValTfrm.csv                              # 0 records
-ProductDecompEnrichmentRule.csv          # 0 records
 FulfillmentStepDefinitionGroup.csv       # 14 records
-User.csv                                 # 1 record
-Group.csv                                # 0 records
-IntegrationProviderDef.csv               # 4 records
 FulfillmentStepDefinition.csv            # 24 records
 FulfillmentStepDependencyDef.csv         # 19 records
 ProductFulfillmentScenario.csv           # 11 records
