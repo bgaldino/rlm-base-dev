@@ -42,8 +42,11 @@ direct REST API calls via `requests`.
 # Find the right identifier
 cci org list              # shows CCI aliases
 sf org list               # shows sf aliases (rlm-base__* prefix)
-cci org info beta         # shows username, instance URL
+sf org display --target-org rlm-base__beta   # shows username, instance URL
 ```
+
+Do not use `cci org info` for this check: when the scratch org behind the alias has expired or was never
+created, it creates a new, unbuilt one under that alias.
 
 ---
 
