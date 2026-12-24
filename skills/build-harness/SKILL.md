@@ -154,7 +154,7 @@ Quick Rule 5 has the command. If the repo-scoped TUI venv is missing, [create it
 ## Run Artifacts to Inspect
 
 `.harness/runs/<run_id>/` holds a CLI run's `run_summary.json` and `report.md`; its `scenarios/<scenario_id>/` holds
-`scenario.log`, `step_results.jsonl` and `robot_results/` (the last Robot-backed step only). For the full list, and
+`scenario.log`, `step_results.jsonl` and `robot_results/` (one `<suite>_<timestamp>/` per suite run). For the full list, and
 the TUI's files, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#run-artifacts-to-inspect).
 
 ## Resume and Failure Policy
@@ -174,7 +174,7 @@ Two Robot-backed steps have failed on a freshly created `ent-sb0` org and then p
 `enable_document_builder_toggle` and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
 compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
 For those, resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure.
-Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two builds wrote the same `output.xml`.
+Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`.
 
 ---
 

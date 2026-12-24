@@ -97,7 +97,7 @@ All Robot task wrappers follow this structure:
 1. Resolve org username from `self.org_config.username`
 2. Call `check_urllib3_for_robot()` from `tasks.robot_utils`
 3. Build: `[sys.executable, "-m", "robot", "--variable", "ORG_ALIAS:{username}"]`
-4. Pass task options as `--variable` args
+4. Pass task options as `--variable` args, and `robot_results_dir(...)` from `tasks.robot_utils` as `--outputdir`, so each run keeps its own results (E2E: its own `e2e_<timestamp>` folder)
 5. E2E wrappers also pass feature flags from `project__custom`
 6. Run via `subprocess.run(cmd, cwd=str(repo_root))`
 7. Raise `RuntimeError` on non-zero exit

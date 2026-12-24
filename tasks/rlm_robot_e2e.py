@@ -43,7 +43,7 @@ class RunE2ETests(BaseSalesforceTask):
             "required": False,
         },
         "outputdir": {
-            "description": "Directory for Robot output (log.html, report.html, output.xml).",
+            "description": "Parent directory for Robot output; each run gets its own e2e_<timestamp> folder.",
             "required": False,
         },
         "headed": {
