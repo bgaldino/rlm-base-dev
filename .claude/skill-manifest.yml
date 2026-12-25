@@ -346,6 +346,7 @@ foundations:
         - decision-tables
         - dro-plans
         - pricing-debug
+        - pricing-procedures
         - pricing-setup
         - pricing-wiring
         - product-catalog-modeling

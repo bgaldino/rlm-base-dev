@@ -332,15 +332,15 @@ const DOMAINS = {
             desc:'Persist the index configurations, which define the fields that are indexed and whether they are searchable or facetable.',
             fields:[
               {name:'correlationId',type:'String',req:false,desc:'Unique token to track and associate related events or transactions.'},
-              {name:'indexConfigurations',type:'Array',req:true,desc:'Array of index configuration objects, each with attributeDefinitionId (required if attributeFieldId isn\'t specified), attributeFieldId (required if attributeDefinitionId isn\'t specified), name (Required), type (Required, e.g. Standard, Custom, ProductDynamicAttribute), isSearchable (Optional), isFacetable (Optional, v63.0), and facetDisplayRank (Optional, v63.0).'},
+              {name:'indexConfigurations',type:'Array',req:true,desc:'Array of index configuration objects, each with attributeDefinitionId (required if attributeFieldId isn\'t specified), attributeFieldId (required if attributeDefinitionId isn\'t specified), name (Required), type (Required, e.g. Standard, Custom, ProductDynamicAttribute), isSearchable (Optional), isFacetable (Optional in the dev guide, v63.0; a live call without it returned 500, so send it [Measured: 2026-12-24, 264, Enterprise scratch build]), and facetDisplayRank (Optional, v63.0).'},
             ]},
           { method:'GET', path:'/connect/pcm/index/setting', title:'Index Setting', version:'63.0',
             desc:'Fetch the settings related to indexing and search, including the default language and supported languages.'},
           { method:'PATCH', path:'/connect/pcm/index/setting', title:'Update Index Setting', version:'63.0',
             desc:'Update global product index settings.',
-            query:[{name:'settingId',desc:'(String, Required) ID of the setting to update the details for. Passed as a request parameter — the path /connect/pcm/index/setting has no path placeholder.'}],
+            query:[{name:'settingId',desc:'(String, Required) ID of the setting to update the details for. Passed as a request parameter — the path /connect/pcm/index/setting has no path placeholder. No source for the value is known: the GET on the same path returns no id, and an empty settingId returned 500 PCM_INDEX_AND_SEARCH_5001 with the setting unchanged [Measured: 2026-12-24, 264, Enterprise scratch build].'}],
             fields:[
-              {name:'setting',type:'Object',req:true,desc:'Object containing the setting details: defaultLanguage (Required), supportedLanguages (Required, list of supported language locales for indexing), and productsGrouping (Optional, e.g. GROUPING_VARIATION — shown in the dev-guide example but not itemized in the formal schema; treat as unconfirmed shape).'},
+              {name:'setting',type:'Object',req:true,desc:'Object containing the setting details: defaultLanguage (Required), supportedLanguages (Required, list of supported language locales for indexing), and productsGrouping (Optional; the dev-guide example sends GROUPING_VARIATION, while the Postman collection lists BestMatch, VariationParent and NoGrouping and sends VariationParent [Repo]; not itemized in the formal schema and none of these values confirmed live).'},
             ]},
         ]
       },
@@ -1168,7 +1168,7 @@ const DOMAINS = {
         id: 'txn-promotions', title: 'Promotions API',
         endpoints: [
           { method:'GET, POST, PUT', path:'/global-promotions-management/promotions', title:'Create Promotions', version:'66.0',
-            desc:'Create, retrieve, or update a Unified Promotion — including promotionDetails (eligibility, limits, rule library) and rules (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.'}
+            desc:'POST uses this path; GET and PUT append /{promotionId}. Create, retrieve, or update a Unified Promotion — including promotionDetails (eligibility, limits, rule library) and rules (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.'}
         ]
       },
       {
@@ -1388,7 +1388,7 @@ const DOMAINS = {
       {
         id: 'bill-refund-credit-memo', title: 'Refund Credit Memo',
         endpoints: [
-          { method:'POST', path:'/revenue/billing/refunds/unreferenced-refunds/actions/process', title:'Refund Credit Memo', version:'68.0', desc:'Initiate a refund against a credit memo. Locks the credit memo, calls the Commerce Refund API, and applies the refund inline (sync) or defers until the payment gateway event is received (async).', fields:[{name:'appliedToId', type:'String', req:true, desc:'ID of the credit memo the refund is applied to.'},{name:'refundAmount', type:'Double', req:true, desc:'Must be > 0 and not exceed the credit memo remaining balance.'},{name:'paymentMethodId', type:'String', req:true, desc:'Must reference a valid, active payment method.'},{name:'refundReason', type:'String', req:true, desc:'Reason for the refund.'},{name:'currencyIsoCode', type:'String', req:false, desc:'Required if multi-currency is enabled; must match the credit memo currency.'},{name:'refundNotes', type:'String', req:false, desc:'Notes for the refund.'}] }
+          { method:'POST', path:'/revenue/billing/refunds/unreferenced-refunds/actions/process', title:'Refund Credit Memo', version:'68.0', desc:'Initiate a refund against a credit memo. Locks the credit memo, calls the Commerce Refund API, and applies the refund inline (sync) or defers until the payment gateway event is received (async).', fields:[{name:'appliedToId', type:'String', req:true, desc:'ID of the credit memo the refund is applied to.'},{name:'refundAmount', type:'Double', req:true, desc:'Must be > 0 and not exceed the credit memo remaining balance.'},{name:'paymentMethodId', type:'String', req:true, desc:'Must reference a valid, active payment method.'},{name:'refundReason', type:'String', req:true, desc:'Reason for the refund.'},{name:'currencyIsoCode', type:'String', req:false, desc:'Required if multi-currency is enabled; must match the credit memo currency.'},{name:'refundNotes', type:'String', req:false, desc:'Notes for the refund. A live call that sent it was refused with HTTP 400 JSON_PARSER_ERROR (Unrecognized field) [Measured: 2026-11-28, 264, scratch org]; not remeasured on a current org, so leave it out until it is.'}] }
         ]
       }
     ]

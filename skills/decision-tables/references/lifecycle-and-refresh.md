@@ -180,7 +180,7 @@ above as measured only, and do not assume stale-but-complete data while a refres
 Notes on the steps there:
 
 - **Which tables (step 1).** In that quote they were the volume tier, bundle adjustment and cost
-  book tables. The tables Sync Pricing Data covers are active tables mapped to an active recipe,
+  book tables. The tables Sync Pricing Data covers are active tables mapped to an active recipe ([what "active" means](../../pricing-setup/references/pricing-recipes.md#set-it-up)),
   plus a few more ([scope](../../pricing-setup/references/import-export-and-bulk-data.md#sync-pricing-data)).
 - **Why two matching polls (step 2).** The flow requests some tables twice, and whether a queued second
   refresh already shows in `RefreshStatus` is not established. The second poll lowers that risk; it
@@ -216,8 +216,9 @@ Measured on a fresh 264 build, 40 tables:
     ProductCategoryQualification);
   - `StandardTax`.
 
-Their sources change only by admin edits: rates, qualification rules, tax setup. An Active
-`RateCardEntry` only allows its status to change; any other change is a new entry.
+Their sources change only by admin edits: rates, qualification rules, tax setup. An Active or
+Inactive `RateCardEntry` only allows its status to change [Measured: 2026-12-14, 264.15.3, ent-r1
+harness build]; any other change is a new entry.
 
 **After such an edit, refresh in the Decision Table Manager:**
 1. **Refresh stale only.** The edit turns Stale every table that reads the edited object and

@@ -242,7 +242,7 @@ The PCM APIs provide direct catalog access with standard REST semantics (GET/POS
     - `name` (String, Required): Name of the index-configured field.
     - `type` (String, Required): Type of the index-configured field (e.g., `Standard`, `Custom`, `ProductDynamicAttribute`).
     - `isSearchable` (Boolean, Optional): Whether the field is searchable.
-    - `isFacetable` (Boolean, Optional, Available Version 63.0): Whether the field is facetable.
+    - `isFacetable` (Boolean, Optional per the dev guide, Available Version 63.0): Whether the field is facetable. A live call without it returned 500, so send it on every configuration [Measured: 2026-12-24, 264, Enterprise scratch build].
     - `facetDisplayRank` (Integer, Optional, Available Version 63.0): Sort order for displaying facets at run time.
 
 ---
@@ -263,12 +263,12 @@ The PCM APIs provide direct catalog access with standard REST semantics (GET/POS
 - **Description:** Update global product index settings.
 - **Available Version:** 63.0
 - **Query Parameters:**
-  - `settingId` (String, Required): ID of the setting to update. Passed as a request parameter — the resource path `/connect/pcm/index/setting` has no path placeholder.
+  - `settingId` (String, Required): ID of the setting to update. Passed as a request parameter — the resource path `/connect/pcm/index/setting` has no path placeholder. No source for the value is known: the GET on the same path returns no id, and an empty `settingId` returned 500 `PCM_INDEX_AND_SEARCH_5001` with the setting unchanged [Measured: 2026-12-24, 264, Enterprise scratch build].
 - **Request Body Fields:**
   - `setting` (Object, Required): Object containing the setting details:
     - `defaultLanguage` (String, Required): Default language for the API.
     - `supportedLanguages` (String[], Required): List of supported language locales for indexing.
-    - `productsGrouping` (String, Optional): Product grouping behavior (e.g., `GROUPING_VARIATION`) — shown in the dev-guide example but not itemized in the formal Setting Input schema; treat as unconfirmed shape.
+    - `productsGrouping` (String, Optional): Product grouping behavior — the dev-guide example sends `GROUPING_VARIATION`, while the Postman collection lists `BestMatch`, `VariationParent` and `NoGrouping` and sends `VariationParent` [Repo]; not itemized in the formal Setting Input schema and none of these values confirmed live.
 
 ---
 
