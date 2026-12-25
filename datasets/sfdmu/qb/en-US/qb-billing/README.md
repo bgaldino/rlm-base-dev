@@ -458,8 +458,11 @@ without it]
 - When the treatment is sent inside the reprice request itself, which the action
   doesn't do, it was still on every line after the reprice, preprocessing and
   activation [Measured: 2026-12-24, 264, REST only, one-time products at quantity 1:
-  10 lines on the build without the feature and, in a separate run that is not part
-  of the build guide's 10-line comparison, 1,001 lines on the build with it].
+  two orders of 10 lines on the build without the feature and, in a separate run that
+  is not part of the build guide's 10-line comparison, one order of 1,001 lines on the
+  build with it]. Both runs used a custom pricing procedure, not the shipped default: a
+  pricing setting, a List Price element, and assignments that copy the list price into
+  `NetUnitPrice` and `TotalLineAmount`.
 
 What else works and fails for large deals is in the
 [build guide](../../../../../docs/guides/prepare-rlm-org-build-guide.md) (Large
