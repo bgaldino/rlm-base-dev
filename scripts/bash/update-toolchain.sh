@@ -508,15 +508,18 @@ for name in sorted(injected):
 PY
 }
 
-# Succeeds only when the venv's pip positively reports CCI as not outdated: a
-# failed or unreadable query counts as "not known to be current".
+# Succeeds only when the venv's pip positively lists CCI as up to date. pip
+# exits 0 and prints [] for both lists when the index is unreachable (offline, a
+# proxy or TLS failure, a mirror without cumulusci), so "not in the outdated
+# list" would wrongly read as current; being in the up-to-date list can't. The
+# query uses the venv's own pip config, not the pip_args pipx recorded.
 cci_is_current() {
-  local outdated
-  outdated="$("${PIPX[@]}" runpip cumulusci list --outdated --format=json 2>/dev/null)" || return 1
-  printf '%s' "$outdated" | "$PY_TARGET_BIN" -c '
+  local uptodate
+  uptodate="$("${PIPX[@]}" runpip cumulusci list --uptodate --format=json 2>/dev/null)" || return 1
+  printf '%s' "$uptodate" | "$PY_TARGET_BIN" -c '
 import json, re, sys
 data = json.loads(sys.stdin.read().strip().splitlines()[-1])
-sys.exit(1 if any(re.sub(r"[-_.]+", "-", d["name"]).lower() == "cumulusci" for d in data) else 0)
+sys.exit(0 if any(re.sub(r"[-_.]+", "-", d["name"]).lower() == "cumulusci" for d in data) else 1)
 ' 2>/dev/null
 }
 
@@ -617,8 +620,8 @@ else
   # `pipx upgrade` re-resolves CCI's requirements even when CCI is current, which
   # walks selenium and SeleniumLibrary back to CCI's own pins (selenium<4,
   # SeleniumLibrary<6) and forces the install below to redo them with pip's
-  # resolver ERROR on every run. So upgrade only when pip says CCI is outdated;
-  # if it can't say (offline, index error), upgrade as before.
+  # resolver ERROR on every run. So skip the upgrade only when pip positively
+  # lists CCI as up to date; if it can't say (offline, index error), upgrade as before.
   if cci_is_current; then
     log "CCI: already at the latest release — skipping pipx upgrade (it would reset the repo's Robot packages to CCI's own pins)"
   else
@@ -649,18 +652,26 @@ fi
 # would pass it silently. pip installs them and prints "ERROR: pip's dependency
 # resolver ... incompatible" for the two pins: expected, and it exits 0.
 # pip prints that ERROR only when it installs something, so a venv already at the
-# repo's versions prints none. When it does install, the two expected conflict
-# lines are replaced by one note; any other pip ERROR still shows.
+# repo's versions prints none. When it does, the block is replaced by one note
+# only if every line after the header is one of the two expected pins; any other
+# conflict line keeps the whole original block. Streamed, stderr merged into
+# stdout (the same stream the terminal showed), pip's status kept via PIPESTATUS.
 log "CCI: installing setuptools>=75.4 and robot/requirements.txt"
 PIP_RC=0
-PIP_OUT="$("${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" 2>&1)" || PIP_RC=$?
-printf '%s\n' "$PIP_OUT" | awk '
-  /^ERROR: pip.s dependency resolver does not currently take into account/ { held = 1; next }
-  held && /^cumulusci [^ ]+ requires (selenium|robotframework-seleniumlibrary)</ { next }
-  held && /^$/ { next }
-  { if (held) { held = 0; print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)" } print }
-  END { if (held) print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)" }
-'
+"${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" 2>&1 | awk '
+  function flush() {
+    if (!held) return
+    if (ok) print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)"
+    else printf "%s", buf
+    held = 0; buf = ""
+  }
+  /^ERROR: pip.s dependency resolver does not currently take into account/ { flush(); held = 1; ok = 1; buf = $0 "\n"; next }
+  held && /^cumulusci [^ ]+ requires (selenium|robotframework-seleniumlibrary)<[^,]*, but you have / { buf = buf $0 "\n"; next }
+  held && /^[^ ]+ [^ ]+ requires .*, but you have / { ok = 0; buf = buf $0 "\n"; next }
+  held && /^$/ { buf = buf "\n"; next }
+  { flush(); print }
+  END { flush() }
+' || PIP_RC="${PIPESTATUS[0]}"
 [ "$PIP_RC" -eq 0 ] \
   || fail_later "couldn't install the repo's packages into CCI's venv — run: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\" (validate_setup only flags selenium below 4.10)"
 

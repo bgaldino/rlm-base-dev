@@ -95,7 +95,7 @@ class UpdateToolchainCci(unittest.TestCase):
         return executable(self.tmp / "tools" / "pipx", f'''
 [ "$1" = environment ] && echo "{self.venvs}" && exit 0
 [ "$1" = reinstall ] && [ "$2" = --help ] && echo "{help_text}" && exit 0
-[ "$1" = runpip ] && [ "$3" = list ] && {{ cat "{self.tmp}/outdated.json" 2>/dev/null; exit $?; }}
+[ "$1" = runpip ] && [ "$3" = list ] && {{ cat "{self.tmp}/uptodate.json" 2>/dev/null; exit $?; }}
 echo "pipx $*" >> "{self.calls}"
 for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
 [ "$1" = runpip ] && [ "$3" = install ] && cat "{self.tmp}/install.out" 2>/dev/null
@@ -349,7 +349,7 @@ exit 0
     def test_a_current_cci_is_not_upgraded_so_the_robot_packages_stay_put(self):
         # `pipx upgrade` re-resolves CCI's pins and downgrades selenium even as a no-op.
         self.record([])
-        (self.tmp / "outdated.json").write_text('[{"name": "pip", "version": "1", "latest_version": "2"}]\n')
+        (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}, {"name": "CumulusCI", "version": "4.11.0"}]\n')
         out, calls = self.run_step(self.pipx())
         self.assertEqual(calls, [f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt"])
         self.assertIn("skipping pipx upgrade", out)
@@ -358,13 +358,20 @@ exit 0
 
     def test_an_outdated_cci_is_upgraded(self):
         self.record([])
-        (self.tmp / "outdated.json").write_text('[{"name": "CumulusCI", "version": "4.10", "latest_version": "4.11"}]\n')
+        (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}]\n')
+        _, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx upgrade cumulusci")
+
+    def test_an_empty_uptodate_list_upgrades_not_skips(self):
+        # pip exits 0 with [] when the index is unreachable: that must not read as current.
+        self.record([])
+        (self.tmp / "uptodate.json").write_text("[]\n")
         _, calls = self.run_step(self.pipx())
         self.assertEqual(calls[0], "pipx upgrade cumulusci")
 
     def test_an_unreadable_outdated_list_upgrades_as_before(self):
         self.record([])
-        (self.tmp / "outdated.json").write_text("not json\n")
+        (self.tmp / "uptodate.json").write_text("not json\n")
         _, calls = self.run_step(self.pipx())
         self.assertEqual(calls[0], "pipx upgrade cumulusci")
 
@@ -376,6 +383,26 @@ exit 0
         self.assertNotIn("cumulusci 4.11.0 requires", out)
         self.assertEqual(out.count("(expected: CCI declares selenium<4"), 1)
         self.assertIn("Successfully installed selenium-4.55.0", out)
+
+    def test_an_unexpected_conflict_line_keeps_the_whole_original_block(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace(
+            "Successfully", "foo 1.0 requires bar<2, but you have bar 3 which is incompatible.\nSuccessfully"))
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("foo 1.0 requires bar<2", out)
+        self.assertIn("cumulusci 4.11.0 requires selenium<4", out)
+        self.assertNotIn("(expected:", out)
+
+    def test_a_single_expected_pin_still_becomes_the_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(
+            "ERROR: pip's dependency resolver does not currently take into account all the packages "
+            "that are installed.\ncumulusci 4.11.0 requires selenium<4, but you have selenium 4.55.0 "
+            "which is incompatible.\nSuccessfully installed selenium-4.55.0\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertEqual(out.count("(expected:"), 1)
 
     def test_another_pip_error_still_shows(self):
         self.record([])
