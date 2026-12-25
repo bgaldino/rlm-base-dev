@@ -19,7 +19,7 @@ control order):
 
 The `force-app/` Admin profile is **classAccesses only**:
 - Step 5 (`deploy_full`): profile with no layout assignments
-- Step 30 (`prepare_ux`): full profile from `templates/profiles/base/` + patches
+- Step 31 (`prepare_ux`): full profile from `templates/profiles/base/` + patches
 
 ### Object metadata strip-and-build
 
@@ -27,7 +27,7 @@ These standard objects have `actionOverrides` and `compactLayoutAssignment`
 in `templates/objects/base/` (NOT `force-app/`):
 - Asset, Quote, Order, OrderItem, QuoteLineItem, FulfillmentOrderLineItem
 
-They deploy at step 30 after referenced flexipages exist. The `force-app/`
+They deploy at step 31 after referenced flexipages exist. The `force-app/`
 paths are forceignored.
 
 ### Metadata dependencies
@@ -44,8 +44,8 @@ paths are forceignored.
 
 **Never ship different images under one content asset name in two bundles that both deploy.** The first file stays: a second
 deploy under the same developer name succeeds, but adds no version and changes no bytes
-[Measured: 2026-12-22, 264]. A later bundle cannot overwrite a placeholder, so gate the two bundles
-so that only one runs, as `deploy_quantumbit` and `deploy_post_brand_placeholders` do.
+[Measured: 2026-12-22, 264]. A later bundle cannot overwrite a placeholder, so gate the bundles
+so that only one runs, as `deploy_quantumbit`, `deploy_post_badger` and `deploy_post_brand_placeholders` do.
 
 ---
 
@@ -119,7 +119,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 4 | prepare_payments | Payments webhook + metadata |
 | 5 | deploy_full | `force-app/` bundle |
 | 6 | prepare_price_adjustment_schedules | PAS metadata |
-| 7 | prepare_quantumbit | Build support bundle (every build; steps 30, 37 and 38 need it), tools (`utils`), QB metadata or, with no brand on, the placeholder logos steps 10 and 30 name |
+| 7 | prepare_quantumbit | Build support bundle (every build; steps 31, 37 and 38 need it), tools (`utils`), the brand (`quantumbit` or `badger`) or, with neither on, the placeholder logos steps 10 and 31 name |
 | 8 | prepare_product_data | qb product images, PCM (with their URLs), Q3; sets the org-wide default configurator flow |
 | 9 | prepare_pricing_data | Pricing |
 | 10 | prepare_docgen | DocGen |
@@ -142,7 +142,8 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 27 | prepare_pricing_discovery | Pricing discovery refresh, product discovery settings (when `qb`), then the PCM catalog search index build (async): load products and configure the index before it |
 | 28 | prepare_large_stx | Large Transaction setting first (`post_large_stx_settings`), then large-deal sales-transaction metadata (when `large_stx`) |
 | 29 | prepare_personas | Persona profiles + PSGs + Sales Rep scratch user (when `personas`) |
-| 30 | prepare_ux | UX assembly + deploy (when `ux`) |
+| 30 | prepare_manufacturing | Manufacturing settings first (`post_manufacturing_settings`), then fields, Apex and access, then flows (when `mfg_core`) |
+| 31 | prepare_ux | UX assembly + deploy (when `ux`) |
 | 32 | prepare_scratch | Scratch-only data (Account, Contact, BillingAccount) |
 | 33 | refresh_all_decision_tables | DT cache refresh |
 | 35 | purge_recycle_bin | Recycle Bin purge (scratch orgs only) |

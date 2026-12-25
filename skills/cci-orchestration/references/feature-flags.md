@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 feature flags**, **85 configuration values**, **28 YAML anchors** under `project.custom`.
+**49 feature flags**, **85 configuration values**, **28 YAML anchors** under `project.custom`.
 
 ---
 
@@ -24,6 +24,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 12 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
+| `badger` | `False` | 2 flow step(s) |
 | `billing` | `True` | 29 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
 | `billing_portal_deploy` | `True` | 4 flow step(s) |
@@ -44,6 +45,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
+| `mfg_core` | `False` | 5 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 13 flow step(s) |
@@ -112,6 +114,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
+
+### `badger` (default: `False`)
+
+- `prepare_quantumbit` step 18 → `deploy_post_brand_placeholders`
+- `prepare_quantumbit` step 20 → `deploy_post_badger`
 
 ### `billing` (default: `True`)
 
@@ -289,6 +296,14 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_mcp` step 2 → `deploy_post_mcp_custom`
 - `prepare_mcp` step 3 → `assign_permission_sets`
+
+### `mfg_core` (default: `False`)
+
+- `prepare_manufacturing` step 1 → `deploy_post_manufacturing_settings`
+- `prepare_manufacturing` step 2 → `deploy_post_manufacturing_core`
+- `prepare_manufacturing` step 3 → `recalculate_permission_set_groups`
+- `prepare_manufacturing` step 4 → `assign_org_access`
+- `prepare_manufacturing` step 5 → `deploy_post_manufacturing_flows`
 
 ### `payments` (default: `True`)
 

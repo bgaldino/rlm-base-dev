@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**53 flows** across **6 groups**.
+**54 flows** across **6 groups**.
 
 ---
 
@@ -486,6 +486,24 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 
 ---
 
+### `prepare_manufacturing`
+
+Deploy the manufacturing core: settings, then fields, Apex and access, then flows. Every step is gated on the mfg_core feature flag. It loads no data and places nothing on a page. One of the flows acts on every new contract that has a source quote.
+
+**Steps:**
+
+1. **task** `deploy_post_manufacturing_settings`  `when: project_config.project__custom__mfg_core`
+2. **task** `deploy_post_manufacturing_core`  `when: project_config.project__custom__mfg_core`
+3. **task** `recalculate_permission_set_groups`  `when: project_config.project__custom__mfg_core`
+   - `access_set`: `mfg_core_groups`
+   - `initial_delay_seconds`: `0`
+   - `post_trigger_delay_seconds`: `10`
+4. **task** `assign_org_access`  `when: project_config.project__custom__mfg_core`
+   - `access_set`: `mfg_core_groups`
+5. **task** `deploy_post_manufacturing_flows`  `when: project_config.project__custom__mfg_core`
+
+---
+
 ### `prepare_mcp`
 
 Stand up the build's org-side MCP surface, which predates the GA Salesforce MCP Server (platform/headless) and does not activate it: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. Every step is gated on the mcp feature flag. This leaves one manual step per person — the browser OAuth login — which no flow can do for them; see skills/mcp-integration/SKILL.md.
@@ -530,7 +548,7 @@ Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforc
 
 ### `prepare_personas`
 
-Deploy persona metadata (profiles, permission set groups, permission sets) and an Apex test class (RLM_BillingInvoiceDocumentsAccessTest; a deploy that runs local tests runs every local test in the org, this class included) from unpackaged/post_personas and create the Sales Rep persona user (scratch and non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of prepare_rlm_org, before prepare_ux (step 30), so that persona profile templates are assembled and deployed by the UX assembler in the same pass.
+Deploy persona metadata (profiles, permission set groups, permission sets) and an Apex test class (RLM_BillingInvoiceDocumentsAccessTest; a deploy that runs local tests runs every local test in the org, this class included) from unpackaged/post_personas and create the Sales Rep persona user (scratch and non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of prepare_rlm_org, before prepare_ux (step 31), so that persona profile templates are assembled and deployed by the UX assembler in the same pass.
 
 **Steps:**
 
@@ -688,8 +706,9 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
    - `api_names`: `['RLM_AssetLifecycleActions']`
-18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit`
+18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit and not project_config.project__custom__badger`
 19. **task** `deploy_quantumbit_analytics_settings`  `when: project_config.project__custom__quantumbit and project_config.project__custom__analytics`
+20. **task** `deploy_post_badger`  `when: project_config.project__custom__badger`
 
 ---
 
@@ -754,7 +773,8 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 27. **flow** `prepare_pricing_discovery`
 28. **flow** `prepare_large_stx`
 29. **flow** `prepare_personas`
-30. **flow** `prepare_ux`
+30. **flow** `prepare_manufacturing`
+31. **flow** `prepare_ux`
 32. **flow** `prepare_scratch`
 33. **flow** `refresh_all_decision_tables`
 35. **flow** `purge_recycle_bin`
@@ -862,7 +882,7 @@ Upsert CustomFulfillmentScopeCnfg records from the standard input file. Run manu
 
 ### `prepare_ux`
 
-Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 30 of prepare_rlm_org, after all feature provisioning (including personas at step 29) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
 
 **Steps:**
 

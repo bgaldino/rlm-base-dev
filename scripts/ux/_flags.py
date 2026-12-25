@@ -24,7 +24,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
     "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
-    "utils",
+    "utils", "badger", "mfg_core",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -55,6 +55,9 @@ BILLING_CORE_GATE: Gate = ("billing", "!billing_ui")
 #: (lists nested in sub-tabs), so each layout has its own billing_core patch.
 BILLING_CORE_STANDARD_GATE: Gate = BILLING_CORE_GATE + ("!quantumbit",)
 BILLING_CORE_QUANTUMBIT_GATE: Gate = BILLING_CORE_GATE + ("quantumbit",)
+
+#: The Badger brand is a patch on the base app, which is assembled with quantumbit off.
+BADGER_GATE: Gate = ("badger", "!quantumbit")
 
 #: The optional tools (post_utils): mirrors deploy_post_utils (prepare_utils).
 UTILS_GATE: Gate = ("utils",)
@@ -144,13 +147,14 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (PRM_PRICING_QUANTUMBIT_GATE, "prm_pricing_quantumbit"),
 ]
 
-#: RLM_Revenue_Cloud actionOverride patches in apply order, as (gate, patch_dir).
+#: RLM_Revenue_Cloud patches (actionOverrides, brand values) in apply order, as (gate, patch_dir).
 #: Applied only to non-TSO builds; the TSO template already carries its overrides.
 APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("billing",),     "billing"),
     (("payments",),    "payments"),
     (("rates",),       "rates"),
     (PRM_PRICING_GATE, "prm_pricing"),
+    (BADGER_GATE,      "badger"),
 ]
 
 #: Navigation patches for the conditional standalone apps, in apply order, as (gate, patch_dir).
