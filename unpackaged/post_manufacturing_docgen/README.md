@@ -23,7 +23,7 @@ After you change a `.dt` file, deploy and activate again: the deploy makes a new
 - **Discounts.** A percent discount prints as `15%`, `12.5%` or `7.125%`, rounded to three decimals (33.333333 prints `33.333%`), and an amount discount as `$25.50` [Measured: 2026-12-25, 264, scratch org]. `RLMMFGPriceContractExtract` reads each price row again, once per `DiscountType`, so that each kind gets its own format. The platform refuses a discount value without a `DiscountType` [Measured: 2026-12-25, 264, scratch org].
 - **Unit price.** "Contracted Unit Price" is blank on a discount row, because such a row [carries no `Price`](../../docs/guides/contract-pricing.md#what-a-contract-can-carry). The template computes no price.
 - **Currency.** Amounts print with a dollar sign whatever the contract's currency, as in the shared quote templates.
-- **No price rows.** The table prints its heading row only.
+- **One price row, or none.** One row prints as one line under the heading; with none, the table prints its heading row only [Measured: 2026-12-25, 264, scratch org].
 - **Buyer's address.** The account's shipping address. The proposal prints the quote's billing address.
 - **Product name.** It is looked up on `Product2`. A price row for a product category prints a blank name. Pricing in this repo [does not use such rows](../../docs/guides/contract-pricing.md#known-limits).
 - **Not printed.** A row's selling model and its volume tiers. A product priced for two selling models therefore shows two rows with nothing to tell them apart, and a row priced only by tiers shows a name and dates and no value.

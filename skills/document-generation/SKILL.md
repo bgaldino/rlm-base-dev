@@ -223,8 +223,8 @@ A complete Extract + Transform pipeline with all items, through the API: `refere
 
 For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 
-- **Metadata path**: `unpackaged/post_docgen/`; the manufacturing templates and the price contract's two mappers
-  are in `unpackaged/post_manufacturing_docgen/`
+- **Metadata path**: `unpackaged/post_docgen/omniDataTransforms/*.rpt-meta.xml` (shared); the manufacturing templates
+  and the price contract's two mappers are in `unpackaged/post_manufacturing_docgen/`
 - **Deploy flow**: `cci flow run prepare_docgen --org dev-scratch` (10 steps)
 - **Fresh-org bug**: ODT INSERT fails when formula fields referenced in `inputFieldName` don't exist yet.
   Steps 3–5 of `prepare_docgen` pre-deploy the fields and seed stub ODT records as a workaround (setup guide).

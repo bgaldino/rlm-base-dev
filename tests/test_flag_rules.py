@@ -356,8 +356,55 @@ class Wiring(unittest.TestCase):
             text, stem = path.read_text(encoding="utf-8"), path.name.removesuffix(".rpt-meta.xml")
             self.assertEqual(re.findall(r"<uniqueName>(.*?)<", text), [stem])
             self.assertEqual(set(re.findall(r"<name>(.*?)<", text)), {stem.rsplit("_", 1)[0]})
-        used = set(re.findall(r"<(?:extract|mapper)OmniDataTransformName>(.*?)<", "".join(metas)))
-        self.assertLessEqual(used, mappers(bundle) | mappers(shared))
+
+        def kind(mapper):
+            source, = [p for root in (bundle, shared) for p in (root / "omniDataTransforms").glob(f"{mapper}_*.rpt-meta.xml")]
+            return re.search(r"^    <type>(.*?)<", source.read_text(encoding="utf-8"), re.M).group(1)
+        fields = ("extractOmniDataTransformName", "mapperOmniDataTransformName", "usageType")
+        shipped = {}
+        for path in (bundle / "documentTemplates").glob("*.dt-meta.xml"):
+            text = path.read_text(encoding="utf-8")
+            extract, transform, usage = [re.search(rf"<{field}>(.*?)<", text).group(1) for field in fields]
+            self.assertEqual((kind(extract), kind(transform)), ("Extract", "Transform"), path.name)
+            self.assertEqual(re.findall(r"<uniqueName>(.*?)<", text), [path.name.removesuffix(".dt-meta.xml")])
+            shipped[re.search(r"<name>(.*?)<", text).group(1)] = (extract, transform, usage)
+        self.assertEqual(shipped, {
+            "RLM_MFG_Price_Contract": ("RLMMFGPriceContractExtract", "RLMMFGPriceContractTransform",
+                                       "Contract_Lifecycle_Management"),
+            "RLM_MFG_Sales_Proposal_Document": ("RLMQuoteProposalExtract", "RLMQuoteProposalTransform",
+                                                "Revenue_Lifecycle_Management")})
+
+    def test_the_manufacturing_activation_fails_on_a_missing_template(self):
+        """Read as text: every listed name is looked up, and the throw comes before the update."""
+        script = (REPO / "scripts/apex/activateMfgDocgenTemplates.apex").read_text(encoding="utf-8")
+        code = " ".join(re.sub(r"//.*", "", script).split())
+        steps_in_order = ["WHERE Name IN :mfgTemplateNames", "for (String expected : mfgTemplateNames) {"
+                          " if (!latestByName.containsKey(expected)) { missingTemplates.add(expected); } }"
+                          " if (!missingTemplates.isEmpty()) { throw new ", "update toActivate;"]
+        places = [code.find(step) for step in steps_in_order]
+        self.assertNotIn(-1, places)
+        self.assertEqual(places, sorted(places))
+
+    def test_every_data_mapper_item_has_its_own_key(self):
+        """The release's reference calls the key globally unique; a copied mapper must not keep the original's."""
+        owners = {}
+        for path in REPO.glob("unpackaged/**/*.rpt-meta.xml"):
+            for key in re.findall(r"<globalKey>(.*?)<", path.read_text(encoding="utf-8")):
+                owners.setdefault(key, []).append(path.name)
+        self.assertTrue(owners)
+        self.assertEqual({key: names for key, names in owners.items() if len(names) > 1}, {})
+
+    def test_the_price_table_puts_each_token_under_its_heading(self):
+        with zipfile.ZipFile(REPO / "unpackaged/post_manufacturing_docgen/documentTemplates/RLM_MFG_Price_Contract_1.dt") as doc:
+            xml = doc.read("word/document.xml").decode("utf-8")
+        table = next(t for t in re.findall(r"<w:tbl>.*?</w:tbl>", xml, re.S) if "{{#Items}}" in re.sub(r"<[^>]+>", "", t))
+        rows = [["".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)<", cell)) for cell in re.findall(r"<w:tc>.*?</w:tc>", line, re.S)]
+                for line in re.findall(r"<w:tr[ >].*?</w:tr>", table, re.S)]
+        self.assertEqual(rows, [
+            ["Product", "Start Date", "End Date", "Contracted Discount", "Contracted Unit Price"],
+            ["{{#Items}}{{ProdName}}", "{{ItemStartDate}}", "{{ItemEndDate}}",
+             "{{#PercentDiscount}}{{Value}}%{{/PercentDiscount}}{{#AmountDiscount}}{{Value}}{{/AmountDiscount}}",
+             "{{Price}}{{/Items}}"]])
 
     def test_the_manufacturing_templates_ask_only_for_what_their_transform_gives(self):
         """A token the transform does not output prints blank; review marks and names would ship to every org."""
@@ -371,7 +418,7 @@ class Wiring(unittest.TestCase):
                 parts = {name: doc.read(name).decode("utf-8") for name in doc.namelist() if name.endswith(".xml")}
             asked = set()
             for name, xml in parts.items():
-                if not re.match(r"word/(document|header|footer)", name):
+                if not re.match(r"word/(document|header|footer|footnotes|endnotes)", name):
                     continue
                 inside = []
                 for kind, token in re.findall(r"\{\{([#/]?)([^{}]+)\}\}", "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)<", xml))):
@@ -389,7 +436,8 @@ class Wiring(unittest.TestCase):
                 self.assertEqual({t.split(":")[0] for t in asked if t.startswith("IF_")} - given, set())
                 self.assertEqual(set(re.search(r"<tokenList>(.*?)<", meta).group(1).split(",")), asked)
                 self.assertFalse([n for n in parts if "comments" in n or n.endswith("people.xml")])
-                self.assertFalse([n for n, xml in parts.items() if re.search(r"<w:(ins|del|moveFrom|moveTo)\b|w:author=", xml)])
+                self.assertFalse([n for n, xml in parts.items() if re.search(r"<w:(ins|del|moveFrom|moveTo)\b|w:author=|<w:comment(Range|Reference)", xml)])
+                self.assertNotRegex(parts["docProps/app.xml"], r"<(Company|Manager)>[^<]")
                 for field in ("dc:creator", "cp:lastModifiedBy"):
                     self.assertRegex(parts["docProps/core.xml"], rf"<{field}(/>|></{field}>)")
 

@@ -12,7 +12,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>664360d0-a00a-4d7f-b690-b6d165deaa1a</globalKey>
+        <globalKey>4153b31c-a26b-4b69-aa05-da2e79b10536</globalKey>
         <inputFieldName>Contract:Items:Item:Name</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -27,7 +27,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>aaec6b22-3dbc-4489-9369-1a26d9514fa9</globalKey>
+        <globalKey>12d16185-851a-49da-93a9-d59d7f0caab0</globalKey>
         <inputFieldName>Contract:Account:ShippingStreet</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -42,7 +42,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>4a885132-a88a-489b-a31a-91a76f0f98f7</globalKey>
+        <globalKey>f94ab0de-8802-4728-941b-892be69ff817</globalKey>
         <inputFieldName>Contract:Items:EndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -58,7 +58,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>2cfd6921-bd8f-4874-81ee-6756cb8754f6</globalKey>
+        <globalKey>1b4351be-b39d-405c-b8bc-e3abbbf22655</globalKey>
         <inputFieldName>Contract:Items:PercentRow:DiscountValue</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -74,7 +74,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>50179f97-88d3-43b9-800e-2cce3cbe6e97</globalKey>
+        <globalKey>e9efff2e-0f61-4504-b321-c52f2086ef1f</globalKey>
         <inputFieldName>Contract:Items:AmountRow:DiscountValue</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -90,7 +90,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>b2db5426-3f1e-4e1c-a68e-6a24dc8dd8f4</globalKey>
+        <globalKey>dcb8befe-2d2f-4238-b848-a7a219a850d0</globalKey>
         <inputFieldName>Contract:Items:StartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -106,7 +106,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>9507f861-50a9-49ef-acdc-384c8b13c01a</globalKey>
+        <globalKey>1ddf2ded-75ff-4a68-9119-b7aa4946d6a4</globalKey>
         <inputFieldName>Contract:Items:Price</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -121,7 +121,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>05ad946c-5374-4c1e-846e-aeed038cce83</globalKey>
+        <globalKey>e95b50a6-9201-4c20-983e-1e71b3296b00</globalKey>
         <inputFieldName>Contract:Account:ShippingPostalCode</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -136,7 +136,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>5d761dd0-5ba4-4f6d-8004-e43847b70f8a</globalKey>
+        <globalKey>de29f960-b6c5-424a-808c-3046681c6069</globalKey>
         <inputFieldName>Contract:Account:ShippingCity</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -151,7 +151,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>51a2e767-d948-444b-a4b0-29047a8de011</globalKey>
+        <globalKey>9ab0b912-7799-4ab0-ab38-84a4f23e4d38</globalKey>
         <inputFieldName>Contract:Account:ShippingState</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -166,7 +166,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>2932e4c8-8f6e-441b-8f80-3b58dc187344</globalKey>
+        <globalKey>82c77a20-9cc5-407d-a505-6cc3df18e677</globalKey>
         <inputFieldName>Contract:EndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -182,7 +182,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>0f4866e7-5a53-4dd5-8812-79c0d87722d2</globalKey>
+        <globalKey>9e7c8b83-3222-487e-b01e-b1781e5f7639</globalKey>
         <inputFieldName>Contract:StartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -198,7 +198,7 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>0792eca9-eff8-411f-80b3-66b745eed6fa</globalKey>
+        <globalKey>3a7a88c0-e792-4660-94ec-75facf7d08c3</globalKey>
         <inputFieldName>Contract:Account:Name</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
@@ -215,7 +215,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>Id</filterValue>
-        <globalKey>35c4d42f-8037-42aa-b9ec-3046080c860b</globalKey>
+        <globalKey>784ab249-a470-4588-aa0e-2ef02743e177</globalKey>
         <inputFieldName>ContractId</inputFieldName>
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>3.0</inputObjectQuerySequence>
@@ -232,7 +232,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>Id</filterValue>
-        <globalKey>6dc6dac3-c209-4152-81d4-cfc3ea66d83c</globalKey>
+        <globalKey>613fb06b-003c-43fb-914b-0aa5395f690c</globalKey>
         <inputFieldName>Id</inputFieldName>
         <inputObjectName>Contract</inputObjectName>
         <inputObjectQuerySequence>1.0</inputObjectQuerySequence>
@@ -249,7 +249,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>Contract:AccountId</filterValue>
-        <globalKey>7e98a04f-afc5-4e06-bf06-2ad69aa15968</globalKey>
+        <globalKey>6421c38a-2190-41b3-90c3-c728f8ede760</globalKey>
         <inputFieldName>Id</inputFieldName>
         <inputObjectName>Account</inputObjectName>
         <inputObjectQuerySequence>2.0</inputObjectQuerySequence>
@@ -266,7 +266,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>Contract:Items:ItemId</filterValue>
-        <globalKey>0fbc311a-b182-4460-adc3-f1485fef9f8b</globalKey>
+        <globalKey>9f89907b-2072-49e9-b224-e43eb32e1b3a</globalKey>
         <inputFieldName>Id</inputFieldName>
         <inputObjectName>Product2</inputObjectName>
         <inputObjectQuerySequence>4.0</inputObjectQuerySequence>
@@ -283,7 +283,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>Contract:Items:Id</filterValue>
-        <globalKey>9c103ddc-e15f-48fc-af29-4c7d9707cc6e</globalKey>
+        <globalKey>4bfdeb26-df17-42fc-8cb5-51ddd536714c</globalKey>
         <inputFieldName>Id</inputFieldName>
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>5.0</inputObjectQuerySequence>
@@ -300,7 +300,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>&apos;AdjustmentPercentage&apos;</filterValue>
-        <globalKey>87283342-6ff9-4f9f-9160-33d6cca11196</globalKey>
+        <globalKey>8ee2f61e-6a78-48d3-a299-43de9db9f5cf</globalKey>
         <inputFieldName>DiscountType</inputFieldName>
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>5.0</inputObjectQuerySequence>
@@ -317,7 +317,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>Contract:Items:Id</filterValue>
-        <globalKey>373022b9-e397-48d5-ae98-7495fdc2c15d</globalKey>
+        <globalKey>e3dbd32b-a76a-4817-882c-e1f21d9333ed</globalKey>
         <inputFieldName>Id</inputFieldName>
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>6.0</inputObjectQuerySequence>
@@ -334,7 +334,7 @@
         <filterGroup>0.0</filterGroup>
         <filterOperator>=</filterOperator>
         <filterValue>&apos;AdjustmentAmount&apos;</filterValue>
-        <globalKey>81a5e474-03ac-4c71-9f5a-bd65e683045b</globalKey>
+        <globalKey>aa4f4145-2d33-42ab-8477-f0c42b34b47b</globalKey>
         <inputFieldName>DiscountType</inputFieldName>
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>6.0</inputObjectQuerySequence>
