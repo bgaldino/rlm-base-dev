@@ -157,6 +157,7 @@ rules:
     severity: error
     when: {mfg_aaf: true}
     needs: {mfg: true, mfg_core: true}
+    # Where it fails without mfg_core. Without mfg nothing fails: the org gets a forecast set with no data.
     fails_at: prepare_manufacturing/deploy_post_manufacturing_aaf_fields
     basis: derived
     message: >-

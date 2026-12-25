@@ -19,7 +19,7 @@ alwaysApply: false
 
 ## Operation Selection
 - **Upsert**: the default — works for direct fields AND relationship-traversal externalIds on the **5.6.4+ floor** (Bugs 3/5 fixed)
-- **Insert + deleteOldData: true**: NOT required for traversal externalIds on 5.6.4+ (that was the pre-5.6.4 workaround). Existing plans still carrying it migrate under the gated `sfdmu-v5-optimization` initiative, not ad hoc.
+- **Insert + deleteOldData: true**: NOT required for traversal externalIds on 5.6.4+ (that was the pre-5.6.4 workaround). No shipped plan carries it any more.
 - **Update**: Modifying existing records only
 - **Readonly**: Reference objects loaded by another plan
 - Never change Upsert → Insert+deleteOldData without a concrete current reason (Bugs 1/2/3/5 are fixed on 5.6.4+ — not valid reasons) and explicit user approval
