@@ -41,12 +41,14 @@ unseen.
     inside one plan isn't a conflict. The order the shapes load in isn't known, so any
     disagreement between plans of different shapes counts.
   - One case isn't a conflict: one plan writes the field only in `skipExistingRecords` passes and
-    the other in an Upsert or Update with no WHERE. The first only creates, so it leaves the other's
+    the other in a plain Upsert or Update. The first only creates, so it leaves the other's
     value alone, and the other, which also creates the record, overwrites it on every load: the org
     ends with the second plan's value in either order. `--list` prints it as `yields:`. If both only
-    create, or the second's pass has a WHERE (mfg-billing's `Status = 'Draft'` no longer reaches an
-    activated record) or is an Insert, the first load can win, so that stays a conflict. So does an
-    Update of a record its plan doesn't create.
+    create, the first load wins, so that stays a conflict. So does any case where the second may not
+    reach the record or the field: the two plans key the object on different fields, its pass is an
+    Insert or has a WHERE (mfg-billing's `Status = 'Draft'` no longer reaches an activated record), a
+    `targetRecordsFilter` or `excludedFromUpdateFields`, or it doesn't create the record, or updates
+    it before creating it.
   - Two plans of **one** shape that write different values to the same field of the same record
     are an `intra:` finding (todo 337), matched the same way and listed in
     `KNOWN_INTRA_SHAPE_CONFLICTS` with the same new/stale rules. A reload of either plan alone
@@ -164,7 +166,7 @@ KNOWN_UNRESOLVED_LOOKUPS = {
 # `--list`. A conflict on any other record, field or pair fails the check, and so does an entry
 # that no longer conflicts.
 KNOWN_SHARED_CONFLICTS = {
-    # mfg against qb/ja: mfg has qb's values, and qb/ja differs from qb (todo 212).
+    # mfg against qb/ja: mfg has qb's values, and qb/ja differs from qb.
     # qb/ja's schedules are in JPY, its corporate currency, as the platform seeds them on a
     # JPY-corporate org; a qb/ja build never shares an org with a USD shape (todo 212).
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'CurrencyIsoCode', 'mfg|qb/ja'),
@@ -470,8 +472,9 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
 # ---- shared-record check ------------------------------------------------------------------
 
 # plan, pass, op, key, headers, rows, reach. Reach is what a load does to a record it finds: None
-# leaves it alone (`skipExistingRecords`), True always updates it, False may not (a WHERE, an Insert,
-# or, in `plan_records`, a record the plan itself doesn't create).
+# leaves it alone (`skipExistingRecords`), True always updates it, False may not (an Insert, or a WHERE,
+# `targetRecordsFilter` or `excludedFromUpdateFields`; in `plan_records` also a pass with another key
+# than the plan's first, and a record the plan doesn't create or updates before it creates it).
 Write = Tuple[str, int, str, List[str], List[str], List[dict], Optional[bool]]
 CREATES = frozenset({"insert", "upsert"})
 # Records the platform creates in every (USD-corporate) org, as field values that identify
@@ -666,7 +669,11 @@ def plan_records(obj: str, obj_writes: List[Write]):
                 del merged[col]
             merged.update({f: ("" if is_null(v) else v) for f, v in values.items() if f != "Id"})
             if reach is not None:
-                updated[ident].update(dict.fromkeys(values, reach))
+                updated[ident].update(dict.fromkeys(values, reach and parts == key))
+            elif ident in updated:
+                # An earlier pass updates what this one creates, so the first load leaves this
+                # pass's value and the next one leaves the other.
+                updated[ident] = dict.fromkeys(merged, False)
             if op in CREATES or is_seeded(obj, merged):
                 created.add(ident)
     for _, _, created, updated in out.values():
@@ -726,8 +733,10 @@ def _writes(root: Path) -> Dict[str, List[Write]]:
             op = sfdmu_export.resolve_operation(decl.get("operation", "Readonly"))
             headers, rows = read_rows(csv_for(plan, export, pass_idx, obj))
             rows = filtered_rows(decl, headers, rows)
-            reach = None if sfdmu_export.is_js_truthy(decl.get("skipExistingRecords")) else (
-                op != "insert" and not re.search(r"\bWHERE\b", decl.get("query") or "", re.I))
+            reach = None if sfdmu_export.is_js_truthy(decl.get("skipExistingRecords")) else not (
+                op == "insert" or decl.get("targetRecordsFilter")
+                or decl.get("excludedFromUpdateFields")
+                or re.search(r"\bWHERE\b", decl.get("query") or "", re.I))
             writes[obj].append((rel, pass_idx, op, parts, written_columns(decl, headers), rows,
                                 reach))
     return writes
@@ -752,9 +761,9 @@ def lookup_columns(values: Dict[str, str]) -> Dict[str, Set[str]]:
 
 
 def lookup_reach(cols: Set[str], updated: Dict[str, bool]) -> Optional[bool]:
-    """The reach (see `Write`) of a lookup written through these columns."""
-    found = [updated[c] for c in cols if c in updated]
-    return all(found) if found else None
+    """The reach (see `Write`) of a lookup written through these columns. The last pass that writes
+    a lookup replaces every column of it, so they share one."""
+    return next((updated[c] for c in cols if c in updated), None)
 
 
 def set_columns(values: Dict[str, str], cols: Set[str]) -> Set[str]:
@@ -872,7 +881,10 @@ def _value_conflicts(root: Path, paired, label, creates_for):
             found[label(p_rel)].add(p_value)
             found[label(q_rel)].add(q_value)
 
-        def compare(p_rel, p_key, p_values, p_updated, q_rel, q_values, q_updated, key):
+        def compare(p_rel, p_key, p_values, p_updated, q_rel, q_key, q_values, q_updated, key):
+            if p_key != q_key:
+                # Keyed differently, an updating plan may miss the record the other created.
+                p_updated = q_updated = {}
             for field in set(p_values) & set(q_values) - set(p_key):
                 if p_values[field] != q_values[field]:
                     note(obj, key, field, p_rel, p_values[field], p_updated.get(field),
@@ -915,7 +927,7 @@ def _value_conflicts(root: Path, paired, label, creates_for):
                     p_values = p_records.get(ident) if ident else None
                     if p_values is not None:
                         compare(p_rel, p_key, p_values, p_updated[ident],
-                                q_rel, q_values, q_updated[q_ident], ";".join(ident))
+                                q_rel, q_key, q_values, q_updated[q_ident], ";".join(ident))
                 # Through another plan's created record, so Updates keyed differently (one by
                 # Name, one by Code) still meet on the record they both reach. A record P or Q
                 # creates itself is covered above.
@@ -927,7 +939,7 @@ def _value_conflicts(root: Path, paired, label, creates_for):
                     q_values = q_records.get(q_ident) if q_ident else None
                     if p_values is not None and q_values is not None:
                         compare(p_rel, p_key, p_values, p_updated[p_ident],
-                                q_rel, q_values, q_updated[q_ident], ";".join(p_ident))
+                                q_rel, q_key, q_values, q_updated[q_ident], ";".join(p_ident))
     return seen, yielded
 
 

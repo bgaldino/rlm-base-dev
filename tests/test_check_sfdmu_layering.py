@@ -946,6 +946,52 @@ SHARED_CASES += [
     ("nor does an update of a record the plan doesn't create", True,
      split({"qb/en-US/a": ([[dict(UOM, operation="Update")]], UNIT_QB),
             "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("an update with a lowercase where doesn't either", True,
+     split({"qb/en-US/a": ([[dict(UOM, query="SELECT all FROM UnitOfMeasure where Status = 'Draft'")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor one with a targetRecordsFilter", True,
+     split({"qb/en-US/a": ([[dict(UOM, targetRecordsFilter="Status = 'Draft'")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor one with excludedFromUpdateFields", True,
+     split({"qb/en-US/a": ([[dict(UOM, excludedFromUpdateFields=["Description"])]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    # The last pass that writes the field decides: here it reaches a Draft record only.
+    ("a plain update before one with a WHERE doesn't settle it", True,
+     split({"qb/en-US/a": ([[UOM], [dict(UOM, operation="Update",
+                                         query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Description\nEACH,Later\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("a plan that updates the record before creating it doesn't settle it", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Update")], [UOM_NEW]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Description\nEACH,Later\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor when the two passes set one lookup through different columns", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Update")], [UOM_NEW]],
+                           {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Name\nEACH,Cases\n",
+                            "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS01\n"}),
+            "mfg/en-US/b": ([[UOM]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS02\n"})})
+     == ([("EACH", "UnitOfMeasureClass.Code", "mfg|qb")], [])),
+    # qb finds the unit by Name, so it misses the one mfg created as `Each`.
+    ("plans that key the object on different fields don't yield", True,
+     split({"qb/en-US/a": ([[decl("UnitOfMeasure", "Name")]],
+                           {"UnitOfMeasure.csv": "Name,UnitCode,Description\nUnit,EACH,Support\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "Name,UnitCode,Description\nEach,EACH,Other\n"})})
+     == ([("EACH", "Description", "mfg|qb"), ("EACH", "Name", "mfg|qb")], [])),
+    ("nor does a later pass that keys it on another field", True,
+     split({"qb/en-US/a": ([[UOM_NEW], [decl("UnitOfMeasure", "Name", op="Update")]],
+                           {"UnitOfMeasure.csv": "UnitCode,Name\nEACH,Unit\n",
+                            "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Name,Description\nEACH,Unit,Support\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,Name,Description\nEACH,Unit,Other\n"})})
+     == ([YIELDED], [])),
+    # One qb plan updates the field and another only creates it, with a value of its own.
+    ("a difference that conflicts for one plan isn't listed as yielding too", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT),
+            "qb/en-US/c": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,Third\n"})})
+     == ([YIELDED], [])),
     ("an Insert doesn't settle it", True,
      split({"qb/en-US/a": ([[dict(UOM, operation="Insert")]], UNIT_QB),
             "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),

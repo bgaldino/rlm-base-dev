@@ -122,7 +122,7 @@ it only while it is Draft, must still agree on it, because the first load can wi
 |---|---|---|
 | Price adjustment schedules | qb, q3, mfg, qb/ja pricing | `CurrencyIsoCode` in qb/ja; which schedules exist (below) |
 | Currency types | every pricing plan, on `IsoCode` | `ConversionRate` (below) |
-| Units of measure and their classes | qb, q3 and qb/ja pcm; qb and q3 rating; mfg pcm | q3 uses qb's `EACH`, `GB`, `MB` and `m` and its `CAS01`, `DATAVOL` and `TIME` classes (todo 325). mfg sends `EACH` with no class or description, where qb puts it in `CAS01`, and yields: its units are create-only. qb/ja gives `GB`, `MB` and `m` Japanese names and puts its `CURRENCY` class on a JPY base; its classes load Draft, as qb's do (todo 212) |
+| Units of measure and their classes | qb, q3 and qb/ja pcm; qb and q3 rating; mfg pcm | q3 uses qb's `EACH`, `GB`, `MB` and `m` and its `CAS01`, `DATAVOL` and `TIME` classes. mfg sends `EACH` with no class or description, where qb puts it in `CAS01`, and yields: its units are create-only. qb/ja gives `GB`, `MB` and `m` Japanese names and puts its `CURRENCY` class on a JPY base; its classes load Draft, as qb's do |
 | Rating frequency and overage policies | qb and q3 rating | none (q3 takes qb's delay of 0, todo 325) |
 | Standard price book | qb, q3, mfg and qb/ja pricing | its `CostBook`: 'Standard Cost Book' in qb, q3 and mfg, 'CostBook' in qb/ja |
 | Selling models, relationship types, proration policy | qb, q3, mfg and qb/ja pcm (each shape's pricing plan also updates the proration policy) | none (for the proration policy, see below). Only exact names match: mfg's and q3's 9 selling models are qb's (q3 renamed five to qb's names, todo 325), and qb/ja's Japanese-named ones are new records |
@@ -132,8 +132,8 @@ it only while it is Draft, must still agree on it, because the first load can wi
 **Keys that differ only in case:** SFDMU matches keys case-sensitively, so a key one shape
 writes as `EACH` and another as `Each` is two records to the load, and the second load either
 inserts a near-duplicate or is rejected as one. None remain. q3 now writes the unit `EACH` as qb and
-mfg do (todo 325), and mfg's product category Warranty and component group Accessories have codes of
-their own, `MFG-WARRANTY` and `FESBA-ACCESSORIES` (q3 has `WARRANTY` and `ACCESSORIES`; todo 327).
+mfg do, and mfg's product category Warranty and component group Accessories have codes of
+their own, `MFG-WARRANTY` and `FESBA-ACCESSORIES` (q3 has `WARRANTY` and `ACCESSORIES`).
 
 **Price adjustment schedules:**
 
@@ -152,7 +152,7 @@ their own, `MFG-WARRANTY` and `FESBA-ACCESSORIES` (q3 has `WARRANTY` and `ACCESS
   on 'Standard Volume Based Adjustment', which no org seeds and no procedure reads. Against q3 and mfg,
   the schedules differ only in `CurrencyIsoCode`, which a qb/ja build
   never meets: it needs its own JPY-corporate org.
-- **`EffectiveFrom`** is 2023-01-01 in every shape for the three shared schedules (todos 325, 212, 327).
+- **`EffectiveFrom`** is 2023-01-01 in every shape for the three shared schedules.
 
 **Proration policy:** it is create-only, so SFDMU runs each pcm plan's `Upsert` of it as an
 `Insert`. The platform seeded 'Default Proration Policy' on every org checked, so the insert is
@@ -163,7 +163,7 @@ them.
 
 **Currency types:**
 
-- **`ConversionRate`: q3 and mfg use qb's rates.** Since todo 328, q3 carries qb's rates for the six currencies both load (AUD, CAD, CHF, EUR, GBP, JPY), and its prices in them were regenerated as the USD price × qb's rate, rounded as qb rounds (nearest 0.50, whole yen). q3's other four (AED, BRL, INR, SEK) are q3's own. Since todo 327, mfg carries qb's rates for the same six, and the 24 prices it has in them were regenerated the same way. `tests/test_currency_prices.py` fails if a price and its rate part.
+- **`ConversionRate`: q3 and mfg use qb's rates.** q3 carries qb's rates for the six currencies both load (AUD, CAD, CHF, EUR, GBP, JPY), and its prices in them were regenerated as the USD price × qb's rate, rounded as qb rounds (nearest 0.50, whole yen). q3's other four (AED, BRL, INR, SEK) are q3's own. mfg carries qb's rates for the same six, and the 24 prices it has in them were regenerated the same way. `tests/test_currency_prices.py` fails if a price and its rate part.
 - **qb/ja's rates are on a JPY base.** JPY is the corporate currency and USD is 0.00663.
   qb/ja assumes a JPY-corporate org. Its rates are wrong on a USD-corporate org, and the other
   shapes' rates are wrong on a JPY-corporate one.
@@ -171,23 +171,24 @@ them.
 **What this means for layering.** q3 on qb is the one supported pair: a build with `qb` and `q3` on
 loads the qb plans, then the q3 plans on top (todo 621). q3 writes qb's own values into the records
 they share (todo 325), currency rates included (todo 328), so qb's data shouldn't change. That is
-checked offline by `check_sfdmu_layering.py`, and live only for five q3 plans loaded by hand onto a
-finished qb org (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
+checked offline by `check_sfdmu_layering.py`, and live with q3's plans loaded by hand: five onto a finished
+qb org, and all eight onto a qb org that also held mfg (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
 rather than reload it.
 
 qb and q3 are reload-safe; qb/ja and part of mfg are not yet (see *Destructive operations
 that remain*, and [the mfg README](../../datasets/sfdmu/mfg/README.md#reloading) for which mfg plans are).
 
 **mfg on qb.** mfg's catalog, pricing, tax and billing plans change none of qb's values: they send qb's own, or
-yield (todo 327). Checked offline by `check_sfdmu_layering.py`, and live by loading the four by hand onto a finished qb
+yield. Checked offline by `check_sfdmu_layering.py`, and live by loading the four by hand onto a finished qb
 org, twice (see *Verification record*). One thing needs a step afterwards: the billing load sets the six
-filtered ledger rules Inactive, qb's included, so run `activate_ledger_rule_filters`. Beside q3 they were compared offline only. Do not load `mfg-dro` into an org with
-qb data yet: its values agree with qb's and it no longer deletes the fulfillment workspace items it does not own
-(todo 111), but that load has not been run. No build loads mfg yet.
+filtered ledger rules Inactive, qb's included, so run `activate_ledger_rule_filters`. With q3 in the same org, q3's load changed no
+value of mfg's, and two more mfg loads changed none of q3's. mfg first and qb after it was compared offline only. Do not load `mfg-dro` into an org with
+qb data yet: its values agree with qb's and it no longer deletes the fulfillment workspace items it does not own,
+but that load has not been run. No build loads mfg yet.
 
 **qb/ja** with another shape is not safe. Where shapes differ on a shared record, the second load changes the first
 shape's data: qb/ja changes, for example, the currency rates, the corporate currency and the price adjustment
-schedules' currency (todo 212).
+schedules' currency.
 
 Reconciling those values, or giving one shape distinct keys, is the precondition for loading
 two shapes into one org. q3 met it first, then mfg. q3 used to carry its own tax and billing objects too, including two
@@ -308,3 +309,4 @@ The rules for anything that stays destructive:
 | qb-tax and qb-billing, with the q3 mapping plans | fresh `ent-sb0` q3 and qb builds, 2026-11-03 | Billing Settings deploys on q3; qb tax and billing idempotency pass |
 | product view, q3 on qb (`sfdmu_product_view.py`) | a fresh q3 build and a qb build with q3 layered on, 2026-11-05 | q3's 78 products: 0 differences after the layered org's q3-pcm was reloaded (before, one: DS001's processor override). qb's 314 products: once product images (`displayUrl`) were captured, 155 differ, all of them image paths that a qb-pcm reload on that org had blanked. That was an intra-qb defect, not layering (todo 336, fixed in #680: qb-pcm now carries the images); after a qb-pcm reload with the fix, qb's 314 products show 0 differences against a fresh qb build. Against a pre-#675 q3 build, the tool shows #675's intended changes: the Processor attribute moved to qb's category, and SUBTYPE001's Name became 'Subscription Tier' (its label unchanged) |
 | mfg-pcm, mfg-pricing, mfg-tax and mfg-billing, loaded by hand onto a qb org | a finished qb scratch org, 2026-12-25 | every value the qb pcm, pricing, tax and billing plans load, and every record Id, unchanged after each of two loads, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters`; the second load added no record; no rejected rows apart from the expected `ProrationPolicy` duplicate |
+| q3 on qb and mfg, then the four mfg plans twice more | the same org, 2026-12-25 | the eight q3 plans changed no qb or mfg value and no record Id; each mfg load then changed no q3 or qb value and no record Id, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters`. q3's and mfg's Warranty categories and Accessories groups are four records, each with its own children |

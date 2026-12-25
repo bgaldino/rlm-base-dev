@@ -31,8 +31,9 @@ AMOUNTS = {"PricebookEntry.csv": "UnitPrice", "CostBookEntry.csv": "Cost",
            "AttributeBasedAdjustment.csv": "AdjustmentValue", "BundleBasedAdjustment.csv": "AdjustmentValue"}
 # q3's own four currencies carry the exact product, not a rounded one.
 UNROUNDED = {("q3", c) for c in ("AED", "BRL", "INR", "SEK")}
-# Costs set by hand, 0.1 to 0.2 off the rate. Recalculating qb's rows brings them back to it.
-KNOWN_OFF = {("qb", "CostBookEntry.csv", "Standard Cost Book;QB-SUPP-2000;" + c) for c in ("AUD", "CAD", "CHF")}
+# Costs set by hand, 0.1 to 0.2 off the rate. Recalculating qb's rows brings them back to it: then remove them here.
+KNOWN_OFF = {("qb", "CostBookEntry.csv", "Standard Cost Book;QB-SUPP-2000;" + c): Decimal(cost)
+             for c, cost in (("AUD", "1544.6"), ("CAD", "1521.7"), ("CHF", "878.9"))}
 
 
 def rows(path):
@@ -55,10 +56,10 @@ def usd_key(row, column):
 
 
 def compare(shape, plan):
-    """(converted amounts compared, those with no USD row, those that don't follow the rate)."""
+    """(converted amounts compared, those with no USD row, {key: amount} of those that don't follow the rate)."""
     rates = {r["IsoCode"]: (Decimal(r["ConversionRate"]), int(r["DecimalPlaces"]))
              for r in rows(plan / "CurrencyType.csv")}
-    compared, orphans, off = 0, [], set()
+    compared, orphans, off = 0, [], {}
     for name, field in AMOUNTS.items():
         # A percentage is the same in every currency.
         found = [r for r in rows(plan / name) if r.get("AdjustmentType", "Amount") in ("Amount", "Override")]
@@ -80,7 +81,7 @@ def compare(shape, plan):
                 step = Decimal("0.5") if places else Decimal(1)
                 want = (want / step).quantize(Decimal(1), ROUND_HALF_UP) * step
             if Decimal(r[field]) != want:
-                off.add((shape, name, r[column]))
+                off[(shape, name, r[column])] = Decimal(r[field])
     return compared, orphans, off
 
 
@@ -91,7 +92,9 @@ for shape, plan in PLANS.items():
     check(f"{shape} has converted amounts", compared > 0, True)
     check(f"{shape}: every converted amount has a USD row", orphans, [])
     check(f"{shape}: every converted amount is the USD amount x the rate, rounded",
-          sorted(off - KNOWN_OFF), [])
+          {k: v for k, v in off.items() if KNOWN_OFF.get(k) != v}, {})
+    check(f"{shape}: every row in KNOWN_OFF is still off (remove one that a refresh recalculated)",
+          [k for k in KNOWN_OFF if k[0] == shape and k not in off], [])
     own = {r["IsoCode"]: r["ConversionRate"] for r in rows(plan / "CurrencyType.csv")}
     check(f"{shape}: qb's rate for every currency qb has", {c: own.get(c) for c in qb_rates}, qb_rates)
 
@@ -136,7 +139,7 @@ with tempfile.TemporaryDirectory() as tmp:
           (len(new) - len(old), sorted({b["CurrencyIsoCode"] for _, b in differ}), len(differ)), (0, ["EUR"], 4))
     check("only the price differs in them",
           [b for a, b in differ if {**a, "UnitPrice": ""} != {**b, "UnitPrice": ""}], [])
-    check("and each follows the new rate", compare("mfg", plan)[2], set())
+    check("and each follows the new rate", compare("mfg", plan)[2], {})
     check("no other file changes", [p.name for p in plan.glob("*.csv") if p != prices and p.read_bytes()
                                     != (changed_rate if p.name == "CurrencyType.csv" else before[p.name])], [])
 

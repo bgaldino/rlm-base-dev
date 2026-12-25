@@ -488,8 +488,9 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
   that no longer conflicts, fails.
   A difference isn't a conflict when one plan only creates the record (`skipExistingRecords`) and the
   other creates it too and updates the field on every load: the updater's value stands in either load
-  order. `--list` prints it as `yields:`. It stays a conflict when both only create, or when the updating pass has a
-  WHERE or is an Insert, because the first load can then win.
+  order. `--list` prints it as `yields:`. It stays a conflict when both only create, when
+  the two plans key the object on different fields, or when the updating pass is an Insert or has a WHERE,
+  a `targetRecordsFilter` or `excludedFromUpdateFields`, because the first load can then win.
   The same check fails on keys two shapes create that differ only in case (SFDMU matches
   case-sensitively; `KNOWN_CASE_COLLISIONS`), and on any `deleteOldData` on an object another
   shape writes (`KNOWN_CROSS_SHAPE_DELETES`): unscoped, it deletes that shape's records on load;

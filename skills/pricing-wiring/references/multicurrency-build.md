@@ -38,6 +38,7 @@ would write USD-based rates into a JPY-based table.
    `--existing-only` rewrites the rows the plan already has: one mfg product is priced in other currencies, and
    without the option the script adds rows for every other product.
 5. Run `python tests/test_currency_prices.py`: every price in another currency must follow the USD price and the rate.
+   Step 2 also corrects three hand-set qb costs the test lists in `KNOWN_OFF`: it then asks you to remove them there.
 6. To bring a built org in line, reload the regenerated plans (`CurrencyType` and `PricebookEntry` are
    `Upsert`, so the rows update in place), then refresh the pricing decision tables:
    `cci task run refresh_dt_default_pricing --org <cci_alias>` and

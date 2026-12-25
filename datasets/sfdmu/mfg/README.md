@@ -14,7 +14,8 @@ Eleven SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger E
 its cost book, price adjustment schedules, the US legal entity, tax and billing setup, ledger accounts. On those, plans 1 to 4 send
 qb's own values or only create what is missing. Loaded twice into an org with qb data, they changed none of qb's values except the
 six filtered ledger rules (264, 2026-12-25). `mfg-billing` sets those Inactive for both sets, so run the ledger step after it.
-With q3 data the values were compared in the files only, not in an org.
+q3 was then loaded into the same org, and these plans twice more: no value of q3's or qb's changed, except the same six rules.
+That covers these plans loaded after qb, and before and after q3. Loading them first and qb after them was compared in the files only.
 `python scripts/ai/check_sfdmu_layering.py --list` prints any field on which two sets differ.
 
 **Do not load `mfg-dro` into an org that holds the qb data yet.** That has not been run.
@@ -89,6 +90,8 @@ posting rules Inactive again. The exceptions:
   adjustment schedules, and in `mfg-dro` the usage type of three steps and the `Finance` group, and the fallout rule's retries.
 - **Records created once keep their old values.** For the billing treatments that matters:
   [set one field by hand](en-US/mfg-billing/README.md#billing-frequency).
+- **If that version was loaded over qb data,** it set the company name of the US legal entity and cleared the class and description of
+  the unit `EACH`. These plans leave both records alone, so reload `qb-pcm` and `qb-tax`, which write them on every load.
 
 The others are not safe to reload, or have not been tried:
 
