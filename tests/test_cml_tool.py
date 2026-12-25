@@ -355,26 +355,39 @@ def test_validate_spec_round8_refusals():
 
     def attr(**a):
         return mod(attrs=[dict({"dev": "A", "values": ["v", "w"]}, **a)])
-    bad = [mod(extra=1), mod(contxt="x"), mod(context=5), mod(context=""), mod(prefix=" p"), mod(prefix="p\n"),
-           mod(attrs="x"), mod(products="x"), [],
-           prod(component=[]), prod(colour=1), attr(lable="x"), attr(label=5), attr(required="yes"),
-           attr(default="zz"), attr(default=5),
-           prod(price="x"), prod(price=True), prod(price=-1), prod(price=float("nan")),
-           prod(overrides={"A": {"requird": True}}), prod(overrides={"A": {"required": "y"}}),
-           prod(overrides={"A": {"default": "zz"}}),
-           prod(name="A\n"), prod(name=" "), prod(name=" A"),
-           prod(name="A\tB"), prod(tag="T\n"), prod(tag="my kit"), prod(tag="9k"),
-           mod(products=[{"name": "A", "tag": "t"}, {"name": "A ", "tag": "u"}])]
+    T, N = "identifier", "whitespace"
+    bad = [(mod(extra=1), "unknown keys"), (mod(contxt="x"), "unknown keys"), (mod(context=5), "'context'"),
+           (mod(context=""), "'context'"), (mod(prefix=" p"), N), (mod(prefix="p\n"), N),
+           (mod(prefix="p\u2028"), N), (mod(prefix="p\x85"), N),
+           (mod(attrs="x"), "must be lists"), (mod(products="x"), "must be lists"), ([], "JSON object"),
+           (prod(component=[]), "unknown keys"), (prod(colour=1), "unknown keys"),
+           (attr(lable="x"), "unknown keys"), (attr(label=5), N), (attr(label=" x"), N),
+           (attr(required="yes"), "required"), (attr(default="zz"), "default"), (attr(default=5), "default"),
+           (attr(values=["v", "v"]), "unique"), (attr(values=["v", "V"]), "unique"),
+           (attr(values=["v\n"]), N), (attr(values=[" v"]), N),
+           (prod(price="x"), "price"), (prod(price=True), "price"), (prod(price=-1), "price"),
+           (prod(price=float("nan")), "price"), (prod(price=1e15), "1e15"),
+           (prod(overrides={"A": {"requird": True}}), "unknown keys"),
+           (prod(overrides={"A": {"required": "y"}}), "required"),
+           (prod(overrides={"A": {"default": "zz"}}), "default"),
+           (prod(name="A\n"), N), (prod(name=" "), N), (prod(name=" A"), N), (prod(name="A\tB"), N),
+           (prod(tag="T\n"), T), (prod(tag="my kit"), T), (prod(tag="9k"), T), (prod(tag="Total"), "reserved"),
+           (prod(tag="t\u00e9"), T),
+           (mod(products=[{"name": "A", "tag": "t"}, {"name": "A ", "tag": "u"}]), N)]
     comps = [{"name": "n", "tag": "t"}, {"name": "m", "tag": "u"}]
-    bad += [mod(products=[dict(comps[0], components=[{"child": "m", "relation": "9x"}]), comps[1]]),
-            mod(products=[dict(comps[0], components=[{"child": "m", "relation": "r"}, {"child": "k", "relation": "R"}]),
-                          comps[1], {"name": "k", "tag": "v"}])]
-    for b in bad:
+    bad += [(mod(products=[dict(comps[0], components=[{"child": "m", "relation": "9x"}]), comps[1]]), T),
+            (mod(products=[dict(comps[0], components=[{"child": "m", "relation": "total"}]), comps[1]]), "reserved"),
+            (mod(products=[dict(comps[0], components=[{"child": "m", "relation": "r"}, {"child": "k", "relation": "R"}]),
+                           comps[1], {"name": "k", "tag": "v"}]), "ignoring case")]
+    for b, fragment in bad:
         try:
             cml_tool.validate_spec(b)
-        except cml_tool.ExpressionSetClientError:
+        except cml_tool.ExpressionSetClientError as e:
+            assert fragment in str(e), (fragment, str(e), b)
             continue
         raise AssertionError(f"spec accepted: {b}")
+    # Tags may be shared by products on purpose (shipped data does this).
+    cml_tool.validate_spec(mod(products=[{"name": "A", "tag": "t"}, {"name": "B", "tag": "t"}]))
     cml_tool.validate_spec(mod(context="Ctx", attrs=[{"dev": "A", "values": ["v"], "default": "v", "label": "L",
                                                       "required": True}],
                                products=[{"name": "My Kit", "tag": "K_1", "price": 12.5,

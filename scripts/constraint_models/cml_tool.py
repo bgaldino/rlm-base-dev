@@ -26,6 +26,7 @@ import base64
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -163,6 +164,7 @@ def cmd_push(t, args):
 
 
 _DEVNAME = re.compile(r"[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*")
+_RESERVED = {"total"}  # measured CML reserved word (measured-cml-behavior.md)
 _RELATION = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a CML identifier: letters, digits, underscore; no leading digit
 
 
@@ -175,7 +177,7 @@ def _no_unknown(obj, allowed, what):
 def _plain_text(value, what):
     """A name or prefix: a non-empty string with no leading or trailing space and no control characters."""
     if not isinstance(value, str) or not value or value != value.strip() \
-            or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            or any(unicodedata.category(ch) in ("Cc", "Zl", "Zp") for ch in value):
         raise ExpressionSetClientError(
             f"{what} must be a non-empty string with no leading or trailing whitespace and no control characters")
 
@@ -207,8 +209,12 @@ def validate_spec(spec):
         if not isinstance(a.get("values"), list) or not a["values"] \
                 or not all(isinstance(v, str) and v for v in a["values"]):
             raise ExpressionSetClientError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
-        if "label" in a and (not isinstance(a["label"], str) or not a["label"]):
-            raise ExpressionSetClientError(f"attr '{a['dev']}' label must be a non-empty string")
+        if "label" in a:
+            _plain_text(a["label"], f"attr '{a['dev']}' label")
+        for v in a["values"]:
+            _plain_text(v, f"attr '{a['dev']}' value")
+        if len({v.lower() for v in a["values"]}) != len(a["values"]):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' values must be unique (case-insensitive)")
         if "required" in a and not isinstance(a["required"], bool):
             raise ExpressionSetClientError(f"attr '{a['dev']}' required must be true or false")
         if "default" in a:
@@ -223,12 +229,13 @@ def validate_spec(spec):
     for p in spec["products"]:
         _no_unknown(p, {"name", "tag", "price", "overrides", "components"}, "product")
         _plain_text(p.get("name"), "product 'name'")
-        if not isinstance(p.get("tag"), str) or not _RELATION.fullmatch(p["tag"]):
+        if not isinstance(p.get("tag"), str) or not _RELATION.fullmatch(p["tag"]) or p["tag"].lower() in _RESERVED:
             raise ExpressionSetClientError(
-                f"product '{p['name']}' needs a 'tag' that is a CML identifier (letters, digits, '_'; no leading digit)")
+                f"product '{p['name']}' needs a 'tag' that is an ASCII CML identifier "
+                f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
         if "price" in p and (isinstance(p["price"], bool) or not isinstance(p["price"], (int, float))
                              or not 0 <= p["price"] < 1e15):
-            raise ExpressionSetClientError(f"product '{p['name']}' price must be a non-negative number")
+            raise ExpressionSetClientError(f"product '{p['name']}' price must be a number from 0 up to 1e15")
     if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
         raise ExpressionSetClientError("product names must be unique (case-insensitive)")
     values = {a["dev"]: a["values"] for a in spec["attrs"]}
@@ -265,9 +272,10 @@ def _validate_components(spec):
             if set(c) - {"child", "relation"}:
                 raise ExpressionSetClientError(
                     f"component of '{p['name']}' has unknown keys {sorted(set(c) - {'child', 'relation'})}; only 'child' and 'relation' are read")
-            if not _RELATION.fullmatch(c["relation"]):
+            if not _RELATION.fullmatch(c["relation"]) or c["relation"].lower() in _RESERVED:
                 raise ExpressionSetClientError(
-                    f"relation '{c['relation']}' of '{p['name']}' is not a CML identifier (letters, digits, '_'; no leading digit)")
+                    f"relation '{c['relation']}' of '{p['name']}' is not an ASCII CML identifier "
+                    f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
             if "." in c["child"]:
                 raise ExpressionSetClientError(
                     f"component child '{c['child']}' of '{p['name']}' cannot contain '.' (ids are keyed parent.relation.child)")
