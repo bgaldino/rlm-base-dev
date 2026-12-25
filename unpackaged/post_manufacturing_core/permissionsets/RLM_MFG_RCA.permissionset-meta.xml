@@ -13,7 +13,7 @@
         <enabled>true</enabled>
     </classAccesses>
     <fieldPermissions>
-        <editable>false</editable>
+        <editable>true</editable>
         <field>Contract.SalesAgreementId</field>
         <readable>true</readable>
     </fieldPermissions>

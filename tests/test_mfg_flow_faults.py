@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""The manufacturing flows handle a failed save, and users have the field access four of them need.
+"""The manufacturing flows handle a failed save, and users have the field access five of them need.
 
 Three rules, each of which was broken before and gave no error at deploy time:
 - Every element that saves data or runs an action has a fault connector to an element that exists.
   A new element without one ends in an unhandled flow error.
-- RLM_MFG_RCA grants the standard fields four of the flows read and write (the fulfillment step flow
-  through its Apex class). Some of them are dropped
-  in silence when the grant is missing: an order is saved at a unit price of 0, and entitlements are
-  saved without their contract. So the list is kept whole, at the level measured on an org.
-  Contract.SalesAgreementId is read only: the pricing contract option of the sales agreement flow
-  also needs edit on it, which is not granted, and that flow reports it on its own screen.
+- RLM_MFG_RCA grants the standard fields five of the flows read and write, one of them through
+  its Apex class. Some of them are dropped in silence when the grant is missing: an order is saved
+  at a unit price of 0, and entitlements are saved without their contract. So the list is kept
+  whole, at the level measured on an org.
 - The error screen of the fulfillment step flow offers no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract.
 
@@ -30,13 +28,14 @@ RCA = REPO / "unpackaged/post_manufacturing_core/permissionsets/RLM_MFG_RCA.perm
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 FAULTABLE = ("recordCreates", "recordUpdates", "recordDeletes", "actionCalls")
 EDIT = {
+    "Contract": ("SalesAgreementId",),
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
     "Entitlement": ("EndDate", "ServiceContractId", "StartDate"),
     "Order": ("BillingAddress", "SalesAgreementId", "ShippingAddress"),
     "ServiceContract": ("AccountId", "BillingAddress", "ContactId", "Description", "EndDate",
                         "ShippingAddress", "StartDate"),
 }
-READ = {"Contract": ("SalesAgreementId",), "SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
+READ = {"SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
 
 
 def text(element, path):
