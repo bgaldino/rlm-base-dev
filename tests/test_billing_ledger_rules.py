@@ -120,7 +120,10 @@ def test_script():
     check("writes in order, and never in check mode", [w.strip() for w in writes],
           ["if (!checkOnly) {", "update toDeactivate;", "insert newRows;", "update toActivate;"])
     check("names each rule it sets Inactive, and how to keep it",
-          ("'RETIRED   ') + oldName" in APEX, "give it a filter row of its own" in APEX), (True, True))
+          ("'RETIRED   ') + oldName" in APEX, "give it a filter row and a priority" in APEX), (True, True))
+    check("retires only an unfiltered rule that is not behind the general one",
+          ("!rowsByRule.containsKey(rule.Id)" in APEX, "rule.Priority <= priorityByEntity.get(rule.LegalEntityId)" in APEX),
+          (True, True))
     check("field name", f"FIELD_NAME = '{FIELD}'" in APEX, True)
     check("the same field in the task", (task_module.LEDGER_FIELD, set(task_module.LEDGER_OBJECTS)), (FIELD, set(GENERAL)))
 

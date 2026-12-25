@@ -103,7 +103,8 @@ for (String name : CLASS_BY_RULE.keySet()) {
         } else if (rule.Priority != 0) {
             blocked++;
             report.add('LEFT      ' + name + ' (' + rule.Status + '): its priority is ' + rule.Priority
-                + ', and behind the general rule it never posts. Set it Inactive, run insert_billing_data, then run this again.');
+                + ', not 0, so its lines can post twice or to the general account. Set it Inactive, set its '
+                + 'priority to 0, then run this again.');
         } else if (rowIsRight && rule.Status == 'Active') {
             ready++;
             report.add('READY     ' + name);
@@ -137,19 +138,22 @@ for (String oldName : REPLACED_BY.keySet()) {
     if (!rulesByName.containsKey(oldName) || !rulesByName.containsKey(newName)) {
         continue;
     }
-    Set<Id> coveredEntities = new Set<Id>();
+    Map<Id, Integer> priorityByEntity = new Map<Id, Integer>();
     for (GeneralLedgerAcctAsgntRule rule : rulesByName.get(newName)) {
         if (rule.Status == 'Active') {
-            coveredEntities.add(rule.LegalEntityId);
+            priorityByEntity.put(rule.LegalEntityId, rule.Priority);
         }
     }
     for (GeneralLedgerAcctAsgntRule rule : rulesByName.get(oldName)) {
-        // A rule someone has given filter rows is their own split: leave it.
-        if (rule.Status == 'Active' && coveredEntities.contains(rule.LegalEntityId) && !rowsByRule.containsKey(rule.Id)) {
+        // Leave a rule with filter rows (someone's own split) and one behind the general rule (it posts nothing).
+        if (rule.Status == 'Active' && !rowsByRule.containsKey(rule.Id)
+            && priorityByEntity.containsKey(rule.LegalEntityId)
+            && rule.Priority <= priorityByEntity.get(rule.LegalEntityId)) {
             pending++;
             report.add((checkOnly ? 'TO RETIRE ' : 'RETIRED   ') + oldName + (checkOnly ? ': would be set' : ': set')
-                + ' Inactive. It has no filter rows and ' + newName + ' is Active on the same legal entity, so both '
-                + 'would post every line. To keep it, give it a filter row of its own and activate it again.');
+                + ' Inactive. It has no filter rows and its priority, ' + rule.Priority + ', is not behind that of '
+                + newName + ' on the same legal entity, so lines would post twice or to the wrong account. To keep it, '
+                + 'give it a filter row and a priority that no other rule matching those lines has, then activate it.');
             toDeactivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Inactive'));
         }
     }

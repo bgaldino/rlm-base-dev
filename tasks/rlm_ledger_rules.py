@@ -50,7 +50,8 @@ class ActivateLedgerRuleFilters(FileBasedAnonymousApexTask):
                 raise CommandException(f"Nothing was changed: {exc}") from exc
             if missing:
                 message = (f"{LEDGER_FIELD} is not on {' or '.join(missing)}, so no filtered ledger rule "
-                           "can match and nothing was changed. Run deploy_post_billing first.")
+                           "can match and nothing was changed. Deploy the field first: skills/billing-payments/references/"
+                           "accounting.md, On an org built earlier. (deploy_post_billing also rewrites Billing Settings.)")
                 modes = {m.strip().lower() for m in (self.options.get("param1") or "").split(",")}
                 if modes != {"check"}:
                     raise CommandException(message)

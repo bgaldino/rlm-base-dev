@@ -267,8 +267,8 @@ What it does and does not show:
 - **It is not revenue recognition.** It shows how billing posts to the ledger. Nothing here moves an amount out of 2200 or 2210 over time. 4300 is a possible account to
   release to.
 - **A credit or a void reverses its whole amount on 2200 or 2210**, even where the customer's accounting system has already released part of it.
-- **Billed in arrears counts as earned when billed.** Strictly it was earned during the period, before the invoice; the example does not model unbilled revenue. The usage
-  products are billed in arrears, so they credit 4100.
+- **Billed in arrears counts as earned when billed.** Strictly it was earned during the period, before the invoice; the example does not model unbilled revenue. In the
+  sample data that is the products named on usage charges, such as `QB-DATA-STORAGE-BLNG`; they credit 4100. The products that sell usage, such as `QB-DB`, are billed in advance.
 - **A one-time service credits 4200 on the assumption that the work is done when it is billed.** That holds for a milestone billed on completion, not for a prepaid service.
   Nothing on the line says which it is.
 - **The other entities have no charge rule at all.** Only the US entity posts invoice and credit memo lines.
@@ -291,13 +291,14 @@ What it does and does not show:
 reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.
 
 **The step sets three older rules Inactive.** They are `USD Invoice Line Hardware`, `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` and
-`USD Revenue Rule - Equipment`. It does so only where the rule is Active, has no filter rows, and `USD Revenue Rule` is Active on the same legal entity: both would post every
-line, so each line would post twice. The output names each one and says why, and `check` names them before anything changes. **To keep one**, give it a filter row of its own
-(Define Criteria, while it is Inactive) and activate it again; the step leaves a rule that has filter rows. Give it a priority no other matching rule has, or both still post.
+`USD Revenue Rule - Equipment`. It does so only where the rule is Active, has no filter rows, and its priority number is not higher than that of an Active `USD Revenue Rule` on the
+same legal entity. Such a rule makes lines post twice, or takes them from the right account. The output names each one and says why, and `check` names them before anything changes.
+**To keep one**, set it Inactive, give it a filter row (Define Criteria) and a priority that no other rule matching those lines has, and activate it. The step leaves a rule
+that has filter rows, and one behind the general rule, which posts nothing.
 
 **On an org built earlier:**
 
-1. Deploy the custom fields of the two line objects: `sf project deploy start --source-dir unpackaged/post_billing/objects/InvoiceLine --source-dir unpackaged/post_billing/objects/CreditMemoLine --target-org <sf_alias_or_username>`.
+1. Deploy the custom fields of the two line objects, not all of `deploy_post_billing`, which also rewrites Billing Settings: `sf project deploy start --source-dir unpackaged/post_billing/objects/InvoiceLine --source-dir unpackaged/post_billing/objects/CreditMemoLine --target-org <sf_alias_or_username>`.
 2. Load the plan (`insert_billing_data`), but only where nobody has edited billing data or closed a period: the load also writes the CSV's ledger rules and accounts,
    product billing policies, retry rules and period statuses (all Open) [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json]. What it does to a closed period is not measured.
    Otherwise create the six rules by hand, as they are in the CSV.
