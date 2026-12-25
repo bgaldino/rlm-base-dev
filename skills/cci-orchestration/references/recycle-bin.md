@@ -20,8 +20,9 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 - **A misspelled `--exclude` name is ignored, and that object is purged.** The preview shows it in the list, so
   read the list before you add `--execute`.
 - **`--exclude` protects records of that object that were deleted on their own.** A child deleted together with
-  its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored
-  [Measured: 2026-12-25, 264, scratch org].
+  its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
+  After a purge with `--exclude Contact`, the contact of a purged account could not be restored, and a contact
+  deleted on its own could [Measured: 2026-12-25, 264, scratch org].
 - **A name that is not a plain object name is refused** (a letter, then letters, digits or underscores). With a
   space for a comma, `"Account Contact"`, Salesforce would read Account.
 - **A blank `--objects` or `--exclude` is refused**, also in a preview, because an unset shell variable gives
@@ -58,9 +59,9 @@ cci task run empty_recycle_bin --org <cci_alias>                                
 cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o execute true   # purge
 ```
 
-For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. A name that
-is not a plain object name fails the task before any request. The task logs any other failure as a warning,
-unless you pass `-o fatal true`.
+For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. A bad
+option value, such as a name that is not a plain object name, fails the task before any request. The task logs
+any later failure as a warning, unless you pass `-o fatal true`.
 
 Step 35 of `prepare_rlm_org` purges the whole bin of a scratch org through the flow `purge_recycle_bin`,
 without a preview. That flow is for the build. To purge by hand, use the script or the task.

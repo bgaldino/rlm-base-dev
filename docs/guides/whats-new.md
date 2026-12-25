@@ -178,8 +178,7 @@ New and changed flows and flags (all in `cumulusci.yml`):
 | `prepare_approvals_pricing` | flow | Approval-flags pricing overlay |
 | `check_org_readiness` | flow | Read-only post-spin check of decision-table freshness, the search index and, with `billing` and either `qb` or `mfg`, the filtered ledger rules |
 | `load_clm_data_prod` | flow | Loads CLM data and clause sets on a non-scratch org |
-| `purge_recycle_bin` | flow | Empties the Recycle Bin during the build, on scratch orgs only |
-| `empty_recycle_bin` | task | Previews the Recycle Bin of any org; purges only with `-o execute true` |
+| `empty_recycle_bin` | task | Empties the recycle bin during the build |
 | `wait_for_org_readiness` | task | Waits for the org to settle before later steps |
 | `manage_promotions` | task | On-demand promotion create, activate and revert; in no flow |
 | `quote_est_tax` | flag | Estimated tax on quotes and orders; now off by default (it was always on) |

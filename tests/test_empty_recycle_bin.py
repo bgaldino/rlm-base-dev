@@ -61,8 +61,10 @@ class FakeOrg:
         return self.sobjects
 
     def composite_batch(self, urls):
+        assert len(urls) <= 25, "composite/batch takes 25 requests"
         out = []
         for u in urls:
+            assert "WHERE%20IsDeleted%20%3D%20true" in u, u
             name = u.split("FROM%20")[1].split("%20")[0]
             if name == "NoIsDeleted":
                 out.append(answer(400, "INVALID_FIELD"))
@@ -71,6 +73,7 @@ class FakeOrg:
         return out
 
     def query_all(self, soql):
+        assert soql.endswith(" WHERE IsDeleted = true"), soql  # without it, live records would go to the purge
         name = soql.split("FROM ")[1].split(" ")[0]
         return [{"Id": i} for i in self.deleted[name]]
 
@@ -259,6 +262,56 @@ def test_a_name_that_is_no_object_name_is_refused():
                     assert asked == [] and org.purge_calls == [], (option, value, execute)
 
 
+def test_white_space_and_empty_items_mean_the_same_to_script_and_task():
+    # Space around a name goes, an empty item goes, and only commas is refused. A blank value is the one
+    # difference: the script refuses it, and for the task it means "not given".
+    refused = "refused"
+    for value, want in ((" Account , Quote ", ["Account", "Quote"]), ("Account\t,\nQuote\n", ["Account", "Quote"]),
+                        ("Account,,Quote", ["Account", "Quote"]), (",Account,", ["Account"]), (" , ", refused), ("Account Quote", refused)):
+        for option in ("objects", "exclude"):
+            org = everything()
+            code, _, _, asked = run_main(f"--{option}", value, org=org)
+            assert (code == 2 and asked == []) if want == refused else code == 0, (option, value, code)
+            with mock.patch.object(erb, "run", return_value=0) as run:
+                run_main(f"--{option}", value, org=org)
+            by_script = refused if want == refused else run.call_args.args[1 if option == "objects" else 2]
+            err, calls, _ = _run_wrapper({option: value})
+            by_task = refused if err else calls[-1][0 if option == "objects" else 1]
+            assert by_script == by_task == want, (option, value, by_script, by_task)
+
+
+def bad_names_in(node, where=""):
+    """Every `objects` or `exclude` value under a use of the task in cumulusci.yml that the task would refuse."""
+    from tasks.soql_utils import requested_names
+    found = []
+    for option in ("objects", "exclude"):
+        try:
+            erb.refuse_odd_names(requested_names((node.get("options") or {}).get(option), option), option, ValueError)
+        except ValueError as exc:
+            found.append(f"{where}: {exc}")
+    return found
+
+
+def test_the_names_the_repository_passes_are_object_names():
+    import yaml
+    cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+    ours = {n for n, t in cci["tasks"].items() if (t or {}).get("class_path", "").endswith("rlm_empty_recycle_bin.EmptyRecycleBin")}
+    uses = [(f"task {n}", cci["tasks"][n]) for n in ours]
+    uses += [(f"flow {f} step {k}", step) for f, flow in cci["flows"].items()
+             for k, step in ((flow or {}).get("steps") or {}).items() if (step or {}).get("task") in ours]
+    assert "empty_recycle_bin" in ours and any(w.startswith("flow purge_recycle_bin") for w, _ in uses), uses
+    assert [b for where, node in uses for b in bad_names_in(node, where)] == []
+    # The commands on the reference page.
+    page = (SCRIPT.parent.parent / "references" / "recycle-bin.md").read_text()
+    values = re.findall(r"(?:--|-o )(?:objects|exclude) ([^\s`]+)", "\n".join(re.findall(r"```bash\n(.*?)```", page, re.S)))
+    assert values and [b for v in values for b in bad_names_in({"options": {"objects": v}}, page)] == [], values
+    # And a bad one is found.
+    for good in ("Account", "Account,ns__Thing__c", ["Thing__c", "Quote"], None, ""):
+        assert bad_names_in({"options": {"objects": good, "exclude": good}}) == [], good
+    for bad in ("Account Contact", ["Quote", "Account Contact"], "Account, Quote.Name"):
+        assert len(bad_names_in({"options": {"objects": bad, "exclude": bad}})) == 2, bad
+
+
 def test_every_kind_of_object_name_is_taken():
     for name in ("Account", "Thing__c", "ns__Thing__c", "Thing__x", "Thing__Share", "Thing__History", "Thing2__mdt"):
         org = FakeOrg({name: ["1"], "Quote": ["2"]})
@@ -393,6 +446,21 @@ def test_an_object_that_could_not_be_counted_is_not_an_empty_bin():
         code, out, _, _ = run_main(*execute, org=org)
         assert code == 1 and "empty" not in out and org.purge_calls == [], (execute, code, out)
         assert "skip Account: HTTP 400 MALFORMED_QUERY" in out and "NOT COUNTED Quote: HTTP 503" in out and "1 object(s) could not be counted" in out, out
+
+
+def test_a_failed_count_in_an_early_batch_is_kept():
+    names = [f"Obj{i:02d}" for i in range(60)]  # three batches
+    org = failing(FakeOrg({}, sobjects=[{"name": n, "queryable": True, "undeletable": True} for n in names]), Obj03=503, Obj59=503)
+    code, out, _, _ = run_main("--execute", org=org)
+    assert code == 1 and "2 object(s) could not be counted" in out and "empty" not in out, (code, out)
+
+
+def test_the_api_version_reaches_the_org():
+    for given, want in ((("--api-version", "67.0"), "67.0"), ((), None)):
+        with mock.patch.object(erb, "org_auth", lambda alias: ("https://x.example", "t")), \
+                mock.patch.object(erb, "Org", return_value=FakeOrg({})) as made, contextlib.redirect_stdout(io.StringIO()):
+            assert erb.main(["--target-org", "an-org", "--objects", "Account", *given]) == 0
+        assert made.call_args.args == ("https://x.example", "t", want), (given, made.call_args)
 
 
 def test_an_object_that_refuses_the_count_is_skipped():
