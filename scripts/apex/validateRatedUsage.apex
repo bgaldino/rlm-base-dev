@@ -9,10 +9,8 @@
 // Keep this file well under 32,000 characters: anonymous Apex over the limit is refused
 // ("Script too large"). tests/test_qb_usage_report.py checks it.
 //
-// SCOPING. Every query is scoped to the QuantumBit assets and to the period the
-// journals under test actually cover. An unrelated product's pending journal, or
-// a rated summary left over from an earlier demo, must not be able to fail -- or
-// silently satisfy -- this run.
+// SCOPING. Every query is scoped to the QuantumBit assets and the declared period, so an
+// earlier demo's leftovers can neither fail nor silently satisfy this run.
 //
 // Collects every failure and throws once with a full report, matching
 // validateMulticurrencyRates.apex, so one run tells you everything.
@@ -143,10 +141,8 @@ for (UsageCmtAssetRelatedObj link : [
 
 // ------------------------------------------------------------------- summaries
 // Consumption that reached a summary must actually carry a rated amount. The
-// summary must START INSIDE the declared window -- the same predicate the
-// journals use above. Testing for mere overlap (even unpadded) always admits the
-// ADJACENT OPEN period, which sits at InProgress by definition and never settles,
-// so a correct run would be reported as "orchestration has not settled".
+// summary must START INSIDE the declared window, like the journals above. Mere overlap
+// admits the ADJACENT OPEN period, which is InProgress by definition and never settles.
 List<UsageRatableSummary> rated = [
     SELECT Id, Account.Name, AccountId, GrantBindingTargetId, UsageResourceId, UsageResource.Code,
            StartDateTime, EndDateTime, TierQuantity, OverageQuantity,
@@ -159,23 +155,28 @@ List<UsageRatableSummary> rated = [
 
 // Keep the rows of the targets this run recorded usage on. A resource with no journal still
 // counts when its row says something: token usage is journalled on the consumed resource but
-// billed on the token's own row. A completed row at zero there is an idle resource.
+// billed on the token's own row. An empty row there is an idle resource, and one can stay
+// InProgress after its period closed (264, 2026-12-24), so that is reported, not failed.
 List<UsageRatableSummary> inScope = new List<UsageRatableSummary>();
+Integer idleOpen = 0;
 for (UsageRatableSummary r : rated) {
     if (!journalTargetIds.contains(r.GrantBindingTargetId)) continue;
     Boolean journalled = journalKeys.contains(r.GrantBindingTargetId + '|' + r.UsageResourceId);
     Boolean empty = (r.TierQuantity == null || r.TierQuantity == 0)
         && (r.OverageQuantity == null || r.OverageQuantity == 0);
-    if (journalled || (r.Status != 'Inactive' && !(empty && r.Status == RATING_COMPLETE))) inScope.add(r);
+    if (!journalled && empty && NONTERMINAL_STATUSES.contains(r.Status)) idleOpen++;
+    else if (journalled || (r.Status != 'Inactive' && !(empty && r.Status == RATING_COMPLETE))) inScope.add(r);
+}
+if (idleOpen > 0) {
+    notChecked.add(idleOpen + ' empty summar(ies) with no recorded usage that have not finished '
+        + 'rating -- an idle resource, or a token row still to be rated');
 }
 // Per-KEY coverage, not merely "some summary exists": one stream (say one of seven
 // currencies) can produce no summary at all while the others do.
 Set<String> representedKeys = new Set<String>();
-for (UsageRatableSummary r : inScope) {
-    representedKeys.add(r.GrantBindingTargetId + '|' + r.UsageResourceId);
-}
 Set<String> activeKeys = new Set<String>();
 for (UsageRatableSummary r : inScope) {
+    representedKeys.add(r.GrantBindingTargetId + '|' + r.UsageResourceId);
     if (r.Status != 'Inactive') activeKeys.add(r.GrantBindingTargetId + '|' + r.UsageResourceId);
 }
 Set<String> inactiveOnly = new Set<String>(representedKeys);
@@ -228,12 +229,12 @@ if (inScope.isEmpty()) {
         + 'Either the orchestration has not finished (re-run it and wait), or every journal '
         + 'stranded -- see above.');
 } else {
-    // Rating must have SETTLED. A row still InProgress/SummaryCreated can satisfy
-    // the arithmetic while drawdown is untouched, which would report success
-    // before the asynchronous workflow finishes.
+    // Rating must have SETTLED: a row still in flight can satisfy the arithmetic while
+    // drawdown is untouched.
     List<String> unsettled = new List<String>();
     List<String> failedRating = new List<String>();
     List<UsageRatableSummary> settled = new List<UsageRatableSummary>();
+    Integer settledStreams = 0;   // rows of recorded usage; a token row alone is not enough
     for (UsageRatableSummary r : inScope) {
         String label = r.Account.Name + '/' + r.UsageResource.Code + ' (' + r.Status + ')';
         if (r.Status == 'RatingFailed') {
@@ -242,6 +243,7 @@ if (inScope.isEmpty()) {
             unsettled.add(label);
         } else if (r.Status == RATING_COMPLETE) {
             settled.add(r);
+            if (journalKeys.contains(r.GrantBindingTargetId + '|' + r.UsageResourceId)) settledStreams++;
         }
         // 'Inactive' rows are neither settled nor in flight -- ignored on purpose.
     }
@@ -265,13 +267,10 @@ if (inScope.isEmpty()) {
     // Zero overage is a LEGITIMATE settled result: a grant or commitment can absorb the
     // usage entirely (scenario 6 records 50 GB against the shipped 100 GB pack grant).
     //
-    // What must still be true is that the usage went SOMEWHERE: a settled summary with no
-    // overage on a binding target whose buckets drew nothing means nothing drew down at all.
-    // Checked for each such row's own target, whatever the other rows did: a total over every
-    // asset let one target's drawdown vouch for another's. Every asset bound to the target
-    // counts, because a pack's own bucket is what absorbs an anchor's usage, and so does a
-    // commitment linked to the target or to one of those assets: it is never bound itself.
-    // A commitment linked to several targets counts for each of them.
+    // But the usage must have gone SOMEWHERE, so each such row's own binding target must have
+    // drawn something. Every asset bound to the target counts (a pack's own bucket absorbs an
+    // anchor's usage), and so does a commitment linked to the target or to one of those assets:
+    // it is never bound itself. One linked to several targets counts for each of them.
     List<UsageRatableSummary> zeroOverage = new List<UsageRatableSummary>();
     Set<Id> zeroTargetIds = new Set<Id>();
     for (UsageRatableSummary r : settled) {
@@ -324,7 +323,7 @@ if (inScope.isEmpty()) {
                 + 'overage amount or grant/commitment drawdown.');
         }
     }
-    if (settled.isEmpty() && unsettled.isEmpty() && failedRating.isEmpty()) {
+    if (settledStreams == 0 && unsettled.isEmpty() && failedRating.isEmpty()) {
         problems.add('No settled UsageRatableSummary exists for this run at all -- the '
             + 'orchestration has not produced rated amounts.');
     }
@@ -456,16 +455,15 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
             ? qbAssets.get(anchorAssetId).Account.Name : String.valueOf(anchorAssetId);
         String commitSku = qbAssets.containsKey(commitAssetId)
             ? qbAssets.get(commitAssetId).Product2.StockKeepingUnit : String.valueOf(commitAssetId);
-        // The anchor's own buckets show the draw order only when it is a QuantumBit asset with a
-        // wallet to itself. For a link to an account, contract or custom object, an anchor bound
-        // to one, or an anchor with a pack bound to it, anchorConsumed misses what the others drew.
+        // An anchor draw while the commitment has balance is always wrong. NO anchor draw proves
+        // the order only for a QuantumBit asset with a wallet to itself: otherwise (a link to an
+        // account, a bound anchor, a pack on it) anchorConsumed misses what the others drew.
         Boolean orderReadable = anchorTargetId == anchorAssetId && qbAssetIds.contains(anchorAssetId)
             && assetsPerTarget.get(anchorAssetId) == 1;
-        Boolean wrongOrder = orderReadable && anchorConsumed > 0 && commitBalance > 0;
-        if (commitConsumed > 0 && !orderReadable) {
-            orderUnread.add(acct + ': ' + commitSku);
-        } else if (commitConsumed > 0) {
-            exercisedPairs++;
+        Boolean wrongOrder = anchorConsumed > 0 && commitBalance > 0;
+        if (commitConsumed > 0) {
+            if (!wrongOrder && orderReadable) exercisedPairs++;
+            else if (!wrongOrder) orderUnread.add(acct + ': ' + commitSku);
         } else if (!resourcesByCommit.containsKey(commitAssetId)) {
             // No buckets at all: the commitment cannot absorb anything, in any period.
             // Only for anchors THIS run touched -- links span every QB asset in the org,

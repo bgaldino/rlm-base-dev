@@ -192,10 +192,11 @@ expect("scoped to this target and this asset",
 ACCOUNT_ID, CUSTOM_ID, OTHER_ID = "001" + CONTRACT[3:], "1TG" + CONTRACT[3:], "001000000000002AAA"
 
 
-def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,)):
+def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,), account="A", literal="'A'"):
     """(target sent with the quote, target the usage check is given) for one build_one run, or
     None if build_one refused it before creating the opportunity. `named` holds the ids of the
-    accounts called A, `owner` the account the target contract belongs to (None: no such target)."""
+    accounts called `account`, whose SOQL literal is `literal`; `owner` is the account the target
+    contract belongs to (None: no such target)."""
     seen = {}
 
     def query(org, soql):
@@ -204,7 +205,7 @@ def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,)):
         full = (target + "AAA")[:18]
         return {
             "SELECT UsageModelType FROM Product2 WHERE StockKeepingUnit = 'S'": [{"UsageModelType": model}],
-            "SELECT Id FROM Account WHERE Name = 'A'": [{"Id": i} for i in named],
+            f"SELECT Id FROM Account WHERE Name = {literal}": [{"Id": i} for i in named],
             f"SELECT Id FROM Account WHERE Id = '{target}'": [{"Id": full}] if owner else [],
             f"SELECT Id, AccountId FROM Contract WHERE Id = '{target}'":
                 [{"Id": full, "AccountId": owner}] if owner else [],
@@ -228,7 +229,7 @@ def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,)):
         for name, stub in stubs.items():
             setattr(bq, name, stub)
         with contextlib.redirect_stdout(io.StringIO()):
-            bq.build_one("x", "A", args)
+            bq.build_one("x", account, args)
     except bq.StepError:
         return "refused late" if seen.get("created") else None
     finally:
@@ -239,6 +240,8 @@ def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,)):
 
 expect("'account' becomes the quote's own account id, sold and checked", built_with("account"),
        (ACCOUNT_ID, ACCOUNT_ID))
+expect("an account name with an apostrophe is escaped",
+       built_with("account", account="O'Brien", literal=r"'O\'Brien'"), (ACCOUNT_ID, ACCOUNT_ID))
 expect("a record id is sold and checked as given", built_with(CONTRACT), (CONTRACT, CONTRACT))
 expect("an account id and a custom object id are sold and checked as given",
        [built_with(i) for i in (ACCOUNT_ID, CUSTOM_ID)], [(ACCOUNT_ID,) * 2, (CUSTOM_ID,) * 2])
