@@ -96,9 +96,10 @@ Measured traps:
   [Help: release-notes.rn_large_txn_sync_large_quotes_to_opportunities]) and CLM Document Generation
   [Help: release-notes.rn_large_txn].
   **Large-deal pricing fails with this repo's default pricing procedure**: `SF-Pricing-00010` rejects its Map Line Item element
-  (`BreakdownLineMapping`). A ListPrice-only procedure priced the same deal. The `LargeTransactionPilot` feature made no measured difference
+  (`BreakdownLineMapping`). A ListPrice-only procedure can price the same deal, but preparing its order for activation also needs
+  `NetUnitPrice` and `TotalLineAmount` filled. The `LargeTransactionPilot` feature didn't change which steps work
   [Measured: 2026-12-24, 264, scratch builds with and without the feature, 10 lines at quantity 1]. What works, what fails and how
-  billing behaves is in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals without the
+  billing behaves is in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals with and without the
   `LargeTransactionPilot` feature). The attribute ceiling is 45,000 by default and
   60,000 at most [Platform behaviour, traced]. Large transactions need the Product Catalog Management cache, so the org can't use data
   translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
