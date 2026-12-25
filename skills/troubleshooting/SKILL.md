@@ -43,14 +43,14 @@ or verify the local toolchain itself (shell config, PATH order, corporate CA,
 
 ## Quick Diagnosis: Which Step Failed?
 
-The `prepare_rlm_org` flow runs 36 steps, numbered 1-38 (there is no step 31 or 34). Identify the failing step from
+The `prepare_rlm_org` flow runs 37 steps, numbered 1-38 (no 34). Identify the failing step from
 CCI output, then follow the matching link in the table below.
 
 | Step Range | Category | Section |
 |-----------|----------|---------|
 | 1 (prepare_core) | PSLs, PSGs, context defs, deploy_pre | [Permission & PSG Errors](references/permissions-and-context-errors.md#permission--psg-errors), [Context Definition Errors](references/permissions-and-context-errors.md#context-definition-errors) |
 | 2–3 | Decision tables, expression sets | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors), [Expression Set Errors](references/pricing-and-rating-errors.md#expression-set-errors) |
-| 5 (deploy_full) | Metadata deploy (force-app) | [Metadata Deploy Errors](references/data-and-deploy-errors.md#metadata-deploy-errors) |
+| 5 (deploy_full), 30 (prepare_manufacturing) | Metadata deploy | [Metadata Deploy Errors](references/data-and-deploy-errors.md#metadata-deploy-errors) |
 | 8–9 (prepare_product_data, prepare_pricing_data) | Product/pricing data load | [SFDMU Data Loading Errors](references/data-and-deploy-errors.md#sfdmu-data-loading-errors) |
 | 10 (prepare_docgen) | DocGen | [DocGen Errors](references/feature-and-transaction-errors.md#docgen-errors) |
 | 11 (prepare_dro) | DRO data load | [SFDMU Data Loading Errors](references/data-and-deploy-errors.md#sfdmu-data-loading-errors) |
@@ -59,7 +59,7 @@ CCI output, then follow the matching link in the table below.
 | *(post-build, runtime)* | Recording/rating usage, commitments, drawdown | [Usage & Consumption Errors](references/usage-and-billing-errors.md#usage--consumption-errors) |
 | 22 (prepare_prm) | PRM community + data | [PRM & Community Errors](references/feature-and-transaction-errors.md#prm--community-errors) |
 | 24 (prepare_constraints) | Constraints + CML import | [Constraints / CML Errors](#constraints--cml-errors) |
-| 30 (prepare_ux) | UX assembly + deploy | [UX Assembly Errors](references/feature-and-transaction-errors.md#ux-assembly-errors) |
+| 31 (prepare_ux) | UX assembly + deploy | [UX Assembly Errors](references/feature-and-transaction-errors.md#ux-assembly-errors) |
 | 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors) |
 | *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
 | *(post-build, runtime)* | A quote or order price is wrong, missing or stale | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
@@ -72,11 +72,11 @@ above resolve inside it.
 
 | Sub-file | Read when |
 |----------|-----------|
-| `references/data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11), Claude Code refuses a raw `sf` command, or an operation times out (the default timeouts) |
+| `references/data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11, 30), Claude Code refuses a raw `sf` command, or an operation times out (the default timeouts) |
 | `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
-| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
+| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 31) |
 | [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md) | `sf`, `node` or an org alias is not found, `INVALID_AUTH_HEADER`, `NonScratchOrgError`, CumulusCI on the wrong Python, Chrome or ChromeDriver errors |
 | [`large-deal-preprocess-reference.md`](references/large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 

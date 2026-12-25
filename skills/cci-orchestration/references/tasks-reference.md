@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**293 tasks** across **8 groups**.
+**298 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -593,7 +593,7 @@
 
 ### `test_qb_billing_idempotency`
 
-**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import.
+**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*206 task(s)*
+*211 task(s)*
 
 ### `activate_agents`
 
@@ -938,6 +938,18 @@
 
 - `operation`: `activate_versions`
 - `metadata_path`: `force-app/main/default/expressionSetDefinition`
+
+---
+
+### `activate_ledger_rule_filters`
+
+**Description:** Give the six filtered ledger rules of the billing plan their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every insert_billing_data: the plan loads these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where lines would post twice or to the wrong account, naming each. After writing it reads the rules back and fails if the org does not hold what it intended. A rule that is missing, or has another priority or other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+
+**Class:** `tasks.rlm_ledger_rules.ActivateLedgerRuleFilters`
+
+**Options:**
+
+- `path`: `scripts/apex/activateLedgerRuleFilters.apex`
 
 ---
 
@@ -1818,6 +1830,18 @@
 
 ---
 
+### `deploy_post_badger`
+
+**Description:** Deploy the Badger brand (unpackaged/post_badger): the theme and its branding set, the logos, and the setting that makes the theme active. Not for an org that has the QuantumBit bundle (deploy_quantumbit) or the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_badger`
+
+---
+
 ### `deploy_post_billing_portal`
 
 **Description:** Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal. The deploy package gets the Billing Portal Network's own sender address from the org in place of the repo's placeholder; no repo file is written.
@@ -1925,6 +1949,42 @@
 **Options:**
 
 - `path`: `unpackaged/post_large_stx_settings`
+
+---
+
+### `deploy_post_manufacturing_core`
+
+**Description:** Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_core`
+
+---
+
+### `deploy_post_manufacturing_flows`
+
+**Description:** Deploy the manufacturing flows and quick actions (unpackaged/post_manufacturing/flows_and_actions) after deploy_post_manufacturing_core, whose Apex and fields they use. The deploying user must already hold the permission set group RLM_MFG_scratch, or the org refuses the two flows that write Sales Agreements
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing/flows_and_actions`
+
+---
+
+### `deploy_post_manufacturing_settings`
+
+**Description:** Turn on Manufacturing, Sales Agreements with Revenue Management, and Rebates (unpackaged/post_manufacturing_settings) before deploy_post_manufacturing_core; the Sales Agreement objects exist only once the settings are on
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_settings`
 
 ---
 
@@ -2099,7 +2159,7 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The brand's CRM Analytics setting (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the Badger brand (deploy_post_badger) or the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The brand's CRM Analytics setting (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2564,7 +2624,7 @@
 
 ### `insert_billing_data`
 
-**Description:** Insert QuantumBit Billing Data
+**Description:** Insert QuantumBit Billing Data. Run activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive.
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 

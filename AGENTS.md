@@ -53,7 +53,7 @@ Key technology stack:
 `cumulusci.yml` defines tasks/flows/flags; `tasks/` implements Python CCI tasks.
 `force-app/` holds core metadata (step 5); `unpackaged/pre/` precedes it and
 `unpackaged/post_*/` holds feature bundles. `templates/` is the UX source
-(step 30); `unpackaged/post_ux/` is generated output.
+(step 31); `unpackaged/post_ux/` is generated output.
 
 Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),

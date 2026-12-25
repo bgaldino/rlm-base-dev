@@ -27,20 +27,25 @@ deploying it has the same effect as the **Activate** button.
 Two images are named outside the theme, by a page or an app that every build can have. Those use
 neutral names, so the page or app does not depend on which brand is deployed:
 
-| Content asset | Shown on | Size of the QuantumBit file |
+| Content asset | Named by | Size of the QuantumBit file |
 |---|---|---|
 | `RLM_Brand_Logo` | The header of the quote document page (`RLM_QuantumBit_Quote`, `docgen` flag) | 453 x 291 |
 | `RLM_Brand_Logo_Square` | The Revenue Cloud app | 114 x 101 |
 
-Exactly one bundle deploys these names. With `quantumbit` on it is `unpackaged/post_quantumbit`;
-with it off, `deploy_post_brand_placeholders` deploys a plain grey image under each name. The two
-never deploy together, because a content asset deployed again under the same name keeps its first
+Exactly one bundle deploys these names. With `quantumbit` on it is `unpackaged/post_quantumbit`, with
+`badger` on `unpackaged/post_badger`, and with both off `deploy_post_brand_placeholders` deploys a plain
+grey image under each name. No two of them deploy together, because a content asset deployed again under the same name keeps its first
 image, although the deploy succeeds [Measured: 2026-12-22, 264].
 
-`unpackaged/post_badger` holds a second brand, Badger, with its own files under the same two names.
-No build step deploys it yet.
+Badger is the manufacturing demo brand, off by default. `quantumbit` is on by default, so turn it off when
+you turn `badger` on: `check_flag_rules` stops a build with both. `deploy_post_badger` (step 20 of
+`prepare_quantumbit`) deploys its theme, logos and the setting that activates the theme in one deploy, as
+`deploy_quantumbit` does. Deploying that bundle to a scratch org changed `activeThemeName` from
+QuantumBit's theme to `Badger` [Measured: 2026-12-24, 264, ent-mfg scratch]. In one full
+build of the `ent-badger` profile, the Home page and the Revenue Cloud app both showed a white header with
+the Badger wordmark and red accents [Measured: 2026-12-24, 264, ent-mfg harness build].
 
-To show your own logos, build with `quantumbit` off and replace the two `.asset` files in
+To show your own logos, build with both brand flags off and replace the two `.asset` files in
 `unpackaged/post_brand_placeholders/contentassets/` first, keeping the names. On an org that already
 has an image under these names, deploying another does not change it: see the
 [bundle's README](../../unpackaged/post_brand_placeholders/README.md).
@@ -76,8 +81,9 @@ after showed that `activeThemeName` was the only change.
 
 ## Order matters
 
-The last deploy that includes `activeThemeName` wins. Rerunning `prepare_quantumbit` (or
-`deploy_quantumbit`) on an org reactivates QuantumBit SLDSv2. A downstream project with its own
+The last deploy that includes `activeThemeName` wins. Rerunning `prepare_quantumbit` on an
+org deploys that setting again for the brand whose flag is on: QuantumBit SLDSv2 with `quantumbit`
+(as `deploy_quantumbit` does on its own), Badger with `badger`. A downstream project with its own
 theme therefore has to deploy its settings file after any rebuild with this repo.
 
 ## Check and roll back

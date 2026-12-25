@@ -43,15 +43,18 @@ scratch_data (Account, Contact, BillingAccount)
             │       separate step (insert_clm_clause_sets)
             │
             ├──→ qb-guidedselling-products (1 object)
-            │       Product2 guided selling field updates; requires guided selling field metadata
+            │       Product2 guided selling field updates; requires the guided selling fields
+            │       that unpackaged/post_guidedselling deploys
             │       Decorator plan loaded by prepare_guidedselling in org builds
             │
             ├──→ qb-prm (5 objects, 2 passes)
             │       Account (partner), ChannelProgram, ChannelProgramLevel, ChannelProgramMember
+            │       Requires the partner custom fields that unpackaged/post_prm deploys
             │
             ├──→ qb-prm-pricing (6 object entries, 3 passes)
             │       Overlay that runs after qb-prm (prepare_prm_pricing); Account, ChannelProgram,
             │       ChannelProgramLevel, ChannelProgramMember
+            │       Requires the custom fields of unpackaged/post_prm and unpackaged/post_prm_pricing
             │
             ├──→ qb-approvals (2 objects)
             │       ApprovalAlertContentDef (requires EmailTemplate metadata)
@@ -90,5 +93,5 @@ LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose Legal
 | Family | Plans | Notes |
 |--------|-------|-------|
 | Q3 | q3-pcm, q3-pricing, q3-billing, q3-dro, q3-tax, q3-rating, q3-rating-entitlements, q3-rates | A second product line, loaded on top of qb when `qb` and `q3` are both on; mirrors qb plan shapes, and each plan runs after its qb counterpart (q3-multicurrency was split into q3-pcm + q3-pricing). q3-tax and q3-billing only map the q3 products onto qb-tax/qb-billing policies, and q3-dro only sets their decomposition scope (todo 210) |
-| Manufacturing | mfg-aaf, mfg-billing, mfg-configflow, mfg-constraints-p, mfg-constraints-prc, mfg-dro, mfg-guidedselling, mfg-pcm, mfg-pricing, mfg-rebates, mfg-tax | **11 plans, none wired** — `grep -ic mfg cumulusci.yml` returns 0. Wiring is tracked separately; `mfg-multicurrency` was removed for being unwired with zero-byte CSVs (pack 110) |
+| Manufacturing | mfg-aaf, mfg-billing, mfg-configflow, mfg-constraints-p, mfg-constraints-prc, mfg-dro, mfg-guidedselling, mfg-pcm, mfg-pricing, mfg-rebates, mfg-tax | **11 plans, none wired** — no task in `cumulusci.yml` names a path under `datasets/sfdmu/mfg`. Wiring is tracked separately; `mfg-multicurrency` was removed for being unwired with zero-byte CSVs |
 | Procedure Plans | procedure-plans | Depends on expression sets metadata, not on QB data |
