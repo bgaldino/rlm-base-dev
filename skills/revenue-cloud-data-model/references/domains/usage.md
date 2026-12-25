@@ -105,25 +105,30 @@ Verify this list with `python scripts/ai/query_erd.py domain Usage`.
 | `UsageRatableSummary` | Ratable usage summary | `GrantBindingTargetId`, AssetId (**empty** when the asset is bound to an account, contract or custom object), `TierQuantity`, `OverageQuantity` — see caveat below |
 | `UsageCmtAssetRelatedObj` | **Commitment → anchor junction.** `AssetId` = the *commitment* asset, `RelatedObjectId` = the *anchor* asset. Without this row the commitment is inert. | AssetId, RelatedObjectId, EffectiveStartDateTime / EffectiveEndDateTime |
 | `UsageRatableSumCmtAssetRt` | Ratable summary commitment | UsageRatableSummaryId, CommitmentAssetId, NetUnitRate |
-| `BindingObjUsageRsrcPlcy` | The usage policies in force for one binding object and resource, written by the platform at order activation | BindingObjectId (the target, or the asset itself when unbound), UsageResourceId, RatingFrequencyPolicyId, UsageAggregationPolicyId, UsageOveragePolicyId, UsageCommitmentPolicyId, `DrawdownOrder`. On an Anchor product the commitment policy was empty [Measured: 2026-12-24, 264, fresh Enterprise scratch]; a commitment product was not read |
+| `BindingObjUsageRsrcPlcy` | The usage policies in force for one binding object and resource, written by the platform at order activation | BindingObjectId (the target, or the asset itself when unbound), UsageResourceId, RatingFrequencyPolicyId, UsageAggregationPolicyId, UsageOveragePolicyId, UsageCommitmentPolicyId, `DrawdownOrder`. On an Anchor product the commitment policy was empty [Measured: 2026-12-24, 264, fresh Enterprise scratch]. [Open: read this field on the row of an activated commitment product] |
 
 ### Grant binding: join on the target, not the asset
 
 A grant feeds the wallet of its **binding target**: an account, a contract, a
 `BindingObjectCustomExt` record or an asset. The sale names it in `BindingInstanceTargetId` on
 `QuoteLineItem`, and `OrderItem`, `Asset` and `AssetStatePeriod` carry the same field (empty when
-unbound). On a quote or order line it can also point at another line of the same object. The usage objects carry the result in `GrantBindingTargetId`, which is **never empty in
-the rows measured**: it holds the target's id, or the asset's own id when the asset is unbound.
+unbound). A quote line can also name another quote line, and an order item another order item. The
+usage objects carry the result in `GrantBindingTargetId`, which is **never empty in the rows
+measured**: it holds the target's id, or the asset's own id when the asset is unbound
+[Measured: 2026-12-24, 264, fresh Enterprise scratch].
 
 | Object | `AssetId` when bound to an account, contract or custom object |
 |--------|---------------------------------------------------------------|
 | `TransactionUsageEntitlement`, `UsageSummary`, `UsageBillingPeriodItem` | Set |
-| `UsageRatableSummary` | **Empty**. The row belongs to the target; two assets on one account shared it (sharing was not run on a contract or custom object) |
+| `UsageRatableSummary` | **Empty**. The row belongs to the target; two assets on one account shared it [Measured: 2026-12-24, 264, fresh Enterprise scratch]. [Open: bind two assets to one contract, and two to one custom object, then rate both] |
 | `UsageEntitlementAccount` | No such field |
 
 So **join rated rows on `GrantBindingTargetId`**. A join on `AssetId` silently misses the
 `UsageRatableSummary` rows of an asset bound to an account, contract or custom object
-[Measured: 2026-12-24, 264, fresh Enterprise scratch]. The field is polymorphic, so collect the ids first and filter on them;
+[Measured: 2026-12-24, 264, fresh Enterprise scratch]. [Open: bind an asset to another asset, rate
+it, and read `AssetId` and `GrantBindingTargetId` on its rated rows]
+
+`GrantBindingTargetId` is polymorphic, so collect the ids first and filter on them;
 [a semi-join on a polymorphic lookup can match nothing](../../../troubleshooting/references/usage-and-billing-errors.md#a-soql-semi-join-silently-matches-nothing).
 
 What can be a target, how a shared wallet rates and bills, and which rate rows a bound asset gets:
@@ -177,6 +182,7 @@ UnitOfMeasureClass ← UsageResource (UnitOfMeasureClassId)
 UsageResource ← UsageResource (TokenResourceId, self-ref)
 UsageResource ← TransactionJournal (UsageResourceId)
 UsageResource ← UsageSummary (UsageResourceId)
+UsageSummary ← UsageSummary (ParentUsageSummaryId, self-ref)
 Product2 ← UsagePrdGrantBindingPolicy (Product2Id)
 UsageEntitlementAccount ← UsageEntitlementBucket (ParentId, top buckets)
 UsageEntitlementBucket ← UsageEntitlementBucket (ParentId, child buckets)
@@ -292,11 +298,13 @@ The corresponding *rules* (stated positively, with worked arithmetic) are in
 [Dev guide: sforce-api-objects-usageentitlementbucket]. A top bucket's `ParentId` is a
 `UsageEntitlementAccount` (`1Gv` prefix), and any other bucket's is another bucket. No bucket
 points at the binding target; the `UsageEntitlementAccount`'s `GrantBindingTargetId` names it.
-Identify children by **set membership**, never by `ParentId == null`.
+Load every bucket of the wallet, not one asset's, then identify children by **set membership**, never
+by `ParentId == null`.
 
-Activating an order created **two bucket levels**: one top bucket per usage resource, and a child
-bucket under it for each asset's grant [Measured: 2026-12-24, 264, fresh Enterprise scratch, an
-Anchor and a Pack]. Don't hardcode that depth: a third level can be inserted
+Activating an order created **two bucket levels**: in each wallet one top bucket per usage resource,
+and a child bucket under it for each asset's grant. A second asset on the same wallet added only child
+buckets [Measured: 2026-12-24, 264, fresh Enterprise scratch, an Anchor and a Pack].
+Don't hardcode that depth: a third level can be inserted
 [Repo: unpackaged/post_utils/classes/RLM_AccountUtilitiesTest.cls], so walk down until a level is empty.
 
 ### ⛔ The usage graph has CIRCULAR delete constraints
