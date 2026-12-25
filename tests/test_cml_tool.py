@@ -380,7 +380,11 @@ def test_validate_spec_round8_refusals():
     bad += [(mod(products=[dict(comps[0], components=[{"child": "m", "relation": "9x"}]), comps[1]]), T),
             (mod(products=[dict(comps[0], components=[{"child": "m", "relation": "total"}]), comps[1]]), "reserved"),
             (mod(products=[dict(comps[0], components=[{"child": "m", "relation": "r"}, {"child": "k", "relation": "R"}]),
-                           comps[1], {"name": "k", "tag": "v"}]), "ignoring case")]
+                           comps[1], {"name": "k", "tag": "v"}]), "ignoring case"),
+            (mod(products=[dict(comps[0], components=[{"child": "m", "relation": "Total"}]), comps[1]]), "reserved"),
+            (mod(context=" "), N), (mod(context="A\n"), N), (prod(name="A\u200b"), N), (attr(values=["v", "\u00ad"]), N),
+            (attr(label="L\u200bM"), N), (attr(values=["Stra\u00dfe", "STRASSE"]), "unique"),
+            (mod(products=[{"name": "Stra\u00dfe", "tag": "t"}, {"name": "STRASSE", "tag": "u"}]), "unique")]
     for b, fragment in bad:
         try:
             cml_tool.validate_spec(b)
@@ -388,6 +392,9 @@ def test_validate_spec_round8_refusals():
             assert fragment in str(e), (fragment, str(e), b)
             continue
         raise AssertionError(f"spec accepted: {b}")
+    # The price bound: 0 and the largest integer under 1e15 are accepted.
+    cml_tool.validate_spec(prod(price=0))
+    cml_tool.validate_spec(prod(price=999_999_999_999_999))
     # Tags may be shared by products on purpose (shipped data does this).
     cml_tool.validate_spec(mod(products=[{"name": "A", "tag": "t"}, {"name": "B", "tag": "t"}]))
     cml_tool.validate_spec(mod(context="Ctx", attrs=[{"dev": "A", "values": ["v"], "default": "v", "label": "L",

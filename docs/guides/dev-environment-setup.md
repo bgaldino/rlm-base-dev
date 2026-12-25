@@ -558,9 +558,12 @@ The script handles:
    that breaks CCI's requirements, and pins every injection it has recorded while
    it upgrades, so the script records none. The script skips `pipx upgrade`
    when pip reports CumulusCI as current, pipx recorded CCI's install as a plain `cumulusci`
-   spec with no pip arguments (pip compares versions only, so an install from a Git branch, a
-   fork or an index named on the install command always upgrades; an index set in pip's own
-   configuration is not in that record),
+   spec with no pip arguments (pip compares versions only, so for an install from a Git branch, a
+   fork or an index named on the install command the script always runs `pipx upgrade`; an index
+   set in pip's own configuration is not in that record. At an unchanged version that upgrade
+   exits 0 and keeps the installed code [Measured: 2026-12-24, a throwaway package installed
+   from a Git source], so take new commits from such a source with `pipx reinstall cumulusci`,
+   which installs again from the recorded spec),
    and nothing was uninjected in this run (on a
    pipx older than 1.21 an uninject removes PyYAML, which only the upgrade restores);
    that upgrade re-resolves

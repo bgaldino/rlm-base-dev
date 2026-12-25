@@ -175,12 +175,14 @@ def _no_unknown(obj, allowed, what):
 
 
 def _plain_text(value, what):
-    """A prefix, product name, attr label or attr value: a non-empty string with no leading or trailing
-    whitespace and no control characters (Unicode Cc) or line or paragraph separators (Zl, Zp)."""
+    """A prefix, product name, attr label, attr value or context: a non-empty string with no leading or
+    trailing whitespace and no control (Unicode Cc), format (Cf: zero-width space, soft hyphen) or line
+    or paragraph separator (Zl, Zp) characters, any of which can make a name look blank or unchanged."""
     if not isinstance(value, str) or not value or value != value.strip() \
-            or any(unicodedata.category(ch) in ("Cc", "Zl", "Zp") for ch in value):
+            or any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in value):
         raise ExpressionSetClientError(
-            f"{what} must be a non-empty string with no leading or trailing whitespace and no control characters")
+            f"{what} must be a non-empty string with no leading or trailing whitespace and no control, "
+            f"format or separator characters")
 
 
 def _default_in(value, values, what):
@@ -200,8 +202,8 @@ def validate_spec(spec):
     if not all(isinstance(x, dict) for x in spec["attrs"]) or not all(isinstance(x, dict) for x in spec["products"]):
         raise ExpressionSetClientError("'attrs' and 'products' entries must be objects")
     _plain_text(spec["prefix"], "'prefix'")
-    if "context" in spec and (not isinstance(spec["context"], str) or not spec["context"]):
-        raise ExpressionSetClientError("'context' must be a non-empty string")
+    if "context" in spec:
+        _plain_text(spec["context"], "'context'")
     safe = re.sub(r"[^A-Za-z0-9]+", "_", spec["prefix"]).strip("_")
     for a in spec["attrs"]:
         _no_unknown(a, {"dev", "values", "label", "required", "default"}, "attr")
@@ -214,7 +216,7 @@ def validate_spec(spec):
             _plain_text(a["label"], f"attr '{a['dev']}' label")
         for v in a["values"]:
             _plain_text(v, f"attr '{a['dev']}' value")
-        if len({v.lower() for v in a["values"]}) != len(a["values"]):
+        if len({v.casefold() for v in a["values"]}) != len(a["values"]):
             raise ExpressionSetClientError(f"attr '{a['dev']}' values must be unique (case-insensitive)")
         if "required" in a and not isinstance(a["required"], bool):
             raise ExpressionSetClientError(f"attr '{a['dev']}' required must be true or false")
@@ -225,7 +227,7 @@ def validate_spec(spec):
                 f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
                 "(letters, digits and single '_'; start with a letter; no trailing '_'); "
                 "the prefix must also contain a letter or digit")
-    if len({a["dev"].lower() for a in spec["attrs"]}) != len(spec["attrs"]):
+    if len({a["dev"].casefold() for a in spec["attrs"]}) != len(spec["attrs"]):
         raise ExpressionSetClientError("attr 'dev' values must be unique (case-insensitive)")
     for p in spec["products"]:
         _no_unknown(p, {"name", "tag", "price", "overrides", "components"}, "product")
@@ -237,7 +239,7 @@ def validate_spec(spec):
         if "price" in p and (isinstance(p["price"], bool) or not isinstance(p["price"], (int, float))
                              or not 0 <= p["price"] < 1e15):
             raise ExpressionSetClientError(f"product '{p['name']}' price must be a number from 0 up to, not including, 1e15")
-    if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
+    if len({p["name"].casefold() for p in spec["products"]}) != len(spec["products"]):
         raise ExpressionSetClientError("product names must be unique (case-insensitive)")
     values = {a["dev"]: a["values"] for a in spec["attrs"]}
     for p in spec["products"]:
