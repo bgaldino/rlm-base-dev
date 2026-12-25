@@ -61,6 +61,7 @@ for label, source, rel in [
     ("a relative import inside a package", "from .sf_errors import a", "scripts/pkg/x.py"),
     ("a relative import outside scripts/", "from ..sf_errors import a", "tasks/pkg/x.py"),
     ("prose and paths in a string", '"see scripts.sf_errors for more"\n"scripts/sf_errors.py"', "tasks/x.py"),
+    ("prose that starts with the dotted name", '"""scripts.sf_errors.sf_error_detail describes a failed call."""', "tasks/x.py"),
     ("a longer name that starts the same", "from scripts.sf_errors_old import a", "tasks/x.py"),
 ]:
     check(label, hits(source, rel) == [], hits(source, rel))

@@ -139,7 +139,7 @@ from sf_errors import sf_error_detail  # noqa: E402
 
 Never import one as `scripts.<name>`. Python then loads a second copy, and CumulusCI runs every task
 in one process, so `except SfTokenError` in one task misses the error the other copy of `sf_token`
-raises. `scripts/ai/check_helper_imports.py` fails the gate on it.
+raises. `scripts/ai/check_helper_imports.py` fails the gate on the import forms its docstring lists.
 
 ---
 

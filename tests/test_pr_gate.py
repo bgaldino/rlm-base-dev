@@ -541,7 +541,7 @@ def first_party_imports(suite):
     here = os.path.dirname(suite)
     found |= {os.path.join(here, m.replace(".", "/") + ".py") for m in named}
     # Or under scripts/: the shared helpers are imported by plain name with scripts/ on sys.path
-    # (`from sf_errors import x`), the only form scripts/ai/check_helper_imports.py allows.
+    # (`from sf_errors import x`), the form scripts/ai/check_helper_imports.py asks for.
     found |= {"scripts/" + m.replace(".", "/") + ".py" for m in named}
     return {p for p in found | paths if os.path.exists(os.path.join(REPO, p))}
 

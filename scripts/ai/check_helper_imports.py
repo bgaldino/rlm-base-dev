@@ -18,6 +18,10 @@ dotted name (`importlib.import_module("scripts.<name>")`, `mock.patch("scripts.<
 Packages in a folder (`scripts.txn_data_harness`, `scripts.context_service`) are not affected.
 <name> is read from the tree, so a new helper is covered from the start.
 
+Does not see: `import scripts` followed by `scripts.<name>.x`, `from scripts import *`, a name built at
+run time (an f-string or a concatenation), `importlib.import_module(".<name>", "scripts")`, and code
+inside a string (`python -c`). No file here did any of these when the check was added.
+
 Exit 0 when clean, 1 on any finding, 2 when the check cannot run.
 """
 from __future__ import annotations
