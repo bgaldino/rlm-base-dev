@@ -1,37 +1,43 @@
 #!/usr/bin/env python3
 """Permanently purge deleted records from an org's Recycle Bin.
 
-There is no "empty the whole bin" API call. The supported route is to find the
-deleted record Ids and pass them to the SOAP ``emptyRecycleBin()`` call, 200 Ids
-at a time. This script automates that for any mix of objects:
+Org access: deletes.
+Nothing restores a purged record. Without --execute this only counts them (a preview).
 
-1. **Discover** candidate objects from the global describe: ``queryable`` and
-   ``undeletable`` (the platform's flag for "has a Recycle Bin"). Skipped when
-   ``--objects`` names them.
-2. **Count** deleted rows per object with ``queryAll ... WHERE IsDeleted = true``,
-   batched 25 per ``composite/batch`` request, so one run costs a handful of
-   calls rather than one per object. Purged rows keep matching that query until
-   the platform physically removes them, so counts can include rows that are
-   already purged; those are reported as "already purged", not as failures.
-3. **Collect** the Ids for objects that have any (paged through ``queryAll``).
-4. **Purge** them with SOAP ``emptyRecycleBin``, reporting per-record failures.
+    python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias>
+    python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias> --objects Account,Quote --execute
 
-It is a dry run unless ``--execute`` is passed, because the purge is permanent.
+Without --objects it covers every object that has a Recycle Bin. A misspelled --exclude name is
+ignored, and that object IS purged: run the preview and read its list before you add --execute.
 
-CCI-free on purpose (stdlib + ``requests``), so it runs ad hoc and can be called
-from a build step or a CCI wrapper later without changes::
+There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
+SOAP `emptyRecycleBin` call:
 
-    python scripts/recycle_bin/empty_recycle_bin.py --target-org <sf_alias>
-    python scripts/recycle_bin/empty_recycle_bin.py --target-org <sf_alias> --execute
-    python scripts/recycle_bin/empty_recycle_bin.py --target-org <sf_alias> \\
-        --objects Account,Quote --execute
+1. Discover the objects from the global describe: `queryable` and `undeletable`. Skipped with --objects.
+2. Count the deleted rows of each with `queryAll ... WHERE IsDeleted = true`, 25 objects per request.
+3. Collect the Ids of the objects that have any.
+4. Purge them, 200 Ids per call, and report each record that could not be purged.
 
-Scope: ``emptyRecycleBin`` removes only records the running user may purge. A
-user with Modify All Data can purge every user's deleted records; others only
-their own. Records that cannot be purged are reported, and the exit code is 1.
+Purged rows keep matching that query until the platform removes them, so a count can include
+records that are already purged, and the preview cannot tell them from records still in the bin.
 
-Exit codes: 0 = nothing to do or all purged (or dry run), 1 = some records could
-not be purged, 2 = usage/auth/API error.
+Read-back: run the same command again, with --execute. For each object, "already purged" is then what the
+first run called purged and already purged together, or less once the platform has removed some of the rows.
+That run is itself a purge: it also purges what was deleted in between.
+
+It purges only what the running user may purge: with Modify All Data every user's deleted
+records, otherwise the user's own. Needs the sf CLI, signed in to the org, and the Python package `requests`.
+
+Exit codes:
+  0  previewed, purged, or nothing to do
+  1  some records could not be purged, or an API or network call failed, also because of an
+     --api-version the org does not have
+  2  bad input (an object name the org rejects; a blank --objects, --exclude or --target-org; --objects or
+     --exclude given twice), an sf CLI that is missing or cannot be run, no sign-in to the org, or no
+     `requests` package
+
+Without --objects, an object that cannot be counted is left out with a "skip" line, and the exit code does
+not show it.
 """
 
 import argparse
@@ -42,9 +48,13 @@ from typing import Dict, Iterable, List, Optional, Sequence
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
-import requests
+try:
+    import requests
+except ImportError:  # main() says what to install
+    requests = None
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 from sf_token import SfTokenError, org_auth  # noqa: E402
 
 BATCH_SIZE = 25  # composite/batch subrequest limit
@@ -57,6 +67,10 @@ _PARTNER_NS = "urn:partner.soap.sforce.com"
 
 class RecycleBinError(RuntimeError):
     """An API call failed in a way the run cannot continue past."""
+
+
+class ObjectNameError(RecycleBinError):
+    """The org rejects an object that was asked for by name."""
 
 
 def chunked(items: Sequence, size: int) -> Iterable[Sequence]:
@@ -174,7 +188,8 @@ def count_deleted(org: Org, objects: Sequence[str], log=print, strict: bool = Fa
                 if total:
                     counts[name] = total
             elif strict:
-                raise RecycleBinError(f"cannot count deleted {name}: HTTP {item.get('statusCode')}")
+                error = ObjectNameError if item.get("statusCode") == 400 else RecycleBinError
+                raise error(f"cannot count deleted {name}: HTTP {item.get('statusCode')}")
             else:
                 log(f"  skip {name}: HTTP {item.get('statusCode')}")
     return counts
@@ -245,23 +260,50 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     return 1 if failed else 0
 
 
+def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]], left_out: str) -> List[str]:
+    """The object names given to `option`; exits 2 on input that would purge more than the caller asked for."""
+    if values is None:
+        return []
+    if len(values) > 1:
+        p.error(f"{option} is given more than once; give it once, with the names separated by commas")
+    names = [x.strip() for x in values[0].split(",") if x.strip()]
+    if not names:  # an unset shell variable gives this
+        p.error(f"{option} names no object; leave the option out to {left_out}")
+    return names
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--target-org", required=True, help="sf CLI alias or username (not a CCI alias)")
-    p.add_argument("--objects", help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
-    p.add_argument("--exclude", default="", help="Comma-separated sObjects to leave alone")
+    p.add_argument("--objects", action="append", help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
+    p.add_argument("--exclude", action="append", help="Comma-separated sObjects to leave alone; a misspelled name is ignored")
     p.add_argument("--api-version", help="API version, e.g. 68.0 (default: org's latest)")
-    p.add_argument("--execute", action="store_true", help="Actually purge; without it this is a dry run")
+    p.add_argument("--execute", action="store_true", help="Actually purge; without it this only counts")
     args = p.parse_args(argv)
 
-    split = lambda s: [x.strip() for x in s.split(",") if x.strip()]  # noqa: E731
+    if requests is None:
+        print("ERROR: this script needs the Python package requests. Install it for the Python that runs "
+              f"this script: {sys.executable} -m pip install requests", file=sys.stderr)
+        return 2
+    objects = names_in(p, "--objects", args.objects, "cover every object")
+    exclude = names_in(p, "--exclude", args.exclude, "exclude nothing")
+    if not args.target_org.strip():  # never leave it to the sf CLI which org a blank name means
+        p.error("--target-org is blank")
+
     try:
         instance_url, token = org_auth(args.target_org)
-        org = Org(instance_url, token, args.api_version)
-        return run(org, split(args.objects or ""), split(args.exclude), args.execute)
-    except (SfTokenError, RecycleBinError, requests.RequestException) as exc:
+    except OSError as exc:
+        print(f"ERROR: the sf CLI is missing or cannot be run: {exc}", file=sys.stderr)
+        return 2
+    except SfTokenError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
+    print(f"Org: {args.target_org} ({instance_url})")
+    try:
+        return run(Org(instance_url, token, args.api_version), objects, exclude, args.execute)
+    except (RecycleBinError, requests.RequestException) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2 if isinstance(exc, ObjectNameError) else 1
 
 
 if __name__ == "__main__":

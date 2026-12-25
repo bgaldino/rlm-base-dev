@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Offline checks for scripts/recycle_bin/empty_recycle_bin.py.
+"""Offline checks for skills/cci-orchestration/scripts/empty_recycle_bin.py.
 
     python tests/test_empty_recycle_bin.py
 
 No org needed: the Org client is replaced by a fake, and the SOAP parser is fed
 the response shape the partner API returns (success, per-Id error, and fault).
 """
+import contextlib
+import io
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-sys.path.insert(0, str(REPO / "scripts" / "recycle_bin"))
+SCRIPT = REPO / "skills" / "cci-orchestration" / "scripts" / "empty_recycle_bin.py"
+sys.path.insert(0, str(SCRIPT.parent))
 
 import empty_recycle_bin as erb  # noqa: E402
 
@@ -163,6 +170,166 @@ def test_parse_non_xml_and_empty_raise():
     raises_recycle_error(erb.parse_empty_response, 200, soap(f"<emptyRecycleBinResponse {NS}/>"))
 
 
+def run_main(*args, org=None, auth=None):
+    """main() with org_auth and Org replaced; return (exit code, stdout, stderr, sign-ins asked for)."""
+    asked = []
+
+    def fake_auth(alias):
+        asked.append(alias)
+        if auth:
+            raise auth
+        return "https://x.example", "SECRET-TOKEN"
+
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(erb, "org_auth", fake_auth), mock.patch.object(erb, "Org", lambda *a: org), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = erb.main(["--target-org", "an-org", *args])
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue(), asked
+
+
+def everything():
+    names = ("Account", "Quote")
+    return FakeOrg({n: [f"{n}-1"] for n in names}, sobjects=[{"name": n, "queryable": True, "undeletable": True} for n in names])
+
+
+def test_blank_values_are_refused_before_the_sign_in():
+    for option, message in (("--objects", "--objects names no object"), ("--exclude", "--exclude names no object"),
+                            ("--target-org", "--target-org is blank")):
+        for value in ("", " ") + (() if option == "--target-org" else (",", " , ")):
+            for execute in ((), ("--execute",)):
+                org = everything()
+                code, _, err, asked = run_main(option, value, *execute, org=org)
+                assert code == 2 and message in err, (option, value, execute, code, err)
+                assert asked == [] and org.purge_calls == [], (option, value, execute)
+
+
+def test_an_option_given_twice_is_refused():
+    for option in ("--objects", "--exclude"):
+        for execute in ((), ("--execute",)):
+            org = everything()
+            code, _, err, asked = run_main(option, "Account", option, "Quote", *execute, org=org)
+            assert code == 2 and f"{option} is given more than once" in err, (option, execute, code, err)
+            assert asked == [] and org.purge_calls == [], (option, execute)
+
+
+def test_unset_shell_variable_is_refused():
+    # A real shell and a stand-in `sf` that leaves a mark: nothing may ask it for a sign-in.
+    with tempfile.TemporaryDirectory() as tmp:
+        sf = Path(tmp) / "sf"
+        sf.write_text('#!/bin/sh\ntouch "$(dirname "$0")/asked"\nexit 1\n')
+        sf.chmod(0o755)
+        env = {**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"}
+
+        def shell(tail):
+            return subprocess.run(["/bin/sh", "-c", f'unset UNSET; "$0" "$1" --target-org an-org {tail}', sys.executable, str(SCRIPT)],
+                                  capture_output=True, text=True, env=env, cwd=tmp)
+
+        for option in ("--objects", "--exclude"):
+            for execute in ("", "--execute"):
+                p = shell(f'{option} "$UNSET" {execute}')
+                assert p.returncode == 2 and f"{option} names no object" in p.stderr, (option, execute, p.returncode, p.stderr)
+                assert not (Path(tmp) / "asked").exists(), (option, execute)
+        assert shell("--objects Account").returncode == 2 and (Path(tmp) / "asked").exists(), "the stand-in is not reached"
+        sf.chmod(0o644)
+        env["PATH"] = tmp
+        p = shell("--objects Account")
+        assert p.returncode == 2 and "ERROR: the sf CLI is missing or cannot be run" in p.stderr and "Traceback" not in p.stderr, p.stderr
+
+
+def test_exclude_reaches_the_purge():
+    org = everything()
+    code, out, _, _ = run_main("--exclude", "quote", "--execute", org=org)
+    assert code == 0 and org.purge_calls == [["Account-1"]], (code, out, org.purge_calls)
+
+
+def test_objects_left_out_covers_every_object():
+    org = FakeOrg({"Account": ["001A"]}, sobjects=[{"name": "Account", "queryable": True, "undeletable": True}])
+    code, out, _, _ = run_main("--execute", org=org)
+    assert code == 0 and org.purge_calls == [["001A"]], (code, out)
+
+
+def test_exit_codes():
+    def broken(error):
+        org = FakeOrg({"Account": ["001A"]})
+        org.query_all = mock.Mock(side_effect=error)
+        return org
+
+    purge = ("--objects", "Account", "--execute")
+    for label, want, args, given in (
+        ("previewed", 0, purge[:2], dict(org=FakeOrg({"Account": ["001A"]}))),
+        ("purged", 0, purge, dict(org=FakeOrg({"Account": ["001A"]}))),
+        ("nothing to do", 0, purge, dict(org=FakeOrg({}))),
+        ("a record could not be purged", 1, purge, dict(org=FakeOrg({"Account": ["001A"]}, reject={"001A"}))),
+        ("the API failed", 1, purge, dict(org=broken(erb.RecycleBinError("GET x -> 500")))),
+        ("the network failed", 1, purge, dict(org=broken(erb.requests.ConnectionError("no route")))),
+        ("a name the org rejects", 2, ("--objects", "Account,NoIsDeleted", "--execute"), dict(org=FakeOrg({"Account": ["001A"]}))),
+        ("no sf", 2, purge, dict(auth=FileNotFoundError(2, "No such file or directory", "sf"))),
+        ("no sign-in", 2, purge, dict(auth=erb.SfTokenError("no such org"))),
+    ):
+        code, out, err, _ = run_main(*args, **given)
+        assert code == want, (label, code, out, err)
+        assert ("ERROR: " in err) == (label in ("the API failed", "the network failed", "a name the org rejects", "no sf", "no sign-in")), (label, err)
+        if label in ("previewed", "nothing to do", "a name the org rejects"):
+            assert given["org"].purge_calls == [], label
+
+
+def test_only_a_400_is_a_rejected_name():
+    # 400 is what an org answered for every name it refused; nothing else has been seen for one.
+    for status, want in ((400, 2), (401, 1), (403, 1), (404, 1), (500, 1), (503, 1)):
+        org = FakeOrg({"Account": ["001A"]})
+        org.composite_batch = lambda urls: [{"statusCode": status, "result": []} for _ in urls]
+        code, _, err, _ = run_main("--objects", "Account", "--execute", org=org)
+        assert code == want and f"HTTP {status}" in err and org.purge_calls == [], (status, code, err)
+
+
+def test_missing_requests_is_said_before_any_org_call():
+    with mock.patch.object(erb, "requests", None):
+        code, out, err, asked = run_main("--objects", "Account", "--execute")
+    assert code == 2 and "-m pip install requests" in err and out == "" and asked == [], (code, out, err)
+    # A Python that really has no such package: -S leaves out site-packages.
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    p = subprocess.run([sys.executable, "-S", str(SCRIPT), "--target-org", "an-org"], capture_output=True, text=True, env=env)
+    assert p.returncode == 2 and "-m pip install requests" in p.stderr and "Traceback" not in p.stderr, (p.returncode, p.stderr)
+
+
+def test_the_org_is_printed_and_the_token_is_not():
+    for execute in ((), ("--execute",)):
+        _, out, err, _ = run_main("--objects", "Account", *execute, org=FakeOrg({"Account": ["001A"]}))
+        assert out.startswith("Org: an-org (https://x.example)\n"), out
+        assert "SECRET-TOKEN" not in out + err
+
+
+def test_task_imports_the_script_from_the_skill():
+    # As CumulusCI loads it: by class_path, from the repository root. One process holds one copy of a
+    # helper, the one imported first, so `except SfTokenError` works in every task whichever came first.
+    code = """if 1:
+        import importlib, os, sys, yaml
+        sys.path.insert(0, os.getcwd())
+        def task():
+            path = yaml.safe_load(open("cumulusci.yml", encoding="utf-8"))["tasks"]["empty_recycle_bin"]["class_path"]
+            module, name = path.rsplit(".", 1)
+            getattr(importlib.import_module(module), name)
+            return sys.modules[module].erb
+        def helper():
+            sys.path.insert(0, os.path.join(os.getcwd(), "scripts"))
+            import sf_token
+            return sf_token
+        if sys.argv[1] == "task":
+            erb, token = task(), helper()
+        else:
+            token = helper(); erb = task()
+        assert erb.SfTokenError is token.SfTokenError
+        print(os.path.relpath(erb.__file__), os.path.relpath(token.__file__))
+    """
+    folder = "skills/cci-orchestration/scripts"
+    for first, source in (("task", f"{folder}/_shared/sf_token.py"), ("helper", "scripts/sf_token.py")):
+        p = subprocess.run([sys.executable, "-c", code, first], capture_output=True, text=True, cwd=REPO)
+        assert p.stdout.split() == [f"{folder}/empty_recycle_bin.py", source], (first, p.stdout, p.stderr)
+
+
 def test_task_wrapper_declares_org():
     from tasks.rlm_empty_recycle_bin import EmptyRecycleBin
     assert EmptyRecycleBin.salesforce_task is True
@@ -173,7 +340,6 @@ def _run_wrapper(options, run_rc=0, run_error=None, infos=None):
 
     `infos`, a list, collects the info log lines."""
     import types
-    from unittest import mock
 
     from tasks import rlm_empty_recycle_bin as wrapper
 
@@ -255,7 +421,8 @@ def test_build_asks_for_the_purge():
 def test_task_wrapper_preview_ends_with_how_to_purge():
     infos = []
     _run_wrapper({}, infos=infos)
-    assert infos[-1].endswith("pass -o execute true."), infos
+    assert infos == ["Preview only: nothing will be purged.",
+                     "Preview only: nothing was purged. To purge with this task, pass -o execute true."], infos
     infos = []
     _run_wrapper({"execute": True}, infos=infos)
     assert infos == [], infos

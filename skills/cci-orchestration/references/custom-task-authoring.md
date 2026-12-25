@@ -141,6 +141,11 @@ Never import one as `scripts.<name>`. Python then loads a second copy, and Cumul
 in one process, so `except SfTokenError` in one task misses the error the other copy of `sf_token`
 raises. `scripts/ai/check_helper_imports.py` fails the gate on the import forms its docstring lists.
 
+A task may import a script that lives in a skill (`skills/<skill>/scripts/`), as `rlm_empty_recycle_bin.py` does:
+put that folder on the path in the same way. The other direction is not allowed: a skill can be installed without
+`tasks/`. Such a script puts generated copies of its helpers first on the path. The process still holds one copy
+of each helper, the one imported first, and the gate keeps the copies equal to `scripts/`.
+
 ---
 
 ## Task Options
@@ -491,7 +496,7 @@ tasks:
 | `rlm_configure_pricing_recipe_table_mappings.py` | `ConfigurePricingRecipeTableMappings` | PricingRecipeTableMapping ensure/list operations via Tooling API |
 | `rlm_ux_assembly.py` | `AssembleAndDeployUX` | Thin CCI wrapper over `scripts/ux/` (UX assembly + deploy; drift tooling is `scripts/ux/ux_tool.py`, not a task) |
 | `rlm_quote_to_cash.py` | `VerifyQuoteToCash` | Thin wrapper over `cli quote-to-cash` in the Transaction Data Harness (opt-in; writes records) |
-| `rlm_empty_recycle_bin.py` | `EmptyRecycleBin` | Thin wrapper over `scripts/recycle_bin/empty_recycle_bin.py` (Recycle Bin preview; purges only with `execute: true`, which the flow `purge_recycle_bin`, build step 35, passes; non-fatal by default) |
+| `rlm_empty_recycle_bin.py` | `EmptyRecycleBin` | Thin wrapper over `skills/cci-orchestration/scripts/empty_recycle_bin.py` (Recycle Bin preview; purges only with `execute: true`, which the flow `purge_recycle_bin`, build step 35, passes; non-fatal by default) |
 | `rlm_stamp_commit.py` | `StampGitCommit` | Git commit stamping into org |
 | `rlm_validate_setup.py` | `ValidateSetup` | Local environment validation |
 | `rlm_access_report.py` | `ReportOrgAccess` | Read-only: what the org offers and the users hold against what the flows assign (`report_org_access`; logic in `access_catalog.py`, guide `docs/references/org-access-report.md`) |

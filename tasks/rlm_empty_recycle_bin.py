@@ -1,4 +1,4 @@
-"""CumulusCI wrapper for scripts/recycle_bin/empty_recycle_bin.py.
+"""CumulusCI wrapper for skills/cci-orchestration/scripts/empty_recycle_bin.py.
 
 Previews what the org's Recycle Bin holds; with execute=true, permanently purges it.
 All logic lives in the script, which also runs ad hoc and previews by default too; this
@@ -21,7 +21,7 @@ except ImportError:
     CommandException = Exception
     TaskOptionsError = ValueError
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "recycle_bin"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "cci-orchestration" / "scripts"))
 import empty_recycle_bin as erb  # noqa: E402
 
 

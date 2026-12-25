@@ -158,7 +158,8 @@ Read it rather than guessing flags:
 | `scripts/decision_tables/*` | `decision-tables` |
 | `scripts/mcp/*` | `mcp-integration` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
-| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
+| `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `scripts/ai/build_skills_zip.py`, `check_script_contract.py`, `check_skill_coverage.py`, `check_skill_packaging.py`, `sync_skill_copies.py` | `skill-authoring` |
