@@ -27,7 +27,6 @@ public with sharing class RLM_MFG_QuoteLineGraph {
         if (productIds.isEmpty()) {
             throw new RLM_MFG_QuoteLineGraphException('No product id was provided.');
         }
-        Date startDate = toDate(req.startDate);
         Quote quote = loadQuote(toId(req.quoteId, 'quote id'));
         Id priceBookId = priceBookOf(quote);
 
@@ -65,7 +64,7 @@ public with sharing class RLM_MFG_QuoteLineGraph {
                 field('Product2Id', productId),
                 field('Quantity', String.valueOf(req.quantity == null ? 1 : req.quantity))
             };
-            line.record.fieldValues.addAll(periodFields(option?.ProductSellingModel, startDate));
+            line.record.fieldValues.addAll(periodFields(option?.ProductSellingModel, req.startDate));
             records.add(line);
         }
         if (!productsWithoutEntry.isEmpty()) {
@@ -82,13 +81,14 @@ public with sharing class RLM_MFG_QuoteLineGraph {
 
     // A term line needs an end date, and gets one pricing term of its selling model: the price book
     // price is the price of that term. An evergreen line has only a start date, and a one-time line
-    // has neither.
+    // has neither, so the start date is read only when a line needs it.
     @TestVisible
-    private static List<RevSalesTrxn.RecordMapWrapper> periodFields(ProductSellingModel model, Date startDate) {
+    private static List<RevSalesTrxn.RecordMapWrapper> periodFields(ProductSellingModel model, String startDateText) {
         List<RevSalesTrxn.RecordMapWrapper> fields = new List<RevSalesTrxn.RecordMapWrapper>();
         if (model == null || model.SellingModelType == 'OneTime') {
             return fields;
         }
+        Date startDate = toDate(startDateText);
         fields.add(field('StartDate', String.valueOf(startDate)));
         fields.add(field('PeriodBoundary', 'Anniversary'));
         if (model.SellingModelType == 'TermDefined') {

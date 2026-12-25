@@ -136,11 +136,6 @@
         <dataType>String</dataType>
         <expression>&quot;Quote for &quot;+{!get_Contract_Details.Account.Name}</expression>
     </formulas>
-    <formulas>
-        <name>todaysDate</name>
-        <dataType>Date</dataType>
-        <expression>TODAY()</expression>
-    </formulas>
     <interviewLabel>RCA - Create Quote From Contract {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG RCA - Create Quote From Contract</label>
     <loops>
@@ -631,12 +626,6 @@
             <name>QuoteId</name>
             <value>
                 <elementReference>Create_Quote.Id</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <name>StartDate</name>
-            <value>
-                <elementReference>todaysDate</elementReference>
             </value>
         </inputAssignments>
         <storeOutputAutomatically>true</storeOutputAutomatically>

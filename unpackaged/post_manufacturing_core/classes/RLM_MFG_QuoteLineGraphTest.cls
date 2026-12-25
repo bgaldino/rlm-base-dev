@@ -160,9 +160,22 @@ private class RLM_MFG_QuoteLineGraphTest {
             Map<String, String> fields = toMap(RLM_MFG_QuoteLineGraph.periodFields(
                 new ProductSellingModel(SellingModelType = 'TermDefined',
                     PricingTerm = Integer.valueOf(parts[0]), PricingTermUnit = parts[1]),
-                Date.newInstance(2027, 1, 15)));
+                '2027-01-15'));
             Assert.areEqual(endDateByTerm.get(term), fields.get('EndDate'), 'End date for a term of ' + term);
         }
+    }
+
+    // A flow turns a Date into display text when it passes it to a Text variable.
+    @isTest
+    static void startDate_isReadOnlyForALineThatNeedsOne() {
+        ProductSellingModel oneTime = new ProductSellingModel(SellingModelType = 'OneTime');
+        ProductSellingModel evergreen = new ProductSellingModel(SellingModelType = 'Evergreen');
+        Assert.areEqual(0, RLM_MFG_QuoteLineGraph.periodFields(oneTime, 'January 5, 2027').size());
+        Assert.areEqual('2027-01-05',
+            toMap(RLM_MFG_QuoteLineGraph.periodFields(evergreen, '2027-1-5')).get('StartDate'),
+            'The start date that the flow fills by default has no leading zeros.');
+        Assert.areEqual(String.valueOf(Date.today()),
+            toMap(RLM_MFG_QuoteLineGraph.periodFields(evergreen, null)).get('StartDate'));
     }
 
     // A query for each product fails near twenty items: 100 queries for one transaction.
@@ -270,7 +283,7 @@ private class RLM_MFG_QuoteLineGraphTest {
         Id deletedQuoteId = deleted.Id;
         delete deleted;
         Quote quote = newQuote(Test.getStandardPricebookId());
-        Product2 product = productsOn(sellingModel('Graph Input', 'OneTime', null, null), 1, true)[0];
+        Product2 product = productsOn(sellingModel('Graph Input', 'Evergreen', 1, 'Months'), 1, true)[0];
         RLM_MFG_QuoteLineGraph.Request noProduct = request(quote.Id, new List<Product2>());
         RLM_MFG_QuoteLineGraph.Request badProduct = request(quote.Id, new List<Product2>());
         badProduct.productIds.add('not an id');
