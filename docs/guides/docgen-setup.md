@@ -24,7 +24,7 @@ The repository also ships a fourth template, `RLM_Sales_Proposal_Document` (Omni
 
 Both Quote templates above use the same Quick Action (`Quote.RLM_Create_Proposal`) and flow (`RLM_Quote_Doc_Gen_wAttachments`). The user picks the desired template from the flow's template selector.
 
-With the `mfg_docgen` flag on, `prepare_manufacturing` adds two templates for the manufacturing demo, `RLM_MFG_Sales_Proposal_Document` and `Price_Contract`: see [their README](../../unpackaged/post_manufacturing_docgen/README.md).
+With the `mfg_docgen` flag on, `prepare_manufacturing` adds two templates for the manufacturing demo, `RLM_MFG_Sales_Proposal_Document`, which the same selector offers, and `Price_Contract`, which it does not: see [their README](../../unpackaged/post_manufacturing_docgen/README.md).
 
 ---
 

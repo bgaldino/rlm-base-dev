@@ -14,12 +14,12 @@ Two server-side document templates for the manufacturing (Badger) demo, deployed
 3. **`fix_document_template_binaries`** with `templates_dir` pointed at `documentTemplates` here. On a clean deploy it uploads nothing.
 4. **`activate_mfg_docgen_templates`.** The shared `activate_docgen_templates` only looks at names that start with `RLM_`, so it misses `Price_Contract`. This one fails when either template is missing.
 
-After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. Always activate after a deploy: `Price_Contract` got a new Draft version from every deploy, changed or not, once its version 1 was archived [Measured: 2026-12-25, 264, scratch org].
+After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. Always activate after a deploy: both templates got a new Draft version from every deploy, changed or not, once their version 1 was archived [Measured: 2026-12-25, 264, scratch org].
 
 ## What the price contract prints
 
 - **Dates.** The contract's start date is the "Effective Date" and its end date the "Expiration Date".
-- **Discounts.** A percent discount prints as `15%` and an amount discount as `$25.50`. `getContract` reads each price row again, once per `DiscountType`, so that each kind gets its own format. The platform refuses a discount value without a `DiscountType`.
+- **Discounts.** A percent discount prints as `15%` and an amount discount as `$25.50`. `getContract` reads each price row again, once per `DiscountType`, so that each kind gets its own format. The platform refuses a discount value without a `DiscountType` [Measured: 2026-12-25, 264, scratch org].
 - **Unit price.** "Contracted Unit Price ($)" is blank on a discount row, because such a row [carries no `Price`](../../docs/guides/contract-pricing.md#what-a-contract-can-carry). The template computes no price.
 - **Currency.** Amounts print with a dollar sign whatever the contract's currency, as in the shared quote templates.
 - **Product name.** It is looked up on `Product2`. A price row for a product category prints a blank name. Pricing in this repo [does not use such rows](../../docs/guides/contract-pricing.md#known-limits).
@@ -31,7 +31,13 @@ The contract text is sample text, including the twelve-month warranty (8.1) and 
 
 The buyer's name comes from the quote's `AccountId`, which is empty on a quote with no opportunity: the name is then blank, on `RLM_Sales_Proposal_Document` too, because both use the same mapper. The expiry date is the quote's `ExpirationDate`. The terms and conditions are sample text too, written for subscriptions. Replace them before real use.
 
-## Who can generate
+## How to generate
+
+The proposal is offered in the quote's Create Proposal action, once it is Active. The price contract is not: that action lists only templates with the usage type `Revenue_Lifecycle_Management`, and this one has `Contract_Lifecycle_Management`. The repo ships no button for it. Generate it from the root of a clone:
+
+```bash
+python scripts/docgen/docgen_template_generate.py --record-id <contract id> --template-id <Id of the Active Price_Contract version> --org <sf_alias_or_username>
+```
 
 Only the build user has generated these documents so far. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). No permission set in this repo grants `ContractItemPrice`.
 
