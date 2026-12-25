@@ -78,21 +78,36 @@ class Check(unittest.TestCase):
 
     def test_q3_needs_qb_and_adds_to_it_without_a_warning(self):
         without = {**CUSTOM, "q3": True, "qb": False}
-        self.assertEqual(ids(fr.check(without).errors), ["billing-needs-qb", "q3-needs-qb"])
-        no_billing = {"billing": False, "billing_ui": False, "ux": False}
-        self.assertEqual(ids(fr.check({**without, **no_billing}).errors), ["q3-needs-qb"])
+        self.assertEqual(ids(fr.check(without).errors), ["billing-needs-data", "sample-data-needs-data", "q3-needs-qb"])
+        off = {"billing": False, "billing_ui": False, "ux": False, "sample_data": False}
+        self.assertEqual(ids(fr.check({**without, **off}).errors), ["q3-needs-qb"])
         self.assertEqual(fr.report(fr.check({**CUSTOM, "q3": True, "qb": True})), "")
+
+    def test_the_manufacturing_data_does_what_the_qb_data_does_for_a_build(self):
+        """Alone, beside qb and under either brand it breaks no rule, and q3 still needs qb."""
+        mfg = {**CUSTOM, "mfg": True, "mfg_core": True, "index_and_search": True}
+        for qb in (False, True):
+            for badger in (False, True):
+                with self.subTest(qb=qb, badger=badger):
+                    self.assertEqual(fr.report(fr.check({**mfg, "qb": qb, "badger": badger, "quantumbit": not badger})), "")
+        self.assertEqual(ids(fr.check({**mfg, "qb": False, "q3": True}).errors), ["q3-needs-qb"])
+        self.assertEqual(ids(fr.check({**mfg, "mfg_core": False}).errors), ["mfg-needs-mfg-core"])
+        self.assertEqual(fr.report(fr.check({**mfg, "mfg_core": False, "dro": False})), "")
+
+    def test_product_search_without_product_data_gives_a_warning(self):
+        flags = {**CUSTOM, "qb": False, "mfg": False, "index_and_search": True}
+        self.assertIn("search-needs-data", ids(fr.check(flags).warnings))
 
 
 class Allow(unittest.TestCase):
-    FLAGS = {**CUSTOM, "billing": True, "tax": False, "qb": False}
+    FLAGS = {**CUSTOM, "billing": True, "tax": False, "qb": False, "sample_data": False}
 
     def test_it_allows_the_named_rule_and_no_other(self):
-        self.assertEqual(ids(fr.check(self.FLAGS).errors), ["billing-needs-tax", "billing-needs-qb"])
+        self.assertEqual(ids(fr.check(self.FLAGS).errors), ["billing-needs-tax", "billing-needs-data"])
         result = fr.check({**self.FLAGS, "flag_rules_allow": " billing-needs-tax ,"})
-        self.assertEqual((ids(result.allowed), ids(result.errors)), (["billing-needs-tax"], ["billing-needs-qb"]))
+        self.assertEqual((ids(result.allowed), ids(result.errors)), (["billing-needs-tax"], ["billing-needs-data"]))
         self.assertTrue(result.failed)
-        both = fr.check({**self.FLAGS, "flag_rules_allow": "billing-needs-tax,billing-needs-qb"})
+        both = fr.check({**self.FLAGS, "flag_rules_allow": "billing-needs-tax,billing-needs-data"})
         self.assertFalse(both.failed)
         self.assertEqual(fr.report(both).count("ALLOWED "), 2, "an allowed rule is still printed")
 
@@ -105,7 +120,7 @@ class Allow(unittest.TestCase):
 
     def test_the_option_replaces_the_key(self):
         flags = {**self.FLAGS, "flag_rules_allow": "billing-needs-tax"}
-        self.assertEqual(ids(fr.check(flags, "billing-needs-qb").allowed), ["billing-needs-qb"])
+        self.assertEqual(ids(fr.check(flags, "billing-needs-data").allowed), ["billing-needs-data"])
         self.assertEqual(ids(fr.check(flags, "").allowed), [])
 
     def test_a_value_that_is_not_a_list_of_names_is_refused(self):
@@ -119,7 +134,7 @@ class Allow(unittest.TestCase):
 
     def test_the_hint_names_everything_the_build_needs_allowed(self):
         text = fr.report(fr.check({**self.FLAGS, "flag_rules_allow": "billing-needs-tax"}))
-        self.assertIn('flag_rules_allow: "billing-needs-tax,billing-needs-qb"', text)
+        self.assertIn('flag_rules_allow: "billing-needs-tax,billing-needs-data"', text)
         self.assertNotIn("To build this anyway", fr.report(fr.check({**CUSTOM, "flag_rules_allow": "nope"})))
 
 
@@ -185,6 +200,96 @@ class Wiring(unittest.TestCase):
                         due = after[task] in ran and (task != "insert_q3_billing_data" or "insert_q3_tax_data" in ran)
                         self.assertEqual(task in ran, due, f"{task} with {flag} flipped")
 
+    def test_manufacturing_data_loads_last_in_every_slot_and_changes_no_other_build(self):
+        """Each load comes after qb's and q3's and before what reads or activates the records."""
+        slots = {  # the load, the qb and q3 loads before it, and the steps that must come after it
+            "insert_mfg_pcm_data": (["insert_quantumbit_pcm_data", "insert_q3_pcm_data"], ["insert_mfg_pricing_data"]),
+            "insert_mfg_pricing_data": (["insert_quantumbit_pricing_data", "insert_q3_pricing_data"],
+                                        ["insert_mfg_tax_data", "insert_mfg_billing_data", "insert_scratch_data"]),
+            "insert_mfg_tax_data": (["insert_tax_data", "insert_q3_tax_data"], ["activate_tax_records"]),
+            "insert_mfg_billing_data": (
+                ["deploy_post_billing", "insert_billing_data", "insert_q3_billing_data"],
+                ["activate_default_payment_term", "activate_billing_records", "deploy_billing_id_settings",
+                 "activate_ledger_rule_filters"]),
+            "insert_mfg_dro_data": (["insert_qb_dro_data", "insert_q3_dro_data_scratch", "deploy_post_manufacturing_flows"],
+                                    ["update_product_fulfillment_decomp_rules"]),
+        }
+        own = {*slots, "deploy_post_mfg_images", "apply_context_mfg"}
+        plans = {name for name, task in CCI["tasks"].items()
+                 if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson"))}
+        self.assertEqual(plans, set(slots))
+        for load in slots:  # insert_mfg_pcm_data loads mfg-pcm
+            options = CCI["tasks"][load]["options"]
+            self.assertEqual(Path(options["pathtoexportjson"]).name, load[7:-5].replace("_", "-"))
+        self.assertIs(CCI["tasks"]["insert_mfg_dro_data"]["options"]["dynamic_assigned_to_user"], True)
+        catalog, policies, decomposition = ("configure_product_discovery_settings", "create_sequence_policies",
+                                            "update_product_fulfillment_decomp_rules")
+
+        def build(**flags):
+            return [(task, options) for task, when, options in steps()
+                    if runs(when, {**CUSTOM, "mfg_core": True, **flags})]
+
+        def names(ran):
+            return [task for task, _ in ran]
+
+        for qb in (False, True):
+            for badger in (False, True):
+                brand = {"qb": qb, "q3": qb, "badger": badger, "quantumbit": not badger}
+                with self.subTest(**brand):
+                    ran = build(mfg=True, **brand)
+                    order = names(ran)
+                    self.assertEqual(sorted(t for t in order if t in own), sorted(own), "each once")
+                    for load, (before, after) in slots.items():
+                        for task in before if qb else [t for t in before if t.startswith("deploy_")]:
+                            self.assertLess(order.index(task), order.index(load), f"{task} before {load}")
+                        for task in after:
+                            last = len(order) - 1 - order[::-1].index(task)
+                            self.assertGreater(last, order.index(load), f"{task} after {load}")
+                    self.assertGreater(order.index("rebuild_search_index"), order.index("insert_mfg_pricing_data"))
+                    self.assertEqual([options.get("default_catalog") for task, options in ran if task == catalog],
+                                     ["Badger Equipment" if badger or not qb else "QuantumBit Software"])
+                    # Beside qb the data only adds steps, apart from the brand's choice of the default catalog.
+                    if qb:
+                        added = own | {catalog, policies, decomposition}
+                        without = names(build(mfg=False, **brand))
+                        self.assertEqual([t for t in order if t not in added], [t for t in without if t not in added])
+                        for task in (policies, decomposition):
+                            self.assertEqual(order.count(task), without.count(task) + 1, task)
+        # With mfg off, no other flag turns a manufacturing data step on.
+        for name in [None, *(f for f in FLAGS if f != "mfg")]:
+            flags = {name: not CUSTOM[name]} if name else {}
+            ran = build(mfg=False, **{"mfg_core": True, **flags})
+            self.assertFalse(own & set(names(ran)), name)
+            self.assertNotIn("Badger Equipment", [options.get("default_catalog") for _, options in ran])
+        ran = set(names(build(mfg=True, refresh=True)))
+        self.assertFalse({"insert_mfg_tax_data", "insert_mfg_billing_data", policies} & ran, "not on a refresh")
+        self.assertIn("activate_ledger_rule_filters", names(build(mfg=True, qb=False, refresh=True)))
+
+    def test_manufacturing_steps_follow_their_flags_and_take_their_own_options(self):
+        off = {"dro": {"insert_mfg_dro_data", "update_product_fulfillment_decomp_rules"},
+               "tax": {"insert_mfg_tax_data"}, "mfg_core": {"apply_context_mfg"},
+               "billing": {"insert_mfg_billing_data", "create_sequence_policies", "activate_ledger_rule_filters"},
+               "approvals": {"insert_qb_approvals_data"}, "index_and_search": {"productsearch.json"}}
+
+        def build(**flags):
+            return [(task, options) for task, when, options in steps()
+                    if runs(when, {**CUSTOM, "qb": False, "quantumbit": False, "badger": True, "mfg": True,
+                                   "mfg_core": True, "index_and_search": True, **flags})]
+
+        def names(ran):  # the task, and the file it applies: guided selling configures the index too
+            return {name for task, options in ran for name in (task, Path(options.get("path") or "").name)}
+        ran = build()
+        self.assertLessEqual(set().union(*off.values()), names(ran))
+        # The context plan binds fields the running user must be able to see, or the binding is cleared.
+        order = [(task, options.get("access_set")) for task, options in ran]
+        self.assertLess(order.index(("assign_org_access", "mfg_core_groups")), order.index(("apply_context_mfg", None)))
+        for flag, gone in off.items():
+            with self.subTest(off=flag):
+                self.assertFalse(gone & names(build(**{flag: False})))
+        self.assertEqual([Path(o["plan_dir"]).name for t, o in ran if t == "create_sequence_policies"], ["mfg-billing"])
+        self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
+                         ["$project_config.project__custom__index_and_search"])
+
     def test_the_analytics_setting_deploys_only_with_analytics(self):
         """The platform refused it with analytics off, which failed the bundle it shipped in."""
         folders = {str(p.parent.parent.relative_to(REPO)) for root in ("unpackaged", "force-app")
@@ -219,7 +324,9 @@ SCANNED = {
 #: Rules the scan cannot see, and why.
 NOT_SCANNED = {
     "billing-needs-tax": "deploy_billing_id_settings looks up records the tax data creates",
-    "billing-needs-qb": "deploy_billing_id_settings looks up records the qb data creates",
+    "billing-needs-data": "deploy_billing_id_settings looks up records the billing data creates",
+    "sample-data-needs-data": "the sample accounts' currencies are records of the pricing data",
+    "mfg-needs-mfg-core": "the plan names the flows in its CSV files, which the scan does not read",
     "q3-needs-qb": "a decision about what q3 means; nothing fails",
     "badger-without-quantumbit": "a choice of one brand; both bundles deploy, and the second one's logos do not show",
     "billing-ui-needs-billing": "Dispute, the object the pages lack, is the platform's: no file here ships it",

@@ -52,7 +52,17 @@ FulfillmentTaskAssignmentRule.csv        # 0 records
 ```
 <!-- generate_plan_readme:end -->
 
+## Usage type
+
+Every step and step group has `UsageType` `Fulfillment`, the platform's default and what `qb-dro` sends. Keep it on new ones: the
+platform refuses a dependency between two steps of different usage types, and the load then stops with only `An unexpected error
+occurred` (264, 2026-12-25). Loading over the older plan's steps, not all of one usage type, was run only on an org where that load
+had stopped before the dependencies; on an org that has the steps and their dependencies, the change of usage type was not run.
+
 ## After a load
+
+**After a load by hand, run `refresh_dt_dro`:** the fallout and jeopardy rules act through two decision tables, which hold the rules
+only once they are refreshed. A build does it (`refresh_all_decision_tables`).
 
 The decomposition rules need no further step. The plan does not load `SourceIdentifier` for these rules, as `qb-dro` does not: the
 platform fills it from the rule's source product when a rule is created or updated (264, 2026-12-24).

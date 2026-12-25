@@ -1,15 +1,15 @@
 Name,UsageType
-Equipment Health Check,#N/A
-Tenant Provisioning + Activation,#N/A
-Order Processing,#N/A
+Equipment Health Check,Fulfillment
+Tenant Provisioning + Activation,Fulfillment
+Order Processing,Fulfillment
 Finance,Fulfillment
-Asset Conversion,#N/A
-Tenant Provisioning,#N/A
-Work Order,#N/A
-Service Contract & Assetization,#N/A
-Inventory Allocation & Sourcing,#N/A
-Shipment & Invoicing,#N/A
-Order Configuration Verification,#N/A
-Production and Assembly,#N/A
-Logistics and Transportation,#N/A
-On-Site Installation and Commissioning,#N/A
+Asset Conversion,Fulfillment
+Tenant Provisioning,Fulfillment
+Work Order,Fulfillment
+Service Contract & Assetization,Fulfillment
+Inventory Allocation & Sourcing,Fulfillment
+Shipment & Invoicing,Fulfillment
+Order Configuration Verification,Fulfillment
+Production and Assembly,Fulfillment
+Logistics and Transportation,Fulfillment
+On-Site Installation and Commissioning,Fulfillment

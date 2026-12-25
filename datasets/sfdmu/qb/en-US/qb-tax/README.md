@@ -13,7 +13,9 @@ This plan is executed as **step 2** of the `prepare_tax` flow (when `tax=true`, 
 | 1    | `create_tax_engine`      | `tax`                         | Runs `createTaxEngine.apex` (creates TaxEngineProvider + TaxEngine via REST API) |
 | 2    | `insert_tax_data`        | `tax` and not `refresh` and `qb` | Runs this SFDMU plan (2 passes)               |
 | 3    | `insert_q3_tax_data`     | `tax` and not `refresh` and `qb` and `q3` | Maps the q3 products onto this plan's policies |
-| 4    | `activate_tax_records`   | `tax`                         | Runs `activateTaxRecords.apex`                             |
+| 4    | `insert_mfg_tax_data`    | `tax` and not `refresh` and `mfg` | Runs the manufacturing tax plan, mfg-tax               |
+| 5    | `activate_tax_records`   | `tax`                         | Runs `activateTaxRecords.apex`                             |
+| 6    | `deploy_quote_est_tax_settings` | `quote_est_tax` and `tax` | Turns estimated tax on                                 |
 
 ### Task Definition
 

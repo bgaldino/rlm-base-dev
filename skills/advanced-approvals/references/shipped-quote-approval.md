@@ -7,7 +7,7 @@ bands or the approver groups, or when comparing an org's behaviour with the meas
 ## What ships
 
 With the `approvals` flag on, `prepare_rlm_org` builds a working quote
-approval, with or without `quantumbit` (the alert definitions also need `qb`; both default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`].
+approval, with or without `quantumbit` (the alert definitions also need `qb` or `mfg`; `approvals` and `qb` default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`].
 This table is a snapshot as of 264 and will age. To see what ships now, run
 `grep -n -i approv cumulusci.yml` for the tasks, flows and flags, and
 `grep -rl "<processType>ApprovalWorkflow" unpackaged` for the approval orchestrations:

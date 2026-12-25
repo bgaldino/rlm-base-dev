@@ -158,8 +158,8 @@ their own, `MFG-WARRANTY` and `FESBA-ACCESSORIES` (q3 has `WARRANTY` and `ACCESS
 `Insert`. The platform seeded 'Default Proration Policy' on every org checked, so the insert is
 rejected as a duplicate, and the pricing plans' `Update` of it has no updateable field to
 change, so no shape's values land. qb-pcm and q3-pcm list that rejection in
-`ignore_row_errors_for`. mfg-pcm and qb/ja qb-pcm will need the same entry once a task loads
-them.
+`ignore_row_errors_for`, and so does the mfg-pcm task. qb/ja qb-pcm will need the same entry
+once a task loads it.
 
 **Currency types:**
 
@@ -168,24 +168,23 @@ them.
   qb/ja assumes a JPY-corporate org. Its rates are wrong on a USD-corporate org, and the other
   shapes' rates are wrong on a JPY-corporate one.
 
-**What this means for layering.** q3 on qb is the one supported pair: a build with `qb` and `q3` on
+**What this means for layering.** Two shapes load on qb: q3 and mfg. **q3 on qb:** a build with `qb` and `q3` on
 loads the qb plans, then the q3 plans on top (todo 621). q3 writes qb's own values into the records
 they share (todo 325), currency rates included (todo 328), so qb's data shouldn't change. That is
 checked offline by `check_sfdmu_layering.py`, and live with q3's plans loaded by hand: five onto a finished
-qb org, and all eight onto a qb org that also held mfg (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
+qb org, and all eight onto a qb org that also held mfg; and in one full build with mfg (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
 rather than reload it.
 
 qb and q3 are reload-safe; qb/ja and part of mfg are not yet (see *Destructive operations
 that remain*, and [the mfg README](../../datasets/sfdmu/mfg/README.md#reloading) for which mfg plans are).
 
-**mfg on qb.** mfg's catalog, pricing, tax and billing plans change none of qb's values: they send qb's own, or
-yield. Checked offline by `check_sfdmu_layering.py`, and live by loading the four by hand onto a finished qb
-org, twice (see *Verification record*). One thing needs a step afterwards: the billing load sets the six
+**mfg on qb.** mfg's catalog, pricing, tax, billing and fulfillment plans change none of qb's values: they send qb's own, or
+yield. Checked offline by `check_sfdmu_layering.py`, and live by loading them onto finished qb
+orgs, twice (see *Verification record*). One thing needs a step afterwards: the billing load sets the six
 filtered ledger rules Inactive, qb's included, so run `activate_ledger_rule_filters`. With q3 in the same org, q3's load changed no
 value of mfg's, and two more mfg loads changed none of q3's. Load qb first: with mfg first and its billing records
-Active, `qb-billing` left 12 of qb's billing treatments without a policy and reported no error. Do not load `mfg-dro` into an org with
-qb data yet: its values agree with qb's and it no longer deletes the fulfillment workspace items it does not own,
-but that load has not been run. No build loads mfg yet.
+Active, `qb-billing` left 12 of qb's billing treatments without a policy and reported no error. With both
+flags on, the build loads qb first; a new org built with qb, q3 and mfg ended with every treatment on its policy.
 
 **qb/ja** with another shape is not safe. Where shapes differ on a shared record, the second load changes the first
 shape's data: qb/ja changes, for example, the currency rates, the corporate currency and the price adjustment
@@ -258,7 +257,7 @@ alignment doesn't drop the extra key part.
 
 | Operation | Status | Guardrail |
 |---|---|---|
-| `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` on, reload both shapes afterwards |
+| `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` or `mfg` on, reload every shape afterwards |
 | `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
 | mfg plans | 3 `Insert` declarations: two in mfg-aaf, which also set `deleteOldData`, and one in mfg-configflow | converted with the mfg series (todo 327 for mfg-aaf). mfg-pricing's seven `Insert` declarations moved to `Upsert`, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete (todo 111), as qb-dro had (todo 326) |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
@@ -312,3 +311,6 @@ The rules for anything that stays destructive:
 | mfg-pcm, mfg-pricing, mfg-tax and mfg-billing, loaded by hand onto a qb org | a finished qb scratch org, 2026-12-25 | every value the qb pcm, pricing, tax and billing plans load, and every record Id, unchanged after each of two loads, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters`; the second load added no record; no rejected rows apart from the expected `ProrationPolicy` duplicate |
 | q3 on qb and mfg, then the four mfg plans twice more | the same org, 2026-12-25 | the eight q3 plans changed no qb or mfg value and no record Id; each mfg load then changed no q3 or qb value and no record Id, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters`. q3's and mfg's Warranty categories and Accessories groups are four records, each with its own children |
 | qb-pcm, qb-pricing, qb-tax and qb-billing, loaded by hand after mfg, then the four mfg plans twice more | a scratch org with mfg data only, its billing records Active, 2026-12-25 | the qb plans set qb's values on the shared records they update and changed no mfg record Id. **Defect in `qb-billing`:** its 12 billing treatments for regions other than the US have no `BillingPolicy`, because pass 3 sets it and reads only Draft policies, and both were Active. The mfg loads then changed no qb value and no record Id, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters` |
+| mfg in the build's own flows, then the same flows again | a finished scratch org with qb data, 2026-12-25 | no qb value and no qb or mfg record Id changed, and qb's 314 products read the same through the catalog API. The four fulfillment workspace items of qb and nine of mfg are all present. The six filtered ledger rules ended Active, which the flow does itself. A qb order on an account with no earlier orders got the same fulfillment steps, and its invoice the same ledger entries, as before the load |
+| qb, q3 and mfg, in one full build | a new scratch org on the `ent-mfg` shape, with `mfg_core` and the Badger brand on and `quantumbit` off, 2026-12-25 | every value that the five mfg plans and qb's catalog, pricing, tax, billing and fulfillment plans load reads back the same as after the build's flows on the finished qb org (row above), and qb's 314 products read the same through the catalog API. mfg's billing load found qb's two US treatments and policies still Draft and changed nothing on them, as the values were already the same. All 15 billing treatments have their policy, and the 12 ledger rules were Active after the build. No rejected rows apart from the expected `ProrationPolicy` duplicate of each catalog load. All 15 `test_qb_*` idempotency tasks pass; no Id of the qb, q3 and mfg records compared changed. The billing one sets the six filtered ledger rules Inactive; they were Active again after `activate_ledger_rule_filters`. A qb order got the same fulfillment steps, and a qb invoice the same ledger entries, as on that org. An mfg order got its fulfillment steps, and its posted invoice its ledger entries |
+| mfg without qb, in a full build | a new scratch org built with the `ent-badger` profile, 2026-12-25 | every value the five mfg plans load read back as sent, except those a later step sets; no rejected rows apart from the expected `ProrationPolicy` duplicate |

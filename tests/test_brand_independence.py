@@ -163,6 +163,12 @@ class BrandIndependence(unittest.TestCase):
         self.assertLess(images, plan)
         self.assertEqual(image_gate, plan_gate)
 
+    def test_product_images_ship_with_the_mfg_data(self):
+        images, image_gate = self.only("deploy_post_mfg_images")
+        plan, plan_gate = self.only("insert_mfg_pcm_data")
+        self.assertLess(images, plan)
+        self.assertEqual(image_gate, plan_gate)
+
     def test_the_mfg_image_bundle_ships_exactly_the_images_the_mfg_products_name(self):
         """DisplayUrl is /resource/<name>, or /resource/<number>/<name> with an optional file inside an archive."""
         with (REPO / "datasets/sfdmu/mfg/en-US/mfg-pcm/Product2.csv").open(encoding="utf-8-sig", newline="") as fh:

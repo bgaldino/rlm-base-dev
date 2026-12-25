@@ -6,7 +6,7 @@ started have both finished. What matters:
   current flags: when: conditions are evaluated, nested flows followed, step options win
   over task options, and names dedupe case-insensitively as the refresh task does;
 - a rebuild in flight is not done, even when an earlier build completed (the build starts
-  one at step 27.4 on an org that may already have one);
+  one at step 27.5 on an org that may already have one);
 - a build inherited from a template is not done, and a failed build fails at once rather
   than waiting out the timeout;
 - a running refresh, a table not built in this org, a Stale table or a Failed one is not
@@ -575,7 +575,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(sum(u.endswith("snapshots") for u in calls), 3)
 
     def test_a_rebuild_that_shows_up_after_an_earlier_build_read_done_is_waited_on(self):
-        # Rerun: the first poll sees only the earlier build; step 27.4's rebuild shows up later.
+        # Rerun: the first poll sees only the earlier build; step 27.5's rebuild shows up later.
         earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
         rebuilding = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         rebuilt = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("COMPLETED", "2026-10-28T10:00:00.000Z"))
@@ -723,6 +723,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(list(walk("prepare_pricing_discovery"))[-1][0], "rebuild_search_index")
         started = names.index("rebuild_search_index")
         for task in ("insert_quantumbit_pcm_data", "insert_quantumbit_pricing_data",
+                     "insert_mfg_pcm_data", "insert_mfg_pricing_data",
                      "insert_qb_guidedselling_products_data", "configure_search_index",
                      "configure_product_discovery_settings"):
             self.assertNotIn(task, names[started:])
@@ -738,6 +739,10 @@ class Polling(unittest.TestCase):
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
             "deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "recalculate_permission_set_groups",
             "assign_org_access", "deploy_post_manufacturing_flows",
+            # insert_mfg_dro_data changes only the products' decomposition fields, which the index
+            # does not hold; the names it sends are mfg-pcm's (check_sfdmu_layering.py compares them).
+            # Run on an org after its index build, it left Product Discovery's lists and search as they were.
+            "apply_context_mfg", "insert_mfg_dro_data", "update_product_fulfillment_decomp_rules",
             "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
             "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
             "stamp_git_commit", "wait_for_org_readiness"])

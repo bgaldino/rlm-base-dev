@@ -1344,8 +1344,7 @@ class SFDMUValidator:
         `qb/en-US/qb-billing` is `Upsert` in pass 1 and `Update` in pass 3, and only pass 3 has an
         override. Exempting the object because *an* override exists means pass 1 — which reads the
         root file — stops being checked, and deleting that file leaves the plan reporting PASS.
-        Sixteen objects across seven scanned plans have this shape — eleven of them in the five that
-        `cumulusci.yml` wires, the other five in `mfg-billing`/`mfg-tax`, which it does not. Of the
+        Sixteen objects across seven scanned plans have this shape. Of the
         **seventeen objects that carry a per-pass override**, exactly one
         (`procedure-plans/ProcedurePlanOption`) is declared in a single pass, which is the only shape
         a name-keyed gate gets right. The domain restriction matters: repo-wide, 399 objects are

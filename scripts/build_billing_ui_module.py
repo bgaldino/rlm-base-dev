@@ -84,7 +84,7 @@ FLEXIPAGE_MAP = {
 
 # Pages that ship in the module itself (its flexipages/), not in templates/: the Collections Dashboard
 # deploys with its tab and the RLM_CollectionsDashboard permission set in post_billing_ui (todo 435), so
-# the tab can name it at step 13. Writing it to templates/ as well would put one page in two sources.
+# the tab can name it when `deploy_post_billing_ui` runs. Writing it to templates/ as well would put one page in two sources.
 BUNDLE_FLEXIPAGES = {"RLM_Collections_Dashboard"}
 
 # ── Helpers ──────────────────────────────────────────────────────────────────

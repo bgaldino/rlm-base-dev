@@ -12,7 +12,7 @@ One JSON file per feature or use-case:
 | File | Feature | Flow Step |
 |------|---------|-----------|
 | `guidedselling.json` | Guided Selling Product2 fields | `prepare_guidedselling` step 5 |
-| `productsearch.json` | Product Code and SKU searchable, for Partial Search | `prepare_pricing_discovery` step 3, only when `index_and_search` (and `qb`) is on |
+| `productsearch.json` | Product Code and SKU searchable, for Partial Search | `prepare_pricing_discovery` step 4, only when `index_and_search` (and `qb` or `mfg`) is on |
 
 To add index fields for a new feature, create a new JSON file here and wire
 it into the appropriate flow step with `options: {path: datasets/search_index/<file>.json}`.
@@ -87,16 +87,18 @@ step 27, as the last step of `prepare_pricing_discovery`).
 
 ## Index and Search (`index_and_search` flag, off by default)
 
-With `index_and_search: true` (and `qb`), `prepare_pricing_discovery` turns on
-Index and Search and Partial Search in Setup (Robot, step 2) and applies
-`productsearch.json` (step 3), all before the rebuild
-in step 4. A partial
+With `index_and_search: true` (and `qb` or `mfg`), `prepare_pricing_discovery` turns on
+Index and Search and Partial Search in Setup (Robot, step 2 or 3) and applies
+`productsearch.json` (step 4), all before the rebuild
+in step 5. A partial
 Product Code or SKU (for example `SUPP` or `CMT-TKN`) then finds products in
 Product Discovery. What changes once Index and Search is on:
 
-- Product Discovery lists and searches the index, so a product loaded or edited
-  after that rebuild doesn't appear until `rebuild_search_index` runs again and the
-  build finishes (a few minutes; `check_search_index_readiness` reports it).
+- Product Discovery lists and searches the index, so a product loaded after that
+  rebuild doesn't appear until `rebuild_search_index` runs again and the build
+  finishes (a few minutes; `check_search_index_readiness` reports it). A product
+  edited after it stays listed, but search finds it only by its old values
+  (a renamed product: 264, 2026-12-25).
 - The List Products API (`connect/cpq/products`) sorts only by Name and accepts
   only `eq` and `in` filters; other sort fields and `contains` return no rows,
   and an `in` filter on Product Code is ignored without an error (it returns the

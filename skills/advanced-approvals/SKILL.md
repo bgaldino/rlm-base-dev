@@ -125,7 +125,7 @@ scratch org built by this repo.
 ## What the repo ships
 
 With the `approvals` flag on, `prepare_rlm_org` builds a working quote
-approval, with or without `quantumbit` (the alert definitions also need `qb`; both default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`]:
+approval, with or without `quantumbit` (the alert definitions also need `qb` or `mfg`; `approvals` and `qb` default to true) [Repo: `cumulusci.yml`, `docs/features/composable-quote-approvals.md`]:
 
 - **Level.** The approval-flags overlay sets each line's level from its discount on every reprice: 15% to under 25% → 1
   Manager, 25% to under 35% → 2 Director, 35% to under 100% → 3 VP. `Quote.RLM_Approval_Level__c` is the maximum.

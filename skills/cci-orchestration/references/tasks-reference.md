@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**298 tasks** across **8 groups**.
+**305 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*211 task(s)*
+*218 task(s)*
 
 ### `activate_agents`
 
@@ -1139,6 +1139,23 @@
 
 ---
 
+### `apply_context_mfg`
+
+**Description:** Adds the manufacturing attributes and mappings (covered asset, sales agreement, engine status and contract fields) to RLM_SalesTransactionContext, using an additive Context Service plan. Run it after the build user holds RLM_MFG_scratch (prepare_manufacturing step 4): a field that user cannot see is not bound.
+
+**Class:** `tasks.rlm_context_service.ManageContextDefinition`
+
+**Options:**
+
+- `developer_name`: `RLM_SalesTransactionContext`
+- `plan_file`: `datasets/context_plans/mfg/manifest.json`
+- `translate_plan`: `True`
+- `deactivate_before`: `False`
+- `activate`: `True`
+- `verify`: `True`
+
+---
+
 ### `apply_context_prm_pricing`
 
 **Description:** Adds PRM pricing context attributes and Quote/QuoteLineItem mappings to RLM_SalesTransactionContext (PartnerAccount, distributor account, and partner/distributor pricing fields) using an additive Context Service plan.
@@ -1351,7 +1368,7 @@
 
 ### `configure_product_discovery_settings`
 
-**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true.
+**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). default_catalog names another one; prepare_pricing_discovery passes 'Badger Equipment' for the manufacturing data. Run it after the data that holds the catalog.
 
 **Class:** `tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings`
 
@@ -1528,7 +1545,7 @@
 
 ### `create_sequence_policies`
 
-**Description:** Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from qb-billing SequencePolicies.json; skips policy names that exist
+**Description:** Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from the SequencePolicies.json of qb-billing, or of the plan plan_dir names; skips policy names that exist
 
 **Class:** `tasks.rlm_billing.CreateSequencePolicies`
 
@@ -2009,6 +2026,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_mcp_custom`
+
+---
+
+### `deploy_post_mfg_images`
+
+**Description:** Deploy the product images the manufacturing product data names (unpackaged/post_mfg_images): static resources that Product2.DisplayUrl points at. Run before insert_mfg_pcm_data.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_mfg_images`
 
 ---
 
@@ -2675,6 +2704,68 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/configurator-flow`
+
+---
+
+### `insert_mfg_billing_data`
+
+**Description:** Insert manufacturing billing data (mfg-billing; run insert_mfg_tax_data first). Run activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive, qb's included.
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-billing`
+
+---
+
+### `insert_mfg_dro_data`
+
+**Description:** Insert manufacturing DRO data (mfg-dro; AssignedTo resolved from target org). Run after insert_mfg_pcm_data and deploy_post_manufacturing_flows: two of its steps name flows that ship there.
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-dro`
+- `dynamic_assigned_to_user`: `True`
+
+---
+
+### `insert_mfg_pcm_data`
+
+**Description:** Insert manufacturing product catalog data (mfg-pcm)
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pcm`
+- `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+
+---
+
+### `insert_mfg_pricing_data`
+
+**Description:** Insert manufacturing pricing data (mfg-pricing; run insert_mfg_pcm_data first)
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pricing`
+
+---
+
+### `insert_mfg_tax_data`
+
+**Description:** Insert manufacturing tax data (mfg-tax; run create_tax_engine and insert_mfg_pcm_data first)
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-tax`
 
 ---
 

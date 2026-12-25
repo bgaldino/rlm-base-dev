@@ -34,6 +34,7 @@
     { "path": "unpackaged/post_manufacturing/flows_and_actions" },
     { "path": "unpackaged/post_manufacturing_core" },
     { "path": "unpackaged/post_manufacturing_settings" },
+    { "path": "unpackaged/post_mfg_images" },
     { "path": "unpackaged/post_payments" },
     { "path": "unpackaged/post_payments_settings" },
     { "path": "unpackaged/post_personas" },

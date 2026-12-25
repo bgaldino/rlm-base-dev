@@ -463,14 +463,17 @@ def test_flows():
           ("tasks.rlm_ledger_rules.ActivateLedgerRuleFilters", "scripts/apex/activateLedgerRuleFilters.apex"))
     billing = {name: (n, body) for n, name, body in steps("prepare_billing")}
     check("runs after the field deploy and the data load",
-          billing["deploy_post_billing"][0] < billing["insert_billing_data"][0] < billing["activate_ledger_rule_filters"][0], True)
+          all(billing["deploy_post_billing"][0] < billing[load][0] < billing["activate_ledger_rule_filters"][0]
+              for load in ("insert_billing_data", "insert_mfg_billing_data")), True)
     check("the build writes, it does not only check", "param1" in billing["activate_ledger_rule_filters"][1], False)
-    guard = "project_config.project__custom__billing and project_config.project__custom__qb"
+    flag = "project_config.project__custom__"
+    guard = f"{flag}billing and ({flag}qb or {flag}mfg)"
     whens = {name: re.findall(r"^        when: (.*)$", billing[name][1], re.M)[0]
-             for name in ("insert_billing_data", "activate_ledger_rule_filters")}
-    check("runs wherever the plan's rules are, a refresh included", whens["activate_ledger_rule_filters"], guard)
-    check("which is where the plan loads, apart from a refresh",
-          whens["insert_billing_data"].replace(" and not project_config.project__custom__refresh", ""), guard)
+             for name in ("insert_billing_data", "insert_mfg_billing_data", "activate_ledger_rule_filters")}
+    check("runs wherever a plan's rules are, a refresh included", whens["activate_ledger_rule_filters"], guard)
+    check("which is where a plan loads, apart from a refresh",
+          [whens[name] for name in ("insert_billing_data", "insert_mfg_billing_data")],
+          [f"{flag}billing and not {flag}refresh and {flag}{data}" for data in ("qb", "mfg")])
     ready = [body for _, name, body in steps("check_org_readiness") if name == "activate_ledger_rule_filters"]
     check("the readiness flow only checks", [re.findall(r"param1: (.*)", b) for b in ready], [["check"]])
     check("the readiness step runs under the same condition", [re.findall(r"^        when: (.*)$", b, re.M) for b in ready], [[guard]])

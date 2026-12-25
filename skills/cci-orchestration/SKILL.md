@@ -256,8 +256,8 @@ prepare_rlm_org
 ├── 5. deploy_full (force-app/main/default)
 ├── 6. prepare_price_adjustment_schedules
 ├── 7. prepare_quantumbit (build support, tools [utils], approvals, brand)
-├── 8. prepare_product_data (qb product images, PCM with their URLs, Q3, org-default configurator flow)
-├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data)
+├── 8. prepare_product_data (qb product images, PCM with their URLs, Q3, org-default configurator flow, then mfg images and PCM [mfg])
+├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data, mfg pricing [mfg])
 ├── 10. prepare_docgen
 ├── 11. prepare_dro
 ├── 12. prepare_tax
@@ -278,7 +278,7 @@ prepare_rlm_org
 ├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
 ├── 28. prepare_large_stx [gated on large_stx]
 ├── 29. prepare_personas [gated on personas]
-├── 30. prepare_manufacturing [gated on mfg_core]
+├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg]
 ├── 31. prepare_ux [gated on ux]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables

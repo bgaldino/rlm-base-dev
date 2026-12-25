@@ -224,7 +224,7 @@ cci flow run check_org_readiness --org <cci-alias>
 ```
 
 `check_org_readiness` is read-only. It reports each decision table's freshness, whether the
-Product Catalog search index was built in this org and, with `billing` and `qb` on, whether the filtered ledger
+Product Catalog search index was built in this org and, with `billing` and either `qb` or `mfg` on, whether the filtered ledger
 rules are Active with their filter rows (if not, run `activate_ledger_rule_filters`); add `-o check_decision_table_freshness__param1 strict
 -o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict` to make a not-ready result fail the command.
 A table that reads Stale because its last full sync predates the org (the check prints "A full
@@ -442,15 +442,15 @@ cci task run insert_billing_data
 cci task run activate_ledger_rule_filters
 ```
 
-The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 9 and 10) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (11 and 12) that create and select the email template, which the cycle doesn't create:
+The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 11 and 12) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (13 and 14) that create and select the email template, which the cycle doesn't create:
 
 1. **Step 1** (`deploy_post_billing`): Enable billing toggles (`enableInvoiceEmailDelivery`, `enableInvoicePdfGeneration` = `true`) and set `billingContextDefinition`
-2. **Step 9** (`deploy_billing_id_settings`): Set context mapping, DPE definition names, and record IDs via XPath transforms; disable invoice toggles (`false`)
-3. **Step 10** (`deploy_billing_template_settings`): Re-enable invoice toggles (`true`) to trigger Salesforce auto-creation of default invoice preview and document templates
-4. **Step 11** (`create_default_invoice_email_template`): Create the Default Invoice Email Template. Billing creates it only from the Setup toggle, never from a Metadata API deploy, so steps 9–10 leave Select Default Email Template empty
-5. **Step 12** (`deploy_billing_email_template_settings`): Select it as `defaultEmailTemplate`
+2. **Step 11** (`deploy_billing_id_settings`): Set context mapping, DPE definition names, and record IDs via XPath transforms; disable invoice toggles (`false`)
+3. **Step 12** (`deploy_billing_template_settings`): Re-enable invoice toggles (`true`) to trigger Salesforce auto-creation of default invoice preview and document templates
+4. **Step 13** (`create_default_invoice_email_template`): Create the Default Invoice Email Template. Billing creates it only from the Setup toggle, never from a Metadata API deploy, so steps 11–12 leave Select Default Email Template empty
+5. **Step 14** (`deploy_billing_email_template_settings`): Select it as `defaultEmailTemplate`
 
-The ID fields (`defaultBillingTreatment`, `defaultLegalEntity`, `defaultTaxTreatment`) use XPath transform SOQL queries to resolve org-specific record IDs at deploy time. The `billingContextDefinition` must be deployed in step 1 (before step 9) because `billingContextSourceMapping` requires it to already be persisted.
+The ID fields (`defaultBillingTreatment`, `defaultLegalEntity`, `defaultTaxTreatment`) use XPath transform SOQL queries to resolve org-specific record IDs at deploy time. The `billingContextDefinition` must be deployed in step 1 (before step 11) because `billingContextSourceMapping` requires it to already be persisted.
 
 For **QuantumBit** (`dro=true`, `qb=true`), `prepare_dro` uses one **qb-dro**
 plan for scratch and non-scratch orgs. `insert_qb_dro_data` replaces

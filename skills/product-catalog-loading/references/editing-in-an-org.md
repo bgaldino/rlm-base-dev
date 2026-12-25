@@ -116,7 +116,7 @@ In this repo:
 - **Deploy the resource before the plan that points at it.** `prepare_rlm_org` deploys
   `force-app` (`deploy_full`, step 5) and then the qb images
   (`deploy_post_qb_images`) before the product plan (`prepare_product_data`, step 8), so the paths resolve when the first quote
-  opens. The images and the plan both follow `qb`, whatever `quantumbit` says. A new image is two
+  opens. The images and the plan both follow `qb`, whatever `quantumbit` says; the manufacturing ones (`deploy_post_mfg_images`) both follow `mfg`. A new image is two
   changes in one PR: the resource, and the CSV row. [Repo: cumulusci.yml, prepare_rlm_org steps 5
   and 8; tests/test_brand_independence.py checks that every path ships]
 - **Decide the fallback on purpose.** Choose a shared placeholder for products without art,

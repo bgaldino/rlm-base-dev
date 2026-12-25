@@ -29,7 +29,7 @@ Measured traps:
 
 - **Where Browse Catalogs opens depends on the Default Catalog.** With a Default Catalog in Product
   Discovery Settings it skips the catalog picker and opens straight into that catalog. The build sets
-  it to QuantumBit Software when `qb` is on (`configure_product_discovery_settings`, in
+  it to QuantumBit Software when `qb` is on, or to Badger Equipment when `mfg` is on and either `badger` is on or `qb` is off (`configure_product_discovery_settings`, in
   `prepare_pricing_discovery`) [Repo: cumulusci.yml, robot/rlm-base/resources/E2ECommon.robot
   Select Catalog By Name]. On one measured org, Browse Catalogs opened on a catalog that showed
   "No products to show" until the rep switched catalog [Measured: 2026-11, 264, demo org]; the org's
