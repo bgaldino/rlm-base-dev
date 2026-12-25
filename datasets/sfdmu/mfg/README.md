@@ -15,7 +15,18 @@ its cost book, price adjustment schedules, the US legal entity, tax and billing 
 qb's own values or only create what is missing. Loaded twice into an org with qb data, they changed none of qb's values except the
 six filtered ledger rules (264, 2026-12-25). `mfg-billing` sets those Inactive for both sets, so run the ledger step after it.
 q3 was then loaded into the same org, and these plans twice more: no value of q3's or qb's changed, except the same six rules.
-That covers these plans loaded after qb, and before and after q3. Loading them first and qb after them was compared in the files only.
+
+**Load qb first.** The other order was run once, with manufacturing's billing records already Active (264, 2026-12-25). The shared
+values and the record Ids came out as planned, but qb's billing load left 12 of its billing treatments with no billing policy: Advance
+and Arrears for the six regions other than the US. `activate_billing_records` then made them Active. This is a defect in the
+`qb-billing` plan, with or without these plans: its last pass sets the policy, and cannot find one that is already Active. The load
+still succeeds, and loading qb again does not help.
+
+If manufacturing is already in the org, run `cci task run validate_billing_structure --org <cci_alias>` after qb's billing load. It
+fails and names the treatments; ignore its advice to load again. Set `Billing Policy - Advance` on the Advance ones and
+`Billing Policy - Arrears` on the Arrears ones by hand, which the platform accepts on an Active treatment (tried on one), and run it
+again: it passes when none is left. Then run the ledger step, because qb's billing load sets the six ledger rules Inactive too.
+
 `python scripts/ai/check_sfdmu_layering.py --list` prints any field on which two sets differ.
 
 **Do not load `mfg-dro` into an org that holds the qb data yet.** That has not been run.
