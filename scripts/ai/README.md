@@ -712,6 +712,26 @@ Output is `path:line: what to import instead` (no line for a file it cannot read
 1 findings, 2 tool error. It is the `helper_imports` pr_gate check, which always runs. Tests:
 `tests/test_check_helper_imports.py`.
 
+### `sync_skill_copies.py`
+
+A skill can be installed without the rest of the repository, so a script in `skills/<skill>/scripts/`
+imports generated copies from `skills/<skill>/scripts/_shared/` and not the modules under `scripts/`.
+This writes those copies. It reads the imports of each skill's scripts, follows a helper that needs
+another helper, and copies exactly those. `WHOLE_FILES` in the script lists the other files a skill needs:
+a tool whose source stays at the top level, an Apex script, or a data file.
+
+Never edit a copy. Change the source, run the script and commit both:
+
+```bash
+python scripts/ai/sync_skill_copies.py            # write
+python scripts/ai/sync_skill_copies.py --check    # compare only; exit 1 on a difference
+```
+
+Each copy that is missing, differs or is no longer needed is one line of output. Exit 0 when the copies
+match or were written, 1 when `--check` finds a difference or a file is left for you to remove, 2 when it
+cannot run. It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+`tests/test_sync_skill_copies.py`.
+
 ### `check_mirror_safety.py`
 
 Every tracked file is published to a public mirror, so none may cite an internal source: the
@@ -1074,7 +1094,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (989 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (995 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

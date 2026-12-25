@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(REPO, "scripts", "ai"))
 
 import pr_gate  # noqa: E402
 import check_plan_readme_consistency  # noqa: E402
+import sync_skill_copies  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 # Run as if outside any git hook. A hook exports GIT_DIR and friends, which would aim every fixture
@@ -306,6 +307,19 @@ check("a Dockerfile change selects the Node-line check and nothing expensive",
 for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
     check(f"a change that only force-adds {_forced} selects the dockerignore check",
           "dockerignore" in selected_names([_forced]), selected_names([_forced]))
+# The generated copies inside skills drift when a source, a copy or a skill script's imports change.
+
+
+def unwatched_sources(sources):
+    """Files the skill copies are made from whose change would not select the check."""
+    return [source for source in sources if "skill_copies" not in selected_names([source])]
+
+
+check("a shared helper, a copy and a skill's script each select the check of the copies",
+      unwatched_sources(["scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"]) == [])
+check("and so does every source the generator lists by name",
+      unwatched_sources(sync_skill_copies.WHOLE_FILES) == [], unwatched_sources(sync_skill_copies.WHOLE_FILES))
+check("a listed source outside every trigger would be reported", unwatched_sources(["docker/motd.sh"]) == ["docker/motd.sh"])
 # A suffix selector, for the check that walks every .md in the repo. Prefix triggers left
 # the root README and seven datasets/**/README.md build-step citations unable to select the
 # suite that audits them.
@@ -6467,7 +6481,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 989
+EXPECTED = 995
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

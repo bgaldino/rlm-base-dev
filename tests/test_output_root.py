@@ -122,6 +122,97 @@ def test_plugin_cache_copy():
                   oroot.output_root(plain) == plain)
 
 
+def refused(skill):
+    """The refusal skill_output_root raises for the skill now, or the folder it returns."""
+    try:
+        return oroot.skill_output_root(skill)
+    except OSError as exc:
+        return exc
+
+
+def is_refusal(got):
+    return (isinstance(got, oroot.InstalledSkillOutputError) and "RLM_OUTPUT_ROOT" in str(got)
+            and "own folder" in str(got))
+
+
+def test_skill_in_a_repository():
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        elsewhere = base / "elsewhere"
+        elsewhere.mkdir()
+        clone, plugin = base / "clone", base / "plugins" / "cache" / "x" / "1"
+        for root in (clone, plugin):
+            (root / "skills" / "demo" / "scripts").mkdir(parents=True)
+            (root / "skills" / "demo" / "SKILL.md").touch()
+            (root / "cumulusci.yml").touch()
+        skill = clone / "skills" / "demo"
+        for cwd in (clone, clone / "skills", skill, skill / "scripts"):
+            with setting(cwd):
+                got = refused(skill)
+            check(f"skill in a clone, cwd {cwd.relative_to(base)}: the clone's root", got == clone, got)
+        with setting(elsewhere):
+            check("skill in a clone, cwd outside: the current folder", refused(skill) == elsewhere)
+        link = base / "clone" / ".claude" / "skills"
+        link.mkdir(parents=True)
+        (link / "demo").symlink_to(skill, target_is_directory=True)
+        with setting(clone / "skills"):
+            check("skill reached by a link in a clone: the clone's root", refused(link / "demo") == clone)
+        skill = plugin / "skills" / "demo"
+        for cwd in (plugin, skill):
+            with setting(cwd):
+                got = refused(skill)
+            check(f"skill in a plugin install, cwd {cwd.relative_to(base)}: refused",
+                  isinstance(got, oroot.PluginCacheOutputError), got)
+        with setting(elsewhere):
+            check("skill in a plugin install, cwd outside: the current folder", refused(skill) == elsewhere)
+
+
+def test_skill_installed_alone():
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        home = base / "home"
+        work = home / "work"
+        work.mkdir(parents=True)
+        for skills in (home / "skills", home / ".claude" / "skills"):
+            for name in ("demo", "other"):
+                (skills / name / "scripts").mkdir(parents=True)
+                (skills / name / "SKILL.md").touch()
+            skill = skills / "demo"
+            label = f"skills-only in {skills.relative_to(home)}"
+            for cwd in (work, home):
+                with setting(cwd):
+                    got = refused(skill)
+                check(f"{label}, cwd {cwd.relative_to(base)}: the current folder", got == cwd, got)
+            for cwd in (skill, skill / "scripts", skills / "other", skills / "other" / "scripts"):
+                with setting(cwd):
+                    got = refused(skill)
+                check(f"{label}, cwd inside {cwd.relative_to(skills)}: refused", is_refusal(got), got)
+            with setting(skill, env=work / "out"):
+                check(f"{label}, cwd inside the skill, variable set: the variable", refused(skill) == work / "out")
+            with setting(skill, env=""):
+                check(f"{label}, an empty variable is no permission", is_refusal(refused(skill)))
+        unzipped = work / "demo"
+        unzipped.mkdir()
+        (work / "reports").mkdir()
+        with setting(work / "reports"):
+            check("skill unzipped into a work folder, cwd beside it: the current folder",
+                  refused(unzipped) == work / "reports")
+        with setting(unzipped):
+            check("and cwd inside it: refused, by its place alone", is_refusal(refused(unzipped)))
+        (home / "cumulusci.yml").touch()  # somebody's own CumulusCI project
+        with setting(work):
+            check("a cumulusci.yml two folders up is not a clone without skills/ between them",
+                  refused(unzipped) == work)
+        # A plugin that carries skills but not this repository.
+        plugin = base / "plugins" / "cache" / "y" / "2"
+        (plugin / "skills" / "demo").mkdir(parents=True)
+        with setting(plugin):
+            check("another plugin's cache copy, cwd at its root: refused", is_refusal(refused(plugin / "skills" / "demo")))
+        with setting(work):
+            check("another plugin's cache copy, cwd outside: the current folder",
+                  refused(plugin / "skills" / "demo") == work)
+
+
 def test_verify_org_state_default():
     vos = load("vos_under_test", "scripts/verify_org_state.py")
     with TemporaryDirectory() as tmp:
@@ -249,6 +340,6 @@ def test_verify_org_state_deleted_cwd():
 
 
 if __name__ == "__main__":
-    harness = Harness("output_root", expected=23)
+    harness = Harness("output_root", expected=53)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
