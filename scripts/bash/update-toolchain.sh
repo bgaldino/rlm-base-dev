@@ -661,13 +661,13 @@ PIP_RC=0
 "${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" 2>&1 | awk '
   function flush() {
     if (!held) return
-    if (ok) print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)"
+    if (ok && n > 0) print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)"
     else printf "%s", buf
     held = 0; buf = ""
   }
-  /^ERROR: pip.s dependency resolver does not currently take into account/ { flush(); held = 1; ok = 1; buf = $0 "\n"; next }
-  held && /^cumulusci [^ ]+ requires (selenium|robotframework-seleniumlibrary)<[^,]*, but you have / { buf = buf $0 "\n"; next }
-  held && /^[^ ]+ [^ ]+ requires .*, but you have / { ok = 0; buf = buf $0 "\n"; next }
+  /^ERROR: pip.s dependency resolver does not currently take into account/ { flush(); held = 1; ok = 1; n = 0; buf = $0 "\n"; next }
+  held && /^cumulusci [^ ]+ requires (selenium|robotframework-seleniumlibrary)<[^,]*, but you have / { n++; buf = buf $0 "\n"; next }
+  held && /^[^ ]+ [^ ]+ requires / { ok = 0; buf = buf $0 "\n"; next }
   held && /^$/ { buf = buf "\n"; next }
   { flush(); print }
   END { flush() }

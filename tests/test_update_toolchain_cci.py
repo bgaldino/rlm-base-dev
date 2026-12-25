@@ -394,6 +394,28 @@ exit 0
         self.assertIn("cumulusci 4.11.0 requires selenium<4", out)
         self.assertNotIn("(expected:", out)
 
+    def test_a_not_installed_conflict_line_keeps_the_original_block(self):
+        self.record([])
+        for extra_first in (False, True):
+            lines = self.PIP_CONFLICT.splitlines(True)
+            extra = "foo 1.0 requires bar, which is not installed.\n"
+            lines.insert(3 if extra_first else 4, extra)
+            (self.tmp / "install.out").write_text("".join(lines))
+            out, _ = self.run_step(self.pipx())
+            self.assertIn("ERROR: pip's dependency resolver", out)
+            self.assertIn("foo 1.0 requires bar, which is not installed.", out)
+            self.assertIn("cumulusci 4.11.0 requires selenium<4", out)
+            self.assertNotIn("(expected:", out)
+
+    def test_a_header_with_no_conflict_lines_is_not_the_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(
+            "ERROR: pip's dependency resolver does not currently take into account all the packages "
+            "that are installed.\nSuccessfully installed selenium-4.55.0\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertNotIn("(expected:", out)
+
     def test_a_single_expected_pin_still_becomes_the_note(self):
         self.record([])
         (self.tmp / "install.out").write_text(

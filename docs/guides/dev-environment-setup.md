@@ -560,7 +560,8 @@ The script handles:
    CCI's own pins and downgrades the Robot packages even as a no-op), finds the Robot
    packages already at the repo's versions and prints no pip `ERROR`. When pip does have
    to install them it prints `ERROR: pip's dependency resolver … incompatible` for the
-   two Robot pins below, which the script replaces with one "expected" note; it exits 0.
+   two Robot pins below, which the script replaces with one "expected" note; if the block
+   holds any other conflict line, the original ERROR block is printed unchanged. It exits 0.
    `setuptools>=75.4`: snowfakery 4.x
    requires modern setuptools. The historical `<71` pin (older docs)
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI
