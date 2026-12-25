@@ -2375,25 +2375,6 @@
     }
   },
   "impacts": {
-    "AssessmentQuestion": {
-      "change": "modified",
-      "plans": [
-        "mfg/en-US/mfg-guidedselling"
-      ],
-      "fields_removed": [],
-      "fields_added": [],
-      "type_changed": [],
-      "picklist_changed": [
-        {
-          "field": "QuestionCategory",
-          "added": [
-            "Carrier Question"
-          ],
-          "removed": []
-        }
-      ],
-      "relationship_changed": []
-    },
     "AttributeBasedAdjustment": {
       "change": "modified",
       "plans": [
@@ -2847,70 +2828,6 @@
             "RecoveryFlashback",
             "SoftwareProduct"
           ]
-        }
-      ],
-      "relationship_changed": []
-    },
-    "OmniProcess": {
-      "change": "modified",
-      "plans": [
-        "mfg/en-US/mfg-guidedselling"
-      ],
-      "fields_removed": [],
-      "fields_added": [
-        "AiGeneratedDescription",
-        "EmbeddingPayload"
-      ],
-      "type_changed": [],
-      "picklist_changed": [
-        {
-          "field": "DiscoveryFrameworkUsageType",
-          "added": [
-            "GsUsageType"
-          ],
-          "removed": []
-        },
-        {
-          "field": "Type",
-          "added": [
-            "LicensingAndPermitting"
-          ],
-          "removed": [
-            "Licensing & Permitting"
-          ]
-        }
-      ],
-      "relationship_changed": []
-    },
-    "OmniProcessElement": {
-      "change": "modified",
-      "plans": [
-        "mfg/en-US/mfg-guidedselling"
-      ],
-      "fields_removed": [],
-      "fields_added": [],
-      "type_changed": [],
-      "picklist_changed": [
-        {
-          "field": "DiscoveryFrameworkUsageType",
-          "added": [
-            "GsUsageType"
-          ],
-          "removed": []
-        },
-        {
-          "field": "ParentElementType",
-          "added": [
-            "Section"
-          ],
-          "removed": []
-        },
-        {
-          "field": "Type",
-          "added": [
-            "Section"
-          ],
-          "removed": []
         }
       ],
       "relationship_changed": []

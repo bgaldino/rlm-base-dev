@@ -238,15 +238,16 @@ This is an inference from reading the Billing article list, not from a product s
 ## What the repo ships
 
 `qb-billing` loads the ledger accounts and assignment rules, plus accounting periods and
-legal entity accounting periods; it reads the legal entities that `qb-tax` creates.
+legal entity accounting periods; it reads the legal entities that `qb-tax` creates. `mfg-billing`, which no
+build loads yet, ships the same rules except the intercompany one, and the accounts they use, with the same values.
 `deploy_billing_id_settings` sets the org defaults
-[Repo: datasets/sfdmu/qb/en-US/qb-billing/README.md,
+[Repo: datasets/sfdmu/qb/en-US/qb-billing/README.md, datasets/sfdmu/mfg/en-US/mfg-billing/README.md,
 datasets/sfdmu/qb/en-US/qb-tax/README.md, billing-setup/references/shipped-billing.md].
 
 ### The filtered rules
 
 Three rules split invoice line charges on the US entity by what the line sells, and three more mirror them for credit memo lines
-[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. Each compares one formula field, `RLM_Ledger_Class__c`, with one value
+[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv, datasets/sfdmu/mfg/en-US/mfg-billing/GeneralLedgerAcctAsgntRule.csv]. Each compares one formula field, `RLM_Ledger_Class__c`, with one value
 [Repo: unpackaged/post_billing/objects, scripts/apex/activateLedgerRuleFilters.apex]:
 
 | Class | The line | Invoice line | Credit memo line | Rule |
@@ -291,10 +292,10 @@ What it does and does not show:
 - **Keep the field.** A rule whose filter names a missing field writes a `RevenueTransactionErrorLog` row and posts nothing; the line falls to the general rule, and the invoice
   shows no sign of it [Measured: 2026-12-24, 264, scratch]. The task below checks for the field first.
 
-**After every load of the billing plan, run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
-`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 16, with `billing` and `qb` on.
+**After every load of a billing plan (`qb-billing` or `mfg-billing`), run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
+`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 16, with `billing` and `qb` on. No build step loads `mfg-billing` yet, so after it run the step yourself.
 A second run changes nothing. After it writes, it reads the rules it handled and their filter rows back, and fails if one is not as intended. With
-`-o param1 check` it only reports, and `check_org_readiness` includes that report. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
+`-o param1 check` it only reports, and `check_org_readiness` includes that report when `billing` and `qb` are on. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
 reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.
 
 **The step sets three older rules Inactive.** They are `USD Invoice Line Hardware`, `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` and

@@ -154,7 +154,7 @@ changes from v4.
 - Use `;` delimiters: `Field1;Field2` (NOT `$$Field1$Field2`)
 - `$$` columns in CSVs are valid for Upsert target-record matching
 
-### v5 Bugs — only Bug 4 is live on the 5.6.4 floor
+### v5 Bugs — Bug 4 and upstream #1218 are live on the 5.6.4 floor
 
 On 5.6.4+, Upsert works: **do not** introduce `operation: Insert` + `deleteOldData: true`
 citing the fixed Bugs 1/2/3/5. Plans still carrying that pattern migrate only through the
@@ -165,6 +165,11 @@ resolves only when its parts are exactly the parent's `externalId` in the same p
 self-references and differently keyed parents fail. **Fix:** a single-field reference
 (`ParentGroup.Code`), or key the parent on those parts. `scripts/ai/check_sfdmu_layering.py`
 flags it. History and fixed versions: `skills/sfdmu-data-plans/SKILL.md` → **v5 Bugs**.
+
+**Upstream #1218 (still present, 5.8.0):** a parent whose composite key has only relationship
+fields stops the load with `Didn't understand relationship` when its child lacks one of them.
+**Fix:** key the parent on a unique direct field; keep the operation.
+`scripts/ai/check_sfdmu_layering.py` flags it (`parent-key`).
 
 ### CRITICAL — Insert + deleteOldData requires explicit approval
 
