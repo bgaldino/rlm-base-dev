@@ -432,16 +432,41 @@ reads `DefaultBillingTreatmentId` directly.
 **Guidance for large-deal demos/tests:** assign products to a `Default`-selection
 billing policy (a large-deal order targets a single legal entity anyway).
 
-**Automated workaround (large_stx builds).** When `large_stx` + `billing` are on,
-`prepare_large_stx` runs `seed_large_deal_billing_treatment`
+**Attempted workaround (large_stx builds): the treatment does not stay.** When
+`large_stx` + `billing` are on, `prepare_large_stx` runs
+`seed_large_deal_billing_treatment`
 (`scripts/apex/seedLargeDealBillingTreatment.apex`), which seeds a
 `Default`-selection **`RLM Large Deal Policy`** + an `ExcludeFromBilling = Yes`
 treatment **`RLM Large Deal - Exclude from Billing`** (no legal entity, no
 treatment items — nonbillable treatments can't have items). At activation, the
 "Prepare for Activation" action (`RLM_PreProcessOrderController.startPreprocess`)
-stamps that treatment onto every unresolved `OrderItem.BillingTreatmentId` before
-invoking `preProcessSalesTransaction`, so billing-treatment resolution is a no-op
-for large deals. Standard orders (`IsLargeDeal = false`) are untouched.
+writes that treatment onto every large-deal order item that has no
+`BillingTreatmentId`, but the reprice that the same action starts clears it when
+it saves, and preprocessing (`preProcessSalesTransaction`) then sets the ordinary
+billing treatment. (An order gets this far only with a pricing procedure that can
+price a large deal; the shipped default can't.) So the exclusion is not in force on
+those orders today, and billing-treatment resolution still runs: follow the guidance
+above. The action has not been fixed. Standard orders (`IsLargeDeal = false`) are
+untouched. [Measured: 2026-12-24, 264, 10 lines at quantity 1: every line had the
+ordinary treatment after preprocessing on two scratch builds, with and without the
+`LargeTransactionPilot` feature; the clearing itself was watched only on the build
+without it]
+
+- On 264 the platform refuses `createBillingSchedulesFromBillingTransaction` for a
+  large order anyway: "We can't process billing for such large transactions."
+  [Measured: 2026-12-24, 264, the same two scratch builds]
+- When the treatment is sent inside the reprice request itself, which the action
+  doesn't do, it was still on every line after the reprice, preprocessing and
+  activation [Measured: 2026-12-24, 264, REST only, one-time products at quantity 1:
+  two orders of 10 lines on the build without the feature and, in a separate run that
+  is not part of the build guide's 10-line comparison, one order of 1,001 lines on the
+  build with it]. Both runs used a custom pricing procedure, not the shipped default: a
+  pricing setting, a List Price element, and assignments that copy the list price into
+  `NetUnitPrice` and `TotalLineAmount`.
+
+What else works and fails for large deals is in the
+[build guide](../../../../../docs/guides/prepare-rlm-org-build-guide.md) (Large
+deals with and without the `LargeTransactionPilot` feature).
 
 ## Optimization Opportunities
 
