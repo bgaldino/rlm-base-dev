@@ -204,6 +204,9 @@ interrupt_harness() {
 trap interrupt_harness INT TERM HUP
 
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
+if [[ "$SCENARIO" == "pde" ]]; then
+  log "NOTE: on 264 a build of this shape (tfid-pde) stops at step 3. SHAPE=dev-r1 builds to the end, with a different license baseline."
+fi
 set -m
 # -u: without it, output sent to a file or a pipe shows nothing for minutes.
 # /dev/null: a background process group that read the terminal would be suspended.

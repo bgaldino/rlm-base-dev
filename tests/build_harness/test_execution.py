@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import signal
 import subprocess
@@ -126,9 +127,36 @@ def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path) -
     def closed(line: str) -> None:
         raise OSError(5, "Input/output error")
 
+    started = time.monotonic()
     with pytest.raises(OSError):
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
     assert marker.exists()
+    assert time.monotonic() - started < 15, "the command was told only after a full grace period"
+
+
+def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path) -> None:
+    """The print fails first; the wrapper script's interrupt to harness and command comes just after."""
+    marker = tmp_path / "restored"
+    pid_file = tmp_path / "pid"
+    script = (
+        "import os, signal, time\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+        "try:\n    print('ready', flush=True); time.sleep(60)\n"
+        f"finally:\n    time.sleep(3); open({str(marker)!r}, 'w').close()\n"
+    )
+
+    def interrupt_both() -> None:
+        os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGINT)
+        signal.raise_signal(signal.SIGINT)
+
+    def closed(line: str) -> None:
+        Timer(0.3, interrupt_both).start()
+        raise OSError(5, "Input/output error")
+
+    with pytest.raises(OSError):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
+    assert marker.exists(), "a second interrupt cut the command's cleanup short"
 
 
 def test_an_interrupt_that_reached_only_the_harness_is_passed_on(tmp_path) -> None:

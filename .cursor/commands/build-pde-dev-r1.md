@@ -1,5 +1,5 @@
 ---
-description: Build a Partner Development Environment (PDE) org through the build harness (the pde profile, tfid-pde shape, pde=true, billing_ui=false), or resume an interrupted build
+description: Build a Partner Development Environment (PDE) org through the build harness (the pde profile, tfid-pde shape, pde=true, billing_ui=false; on 264 it stops at step 3, SHAPE=dev-r1 does not), or resume an interrupted build
 ---
 
 # Build PDE org (`pde` profile, through the build harness)

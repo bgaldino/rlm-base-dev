@@ -26,6 +26,8 @@ def make_run_id() -> str:
 
 # How long an interrupted command gets to clean up after itself before the next, harder signal.
 INTERRUPT_GRACE_SECONDS = 30.0
+# How long an output error waits for an interrupt that is already on its way (see below).
+OUTPUT_ERROR_GRACE_SECONDS = 2.0
 
 
 @contextmanager
@@ -40,18 +42,20 @@ def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[N
     its cleanup short, so on an interrupt the command first gets a grace period undisturbed. An
     interrupt sent to the harness alone (``kill -INT <pid>``) looks the same from here, so the
     command hears of that one only after the grace period; it then gets a second one before it is
-    killed. Any other error, such as a failed print to a closed terminal, never reached the
-    command, so it is told at once.
+    killed.
+
+    Any other error, such as a failed print to a closed terminal, says nothing to the command, so
+    it is interrupted soon. Not at once: when a terminal closes, the wrapper script's interrupt to
+    both of them is often a moment behind the failed print, and it counts as the one interrupt.
 
     Only the command itself is signalled and waited for. A process it started can outlive it.
     """
     try:
         yield
     except BaseException as error:
-        told = not isinstance(error, KeyboardInterrupt)
-        if told:
-            process.send_signal(signal.SIGINT)
-        deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
+        interrupted = isinstance(error, KeyboardInterrupt)
+        told = False  # Whether this function has interrupted the command.
+        deadline = time.monotonic() + (INTERRUPT_GRACE_SECONDS if interrupted else OUTPUT_ERROR_GRACE_SECONDS)
         while process.poll() is None:
             try:
                 process.wait(timeout=max(0.0, deadline - time.monotonic()))
@@ -63,7 +67,10 @@ def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[N
                     told = True
                 deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
             except KeyboardInterrupt:
-                pass  # Already stopping: a second Ctrl-C does not cut the wait short.
+                # A second Ctrl-C does not cut the wait short.
+                if not (interrupted or told):
+                    interrupted = True
+                    deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
         raise
 
 

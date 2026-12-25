@@ -104,6 +104,7 @@ def test_a_build_runs_the_profile_through_the_harness_and_keeps_the_org(repo: Pa
     assert result.returncode == 0, result.stderr
     assert args[:3] == ["-u", "scripts/build_harness/harness.py", "run"]
     assert args[args.index("--scenario") + 1] == "pde"
+    assert "stops at step 3" in result.stdout
     assert "--keep-orgs" in args
     assert args[-1] == "--skip-validate"
     assert re.fullmatch(r"pde-\d{14}-\d+", args[args.index("--run-id") + 1])

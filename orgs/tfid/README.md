@@ -51,7 +51,7 @@ ID changes, confirm the `instance` value with it.
 |-------|----------|
 | External (trials, partner and customer orgs) | `ent-sb0`, `ent-r0` or `ent-r1`, by the release cluster you need |
 | Internal (qbranch and qbrix orgs) | `tfid-cdo` (or `tfid-cdo-rlm`, only while a black-tab addition is pending; refresh its ID first) |
-| PDE | `tfid-pde` (a Trialforce snapshot) or the external `dev-r1` standard scratch config |
+| PDE | `tfid-pde` (a Trialforce snapshot; on 264 its build stops at step 3) or the external `dev-r1` standard scratch config |
 
 External builds use standard scratch configs, not TFID snapshots:
 
