@@ -652,7 +652,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>A quote line without a net unit price: the quote has not been priced, so the agreement would have no price either.</description>
+        <description>A quote line without a net unit price. The agreement product would silently get the list price instead.</description>
         <name>Get_Unpriced_Quote_Line</name>
         <label>Get Unpriced Quote Line</label>
         <locationX>0</locationX>
@@ -941,7 +941,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>Quote_Not_Priced_Error_Message</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because the quote is not priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote line {!Get_Unpriced_Quote_Line.RLM_MFG_Product_Name_formula__c} has no net unit price. Nothing was saved. Price the quote, then try again.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because a quote line is not priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote line {!Get_Unpriced_Quote_Line.RLM_MFG_Product_Name_formula__c} has no net unit price. Nothing was saved. If this is a new sale, price the quote and try again. If the line renews or changes an existing asset, its price may be on the quote line details, which this flow does not read; do not reprice that quote after its order is activated.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
