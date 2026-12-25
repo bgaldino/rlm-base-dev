@@ -80,8 +80,10 @@ public with sharing class RLM_MFG_QuoteLineGraph {
     }
 
     // A term line needs an end date, and gets one pricing term of its selling model: the price book
-    // price is the price of that term. An evergreen line has only a start date, and a one-time line
-    // has neither, so the start date is read only when a line needs it.
+    // price is the price of that term. An evergreen line has only a start date. Both are billed once in
+    // each pricing term unit: the platform refuses them without a billing frequency, and one that differs
+    // from the unit needs a billing treatment. A one-time line has none of these, so the start date is
+    // read only when a line needs it.
     @TestVisible
     private static List<RevSalesTrxn.RecordMapWrapper> periodFields(ProductSellingModel model, String startDateText) {
         List<RevSalesTrxn.RecordMapWrapper> fields = new List<RevSalesTrxn.RecordMapWrapper>();
@@ -91,11 +93,13 @@ public with sharing class RLM_MFG_QuoteLineGraph {
         Date startDate = toDate(startDateText);
         fields.add(field('StartDate', String.valueOf(startDate)));
         fields.add(field('PeriodBoundary', 'Anniversary'));
+        String unit = model.PricingTermUnit;
+        fields.add(field('BillingFrequency', unit == 'Months' ? 'Monthly' : unit));
         if (model.SellingModelType == 'TermDefined') {
             Integer term = model.PricingTerm == null ? 1 : Integer.valueOf(model.PricingTerm);
-            Date endDate = model.PricingTermUnit == 'Weekly'
+            Date endDate = unit == 'Weekly'
                 ? startDate.addDays(7 * term)
-                : startDate.addMonths(term * MONTHS_PER_UNIT.get(model.PricingTermUnit));
+                : startDate.addMonths(term * MONTHS_PER_UNIT.get(unit));
             fields.add(field('EndDate', String.valueOf(endDate.addDays(-1))));
         }
         return fields;

@@ -140,6 +140,7 @@ private class RLM_MFG_QuoteLineGraphTest {
         Assert.areEqual(String.valueOf(oneTime.Id), lines[0].get('Product2Id'), 'The order of the products is kept.');
         Assert.isFalse(lines[0].containsKey('StartDate'), 'A one-time line has no dates.');
         Assert.isFalse(lines[0].containsKey('PeriodBoundary'));
+        Assert.isFalse(lines[0].containsKey('BillingFrequency'));
         Assert.areEqual(START, lines[1].get('StartDate'));
         Assert.areEqual('Anniversary', lines[1].get('PeriodBoundary'));
         Assert.isFalse(lines[1].containsKey('EndDate'), 'An evergreen line has no end date.');
@@ -162,6 +163,8 @@ private class RLM_MFG_QuoteLineGraphTest {
                     PricingTerm = Integer.valueOf(parts[0]), PricingTermUnit = parts[1]),
                 '2027-01-15'));
             Assert.areEqual(endDateByTerm.get(term), fields.get('EndDate'), 'End date for a term of ' + term);
+            Assert.areEqual(parts[1] == 'Months' ? 'Monthly' : parts[1], fields.get('BillingFrequency'),
+                'Billed once in each pricing term unit.');
         }
     }
 
@@ -169,7 +172,8 @@ private class RLM_MFG_QuoteLineGraphTest {
     @isTest
     static void startDate_isReadOnlyForALineThatNeedsOne() {
         ProductSellingModel oneTime = new ProductSellingModel(SellingModelType = 'OneTime');
-        ProductSellingModel evergreen = new ProductSellingModel(SellingModelType = 'Evergreen');
+        ProductSellingModel evergreen = new ProductSellingModel(
+            SellingModelType = 'Evergreen', PricingTerm = 1, PricingTermUnit = 'Months');
         Assert.areEqual(0, RLM_MFG_QuoteLineGraph.periodFields(oneTime, 'January 5, 2027').size());
         Assert.areEqual('2027-01-05',
             toMap(RLM_MFG_QuoteLineGraph.periodFields(evergreen, '2027-1-5')).get('StartDate'),
