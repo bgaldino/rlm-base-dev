@@ -9,7 +9,7 @@ metadata:
   area: transactions
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
-  version: "1.3.2"
+  version: "1.3.3"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "workstation"

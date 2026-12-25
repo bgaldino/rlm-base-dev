@@ -52,7 +52,9 @@ Exit codes (orchestrate):
        version, is reported and does not stop the command
 A failed Apex run, or a failed count of the journals or the jobs, raises ApexRunError
 rather than being reported as success. Python then exits 1 too, with a traceback and no
-"not ready" line: read the error before you run the command again.
+"not ready" line: read the error before you run the command again. A read that only
+describes what the org shows (the lists of jobs and paused runs, the subscriber) does not
+end the command: it prints "could not read ..." and the exit code stays what it was.
 """
 import argparse
 import datetime
@@ -575,8 +577,8 @@ def print_resume_subscriber(org):
         print("  no subscriber to BatchJobStatusChangedEvent, which resumes them, is visible "
               "to this user.")
     for row in rows:
-        # Text fields, and not always an event number. (On 264 Position and Tip held the
-        # same values as numbers.)
+        # Text fields, and not always an event number. Position and Tip held the same
+        # values as numbers. [Measured: 2026-12-25, 264, two Enterprise scratch orgs]
         at, newest = row["LastProcessed"], row["LastPublished"]
         print(f"  {row['Name']}: {row['Status']}, at event {at}, newest event {newest}")
         if str(at).isdigit() and str(newest).isdigit() and int(at) < int(newest):
@@ -766,6 +768,9 @@ def cmd_orchestrate(args):
                         # Exit 2, NOT 0. Journals still Pending means the run did not do
                         # what this command promises; reporting success would let
                         # automation treat a stranded orchestration as a good build.
+                        # This compares counts, not records: if the job cleared these
+                        # journals while the same number of new ones arrived, the count is
+                        # unchanged and this reports a stall that is not one.
                         print_stall(org, left)
                         return 2
                     if left:
