@@ -75,7 +75,7 @@ The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the 
 
 A fact that holds 0 keeps it until it is saved again. Reloading the plan does not do that: the load finds nothing to update, so
 it does not save the fact. How to find such facts and save them:
-[steps 5 and Reading it back](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
+[step 5, and Reading it back](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
 
 ## Reloading
 

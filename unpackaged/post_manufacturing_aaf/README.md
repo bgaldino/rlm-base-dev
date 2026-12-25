@@ -5,7 +5,7 @@ A forecast by product category and product for Manufacturing accounts, with two 
 The flow deploys the four folders one at a time, in this order:
 
 1. `fields` (`deploy_post_manufacturing_aaf_fields`): three custom fields on `AdvAccountForecastFact` (`Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
-2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing. A user with `RLM_MFG_scratch` can delete facts all the same: on a scratch org, `ObjectPermissions` showed delete on the object for that group (264, 2026-12-25). It comes from the platform's sets in the group, not from a file here. The flow then assigns it to the running user.
+2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing. A user with `RLM_MFG_scratch` can delete facts all the same: on a scratch org, `ObjectPermissions` showed delete on the object for that group (264, 2026-12-25). It comes from the platform's sets in the group, not from a file here. The flow then assigns `MFG_AAF` to the running user.
 3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `Category` dimension, read from `ProductCategory`.
 4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
 
@@ -30,7 +30,7 @@ Measured that day on a scratch org (264):
 | July to September 2027 | `FQ1 FY 2026` | `FQ3 FY 2030` | 4 |
 | October to December 2027 | `FQ2 FY 2026` | `FQ4 FY 2030` | 5 |
 
-After a load in 2027 or later, check the earliest quarters: the second query under [Reading it back](#reading-it-back) must return 0.
+After a load in 2027 or later, check the earliest quarters: the second query under [Reading it back](#reading-it-back) must return 0. If it does not after a fresh load, those quarters are outside the range, and saving the facts again does not help.
 
 ## An org that already has the set with another range
 
