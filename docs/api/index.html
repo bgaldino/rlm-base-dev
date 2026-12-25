@@ -1167,8 +1167,8 @@ const DOMAINS = {
       {
         id: 'txn-promotions', title: 'Promotions API',
         endpoints: [
-          { method:'GET, POST, PUT', path:'/global-promotions-management/promotions (POST); /global-promotions-management/promotions/{promotionId} (GET, PUT)', title:'Create Promotions', version:'66.0',
-            desc:'Create, retrieve, or update a Unified Promotion — including promotionDetails (eligibility, limits, rule library) and rules (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.'}
+          { method:'GET, POST, PUT', path:'/global-promotions-management/promotions', title:'Create Promotions', version:'66.0',
+            desc:'POST uses this path; GET and PUT append /{promotionId}. Create, retrieve, or update a Unified Promotion — including promotionDetails (eligibility, limits, rule library) and rules (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.'}
         ]
       },
       {
@@ -1388,7 +1388,7 @@ const DOMAINS = {
       {
         id: 'bill-refund-credit-memo', title: 'Refund Credit Memo',
         endpoints: [
-          { method:'POST', path:'/revenue/billing/refunds/unreferenced-refunds/actions/process', title:'Refund Credit Memo', version:'68.0', desc:'Initiate a refund against a credit memo. Locks the credit memo, calls the Commerce Refund API, and applies the refund inline (sync) or defers until the payment gateway event is received (async).', fields:[{name:'appliedToId', type:'String', req:true, desc:'ID of the credit memo the refund is applied to.'},{name:'refundAmount', type:'Double', req:true, desc:'Must be > 0 and not exceed the credit memo remaining balance.'},{name:'paymentMethodId', type:'String', req:true, desc:'Must reference a valid, active payment method.'},{name:'refundReason', type:'String', req:true, desc:'Reason for the refund.'},{name:'currencyIsoCode', type:'String', req:false, desc:'Required if multi-currency is enabled; must match the credit memo currency.'},{name:'refundNotes', type:'String', req:false, desc:'Notes for the refund. An earlier live call that sent it was rejected with JSON_PARSER_ERROR, on an org since upgraded; unconfirmed, not remeasured as of 2026-12-24.'}] }
+          { method:'POST', path:'/revenue/billing/refunds/unreferenced-refunds/actions/process', title:'Refund Credit Memo', version:'68.0', desc:'Initiate a refund against a credit memo. Locks the credit memo, calls the Commerce Refund API, and applies the refund inline (sync) or defers until the payment gateway event is received (async).', fields:[{name:'appliedToId', type:'String', req:true, desc:'ID of the credit memo the refund is applied to.'},{name:'refundAmount', type:'Double', req:true, desc:'Must be > 0 and not exceed the credit memo remaining balance.'},{name:'paymentMethodId', type:'String', req:true, desc:'Must reference a valid, active payment method.'},{name:'refundReason', type:'String', req:true, desc:'Reason for the refund.'},{name:'currencyIsoCode', type:'String', req:false, desc:'Required if multi-currency is enabled; must match the credit memo currency.'},{name:'refundNotes', type:'String', req:false, desc:'Notes for the refund. A live call that sent it was refused with HTTP 400 JSON_PARSER_ERROR (Unrecognized field) [Measured: 2026-11-28, 264, scratch org]; not remeasured on a current org, so leave it out until it is.'}] }
         ]
       }
     ]

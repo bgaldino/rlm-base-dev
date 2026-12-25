@@ -22,8 +22,8 @@ Draft once Active or Inactive. [Dev guide: sforce-api-objects-productsellingmode
 **Pricing basis.** The Subscription price element multiplies unit price × quantity ×
 pricing term count; the Proration element supplies the count on the lines that reach it
 (in the shipped procedure, Term Defined lines, and Evergreen lines with partial proration on and a
-transient end date); the other lines take a constant (One Time 0, Evergreen with no transient end
-date 1). So a list price is *per pricing term unit*: a Term Annual model with 1 Annual prices per year. [Repo: pricing-setup/references/proration-and-selling-models.md]
+transient end date); the other lines take a constant (One Time 0; Evergreen 1 when it has no transient end
+date or partial proration is off). So a list price is *per pricing term unit*: a Term Annual model with 1 Annual prices per year. [Repo: pricing-setup/references/proration-and-selling-models.md]
 Pick the term unit you want to quote in, not the billing frequency.
 
 **Trade-off of offering several models on one product:** each model needs its own price

@@ -158,10 +158,10 @@ A co-termed add joins three rules; each stays with its owner:
   remaining term)? The quote counts an evergreen line for a pricing term count, not the
   term. Where the count comes from depends on the line. Salesforce Pricing Setup's Evergreen
   default is used only by a line that reaches the Proration step: an Evergreen line with partial
-  proration on and a transient end date [Platform behaviour, traced]. The shipped default
-  procedure assigns a constant count of 1 to an Evergreen line with no transient end date [Repo:
+  proration on and a transient end date [Platform behaviour, traced; Help: `ind.pricing_configure_proration_settings`]. The shipped default
+  procedure assigns a constant count of 1 to an Evergreen line with no transient end date or with partial proration off [Repo:
   `force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml`].
-  [Help: `ind.pricing_configure_proration_settings`] No Evergreen line was priced to test whether the
+  No Evergreen line was priced to test whether the
   page value changes a line that reaches the Proration step. [Open: price one at two values of the
   Evergreen field] Which one gave the measured one-period credit wasn't traced; the lines are in
   [proration and selling models](../../pricing-setup/references/proration-and-selling-models.md#how-pricing-uses-it). Before comparing, divide the
