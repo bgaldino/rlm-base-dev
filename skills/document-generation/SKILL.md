@@ -134,7 +134,7 @@ success line is not the check.
   Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
   with the new version `Draft`, `IsActive` false and the earlier rows untouched. Activating the new version with
   `docgen_template_manage.py activate <name> --org <alias> --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
-  `Active`/true and N `Archived`/false; `activate_docgen_templates` sets only
+  `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex`) sets only
   `IsActive`; the same update in `activate_mfg_docgen_templates` gave the same result [Measured: 2026-12-25, 264, scratch org]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
   must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `references/template-lifecycle-and-testing.md`.

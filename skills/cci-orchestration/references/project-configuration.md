@@ -1,7 +1,7 @@
-# `cumulusci.yml` in this project: orgs, common flags, anchors and task classes
+# `cumulusci.yml` in this project: orgs, common flags, anchors, task names and task classes
 
 Part of the `cci-orchestration` skill ([`SKILL.md`](../SKILL.md)). Read this to find a scratch org config, what a common flag does, an
-anchor's name, or the task class that already does a job. The generated references list every task, flow and flag.
+anchor's name, how to name a task, or the task class that already does a job. The generated references list every task, flow and flag.
 
 ## Scratch org definitions
 
@@ -52,6 +52,18 @@ The file uses YAML anchors (`&name`) extensively for:
 - **Sleep durations** (`&sleep_default`)
 
 These anchors are referenced with `*name` in task/flow options.
+
+## Task names
+
+Custom task definitions use this naming convention:
+- `insert_qb_{plan}_data` / `insert_quantumbit_{plan}_data` — load a data plan
+- `delete_qb_{plan}_data` / `delete_quantumbit_{plan}_data` — delete plan data
+- `extract_qb_{plan}_data` — extract from org to CSV
+- `test_qb_{plan}_idempotency` — idempotency test
+- `activate_{thing}` — run Apex activation script
+- `deploy_*` — deploy metadata bundles
+- `refresh_dt_*` — refresh decision tables
+- `manage_*` — comprehensive management tasks (list, query, activate, etc.)
 
 ## Custom task classes
 
