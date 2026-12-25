@@ -220,11 +220,13 @@ makes the command look at the jobs:
   seconds from the first orchestration call, 900 (15 minutes) by default; the last look can add one
   quiet window. At the limit it exits
   `1` and names the jobs still running, if any. Check them, and run the command again when none is running.
-- **No job is running, and none started across `--quiet-window`:** it exits `2`.
+- **No job is running, and none started across `--quiet-window`:** it exits `2`. For journals behind a
+  closed period that took about 10 and a half minutes, because the run's own jobs have to finish first
+  [Measured: 2026-12-25, 264, two runs on one Developer shape scratch org].
 
-The summary job took 3 minutes 59 seconds to 4 minutes 28 seconds in three runs on one org, and at
+The summary job took 3 minutes 59 seconds to 4 minutes 32 seconds in five runs on one org, and at
 most 5 minutes 32 seconds to 6 minutes 9 seconds in four runs on another, with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264,
-seven runs on two scratch orgs, Enterprise and Developer shape]. How the time grows with more usage is not measured, so raise `--max-wait` for a
+nine runs on two scratch orgs, Enterprise and Developer shape]. How the time grows with more usage is not measured, so raise `--max-wait` for a
 large load. The limit does not cover the rating jobs that follow; `--passes` and `--interval` do.
 
 ### When orchestrate reports a stall

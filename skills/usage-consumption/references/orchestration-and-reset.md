@@ -42,7 +42,7 @@ pending), so confirm before verifying
 
 **Before it calls a stall** (exit `2`) it asks whether a job is running. Journals stay `Pending`
 until the summary job is nearly done, and that job can outlast three passes: about 4 to 6 minutes in
-seven runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, two scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
+nine runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, two scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
 more orchestration, up to `--max-wait` seconds from the first call (default 900; `--passes` and `--interval` do not
 limit this wait), then exits `1` and
 names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
