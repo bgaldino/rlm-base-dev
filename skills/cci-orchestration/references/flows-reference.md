@@ -731,7 +731,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
    - `api_names`: `['RLM_AssetLifecycleActions']`
 18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit and not project_config.project__custom__badger`
-19. **task** `deploy_quantumbit_analytics_settings`  `when: project_config.project__custom__quantumbit and project_config.project__custom__analytics`
+19. **task** `deploy_post_analytics_settings`  `when: project_config.project__custom__analytics`
 20. **task** `deploy_post_badger`  `when: project_config.project__custom__badger`
 
 ---

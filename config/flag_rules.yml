@@ -5,7 +5,7 @@
 #   when      every flag listed has this value: the rule applies
 #   needs     every flag listed must then have this value
 #   fails_at  <flow>/<task>: the step that fails, or that is skipped (for a decided rule, the first step it is about)
-#   basis     measured (a build failed this way) | derived (read from the repository) | decided (a choice)
+#   basis     measured (a build, or the org it made, failed this way) | derived (read from the repository) | decided (a choice)
 #
 # Fix the build before adding a rule: a rule is for a pair of flags that nobody needs apart.
 # A rule can be overridden by name with project.custom.flag_rules_allow.
@@ -218,3 +218,13 @@ rules:
       The manufacturing constraint models will be imported without the post_constraints bundle
       (settings, fields and triggers), its permission set and the context change, which need
       constraints on. Whether the models then work is not known.
+
+  - id: rating-needs-analytics
+    severity: warning
+    when: {rating: true}
+    needs: {analytics: true}
+    fails_at: prepare_quantumbit/deploy_post_analytics_settings
+    basis: measured
+    message: >-
+      The org will refuse the usage summary jobs, so recorded usage will not be rated: they need
+      Data Pipelines, which analytics turns on.
