@@ -33,6 +33,7 @@
     { "path": "unpackaged/post_large_stx" },
     { "path": "unpackaged/post_large_stx_settings" },
     { "path": "unpackaged/post_manufacturing/flows_and_actions" },
+    { "path": "unpackaged/post_manufacturing_aaf" },
     { "path": "unpackaged/post_manufacturing_core" },
     { "path": "unpackaged/post_manufacturing_docgen" },
     { "path": "unpackaged/post_manufacturing_settings" },

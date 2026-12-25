@@ -903,7 +903,7 @@ CHECKS = [
     dict(
         name="aaf_tasks",
         cmd=["python", "tests/test_aaf_tasks.py"],
-        # The mfg-aaf load resolves every parent before SFDMU deletes anything and reads the facts
+        # The mfg-aaf load resolves every parent before SFDMU loads anything and reads the facts
         # back; the category fix refuses an extraction it cannot settle. Runs the shipped plan.
         triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_aaf_category_fix.py",
                   "tasks/rlm_sfdmu.py", "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py",

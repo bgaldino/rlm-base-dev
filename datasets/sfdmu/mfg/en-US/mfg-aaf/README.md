@@ -10,22 +10,22 @@
 
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
-| 1 | Account | 1 | Readonly | Name | 4 |
-| 2 | Product2 | 1 | Readonly | StockKeepingUnit | 316 |
-| 3 | ProductCategory | 1 | Readonly | Code | 29 |
-| 4 | Period | 1 | Readonly | FullyQualifiedLabel | 170 |
-| 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | 3 |
-| 6 | AdvAcctForecastSetPartner | 1 | Insert | Name | 1 |
-| 7 | AdvAccountForecastFact | 1 | Insert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 80 |
+| 1 | Account | 1 | Readonly | Name | — |
+| 2 | Product2 | 1 | Readonly | StockKeepingUnit | — |
+| 3 | ProductCategory | 1 | Readonly | Code | — |
+| 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
+| 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | — |
+| 6 | AdvAcctForecastSetPartner | 1 | Upsert | Name | 1 |
+| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 80 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
-Account.csv                              # 4 records
-Product2.csv                             # 316 records
-ProductCategory.csv                      # 29 records
-Period.csv                               # 170 records
-AdvAccountForecastSet.csv                # 3 records
 AdvAcctForecastSetPartner.csv            # 1 record
 AdvAccountForecastFact.csv               # 80 records
 ```

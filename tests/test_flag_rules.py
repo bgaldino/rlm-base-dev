@@ -108,6 +108,13 @@ class Check(unittest.TestCase):
                     found = [name for name in ids(fr.check(flags).warnings) if "constraint-models" in name]
                     self.assertEqual(found, wanted if data else [])
 
+    def test_account_forecasting_needs_the_manufacturing_core_and_data(self):
+        aaf = {**CUSTOM, "mfg": True, "mfg_core": True, "mfg_aaf": True, "dro": False}
+        self.assertEqual(fr.report(fr.check(aaf)), "")
+        for flag in ("mfg", "mfg_core"):
+            with self.subTest(flag):
+                self.assertEqual(ids(fr.check({**aaf, flag: False}).errors), ["mfg-aaf-needs-mfg"])
+
     def test_product_search_without_product_data_gives_a_warning(self):
         flags = {**CUSTOM, "qb": False, "mfg": False, "index_and_search": True}
         self.assertIn("search-needs-data", ids(fr.check(flags).warnings))
@@ -230,8 +237,8 @@ class Wiring(unittest.TestCase):
         }
         own = {*slots, "deploy_post_mfg_images", "apply_context_mfg"}
         plans = {name for name, task in CCI["tasks"].items()
-                 if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson"))}
-        self.assertEqual(plans, set(slots))
+                 if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson")) and name.startswith("insert_")}
+        self.assertEqual(plans, {*slots, "insert_mfg_aaf_data"}, "mfg_aaf loads the last one")
         for load in slots:  # insert_mfg_pcm_data loads mfg-pcm
             options = CCI["tasks"][load]["options"]
             self.assertEqual(Path(options["pathtoexportjson"]).name, load[7:-5].replace("_", "-"))
@@ -480,6 +487,33 @@ class Wiring(unittest.TestCase):
         self.assertEqual(mapped(transform), sorted(
             (name, name, "Currency" if name == "Items:Price" else "") for name, _, _ in fields))
 
+    def test_account_forecasting_only_adds_its_steps_in_order_after_what_they_need(self):
+        forecast = [  # the forecast set names the dimension, which names a field; the load needs all of it
+            ("deploy_post_manufacturing_aaf_fields", None), ("deploy_post_manufacturing_aaf_permissions", None),
+            ("assign_permission_sets", ["MFG_AAF"]), ("deploy_post_manufacturing_aaf_dim_source", None),
+            ("deploy_post_manufacturing_aaf_forecast_set", None), ("insert_mfg_aaf_data", None)]
+
+        def build(**flags):
+            return [(task, options.get("api_names"), options.get("access_set")) for task, when, options in steps()
+                    if runs(when, {**CUSTOM, **flags})]
+        for qb in (False, True):
+            with self.subTest(qb=qb):
+                flags = {"mfg": True, "mfg_core": True, "qb": qb}
+                without, ran = build(**flags), build(**flags, mfg_aaf=True)
+                added = [step for step in ran if step[:2] in forecast]
+                self.assertEqual([step[:2] for step in added], forecast)
+                self.assertEqual([step for step in ran if step not in added], without)
+                order = [(task, access) for task, _, access in ran]
+                for earlier in (("deploy_post_manufacturing_settings", None), ("assign_org_access", "mfg_core_groups"),
+                                ("insert_mfg_pcm_data", None)):
+                    self.assertLess(order.index(earlier), order.index((forecast[0][0], None)), earlier)
+        for name in (None, *(flag for flag in FLAGS if flag != "mfg_aaf")):
+            flags = {"mfg": True, "mfg_core": True, **({name: not CUSTOM[name]} if name else {})}
+            self.assertFalse([step for step in build(**flags) if step[:2] in forecast], f"{name} flipped")
+        folders = [CCI["tasks"][task]["options"]["path"] for task, _ in forecast if task.startswith("deploy_")]
+        self.assertEqual(sorted(folders), sorted(str(folder.relative_to(REPO)) for folder in
+                                                 (REPO / "unpackaged/post_manufacturing_aaf").iterdir() if folder.is_dir()))
+
     def test_data_pipelines_follow_the_analytics_flag_alone(self):
         """Every brand gets the setting. An earlier build with analytics off was refused it."""
         task = "deploy_post_analytics_settings"
@@ -549,6 +583,7 @@ NOT_SCANNED = {
     "sample-data-needs-data": "the sample accounts' currencies are records of the pricing data",
     "mfg-docgen-needs-docgen": "the library is made by a task, and the scan does not read document templates",
     "mfg-needs-mfg-core": "the plan names the flows in its CSV files, which the scan does not read",
+    "mfg-aaf-needs-mfg": "the forecast objects are the platform's, and the product codes are in the plan's CSV files",
     "q3-needs-qb": "a decision about what q3 means; nothing fails",
     "badger-without-quantumbit": "a choice of one brand; both bundles deploy, and the second one's logos do not show",
     "billing-ui-needs-billing": "Dispute, the object the pages lack, is the platform's: no file here ships it",

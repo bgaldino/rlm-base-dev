@@ -450,6 +450,8 @@ The following table shows the sequence of all permission-related steps across th
 | 30.2 | `prepare_manufacturing` > `deploy_post_manufacturing_core` | Deploy the `RLM_MFG_RCA` set and the `RLM_MFG_scratch` PSG | `mfg_core` |
 | 30.3 | `prepare_manufacturing` > `recalculate_permission_set_groups` | Recalculate `RLM_MFG_scratch` (set `mfg_core_groups`) | `mfg_core` |
 | 30.4 | `prepare_manufacturing` > `assign_org_access` | `RLM_MFG_scratch` PSG (running user) | `mfg_core` |
+| 30.10 | `prepare_manufacturing` > `deploy_post_manufacturing_aaf_permissions` | Deploy the `MFG_AAF` set | `mfg_aaf` |
+| 30.11 | `prepare_manufacturing` > `assign_permission_sets` | `MFG_AAF` (running user) — the three custom fields on the forecast facts. Writing the facts also takes the license in `RLM_MFG_scratch` | `mfg_aaf` |
 | 36.3 | `prepare_mcp` > `assign_permission_sets` | `RLM_McpSalesTransactions` (running user) — class access to `RLM_CloneSalesTransaction` only, so a non-admin user authorized on the MCP server can call the CLASSIC-bound clone tool. Every other MCP user needs it assigned separately (`sf org assign permset --on-behalf-of`) | `mcp` + `mcp_custom_server` |
 
 ---
@@ -726,6 +728,7 @@ longer be needed for the batch create; nothing watches for this.
 | `prm` + `prm_exp_bundle` + `tso` | -- | -- | `RLM_PRM` |
 | `agents` | -- | Copilot (2) | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` |
 | `mfg_core` | -- | `RLM_MFG_scratch` | -- |
+| `mfg_aaf` | -- | -- | `MFG_AAF` |
 | `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` | `BillingAdvancedExpCloudUserPsl` (sample portal user) | -- | `BillingExperienceCloudUser` (sample portal user) |
 
 ---

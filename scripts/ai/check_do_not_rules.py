@@ -65,11 +65,8 @@ POST_UX_LOCAL = {"drift_report.json", "retrieve_scope.json"}
 MANIFEST = "assembly_manifest.json"
 
 # (export.json path, object API name) pairs that carry Insert + deleteOldData with approval.
-APPROVED_INSERT_DELETE = {
-    # Both predate this check (todo 532): the mfg-aaf forecast facts reload in full.
-    ("datasets/sfdmu/mfg/en-US/mfg-aaf/export.json", "AdvAcctForecastSetPartner"),
-    ("datasets/sfdmu/mfg/en-US/mfg-aaf/export.json", "AdvAccountForecastFact"),
-}
+# None since mfg-aaf moved to Upsert (2026-12-25).
+APPROVED_INSERT_DELETE = set()
 
 # tasks/rlm_community.py's placeholder_email default, which the patch task swaps at deploy time.
 NETWORK_PLACEHOLDER = "rlm-network-sender@example.com"

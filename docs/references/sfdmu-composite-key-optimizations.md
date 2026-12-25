@@ -107,7 +107,7 @@ Consult each plan's `export.json` and README for its full object list and load s
 | Strategy | Objects |
 |----------|---------|
 | Upsert without `deleteOldData` (keys vary) | Examples: UnitOfMeasure (`UnitCode`), UsageResource (`Code`) and ProductUsageResource (`Product.StockKeepingUnit;UsageResource.Code`) in qb-rating; ProductUsageResourcePolicy and ProductUsageGrant (`ProductUsageResourceId`, resolved per org) in qb-rating-entitlements; FulfillmentWorkspace (`Name`) and FulfillmentWorkspaceItem (`FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name`) in qb-dro; every qb-pricing adjustment, entry and cost object; PriceBookRateCard, RateCardEntry and RateAdjustmentByTier in qb-rates |
-| Upsert with `deleteOldData: true` (deletes before loading) | None in the qb plans, nor in mfg-dro (todo 111) |
+| Upsert with `deleteOldData: true` (deletes before loading) | None |
 
 ### Known limitations (v5)
 

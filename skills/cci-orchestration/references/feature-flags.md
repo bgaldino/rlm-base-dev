@@ -4,6 +4,7 @@
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
 **51 feature flags**, **92 configuration values**, **28 YAML anchors** under `project.custom`.
+**51 feature flags**, **93 configuration values**, **29 YAML anchors** under `project.custom`.
 
 ---
 
@@ -45,7 +46,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 20 flow step(s) |
+| `mfg` | `False` | 21 flow step(s) |
+| `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
@@ -318,6 +320,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_manufacturing` step 6 → `apply_context_mfg`
 - `prepare_manufacturing` step 7 → `insert_mfg_dro_data`
 - `prepare_manufacturing` step 8 → `update_product_fulfillment_decomp_rules`
+- `prepare_manufacturing` step 14 → `insert_mfg_aaf_data`
 - `prepare_billing` step 4 → `insert_mfg_billing_data`
 - `prepare_billing` step 6 → `create_sequence_policies`
 - `prepare_billing` step 18 → `activate_ledger_rule_filters`
@@ -332,6 +335,15 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
+
+### `mfg_aaf` (default: `False`)
+
+- `prepare_manufacturing` step 9 → `deploy_post_manufacturing_aaf_fields`
+- `prepare_manufacturing` step 10 → `deploy_post_manufacturing_aaf_permissions`
+- `prepare_manufacturing` step 11 → `assign_permission_sets`
+- `prepare_manufacturing` step 12 → `deploy_post_manufacturing_aaf_dim_source`
+- `prepare_manufacturing` step 13 → `deploy_post_manufacturing_aaf_forecast_set`
+- `prepare_manufacturing` step 14 → `insert_mfg_aaf_data`
 
 ### `mfg_core` (default: `False`)
 
@@ -665,6 +677,7 @@ Non-boolean scalar values under `project.custom` used as YAML anchors for contex
 | `fulfillment_asset_context_name` | `RLM_FulfillmentAssetContext` |
 | `generator_set_constraints_data_dir` | `datasets/constraints/mfg/genSet` |
 | `locale` | `en_US` |
+| `mfg_aaf_dataset` | `datasets/sfdmu/mfg/en-US/mfg-aaf` |
 | `mfg_billing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-billing` |
 | `mfg_dro_dataset` | `datasets/sfdmu/mfg/en-US/mfg-dro` |
 | `mfg_pcm_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pcm` |
@@ -912,6 +925,12 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_LargeSalesTransaction`
+
+### `ps_mfg_aaf`
+
+*1 items:*
+
+- `MFG_AAF`
 
 ### `ps_persona_sales_rep`
 

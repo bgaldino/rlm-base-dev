@@ -259,7 +259,7 @@ alignment doesn't drop the extra key part.
 |---|---|---|
 | `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` or `mfg` on, reload every shape afterwards |
 | `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
-| mfg plans | 3 `Insert` declarations: two in mfg-aaf, which also set `deleteOldData`, and one in mfg-configflow | converted with the mfg series (todo 327 for mfg-aaf). mfg-pricing's seven `Insert` declarations moved to `Upsert`, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete (todo 111), as qb-dro had (todo 326) |
+| mfg plans | 1 `Insert` declaration, in mfg-configflow; no `deleteOldData` | converted with the mfg series. mfg-aaf's two and mfg-pricing's seven `Insert` declarations moved to `Upsert`, mfg-aaf's without their unscoped deletes, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete (todo 111), as qb-dro had (todo 326) |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
 
 The rules for anything that stays destructive:
@@ -271,10 +271,8 @@ The rules for anything that stays destructive:
   can traverse to a parent, so a shape can delete only its own children: on a qb org, a
   `deleteQuery` on mfg's three fulfillment workspaces selected none of qb's 4 items,
   where the unscoped delete selected all 4 (SFDMU `--simulation`, todo 331).
-- **Neither of the two deletes left needs to stay** (todo 331). mfg-aaf's `AdvAcctForecastSetPartner` can move to Upsert
-  now, and `AdvAccountForecastFact` once its CSV drops the source-org Id columns (`PeriodId`,
-  `ProductId`, `Category__c`, `CategoryId`) beside its relationship keys (todo 327). Each change still needs owner approval
-  per object.
+- **No plan deletes any more.** The last two deletes, on mfg-aaf's `AdvAcctForecastSetPartner` and
+  `AdvAccountForecastFact`, went when both moved to Upsert (2026-12-25).
 - **Teardown tasks stay out of flows.** A flow reloads in place. A full teardown is a deliberate,
   manual step on a disposable org.
 - **A rejected row fails the load** (`fail_on_row_errors`, default on). A plan that rejects rows

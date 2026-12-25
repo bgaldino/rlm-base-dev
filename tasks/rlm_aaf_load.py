@@ -2,10 +2,10 @@
 
 The plan's forecast facts hang off five parents this plan only reads: Account, Period, Product2,
 ProductCategory and AdvAccountForecastSet. SFDMU loads a child whose parent it cannot find with a
-blank lookup, and the plan deletes the old facts first, so a parent missing from the org would
-replace good facts with orphans. `AAF_LOOKUPS` resolves every parent on the target org before
-anything is deleted, through the shared step in `scripts/sfdmu_id_lookups.py`. A plan that ships
-its own `parent_id_lookups.json` uses that instead.
+blank lookup, so a parent missing from the org would leave orphaned facts, and add them again on
+the next load, because their key would not match. `AAF_LOOKUPS` resolves every parent on the target
+org before anything is loaded, through the shared step in `scripts/sfdmu_id_lookups.py`. A plan that
+ships its own `parent_id_lookups.json` uses that instead.
 
 The plan's delete is not scoped: it removes every AdvAcctForecastSetPartner and AdvAccountForecastFact
 in the org, whichever account or forecast set they belong to.
@@ -63,7 +63,7 @@ class LoadAAFData(LoadSFDMUData):
         try:
             super()._apply_parent_id_lookups()
         except sfdmu_id_lookups.IdLookupError as exc:
-            raise CommandException(f"{exc}\nNothing was deleted or loaded.") from exc
+            raise CommandException(f"{exc}\nNothing was loaded.") from exc
 
     def _run_task(self) -> None:
         super()._run_task()
