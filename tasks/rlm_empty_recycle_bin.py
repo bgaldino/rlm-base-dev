@@ -60,8 +60,10 @@ class EmptyRecycleBin(BaseTask):
             self.logger.warning(f"Recycle Bin {action} failed (non-fatal): {exc}")
             return
         if not execute:
-            # The script's last line names its own flag (--execute); say what the task takes.
-            self.logger.info("Preview only: nothing was purged. To purge with this task, pass -o execute true.")
+            # The script's last line names its own flag (--execute); say what the task takes. An incomplete
+            # list (rc) is no ground for a purge: the script has just said to run the preview again.
+            self.logger.info("Preview only: nothing was purged."
+                             + ("" if rc else " To purge with this task, pass -o execute true."))
         if rc and fatal:
             raise CommandException("Some Recycle Bin records could not be purged or counted.")
         if rc:

@@ -10,8 +10,10 @@ Nothing restores a purged record. Without --execute this only counts them (a pre
 Without --objects it covers every object that has a Recycle Bin. A misspelled --exclude name is
 ignored, and that object IS purged: run the preview and read its list before you add --execute.
 
---exclude protects records of that object that were deleted on their own. A child deleted together with its
-parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
+--objects and --exclude choose which objects' own deleted records are purged. A child deleted together with
+its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
+
+It takes one org: a second --target-org is refused, and so is any other option with a value given twice.
 
 There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
 SOAP `emptyRecycleBin` call:

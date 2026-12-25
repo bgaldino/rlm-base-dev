@@ -65,6 +65,7 @@ class FakeOrg:
         out = []
         for u in urls:
             assert "WHERE%20IsDeleted%20%3D%20true" in u, u
+            assert u.startswith(f"v{self.api_version}/queryAll/?q="), u  # /query/ leaves out deleted records
             name = u.split("FROM%20")[1].split("%20")[0]
             if name == "NoIsDeleted":
                 out.append(answer(400, "INVALID_FIELD"))
@@ -514,15 +515,18 @@ def test_task_reports_an_object_that_could_not_be_counted():
     from tasks import rlm_empty_recycle_bin as wrapper
     for execute in (None, True):
         for fatal in (None, True):
-            warnings, task = [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+            warnings, infos, task = [], [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
             task.options = {"execute": execute, "fatal": fatal}
             task.org_config = mock.Mock()
-            task.logger = mock.Mock(warning=warnings.append)
+            task.logger = mock.Mock(warning=warnings.append, info=infos.append)
             with mock.patch.object(wrapper.erb, "Org", lambda *a: failing(everything(), Quote=503)):
                 try:
                     error = task._run_task()
                 except Exception as exc:
                     error = str(exc)
+            if not execute:  # no advice to purge after a list that is not complete
+                assert infos[-2:] == ["Dry run, and the list is not complete. Run it again before you purge.",
+                                      "Preview only: nothing was purged."], infos
             if fatal:
                 assert error == "Some Recycle Bin records could not be purged or counted." and warnings == [], (execute, error, warnings)
             else:

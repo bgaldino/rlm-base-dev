@@ -19,16 +19,17 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 
 - **A misspelled `--exclude` name is ignored, and that object is purged.** The preview shows it in the list, so
   read the list before you add `--execute`.
-- **`--exclude` protects records of that object that were deleted on their own.** A child deleted together with
-  its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
-  After a purge with `--exclude Contact`, the contact of a purged account could not be restored, and a contact
-  deleted on its own could [Measured: 2026-12-25, 264, scratch org].
+- **`--objects` and `--exclude` choose which objects' own deleted records are purged.** A child deleted together
+  with its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be
+  restored. After a purge with `--exclude Contact`, and also after one with `--objects Account`, the contact of a
+  purged account could not be restored, and a contact deleted on its own could
+  [Measured: 2026-12-25, 264, scratch org].
 - **A name that is not a plain object name is refused** (a letter, then letters, digits or underscores). With a
   space for a comma, `"Account Contact"`, Salesforce would read Account.
 - **A blank `--objects` or `--exclude` is refused**, also in a preview, because an unset shell variable gives
   one. Leave the option out to cover every object, or to exclude nothing.
-- **An option with a value is refused when it is given twice**, `--target-org` included. Give several objects in
-  one `--objects`, separated by commas.
+- **The script takes one org.** A second `--target-org` is refused, and so is any other option with a value given
+  twice. Run it once per org. Give several objects in one `--objects`, separated by commas.
 - **An object that could not be counted**, without `--objects`, gets a `NOT COUNTED` line with the status and
   error code, and the exit code is 1. Its deleted records are not in the list and are not purged: run the
   preview again before you purge. An object that you named stops the run instead, and nothing is purged.
