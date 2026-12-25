@@ -549,7 +549,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `org_config.scratch` (runtime)
 
-- `prepare_rlm_org` step 35 → `empty_recycle_bin`
 - `prepare_snapshot_org` step 1 → `fix_scratch_org_identity`
 - `prepare_snapshot_org` step 2 → `set_scratch_org_password`
 - `prepare_snapshot_org` step 5 → `deploy_scheduled_flows`
@@ -557,6 +556,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_core` step 2 → `set_scratch_org_password`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
 - `prepare_dro` step 4 → `insert_q3_dro_data_prod`
+- `purge_recycle_bin` step 1 → `empty_recycle_bin`
 
 ---
 

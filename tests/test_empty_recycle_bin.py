@@ -168,8 +168,10 @@ def test_task_wrapper_declares_org():
     assert EmptyRecycleBin.salesforce_task is True
 
 
-def _run_wrapper(options, run_rc=0, run_error=None):
-    """Run EmptyRecycleBin._run_task with erb.Org and erb.run stubbed; return (error, calls, warnings)."""
+def _run_wrapper(options, run_rc=0, run_error=None, infos=None):
+    """Run EmptyRecycleBin._run_task with erb.Org and erb.run stubbed; return (error, calls, warnings).
+
+    `infos`, a list, collects the info log lines."""
     import types
     from unittest import mock
 
@@ -186,7 +188,7 @@ def _run_wrapper(options, run_rc=0, run_error=None):
     task = wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
     task.options = options
     task.org_config = types.SimpleNamespace(instance_url="https://x", access_token="t")
-    task.logger = types.SimpleNamespace(info=lambda *a: None, warning=warnings.append)
+    task.logger = types.SimpleNamespace(info=lambda m: infos is None or infos.append(m), warning=warnings.append)
     with mock.patch.object(wrapper.erb, "Org", lambda *a: calls.append("org") or "ORG"), \
             mock.patch.object(wrapper.erb, "run", fake_run):
         try:
@@ -198,20 +200,74 @@ def _run_wrapper(options, run_rc=0, run_error=None):
 
 def test_task_wrapper_options_blank_padded_and_lists():
     # todo 488: a list was stringified ("['A', 'B']" split into "['A'" and "'B']"), a padded
-    # " true " read as false, and blank execute turned a purge into a dry run.
+    # " true " read as false. Without execute the task previews: a purge has to be asked for.
     for options, expected in (
-        ({}, ([], [], True)),
-        ({"objects": "", "exclude": "  ", "execute": "", "fatal": "  "}, ([], [], True)),
-        ({"objects": None, "exclude": None, "execute": None}, ([], [], True)),
-        ({"objects": ["Account", "Contact"], "exclude": ["Case"]}, (["Account", "Contact"], ["Case"], True)),
+        ({}, ([], [], False)),
+        ({"objects": "", "exclude": "  ", "execute": "", "fatal": "  "}, ([], [], False)),
+        ({"objects": None, "exclude": None, "execute": None}, ([], [], False)),
+        ({"objects": ["Account", "Contact"], "exclude": ["Case"]}, (["Account", "Contact"], ["Case"], False)),
+        ({"execute": "  "}, ([], [], False)),
+        ({"execute": False}, ([], [], False)),
+        ({"execute": "false"}, ([], [], False)),
+        ({"execute": True}, ([], [], True)),
+        ({"execute": "true"}, ([], [], True)),
+        ({"objects": "Account", "execute": True}, (["Account"], [], True)),
         ({"objects": " Account ,, Contact ", "execute": " false "}, (["Account", "Contact"], [], False)),
         ({"execute": "off"}, ([], [], False)),
         ({"execute": 0}, ([], [], False)),
         ({"execute": " TRUE "}, ([], [], True)),
     ):
         err, calls, _ = _run_wrapper(options)
-        # Each case expects the purge call: no call fails it.
+        # Each case expects the script's run() to be called: no call fails it.
         assert err is None and calls == ["org", expected], (options, err, calls)
+
+
+def test_build_asks_for_the_purge():
+    # The task previews by default, so a build purges only because something passes execute. The build
+    # harness and its TUI run each prepare_rlm_org step as `cci flow|task run <name>` and drop the
+    # step's options, so the option has to sit inside a flow the step calls, never on the step.
+    import yaml
+
+    from tasks.soql_utils import option_flag
+
+    cci = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
+    base = cci["tasks"]["empty_recycle_bin"].get("options") or {}
+    assert "execute" not in base, "the task must preview when run by hand"
+
+    def callers(kind, name):
+        return [(flow, step) for flow, body in cci["flows"].items()
+                for step in body["steps"].values() if step.get(kind) == name]
+
+    [(flow, step)] = callers("task", "empty_recycle_bin")
+    assert flow == "purge_recycle_bin", flow
+    assert step.get("when") == "org_config.scratch", step  # run by hand on another org: no purge
+    options = {**base, **(step.get("options") or {})}
+    assert option_flag(options.get("execute"), "execute") is True, step
+    assert set(options) == {"execute"}, step  # every object
+    err, calls, _ = _run_wrapper(options)
+    assert err is None and calls == ["org", ([], [], True)], (err, calls)
+
+    [(build, build_step)] = callers("flow", "purge_recycle_bin")
+    assert build == "prepare_rlm_org", build
+    assert build_step == {"flow": "purge_recycle_bin"}, build_step
+
+
+def test_task_wrapper_preview_ends_with_how_to_purge():
+    infos = []
+    _run_wrapper({}, infos=infos)
+    assert infos[-1].endswith("pass -o execute true."), infos
+    infos = []
+    _run_wrapper({"execute": True}, infos=infos)
+    assert infos == [], infos
+
+
+def test_task_wrapper_failure_names_what_was_tried():
+    for execute, word in ((None, "preview"), (True, "purge")):
+        options = {} if execute is None else {"execute": execute}
+        err, _, warnings = _run_wrapper(options, run_error=RuntimeError("boom"))
+        assert err is None and warnings == [f"Recycle Bin {word} failed (non-fatal): boom"], warnings
+        err, _, _ = _run_wrapper({**options, "fatal": True}, run_error=RuntimeError("boom"))
+        assert err == f"Recycle Bin {word} failed: boom", err
 
 
 def test_task_wrapper_fatal_padded_and_blank():

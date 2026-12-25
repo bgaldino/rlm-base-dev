@@ -145,7 +145,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 30 | prepare_ux | UX assembly + deploy (when `ux`) |
 | 32 | prepare_scratch | Scratch-only data (Account, Contact, BillingAccount) |
 | 33 | refresh_all_decision_tables | DT cache refresh |
-| 35 | empty_recycle_bin | Recycle Bin purge (scratch orgs only) |
+| 35 | purge_recycle_bin | Recycle Bin purge (scratch orgs only) |
 | 36 | prepare_mcp | MCP surface: ECA + server config (when `mcp`); clone invocable + custom server (when `mcp_custom_server`) |
 | 37 | stamp_git_commit | After every step that changes the org |
 | 38 | wait_for_org_readiness | Always last: waits for the async work of steps 27 and 33 |
