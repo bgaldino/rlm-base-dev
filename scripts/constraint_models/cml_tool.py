@@ -170,8 +170,10 @@ def validate_spec(spec):
         if not a.get("dev") or not a.get("values"):
             raise ExpressionSetClientError("each attr needs 'dev' and 'values'")
     for p in spec["products"]:
-        if not p.get("name") or not p.get("tag"):
-            raise ExpressionSetClientError("each product needs 'name' and 'tag'")
+        if not isinstance(p.get("name"), str) or not p["name"] or not p.get("tag"):
+            raise ExpressionSetClientError("each product needs a string 'name' and a 'tag'")
+    if len({p["name"] for p in spec["products"]}) != len(spec["products"]):
+        raise ExpressionSetClientError("product names must be unique")
     _validate_components(spec)
 
 
@@ -198,7 +200,7 @@ def _validate_components(spec):
             if c["relation"] in seen:
                 raise ExpressionSetClientError(
                     f"'{p['name']}' has two components under relation '{c['relation']}'; "
-                    "one child per relation is supported (only that shape is verified)")
+                    "one child per relation is supported (multiple relations under one parent are unmeasured, so this is refused)")
             seen.add(c["relation"])
             graph.setdefault(p["name"], set()).add(c["child"])
 
@@ -247,15 +249,15 @@ def cmd_scaffold(t, args):
     pb = _one(t, "SELECT Id FROM Pricebook2 WHERE IsStandard = true", "standard price book")
     ctx = _one(t, f"SELECT Id FROM ContextDefinition WHERE DeveloperName = "
                   f"'{soql_literal(spec.get('context', DEFAULT_CONTEXT))}'", "context definition")
+    rel = None  # a bundle relation needs this type; look it up before anything is created
+    if any(p.get("components") for p in spec["products"]):
+        rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
+                      "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
     psm_rows = t.soql("SELECT Id FROM ProductSellingModel WHERE SellingModelType = 'OneTime' "
                       "AND Status = 'Active' LIMIT 1")
     psm = psm_rows[0]["Id"] if psm_rows else _create(
         t, "ProductSellingModel",
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
-    rel = None  # a bundle relation needs this type; look it up before anything is created
-    if any(p.get("components") for p in spec["products"]):
-        rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
-                      "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
     ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     try:
         _build(t, spec, ids, pb, ctx, psm, rel)
@@ -267,6 +269,8 @@ def cmd_scaffold(t, args):
 
 
 def _build(t, spec, ids, pb, ctx, psm, rel=None):
+    if rel is None and any(p.get("components") for p in spec["products"]):
+        raise ExpressionSetClientError("components need the bundle relationship type id (rel)")
     pre = spec["prefix"]
     safe = re.sub(r"[^A-Za-z0-9]+", "_", pre).strip("_")  # for API and developer names
     cls = ids["classification"] = _create(t, "ProductClassification", {

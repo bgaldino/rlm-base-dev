@@ -155,6 +155,27 @@ def test_cml_tool():
         else:
             raise AssertionError("missing relationship type accepted")
     assert nt.calls == [], nt.calls
+
+    class NoTypeNoPsm(NoType):
+        def soql(self, query):
+            return [] if ("ProductRelationshipType" in query or "ProductSellingModel" in query) else [{"Id": "Y"}]
+    np_ = NoTypeNoPsm()
+    with tempfile.TemporaryDirectory() as td:
+        sp = Path(td) / "spec.json"
+        sp.write_text(_json.dumps(spec))
+        try:
+            cml_tool.cmd_scaffold(np_, argparse.Namespace(spec=str(sp), confirm=True, out=None))
+        except cml_tool.ExpressionSetClientError:
+            pass
+        else:
+            raise AssertionError("missing relationship type accepted")
+    assert np_.calls == [], np_.calls
+    try:
+        cml_tool._build(Numbered(), spec, {"attrs": {}, "products": {}, "esc": {}}, "PB", "CTX", "PSM")
+    except cml_tool.ExpressionSetClientError:
+        pass
+    else:
+        raise AssertionError("_build accepted components without rel")
     plain = Recording()
     cml_tool._build(plain, {"prefix": "P", "attrs": [{"dev": "A", "values": ["S"]}],
                             "products": [{"name": "K", "tag": "K"}]},
@@ -175,6 +196,9 @@ def test_cml_tool():
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u", "components": [{"child": "k", "relation": "q"}]}, {"name": "k", "tag": "v", "components": [{"child": "n", "relation": "q"}]}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": None}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": ["m"]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": ["n"], "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": 5, "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}, {"name": "n", "tag": "u"}]},
                 {}):
         try:
             cml_tool.validate_spec(bad)
