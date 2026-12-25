@@ -227,22 +227,32 @@ makes the command look at the jobs:
   closed period that took about 10 and a half minutes, because the run's own jobs have to finish first
   [Measured: 2026-12-25, 264, two runs on one Developer shape scratch org].
 
-The summary job took 3 minutes 59 seconds to 4 minutes 32 seconds in five runs on one org, and at
-most 5 minutes 32 seconds to 6 minutes 9 seconds in four runs on another, with 2 to 11 journals. In one run on a
-third org it took 8 minutes 37 seconds for 2 journals [Measured: 2026-12-24 and 2026-12-25, 264, ten runs on three
-scratch orgs, Enterprise and Developer shape]. How the time grows with more usage is not measured, so raise `--max-wait` for a
-large load. The limit does not cover the rating jobs that follow; `--passes` and `--interval` do.
+How long the summary job takes varies, and one org can be fast on one run and slow on the next:
 
-On an org as slow as that third one, the defaults are only just enough. The run's jobs took 14 minutes 54 seconds
-from the first call, and the default run exited `0` on its last pass, after 16 minutes 26 seconds
-[Measured: 2026-12-25, 264, one Developer shape scratch org]. On such an org, start with `--passes 12`. If a run has
-already exited `1`, read its last lines before you run it again, because every run starts the jobs over:
+| Scratch org | Runs of `orchestrate` | Summary job | Same job in the daily run |
+|---|---|---|---|
+| Developer shape | 5 | 3 min 59 s to 4 min 32 s | 8 min 39 s |
+| A second, Developer shape | 1 | 8 min 37 s | 7 min 5 s, with no usage on the org |
+| Enterprise | 4 | at most 5 min 32 s to 6 min 9 s | not read |
+
+[Measured: 2026-12-24 and 2026-12-25, 264, three scratch orgs, 2 to 11 journals recorded.] How the time grows with more usage
+is not measured, so raise `--max-wait` for a large load. The limit does not cover the rating jobs that follow; `--passes`
+and `--interval` do.
+
+**When the jobs are slow, a real stall can end as exit `1` instead of exit `2`,** because they are still running when the
+15 minute limit is reached. The defaults are then only just enough for a healthy run too: in the run with the 8 min 37 s
+job, all its jobs took 14 minutes 54 seconds from the first call, and it exited `0` on its last pass, after 16 minutes
+26 seconds [Measured: 2026-12-25, 264, one Developer shape scratch org]. To leave more room, start with `--passes 12`.
+
+If a run has exited `1`, read its last lines before you run it again, because every run starts the jobs over:
 
 - **"rating still in flight":** the journals are done. Do not run it again. Wait until the `BatchJob` query above
   returns no rows on two looks a minute apart, then go to step 4.
-- **"gave up waiting" or "still ... pending after ... passes":** wait until no job is running. If journals are still
-  `Pending`, run it again with `--passes 12 --max-wait 1800`. If the jobs are a little slower than on that third org, a real
-  stall passes the 15 minute limit and exits `1`; the longer limit lets it exit `2`.
+- **"gave up waiting" or "still ... pending after ... passes":** wait for the same two looks, then run
+  `python scripts/qb_usage.py report --org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4. If some are, run
+  `orchestrate` again with `--passes 12 --max-wait 1800`: with the longer limit a real stall can exit `2`.
+- **"arrived while they ran":** run it again. Those journals came too late for that run.
+- **A traceback:** read the error first (see the exit codes above).
 
 ### When orchestrate reports a stall
 
