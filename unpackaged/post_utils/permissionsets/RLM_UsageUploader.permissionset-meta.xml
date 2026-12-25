@@ -2,16 +2,16 @@
 <!-- Permission set granting Apex class access and comprehensive object/field permissions
      required by the RLM_UsageUploaderController class (rlmUsageUploader LWC component).
 
-     Inserts TransactionJournal records (usage upload) and reads usage-related objects. All 14
-     SOQL queries reachable from @AuraEnabled methods use WITH USER_MODE (live-verified on the
-     july28 v67.0 scratch org: deploys clean, all Apex tests pass in-org). DML uses
+     Inserts TransactionJournal records (usage upload) and reads usage-related objects. All 15
+     SOQL queries reachable from @AuraEnabled methods use WITH USER_MODE (live-verified on
+     264: deploys clean, all Apex tests pass in-org). DML uses
      Security.stripInaccessible(CREATABLE, ...).
 
      Field-level permissions cover every permissionable field the USER_MODE queries select or
      filter on: TransactionJournal create fields (editable) plus Asset/Product2 read fields
      (readable only — the controller never writes them). Most other queried objects
-     (ProductUsageResource, UsageResource, AssetRateCardEntry, RateCardEntry,
-     RateAdjustmentByTier, TransactionUsageEntitlement, UsageEntitlementBucket,
+     (ProductUsageResource, UsageResource, AssetRateCardEntry, BindingObjectRateCardEntry,
+     RateCardEntry, RateAdjustmentByTier, TransactionUsageEntitlement, UsageEntitlementBucket,
      ProductUsageResourcePolicy, UsageOveragePolicy) expose zero
      permissionable fields at all — object-level READ fully covers their queried fields per
      platform rules, so no fieldPermissions rows exist for them. TransactionJournal omits six
@@ -21,12 +21,15 @@
      Contact READ is granted alongside Account: on orgs with Person Accounts enabled, Account READ
      has an object-permission dependency on Contact READ (Person Accounts are Contact-backed), and
      the deploy fails with "Permission Read Account depends on permission(s): Read Contact" without
-     it. Live-verified on tcr_803 (Person Accounts enabled) after failing without this grant.
+     it. Verified live on an org with Person Accounts enabled, after failing without this grant.
 
-     Note: All 16 READ object grants overlap with the RLM_USG permission set group (always assigned).
-     The only incremental permissions are TransactionJournal CREATE plus field-level grants. READ
-     object grants are retained to make this set self-sufficient if assigned standalone (partial builds,
-     manual assignment, or future PSG changes). Salesforce automatically deduplicates permissions. -->
+     Not enough alone: the rating objects (RateCard, RateCardEntry, RateAdjustmentByTier,
+     BindingObjectRateCardEntry) stay unreadable, whatever object read is granted, until the user
+     also has a Rate Management system permission (run time, design time, manager or admin).
+     TransactionUsageEntitlement stayed unreadable even with the run time one. The managed
+     RatingRunTimeUser set opens all five (measured on a 264 scratch org).
+     The build's admin user has that set through the RLM_USG permission set group, which also reads every
+     object granted here. The sales rep persona has it through RLM_Sales_Representative instead. -->
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses>
         <apexClass>RLM_UsageUploaderController</apexClass>
@@ -162,6 +165,15 @@
         <allowRead>true</allowRead>
         <modifyAllRecords>false</modifyAllRecords>
         <object>AssetRateCardEntry</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
+    <objectPermissions>
+        <allowCreate>false</allowCreate>
+        <allowDelete>false</allowDelete>
+        <allowEdit>false</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>BindingObjectRateCardEntry</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
