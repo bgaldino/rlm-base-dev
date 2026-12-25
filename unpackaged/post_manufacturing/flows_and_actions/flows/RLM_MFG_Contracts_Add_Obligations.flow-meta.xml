@@ -58,7 +58,7 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals commits to producing and transporting the chemical in full compliance with all relevant health, safety, and environmental laws ($\text{e.g., TSCA, REACH}$), and provides the current Safety Data Sheet (SDS) to the buyer upon shipment.</stringValue>
+                <stringValue>Badger Chemicals commits to producing and transporting the chemical in full compliance with all relevant health, safety, and environmental laws (e.g., TSCA, REACH), and provides the current Safety Data Sheet (SDS) to the buyer upon shipment.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -285,7 +285,7 @@
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Delivery Date Comittment</stringValue>
+                <stringValue>Delivery Date Commitment</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
