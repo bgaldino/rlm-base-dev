@@ -109,8 +109,8 @@ class TimedOrg(FakeOrg):
 
     OTHER_RUN = {"InterviewLabel": "RLM Orchestrate Usage Management 12/1/2026, 1:00 AM",
                  "CurrentElement": "NotPaused", "CreatedDate": "2026-12-01T09:00:00.000+0000"}
-    OTHER_SUBSCRIBER = {"Name": "Other Subscriber", "Status": "Running", "Position": 1,
-                        "Tip": 9, "LastError": None}
+    OTHER_SUBSCRIBER = {"Name": "Other Subscriber", "Status": "Running", "LastProcessed": "1",
+                        "LastPublished": "9", "LastError": None}
 
     def __init__(self, journals, jobs=(), interviews=(), subscribers=(), job_list_error=None):
         super().__init__(journals=[0], jobs=[[]])
@@ -349,6 +349,12 @@ check("at the limit with a job that came and went, it says none is running now",
       code == 1 and "still running:" not in out and "no job is running at this moment" in out,
       f"code={code}\n{out}")
 
+fake = TimedOrg(journals=[(0, 2)], jobs=STUCK, job_list_error="NO_JOBS")
+code, out, _ = run(fake, passes=8)
+check("nor says none is running when the job list could not be read",
+      code == 1 and "could not read the job list: NO_JOBS" in out
+      and "no job is running" not in out, f"code={code}\n{out}")
+
 fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
 code, out, _ = run(fake, passes=8, max_wait=100)
 check("a limit already passed at the third look exits 1 at once",
@@ -376,12 +382,17 @@ code, out, _ = run(fake, passes=8)
 check("orchestration runs again for the rest", code == 0 and fake.apex_runs == 4,
       f"code={code} apex_runs={fake.apex_runs}\n{out}")
 
+fake = TimedOrg(journals=[(0, 2), (350, 3), (450, 0)], jobs=[(SUMMARY, 17, 360, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("and when journals arrived during the wait, for the new ones",
+      code == 0 and fake.apex_runs == 4, f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
 print("no job running and no journal moved is a stall")
 PAUSED = [{"InterviewLabel": f"RLM Orchestrate Usage Management 12/24/2026, 6:0{m} PM",
            "CurrentElement": "WaitForSummaryCreationJobCompletion",
            "CreatedDate": f"2026-12-25T02:0{m}:51.000+0000"} for m in (7, 9)]
-BEHIND = [{"Name": "Flow Resume", "Status": "Running", "Position": 20, "Tip": 23,
-           "LastError": None}]
+BEHIND = [{"Name": "Flow Resume", "Status": "Running", "LastProcessed": "20",
+           "LastPublished": "23", "LastError": None}]
 fake = TimedOrg(journals=[(0, 2)], jobs=[("Create Empty Summaries", 0, 2, "Completed")],
                 interviews=PAUSED, subscribers=BEHIND)
 code, out, _ = run(fake, passes=8)
@@ -401,14 +412,23 @@ check("but still names a closed period as a possible cause: a paused run can be 
       "period may already have closed" in out, out)
 
 fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
-                subscribers=[dict(BEHIND[0], Position=None, Tip=None)])
+                subscribers=[dict(BEHIND[0], LastProcessed=None)])
 code, out, _ = run(fake, passes=8)
 check("a subscriber with no position is printed, not compared",
-      code == 2 and "at event None, newest event None" in out and "has not reached" not in out,
+      code == 2 and "at event None, newest event 23" in out and "has not reached" not in out,
       f"code={code}\n{out}")
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastProcessed="-2", LastPublished="23")])
+code, out, _ = run(fake, passes=8)
+check("nor is one whose position is not an event number",
+      code == 2 and "at event -2" in out and "has not reached" not in out, f"code={code}\n{out}")
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastProcessed="9", LastPublished="10")])
+code, out, _ = run(fake, passes=8)
+check("event numbers are compared as numbers, not as text", "has not reached" in out, out)
 
 fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
-                subscribers=[dict(BEHIND[0], Position=23, LastError="boom")])
+                subscribers=[dict(BEHIND[0], LastProcessed="23", LastError="boom")])
 code, out, _ = run(fake, passes=8)
 check("a subscriber at the newest event is not called behind, and its error is printed",
       code == 2 and "has not reached" not in out and "boom" in out, f"code={code}\n{out}")
@@ -424,6 +444,8 @@ code, out, _ = run(fake, passes=8)
 check("nothing paused: says so for this user, and gives the closed-period cause",
       code == 2 and "no paused orchestration run is visible to this user" in out
       and "already closed" in out, f"code={code}\n{out}")
+check("and the other known cause, usage recorded on a commitment asset",
+      "anchor asset" in out, out)
 check("and does not read the subscriber, which has no row when nothing is paused",
       not any("EventBusSubscriber" in s for s in fake.other_soql), str(fake.other_soql))
 

@@ -217,7 +217,8 @@ The journals stay `Pending` until the summary job (`Create_Usage_Summary_v4`) is
 makes the command look at the jobs:
 
 - **A job is running:** it waits, and starts no more orchestration. The limit is `--max-wait`
-  seconds from the first orchestration call, 900 (15 minutes) by default. At the limit it exits
+  seconds from the first orchestration call, 900 (15 minutes) by default; the last look can add one
+  quiet window. At the limit it exits
   `1` and names the jobs still running. Check them, and run the command again when none is running.
 - **No job is running, and none started across `--quiet-window`:** it exits `2`.
 
@@ -335,7 +336,7 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 > no paused orchestration run is visible to this user.
 > Either rating is complete for every open period, or these journals are stranded behind
 > a period that already closed (unrecoverable: record usage BEFORE orchestrating that
-> period).
+> period). Also check that it was recorded on the anchor asset, not on a commitment.
 > ```
 >
 > and the graph reads `UsageSummary 0 / UsageRatableSummary 0 / UsageBillingPeriodItem 0`

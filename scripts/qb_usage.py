@@ -558,12 +558,13 @@ def print_stall(org, count):
     else:
         print("  Either rating is complete for every open period, or these journals are "
               "stranded behind\n  a period that already closed (unrecoverable: record usage "
-              "BEFORE orchestrating that\n  period).")
+              "BEFORE orchestrating that\n  period). Also check that it was recorded on the anchor "
+              "asset, not on a commitment.")
 
 
 def print_resume_subscriber(org):
     """Where the subscriber that resumes paused runs stands on the job-status event."""
-    rows, error = sf_rows(org, "SELECT Name, Status, Position, Tip, LastError "
+    rows, error = sf_rows(org, "SELECT Name, Status, LastProcessed, LastPublished, LastError "
                                "FROM EventBusSubscriber "
                                "WHERE Topic = 'BatchJobStatusChangedEvent'")
     if error is not None:
@@ -572,9 +573,11 @@ def print_resume_subscriber(org):
         print("  no subscriber to BatchJobStatusChangedEvent, which resumes them, is visible "
               "to this user.")
     for row in rows:
-        position, tip = row["Position"], row["Tip"]
-        print(f"  {row['Name']}: {row['Status']}, at event {position}, newest event {tip}")
-        if None not in (position, tip) and position < tip:
+        # Text fields, and not always an event number. Position and Tip hold the same as
+        # numbers but are deprecated.
+        at, newest = row["LastProcessed"], row["LastPublished"]
+        print(f"  {row['Name']}: {row['Status']}, at event {at}, newest event {newest}")
+        if str(at).isdigit() and str(newest).isdigit() and int(at) < int(newest):
             print("    it has not reached the newest event, so the message that a job finished "
                   "may not have\n    been delivered.")
         if row["LastError"]:
@@ -698,8 +701,8 @@ def cmd_orchestrate(args):
         nothing is running, because it also covers the gap between two steps. Journals are
         read AFTER it, so what a job did just before it finished is seen.
         """
-        print(f"  no journal moved in the last pass; waiting while a job runs (at most "
-              f"{minutes(args.max_wait)} from the start)")
+        print(f"  no journal moved in the last pass; waiting while a job runs (about "
+              f"{minutes(args.max_wait)} from the start at most)")
         named = False
         while True:
             settled, running = rating_settled()
@@ -718,10 +721,13 @@ def cmd_orchestrate(args):
         print(f"driving orchestration on {org} "
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
-        # One pass is never enough: pass 1 seeds the empty summaries and only a later
-        # pass aggregates the journals into them and rates the result.
+        # One pass is not enough: it returns long before the jobs it starts are done. (On
+        # the six runs measured on 2026-12-24 and 25, pass 1's own chain aggregated the
+        # journals; the later passes only repeated Create Empty Summaries. So a chain that
+        # ends with no journal moved is a stall. One more pass would start a whole chain
+        # again, and a real stall would reach --max-wait and exit 1.)
         #
-        # But once a pass has left no journal pending, STOP re-running orchestration
+        # Once a pass has left no journal pending, STOP re-running orchestration
         # and only poll the rating jobs. Each startOrchestration call starts the DPE
         # chain over (Create Empty Summaries onward), so re-running it every interval
         # kept the chain permanently busy: on 2026-12-07 every pass read "rating jobs
