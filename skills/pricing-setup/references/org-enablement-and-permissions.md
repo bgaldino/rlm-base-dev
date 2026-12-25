@@ -7,6 +7,7 @@
 > `ind.pricing_permissions_salesforce_pricing.htm`, `ind.pricing_record_sharing_pricing.htm`,
 > `ind.pricing_access_your_pricing_information.htm`, `ind.pricing_einstein_generative_ai_for_salesforce_pricing.htm`,
 > `ind.pricing_set_up_einstein_generative_ai_for_salesforce_pricing.htm`,
+> `ind.pricing_add_context_tags_automatically_to_your_pricing_elements.htm`,
 > `ind.pricing_get_ready_to_build_pricing_procedures.htm`, `ind.pricing_set_up_price_waterfall_salesforce_pricing.htm`;
 > repo: `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml`,
 > `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`, `cumulusci.yml`,
@@ -133,14 +134,29 @@ resolved to Run Decision Matrices on, Run Expression Sets on and Run Decision Ta
 
 ### Record sharing
 
-Setup > Security > Sharing Settings > Edit. [Help] `ind.pricing_record_sharing_pricing.htm`
+Setup > Security > Sharing Settings, then **Edit** next to Organization-Wide Defaults. [Help]
+`ind.pricing_record_sharing_pricing.htm`. What this section says about the form and about "the build"
+was read on a build of this repo, nothing saved [Measured: 2026-12-24, 264, used Enterprise scratch build].
 
 | Object | Runtime-user access |
 |---|---|
-| All pricing objects | Organization-wide default Public Read Only, per your security needs |
-| Price Book | View only |
-| Expression Set (pricing procedures) | Public Read Only (Private on a build of this repo until you change it [Measured: 2026-12-24, 264, used Enterprise scratch build]) |
-| Price Adjustment Schedule | Public Read Only |
+| All pricing objects | Organization-wide default Public Read Only, per your security needs [Help]; only objects with a row on the form can be set there |
+| Price Book | At least View Only [Help]. The form offers No Access, View Only and Use; the build had Use |
+| Expression Set (pricing procedures) | Public Read Only [Help]; Private on the build until you change it |
+| Price Adjustment Schedule | Public Read Only [Help]; already so on the build |
+
+**Don't narrow Price Book from Use to View Only without sharing the books people sell from.** Under View
+Only a user without admin access can't use a price book until it is shared with them at Use
+([Trailhead](https://trailhead.salesforce.com/content/learn/projects/manage-products-prices-quotes-orders/control-access-price-books-products)),
+so users who add products from it need Use, by default or through a share [inferred]. An admin can still
+add products, so test as a runtime user. [Open: add a quote line as a runtime user under View Only]
+
+Not every pricing object has a row. The build's form listed Price Book, Price Adjustment Schedule,
+Attribute Based Adjustment Rule, Cost Book, Derived Price, Expression Set and Index Rate, but not
+Pricing Recipe, Product Selling Model, Proration Policy or Price Revision Policy, although the developer
+guide says sharing is available for Price Revision Policy [Dev guide: sforce-api-objects-pricerevisionpolicy]. [Open: what controls record access to the
+objects without a row] The form warns that a change recalculates all sharing rules, which can take
+significant time and resources.
 
 Pricing API calls rely on permission sets (read on entities, execute logic), so sharing rules
 are optional for API calls but still needed for UI access. [Help] Requires Manage Sharing.
@@ -176,8 +192,13 @@ analyst persona.
 - What it does: on a pricing element, suggests variable-to-context-tag mappings with confidence
   scores; you review and approve before they are deployed into the context definition.
   Wrong tags corrupt downstream elements that read earlier outputs, which is the motivation.
-- Set up: needs Customize Application. Setup > Einstein Setup > turn on Einstein. Help says
-  users also need "required permissions" but names none (see Open questions).
+- Set up: needs Customize Application. Setup > Einstein Setup > **Turn on Einstein**. [Help] The page
+  has no pricing setting: that one org-wide toggle, then agent, Prompt Builder and skill settings. It
+  was already on in a build of this repo [Measured: 2026-12-24, 264, used Enterprise scratch build], which sets
+  `enableEinsteinGptPlatform` [Repo: orgs/ent.json, unpackaged/pre/2_settings/EinsteinGpt.settings-meta.xml].
+- Users: Help's setup steps ask for "required permissions" without naming them; its tag-mapping article
+  asks for Prompt Template User. [Help] `ind.pricing_add_context_tags_automatically_to_your_pricing_elements.htm`
+  [Open: use Auto Populate Context Tags as a user with only that permission set and the design-time one]
 - Tag mapping itself: [operations-and-troubleshooting section 7](../../pricing-procedures/references/operations-and-troubleshooting.md#7-context-tag-mapping).
 
 ### Prerequisites checklist (before building procedures)
@@ -227,15 +248,16 @@ Simulate or a quote reprice (see [operations-and-troubleshooting](../../pricing-
 |---|---|---|
 | Salesforce Pricing Settings page missing | Edition/license lacks Revenue Cloud Growth or Advanced; not System Admin | Check license; use a System Admin |
 | Cannot edit procedures or decision tables | No Design Time permission set; for procedures, no Expression Set admin access [Platform behaviour, traced] | Assign Design Time User; for procedure saves also check `InteractionCalcAdminPerm`, Customize Application or Modify All Data |
-| Runtime user: no price book rows in UI | Org-wide default private for Price Book / Expression Set / Price Adjustment Schedule | Set sharing as above |
+| Runtime user: no price book rows in UI | Org-wide default too narrow: No Access for Price Book, Private for Expression Set or Price Adjustment Schedule | Set sharing as above |
+| Runtime user sees the price book but can't add products from it | Default is View Only and the book isn't shared with them at Use [inferred] | Share the book at Use, or set the default to Use |
 | API prices but UI shows nothing | Sharing is optional for API, required for UI | Add sharing |
 | Product lookup fails on Opportunity/Work Order | Customized layout or URL button lost context | Add parent field, use custom action |
 | Cannot change selling model on an entry | Field is immutable after create | Deactivate entry, create new |
 
 ## Open questions
 
-- Help does not name the permission sets or licenses needed for the Einstein generative AI
-  feature (this repo's template license list, set `tso_licenses`, carries `EinsteinGPTGetProductPricingPsl`, which is a different
+- Help names one permission set for the Einstein generative AI feature (Prompt Template User, above) but
+  no license (this repo's template license list, set `tso_licenses`, carries `EinsteinGPTGetProductPricingPsl`, which is a different
   Sales Cloud feature as far as the docs show; no link established).
 - The Help persona table lists labels only; the analyst-to-`CorePricingManager` mapping above is
   inferred from the repo's group composition. The designer row's permission-set cell is blank in
