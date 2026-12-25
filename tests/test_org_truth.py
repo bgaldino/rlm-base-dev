@@ -175,6 +175,19 @@ class Unreadable(unittest.TestCase):
             self.assertEqual(set(mod.collect("x", only=set())), set())
         self.assertEqual(len(calls), 2, calls)
 
+    def test_org_section_reads_id_so_same_named_orgs_differ(self):
+        queries = []
+
+        def fake(args):
+            queries.append(" ".join(args))
+            if args[0] == "api":
+                return [{"version": "68.0"}]
+            return _rows({"Id": "00DXX0000000001", "Name": "N"})
+        with unittest.mock.patch.object(mod, "sf_json", fake):
+            row = mod.sec_org("x")
+        self.assertEqual(row["Id"], "00DXX0000000001")
+        self.assertTrue(any("SELECT Id, Name" in q and "FROM Organization" in q for q in queries), queries)
+
     def test_read_only_violation_is_not_swallowed(self):
         def bad(org):
             mod.sf_json(["data", "delete", "record"])

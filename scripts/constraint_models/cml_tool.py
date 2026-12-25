@@ -16,7 +16,7 @@ plus constraint model for an experiment. Skill: ``skills/constraint-models``.
         --api-name <ExpressionSetApiName> --file model.cml --confirm
 
     # create classification, attributes, products, price book entries, the
-    # constraint ExpressionSet and its Type associations from a JSON spec
+    # constraint ExpressionSet and its Type and Port associations from a JSON spec
     python scripts/constraint_models/cml_tool.py scaffold --target-org <sf_alias> \
         --spec scripts/constraint_models/example-spec.json --out ids.json --confirm
 """
@@ -26,6 +26,7 @@ import base64
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -162,16 +163,150 @@ def cmd_push(t, args):
     return 0
 
 
+_DEVNAME = re.compile(r"[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*")
+_RESERVED = {"total"}  # measured CML reserved word (measured-cml-behavior.md)
+_RELATION = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a CML identifier: letters, digits, underscore; no leading digit
+
+
+def _no_unknown(obj, allowed, what):
+    extra = sorted(set(obj) - allowed)
+    if extra:
+        raise ExpressionSetClientError(f"{what} has unknown keys {extra}; it reads only {sorted(allowed)}")
+
+
+def _plain_text(value, what):
+    """A prefix, product name, attr label or attr value: a non-empty string with no leading or trailing
+    whitespace and no control characters (Unicode Cc) or line or paragraph separators (Zl, Zp)."""
+    if not isinstance(value, str) or not value or value != value.strip() \
+            or any(unicodedata.category(ch) in ("Cc", "Zl", "Zp") for ch in value):
+        raise ExpressionSetClientError(
+            f"{what} must be a non-empty string with no leading or trailing whitespace and no control characters")
+
+
+def _default_in(value, values, what):
+    if not isinstance(value, str) or value not in values:
+        raise ExpressionSetClientError(f"{what} default must be one of its values {values}")
+
+
 def validate_spec(spec):
+    if not isinstance(spec, dict):
+        raise ExpressionSetClientError("spec must be a JSON object")
+    _no_unknown(spec, {"prefix", "attrs", "products", "context"}, "spec")
     for key in ("prefix", "attrs", "products"):
         if not spec.get(key):
             raise ExpressionSetClientError(f"spec needs a non-empty '{key}'")
+    if not isinstance(spec["attrs"], list) or not isinstance(spec["products"], list):
+        raise ExpressionSetClientError("'attrs' and 'products' must be lists")
+    if not all(isinstance(x, dict) for x in spec["attrs"]) or not all(isinstance(x, dict) for x in spec["products"]):
+        raise ExpressionSetClientError("'attrs' and 'products' entries must be objects")
+    _plain_text(spec["prefix"], "'prefix'")
+    if "context" in spec and (not isinstance(spec["context"], str) or not spec["context"]):
+        raise ExpressionSetClientError("'context' must be a non-empty string")
+    safe = re.sub(r"[^A-Za-z0-9]+", "_", spec["prefix"]).strip("_")
     for a in spec["attrs"]:
-        if not a.get("dev") or not a.get("values"):
-            raise ExpressionSetClientError("each attr needs 'dev' and 'values'")
+        _no_unknown(a, {"dev", "values", "label", "required", "default"}, "attr")
+        if not isinstance(a.get("dev"), str) or not a["dev"]:
+            raise ExpressionSetClientError("each attr needs a string 'dev'")
+        if not isinstance(a.get("values"), list) or not a["values"] \
+                or not all(isinstance(v, str) and v for v in a["values"]):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
+        if "label" in a:
+            _plain_text(a["label"], f"attr '{a['dev']}' label")
+        for v in a["values"]:
+            _plain_text(v, f"attr '{a['dev']}' value")
+        if len({v.lower() for v in a["values"]}) != len(a["values"]):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' values must be unique (case-insensitive)")
+        if "required" in a and not isinstance(a["required"], bool):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' required must be true or false")
+        if "default" in a:
+            _default_in(a["default"], a["values"], f"attr '{a['dev']}'")
+        if not _DEVNAME.fullmatch(f"{safe}_{a['dev']}" if safe else "") or not _DEVNAME.fullmatch(f"CM_{safe}"):
+            raise ExpressionSetClientError(
+                f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
+                "(letters, digits and single '_'; start with a letter; no trailing '_'); "
+                "the prefix must also contain a letter or digit")
+    if len({a["dev"].lower() for a in spec["attrs"]}) != len(spec["attrs"]):
+        raise ExpressionSetClientError("attr 'dev' values must be unique (case-insensitive)")
     for p in spec["products"]:
-        if not p.get("name") or not p.get("tag"):
-            raise ExpressionSetClientError("each product needs 'name' and 'tag'")
+        _no_unknown(p, {"name", "tag", "price", "overrides", "components"}, "product")
+        _plain_text(p.get("name"), "product 'name'")
+        if not isinstance(p.get("tag"), str) or not _RELATION.fullmatch(p["tag"]) or p["tag"].lower() in _RESERVED:
+            raise ExpressionSetClientError(
+                f"product '{p['name']}' needs a 'tag' that is an ASCII CML identifier "
+                f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
+        if "price" in p and (isinstance(p["price"], bool) or not isinstance(p["price"], (int, float))
+                             or not 0 <= p["price"] < 1e15):
+            raise ExpressionSetClientError(f"product '{p['name']}' price must be a number from 0 up to, not including, 1e15")
+    if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
+        raise ExpressionSetClientError("product names must be unique (case-insensitive)")
+    values = {a["dev"]: a["values"] for a in spec["attrs"]}
+    for p in spec["products"]:
+        ov = p.get("overrides", {})
+        if not isinstance(ov, dict) or not all(isinstance(v, dict) for v in ov.values()):
+            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' must be an object of objects")
+        if set(ov) - set(values):
+            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' name unknown attrs: {sorted(set(ov) - set(values))}")
+        for dev, o in ov.items():
+            _no_unknown(o, {"required", "default"}, f"override '{dev}' of '{p['name']}'")
+            if "required" in o and not isinstance(o["required"], bool):
+                raise ExpressionSetClientError(f"override '{dev}' of '{p['name']}': required must be true or false")
+            if "default" in o:
+                _default_in(o["default"], values[dev], f"override '{dev}' of '{p['name']}'")
+    _validate_components(spec)
+
+
+def _validate_components(spec):
+    names = {p["name"] for p in spec["products"]}
+    graph = {}
+    for p in spec["products"]:
+        comps = p.get("components", [])
+        if not isinstance(comps, list):
+            raise ExpressionSetClientError(f"'components' of '{p['name']}' must be a list")
+        if comps and "." in p["name"]:
+            raise ExpressionSetClientError(f"'{p['name']}' has components, so its name cannot contain '.'")
+        seen = set()
+        for c in comps:
+            if not isinstance(c, dict) or not isinstance(c.get("relation"), str) or not c["relation"] \
+                    or not isinstance(c.get("child"), str) or c["child"] not in names:
+                raise ExpressionSetClientError(
+                    f"component of '{p['name']}' needs a string 'relation' and a 'child' naming a product in the spec")
+            if set(c) - {"child", "relation"}:
+                raise ExpressionSetClientError(
+                    f"component of '{p['name']}' has unknown keys {sorted(set(c) - {'child', 'relation'})}; only 'child' and 'relation' are read")
+            if not _RELATION.fullmatch(c["relation"]) or c["relation"].lower() in _RESERVED:
+                raise ExpressionSetClientError(
+                    f"relation '{c['relation']}' of '{p['name']}' is not an ASCII CML identifier "
+                    f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
+            if "." in c["child"]:
+                raise ExpressionSetClientError(
+                    f"component child '{c['child']}' of '{p['name']}' cannot contain '.' (ids are keyed parent.relation.child)")
+            if c["child"] == p["name"]:
+                raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
+            if c["relation"].lower() in seen:
+                raise ExpressionSetClientError(
+                    f"'{p['name']}' has two components under relation '{c['relation']}'; "
+                    "the tool allows one child per relation, compared ignoring case (more than one is unmeasured)")
+            seen.add(c["relation"].lower())
+            graph.setdefault(p["name"], set()).add(c["child"])
+
+    colour = {}  # absent = white, 1 = grey (on the stack), 2 = black (done)
+    for root in graph:
+        if root in colour:
+            continue
+        colour[root] = 1
+        stack = [(root, iter(graph.get(root, ())))]
+        while stack:
+            node, it = stack[-1]
+            for nxt in it:
+                if colour.get(nxt) == 1:
+                    raise ExpressionSetClientError(f"components of '{nxt}' form a cycle")
+                if nxt not in colour:
+                    colour[nxt] = 1
+                    stack.append((nxt, iter(graph.get(nxt, ()))))
+                    break
+            else:
+                colour[node] = 2
+                stack.pop()
 
 
 def _one(t, soql, what):
@@ -192,21 +327,28 @@ def cmd_scaffold(t, args):
     spec = json.loads(Path(args.spec).read_text())
     validate_spec(spec)
     if not args.confirm:
+        comps = [c for p in spec["products"] for c in p.get("components", [])]
+        groups = sum(1 for p in spec["products"] if p.get("components"))
         eprint(f"preview: would create {len(spec['attrs'])} attributes, "
-               f"{len(spec['products'])} products and one constraint set")
+               f"{len(spec['products'])} products and one constraint set, "
+               f"{groups} component groups, {len(comps)} related components and {len(comps)} Port rows")
         return 0
     pre = spec["prefix"]
     pb = _one(t, "SELECT Id FROM Pricebook2 WHERE IsStandard = true", "standard price book")
     ctx = _one(t, f"SELECT Id FROM ContextDefinition WHERE DeveloperName = "
                   f"'{soql_literal(spec.get('context', DEFAULT_CONTEXT))}'", "context definition")
+    rel = None  # a bundle relation needs this type; look it up before anything is created
+    if any(p.get("components") for p in spec["products"]):
+        rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
+                      "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
     psm_rows = t.soql("SELECT Id FROM ProductSellingModel WHERE SellingModelType = 'OneTime' "
                       "AND Status = 'Active' LIMIT 1")
     psm = psm_rows[0]["Id"] if psm_rows else _create(
         t, "ProductSellingModel",
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
-    ids = {"attrs": {}, "products": {}, "esc": {}}
+    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     try:
-        _build(t, spec, ids, pb, ctx, psm)
+        _build(t, spec, ids, pb, ctx, psm, rel)
     finally:  # top-level ids created so far; picklists, attribute rows, selling models and price book entries are not listed
         if args.out:
             Path(args.out).write_text(json.dumps(ids, indent=1))
@@ -214,7 +356,9 @@ def cmd_scaffold(t, args):
     return 0
 
 
-def _build(t, spec, ids, pb, ctx, psm):
+def _build(t, spec, ids, pb, ctx, psm, rel=None):
+    if rel is None and any(p.get("components") for p in spec["products"]):
+        raise ExpressionSetClientError("components need the bundle relationship type id (rel)")
     pre = spec["prefix"]
     safe = re.sub(r"[^A-Za-z0-9]+", "_", pre).strip("_")  # for API and developer names
     cls = ids["classification"] = _create(t, "ProductClassification", {
@@ -262,6 +406,27 @@ def _build(t, spec, ids, pb, ctx, psm):
         ids["esc"][p["name"]] = _create(t, "ExpressionSetConstraintObj", {
             "ExpressionSetId": es, "ReferenceObjectId": ids["products"][p["name"]],
             "ConstraintModelTag": p["tag"], "ConstraintModelTagType": "Type"})
+    # A bundle relation needs a Port row on its ProductRelatedComponent, tagged with the
+    # relation name written in the CML, or the model refuses to activate.
+    for p in spec["products"]:
+        grp = None  # a configurable parent needs a component group on each component
+        for c in p.get("components", []):
+            if grp is None:
+                grp = ids["groups"][p["name"]] = _create(t, "ProductComponentGroup", {
+                    "Name": f"{pre} {p['name']} Group", "Code": f"{pre}_{p['name']}_Group",
+                    "ParentProductId": ids["products"][p["name"]], "Sequence": 1,
+                    "MinBundleComponents": 0, "MaxBundleComponents": len(p["components"])})
+            prc = _create(t, "ProductRelatedComponent", {
+                "ParentProductId": ids["products"][p["name"]],
+                "ChildProductId": ids["products"][c["child"]], "ProductRelationshipTypeId": rel,
+                "ProductComponentGroupId": grp,
+                "Quantity": 1, "IsComponentRequired": False, "IsDefaultComponent": False,
+                "IsQuantityEditable": True, "DoesBundlePriceIncludeChild": False})
+            key = f"{p['name']}.{c['relation']}.{c['child']}"
+            ids["components"][key] = prc
+            ids["ports"][key] = _create(t, "ExpressionSetConstraintObj", {
+                "ExpressionSetId": es, "ReferenceObjectId": prc,
+                "ConstraintModelTag": c["relation"], "ConstraintModelTagType": "Port"})
 
 
 def main(argv=None):
