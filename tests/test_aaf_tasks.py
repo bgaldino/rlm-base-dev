@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for the mfg-aaf tasks, `tasks/rlm_aaf_load.py` and `tasks/rlm_aaf_category_fix.py`.
+"""Offline tests for the mfg-aaf tasks in `tasks/rlm_aaf_load.py`.
 
 The load runs the shipped mfg-aaf plan with `subprocess.run` stubbed, so SFDMU and `sf` never start:
 the stub answers the queries from an in-memory org and records the plan copy SFDMU would have read.
@@ -20,14 +20,13 @@ import tempfile
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-# Before cumulusci, whose import empties the tasks package's path: put it back for the second module.
+# Before cumulusci, whose import empties the tasks package's path: put it back for the next module.
 import tasks  # noqa: E402
 
 TASKS_PATH = list(tasks.__path__)
 import tasks.rlm_aaf_load as load  # noqa: E402
 
 tasks.__path__ = TASKS_PATH
-import tasks.rlm_aaf_category_fix as fix  # noqa: E402
 import tasks.rlm_sfdmu as rs  # noqa: E402
 
 from cumulusci.core.config import OrgConfig, ScratchOrgConfig  # noqa: E402
@@ -37,6 +36,7 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 harness = Harness("mfg-aaf tasks")
 check = harness.equal
 
+REAL_RUN = rs.subprocess.run
 PLAN = REPO / "datasets/sfdmu/mfg/en-US/mfg-aaf"
 TOKEN = "00Dxx0000000001!TOKEN"
 FACT, PARTNER = load.FACT, load.PARTNER
@@ -305,80 +305,40 @@ def test_the_plans_own_lookups_win():
           [soql for _, soql in run.shell.queries if not re.search(rf" FROM ({FACT}|Period|Account)\b", soql)], [])
 
 
-HEADER = ("Name", "Category__r.Code", "Status")
-ORG_FACTS = [{"Name": "a", "Category__r": {"Code": "Base"}}, {"Name": "b", "Category__r": None}]
+def extract(codes):
+    """One ExtractAAFData run in which SFDMU writes one fact per code; (error, processed/ written)."""
+    root = pathlib.Path(tempfile.mkdtemp())
+    facts = [{**row, "Category__r.Code": code} for row, code in zip(FACTS, codes)]
+    for row in facts:
+        del row[next(column for column in row if column.startswith("$$"))]  # not a field, so never extracted
+
+    def sfdmu(cmd, **kwargs):
+        if isinstance(cmd, list):
+            return REAL_RUN(cmd, **kwargs)  # the post-process script
+        write(pathlib.Path(re.search(r" -p (\S+)", cmd).group(1)) / f"{FACT}.csv", facts)
+        return Result()
+
+    task = make_task(load.ExtractAAFData, SCRATCH, {"pathtoexportjson": str(PLAN), "output_dir": str(root)}, [])
+    task._load_keychain = lambda: None
+    error, processed = call(task, sfdmu), root / "processed" / f"{FACT}.csv"
+    rows = read(processed) if processed.exists() else None
+    shutil.rmtree(root)
+    return error, rows
 
 
-class Fix:
-    """One FixAAFCategoryExtraction run in a temp repo with one extraction."""
-
-    def __init__(self, raw, processed=None, records=ORG_FACTS, options=None, org_config=SCRATCH, header=HEADER,
-                 extraction="2026-01-02T030405", extra_dirs=(), **shell):
-        root = pathlib.Path(tempfile.mkdtemp())
-        base = root / "datasets/sfdmu/extractions/mfg-aaf"
-        base.mkdir(parents=True)
-        for name in extra_dirs:
-            (base / name).mkdir()
-        run = base / extraction
-        files = [(run / f"{FACT}.csv", raw), (run / "processed" / f"{FACT}.csv", processed)]
-        for path, rows in files:
-            if rows is not None:
-                write(path, [dict(zip(header, row)) for row in rows])
-        before = [path.read_bytes() if path.exists() else None for path, _ in files]
-        self.shell, self.logs = Shell({FACT: records}, **shell), []
-        task = make_task(fix.FixAAFCategoryExtraction, org_config, options or {}, self.logs)
-        task.project_config = type("Project", (), {"repo_root": str(root)})()
-        self.error = call(task, self.shell)
-        after = [path.read_bytes() if path.exists() else None for path, _ in files]
-        self.unchanged = before == after
-        self.codes = [[r["Category__r.Code"] for r in read(path)] if path.exists() else None for path, _ in files]
-        self.crlf = any(b"\r" in data for data in after if data)
-        self.values = task.return_values
-        shutil.rmtree(root)
-
-
-def test_category_fix():
-    run = Fix([("a", "#N/A", "x"), ("b", "#N/A", "x"), ("a", "Kept", "x")], [("a", "", "x"), ("b", "", "x")])
-    check("both files are filled; a set code and a fact with no category are kept", (run.error, run.codes),
-          (None, [["Base", "#N/A", "Kept"], ["Base", ""]]))
-    check("no CRLF is written", run.crlf, False)
-    check("the counts are returned", sorted(run.values["rows_filled"].values()), [1, 1])
-    check("the CLI is given the username", {name for name, _ in run.shell.queries}, {"scratch@example.com"})
-    check("no processed/ copy: the raw file alone", Fix([("a", "#N/A", "x")]).codes, [["Base"], None])
-    run = Fix([("a", "#N/A", "x")], extra_dirs=("zzz", "2025-01-01T000000"))
-    check("the newest timestamped extraction is used", (run.error, run.codes[0]), (None, ["Base"]))
-    persistent = Persistent({"username": "user@example.com"}, "prod")
-    run = Fix([("a", "#N/A", "x")], org_config=persistent, options={"sourceusername": " alias "})
-    check("persistent org: the option wins", {name for name, _ in run.shell.queries}, {"alias"})
-
-
-def test_category_fix_refusals():
-    good = [("a", "#N/A", "x")]
-    cases = {
-        "a fact the org does not have": (dict(raw=good, processed=[("gone", "", "x")]), "not on the org"),
-        "an empty org": (dict(raw=good, records=[]), "not on the org"),
-        "a Name with two categories": (dict(raw=good, records=ORG_FACTS + [{"Name": "a", "Category__r": {"Code": "Z"}}]),
-                                       "more than one category"),
-        "a failed query": (dict(raw=good, query_exit=1), "query refused"),
-        "no raw CSV": (dict(raw=None, processed=good), "not found"),
-        "no extraction": (dict(raw=good, extraction="notes"), "No extraction found"),
-        "a missing column": (dict(raw=good, header=("Name", "Other", "Status")), "missing column"),
-        "a composite built from the code": (dict(raw=good, header=("Name", "Category__r.Code", "$$Name$Category__r.Code")),
-                                            "is built from"),
-    }
-    for label, (kwargs, text) in cases.items():
-        if label == "a missing column":
-            # The result reader needs the column, so only the error is looked at here.
-            root = pathlib.Path(tempfile.mkdtemp())
-            write(root / f"{FACT}.csv", [dict(zip(kwargs["header"], good[0]))])
-            task = make_task(fix.FixAAFCategoryExtraction, SCRATCH, {"extraction_dir": str(root)}, [])
-            error = call(task, Shell({FACT: ORG_FACTS}))
-            check(f"{label}: refused", text in str(error), True)
-            shutil.rmtree(root)
-            continue
-        run = Fix(**kwargs)
-        check(f"{label}: refused", (type(run.error).__name__, text in str(run.error)), ("CommandException", True))
-        check(f"{label}: neither file is written", run.unchanged, True)
+def test_extraction_needs_every_category_code():
+    codes = [row["Category__r.Code"] for row in FACTS]
+    error, rows = extract(codes)
+    check("every code filled: post-processed", (error, len(rows or [])), (None, len(FACTS)))
+    check("and the key column is the plan's", [next(iter(r.values())) for r in rows or []],
+          [next(iter(r.values())) for r in FACTS])
+    for label, blank in (("empty", ""), ("#N/A", "#N/A")):
+        error, rows = extract(codes[:-1] + [blank])
+        check(f"one code {label}: refused, with the fact and what to look at",
+              (type(error).__name__, [text in str(error) for text in
+                                      ("1 of 80", FACTS[-1]["Name"], "Category__c", "SFDMU")]),
+              ("CommandException", [True] * 4))
+        check(f"one code {label}: nothing to load is written", rows, None)
 
 
 if __name__ == "__main__":

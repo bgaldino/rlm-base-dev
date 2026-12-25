@@ -5,6 +5,7 @@
 
 **307 tasks** across **8 groups**.
 **312 tasks** across **8 groups**.
+**311 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -153,7 +154,7 @@
 
 ## Data Management - Extract
 
-*28 task(s)*
+*27 task(s)*
 
 ### `export_bre_rule_library`
 
@@ -169,9 +170,9 @@
 
 ### `extract_mfg_aaf_data`
 
-**Description:** Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default; run fix_mfg_aaf_extraction next, because the extract leaves the facts' category code empty.
+**Description:** Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when a fact comes back without its category code.
 
-**Class:** `tasks.rlm_sfdmu.ExtractSFDMUData`
+**Class:** `tasks.rlm_aaf_load.ExtractAAFData`
 
 **Options:**
 
@@ -466,14 +467,6 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/scratch_data`
 - `extractions_base_dir`: `datasets/sfdmu/extractions`
-
----
-
-### `fix_mfg_aaf_extraction`
-
-**Description:** Fill the category codes that extract_mfg_aaf_data leaves empty, in its raw and processed fact CSVs, from the same org. Uses the newest extraction unless extraction_dir names one. Writes nothing to the org.
-
-**Class:** `tasks.rlm_aaf_category_fix.FixAAFCategoryExtraction`
 
 ---
 

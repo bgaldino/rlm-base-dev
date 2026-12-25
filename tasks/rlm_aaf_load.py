@@ -1,4 +1,4 @@
-"""Load the mfg-aaf plan (Advanced Account Forecasting) and read the facts back.
+"""Load the mfg-aaf plan (Advanced Account Forecasting) and read the facts back; extract it.
 
 The plan's forecast facts hang off an account the plan creates and four parents it only reads: Period,
 Product2, ProductCategory and AdvAccountForecastSet. SFDMU loads a child whose parent it cannot find with a
@@ -9,14 +9,16 @@ ships its own `parent_id_lookups.json` uses that instead. The load also stops fi
 two accounts with a name the plan sends: SFDMU would pick one of them.
 
 The plan deletes nothing. A reload updates its own records by key and leaves other forecasts alone.
+
+The extraction stops when a fact comes back without its category code, which is part of its key.
 """
 import json
 import os
 from collections import Counter
 
 # Import before CumulusCI (see tasks/rlm_sfdmu.py).
-from tasks.rlm_sfdmu import (EXPORT_JSON_FILENAME, LoadSFDMUData, sf_query_records, sfdmu_cli_org,
-                             sfdmu_id_lookups)
+from tasks.rlm_sfdmu import (EXPORT_JSON_FILENAME, ExtractSFDMUData, LoadSFDMUData, sf_query_records,
+                             sfdmu_cli_org, sfdmu_id_lookups)
 from tasks.soql_utils import option_flag, soql_quote
 
 from cumulusci.core.exceptions import CommandException, TaskOptionsError
@@ -24,8 +26,9 @@ from cumulusci.core.exceptions import CommandException, TaskOptionsError
 FACT = "AdvAccountForecastFact"
 PARTNER = "AdvAcctForecastSetPartner"
 PARTNER_NAME = f"{PARTNER}.Name"
+CATEGORY_CODE = "Category__r.Code"
 # The fact's natural key: the plan's externalId.
-FACT_KEY = (PARTNER_NAME, "Period.FullyQualifiedLabel", "Product.StockKeepingUnit", "Category__r.Code",
+FACT_KEY = (PARTNER_NAME, "Period.FullyQualifiedLabel", "Product.StockKeepingUnit", CATEGORY_CODE,
             "Account.Name")
 
 
@@ -40,7 +43,7 @@ AAF_LOOKUPS = {"lookups": [
             (PARTNER, "AdvAccountForecastSetId", "AdvAccountForecastSet.DeveloperName")),
     _lookup("Period", "FullyQualifiedLabel", (FACT, "PeriodId", "Period.FullyQualifiedLabel")),
     _lookup("Product2", "StockKeepingUnit", (FACT, "ProductId", "Product.StockKeepingUnit")),
-    _lookup("ProductCategory", "Code", (FACT, "Category__c", "Category__r.Code")),
+    _lookup("ProductCategory", "Code", (FACT, "Category__c", CATEGORY_CODE)),
 ]}
 
 
@@ -111,3 +114,21 @@ class LoadAAFData(LoadSFDMUData):
         if option_flag(self.options.get("fail_on_row_errors"), "fail_on_row_errors", TaskOptionsError, True):
             raise CommandException(message)
         self.logger.warning(message)
+
+
+class ExtractAAFData(ExtractSFDMUData):
+    """`ExtractSFDMUData` for mfg-aaf: stops when a fact comes back without its category code."""
+
+    def _collect_output(self, work_dir: str) -> str:
+        output_dir = super()._collect_output(work_dir)
+        path = os.path.join(output_dir, f"{FACT}.csv")
+        if os.path.isfile(path):
+            _, rows = sfdmu_id_lookups._read_csv(path)
+            blank = [row.get("Name") for row in rows if not _key_text(row.get(CATEGORY_CODE))]
+            if blank:
+                raise CommandException(
+                    f"{CATEGORY_CODE} is empty on {len(blank)} of {len(rows)} fact(s) in {path}, e.g. "
+                    f"{blank[0]!r}. Look at Category__c on those facts in the org. If it is empty there, set it "
+                    "and extract again. If it is set, SFDMU did not export the code: check its version. "
+                    "Do not load this extraction; it was not post-processed.")
+        return output_dir

@@ -48,7 +48,7 @@ A load changes no other field of it. If two accounts are named `Acme`, the task 
 that the plan names. SFDMU alone would load those facts with a blank lookup.
 
 **Calculated amounts.** The org calculates `ForecastedRevenue` and `ForecastedQuantity` from the forecast set's formula on
-every save, so the CSV holds the values the formula gives. `tests/test_aaf_tasks.py` checks them.
+every save, whatever is sent, so the CSV carries the calculated values. `tests/test_aaf_tasks.py` checks them.
 
 ## Reloading
 
@@ -57,3 +57,12 @@ org, it kept every record and Id, left a partner and a fact made by hand untouch
 the plan's value (264, 2026-12-25). The last load had nothing to update.
 
 A partner of your own named `Acme Forecast` would be taken as the plan's.
+
+## Extracting
+
+`extract_mfg_aaf_data` writes every forecast in the org, and all its accounts, to
+`datasets/sfdmu/extractions/mfg-aaf/<timestamp>/`. Keep only the plan's rows before copying any into the plan.
+
+It stops when a fact comes back without its category code, because the code is part of the fact's key. An earlier report said
+an extraction always leaves that code empty. That could not be reproduced: with SFDMU 5.8.0 the code was filled on every fact
+(264, 2026-12-25).

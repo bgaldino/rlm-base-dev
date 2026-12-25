@@ -3319,15 +3319,10 @@ tasks:
 
   extract_mfg_aaf_data:
     group: Data Management - Extract
-    description: "Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default; run fix_mfg_aaf_extraction next, because the extract leaves the facts' category code empty."
-    class_path: tasks.rlm_sfdmu.ExtractSFDMUData
+    description: "Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when a fact comes back without its category code."
+    class_path: tasks.rlm_aaf_load.ExtractAAFData
     options:
       pathtoexportjson: *mfg_aaf_dataset
-
-  fix_mfg_aaf_extraction:
-    group: Data Management - Extract
-    description: "Fill the category codes that extract_mfg_aaf_data leaves empty, in its raw and processed fact CSVs, from the same org. Uses the newest extraction unless extraction_dir names one. Writes nothing to the org."
-    class_path: tasks.rlm_aaf_category_fix.FixAAFCategoryExtraction
 
   # Q3 extract tasks: post-process auto-aligns output to the qb/en-US sibling schema and
   # backfills cross-object code keys from the source org. Pass --sourceusername to pick the org.

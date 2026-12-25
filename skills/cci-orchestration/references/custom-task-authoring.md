@@ -480,7 +480,7 @@ tasks:
 | Module | Classes | Purpose |
 |--------|---------|---------|
 | `rlm_aaf_load.py` | `LoadAAFData` | Loads mfg-aaf: resolves the parent records first, reads the forecast facts back by key after |
-| `rlm_aaf_category_fix.py` | `FixAAFCategoryExtraction` | Fills the category codes an mfg-aaf extraction leaves empty |
+| | `ExtractAAFData` | Extracts mfg-aaf; stops when a fact comes back without its category code |
 | `rlm_sfdmu.py` | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | SFDMU data operations |
 | `rlm_extend_stdctx.py` | `ExtendStandardContext` | Extend standard context definitions |
 | `rlm_context_service.py` | `ManageContextDefinition` | Context definition management via Connect API |
