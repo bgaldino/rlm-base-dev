@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
 
 import yaml
@@ -192,20 +193,32 @@ def test_the_build_uses_these_tasks():
               (f"{cls.__module__}.{cls.__name__}", str(PLAN.relative_to(REPO))))
 
 
-def test_the_2027_figures_follow_the_rule():
-    """2026 plus 5%, rounded half up; the previous year's orders are 2026's; no orders yet."""
+def test_the_added_years_follow_the_rule():
+    """The year before plus 5%, rounded half up; the previous year's orders are its orders; no orders yet."""
     forecast = [f"{who}{what}" for who in ("SalesAgreement", "Opportunity") for what in ("Revenue", "Quantity")]
     forecast += [f"Account_Manager_Forecasted_{what}__c" for what in ("Revenue", "Quantity")]
     by_key = {(r["Product.StockKeepingUnit"], r["Period.FullyQualifiedLabel"]): r for r in FACTS}
-    pairs = [(row, by_key[sku, period.replace("2027", "2026")]) for (sku, period), row in by_key.items()
-             if period.endswith("2027")]
-    check("ten products in each quarter", len(pairs), 40)
+    check("ten products in each quarter of fiscal 2025 to 2029", Counter(period for _, period in by_key),
+          {f"FQ{quarter} FY {year}": 10 for year in range(2025, 2030) for quarter in range(1, 5)})
     whole = lambda value: (Decimal(value) * Decimal("1.05")).quantize(Decimal(1), ROUND_HALF_UP)
-    check("the forecasts are 2026 plus 5%", [(new["Name"], c) for new, old in pairs for c in forecast
-                                             if Decimal(new[c]) != whole(old[c])], [])
-    check("the previous year's orders are 2026's", [(new["Name"], what) for new, old in pairs
-          for what in ("Revenue", "Quantity") if new[f"LastYearOrder{what}"] != old[f"Order{what}"]], [])
-    check("orders are empty", {new[c] for new, _ in pairs for c in ("OrderRevenue", "OrderQuantity")}, {"#N/A"})
+    for year in (2027, 2028, 2029):
+        pairs = [(row, by_key[sku, period.replace(str(year), str(year - 1))]) for (sku, period), row in by_key.items()
+                 if period.endswith(str(year))]
+        check(f"{year}: the forecasts are the year before plus 5%", [(new["Name"], c) for new, old in pairs
+              for c in forecast if Decimal(new[c]) != whole(old[c])], [])
+        check(f"{year}: the previous year's orders are its orders", [(new["Name"], what) for new, old in pairs
+              for what in ("Revenue", "Quantity") if new[f"LastYearOrder{what}"] != old[f"Order{what}"]], [])
+        check(f"{year}: orders are empty", {new[c] for new, _ in pairs for c in ("OrderRevenue", "OrderQuantity")},
+              {"#N/A"})
+
+
+def test_the_forecast_set_reaches_the_last_fact():
+    """Period 1 was FQ2 FY 2025 when the plan was written. A fact beyond the range gets a forecast of 0."""
+    path = REPO / ("unpackaged/post_manufacturing_aaf/forecast_set/AdvAccountForecastSet/"
+                   "CategoryForecastSet.advAccountForecastSet-meta.xml")
+    ends = [int(node.text) for node in ET.parse(path).iter() if node.tag.endswith("}endPeriod")]
+    quarters = sorted({r["Period.FullyQualifiedLabel"] for r in FACTS}, key=lambda q: (q[-4:], q[:3]))
+    check("both formulas end at the plan's last quarter", ends, [len(quarters[quarters.index("FQ2 FY 2025"):])] * 2)
 
 
 def test_the_permission_set_grants_no_delete():

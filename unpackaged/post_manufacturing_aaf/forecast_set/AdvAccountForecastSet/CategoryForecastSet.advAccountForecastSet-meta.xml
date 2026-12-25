@@ -137,13 +137,13 @@
     </forecastAdjPeriods>
     <forecastFactObjectName>AdvAccountForecastFact</forecastFactObjectName>
     <forecastFormulas>
-        <endPeriod>8</endPeriod>
+        <endPeriod>19</endPeriod>
         <formulaExpression>(Account_Manager_Forecasted_Revenue__c +  OpportunityRevenue +  SalesAgreementRevenue)/3</formulaExpression>
         <formulaType>REVENUE</formulaType>
         <startPeriod>1</startPeriod>
     </forecastFormulas>
     <forecastFormulas>
-        <endPeriod>8</endPeriod>
+        <endPeriod>19</endPeriod>
         <formulaExpression>(Account_Manager_Forecasted_Quantity__c +  OpportunityQuantity +  SalesAgreementQuantity)/3</formulaExpression>
         <formulaType>QUANTITY</formulaType>
         <startPeriod>1</startPeriod>
