@@ -7,23 +7,8 @@
     <fieldLevelSecurityEnabled>true</fieldLevelSecurityEnabled>
     <inputType>JSON</inputType>
     <isManagedUsingStdDesigner>false</isManagedUsingStdDesigner>
-    <name>getContract</name>
+    <name>RLMMFGPriceContractExtract</name>
     <nullInputsIncludedInOutput>false</nullInputsIncludedInOutput>
-    <omniDataTransformItem>
-        <disabled>false</disabled>
-        <filterGroup>0.0</filterGroup>
-        <globalKey>b98adb82-ca18-4338-b58e-dfedd115f606</globalKey>
-        <inputFieldName>Contract:Account:ShippingCountry</inputFieldName>
-        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
-        <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
-        <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>Country</outputFieldName>
-        <outputObjectName>json</outputObjectName>
-        <requiredForUpsert>false</requiredForUpsert>
-        <transformValuesMappings>{ }</transformValuesMappings>
-        <upsertKey>false</upsertKey>
-    </omniDataTransformItem>
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
@@ -31,7 +16,7 @@
         <inputFieldName>Contract:Items:Item:Name</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:ProdName</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -46,7 +31,7 @@
         <inputFieldName>Contract:Account:ShippingStreet</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Street</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -61,7 +46,7 @@
         <inputFieldName>Contract:Items:EndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>Items:ItemEndDate</outputFieldName>
@@ -77,7 +62,7 @@
         <inputFieldName>Contract:Items:PercentRow:DiscountValue</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Number</outputFieldFormat>
         <outputFieldName>Items:PercentDiscount:Value</outputFieldName>
@@ -93,7 +78,7 @@
         <inputFieldName>Contract:Items:AmountRow:DiscountValue</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Currency</outputFieldFormat>
         <outputFieldName>Items:AmountDiscount:Value</outputFieldName>
@@ -109,7 +94,7 @@
         <inputFieldName>Contract:Items:StartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>Items:ItemStartDate</outputFieldName>
@@ -125,7 +110,7 @@
         <inputFieldName>Contract:Items:Price</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:Price</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -140,7 +125,7 @@
         <inputFieldName>Contract:Account:ShippingPostalCode</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>ZipCode</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -155,7 +140,7 @@
         <inputFieldName>Contract:Account:ShippingCity</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>City</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -170,7 +155,7 @@
         <inputFieldName>Contract:Account:ShippingState</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>State</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -185,7 +170,7 @@
         <inputFieldName>Contract:EndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>EndDate</outputFieldName>
@@ -201,7 +186,7 @@
         <inputFieldName>Contract:StartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>StartDate</outputFieldName>
@@ -217,7 +202,7 @@
         <inputFieldName>Contract:Account:Name</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>AccountName</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -235,7 +220,7 @@
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>3.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -252,7 +237,7 @@
         <inputObjectName>Contract</inputObjectName>
         <inputObjectQuerySequence>1.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -269,7 +254,7 @@
         <inputObjectName>Account</inputObjectName>
         <inputObjectQuerySequence>2.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Account</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -286,7 +271,7 @@
         <inputObjectName>Product2</inputObjectName>
         <inputObjectQuerySequence>4.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items:Item</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -303,7 +288,7 @@
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>5.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items:PercentRow</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -320,7 +305,7 @@
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>5.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items:PercentRow</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -337,7 +322,7 @@
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>6.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items:AmountRow</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -354,7 +339,7 @@
         <inputObjectName>ContractItemPrice</inputObjectName>
         <inputObjectQuerySequence>6.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
+        <name>RLMMFGPriceContractExtract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items:AmountRow</outputFieldName>
         <outputObjectName>json</outputObjectName>

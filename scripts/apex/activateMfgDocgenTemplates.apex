@@ -1,8 +1,8 @@
 // Activate the latest version of each Manufacturing DocumentTemplate.
-// Targets RLM_MFG_Sales_Proposal_Document and Price_Contract.
+// Targets RLM_MFG_Sales_Proposal_Document and RLM_MFG_Price_Contract.
 // Finds the highest version per name and sets IsActive = true.
 
-Set<String> mfgTemplateNames = new Set<String>{ 'RLM_MFG_Sales_Proposal_Document', 'Price_Contract' };
+Set<String> mfgTemplateNames = new Set<String>{ 'RLM_MFG_Sales_Proposal_Document', 'RLM_MFG_Price_Contract' };
 
 Map<String, DocumentTemplate> latestByName = new Map<String, DocumentTemplate>();
 

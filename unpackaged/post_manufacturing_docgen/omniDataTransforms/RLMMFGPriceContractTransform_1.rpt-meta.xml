@@ -9,7 +9,6 @@
   &quot;State&quot; : &quot;NY&quot;,
   &quot;ZipCode&quot; : &quot;31349&quot;,
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
-  &quot;Country&quot; : &quot;USA&quot;,
   &quot;Items&quot; : [ {
     &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
@@ -30,7 +29,6 @@
   &quot;State&quot; : &quot;NY&quot;,
   &quot;ZipCode&quot; : &quot;31349&quot;,
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
-  &quot;Country&quot; : &quot;USA&quot;,
   &quot;Items&quot; : [ {
     &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
@@ -49,7 +47,7 @@
     <fieldLevelSecurityEnabled>true</fieldLevelSecurityEnabled>
     <inputType>JSON</inputType>
     <isManagedUsingStdDesigner>false</isManagedUsingStdDesigner>
-    <name>tfContract</name>
+    <name>RLMMFGPriceContractTransform</name>
     <nullInputsIncludedInOutput>false</nullInputsIncludedInOutput>
     <omniDataTransformItem>
         <disabled>false</disabled>
@@ -58,7 +56,7 @@
         <inputFieldName>Street</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Street</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -72,7 +70,7 @@
         <inputFieldName>Items:ItemEndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:ItemEndDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -86,7 +84,7 @@
         <inputFieldName>ZipCode</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>ZipCode</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -100,23 +98,9 @@
         <inputFieldName>State</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>State</outputFieldName>
-        <outputObjectName>json</outputObjectName>
-        <requiredForUpsert>false</requiredForUpsert>
-        <upsertKey>false</upsertKey>
-    </omniDataTransformItem>
-    <omniDataTransformItem>
-        <disabled>false</disabled>
-        <filterGroup>0.0</filterGroup>
-        <globalKey>d6702439-59f5-4ea1-b49b-be98351bc8b0</globalKey>
-        <inputFieldName>Country</inputFieldName>
-        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
-        <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
-        <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>Country</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <upsertKey>false</upsertKey>
@@ -128,7 +112,7 @@
         <inputFieldName>EndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>EndDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -143,7 +127,7 @@
         <inputFieldName>Items:PercentDiscount:Value</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:PercentDiscount:Value</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -157,7 +141,7 @@
         <inputFieldName>Items:AmountDiscount:Value</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:AmountDiscount:Value</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -171,7 +155,7 @@
         <inputFieldName>Items:ProdName</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:ProdName</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -185,7 +169,7 @@
         <inputFieldName>City</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>City</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -199,7 +183,7 @@
         <inputFieldName>StartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>StartDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -214,7 +198,7 @@
         <inputFieldName>Items:ItemStartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Items:ItemStartDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -228,7 +212,7 @@
         <inputFieldName>AccountName</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>AccountName</outputFieldName>
         <outputObjectName>json</outputObjectName>
@@ -242,7 +226,7 @@
         <inputFieldName>Items:Price</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>tfContract</name>
+        <name>RLMMFGPriceContractTransform</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Currency</outputFieldFormat>
         <outputFieldName>Items:Price</outputFieldName>
@@ -257,7 +241,6 @@
   &quot;State&quot; : &quot;NY&quot;,
   &quot;ZipCode&quot; : &quot;31349&quot;,
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
-  &quot;Country&quot; : &quot;USA&quot;,
   &quot;Items&quot; : [ {
     &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,

@@ -955,7 +955,7 @@
 
 ### `activate_mfg_docgen_templates`
 
-**Description:** Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, Price_Contract). Fails when either is missing. activate_docgen_templates covers only names that start with RLM_
+**Description:** Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, RLM_MFG_Price_Contract). Fails when either is missing. activate_docgen_templates matches both names too, but passes when one is missing
 
 **Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
 
