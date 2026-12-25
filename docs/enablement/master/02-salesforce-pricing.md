@@ -640,12 +640,13 @@ For Infinitech: their finance team requires audit trails on all price modificati
 
 ### Walkthrough
 
-1. From Setup → Package Manager → New [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
-2. Add components (Components tab → Add → select **Procedure Plans** + recipes + decision tables + procedures)
-3. Upload package
-4. Install on target org
+Before step 1, package, export and import the plan's dependencies in this order: context definitions, then decision tables, then the pricing procedure. They do not travel with the plan, and the minimum API version is 66.0 [Help: `ind.pricing_export_and_import_procedure_plans.htm`].
 
-The full pricing solution (everything Infinitech depends on) now transfers atomically.
+1. From Setup → Package Manager → New, name the package and note the name [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
+2. On the Components tab, click Add, select the component type **Procedure Plan Definition** and add the plan [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
+3. Retrieve the package by name with a metadata tool, open its `package.xml`, remove every dependency except the procedure plan (the same applies to a pricing procedure), save it and compress the folder again [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
+4. Deploy that package to the target org as a single package. An installation URL and second-generation packaging are not supported, and the source org's state takes precedence over the target's [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
+5. In the target org, open Setup → Procedure Plan Definitions and confirm the plan arrived [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
 
 ---
 

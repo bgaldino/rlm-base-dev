@@ -165,7 +165,7 @@ A co-termed add joins three rules; each stays with its owner:
   count 1 at field 1, count 3 at field 3, and its count from the dates when the field was blank; every
   other Evergreen line tried stayed at 1 [Measured: 2026-12-24, 264, second used Enterprise scratch build]
   ([where the count comes from](../../pricing-procedures/references/elements/proration-and-subscription.md#where-an-evergreen-lines-term-count-comes-from)).
-  Which one gave the measured one-period credit wasn't traced; the lines are in
+  Which one gave the measured one-period credit wasn't traced; which lines reach the Proration step is in
   [proration and selling models](../../pricing-setup/references/proration-and-selling-models.md#how-pricing-uses-it). Before comparing, divide the
   source's total by its period count and multiply by the count the quote uses.
 - Do changes run at the asset's last price, or at the current list price? The asset's
