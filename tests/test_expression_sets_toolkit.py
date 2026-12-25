@@ -3384,6 +3384,14 @@ def test_headless_bad_request_shapes():
                 "a line that is not an object": {"lines": [1]}, "header not an object": {"header": 5},
                 "a non-numeric term with Months": {"lines": [
                     {"SubscriptionTerm": "abc", "SubscriptionTermUnit": "Months"}]},
+                "an empty object as lines": {"lines": {}},
+                "an empty list as header": {"header": []},
+                "a number as the unit": {"lines": [
+                    {"SubscriptionTerm": 12, "SubscriptionTermUnit": 12}]},
+                "a fractional term": {"lines": [
+                    {"SubscriptionTerm": 1.5, "SubscriptionTermUnit": "Annual"}]},
+                "a term that runs past year 9999": {"lines": [
+                    {"SubscriptionTerm": 200000, "SubscriptionTermUnit": "Months"}]},
                 "a list as the term": {"lines": [
                     {"SubscriptionTerm": [1], "SubscriptionTermUnit": "Annual"}]},
             }
@@ -3395,6 +3403,17 @@ def test_headless_bad_request_shapes():
                 msg = err.getvalue().strip().splitlines()
                 check(f"{name}: exit 2 with one Error line", rc == 2 and len(msg) == 1
                       and msg[0].startswith("Error:"), (rc, msg))
+            for ok_body in ({}, {"header": None, "lines": None}, {"lines": [{"Product": "p"}]},
+                            {"lines": [{"SubscriptionTerm": 2.0, "SubscriptionTermUnit": "Annual"}]}):
+                req.write_text(json.dumps(ok_body))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                    except AssertionError:
+                        pass  # reached the transport: the shape was accepted
+                check(f"a valid request {list(ok_body)} is not rejected",
+                      "Error:" not in err.getvalue(), err.getvalue())
             req.write_text(json.dumps({"lines": [
                 {"SubscriptionTerm": 1, "SubscriptionTermUnit": "Annual"}]}))
             err = io.StringIO()

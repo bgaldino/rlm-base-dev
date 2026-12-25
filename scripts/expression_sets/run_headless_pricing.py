@@ -64,18 +64,28 @@ def _datetime(value: Any) -> str:
     return text if "T" in text else f"{text}T00:00:00.000Z"
 
 
+def _whole(term: Any) -> int:
+    """A term as a whole number; 1.5 is refused, not cut to 1."""
+    number = float(term)
+    if number != int(number):
+        raise ValueError(f"{term!r} is not a whole number")
+    return int(number)
+
+
 def end_date_for_term(start: str, term: int, unit: str) -> Optional[str]:
     """``start`` + term - 1 day, for a term in Annual/Years or Months (else None)."""
     d0 = datetime.fromisoformat(str(start).replace("Z", "")[:10]).date()
-    u = (unit or "").lower()
+    u = str(unit or "").lower()
     if u in ("annual", "years", "year"):
-        months = 12 * int(term)
+        months = 12 * _whole(term)
     elif u in ("months", "month"):
-        months = int(term)
+        months = _whole(term)
     else:
         return None
     y, m = divmod(d0.month - 1 + months, 12)
     year, month = d0.year + y, m + 1
+    if not 1 <= year <= 9999:
+        raise ValueError(f"the end date falls in year {year}")
     day = d0.day
     while True:  # clamp the day to the month length
         try:
@@ -92,8 +102,10 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
     if not isinstance(request, dict):
         raise ExpressionSetClientError(
             'The request file must be a JSON object: {"header": {...}, "lines": [{...}]}.')
-    header = request.get("header") or {}
-    lines_in = request.get("lines") or []
+    header = request.get("header")
+    header = {} if header is None else header
+    lines_in = request.get("lines")
+    lines_in = [] if lines_in is None else lines_in
     if not isinstance(header, dict):
         raise ExpressionSetClientError('"header" must be a JSON object.')
     if not isinstance(lines_in, list) or not all(isinstance(x, dict) for x in lines_in):
