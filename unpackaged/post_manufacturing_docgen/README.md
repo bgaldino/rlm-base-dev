@@ -14,7 +14,7 @@ Two server-side document templates for the manufacturing (Badger) demo, deployed
 3. **`fix_document_template_binaries`** with `templates_dir` pointed at `documentTemplates` here. On a clean deploy it uploads nothing.
 4. **`activate_mfg_docgen_templates`.** The shared `activate_docgen_templates` only looks at names that start with `RLM_`, so it misses `Price_Contract`. This one fails when either template is missing.
 
-After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. A deploy with unchanged files adds no version while version 1 is Active. Once version 1 is archived, every deploy adds a Draft version, so always activate after a deploy.
+After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. Always activate after a deploy: `Price_Contract` got a new Draft version from every deploy, changed or not, once its version 1 was archived [Measured: 2026-12-25, 264, scratch org].
 
 ## What the price contract prints
 
@@ -30,6 +30,10 @@ The contract text is sample text, including the twelve-month warranty (8.1) and 
 ## What the proposal prints
 
 The buyer's name comes from the quote's `AccountId`, which is empty on a quote with no opportunity: the name is then blank, on `RLM_Sales_Proposal_Document` too, because both use the same mapper. The expiry date is the quote's `ExpirationDate`. The terms and conditions are sample text too, written for subscriptions. Replace them before real use.
+
+## Who can generate
+
+Only the build user has generated these documents so far. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). No permission set in this repo grants `ContractItemPrice`.
 
 ## Logo
 

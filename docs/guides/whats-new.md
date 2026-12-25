@@ -7,7 +7,7 @@ the previous release. For the full history, see the repository's commit log.
 
 ## After 264.14 (not yet tagged)
 
-Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, the Badger brand and the manufacturing core, some changes to the build's step order, and the journals a sample invoice line gets.
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, the Badger brand, the manufacturing core, data and document templates, some changes to the build's step order, and the journals a sample invoice line gets.
 Other changes since the tag are in the commit log until the next release section is written.
 
 ### Highlights
