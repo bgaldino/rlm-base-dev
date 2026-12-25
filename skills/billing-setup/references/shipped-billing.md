@@ -9,7 +9,7 @@ below.
 ## The flow
 
 `prepare_billing` is step 13 of `prepare_rlm_org`. Most steps run when the `billing` flag is
-on; the data load and step 16 also need `qb`, and the data load skips on `refresh` builds
+on. Steps 2, 3, 4, 16 and 19 also need `qb`; of these, all but 16 skip on `refresh` builds
 [Repo: `cumulusci.yml` → `prepare_billing`]. The steps that shape billing behaviour:
 
 | Step | Task | What it does |
