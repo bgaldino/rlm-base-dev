@@ -444,12 +444,14 @@ these conditions; rerun the amendment and cancel checks there.
       variable name it expects, and check whether DRO reads or shows
       `fulfillmentStepErrorMessage` (unverified name).
     - Whether any fallout rule matches these codes. No `qb-dro` step binds the flow, so
-      `qb-dro` rule `000000002` (AutoTask, any flow, any code, 3 immediate retries) does not
-      apply to it in this repo. `mfg-dro` binds it (`FulfillmentStepDefinition.csv` line 9) but
-      its only fallout rule is for `Callout` steps (`FulfillmentFalloutRule.csv`), so the
-      step has no matching rule. Help says no matching rule means Fatally Failed without
+      with the qb data alone, `qb-dro` rule `000000002` (AutoTask, any flow, any code, 3
+      immediate retries) does not apply to it. `mfg-dro` binds it
+      (`FulfillmentStepDefinition.csv` line 9) but its only fallout rule is for `Callout`
+      steps (`FulfillmentFalloutRule.csv`), so with the mfg data alone the step has no
+      matching rule. With both, the qb rule could match it, because it names no flow
+      [inferred; not measured]. Help says no matching rule means Fatally Failed without
       retry, and a fresh build creates no fallout decision tables (above), so no retry is
-      expected [inferred; not measured]. A no-retry rule for the codes is not added until
+      expected in any of the three [inferred; not measured]. A no-retry rule for the codes is not added until
       rule matching is measured.
   - A jeopardy rule with its own flow definition matched a manual task through the step's
     `FlowDefinitionName`. The step showed the rule's threshold and a planned completion of

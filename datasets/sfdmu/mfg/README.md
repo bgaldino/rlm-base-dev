@@ -9,7 +9,7 @@ With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../..
 No task loads the others: plans 6 and 8 to 10 have not been loaded, and plan 7 loads nothing.
 
 **Beside the qb data.** One org can hold both sets. They write some of the same records: currencies, the standard price book and
-its cost book, price adjustment schedules, the US legal entity, tax and billing setup, ledger accounts. On those, plans 1 to 4 send
+its cost book, price adjustment schedules, the US legal entity, tax and billing setup, ledger accounts. On those, plans 1 to 5 send
 qb's own values or only create what is missing. Loaded twice into an org with qb data, they changed none of qb's values except the
 six filtered ledger rules (264, 2026-12-25). `mfg-billing` sets those Inactive for both sets, so run the ledger step after it.
 q3 was then loaded into the same org, and these plans twice more: no value of q3's or qb's changed, except the same six rules.
@@ -27,7 +27,8 @@ again: it passes when none is left. Then run the ledger step, because qb's billi
 
 `python scripts/ai/check_sfdmu_layering.py --list` prints any field on which two sets differ.
 
-**Do not load `mfg-dro` into an org that holds the qb data yet.** That has not been run.
+`mfg-dro` was also loaded beside the qb data, on two orgs and twice on each: no qb value or Id changed. An order for a qb product on
+an account with no earlier orders got the same fulfillment steps as before the load (264, 2026-12-25).
 
 ## Plans and load order
 
@@ -96,7 +97,7 @@ posting rules Inactive again. The exceptions:
 - **The cost book is now `Standard Cost Book`,** as in qb. The load creates it with its 314 costs, makes it the default and links it to
   the standard price book. `MFG Cost Books` stays with its own 314 costs, no longer the default (264, 2026-12-25).
 - **Values that are now qb's:** the currency rates and the prices of `SUB` that follow them, the start date of the three price
-  adjustment schedules, and in `mfg-dro` the usage type of three steps and the `Finance` group, and the fallout rule's retries.
+  adjustment schedules, and in `mfg-dro` the usage type of every step and step group, and the fallout rule's retries.
 - **Records created once keep their old values.** For the billing treatments that matters:
   [set one field by hand](en-US/mfg-billing/README.md#billing-frequency).
 - **If that version was loaded over qb data,** it set the company name of the US legal entity and cleared the class and description of

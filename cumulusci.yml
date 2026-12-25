@@ -1150,7 +1150,7 @@ tasks:
       placeholder_email: rlm-network-sender@example.com
       flag: quote_est_tax,tax
       # The grants name fields that exist only once estimated tax is on, which prepare_tax
-      # step 5 can leave off (no active tax policy): grant them only if they're there.
+      # step 6 can leave off (no active tax policy): grant them only if they're there.
       require_on: SELECT COUNT() FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Quote' AND QualifiedApiName = 'TotalPriceWithTax'
       fragments:
         - path: permissionsets/RLM_Partner_Community_User_Perm_Set.permissionset

@@ -1,8 +1,8 @@
 *** Settings ***
 Documentation     Configure the Product Discovery Settings page: set the Default Catalog
-...               to the specified catalog name. Must run after QB product catalog data
-...               has been loaded (insert_quantumbit_pcm_data) so the catalog record
-...               exists to be selected.
+...               to the specified catalog name. Must run after the product data that holds
+...               the catalog has been loaded (insert_quantumbit_pcm_data, or
+...               insert_mfg_pcm_data for Badger Equipment) so the record can be selected.
 ...
 ...               The "Select Default Catalog" field is a Lightning combobox. Selecting a
 ...               value auto-saves and triggers a "Default Catalog Updated" toast — no
@@ -361,7 +361,9 @@ _Open Default Catalog Dropdown
 _Open Default Catalog Combobox
     [Documentation]    Runs the state-check JS for Set Default Catalog.
     ...    Returns 'opened' (combobox clicked open), 'already_set' (correct value present),
-    ...    'cleared' (wrong pill removed), 'remove_btn_not_found' (terminal — fails caller
+    ...    'cleared' (the other catalog's pill removed; the two procedures and the flow above
+    ...    it on the page have pills too, so its button is looked up inside its own pill),
+    ...    'remove_btn_not_found' (terminal — fails caller
     ...    assertion), or 'page_not_ready' (any transient render miss — combobox /
     ...    lightning-base-combobox / button not yet present, OR the LWC has a saved value
     ...    that hasn't been swapped to a pill yet). Salesforce background processing after
@@ -386,7 +388,8 @@ _Open Default Catalog Combobox
     ...        var selEl = findEl(document, '[data-id="selectedCatalog"]', 0);
     ...        if (selEl && selEl.textContent.trim() === targetValue) return 'already_set';
     ...        if (selEl) {
-    ...            var removeBtn = findEl(document, 'button.slds-pill__remove', 0);
+    ...            var pill = selEl.closest('.slds-pill');
+    ...            var removeBtn = pill && pill.querySelector('button.slds-pill__remove');
     ...            if (!removeBtn) return 'remove_btn_not_found';
     ...            removeBtn.click();
     ...            return 'cleared';

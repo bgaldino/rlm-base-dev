@@ -178,14 +178,14 @@ rather than reload it.
 qb and q3 are reload-safe; qb/ja and part of mfg are not yet (see *Destructive operations
 that remain*, and [the mfg README](../../datasets/sfdmu/mfg/README.md#reloading) for which mfg plans are).
 
-**mfg on qb.** mfg's catalog, pricing, tax and billing plans change none of qb's values: they send qb's own, or
-yield. Checked offline by `check_sfdmu_layering.py`, and live by loading the four by hand onto a finished qb
-org, twice (see *Verification record*). One thing needs a step afterwards: the billing load sets the six
+**mfg on qb.** mfg's catalog, pricing, tax, billing and fulfillment plans change none of qb's values: they send qb's own, or
+yield. Checked offline by `check_sfdmu_layering.py`, and live by loading them onto finished qb
+orgs, twice (see *Verification record*). One thing needs a step afterwards: the billing load sets the six
 filtered ledger rules Inactive, qb's included, so run `activate_ledger_rule_filters`. With q3 in the same org, q3's load changed no
 value of mfg's, and two more mfg loads changed none of q3's. Load qb first: with mfg first and its billing records
-Active, `qb-billing` left 12 of qb's billing treatments without a policy and reported no error. Do not load `mfg-dro` into an org with
-qb data yet: its values agree with qb's and it no longer deletes the fulfillment workspace items it does not own,
-but that load has not been run. No build loads mfg yet.
+Active, `qb-billing` left 12 of qb's billing treatments without a policy and reported no error. With both
+flags on, the build loads qb first. No build has loaded both into a new org yet: the build's own flows were run on
+a finished qb org.
 
 **qb/ja** with another shape is not safe. Where shapes differ on a shared record, the second load changes the first
 shape's data: qb/ja changes, for example, the currency rates, the corporate currency and the price adjustment
@@ -312,3 +312,5 @@ The rules for anything that stays destructive:
 | mfg-pcm, mfg-pricing, mfg-tax and mfg-billing, loaded by hand onto a qb org | a finished qb scratch org, 2026-12-25 | every value the qb pcm, pricing, tax and billing plans load, and every record Id, unchanged after each of two loads, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters`; the second load added no record; no rejected rows apart from the expected `ProrationPolicy` duplicate |
 | q3 on qb and mfg, then the four mfg plans twice more | the same org, 2026-12-25 | the eight q3 plans changed no qb or mfg value and no record Id; each mfg load then changed no q3 or qb value and no record Id, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters`. q3's and mfg's Warranty categories and Accessories groups are four records, each with its own children |
 | qb-pcm, qb-pricing, qb-tax and qb-billing, loaded by hand after mfg, then the four mfg plans twice more | a scratch org with mfg data only, its billing records Active, 2026-12-25 | the qb plans set qb's values on the shared records they update and changed no mfg record Id. **Defect in `qb-billing`:** its 12 billing treatments for regions other than the US have no `BillingPolicy`, because pass 3 sets it and reads only Draft policies, and both were Active. The mfg loads then changed no qb value and no record Id, except the six filtered ledger rules, Active again after `activate_ledger_rule_filters` |
+| mfg in the build's own flows, then the same flows again | a finished scratch org with qb data, 2026-12-25 | no qb value and no qb or mfg record Id changed, and qb's 314 products read the same through the catalog API. The four fulfillment workspace items of qb and nine of mfg are all present. The six filtered ledger rules ended Active, which the flow does itself. A qb order on an account with no earlier orders got the same fulfillment steps, and its invoice the same ledger entries, as before the load |
+| mfg without qb, in a full build | a new scratch org built with the `ent-badger` profile, 2026-12-25 | every value the five mfg plans load read back as sent, except those a later step sets; no rejected rows apart from the expected `ProrationPolicy` duplicate |
