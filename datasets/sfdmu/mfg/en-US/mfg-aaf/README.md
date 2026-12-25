@@ -16,7 +16,7 @@
 | 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
 | 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | — |
 | 6 | AdvAcctForecastSetPartner | 1 | Upsert | Name | 1 |
-| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 80 |
+| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 120 |
 
 ## Required source CSVs
 
@@ -28,7 +28,7 @@
 ```
 Account.csv                              # 1 record
 AdvAcctForecastSetPartner.csv            # 1 record
-AdvAccountForecastFact.csv               # 80 records
+AdvAccountForecastFact.csv               # 120 records
 ```
 <!-- generate_plan_readme:end -->
 

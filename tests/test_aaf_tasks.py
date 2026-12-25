@@ -40,6 +40,7 @@ REAL_RUN = rs.subprocess.run
 PLAN = REPO / "datasets/sfdmu/mfg/en-US/mfg-aaf"
 TOKEN = "00Dxx0000000001!TOKEN"
 FACT, PARTNER = load.FACT, load.PARTNER
+CALCULATED = ("ForecastedRevenue", "ForecastedQuantity")
 
 
 def read(path):
@@ -171,12 +172,11 @@ def test_lookups_match_the_plan():
           readonly)
     check("the read-back key is the plan's externalId", ";".join(load.FACT_KEY),
           next(o["externalId"] for o in objects if name(o) == FACT))
-    # The org sets both from the forecast set's formula whenever a fact is saved, whatever is sent.
-    for unit in ("Revenue", "Quantity"):
-        parts = (f"Account_Manager_Forecasted_{unit}__c", f"Opportunity{unit}", f"SalesAgreement{unit}")
-        check(f"Forecasted{unit} is the average the org calculates",
-              [r["Name"] for r in FACTS if abs(sum(float(r[p]) for p in parts) / 3 - float(r[f"Forecasted{unit}"])) > 1e-5],
-              [])
+    # The org calculates both on save, and what it holds depends on the date, so the plan leaves them out.
+    query = next(o["query"] for o in json.loads((PLAN / "export.json").read_text())["objectSets"][0]["objects"]
+                 if f" FROM {FACT}" in o["query"])
+    check("the calculated fields are not in the query", [f for f in CALCULATED if f in query], [])
+    check("nor in the file", [f for f in CALCULATED if f in FACTS[0]], [])
     check("that key is unique in the shipped CSV", len({tuple(r[c] for c in load.FACT_KEY) for r in FACTS}), len(FACTS))
 
 
@@ -268,13 +268,13 @@ def test_read_back():
     org = full_org()
     org[FACT] = org[FACT][1:]
     run = Load(org)
-    check("a fact missing from the org fails the task", "1 of 80 missing" in str(run.error), True)
+    check("a fact missing from the org fails the task", f"1 of {len(FACTS)} missing" in str(run.error), True)
     check("the counts are returned on failure too", run.values["facts_missing"], 1)
     run = Load(org, options={"fail_on_row_errors": "false"})
-    check("fail_on_row_errors false: a warning", (run.error, any("1 of 80 missing" in m for m in run.logs)), (None, True))
+    check("fail_on_row_errors false: a warning", (run.error, any(f"1 of {len(FACTS)} missing" in m for m in run.logs)), (None, True))
     org = full_org()
     org[FACT][0]["Category__r"] = None
-    check("a fact with a blank lookup counts as missing", "1 of 80 missing" in str(Load(org).error), True)
+    check("a fact with a blank lookup counts as missing", f"1 of {len(FACTS)} missing" in str(Load(org).error), True)
     org = full_org()
     org[FACT].append(org[FACT][0])
     check("a repeated fact fails the task", "1 extra copies" in str(Load(org).error), True)
@@ -315,7 +315,10 @@ def extract(codes):
     def sfdmu(cmd, **kwargs):
         if isinstance(cmd, list):
             return REAL_RUN(cmd, **kwargs)  # the post-process script
-        write(pathlib.Path(re.search(r" -p (\S+)", cmd).group(1)) / f"{FACT}.csv", facts)
+        plan = pathlib.Path(re.search(r" -p (\S+)", cmd).group(1))
+        check("SFDMU is not asked for the calculated fields",
+              [f for f in CALCULATED if f in (plan / "export.json").read_text()], [])
+        write(plan / f"{FACT}.csv", facts)
         return Result()
 
     task = make_task(load.ExtractAAFData, SCRATCH, {"pathtoexportjson": str(PLAN), "output_dir": str(root)}, [])
@@ -336,7 +339,7 @@ def test_extraction_needs_every_category_code():
         error, rows = extract(codes[:-1] + [blank])
         check(f"one code {label}: refused, with the fact and what to look at",
               (type(error).__name__, [text in str(error) for text in
-                                      ("1 of 80", FACTS[-1]["Name"], "Category__c", "SFDMU")]),
+                                      (f"1 of {len(FACTS)}", FACTS[-1]["Name"], "Category__c", "SFDMU")]),
               ("CommandException", [True] * 4))
         check(f"one code {label}: nothing to load is written", rows, None)
 

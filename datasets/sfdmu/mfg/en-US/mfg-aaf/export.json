@@ -41,7 +41,7 @@
           "excluded": false
         },
         {
-          "query": "SELECT Id, Name, AccountId, Status, AdvAcctForecastSetPartnerId, PeriodId, PeriodStartDate, ProductId, Category__c, Category__r.Code, SalesAgreementRevenue, SalesAgreementQuantity, OrderRevenue, OrderQuantity, OpportunityRevenue, OpportunityQuantity, LastYearOrderRevenue, LastYearOrderQuantity, ForecastedRevenue, ForecastedQuantity, Account_Manager_Forecasted_Revenue__c, Account_Manager_Forecasted_Quantity__c, AdvAcctForecastSetPartner.Name, AdvAcctForecastSetPartner.Account.Name, Account.Name, Period.FullyQualifiedLabel, Period.StartDate, Period.Type, Product.StockKeepingUnit FROM AdvAccountForecastFact ORDER BY AdvAcctForecastSetPartner.Account.Name, Period.StartDate, Product.StockKeepingUnit NULLS LAST",
+          "query": "SELECT Id, Name, AccountId, Status, AdvAcctForecastSetPartnerId, PeriodId, PeriodStartDate, ProductId, Category__c, Category__r.Code, SalesAgreementRevenue, SalesAgreementQuantity, OrderRevenue, OrderQuantity, OpportunityRevenue, OpportunityQuantity, LastYearOrderRevenue, LastYearOrderQuantity, Account_Manager_Forecasted_Revenue__c, Account_Manager_Forecasted_Quantity__c, AdvAcctForecastSetPartner.Name, AdvAcctForecastSetPartner.Account.Name, Account.Name, Period.FullyQualifiedLabel, Period.StartDate, Period.Type, Product.StockKeepingUnit FROM AdvAccountForecastFact ORDER BY AdvAcctForecastSetPartner.Account.Name, Period.StartDate, Product.StockKeepingUnit NULLS LAST",
           "operation": "Upsert",
           "externalId": "AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name",
           "excluded": false
