@@ -720,9 +720,8 @@ Output is `path:line: what to import instead` (no line for a file it cannot read
 A skill can be installed without the rest of the repository, so a script in `skills/<skill>/scripts/`
 imports generated copies from `skills/<skill>/scripts/_shared/` and not the modules under `scripts/`.
 This writes those copies. It reads the imports of each skill's scripts, follows a helper that needs
-another helper, and copies exactly those. `WHOLE_FILES` in the script lists the other files a skill needs:
-a tool whose source stays at the top level, an Apex script, or a data file. An import that a skill
-installed alone would not have stops the run and is named; `PACKAGES` lists the installed packages allowed.
+another helper, and copies exactly those. `PACKAGES` in the script lists the installed packages that a
+skill's scripts may import.
 
 Never edit a copy. Change the source, run the script and commit both:
 
@@ -734,15 +733,22 @@ python scripts/ai/sync_skill_copies.py --check    # compare only; exit 1 on a di
 Each copy that is missing, differs or is no longer needed is one line of output. Exit 0 when the copies
 match or were written, 1 when `--check` finds a difference or a file is left for you to remove, 2 when it
 cannot run, as on a Python older than 3.10. The script's docstring says which imports it does not see,
-such as relative ones, and which three shapes stop the run because no skill needs them yet.
+such as relative ones, and has the full list of what stops the run.
 
-A file that still has the generated line at its top is replaced or deleted even if somebody edited it, and
-so is an edited data copy that the skill still needs. To take a copy over as the skill's own file:
+Those you are most likely to meet, each with exit code 2 and a message that names the file. They fail the
+gate too:
 
-1. Save your version under a new name, outside `_shared/` and without the generated line.
-2. Use the new name in the scripts that import or read it.
-3. If the original is listed in `WHOLE_FILES`, take this skill off its line.
-4. Run the script, and delete what it still names.
+- An import that a skill installed alone would not have.
+- A file in `_shared/` without the generated line, where a copy belongs.
+- A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
+  your working checkout counts too, such as those in a virtual environment.
+
+A copy that still has the generated line at its top is replaced or deleted even if somebody edited it. To
+take one over as the skill's own module:
+
+1. Save your version in the skill's `scripts/` under a new name, without the generated line.
+2. Import it by that name.
+3. Run the script. It deletes the copy if nothing imports it any more.
 
 It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
 `tests/test_sync_skill_copies.py`.

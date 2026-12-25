@@ -26,7 +26,6 @@ sys.path.insert(0, os.path.join(REPO, "scripts", "ai"))
 
 import pr_gate  # noqa: E402
 import check_plan_readme_consistency  # noqa: E402
-import sync_skill_copies  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 # Run as if outside any git hook. A hook exports GIT_DIR and friends, which would aim every fixture
@@ -308,18 +307,9 @@ for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
     check(f"a change that only force-adds {_forced} selects the dockerignore check",
           "dockerignore" in selected_names([_forced]), selected_names([_forced]))
 # The generated copies inside skills drift when a source, a copy or a skill script's imports change.
-
-
-def unwatched_sources(sources):
-    """Files the skill copies are made from whose change would not select the check."""
-    return [source for source in sources if "skill_copies" not in selected_names([source])]
-
-
-check("a shared helper, a copy and a skill's script each select the check of the copies",
-      unwatched_sources(["scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"]) == [])
-check("and so does every source the generator lists by name",
-      unwatched_sources(sync_skill_copies.WHOLE_FILES) == [], unwatched_sources(sync_skill_copies.WHOLE_FILES))
-check("a listed source outside every trigger would be reported", unwatched_sources(["docker/motd.sh"]) == ["docker/motd.sh"])
+for _source in ("scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"):
+    check(f"a change to {_source} selects the check of the skill copies", "skill_copies" in selected_names([_source]),
+          selected_names([_source]))
 # A suffix selector, for the check that walks every .md in the repo. Prefix triggers left
 # the root README and seven datasets/**/README.md build-step citations unable to select the
 # suite that audits them.
