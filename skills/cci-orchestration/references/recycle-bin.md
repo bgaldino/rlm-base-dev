@@ -58,8 +58,9 @@ cci task run empty_recycle_bin --org <cci_alias>                                
 cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o execute true   # purge
 ```
 
-For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. It logs a
-failure as a warning unless you pass `-o fatal true`.
+For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. A name that
+is not a plain object name fails the task before any request. The task logs any other failure as a warning,
+unless you pass `-o fatal true`.
 
 Step 35 of `prepare_rlm_org` purges the whole bin of a scratch org through the flow `purge_recycle_bin`,
 without a preview. That flow is for the build. To purge by hand, use the script or the task.

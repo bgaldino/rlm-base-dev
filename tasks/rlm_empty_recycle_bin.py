@@ -40,9 +40,12 @@ class EmptyRecycleBin(BaseTask):
     def _run_task(self):
         # Read outside the try: a refused option must fail the task, not become a non-fatal warning,
         # and must stop it before any request. None, blank or whitespace is the default; a list item
-        # that is not a string, a list for a boolean, or an unparseable boolean is a TaskOptionsError.
+        # that is not a string, a name that is no object name, a list for a boolean, or an unparseable
+        # boolean is a TaskOptionsError.
         objects = requested_names(self.options.get("objects"), "objects", TaskOptionsError)
         exclude = requested_names(self.options.get("exclude"), "exclude", TaskOptionsError)
+        erb.refuse_odd_names(objects, "objects", TaskOptionsError)
+        erb.refuse_odd_names(exclude, "exclude", TaskOptionsError)
         execute = option_flag(self.options.get("execute"), "execute", TaskOptionsError)
         fatal = option_flag(self.options.get("fatal"), "fatal", TaskOptionsError)
         if not execute:

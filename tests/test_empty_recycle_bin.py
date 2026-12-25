@@ -611,6 +611,8 @@ def test_task_wrapper_refuses_bad_options_by_name_before_any_request():
         ({"objects": 0}, "objects must be a comma-separated string"),
         ({"objects": ["Account", None]}, "objects items must be names"),
         ({"exclude": [" ", ""]}, "exclude contains no names"),
+        *(({option: value, "execute": True}, f"{option}: {name!r} is not an object name")
+          for option in ("objects", "exclude") for name in ODD_NAMES for value in (name, ["Quote", name])),
     ):
         err, calls, warnings = _run_wrapper(options)
         assert err and needle in err, (options, err)
