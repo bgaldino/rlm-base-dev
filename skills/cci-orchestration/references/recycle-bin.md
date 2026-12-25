@@ -22,16 +22,27 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 - **A blank `--objects` or `--exclude` is refused**, also in a preview, because an unset shell variable gives
   one. Leave the option out to cover every object, or to exclude nothing. Either option given twice is refused
   too: give it once, with the names separated by commas.
-- **An object that cannot be counted** is left out with a `skip` line when you do not name the objects, and the
-  exit code does not show it.
+- **An object that could not be counted**, without `--objects`, gets a `NOT COUNTED` line with the status and
+  error code, and the exit code is 1. Its deleted records are not in the list and are not purged: run the
+  preview again before you purge. An object that you named stops the run instead, and nothing is purged.
+- **A `skip` line is not a failure.** That object refuses the count: it takes no query without a filter on an Id,
+  it has no `IsDeleted` field, or the org does not have it. On a bare org and on a full default build two objects
+  do so, `IdeaComment` and `NetworkUserHistoryRecent` [Measured: 2026-12-25, 264]. With `--objects`, naming such
+  an object is exit code 2.
+- **Another kind of org** (a template org, a Developer Edition org that is not a scratch org, an org with other
+  products) may refuse with a code that the script does not know. The object then gets a `NOT COUNTED` line at
+  every run, and step 35 of a build logs a warning. That is not a failed purge: the other objects are purged.
+  Report the object and its code, so that the code can be added to the list.
 - **Without `--objects`** the script covers every object that is `queryable` and `undeletable` (the describe
-  flag for "has a Recycle Bin"): 508 to 535 on 264 scratch orgs, in roughly 30 seconds.
+  flag for "has a Recycle Bin"): 508 on a bare 264 scratch org and 556 on a full default build, in
+  roughly 30 seconds.
 - **Permissions.** Modify All Data purges every user's deleted records; otherwise only the running user's.
 - **Metadata** (deleted fields, objects) is not in the Recycle Bin; use `--purge-on-delete` on a destructive
   deploy instead.
 
-Exit codes: 0 previewed, purged or nothing to do; 1 some records could not be purged, or an API or network
-call failed; 2 bad input, an `sf` CLI that is missing or cannot be run, no sign-in, or no `requests` package.
+Exit codes: 0 previewed, purged or nothing to do; 1 some records could not be purged, some objects could
+not be counted, or an API or network call failed; 2 bad input, an `sf` CLI that is missing or cannot be run,
+no sign-in, or no `requests` package.
 
 ## With CumulusCI
 
@@ -42,7 +53,8 @@ cci task run empty_recycle_bin --org <cci_alias>                                
 cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o execute true   # purge
 ```
 
-For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. It logs a failure as a warning unless you pass `-o fatal true`.
+For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. It logs a
+failure as a warning unless you pass `-o fatal true`.
 
 Step 35 of `prepare_rlm_org` purges the whole bin of a scratch org through the flow `purge_recycle_bin`,
 without a preview. That flow is for the build. To purge by hand, use the script or the task.
@@ -57,6 +69,5 @@ accounts were purged, the preview still counted three [Measured: 2026-12-25, 264
   since the first one.
 - **Wait for:** none; the purge is synchronous.
 - **Compare:** for each object, the number "already purged" with what the first run called "purged" and
-  "already purged" together; none may have failed.
-  The number can be lower, or the object gone from the list, once the platform has removed the rows. Records
-  counted as "purged" were deleted since the first run.
+  "already purged" together; none may have failed. The number can be lower, or the object gone from the
+  list, once the platform has removed the rows. Records counted as "purged" were deleted since the first run.

@@ -16,7 +16,7 @@ SOAP `emptyRecycleBin` call:
 1. Discover the objects from the global describe: `queryable` and `undeletable`. Skipped with --objects.
 2. Count the deleted rows of each with `queryAll ... WHERE IsDeleted = true`, 25 objects per request.
 3. Collect the Ids of the objects that have any.
-4. Purge them, 200 Ids per call, and report each record that could not be purged.
+4. Purge them, 200 Ids per call, and count what could not be purged, naming up to five records per object.
 
 Purged rows keep matching that query until the platform removes them, so a count can include
 records that are already purged, and the preview cannot tell them from records still in the bin.
@@ -30,21 +30,19 @@ records, otherwise the user's own. Needs the sf CLI, signed in to the org, and t
 
 Exit codes:
   0  previewed, purged, or nothing to do
-  1  some records could not be purged, or an API or network call failed, also because of an
-     --api-version the org does not have
-  2  bad input (an object name the org rejects; a blank --objects, --exclude or --target-org; --objects or
-     --exclude given twice), an sf CLI that is missing or cannot be run, no sign-in to the org, or no
-     `requests` package
-
-Without --objects, an object that cannot be counted is left out with a "skip" line, and the exit code does
-not show it.
+  1  some records could not be purged, some objects could not be counted (their records are not in the
+     list, and are not purged), or an API or network call failed, also because of an --api-version the
+     org does not have
+  2  bad input (an object asked for by name that the org does not have, or that refuses the count; a
+     blank --objects, --exclude or --target-org; --objects or --exclude given twice), an sf CLI that is
+     missing or cannot be run, no sign-in to the org, or no `requests` package
 """
 
 import argparse
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
@@ -59,6 +57,12 @@ from sf_token import SfTokenError, org_auth  # noqa: E402
 
 BATCH_SIZE = 25  # composite/batch subrequest limit
 PURGE_CHUNK = 200  # emptyRecycleBin Id limit per call
+# The codes of an object that refuses the count, all with HTTP 400: the org has no such object, it has no
+# IsDeleted, or it takes no query without a filter on an Id. Any other answer is a count that failed: a
+# query that timed out is an HTTP 400 too, and must not pass for an object with nothing to purge.
+# [Measured: 2026-12-25, 264. Of the objects the script finds, two refuse on a bare scratch org and the same
+# two on a full default build, with MALFORMED_QUERY. The other two codes came for objects asked for by name.]
+REFUSALS = {"INVALID_TYPE", "INVALID_FIELD", "MALFORMED_QUERY"}
 TIMEOUT = 120
 
 _SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
@@ -70,7 +74,7 @@ class RecycleBinError(RuntimeError):
 
 
 class ObjectNameError(RecycleBinError):
-    """The org rejects an object that was asked for by name."""
+    """An object that was asked for by name refuses the count."""
 
 
 def chunked(items: Sequence, size: int) -> Iterable[Sequence]:
@@ -171,11 +175,13 @@ def candidate_objects(sobjects: Iterable[dict]) -> List[str]:
     return sorted(s["name"] for s in sobjects if s.get("queryable") and s.get("undeletable"))
 
 
-def count_deleted(org: Org, objects: Sequence[str], log=print, strict: bool = False) -> Dict[str, int]:
-    """Deleted-row count per object, via composite/batch. Objects that reject the
-    IsDeleted query (no such field, not queryable to this user) are skipped, unless
-    strict (explicitly requested objects), where the failure is raised."""
+def count_deleted(org: Org, objects: Sequence[str], log=print,
+                  strict: bool = False) -> Tuple[Dict[str, int], List[str]]:
+    """Deleted-row count per object, via composite/batch, and the objects that could not be
+    counted. An object that refuses the count (REFUSALS) is skipped and in neither. With strict
+    (objects asked for by name) both are raised."""
     counts: Dict[str, int] = {}
+    uncounted: List[str] = []
     for group in chunked(list(objects), BATCH_SIZE):
         urls = [
             f"v{org.api_version}/queryAll/?q="
@@ -183,16 +189,21 @@ def count_deleted(org: Org, objects: Sequence[str], log=print, strict: bool = Fa
             for name in group
         ]
         for name, item in zip(group, org.composite_batch(urls)):
-            if item.get("statusCode") == 200:
-                total = item["result"].get("totalSize", 0)
+            status, result = item.get("statusCode"), item.get("result")
+            if status == 200:
+                total = result.get("totalSize", 0)
                 if total:
                     counts[name] = total
-            elif strict:
-                error = ObjectNameError if item.get("statusCode") == 400 else RecycleBinError
-                raise error(f"cannot count deleted {name}: HTTP {item.get('statusCode')}")
-            else:
-                log(f"  skip {name}: HTTP {item.get('statusCode')}")
-    return counts
+                continue
+            code = result[0].get("errorCode") if isinstance(result, list) and result else None
+            answer = f"HTTP {status} {code or '(no error code)'}"
+            refused = status == 400 and code in REFUSALS
+            if strict:
+                raise (ObjectNameError if refused else RecycleBinError)(f"cannot count deleted {name}: {answer}")
+            log(f"  {'skip' if refused else 'NOT COUNTED'} {name}: {answer}")
+            if not refused:
+                uncounted.append(name)
+    return counts, uncounted
 
 
 # Purged rows stay visible to queryAll (IsDeleted = true) until the platform
@@ -226,19 +237,28 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     else:
         names = candidate_objects(org.describe_global())
         log(f"Discovered {len(names)} objects with a Recycle Bin.")
+    selected = len(names)
     names = [n for n in names if n.lower() not in excluded]
-
-    counts = count_deleted(org, names, log, strict=bool(objects))
-    if not counts:
-        log("Recycle Bin is empty for the selected objects. Nothing to do.")
+    if selected and not names:
+        log("Every selected object is excluded. Nothing to do.")
         return 0
+
+    counts, uncounted = count_deleted(org, names, log, strict=bool(objects))
+    if uncounted:
+        log(f"{len(uncounted)} object(s) could not be counted. Their deleted records are not in this list, "
+            "and are not purged.")
+    if not counts:
+        if not uncounted:
+            log("Recycle Bin is empty for the selected objects. Nothing to do.")
+        return 1 if uncounted else 0
     total = sum(counts.values())
     for name, n in sorted(counts.items(), key=lambda kv: -kv[1]):
         log(f"  {name}: {n}")
     log(f"Total deleted records: {total}")
     if not execute:
-        log("Dry run. Re-run with --execute to permanently purge them.")
-        return 0
+        log("Dry run, and the list is not complete. Run it again before you purge." if uncounted
+            else "Dry run. Re-run with --execute to permanently purge them.")
+        return 1 if uncounted else 0
 
     purged = 0
     failed = 0
@@ -256,8 +276,9 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
         log(f"  {name}: purged {len(ids) - len(failures) - already}, "
             f"already purged {already}, failed {len(failures)}")
     log(f"Purged {purged} record(s); {already_total} already purged; "
-        f"{failed} could not be purged.")
-    return 1 if failed else 0
+        f"{failed} could not be purged."
+        + (f" {len(uncounted)} object(s) could not be counted." if uncounted else ""))
+    return 1 if failed or uncounted else 0
 
 
 def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]], left_out: str) -> List[str]:
@@ -275,8 +296,10 @@ def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--target-org", required=True, help="sf CLI alias or username (not a CCI alias)")
-    p.add_argument("--objects", action="append", help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
-    p.add_argument("--exclude", action="append", help="Comma-separated sObjects to leave alone; a misspelled name is ignored")
+    p.add_argument("--objects", action="append",
+                   help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
+    p.add_argument("--exclude", action="append",
+                   help="Comma-separated sObjects to leave alone; a misspelled name is ignored")
     p.add_argument("--api-version", help="API version, e.g. 68.0 (default: org's latest)")
     p.add_argument("--execute", action="store_true", help="Actually purge; without it this only counts")
     args = p.parse_args(argv)

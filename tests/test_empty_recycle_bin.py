@@ -42,6 +42,11 @@ def soap(body):
     )
 
 
+def answer(status, code=None):
+    """One failed item of a composite/batch answer."""
+    return {"statusCode": status, "result": [{"errorCode": code, "message": "why"}] if code else []}
+
+
 class FakeOrg:
     api_version = "68.0"
 
@@ -60,7 +65,7 @@ class FakeOrg:
         for u in urls:
             name = u.split("FROM%20")[1].split("%20")[0]
             if name == "NoIsDeleted":
-                out.append({"statusCode": 400, "result": []})
+                out.append(answer(400, "INVALID_FIELD"))
             else:
                 out.append({"statusCode": 200, "result": {"totalSize": len(self.deleted.get(name, []))}})
         return out
@@ -96,7 +101,7 @@ def test_count_batches_and_skips_zero_and_rejected():
     names = [f"Obj{i}" for i in range(30)] + ["NoIsDeleted"]
     org = FakeOrg({"Obj3": ["a"] * 4})
     logs = []
-    assert erb.count_deleted(org, names, logs.append) == {"Obj3": 4}
+    assert erb.count_deleted(org, names, logs.append) == ({"Obj3": 4}, [])
     assert any("NoIsDeleted" in line for line in logs)
 
 
@@ -143,6 +148,30 @@ def test_empty_bin_is_a_clean_no_op():
     org = FakeOrg({"Account": []})
     assert erb.run(org, ["Account"], [], execute=True, log=lambda *_: None) == 0
     assert org.purge_calls == []
+
+
+def test_the_numbers_of_a_purge():
+    # The read-back compares these lines of two runs.
+    org = FakeOrg({"Account": ["A1", "A2", "A3", "A4"], "Quote": ["Q1", "Q2"]}, reject={"A2"}, gone={"A3", "Q2"})
+    logs = []
+    assert erb.run(org, ["Account", "Quote"], [], True, logs.append) == 1
+    assert logs[-4:] == [
+        "  FAILED Account A2: INSUFFICIENT_ACCESS",
+        "  Account: purged 2, already purged 1, failed 1",
+        "  Quote: purged 1, already purged 1, failed 0",
+        "Purged 3 record(s); 2 already purged; 1 could not be purged.",
+    ], logs
+    org = FakeOrg({"Account": [f"A{i}" for i in range(8)]}, reject={f"A{i}" for i in range(8)})
+    logs = []
+    assert erb.run(org, ["Account"], [], True, logs.append) == 1
+    assert sum("FAILED" in line for line in logs) == 5 and "  ... and 3 more Account failures" in logs, logs
+
+
+def test_a_record_with_another_error_is_not_already_purged():
+    org = FakeOrg({})
+    org.empty_recycle_bin = lambda ids: [{"id": "A1", "success": False, "errors": ["no recycle bin entry found", "INSUFFICIENT_ACCESS"]}]
+    failures, already = erb.purge(org, ["A1"])
+    assert already == 0 and len(failures) == 1, (failures, already)
 
 
 def test_parse_success_and_error_results():
@@ -274,15 +303,101 @@ def test_exit_codes():
         assert ("ERROR: " in err) == (label in ("the API failed", "the network failed", "a name the org rejects", "no sf", "no sign-in")), (label, err)
         if label in ("previewed", "nothing to do", "a name the org rejects"):
             assert given["org"].purge_calls == [], label
+        if label == "previewed":
+            assert out.endswith("Dry run. Re-run with --execute to permanently purge them.\n"), out
 
 
-def test_only_a_400_is_a_rejected_name():
-    # 400 is what an org answered for every name it refused; nothing else has been seen for one.
-    for status, want in ((400, 2), (401, 1), (403, 1), (404, 1), (500, 1), (503, 1)):
-        org = FakeOrg({"Account": ["001A"]})
-        org.composite_batch = lambda urls: [{"statusCode": status, "result": []} for _ in urls]
-        code, _, err, _ = run_main("--objects", "Account", "--execute", org=org)
-        assert code == want and f"HTTP {status}" in err and org.purge_calls == [], (status, code, err)
+# What orgs answered for objects that refuse the count, and answers that are a count that failed.
+REFUSED = ((400, "INVALID_TYPE"), (400, "INVALID_FIELD"), (400, "MALFORMED_QUERY"))
+FAILED = ((400, "QUERY_TIMEOUT"), (400, "SOMETHING_NEW"), (400, None), (401, "INVALID_SESSION_ID"),
+          (403, "REQUEST_LIMIT_EXCEEDED"), (404, "INVALID_TYPE"), (500, "MALFORMED_QUERY"), (503, None))
+
+
+def test_only_a_known_refusal_is_not_a_failed_count():
+    for given in REFUSED + FAILED:
+        status, code = given
+        said = f"HTTP {status} {code or '(no error code)'}"
+        # asked for by name
+        org = failing(everything(), Quote=given)
+        rc, _, err, _ = run_main("--objects", "Account,Quote", "--execute", org=org)
+        assert rc == (2 if given in REFUSED else 1) and f"cannot count deleted Quote: {said}" in err, (given, rc, err)
+        assert org.purge_calls == [], given
+        # found by the script
+        org = failing(everything(), Quote=given)
+        rc, out, _, _ = run_main("--execute", org=org)
+        assert rc == (0 if given in REFUSED else 1), (given, rc, out)
+        assert f"  {'skip' if given in REFUSED else 'NOT COUNTED'} Quote: {said}" in out, (given, out)
+        assert org.purge_calls == [["Account-1"]], (given, org.purge_calls)
+
+
+def failing(org, **statuses):
+    """`org`, but the count of each object named in `statuses` gives that answer: a status, or (status, code)."""
+    counts = org.composite_batch
+
+    def batch(urls):
+        names = [u.split("FROM%20")[1].split("%20")[0] for u in urls]
+        given = {n: s if isinstance(s, tuple) else (s, None) for n, s in statuses.items()}
+        return [answer(*given[n]) if n in given else item for n, item in zip(names, counts(urls))]
+
+    org.composite_batch = batch
+    return org
+
+
+def test_an_object_that_could_not_be_counted_is_not_an_empty_bin():
+    for execute in ((), ("--execute",)):
+        org = failing(everything(), Account=503, Quote=503)
+        code, out, _, _ = run_main(*execute, org=org)
+        assert code == 1 and "empty" not in out and org.purge_calls == [], (execute, code, out)
+        assert "NOT COUNTED Account: HTTP 503" in out and "NOT COUNTED Quote: HTTP 503" in out and "2 object(s) could not be counted" in out, out
+
+        org = failing(everything(), Quote=503)
+        code, out, _, _ = run_main(*execute, org=org)
+        assert code == 1 and "NOT COUNTED Quote: HTTP 503" in out and "  Account: 1" in out, (execute, code, out)
+        assert org.purge_calls == ([["Account-1"]] if execute else []), (execute, org.purge_calls)
+        last = "0 could not be purged. 1 object(s) could not be counted." if execute else "Run it again before you purge."
+        assert out.rstrip().endswith(last), (execute, out)
+
+        # A refusal beside a failure does not hide it.
+        org = failing(everything(), Account=(400, "MALFORMED_QUERY"), Quote=503)
+        code, out, _, _ = run_main(*execute, org=org)
+        assert code == 1 and "empty" not in out and org.purge_calls == [], (execute, code, out)
+        assert "skip Account: HTTP 400 MALFORMED_QUERY" in out and "NOT COUNTED Quote: HTTP 503" in out and "1 object(s) could not be counted" in out, out
+
+
+def test_an_object_that_refuses_the_count_is_skipped():
+    no = (400, "MALFORMED_QUERY")
+    for refusing, last in ((dict(Account=no), "0 could not be purged."), (dict(Account=no, Quote=no), "Nothing to do.")):
+        org = failing(everything(), **refusing)
+        code, out, _, _ = run_main("--execute", org=org)
+        assert code == 0 and "skip Account: HTTP 400" in out and "NOT COUNTED" not in out and out.rstrip().endswith(last), (refusing, code, out)
+
+
+def test_excluding_every_object_says_so():
+    code, out, _, _ = run_main(org=FakeOrg({}))
+    assert code == 0 and "Every selected object" not in out and "Recycle Bin is empty" in out, (code, out)
+    for args in (("--objects", "Account", "--exclude", "account"), ("--exclude", "Account,Quote")):
+        org = everything()
+        code, out, _, _ = run_main(*args, "--execute", org=org)
+        assert code == 0 and "Every selected object is excluded" in out and "empty" not in out and org.purge_calls == [], (args, code, out)
+
+
+def test_task_reports_an_object_that_could_not_be_counted():
+    from tasks import rlm_empty_recycle_bin as wrapper
+    for execute in (None, True):
+        for fatal in (None, True):
+            warnings, task = [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+            task.options = {"execute": execute, "fatal": fatal}
+            task.org_config = mock.Mock()
+            task.logger = mock.Mock(warning=warnings.append)
+            with mock.patch.object(wrapper.erb, "Org", lambda *a: failing(everything(), Quote=503)):
+                try:
+                    error = task._run_task()
+                except Exception as exc:
+                    error = str(exc)
+            if fatal:
+                assert error == "Some Recycle Bin records could not be purged or counted." and warnings == [], (execute, error, warnings)
+            else:
+                assert error is None and warnings == ["Some Recycle Bin records could not be purged or counted (non-fatal)."], (execute, error, warnings)
 
 
 def test_missing_requests_is_said_before_any_org_call():
@@ -293,6 +408,16 @@ def test_missing_requests_is_said_before_any_org_call():
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     p = subprocess.run([sys.executable, "-S", str(SCRIPT), "--target-org", "an-org"], capture_output=True, text=True, env=env)
     assert p.returncode == 2 and "-m pip install requests" in p.stderr and "Traceback" not in p.stderr, (p.returncode, p.stderr)
+
+
+def test_no_token_in_an_error():
+    for args, given in (
+        (("--objects", "Quote"), dict(org=failing(everything(), Quote=503))),
+        (("--objects", "Quote"), dict(org=failing(everything(), Quote=(400, "INVALID_TYPE")))),
+        ((), dict(org=failing(everything(), Quote=503))),
+    ):
+        code, out, err, _ = run_main(*args, **given)
+        assert code != 0 and "SECRET" not in out + err, (args, out, err)
 
 
 def test_the_org_is_printed_and_the_token_is_not():

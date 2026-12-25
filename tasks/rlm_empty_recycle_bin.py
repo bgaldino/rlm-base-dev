@@ -34,7 +34,7 @@ class EmptyRecycleBin(BaseTask):
         "objects": {"description": "sObjects to preview or purge, a list or comma-separated; default (also when blank) is every object with a Recycle Bin", "required": False},
         "exclude": {"description": "sObjects to leave alone, a list or comma-separated", "required": False},
         "execute": {"description": "true permanently purges. Default false (also when blank): a dry run that only counts the deleted records per object. A list or an unparseable value is refused", "required": False},
-        "fatal": {"description": "Fail the task if the preview or purge fails, or if some records could not be purged. Default false (also when blank): log a warning so a finished flow is never broken", "required": False},
+        "fatal": {"description": "Fail the task if the preview or purge fails, or if some records could not be purged or counted. Default false (also when blank): log a warning so a finished flow is never broken", "required": False},
     }
 
     def _run_task(self):
@@ -60,6 +60,6 @@ class EmptyRecycleBin(BaseTask):
             # The script's last line names its own flag (--execute); say what the task takes.
             self.logger.info("Preview only: nothing was purged. To purge with this task, pass -o execute true.")
         if rc and fatal:
-            raise CommandException("Some Recycle Bin records could not be purged.")
+            raise CommandException("Some Recycle Bin records could not be purged or counted.")
         if rc:
-            self.logger.warning("Some Recycle Bin records could not be purged (non-fatal).")
+            self.logger.warning("Some Recycle Bin records could not be purged or counted (non-fatal).")
