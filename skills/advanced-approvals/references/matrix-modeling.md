@@ -377,7 +377,7 @@ computes reach the level after it runs (§1, amendments).
   the Help gives an approval administrator the right to "review or override any work item"
   [Help: `ind.approvals_personas`]. The admin held Approval Admin (through its profile and the
   `RLM_CLM` permission set group) [Measured: 2026-11-10, 264], which fits the Help. Don't rely on it for ordinary reviewers: give the groups members.
-- A group member needs more than membership to review. A Standard User in the `Manager`
+- A group member needs more than membership to review from the work item page. A Standard User in the `Manager`
   group could open neither the quote ("We couldn't find the record") nor its work item ("This
   page isn't available in Lightning Experience"). After the two grants below, that user and a
   `Director` member each approved their item from the work item's Review button,

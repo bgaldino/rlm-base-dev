@@ -238,7 +238,7 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   that ran `update` on the work item, custom field included, failed the submission
   [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]. So in a trigger or flow, fill custom fields before save only
   ([approval-operations.md](approval-operations.md)), and approve, reject and reassign through the approval
-  actions. [Open: an API update of the other standard fields.]
+  actions. [Open: an API update of the other standard fields; an after-update trigger that updates the work item.]
 - How to tell a round's bulk line discount from an individual line override. No documented
   field or flag records which edit set a line's discount, and the repo ships none. A mapped line
   field written with the discount by an API applier survived a deep clone, and a header custom

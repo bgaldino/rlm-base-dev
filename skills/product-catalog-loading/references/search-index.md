@@ -9,8 +9,9 @@
 
 - Guided selection requires indexed search. [Help: `ind.product_catalog_search_options_for_product_catalog_management`]
 - Index and Search Configuration, Manage Fields & Attributes: mark fields **Searchable**; only Picklist, multi-select
-  picklist and Boolean fields can be **Filterable** [Help: `ind.product_catalog_faceted_search`]; a multi-select
-  one worked in Browse Catalogs [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Standard or custom Product2 fields work, as do fields common to
+  picklist and Boolean fields can be **Filterable** [Help: `ind.product_catalog_faceted_search`]. The Help
+  article on search options still lists only Picklist and Boolean
+  [Help: `ind.product_catalog_configure_search_options`], but a multi-select one worked in Browse Catalogs [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Standard or custom Product2 fields work, as do fields common to
   Product Attribute Definition and Product Classification Attribute. Combined searchable and filterable
   fields and attributes are capped at 87. **Rebuild the index** after any change. [Help: `ind.product_catalog_configure_search_options`]
 - **Matching rules.** Prefix matching is on by default: a term of 3 or more characters matches the start of the
