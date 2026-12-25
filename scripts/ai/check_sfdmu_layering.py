@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check the SFDMU data shapes for two layering hazards (todo 325).
+"""Check the SFDMU data shapes for layering hazards (todo 325).
 
-Two checks, both read-only and offline, with several kinds of finding. A `sourceRecordsFilter`
+Three checks, all read-only and offline, with several kinds of finding. A `sourceRecordsFilter`
 in a form this check can't evaluate fails it too (`filter:`), so no plan's rows are skipped
 unseen.
 
@@ -15,6 +15,14 @@ unseen.
   a lookup whose parent isn't in the same pass as null. An `excluded` parent doesn't count.
   Only the lookup columns the declaration writes are checked (see "What a write is"), and a
   column with no values in any row is skipped, because neither asks SFDMU to resolve anything.
+
+* `parent-key` (gating): a parent whose composite key has only relationship fields, with a
+  child in the same pass that lacks one of those relationships. SFDMU 5.8.0 matches the child through the parent's
+  key but drops the parent prefix (upstream #1218), so it asks the child for a relationship it
+  doesn't have ("Didn't understand relationship 'ProductClassification'") and the load stops. A
+  parent with a direct field in its key or a single-field key, or a child that has every one of those relationships
+  (rate card entries and their tiers), loads. A child's relationships are those its query, key
+  and CSV headers use, plus those docs/erds/erd-data.json lists for it.
 
 * `shared` (gating on change): a field of a record that more than one data shape writes,
   where the plans' final values aren't all the same. The shapes are qb, q3 and mfg (qb/ja is a
@@ -48,8 +56,8 @@ unseen.
     once a person has checked it spares them; this check can't tell what a scope selects.
   - Records are matched the way a load matches them: a record another shape's plan creates
     (Insert or Upsert) is the one this plan writes if its values for this plan's key fields
-    are a key this plan writes. So two shapes keying an object differently still meet (mfg
-    keys selling models on `Name`, qb on `Name;SellingModelType`), and a narrower key's load
+    are a key this plan writes. So two shapes keying an object differently still meet (one
+    on `Name`, the other on `Name;SellingModelType`), and a narrower key's load
     is checked against the wider key's extra fields. Key parts that appear only inside a `$$`
     column are split out of it. Two shapes' Updates to a record a third creates meet, and a
     lookup two shapes set through different parent keys counts as a conflict, as does one a shape
@@ -80,7 +88,7 @@ USD-corporate org; a lookup two shapes set through partly overlapping key column
 the columns both carry only; values are compared as text, so `1` and `1.0` differ.
 
 Usage:
-    python scripts/ai/check_sfdmu_layering.py              # both checks
+    python scripts/ai/check_sfdmu_layering.py              # every check
     python scripts/ai/check_sfdmu_layering.py --list       # also print every shared and intra-shape conflict
 
 Exit codes: 0 = clean · 1 = findings · 2 = tool error.
@@ -102,6 +110,7 @@ import sfdmu_export  # noqa: E402
 import sfdmu_id_lookups  # noqa: E402
 
 SFDMU = REPO / "datasets" / "sfdmu"
+ERD_DATA = REPO / "docs" / "erds" / "erd-data.json"
 # Shape roots, relative to datasets/sfdmu. qb/ja is folded into qb: it is a locale overlay that
 # reuses qb's keys, so its differences from qb/en-US are translations, not a second shape. Its
 # shared conflicts with other shapes are still filed as `qb/ja` (`side_of`, todo 340).
@@ -119,6 +128,7 @@ RELATIONSHIP_PARENT = {
     "ParentGroup": "ProductComponentGroup",
     "OverriddenProductAttributeDefinition": "ProductAttributeDefinition",
     "Pricebook": "Pricebook2",
+    "ProductClassificationAttribute": "ProductClassificationAttr",
     "ParentElement": "OmniProcessElement",
     "ActiveVersion": "AssessmentQuestionVersion",
     "ChildSellingModel": "ProductSellingModel",
@@ -127,17 +137,10 @@ RELATIONSHIP_PARENT = {
     "RootProductSellingModel": "ProductSellingModel",
 }
 
-# `$$` lookup columns that don't resolve today, in plans no current build loads. Each is
+# `$$` lookup columns that don't resolve and do no harm, because the load never sends them. Each is
 # scoped to the exact plan, CSV and column, so a new one anywhere still fails. Remove an entry
 # when its plan is converted.
 KNOWN_UNRESOLVED_LOOKUPS = {
-    # mfg guided selling (todo 111): self-referential and mis-keyed OmniProcess and
-    # AssessmentQuestion references.
-    ("mfg/en-US/mfg-guidedselling", "AssessmentQuestion.csv", "ActiveVersion"),
-    ("mfg/en-US/mfg-guidedselling", "OmniProcessAsmtQuestionVer.csv", "AssessmentQuestionVersion"),
-    ("mfg/en-US/mfg-guidedselling", "OmniProcessElement.csv", "ParentElement"),
-    # mfg pcm (todo 111): self-referential attribute-definition override.
-    ("mfg/en-US/mfg-pcm", "ProductAttributeDefinition.csv", "OverriddenProductAttributeDefinition"),
     # The pass-2 Update of BillingTreatmentItem carries the parent as a `$$` column, but pass 2
     # declares no BillingTreatment and BillingTreatmentId is create-only (updateable false), so
     # an Update never sends it. Pass 1 sets it through the single-field `BillingTreatment.Name`:
@@ -150,12 +153,12 @@ KNOWN_UNRESOLVED_LOOKUPS = {
 # "a|b") with qb/ja apart from qb. Per pair, so a pair that agrees today (q3 and qb on currency
 # rates, todo 328) fails the moment it drifts, though another pair still differs on that field
 # (todo 340). The key is the one the loading plan matches on, so a pair keyed differently in two
-# shapes (GL accounts: qb on AccountingCode, mfg on Name) shows from both sides. Regenerate with
+# shapes shows from both sides. Regenerate with
 # `--list`. A conflict on any other record, field or pair fails the check, and so does an entry
 # that no longer conflicts.
 KNOWN_SHARED_CONFLICTS = {
     # mfg against qb: mfg still ships its own copies of qb's shared records (rates, schedules,
-    # legal entity, fulfillment steps, GL accounts by Name, cost book); reconciled in todo 327.
+    # legal entity, fulfillment steps, cost book); reconciled in todo 327.
     ('CurrencyType', 'AUD', 'ConversionRate', 'mfg|qb'),
     ('CurrencyType', 'CAD', 'ConversionRate', 'mfg|qb'),
     ('CurrencyType', 'CHF', 'ConversionRate', 'mfg|qb'),
@@ -167,40 +170,10 @@ KNOWN_SHARED_CONFLICTS = {
     ('FulfillmentStepDefinition', 'Post Invoice', 'UsageType', 'mfg|qb'),
     ('FulfillmentStepDefinition', 'Receive Payment', 'UsageType', 'mfg|qb'),
     ('FulfillmentStepDefinitionGroup', 'Finance', 'UsageType', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4100', 'AccountingName', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4100', 'Name', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4200', 'AccountingName', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4200', 'Name', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4300', 'AccountingName', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4300', 'Name', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4400', 'AccountingName', 'mfg|qb'),
-    ('GeneralLedgerAccount', '4400', 'Name', 'mfg|qb'),
-    ('GeneralLedgerAccount', '5000', 'Description', 'mfg|qb'),
-    ('GeneralLedgerAccount', '5000 Cost of Goods Sold (COGS)', 'Description', 'mfg|qb'),
-    ('GeneralLedgerAccount', '5300', 'AccountingName', 'mfg|qb'),
-    ('GeneralLedgerAccount', '5300', 'Name', 'mfg|qb'),
-    ('GeneralLedgerAccount', '5600', 'Description', 'mfg|qb'),
-    ('GeneralLedgerAccount', '5600 Professional Services', 'Description', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD CML Charges', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD CML Charges', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD CML Taxes', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD CML Taxes', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD Invoice Line Taxes', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD Invoice Line Taxes', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD PMT', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD PMT', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    # qb's is a filtered rule (priority 0, loaded Inactive); mfg's still has no filter and moves onto
-    # qb's design with the mfg series.
-    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'FilterCriteria', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'Priority', 'mfg|qb'),
-    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'Status', 'mfg|qb'),
     ('LegalEntity', 'Default Legal Entity - US', 'CompanyName', 'mfg|qb'),
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|qb'),
     ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|qb'),
     ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|qb'),
-    ('Pricebook2', 'Standard Price Book', 'CostBook.Name', 'mfg|qb'),
     ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|qb'),
     ('TaxTreatment', 'Default Tax Policy', 'ProductCode', 'mfg|qb'),
     ('UnitOfMeasure', 'EACH', 'Description', 'mfg|qb'),
@@ -216,7 +189,6 @@ KNOWN_SHARED_CONFLICTS = {
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
     ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
     ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|q3'),
-    ('Pricebook2', 'Standard Price Book', 'CostBook.Name', 'mfg|q3'),
     ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|q3'),
     ('UnitOfMeasure', 'EACH', 'Description', 'mfg|q3'),
     ('UnitOfMeasure', 'EACH', 'UnitOfMeasureClass.Code', 'mfg|q3'),
@@ -238,7 +210,6 @@ KNOWN_SHARED_CONFLICTS = {
     ('CurrencyType', 'USD', 'ConversionRate', 'mfg|qb/ja'),
     ('CurrencyType', 'USD', 'IsCorporate', 'mfg|qb/ja'),
     ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|qb/ja'),
-    ('Pricebook2', 'Standard Price Book', 'CostBook.Name', 'mfg|qb/ja'),
     ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|qb/ja'),
     ('UnitOfMeasure', 'EACH', 'Description', 'mfg|qb/ja'),
     ('UnitOfMeasure', 'EACH', 'UnitOfMeasureClass.Code', 'mfg|qb/ja'),
@@ -473,6 +444,63 @@ def lookup_findings(root: Path = SFDMU, allowed=None) -> Tuple[List[str], Set[tu
                 else:
                     findings.append(finding)
     return findings, used
+
+
+# ---- parent-key check ---------------------------------------------------------------------
+def relationships(decl: dict, headers: List[str]) -> Set[str]:
+    """The relationship names a declaration uses: `Product` for `ProductId` or `Product.x`,
+    `Custom__r` for `Custom__c` or `Custom__r.x`."""
+    out = set()
+    fields = sfdmu_export.parse_select_fields(decl.get("query", ""))
+    for field in [*fields, *key_parts(decl.get("externalId", "")), *headers]:
+        if field.startswith("$$"):
+            continue  # the key column: its parts are the externalId's
+        head, dot, _ = untyped(field).partition(".")
+        if dot:
+            out.add(head)
+        elif head.endswith("Id") and head != "Id":
+            out.add(head[:-2])
+        elif head.endswith("__c"):
+            out.add(head[:-3] + "__r")
+    return out
+
+
+def parent_key_findings(root: Path = SFDMU) -> List[str]:
+    """Children whose load SFDMU can't query for, because their parent's composite key has
+    only relationship fields and they lack one of those relationships (upstream #1218). Standard parents only: a custom
+    `Parent__r` is not traced to its object."""
+    schema = json.loads(ERD_DATA.read_text(encoding="utf-8"))["objects"]
+    findings = []
+    for plan in plan_dirs(root):
+        rel = plan.relative_to(root).as_posix()
+        export = json.loads((plan / "export.json").read_text(encoding="utf-8"))
+        live = [(p, d, o) for p, d, o in declarations(export)
+                if not sfdmu_export.is_js_truthy(d.get("excluded"))]
+        parents: Dict[Tuple[int, str], List[str]] = {}
+        for pass_idx, decl, obj in live:
+            parts = key_parts(decl.get("externalId", ""))
+            if len(parts) > 1 and all("." in p for p in parts):  # one field alone keeps its prefix
+                parents[(pass_idx, obj)] = parts
+        for pass_idx, decl, obj in live:
+            if not is_written(decl):
+                continue
+            headers, _ = read_rows(csv_for(plan, export, pass_idx, obj))
+            used = relationships(decl, headers)
+            have = used | {f["relationshipName"] for f in schema.get(obj, {}).get("fields", {}).values()
+                           if f.get("relationshipName")}
+            for relationship in sorted(used):
+                parent = RELATIONSHIP_PARENT.get(relationship, relationship)
+                parts = parents.get((pass_idx, parent))
+                if not parts or parent == obj:
+                    continue
+                lacking = sorted({p.split(".")[0] for p in parts} - have)
+                if lacking:
+                    findings.append(
+                        f"{rel} pass {pass_idx + 1}: {parent} has a composite key of relationship fields only "
+                        f"({';'.join(parts)}) and its child {obj} has no {', '.join(lacking)} "
+                        f"relationship, so SFDMU can't query {obj} (upstream #1218); key {parent} "
+                        f"on a unique direct field")
+    return findings
 
 
 # ---- shared-record check ------------------------------------------------------------------
@@ -776,10 +804,10 @@ def shared_conflicts(root: Path = SFDMU) -> Dict[Tuple[str, str, str, str], str]
     pairwise from the loading plan's side. For plans P and Q of different shapes, each record Q
     writes that exists (Q or any other plan creates it, so two shapes' Updates to a third's
     record meet) is the record P would write if Q's values for P's key fields are a key P writes.
-    Every other field both carry is then compared. When P keys more narrowly than Q (mfg keys
-    selling models on `Name`, qb on `Name;SellingModelType`), Q's extra key fields are compared
+    Every other field both carry is then compared. When P keys more narrowly than Q (P keys
+    selling models on `Name`, Q on `Name;SellingModelType`), Q's extra key fields are compared
     too, because P's load would overwrite them. A lookup both set through different parent
-    keys (qb's GL accounts by `AccountingCode`, mfg's by `Name`) is filed as "<Rel> (different
+    keys (one a GL account by `AccountingCode`, the other by `Name`) is filed as "<Rel> (different
     parent keys)", as offline the two can't be shown to name the same parent, and one a shape
     clears where another sets it as "<Rel> (set in one plan, cleared in another)". Two plans'
     Updates also meet through a third shape's created record, so Updates keyed differently (by
@@ -853,8 +881,8 @@ def _value_conflicts(root: Path, paired, label, creates_for):
             for field in set(p_values) & set(q_values) - set(p_key):
                 if p_values[field] != q_values[field]:
                     note(obj, key, field, p_rel, p_values[field], q_rel, q_values[field])
-            # A lookup both write through different parent keys (qb's GL accounts by
-            # AccountingCode, mfg's by Name) can't be compared field by field; whether they
+            # A lookup both write through different parent keys (one
+            # by AccountingCode, the other by Name) can't be compared field by field; whether they
             # name the same parent isn't known offline, so it counts. One that one shape sets
             # and the other clears differs whatever the keys.
             p_rels, q_rels = lookup_columns(p_values), lookup_columns(q_values)
@@ -971,6 +999,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     root = args.root
     try:
         lookups, used = lookup_findings(root)
+        parent_keys = parent_key_findings(root)
         conflicts = shared_conflicts(root)
         intra = intra_shape_conflicts(root)
         cases = case_collisions(root)
@@ -993,6 +1022,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     stale_deletes = sorted(KNOWN_CROSS_SHAPE_DELETES - set(deletes))
     for line in lookups:
         print(f"lookup: {line}")
+    for line in parent_keys:
+        print(f"parent-key: {line}")
     for line in bad_filters:
         print(f"filter: {line}")
     for (obj, key, field, pair), shown in sorted(new.items()):
@@ -1035,10 +1066,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"known: ({obj!r}, {key!r}, {field!r}, {pair!r}),  # {shown}")
         for (obj, key, field), shown in sorted(intra.items()):
             print(f"known intra: ({obj!r}, {key!r}, {field!r}),  # {shown}")
-    failed = bool(lookups or bad_filters or new or stale or new_intra or stale_intra
+    failed = bool(lookups or parent_keys or bad_filters or new or stale or new_intra or stale_intra
                   or stale_lookups or new_cases
                   or stale_cases or new_deletes or stale_deletes or new_unkeyed or stale_unkeyed)
-    print(f"{len(lookups)} unresolvable `$$` lookup(s); {len(conflicts)} shared conflict(s), "
+    print(f"{len(lookups)} unresolvable `$$` lookup(s); {len(parent_keys)} "
+          f"unusable parent key(s); {len(conflicts)} shared conflict(s), "
           f"{len(new)} new, {len(stale)} stale; {len(intra)} intra-shape conflict(s), "
           f"{len(new_intra)} new, {len(stale_intra)} stale; {len(cases)} case-only key collision(s), "
           f"{len(new_cases)} new, {len(stale_cases)} stale; {len(deletes)} cross-shape "

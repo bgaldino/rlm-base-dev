@@ -10,7 +10,7 @@
 
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
-| 1 | AccountingPeriod | 1 | Upsert | Name | 84 |
+| 1 | AccountingPeriod | 1 | Upsert | Name;FinancialYear | 84 |
 | 2 | LegalEntity | 1 | Readonly | Name | — |
 | 3 | LegalEntyAccountingPeriod | 1 | Upsert | Name | 84 |
 | 4 | PaymentTerm | 1 | Upsert | Name | 2 |
@@ -19,8 +19,8 @@
 | 7 | BillingPolicy | 3 | Update | Name | 2 |
 | 8 | BillingTreatment | 1 | Upsert | Name | 2 |
 | 9 | BillingTreatment | 3 | Update | Name | 2 |
-| 10 | BillingTreatmentItem | 1 | Upsert | Name | 2 |
-| 11 | BillingTreatmentItem | 2 | Update | Name | 2 |
+| 10 | BillingTreatmentItem | 1 | Upsert | Name;BillingTreatment.Name | 2 |
+| 11 | BillingTreatmentItem | 2 | Update | Name;BillingTreatment.Name | 2 |
 | 12 | Product2 | 1 | Update | StockKeepingUnit | 316 |
 | 13 | GeneralLedgerAccount | 1 | Upsert | Name | 34 |
 | 14 | GeneralLedgerAcctAsgntRule | 1 | Upsert | Name | 6 |

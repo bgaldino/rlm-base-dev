@@ -474,8 +474,11 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
 - **`lookup`:** a populated `$$` lookup-reference column, which the declaration writes, that
   SFDMU can't resolve. A `$$` lookup resolves when its parts are exactly the parent object's
   `externalId` in the same pass; it fails when it's self-referential, when the parent is keyed
-  differently, or when the plan declares no parent for it. Known cases in plans no current
-  build loads are listed in `KNOWN_UNRESOLVED_LOOKUPS`.
+  differently, or when the plan declares no parent for it. A case that does no harm,
+  because the load never sends the column, is listed in `KNOWN_UNRESOLVED_LOOKUPS`.
+- **`parent-key`:** a parent whose composite key has only relationship fields, with a child in the same
+  pass that lacks one of those relationships. SFDMU 5.8.0 can't query that child (upstream #1218) and the
+  load stops. It covers standard parent objects only. The object's relationships come from the plan and from `docs/erds/erd-data.json`.
 - **`shared`:** a field of a record two shapes write with different values, so the last load
   wins. Each plan's last pass and `sourceRecordsFilter` are taken into account. The known ones
   are in `KNOWN_SHARED_CONFLICTS`, one per record, field and pair of shapes that disagree, with
@@ -488,7 +491,7 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
   shape writes (`KNOWN_CROSS_SHAPE_DELETES`): unscoped, it deletes that shape's records on load;
   a `deleteQuery` or WHERE is listed too, after a person checks that it spares them. Each list fails on a new entry or a stale one.
   Two shapes' Updates meet on a record a third creates, and a lookup two shapes set through
-  different parent keys (qb's GL accounts by code, mfg's by name), or clears where another sets
+  different parent keys (one an account's code, the other its name), or clears where another sets
   it, counts as a conflict. Updates keyed differently meet through a third shape's record.
   A written object whose rows carry none of its key can't be compared, so it's listed in
   `KNOWN_UNKEYED_WRITES` too; a parent Id key filled by `parent_id_lookups.json` is matched on
@@ -842,7 +845,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 238 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 242 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in

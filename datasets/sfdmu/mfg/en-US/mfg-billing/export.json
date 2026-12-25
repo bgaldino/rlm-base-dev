@@ -9,7 +9,7 @@
         {
           "query": "SELECT EndDate, FinancialYear, Name, StartDate, Status FROM AccountingPeriod",
           "operation": "Upsert",
-          "externalId": "Name",
+          "externalId": "Name;FinancialYear",
           "excluded": false
         },
         {
@@ -19,7 +19,7 @@
           "excluded": false
         },
         {
-          "query": "SELECT AccountingPeriodId, AccountingPeriod.Name, LegalEntityId, LegalEntity.Name, Name, Status FROM LegalEntyAccountingPeriod",
+          "query": "SELECT AccountingPeriodId, LegalEntityId, Name, Status FROM LegalEntyAccountingPeriod",
           "operation": "Upsert",
           "externalId": "Name",
           "excluded": false
@@ -55,7 +55,7 @@
         {
           "query": "SELECT BillingTreatmentId, BillingTreatment.Name, BillingTreatment.BillingPolicy.Name, BillingTreatment.LegalEntity.Name, BillingType, Controller, CurrencyIsoCode, Description, FlatAmount, MilestoneStartDateOffset, MilestoneStartDateOffsetUnit, MilestoneStartDate, MilestoneType, Name, Percentage, ProcessingOrder, Sequencing, Status, Type, Handling0Amount FROM BillingTreatmentItem",
           "operation": "Upsert",
-          "externalId": "Name",
+          "externalId": "Name;BillingTreatment.Name",
           "skipExistingRecords": true,
           "excluded": false
         },
@@ -83,9 +83,9 @@
       "name": "Second Pass - Activate BillingTreatmentItem",
       "objects": [
         {
-          "query": "SELECT Name, Status FROM BillingTreatmentItem WHERE Status = 'Draft'",
+          "query": "SELECT BillingTreatmentId, BillingTreatment.Name, Name, Status FROM BillingTreatmentItem WHERE Status = 'Draft'",
           "operation": "Update",
-          "externalId": "Name",
+          "externalId": "Name;BillingTreatment.Name",
           "excluded": false
         }
       ]

@@ -1,3 +1,3 @@
-Name,Status
-Billing Treatment Item - Advance - USA,Active
-Billing Treatment Item - Arrears - USA,Active
+$$Name$BillingTreatment.Name,Name,Status
+Billing Treatment Item - Advance - USA;Billing Treatment - USA - Advance,Billing Treatment Item - Advance - USA,Active
+Billing Treatment Item - Arrears - USA;Billing Treatment - USA - Arrears,Billing Treatment Item - Arrears - USA,Active

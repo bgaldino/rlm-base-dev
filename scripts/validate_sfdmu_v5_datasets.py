@@ -153,6 +153,7 @@ class SFDMUValidator:
         "ProductDecompEnrichmentRule",
         "ProductComponentGrpOverride",
         "ProductRelComponentOverride",
+        "UnitOfMeasureClass",           # mfg-pcm: none of its units has a class
     }
 
     # Plan-root CSVs SFDMU reads by fixed name rather than per object (its `VALUE_MAPPING_CSV_FILENAME`,
@@ -195,7 +196,6 @@ class SFDMUValidator:
         "mfg/en-US/mfg-guidedselling/AssessmentQuestionAssignment.csv",
         "mfg/en-US/mfg-guidedselling/AssessmentQuestionSet.csv",
         "mfg/en-US/mfg-guidedselling/AssessmentQuestionSetConfig.csv",
-        "mfg/en-US/mfg-pcm/UnitOfMeasureClass.csv",
     })
 
     def _report_empty_csv_no_header(self, result, obj_name: str, csv_path: Path,
@@ -2156,6 +2156,9 @@ class SFDMUValidator:
                         ))
                     else:
                         self.log(f"  Composite key column '{expected_composite_col}' found", level="DEBUG")
+                        self._validate_match_key_parts(
+                            expected_composite_col, obj_config, headers, rows, obj_name, csv_path,
+                            result, pass_prefix)
 
                 # The single-field mirror of the composite-key column check above (pack 116). A
                 # *composite* key matches on the tuple, so per-field duplicates are fine there; a
@@ -2180,6 +2183,42 @@ class SFDMUValidator:
                 message=f"{pass_prefix}Error reading CSV: {type(e).__name__}: {e}",
                 file_path=self._make_relative_path(csv_path)
             ))
+
+    def _validate_match_key_parts(self, key_column: str, obj_config: dict, headers: List[str],
+                                  rows: List[list], obj_name: str, csv_path: Path,
+                                  result: ValidationResult, pass_prefix: str):
+        """Report HIGH if a `$$` match key holds an empty or null-token part.
+
+        SFDMU 5.8.0 leaves an empty part out when it builds a record's key from the org
+        (`MigrationJobTask._getRecordFieldValue`), so `A;;C`, `;A` or `A;#N/A` never matches the
+        record it created: an Upsert inserts it again on every reload, and an Update skips it. The
+        part has to be left out of the value (`A;C`), which is what `--fix-composite-keys` writes. A
+        wholly blank cell is a different thing (no key at all) and is not reported here. Only the
+        writes that match by key are checked."""
+        if self._resolve_operation(obj_config.get("operation")) not in ("upsert", "update"):
+            return
+        idx = headers.index(key_column)
+        bad = []
+        for row in rows:
+            value = row[idx] if idx < len(row) else ""
+            if not value.strip():
+                continue
+            parts = [p.strip().lower() for p in value.split(";")]
+            if any(not p or p in self._SFDMU_CSV_NULL_TOKENS for p in parts):
+                bad.append(value)
+        if not bad:
+            return
+        shown = ", ".join(f"'{v}'" for v in bad[:3])
+        more = "" if len(bad) <= 3 else f" (+{len(bad) - 3} more)"
+        result.add_issue(Issue(
+            severity=Severity.HIGH,
+            object_name=obj_name,
+            message=(f"{pass_prefix}match key column '{key_column}' has {len(bad)} row(s) with an "
+                     f"empty or null part: {shown}{more}. SFDMU leaves an empty part out of the key it "
+                     f"builds from the org, so these rows never match: an Upsert inserts them "
+                     f"again on every reload, an Update skips them. Leave the part out of the value ('A;C', not 'A;;C')."),
+            file_path=self._make_relative_path(csv_path)
+        ))
 
     def _validate_single_field_key_uniqueness(self, external_id: str, obj_config: dict,
                                               headers: List[str], rows: List[list], obj_name: str,
@@ -2465,11 +2504,13 @@ class SFDMUValidator:
             fields: List of field names to concatenate
 
         Returns:
-            Composite key value with semicolon separators. Empty parts are dropped, as SFDMU
-            drops them when it builds the target-side value; a kept empty part never matches.
+            Composite key value with semicolon separators. Empty parts and null tokens (`#N/A`)
+            are dropped, as SFDMU drops an empty field when it builds the target-side value; a kept
+            one never matches.
         """
         values = [str(row.get(field) or "") for field in fields]
-        return ";".join(v for v in values if v != "")
+        return ";".join(v for v in values
+                        if v.strip() and v.strip().lower() not in self._SFDMU_CSV_NULL_TOKENS)
 
     def _fix_missing_composite_key(self, csv_path: Path, fields: List[str], obj_name: str) -> bool:
         """Add composite key column to a CSV file.

@@ -1,5 +1,5 @@
 $$OmniProcess.UniqueName$Name,Description,DesignerCustomizationType,DiscoveryFrameworkUsageType,EmbeddedOmniScriptKey,IsActive,IsOmniScriptEmbeddable,Level,Name,OmniProcess.UniqueName,OmniProcessVersionNumber,ParentElement.$$OmniProcess.UniqueName$Name,ParentElementName,ParentElementType,PropertySetConfig,SequenceNumber,Type
-#N/A;FetchDocumentTemplateFromName,Data Mapper Extract Action,#N/A,#N/A,#N/A,true,false,1,FetchDocumentTemplateFromName,#N/A,3,#N/A;templatesLoop,templatesLoop,Loop Block,"{
+FetchDocumentTemplateFromName,Data Mapper Extract Action,#N/A,#N/A,#N/A,true,false,1,FetchDocumentTemplateFromName,#N/A,3,#N/A;templatesLoop,templatesLoop,Loop Block,"{
   ""sendOnlyAdditionalInput"" : false,
   ""dataRaptor Input Parameters"" : [ {
     ""inputParam"" : ""templateName"",
@@ -581,7 +581,7 @@ doc_GenerationCore_English_1;GenerateDocument,#N/A,#N/A,#N/A,#N/A,true,true,0,Ge
   ""businessCategory"" : """",
   ""businessEvent"" : """"
 }",4,Step
-#N/A;templatesLoop,Loop Block,#N/A,#N/A,#N/A,true,false,0,templatesLoop,#N/A,3,#N/A;#N/A,#N/A,#N/A,"{
+templatesLoop,Loop Block,#N/A,#N/A,#N/A,true,false,0,templatesLoop,#N/A,3,#N/A;#N/A,#N/A,#N/A,"{
   ""executionConditionalFormula"" : """",
   ""loopList"" : ""templateNames"",
   ""id"" : """",
@@ -595,7 +595,7 @@ doc_GenerationCore_English_1;GenerateDocument,#N/A,#N/A,#N/A,#N/A,true,true,0,Ge
     ""Name"" : ""%FetchDocumentTemplateFromName:Name%""
   }
 }",1,Loop Block
-#N/A;SetTemplateData,#N/A,#N/A,#N/A,#N/A,true,false,0,SetTemplateData,#N/A,3,#N/A;#N/A,#N/A,#N/A,"{
+SetTemplateData,#N/A,#N/A,#N/A,#N/A,true,false,0,SetTemplateData,#N/A,3,#N/A;#N/A,#N/A,#N/A,"{
   ""responseJSONPath"" : """",
   ""responseJSONNode"" : """",
   ""executionConditionalFormula"" : """",
@@ -615,7 +615,7 @@ doc_GenerationCore_English_1;GenerateDocument,#N/A,#N/A,#N/A,#N/A,true,true,0,Ge
   },
   ""chainOnStep"" : false
 }",2,Set Values
-#N/A;ResponseAction,Response Action,#N/A,#N/A,#N/A,true,false,0,ResponseAction,#N/A,3,#N/A;#N/A,#N/A,#N/A,"{
+ResponseAction,Response Action,#N/A,#N/A,#N/A,true,false,0,ResponseAction,#N/A,3,#N/A;#N/A,#N/A,#N/A,"{
   ""responseJSONPath"" : """",
   ""responseJSONNode"" : """",
   ""executionConditionalFormula"" : """",

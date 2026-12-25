@@ -76,7 +76,7 @@ create-only, so a partial failure needs a delete before a reload; bundle depth b
 
 ```bash
 python scripts/validate_sfdmu_v5_datasets.py                             # expected result: AGENTS.md pre-merge checklist
-python scripts/ai/check_sfdmu_layering.py                                # $$ lookup shapes (Bug 4)
+python scripts/ai/check_sfdmu_layering.py                                # Bug 4 lookups, #1218 parent keys
 python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>   # 0 errors, 0 warnings
 python scripts/sfdmu_product_view.py capture --target-org <sf_alias> --shape <qb|q3|mfg> --sku <SKU> --out <file>   # what the configurator sees; --sku (repeatable) is required for a plan outside qb/q3/mfg-pcm, else it reads that shape's Product2.csv
 ```

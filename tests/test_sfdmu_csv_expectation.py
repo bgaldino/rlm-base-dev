@@ -1948,8 +1948,7 @@ NO_HEADER_AND_BLANK_ROWS_DETECTED = [
             if "header row but 0 data rows" in i]),
 ]
 
-# The `mfg` plan tree carries 4 live header-only CSVs (mfg-guidedselling / mfg-pcm never-populated
-# stubs), all deferred until the mfg re-seed (pack 162). The q3-billing and q3-dro entries left
+# The `mfg` plan tree carries 3 live header-only CSVs (mfg-guidedselling never-populated stubs), all deferred until the mfg re-seed (pack 162). The q3-billing and q3-dro entries left
 # the list in todo 210. The deferral is ENUMERATED by exact plan-relative path
 # (not family-wide, per the Codex #427 finding): it protects the priority `qb` datasets AND still
 # fires on a new object or a currently-populated mfg CSV later truncated to its header. Tested on
@@ -1959,7 +1958,7 @@ _DEFER_V = V.SFDMUValidator(base_dir=str(REPO))
 DEFERRED_PLAN_SKIP = [
     ("an enumerated mfg header-only CSV is deferred — not flagged",
      True, _DEFER_V._is_deferred_empty_csv_plan(
-         REPO / "datasets/sfdmu/mfg/en-US/mfg-pcm/UnitOfMeasureClass.csv")),
+         REPO / "datasets/sfdmu/mfg/en-US/mfg-guidedselling/AssessmentQuestionAssignment.csv")),
     ("an enumerated mfg header-only CSV is deferred too",
      True, _DEFER_V._is_deferred_empty_csv_plan(
          REPO / "datasets/sfdmu/mfg/en-US/mfg-guidedselling/AssessmentQuestionSet.csv")),
@@ -2069,6 +2068,32 @@ TRAILING_SEMICOLON_EMPTY_SEGMENT = [
 # so a real run's second pass is a no-op, the same guarantee UNSTRIPPED_EXTERNAL_ID already pins
 # for a stray space.
 
+def match_key_issues(key_cell, op="Upsert", key="Name;Parent__r.Name;Code"):
+    """Findings about `$$` match-key values, for one row whose key column holds `key_cell`."""
+    column = "$$" + key.replace(";", "$")
+    return [i for i in issues(
+        [[{"query": "SELECT Name, Parent__r.Name, Code FROM Widget__c", "operation": op,
+           "externalId": key}]],
+        {"Widget__c.csv": f"{column},Name,Parent__r.Name,Code\n{key_cell},A,,C\n"},
+        severity=V.Severity.HIGH) if "empty or null part" in i]
+
+
+# The validator's half of the rule the fixer follows below: mfg-pcm shipped 261 component keys with
+# a kept empty part, and nothing reported them, though a reload would have inserted all 261 again.
+MATCH_KEY_PARTS = [
+    ("an empty middle part in a `$$` match key is reported", True, match_key_issues("A;;C")),
+    ("...and an empty first part", True, match_key_issues(";B;C")),
+    ("...and an empty last part", True, match_key_issues("A;B;")),
+    ("...and a `#N/A` part, in any case and with spaces around it", True, match_key_issues("A; #n/a ;C")),
+    ("...on an Update, which would skip the row", True, match_key_issues("A;;C", op="Update")),
+    ("a value with the empty part left out is what SFDMU builds, so it passes", False,
+     match_key_issues("A;C")),
+    ("a literal `N/A` part is a value, not SFDMU's null token", False, match_key_issues("A;N/A;C")),
+    ("a wholly blank cell holds no key, so it isn't this finding", False, match_key_issues("")),
+    ("an Insert never matches by key, so its `$$` column isn't checked", False,
+     match_key_issues("A;;C", op="Insert")),
+]
+
 # The fixer writes a `$$` value the way SFDMU 5.8.0 builds the target key
 # (`MigrationJobTask._getRecordFieldValue` drops every empty part). A kept empty part (`a;;c` for a
 # blank middle field, `a;b;` for a blank last one) never matches, and an Upsert inserts a duplicate
@@ -2082,6 +2107,8 @@ COMPOSITE_VALUE_DROPS_EMPTY_PARTS = [
      False, [v for v in [_CKV({"A": "a", "B": "b", "C": ""}, ["A", "B", "C"])] if v != "a;b"]),
     ("a field absent from the row counts as blank, not as the text 'None'",
      False, [v for v in [_CKV({"A": "a", "B": None}, ["A", "B"])] if v != "a"]),
+    ("the fixer drops a null token, which the match-key check below reports as an empty part",
+     False, [v for v in [_CKV({"A": "a", "B": "#N/A", "C": "c"}, ["A", "B", "C"])] if v != "a;c"]),
 ]
 
 TRAILING_SEMICOLON_COMPOSITE_KEY = [
@@ -2431,6 +2458,8 @@ def main() -> int:
                   TRAILING_SEMICOLON_COMPOSITE_KEY),
                  ("the fixer's $$ value drops empty parts, as SFDMU does on the target",
                   COMPOSITE_VALUE_DROPS_EMPTY_PARTS),
+                 ("a $$ match key holding an empty or null part is reported, since it never matches",
+                  MATCH_KEY_PARTS),
                  ("a tracked root CSV no pass declares is reported: Medium when empty, Info otherwise",
                   UNREFERENCED_ROOT_CSV),
                  ("local extract/reconcile output is skipped; shipped plans are not",
