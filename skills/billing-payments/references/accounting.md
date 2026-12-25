@@ -257,8 +257,9 @@ Three rules split invoice line charges on the US entity by what the line sells, 
 | `Product` | Everything else: one-time or billed in arrears, any other family | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
 
 The names start with `USD Revenue Rule` for invoice lines and `USD CML Charges` for credit memo lines. A line has a period when its end date is after its start date. It is
-billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses. A product with no billing policy counts as billed in advance. So does a line with no product: with a period it is a
-`Subscription`, without one a `Product` [Repo: unpackaged/post_billing/objects]. A service family is `Services` or `Service`.
+billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses. A service family is `Services` or `Service`.
+**A line counts as billed in advance only when its product has a billing policy.** With a one-year period, a line with no product and a line whose product has no policy both posted to
+4100 [Measured: 2026-12-24, 264, scratch]. So give a recurring product a billing policy, even where the org's default treatment bills it in advance.
 
 Each of the four classes got exactly one debit and one credit per line, with these accounts, on a posted invoice, on a 10% credit and on a void [Measured: 2026-12-24, 264, scratch].
 
