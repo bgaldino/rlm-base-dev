@@ -9,8 +9,9 @@
 // Keep this file well under 32,000 characters: anonymous Apex over the limit is refused
 // ("Script too large"). tests/test_qb_usage_report.py checks it.
 //
-// SCOPING. Every query is scoped to the QuantumBit assets and the declared period, so an
-// earlier demo's leftovers can neither fail nor silently satisfy this run.
+// SCOPING. Every query is scoped to the QuantumBit assets, or their binding targets, and the
+// declared period, so an earlier demo's leftovers can neither fail nor satisfy this run. On a
+// shared target the rated rows can include another product's.
 //
 // Collects every failure and throws once with a full report, matching
 // validateMulticurrencyRates.apex, so one run tells you everything.
@@ -156,7 +157,8 @@ List<UsageRatableSummary> rated = [
 // Keep the rows of the targets this run recorded usage on. A resource with no journal still
 // counts when its row says something: token usage is journalled on the consumed resource but
 // billed on the token's own row. An empty row there is an idle resource, and one can stay
-// InProgress after its period closed (264, 2026-12-24), so that is reported, not failed.
+// InProgress after its period closed (264, 2026-12-24), so an open one is reported, not
+// failed. RatingFailed still fails, empty or not.
 List<UsageRatableSummary> inScope = new List<UsageRatableSummary>();
 Integer idleOpen = 0;
 for (UsageRatableSummary r : rated) {
