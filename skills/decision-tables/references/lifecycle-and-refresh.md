@@ -216,8 +216,9 @@ Measured on a fresh 264 build, 40 tables:
     ProductCategoryQualification);
   - `StandardTax`.
 
-Their sources change only by admin edits: rates, qualification rules, tax setup. An Active
-`RateCardEntry` only allows its status to change; any other change is a new entry.
+Their sources change only by admin edits: rates, qualification rules, tax setup. An Active or
+Inactive `RateCardEntry` only allows its status to change [Measured: 2026-12-14, 264.15.3, ent-r1
+harness build]; any other change is a new entry.
 
 **After such an edit, refresh in the Decision Table Manager:**
 1. **Refresh stale only.** The edit turns Stale every table that reads the edited object and
