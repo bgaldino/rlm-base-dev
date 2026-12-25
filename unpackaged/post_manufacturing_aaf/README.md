@@ -24,7 +24,7 @@ That the range moves on with the current quarter is inferred, not measured. If i
 
 ## An org that already has the set with another range
 
-The platform refuses to change or delete a set while it is Active. On an org that has the set with another range, `prepare_manufacturing` fails at step 13, `deploy_post_manufacturing_aaf_forecast_set`, with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. By hand (measured 2026-12-25; the facts kept their Ids and values through steps 1 to 3):
+The platform refuses to change or delete a set while it is Active. On an org that has the set with another range, the build stops in `prepare_manufacturing` step 13 (`deploy_post_manufacturing_aaf_forecast_set`) with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. By hand (measured 2026-12-25; the facts kept their Ids and values through steps 1 to 3):
 
 1. Copy the folder `forecast_set` to a place outside the repository. In the copy, change the set's `<status>Active</status>` to `Inactive`.
 2. Deploy the copy, which sets the new range and makes the set Inactive:
