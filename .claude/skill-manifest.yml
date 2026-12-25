@@ -1076,6 +1076,7 @@ foundations:
       path: skills/apex-security-hardening/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "USER_MODE/CRUD-FLS conversion + permission-set self-sufficiency audit for Apex features"
       consumed_by_pmos: []
       sub_skills:
