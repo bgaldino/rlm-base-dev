@@ -293,7 +293,7 @@ write below, as `N0`.
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
   `Pending`. Per-journal quantities and `USAGE_DATE` are not read back here; the rated results below check the arithmetic.
 - **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
-  returning no rows (rows still running after about 15 minutes, a limit
+  returning no rows (rows still running after about 30 minutes, a limit
   and not a measured duration, are a failure). Also query
   `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate

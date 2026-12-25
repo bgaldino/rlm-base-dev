@@ -696,7 +696,7 @@ def cmd_orchestrate(args):
         """Journals have not moved: wait while a job runs. Returns (pending, gave_up).
 
         The summary job moves the journals only near its end, and it can outlast three
-        passes: 4 to 6 minutes on the runs measured, against about 4.5 for three passes.
+        passes: 4 to 9 minutes on the runs measured, against about 4.5 for three passes.
         Reporting a stall while it ran sent people to reset a healthy org (2026-10-27 and
         2026-12-24).
 

@@ -228,9 +228,16 @@ makes the command look at the jobs:
   [Measured: 2026-12-25, 264, two runs on one Developer shape scratch org].
 
 The summary job took 3 minutes 59 seconds to 4 minutes 32 seconds in five runs on one org, and at
-most 5 minutes 32 seconds to 6 minutes 9 seconds in four runs on another, with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264,
-nine runs on two scratch orgs, Enterprise and Developer shape]. How the time grows with more usage is not measured, so raise `--max-wait` for a
+most 5 minutes 32 seconds to 6 minutes 9 seconds in four runs on another, with 2 to 11 journals. In one run on a
+third org it took 8 minutes 37 seconds for 2 journals [Measured: 2026-12-24 and 2026-12-25, 264, ten runs on three
+scratch orgs, Enterprise and Developer shape]. How the time grows with more usage is not measured, so raise `--max-wait` for a
 large load. The limit does not cover the rating jobs that follow; `--passes` and `--interval` do.
+
+On an org as slow as that third one, the defaults are only just enough. The run's jobs took 14 minutes 54 seconds
+from the first call, and the default run exited `0` on its last pass, after 16 minutes 26 seconds
+[Measured: 2026-12-25, 264, one Developer shape scratch org]. So if a run there exits `1`, add `--passes 12`. A real
+stall could also reach the 15 minute limit and exit `1` instead of `2`: if that happens twice and no job
+is left running, run it with `--max-wait 1800`.
 
 ### When orchestrate reports a stall
 

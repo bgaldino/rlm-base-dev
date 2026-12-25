@@ -23,8 +23,9 @@ org's default time zone, not UTC. This repo's flow sets it: a Daily schedule wit
 time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flow's start time follows the org's default time zone
 [Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
 On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
-[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. To read it on an org:
-`SELECT CronJobDetail.Name, TimeZoneSidKey, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
+[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. On a fourth it fired at 08:00:08 UTC and ran its jobs
+to the end; that org held no usage, so it does not show what the run closes [Measured: 2026-12-25, 264, one Developer shape scratch org]. To read it on an org:
+`SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
 ## How `orchestrate` decides it is done
@@ -49,8 +50,8 @@ pending), so confirm before verifying
 (the `BatchJob` query in [SKILL.md](../SKILL.md#3-orchestrate)).
 
 **Before it calls a stall** (exit `2`) it asks whether a job is running. Journals stay `Pending`
-until the summary job is nearly done, and that job can outlast three passes: about 4 to 6 minutes in
-nine runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, two scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
+until the summary job is nearly done, and that job can outlast three passes: about 4 to 9 minutes in
+ten runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
 more orchestration, up to `--max-wait` seconds from the first call (default 900; `--passes` and `--interval` do not
 limit this wait), then exits `1` and
 names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
