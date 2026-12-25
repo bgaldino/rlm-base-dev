@@ -200,7 +200,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > only if no job is running at either look and none was created in between.
 >
 > The residual gap: a step that starts more than `--quiet-window` seconds after the one
-> before it. Raise the window if your org queues Data Processing Engine work, and it costs
+> before it. It can give a false exit `0`, or a false exit `2` while journals are pending. Raise the window if your org queues Data Processing Engine work, and it costs
 > nothing to confirm before validating — **Setup → Data Processing Engine → job runs**, or:
 >
 > ```bash
@@ -238,7 +238,7 @@ large load. The limit does not cover the rating jobs that follow; `--passes` and
 "Could not read" and "visible to this user" mean what they say: the running user may not be able to
 see these rows. The reads were run as an administrator only.
 
-> ⛔ **Do not run this before step 2 for the period you care about.** The first
+> ⛔ **Do not run `orchestrate` before step 2 for the period you care about.** The first
 > orchestration pass on an account closes every past period **empty**, and a closed
 > summary never reopens. Usage recorded afterwards is stranded permanently.
 

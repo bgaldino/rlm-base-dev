@@ -36,13 +36,15 @@ Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) w
 running and none created between them. Once no journal is pending, later passes stop re-running
 orchestration and only poll: each run restarts the chain, so re-running it every pass kept
 the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
-previous one is the case the exit code cannot cover, so confirm before verifying
+previous one is the case the exit code cannot cover (a false `0`, or a false `2` while journals are
+pending), so confirm before verifying
 (the `BatchJob` query in [SKILL.md](../SKILL.md#3-orchestrate)).
 
 **Before it calls a stall** (exit `2`) it asks whether a job is running. Journals stay `Pending`
 until the summary job is nearly done, and that job can outlast three passes: about 4 to 6 minutes in
 seven runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, two scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
-more orchestration, up to `--max-wait` seconds from the first call (default 900), then exits `1` and
+more orchestration, up to `--max-wait` seconds from the first call (default 900; `--passes` and `--interval` do not
+limit this wait), then exits `1` and
 names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
 what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
 running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic

@@ -573,8 +573,8 @@ def print_resume_subscriber(org):
         print("  no subscriber to BatchJobStatusChangedEvent, which resumes them, is visible "
               "to this user.")
     for row in rows:
-        # Text fields, and not always an event number. Position and Tip hold the same as
-        # numbers but are deprecated.
+        # Text fields, and not always an event number. (On 264 Position and Tip held the
+        # same values as numbers.)
         at, newest = row["LastProcessed"], row["LastPublished"]
         print(f"  {row['Name']}: {row['Status']}, at event {at}, newest event {newest}")
         if str(at).isdigit() and str(newest).isdigit() and int(at) < int(newest):
@@ -701,8 +701,8 @@ def cmd_orchestrate(args):
         nothing is running, because it also covers the gap between two steps. Journals are
         read AFTER it, so what a job did just before it finished is seen.
         """
-        print(f"  no journal moved in the last pass; waiting while a job runs (about "
-              f"{minutes(args.max_wait)} from the start at most)")
+        print(f"  no journal moved in the last pass; checking for running jobs, and waiting "
+              f"while one runs (about {minutes(args.max_wait)} from the start at most)")
         named = False
         while True:
             settled, running = rating_settled()
@@ -821,8 +821,8 @@ def main():
     o.add_argument("--interval", type=int, default=90, help="seconds between passes")
     o.add_argument("--quiet-window", type=int, default=60,
                    help="seconds the rating jobs must stay quiet (none running, none "
-                        "started) before orchestrate reports them settled; must exceed "
-                        "the gap between two DPE steps")
+                        "started) before orchestrate reports them settled, or a stall; "
+                        "must exceed the gap between two DPE steps")
     o.add_argument("--max-wait", type=int, default=900,
                    help="seconds from the first orchestration call to wait for a running job "
                         "when no journal moves (default 900, 15 minutes); then exit 1. The "
