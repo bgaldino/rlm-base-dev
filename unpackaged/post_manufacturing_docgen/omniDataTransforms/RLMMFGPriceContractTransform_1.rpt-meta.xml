@@ -261,7 +261,7 @@
     <rollbackOnError>false</rollbackOnError>
     <sourceObjectDefault>false</sourceObjectDefault>
     <synchronousProcessThreshold>0.0</synchronousProcessThreshold>
-    <targetOutputFileName>Badger_Contract(Version 1)</targetOutputFileName>
+    <targetOutputFileName>MFG_Price_Contract(Version 1)</targetOutputFileName>
     <type>Transform</type>
     <uniqueName>RLMMFGPriceContractTransform_1</uniqueName>
     <versionNumber>1.0</versionNumber>

@@ -14,7 +14,8 @@ Read when managing a DocumentTemplate (list, replace, create, download), executi
 
 ### Metadata API (Primary)
 
-ODTs are source-controlled as XML in `unpackaged/post_docgen/omniDataTransforms/`:
+ODTs are source-controlled as XML in `unpackaged/post_docgen/omniDataTransforms/` (the manufacturing price
+contract's two are in `unpackaged/post_manufacturing_docgen/omniDataTransforms/`, deployed by `prepare_manufacturing`):
 ```
 unpackaged/post_docgen/omniDataTransforms/
   RLMQuoteExtractBasic_1.rpt-meta.xml

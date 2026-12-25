@@ -367,10 +367,6 @@ class Wiring(unittest.TestCase):
             mapper = re.search(r"<mapperOmniDataTransformName>(.*?)<", meta).group(1)
             source, = [p for root in (bundle, shared) for p in (root / "omniDataTransforms").glob(f"{mapper}_*.rpt-meta.xml")]
             given = set(re.findall(r"<outputFieldName>(.*?)<", source.read_text(encoding="utf-8")))
-            if mapper == "RLMMFGPriceContractTransform":
-                extract = (bundle / "omniDataTransforms/RLMMFGPriceContractExtract_1.rpt-meta.xml").read_text(encoding="utf-8")
-                reads = set(re.findall(r"<inputFieldName>(.*?)<", source.read_text(encoding="utf-8")))
-                self.assertEqual(reads - set(re.findall(r"<outputFieldName>(.*?)<", extract)), set())
             with zipfile.ZipFile(path) as doc:
                 parts = {name: doc.read(name).decode("utf-8") for name in doc.namelist() if name.endswith(".xml")}
             asked = set()
@@ -396,6 +392,25 @@ class Wiring(unittest.TestCase):
                 self.assertFalse([n for n, xml in parts.items() if re.search(r"<w:(ins|del|moveFrom|moveTo)\b|w:author=", xml)])
                 for field in ("dc:creator", "cp:lastModifiedBy"):
                     self.assertRegex(parts["docProps/core.xml"], rf"<{field}(/>|></{field}>)")
+
+    def test_the_price_contract_mappers_read_only_what_they_query(self):
+        """The engine reports none of these: a path no step queries, or a field one mapper renames, prints blank."""
+        def items(mapper):
+            path = REPO / f"unpackaged/post_manufacturing_docgen/omniDataTransforms/{mapper}_1.rpt-meta.xml"
+            found = re.findall(r"<omniDataTransformItem>(.*?)</omniDataTransformItem>", path.read_text(encoding="utf-8"), re.S)
+            return [dict(re.findall(r"<(\w+)>(.*?)</", item)) for item in found]
+        extract, transform = items("RLMMFGPriceContractExtract"), items("RLMMFGPriceContractTransform")
+        queries = [i for i in extract if float(i["outputCreationSequence"]) == 0]
+        fields = {i["outputFieldName"]: i for i in extract if float(i["outputCreationSequence"]) == 1}
+        self.assertEqual(len(queries) + len(fields), len(extract))
+        self.assertLessEqual({i["inputFieldName"].rpartition(":")[0] for i in fields.values()},
+                             {i["outputFieldName"] for i in queries})
+        self.assertEqual({i["outputFieldName"]: i["inputFieldName"] for i in transform}, {name: name for name in fields})
+        dates = {name: i.get("outputFieldFormat") for name, i in fields.items() if name.endswith("Date")}
+        self.assertEqual(dates, dict.fromkeys(("StartDate", "EndDate", "Items:ItemStartDate", "Items:ItemEndDate"),
+                                              "Date(MM/dd/yyyy)"))
+        kinds = {i["outputFieldName"].rpartition(":")[2]: i["filterValue"] for i in queries if i["inputFieldName"] == "DiscountType"}
+        self.assertEqual(kinds, {"PercentRow": "&apos;AdjustmentPercentage&apos;", "AmountRow": "&apos;AdjustmentAmount&apos;"})
 
     def test_data_pipelines_follow_the_analytics_flag_alone(self):
         """Every brand gets the setting. An earlier build with analytics off was refused it."""

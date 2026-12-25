@@ -1,6 +1,6 @@
 # Manufacturing Document Templates
 
-Two server-side document templates for the manufacturing (Badger) demo, deployed and activated by the last steps of `prepare_manufacturing` when the `mfg_docgen` flag is on. The flag is off by default and needs `docgen`.
+Two server-side document templates for the manufacturing (Badger) demo, deployed and activated by the last steps of `prepare_manufacturing` when the `mfg_docgen` flag is on. The flag is off by default and needs `docgen`. Keep `clm` on, its default: the price contract has the usage type `Contract_Lifecycle_Management` and was not tried with `clm` off, so the flag check warns.
 
 | Template | Built from | Extract | Transform |
 |---|---|---|---|
