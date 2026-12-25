@@ -14,7 +14,7 @@ Two server-side document templates for the manufacturing (Badger) demo, deployed
 3. **`fix_document_template_binaries`** with `templates_dir` pointed at `documentTemplates` here. On a clean deploy it uploads nothing.
 4. **`activate_mfg_docgen_templates`.** The shared `activate_docgen_templates` only looks at names that start with `RLM_`, so it misses `Price_Contract`. This one fails when either template is missing.
 
-After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. In the runs on a 264 org, a deploy with unchanged `.dt` files added no version.
+After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. A deploy with unchanged files adds no version while version 1 is Active. Once version 1 is archived, every deploy adds a Draft version, so always activate after a deploy.
 
 ## What the price contract prints
 
