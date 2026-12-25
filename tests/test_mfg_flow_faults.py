@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""The manufacturing flows handle a failed save, and users have the field access five of them need.
+"""The manufacturing flows handle a failed save, and users have the field access they need.
 
 Three rules, each of which was broken before and gave no error at deploy time:
 - Every element that saves data or runs an action has a fault connector to an element that exists.
   A new element without one ends in an unhandled flow error.
-- RLM_MFG_RCA grants the standard fields five of the flows read and write, one of them through
-  its Apex class. Some of them are dropped in silence when the grant is missing: an order is saved
-  at a unit price of 0, and entitlements are saved without their contract. So the list is kept
-  whole, at the level measured on an org.
+- RLM_MFG_RCA grants the standard fields the flows read and write, directly or through their Apex
+  classes. Some losses are silent when the grant is missing: an order saved at a unit price of 0,
+  a discounted quote's agreement saved at list price, entitlements saved without their
+  contract. So the list is kept whole, at the level measured on an org.
 - The error screen of the fulfillment step flow offers no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract.
 
@@ -32,10 +32,11 @@ EDIT = {
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
     "Entitlement": ("EndDate", "ServiceContractId", "StartDate"),
     "Order": ("BillingAddress", "SalesAgreementId", "ShippingAddress"),
+    "SalesAgreementProduct": ("DiscountPercentage", "SalesPrice"),
     "ServiceContract": ("AccountId", "BillingAddress", "ContactId", "Description", "EndDate",
                         "ShippingAddress", "StartDate"),
 }
-READ = {"SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
+READ = {"Contract": ("SourceQuoteId",), "SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
 
 
 def text(element, path):
