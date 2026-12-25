@@ -223,9 +223,10 @@ cci task run rebuild_search_index --org <cci-alias>
 cci flow run check_org_readiness --org <cci-alias>
 ```
 
-`check_org_readiness` is read-only. It reports each decision table's freshness and whether the
-Product Catalog search index was built in this org; add `-o check_decision_table_freshness__param1 strict
--o check_search_index_readiness__strict true` to make a not-ready result fail the command.
+`check_org_readiness` is read-only. It reports each decision table's freshness, whether the
+Product Catalog search index was built in this org and, with `billing` and `qb` on, whether the filtered ledger
+rules are Active with their filter rows (if not, run `activate_ledger_rule_filters`); add `-o check_decision_table_freshness__param1 strict
+-o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict` to make a not-ready result fail the command.
 A table that reads Stale because its last full sync predates the org (the check prints "A full
 refresh clears this; an incremental one does not") needs a full refresh, but nothing shipped here
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
@@ -437,6 +438,8 @@ cci task run insert_quantumbit_pcm_data
 
 ```bash
 cci task run insert_billing_data
+# The load sets the filtered ledger rules Inactive; this gives them their filter rows and activates them
+cci task run activate_ledger_rule_filters
 ```
 
 The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 9 and 10) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (11 and 12) that create and select the email template, which the cycle doesn't create:

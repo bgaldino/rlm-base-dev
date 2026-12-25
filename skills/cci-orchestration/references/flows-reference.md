@@ -75,7 +75,7 @@ Run all Q3 data idempotency tests (load twice, assert no new records). Use --org
 
 ### `run_qb_idempotency_tests`
 
-Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org. The billing test leaves the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Steps:**
 
@@ -147,12 +147,14 @@ Assign feature-gated permission set licenses, and the Analytics and template org
 
 ### `check_org_readiness`
 
-Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here) and whether the search index was built in this org. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Both steps report; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true.
+Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here), whether the search index was built in this org, and with billing and qb on whether the filtered ledger rules are Active with their filter rows. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Every step reports; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict.
 
 **Steps:**
 
 1. **task** `check_decision_table_freshness`
 2. **task** `check_search_index_readiness`
+3. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__qb`
+   - `param1`: `check`
 
 ---
 
@@ -282,6 +284,7 @@ Add the approval context tags and pricing steps to an org that is already built.
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 15. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
+16. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__qb`
 17. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
 18. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
 19. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
