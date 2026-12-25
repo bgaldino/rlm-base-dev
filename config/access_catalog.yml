@@ -263,6 +263,11 @@ sets:
       - RLM_PCM
       - RLM_PSL
       - RLM_USG
+  # With mfg_core on, for the build user. deploy_post_manufacturing_core deploys the group.
+  mfg_core_groups:
+    kind: group
+    names:
+      - RLM_MFG_scratch
   # With tso on. The agents flag assigns the same two groups (set agents_groups).
   tso_platform_groups:
     kind: group

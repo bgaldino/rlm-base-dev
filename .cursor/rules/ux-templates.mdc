@@ -43,4 +43,4 @@ That directory is fully regenerated on every `assemble_and_deploy_ux` run. Edit 
 
 ## Applications
 - `RLM_Revenue_Cloud` variants: `tso > qb > base` priority
-- Feature-conditional actionOverrides via `templates/applications/patches/{feature}/`
+- Feature-conditional actionOverrides, and `<brand>` values, via `templates/applications/patches/{feature}/`

@@ -65,7 +65,7 @@ class Check(unittest.TestCase):
     def test_every_shipped_scenario_and_profile_breaks_no_rule(self):
         self.assertGreaterEqual({s["scenario_id"] for s in SCENARIOS},
                                 {"dev-lightweight", "ent-lightweight", "ent-no-brand", "ent-baseline", "cdo-template",
-                                 "pde", "pde-dev-r1"})
+                                 "pde", "pde-dev-r1", "ent-badger"})
         for scenario in SCENARIOS:
             with self.subTest(scenario["scenario_id"]):
                 self.assertLessEqual(set(scenario["flag_overrides"]), set(CUSTOM))
@@ -79,7 +79,8 @@ class Check(unittest.TestCase):
     def test_q3_needs_qb_and_adds_to_it_without_a_warning(self):
         without = {**CUSTOM, "q3": True, "qb": False}
         self.assertEqual(ids(fr.check(without).errors), ["billing-needs-qb", "q3-needs-qb"])
-        self.assertEqual(ids(fr.check({**without, "billing": False, "ux": False}).errors), ["q3-needs-qb"])
+        no_billing = {"billing": False, "billing_ui": False, "ux": False}
+        self.assertEqual(ids(fr.check({**without, **no_billing}).errors), ["q3-needs-qb"])
         self.assertEqual(fr.report(fr.check({**CUSTOM, "q3": True, "qb": True})), "")
 
 
@@ -209,16 +210,19 @@ PAGES = REPO / "templates" / "flexipages"
 #: What the scan finds when the rule is broken.
 SCANNED = {
     "ux-needs-billing": ({"billing_ui": False, "collections": False}, "templates/applications"),
-    "tso-needs-billing": ({"ux": False}, "unpackaged/post_tso/permissionsets"),
+    "tso-needs-billing": ({"ux": False, "billing_ui": False}, "unpackaged/post_tso/permissionsets"),
     "tso-pages-need-payments": ({}, "templates/applications/tso"),
     "billing-ui-pages-need-collections": ({}, "templates/flexipages/standalone/billing_ui"),
     "asset-actions-need-utils": ({}, "unpackaged/post_asset_lifecycle_actions"),
+    "mfg-core-needs-constraints": ({}, "unpackaged/post_manufacturing_core/permissionsets"),
 }
 #: Rules the scan cannot see, and why.
 NOT_SCANNED = {
     "billing-needs-tax": "deploy_billing_id_settings looks up records the tax data creates",
     "billing-needs-qb": "deploy_billing_id_settings looks up records the qb data creates",
     "q3-needs-qb": "a decision about what q3 means; nothing fails",
+    "badger-without-quantumbit": "a choice of one brand; both bundles deploy, and the second one's logos do not show",
+    "billing-ui-needs-billing": "Dispute, the object the pages lack, is the platform's: no file here ships it",
 }
 #: Files that may name something their flag set does not deploy: test helpers that look the persona
 #: permission sets up by name at run time, so the deploy is not affected.

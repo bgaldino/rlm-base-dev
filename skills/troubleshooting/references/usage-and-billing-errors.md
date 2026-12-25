@@ -135,5 +135,6 @@ parent BillingPolicy.
 ```bash
 cci task run validate_billing_structure --org beta
 ```
-Then reload: delete billing data and re-run `insert_billing_data`.
+Then reload: delete billing data and re-run `insert_billing_data`, then
+`activate_ledger_rule_filters` (the load sets the filtered ledger rules Inactive).
 

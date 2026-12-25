@@ -189,8 +189,7 @@ numbering, rather than dropping them for being unreachable from the root. A cite
 name CumulusCI does not know at all is **reported by name and location** instead of
 skipped, so renaming a flow surfaces its citations rather than quietly removing them
 from the audit; it is a note, not a failure, because a doc here may legitimately
-describe a flow defined on another branch (`prepare_manufacturing` is the current
-example). An unreadable file is fatal. The check also self-tests over fixture docs:
+describe a flow defined on another branch. An unreadable file is fatal. The check also self-tests over fixture docs:
 without that, deleting the standalone-flow resolution or restoring the silent read
 skip removed *coverage* while still reporting a full pass — the same defect class it
 was written to find in the docs.
