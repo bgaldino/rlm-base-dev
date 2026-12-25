@@ -26,9 +26,15 @@ sent to an Active record:
     inserted as Draft (RABT must be inserted under a Draft entry).
   - Pass 2 updates it without Status.
   - `prepare_rating` no longer runs `delete_qb_rates_data`.
-  - The platform still locks Active rate data: an Active entry accepts only Status
-    changes, and an RABT under an Active entry can't be edited. A correction to
-    either needs a new Draft entry, or a deactivate/edit/reactivate cycle.
+  - The platform still locks activated rate data: an Active or Inactive entry accepts only
+    Status changes, Inactive can't return to Draft, and an RABT under an Active entry can't
+    be edited [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. A correction to either needs a new Draft entry
+    created in the org, with the old one retired; deactivating first doesn't unlock the entry.
+    While the old entry exists, a changed CSV row can't add the replacement: its key matches [inferred].
+    The other route is the org-wide teardown (`delete_qb_rates_data`) and a reload; it fails while `AssetRateCardEntry`
+    records reference the entries.
+    [Open: whether a replacement can sit on the same rate card beside the old entry, and in
+    which order to retire and activate; an RABT edit under an Inactive entry.]
 - **`qb-rating` + `qb-rating-entitlements`**: same pattern (see *Reload-Safe Status
   Objects and Child Lookups* below).
 - **`UnitOfMeasureClass` in every pcm plan** (qb en-US and ja, q3, mfg): `Upsert` +
@@ -113,7 +119,7 @@ pattern that reloads a built org with no deletes and no status changes (live-ver
 
 The platform still locks some fields on Active records: `ProductUsageResource.EffectiveEndDate`
 while its grant is Active, `UsageResource` fields tied to active rate card entries or grants, every field
-but Status on an Active `RateCardEntry`, and an RABT under one. Pass 2 then fails the load with the
+but Status on an Active or Inactive `RateCardEntry`, and an RABT under an Active one. Pass 2 then fails the load with the
 platform's message; it never skips the row silently.
 
 ---

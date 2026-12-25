@@ -95,7 +95,10 @@ Measured results [Measured: 2026-11-26, 264, scratch]:
   and **View Total Price** off too, the quote-line panel also showed no amounts.
 - A product added from the price-hidden list still priced correctly on the quote line.
 - The Configure action from the price-hidden list still opened the configurator **with** prices.
-  The configurator has its own `showPrices` setting. [Help: `ind.product_configurator_flow_header`]
+  The configurator has its own `showPrices` setting [Help: `ind.product_configurator_flow_header`], but don't promise a
+  price-free configurator: the root product's header price stayed in all four flow variants tried. Option row prices went
+  away when the row's fields left the price out, and the Summary component still showed them until it was removed.
+  [Measured: 2026-12-15, 264.15.3, ent-r1 harness build] [Open: `showPrices` off.]
 - Restoring the original flow selection restored prices, after clearing cached page data.
 - Trade-offs: the setting is org-wide. With prices hidden the buying-options control is gone, so a
   product with several selling models lands on its default model; a line's selling model can't be
@@ -183,8 +186,10 @@ Qualification rules decide which products and categories a transaction may see; 
   reads a quote field is expected to let every product through there. [inferred] Such rules need **Show product
   quick add** off ([steps](../../product-catalog-loading/references/browsing-setup.md#run-a-qualification-procedure)). [Open: a rule keyed on a quote field: compare Quick Add with Browse Catalogs]
   The configurator evaluates qualification from a user context passed by the Data Manager and returns
-  `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`, `ind.product_configurator_data_types_for_configurator_user_interface`] Qualification does
-  not apply within product details when the configurator calls product discovery for them. [Help: `ind.product_catalog_product_catalog_management_limits`]
+  `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`, `ind.product_configurator_data_types_for_configurator_user_interface`] For large
+  transactions, qualification is unavailable within product details when the configurator calls product discovery for them.
+  [Help: `ind.product_catalog_product_catalog_management_limits`] On a standard quote, the configure API returned
+  `isQualified` false for bundle components that a rule disqualified. [Measured: 2026-12-12, 264.15.3, ent-r0 harness build]
 - **One procedure, org-wide:** the selection in Product Discovery Settings takes a Product Qualification procedure only, so category-level elements
   live inside one. [Help: `ind.qocal_set_up_product_discovery`] Steps: [`browsing-setup.md`](../../product-catalog-loading/references/browsing-setup.md#run-a-qualification-procedure).
 - **Needs an account** on the transaction; without one qualification is probably skipped. [inferred]

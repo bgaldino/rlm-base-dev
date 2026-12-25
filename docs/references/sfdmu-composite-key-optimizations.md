@@ -96,8 +96,8 @@ The historical Release 260 verification recorded zero record-count changes acros
 47 objects in 10 QB data tasks on a fresh scratch org. That result does not certify
 the current plans against an org with live transactional data. Since todo 298 the qb
 pricing, rates and rating plans match existing rows and delete nothing, so they reload a
-built org without duplicates. Live records can still lock fields: an Active rate card entry
-accepts only Status changes. Use the per-plan instructions and the live-org guidance linked above.
+built org without duplicates. Live records can still lock fields: an Active or Inactive rate card entry
+accepts only Status changes [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. Use the per-plan instructions and the live-org guidance linked above.
 
 Current examples below are classified by object, because a plan can mix operations.
 Consult each plan's `export.json` and README for its full object list and load sequence.

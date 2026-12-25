@@ -377,7 +377,18 @@ computes reach the level after it runs (§1, amendments).
   the Help gives an approval administrator the right to "review or override any work item"
   [Help: `ind.approvals_personas`]. The admin held Approval Admin (through its profile and the
   `RLM_CLM` permission set group) [Measured: 2026-11-10, 264], which fits the Help. Don't rely on it for ordinary reviewers: give the groups members.
-- A group member needs more than membership to review. A Standard User in the `Manager`
+- A group member needs more than membership to review from the work item page: Run Flows, and Read on
+  both approval objects. They don't need record access to the quote. A `Manager` member with those
+  permissions and no record access to the quote opened the work item page and approved from its Review
+  button; sharing the quote changed only whether the quote page opens [Measured: 2026-12-24, 264, scratch, default Enterprise harness build].
+  That was one user, one approval definition and one org, and the user held object Read on Quote through
+  the profile. The work item shows the quote's name even to a user who can't open the quote, and after
+  Confirm its page still said Assigned until reloaded [Measured: same].
+  [Open: without record access to the quote, a queue, Reject, a step with unanimous approval, and the
+  Approvals app, the Work Guide on the quote, email and Slack; a user without object Read on Quote; an org
+  whose work item sharing default was changed.]
+
+  An earlier run made two grants together, so it can't tell which one was needed. A Standard User in the `Manager`
   group could open neither the quote ("We couldn't find the record") nor its work item ("This
   page isn't available in Lightning Experience"). After the two grants below, that user and a
   `Director` member each approved their item from the work item's Review button,
@@ -388,7 +399,8 @@ computes reach the level after it runs (§1, amendments).
       [Help: `ind.approvals_personas`]; both were granted together, so whether Approval Work
       Item is also needed was settled later: it is needed for the work item page, not for the
       `reviewApprovalWorkItem` action (see the Reviewer actions paragraph below).
-    - **Read on the quote.** Quote access is controlled by its parent opportunity, so share
+    - **Read on the quote,** to look at the quote, not to approve. Keep it when reviewers should see
+      what they approve. Quote access is controlled by its parent opportunity, so share
       the opportunities with the approver groups. In the measured org Opportunity sharing was
       Private and an admin with no role owned every record. An owner-based sharing rule from
       All Internal Users then shared nothing, because that group is built from roles. A
