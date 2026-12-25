@@ -128,7 +128,9 @@ class ExtractAAFData(ExtractSFDMUData):
             if blank:
                 raise CommandException(
                     f"{CATEGORY_CODE} is empty on {len(blank)} of {len(rows)} fact(s) in {path}, e.g. "
-                    f"{blank[0]!r}. Look at Category__c on those facts in the org. If it is empty there, set it "
-                    "and extract again. If it is set, SFDMU did not export the code: check its version. "
+                    f"{blank[0]!r}. Look at Category__c on those facts in the org. If it is set, SFDMU did not "
+                    "export the code: check its version. If it is empty and the fact is the plan's, set it. If it "
+                    "is another forecast's, leave it, and extract with a copy of the plan (pathtoexportjson) "
+                    "whose fact query leaves that forecast out. "
                     "Do not load this extraction; it was not post-processed.")
         return output_dir

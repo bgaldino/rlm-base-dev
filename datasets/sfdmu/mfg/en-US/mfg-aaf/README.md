@@ -63,6 +63,7 @@ A partner of your own named `Acme Forecast` would be taken as the plan's.
 `extract_mfg_aaf_data` writes every forecast in the org, and all its accounts, to
 `datasets/sfdmu/extractions/mfg-aaf/<timestamp>/`. Keep only the plan's rows before copying any into the plan.
 
-It stops when a fact comes back without its category code, because the code is part of the fact's key. An earlier report said
+It stops when any fact comes back without its category code, because the code is part of the fact's key. A forecast of your
+own that uses no categories stops it too: extract with a copy of the plan whose fact query leaves that forecast out. An earlier report said
 an extraction always leaves that code empty. That could not be reproduced: with SFDMU 5.8.0 the code was filled on every fact
 (264, 2026-12-25).

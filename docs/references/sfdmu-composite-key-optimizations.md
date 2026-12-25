@@ -18,9 +18,8 @@ before reloading existing data.
 > The `deleteOldData: true`
 > adjustments below were **pre-5.6.4 workarounds** for the relationship-traversal
 > Upsert bugs (Bugs 2/3/5), which are **fixed on the enforced 5.6.4+ floor** — Upsert
-> now matches on traversal externalIds. These objects still carry the workaround in the
-> shipped plans; migrating them back to Upsert is the separate, gated
-> `sfdmu-v5-optimization` initiative (needs live verification + approval). Do **not**
+> now matches on traversal externalIds. No shipped plan has carried the workaround
+> since 2026-12-25. Do **not**
 > apply the patterns below when authoring *new* plans on 5.6.4+; author them as `Upsert`.
 > Two kinds of simplification remain live guidance: for Bug 4 (a `$$` lookup reference that's self-referential, or doesn't match the parent's `externalId`),
 > and for upstream issue #1218 (a parent with a composite key of relationship fields only, one of which its child lacks, such as `ProductClassificationAttr`;
@@ -123,7 +122,7 @@ and its README before deciding which objects need separate handling.
 
 ### Bug 5 — Composite `externalId` with traversal fields failed for upsert matching (discovered 2026-04-02; FIXED in 5.6.4)
 
-> **Fixed on the enforced 5.6.4+ floor** (the 5.6.4 release, commit `50be987`, `_getNestedRecordFieldValue`; source-verified). Upsert now matches on all-traversal composite externalIds. The section below is the **pre-5.6.4 behavior** and the workaround the shipped plans still carry until the gated `sfdmu-v5-optimization` migration. **For new plans on 5.6.4+, use `Upsert` — do not add `deleteOldData: true` for this reason.**
+> **Fixed on the enforced 5.6.4+ floor** (the 5.6.4 release, commit `50be987`, `_getNestedRecordFieldValue`; source-verified). Upsert now matches on all-traversal composite externalIds. The section below is the **pre-5.6.4 behavior** and the workaround used then; no shipped plan carries it now. **For new plans on 5.6.4+, use `Upsert` — do not add `deleteOldData: true` for this reason.**
 
 **Problem (pre-5.6.4):** When `externalId` used `;`-delimited traversal fields (e.g. `FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name`), SFDMU could not match source CSV rows to existing target records for upsert. Each run inserted new records instead of updating existing ones, even when:
 - The traversal fields were included in the SOQL query
