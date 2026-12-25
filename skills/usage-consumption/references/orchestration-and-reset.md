@@ -46,11 +46,11 @@ more orchestration, up to `--max-wait` seconds from the first call (default 900)
 names the job. With no job running, and none started across `--quiet-window`, it exits `2` and prints
 what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
 running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
-`BatchJobStatusChangedEvent`). Paused runs were seen on one org; the cause is not known, and they do
-not show that the journals are stranded [Measured: 2026-12-25, 264, scratch, one org]. A paused run is
+`BatchJobStatusChangedEvent`). Paused runs were seen on one org; the cause is not known, and a
+closed period stays possible [Measured: 2026-12-25, 264, scratch, one org]. A paused run is
 normal while its job runs, and the subscriber has no row when nothing is paused.
 
-That query keys on **status, not job name** — deliberately, and so does the script. The
+The `BatchJob` query keys on **status, not job name** — deliberately, and so does the script. The
 `_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a
 hand-written wait keyed to a name matches nothing and reads as "rating finished" the
 moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the

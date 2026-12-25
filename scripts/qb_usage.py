@@ -35,7 +35,7 @@ Exit codes (orchestrate):
        between them -- safe to validate
     1  not ready, look again: journals still pending after the last pass, or a job still
        running --max-wait seconds (default 900) after the first orchestration call with
-       no journal moved, or aggregation finished while Data Processing Engine
+       journals pending, or aggregation finished while Data Processing Engine
        rating jobs are still running. Once no journal is pending, later passes only
        poll those jobs: re-running orchestration would restart the rating chain. Zero pending journals is NOT "rated"; validating
        on that signal reads a healthy run as a failure.
@@ -504,12 +504,13 @@ def minutes(seconds):
 
 
 def print_jobs(org, condition, heading):
-    """Print the recent BatchJob rows that match; True when there was at least one."""
+    """Print the recent BatchJob rows that match. True: some. False: none. None: read failed."""
     rows, error = sf_rows(org, "SELECT BatchJobDefinitionName, Status, CreatedDate "
                                f"{RECENT_JOBS} AND {condition} ORDER BY CreatedDate")
     if error is not None:
         print(f"  could not read the job list: {error}")
-    elif rows:
+        return None
+    if rows:
         print(f"  {heading}")
         for row in rows:
             print(f"    {row['BatchJobDefinitionName']} ({row['Status']}, "
@@ -524,8 +525,8 @@ def print_stall(org, count):
     usage was recorded, which nothing undoes. Or the orchestration runs are paused, waiting to
     be told that a job finished, and the journals were never looked at (seen on one 264 org on
     2026-12-25). So read the paused runs, and the subscriber that resumes them, before naming
-    a cause. A read that fails or finds nothing says only that: these rows may be hidden from
-    the running user.
+    a cause. Neither cause is ruled out by the other: a paused run can be an old one. A read
+    that fails or finds nothing says only that: the rows may be hidden from the running user.
     """
     print(f"  stalled: {count} journal(s) still pending, no job running, and none started "
           "in the last look.")
@@ -544,12 +545,13 @@ def print_stall(org, count):
             started = row["CreatedDate"][:19].replace("T", " ")
             print(f"    paused at {row['CurrentElement']}, started {started}Z")
         print_resume_subscriber(org)
-        print("  The journals may only be waiting on those runs. Nothing here shows that they "
-              "are\n  stranded, so do not reset the account on this alone.")
+        print("  The journals may only be waiting on those runs, or their period may already "
+              "have closed\n  before the usage was recorded. Find out why the runs are paused "
+              "before you reset the\n  account.")
         return
     else:
         print("  no paused orchestration run is visible to this user.")
-    if failed or error is not None:
+    if failed is not False or error is not None:
         print("  The journals may also be stranded behind a period that already closed: usage "
               "recorded\n  after its period was orchestrated never rates.")
     else:
@@ -738,8 +740,8 @@ def cmd_orchestrate(args):
                     left, gave_up = wait_for_jobs()
                     if gave_up:
                         # Exit 1, NOT 2: a job that is still running may yet move them.
-                        print(f"  gave up waiting after {minutes(args.max_wait)}: {left} "
-                              "journal(s) still pending.")
+                        print(f"  gave up waiting after {minutes(time.monotonic() - started)}: "
+                              f"{left} journal(s) still pending.")
                         print_jobs(org, NOT_TERMINAL, "still running:")
                         print("  Check those jobs (Setup, Data Processing Engine) and run "
                               "orchestrate again when they\n  finish. Do not reset anything "

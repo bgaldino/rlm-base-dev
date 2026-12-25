@@ -138,7 +138,7 @@ sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ### 3. Orchestrate
 
 ```bash
-python scripts/qb_usage.py orchestrate --org <alias> [--passes N] [--interval SECS] [--quiet-window SECS]
+python scripts/qb_usage.py orchestrate --org <alias>   # --help lists the options
 ```
 
 Rating is asynchronous and multi-stage, and zero pending journals means
@@ -156,7 +156,7 @@ Treat exit `1` as "check again", not as a failed run. A rating step that starts 
 the previous one escapes the exit code, so confirm before verifying:
 
 ```bash
-sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
+sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 ```
 
 Key any wait on **status, not job name**: a wait keyed to a name absent from the org matches nothing and reads as "rating

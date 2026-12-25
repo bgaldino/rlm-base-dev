@@ -177,7 +177,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > | Exit | Meaning |
 > |------|---------|
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
-> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit with no journal moved, or aggregation finished while rating jobs are still running |
+> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, or aggregation finished while rating jobs are still running |
 > | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
@@ -204,7 +204,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > nothing to confirm before validating — **Setup → Data Processing Engine → job runs**, or:
 >
 > ```bash
-> sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>
+> sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status != 'Completed'" --target-org <alias>
 > ```
 >
 > Validating too early shows summaries at `New`/`InProgress` and reads a healthy run as a
@@ -230,9 +230,9 @@ large load. The limit does not cover the rating jobs that follow; `--passes` and
 
 | The output says | What it means |
 |---|---|
-| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and the runs did not resume, so nothing has looked at the journals. Seen on one org, where they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, one scratch org]. The journals are not shown to be stranded, so do not reset the account for this alone |
+| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on one org, where they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, one scratch org]. Check when they started: an old paused run does not explain today's journals, and a closed period is still possible. Find out before you reset the account |
 | A job did not complete | Read that job's error in **Setup → Data Processing Engine** first |
-| Neither | The journals' period closed before the usage was recorded (see the ⛔ below) |
+| Neither | Usually the journals' period closed before the usage was recorded (see the ⛔ below). Also check that the usage was recorded on the anchor asset: journals on the commitment asset stay `Pending` too |
 
 "Could not read" and "visible to this user" mean what they say: the running user may not be able to
 see these rows. The reads were run as an administrator only.

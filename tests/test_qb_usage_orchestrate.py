@@ -102,15 +102,17 @@ class TimedOrg(FakeOrg):
 
     `journals` is a list of (from_second, pending count). `jobs` is a list of (name, start,
     end, final status); an `end` of None never ends. `interviews` and `subscribers` are the
-    rows those two reads return, or a string: the message of a failed read.
+    rows those two reads return, or a string: the message of a failed read. `job_list_error`
+    fails the reads that list jobs, not the ones that count them.
     """
 
-    def __init__(self, journals, jobs=(), interviews=(), subscribers=()):
+    def __init__(self, journals, jobs=(), interviews=(), subscribers=(), job_list_error=None):
         super().__init__(journals=[0], jobs=[[]])
         self.timeline = list(journals)
         self.timed_jobs = list(jobs)
         self.interviews = interviews
         self.subscribers = subscribers
+        self.job_list_error = job_list_error
         self.other_soql = []
 
     def _jobs_now(self):
@@ -133,6 +135,8 @@ class TimedOrg(FakeOrg):
     def rows(self, org, soql):
         self.other_soql.append(soql)
         if "FROM BatchJob" in soql:
+            if self.job_list_error:
+                return [], self.job_list_error
             jobs = self._jobs_now()
             if "NOT IN" in soql:
                 return [j for j in jobs if j["Status"] not in TERMINAL], None
@@ -271,7 +275,7 @@ check("an empty COUNT result raises instead of reading as 0 jobs",
       error is not None and code is None, f"code={code} out={out}")
 check("and never prints settled", "settled" not in out, out)
 
-print("journals still pending never consults the jobs")
+print("before the third pass, journals still pending do not consult the jobs")
 fake = FakeOrg(journals=[3, 2, 1], jobs=[WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1)
 check("pending journals on the last pass exit 1", code == 1, out)
@@ -293,6 +297,14 @@ check("and the output never calls the journals stranded",
 check("it names the job it waits for", f"{SUMMARY} (InProgress, created 02:00:17Z)" in out, out)
 check("and starts no more orchestration while it waits", fake.apex_runs == 3,
       f"apex_runs={fake.apex_runs}\n{out}")
+
+# The limit is on the journals. Here they clear at 380s and the liable job runs past 900s.
+fake = TimedOrg(journals=[(0, 2), (380, 0)],
+                jobs=[(SUMMARY, 17, 390, "Completed"), (LIABLE, 405, 5000, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("once the journals clear, a long rating job is left to the passes",
+      code == 1 and "rating still in flight after the last pass" in out
+      and "gave up waiting" not in out, f"code={code}\n{out}")
 
 print("the wait has a limit")
 STUCK = [("Create Empty Summaries", 0, 2, "Completed"), (SUMMARY, 17, None, None)]
@@ -316,6 +328,7 @@ fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
 code, out, _ = run(fake, passes=8, max_wait=100)
 check("a limit already passed at the third look exits 1 at once",
       code == 1 and fake.clock() == 270, f"code={code} {fake.sleeps}")
+check("and prints the time that really passed", "gave up waiting after 4m30s" in out, out)
 
 print("the look between two steps is not a stall either")
 # Nothing is running at 270s; the summary job starts 20s later.
@@ -324,6 +337,12 @@ fake = TimedOrg(journals=[(0, 2), (500, 0)],
                       (SUMMARY, 290, 520, "Completed")])
 code, out, _ = run(fake, passes=8)
 check("a job that starts inside the quiet window is waited for", code == 0,
+      f"code={code}\n{out}")
+
+# The job ends at 350s; the journals clear at 380s, inside the quiet window that starts at 360s.
+fake = TimedOrg(journals=[(0, 2), (380, 0)], jobs=[(SUMMARY, 17, 350, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("journals are read after the quiet window, not before it", code == 0,
       f"code={code}\n{out}")
 
 print("a chain that moved only some journals goes on")
@@ -352,6 +371,15 @@ check("and where the subscriber that resumes them stands",
       "Flow Resume: Running, at event 20, newest event 23" in out
       and "has not reached the newest event" in out, out)
 check("and does not call those journals unrecoverable", "unrecoverable" not in out, out)
+check("but still names a closed period as a possible cause: a paused run can be an old one",
+      "period may already have closed" in out, out)
+
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], Position=None, Tip=None)])
+code, out, _ = run(fake, passes=8)
+check("a subscriber with no position is printed, not compared",
+      code == 2 and "at event None, newest event None" in out and "has not reached" not in out,
+      f"code={code}\n{out}")
 
 fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
                 subscribers=[dict(BEHIND[0], Position=23, LastError="boom")])
@@ -378,6 +406,14 @@ code, out, _ = run(fake, passes=8)
 check("a failed read of the paused runs is reported as one, and still exits 2",
       code == 2 and "could not read the paused orchestration runs: INSUFFICIENT_ACCESS" in out
       and "no paused" not in out, f"code={code}\n{out}")
+check("and the journals are not called unrecoverable on half the evidence",
+      "unrecoverable" not in out, out)
+
+fake = TimedOrg(journals=[(0, 2)], jobs=[(SUMMARY, 17, 200, "Failed")], job_list_error="NO_JOBS")
+code, out, _ = run(fake, passes=8)
+check("nor when the job list could not be read",
+      code == 2 and "could not read the job list: NO_JOBS" in out and "unrecoverable" not in out,
+      f"code={code}\n{out}")
 
 fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED, subscribers="NO_ACCESS")
 code, out, _ = run(fake, passes=8)
