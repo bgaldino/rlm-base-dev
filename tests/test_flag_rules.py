@@ -393,24 +393,44 @@ class Wiring(unittest.TestCase):
                 for field in ("dc:creator", "cp:lastModifiedBy"):
                     self.assertRegex(parts["docProps/core.xml"], rf"<{field}(/>|></{field}>)")
 
-    def test_the_price_contract_mappers_read_only_what_they_query(self):
-        """The engine reports none of these: a path no step queries, or a field one mapper renames, prints blank."""
+    def test_the_price_contract_mappers_read_what_the_contract_prints(self):
+        """The engine reports no wrong path, join or format: the field prints blank or wrong, and the run succeeds."""
         def items(mapper):
             path = REPO / f"unpackaged/post_manufacturing_docgen/omniDataTransforms/{mapper}_1.rpt-meta.xml"
             found = re.findall(r"<omniDataTransformItem>(.*?)</omniDataTransformItem>", path.read_text(encoding="utf-8"), re.S)
             return [dict(re.findall(r"<(\w+)>(.*?)</", item)) for item in found]
+
+        def mapped(rows):
+            return sorted((i["outputFieldName"], i["inputFieldName"], i.get("outputFieldFormat", "")) for i in rows)
         extract, transform = items("RLMMFGPriceContractExtract"), items("RLMMFGPriceContractTransform")
-        queries = [i for i in extract if float(i["outputCreationSequence"]) == 0]
-        fields = {i["outputFieldName"]: i for i in extract if float(i["outputCreationSequence"]) == 1}
-        self.assertEqual(len(queries) + len(fields), len(extract))
-        self.assertLessEqual({i["inputFieldName"].rpartition(":")[0] for i in fields.values()},
-                             {i["outputFieldName"] for i in queries})
-        self.assertEqual({i["outputFieldName"]: i["inputFieldName"] for i in transform}, {name: name for name in fields})
-        dates = {name: i.get("outputFieldFormat") for name, i in fields.items() if name.endswith("Date")}
-        self.assertEqual(dates, dict.fromkeys(("StartDate", "EndDate", "Items:ItemStartDate", "Items:ItemEndDate"),
-                                              "Date(MM/dd/yyyy)"))
-        kinds = {i["outputFieldName"].rpartition(":")[2]: i["filterValue"] for i in queries if i["inputFieldName"] == "DiscountType"}
-        self.assertEqual(kinds, {"PercentRow": "&apos;AdjustmentPercentage&apos;", "AmountRow": "&apos;AdjustmentAmount&apos;"})
+        date, row = "Date(MM/dd/yyyy)", "Contract:Items"
+        self.assertEqual({i["disabled"] for i in extract + transform}, {"false"})
+        queries = sorted((i for i in extract if float(i["outputCreationSequence"]) == 0),
+                         key=lambda i: float(i["inputObjectQuerySequence"]))
+        self.assertEqual(list(dict.fromkeys(i["outputFieldName"] for i in queries)),
+                         ["Contract", "Contract:Account", row, f"{row}:Item", f"{row}:PercentRow", f"{row}:AmountRow"])
+        self.assertEqual(len({i["inputObjectQuerySequence"] for i in queries}), 6)
+        self.assertEqual({(i["filterOperator"], i["filterGroup"]) for i in queries}, {("=", "0.0")}, "one group: AND")
+        self.assertEqual(sorted((i["outputFieldName"], i["inputObjectName"], i["inputFieldName"], i["filterValue"])
+                                for i in queries), sorted([
+            ("Contract", "Contract", "Id", "Id"), ("Contract:Account", "Account", "Id", "Contract:AccountId"),
+            (row, "ContractItemPrice", "ContractId", "Id"), (f"{row}:Item", "Product2", "Id", f"{row}:ItemId"),
+            (f"{row}:PercentRow", "ContractItemPrice", "Id", f"{row}:Id"),
+            (f"{row}:PercentRow", "ContractItemPrice", "DiscountType", "&apos;AdjustmentPercentage&apos;"),
+            (f"{row}:AmountRow", "ContractItemPrice", "Id", f"{row}:Id"),
+            (f"{row}:AmountRow", "ContractItemPrice", "DiscountType", "&apos;AdjustmentAmount&apos;")]))
+        fields = mapped(i for i in extract if float(i["outputCreationSequence"]) != 0)
+        self.assertEqual(fields, sorted([
+            ("StartDate", "Contract:StartDate", date), ("EndDate", "Contract:EndDate", date),
+            ("AccountName", "Contract:Account:Name", ""), ("Street", "Contract:Account:ShippingStreet", ""),
+            ("City", "Contract:Account:ShippingCity", ""), ("State", "Contract:Account:ShippingState", ""),
+            ("ZipCode", "Contract:Account:ShippingPostalCode", ""), ("Items:ProdName", f"{row}:Item:Name", ""),
+            ("Items:ItemStartDate", f"{row}:StartDate", date), ("Items:ItemEndDate", f"{row}:EndDate", date),
+            ("Items:PercentDiscount:Value", f"{row}:PercentRow:DiscountValue", "Number"),
+            ("Items:AmountDiscount:Value", f"{row}:AmountRow:DiscountValue", "Currency"),
+            ("Items:Price", f"{row}:Price", "")]))
+        self.assertEqual(mapped(transform), sorted(
+            (name, name, "Currency" if name == "Items:Price" else "") for name, _, _ in fields))
 
     def test_data_pipelines_follow_the_analytics_flag_alone(self):
         """Every brand gets the setting. An earlier build with analytics off was refused it."""
