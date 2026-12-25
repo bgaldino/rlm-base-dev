@@ -107,7 +107,7 @@ ProductCategoryProduct.csv               # 72 records
 - **Product images use one shipped placeholder (todo 416).** All 78 products point
   `DisplayUrl` at `/resource/RLM_product_placeholder`, a neutral 200x200 image in
   `force-app/main/default/staticresources/` that `deploy_full` deploys on every build. That is
-  one deliberate fallback image, as the product-catalog-modeling skill asks, rather than a split
+  one deliberate fallback image, as the product-catalog-loading skill's product-images notes ask, rather than a split
   by whichever rows happened to have an address. 39 of them used to hotlink images on 18
   third-party hosts, which break without notice and which the repo has no license to use; the
   other 39 had none. To give a product its own image, ship it as a static resource and point the
@@ -121,7 +121,7 @@ ProductCategoryProduct.csv               # 72 records
   step needed: on 2026-11-24 such updates showed at once on Browse Catalogs cards and in the
   configurator header, with no search-index rebuild), or reload this
   plan (`insert_q3_pcm_data`, then the `refresh_all_decision_tables` flow and the
-  `rebuild_search_index` task, as `skills/product-catalog-modeling/references/catalogs-and-loading.md`
+  `rebuild_search_index` task, as `skills/product-catalog-loading/references/plan-loading.md`
   step 6 orders them). A reload resets every q3-pcm record to the plan's values, overwriting
   edits made on the org, so it is the simpler choice only on an org with no catalog edits; an
   org loaded before todo 325 should be rebuilt rather than reloaded (see the note at the top of
@@ -136,5 +136,5 @@ ProductCategoryProduct.csv               # 72 records
   `gstatic`, `imagesgoogle`, `imimg`, `istockphoto`, `jiomart`, `pcmag`, `philips`,
   `shutterstock`, `unsplash`. Delete them only after the org's q3 `DisplayUrl` values point at the
   placeholder (above): deleting them first makes the q3 images that still use those hosts
-  disappear, with no error (see the product-catalog-modeling skill's product-images notes). An
+  disappear, with no error (see the product-catalog-loading skill's product-images notes). An
   org where the q3-pcm plan was never loaded can delete the 16 sites at once.

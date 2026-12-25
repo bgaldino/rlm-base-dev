@@ -4,6 +4,8 @@ SFDMU data plan for the Japanese QuantumBit pricing: currency types, the standar
 
 > **Structure follows en-US (todo 212).** Every object it shares with `qb/en-US/qb-pricing` has en-US's operation and externalId, so a reload matches on the key and nothing is deleted first. The data stays the ja set: fewer products (the ja catalog doesn't carry all of en-US's) and JPY prices. Bringing the catalog and its translations level with en-US is separate work.
 
+> **A partial sample.** `ja` holds 164 products against the English set's 314, and price book entries in two currencies (JPY, USD) against its seven. No task or flag loads it into any build, and it is not kept in parity with `en-US` [Repo, counted 2026-12-24].
+
 ## Org shape
 
 - **JPY corporate.** `CurrencyType.csv` has JPY as the corporate currency (rate 1) and six others as JPY-per-unit rates. A JPY-corporate scratch org comes from a definition with `"country": "JP"`; this repo's is the `ent-sb0-jp` shape (`orgs/internal/ent-sb0-jp.json`).

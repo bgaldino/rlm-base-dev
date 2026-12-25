@@ -4,6 +4,8 @@ SFDMU data plan for the Japanese QuantumBit catalog, the `ja` counterpart of `qb
 
 > **Structure follows en-US (todo 212).** Every object has en-US's operation and externalId, so a reload matches instead of duplicating. The catalog is smaller than en-US's, and its names are Japanese.
 
+> **A partial sample.** `ja` holds 164 products against the English set's 314, and price book entries in two currencies (JPY, USD) against its seven. No task or flag loads it into any build, and it is not kept in parity with `en-US` [Repo, counted 2026-12-24].
+
 - **Component groups key on `Code`**, and `ParentGroup.Code` and `ProductComponentGroup.Code` reference them by it (a `$$` reference doesn't resolve: Bug 4).
 - **Unit-of-measure classes load Draft**, as en-US's do: the platform creates a class only in Draft. `activate_rating_records` activates them; it runs in `prepare_rating` when `rating` and `rates` are on, so a ja load after the build leaves them Draft until you run it (`cci task run activate_rating_records`). The declaration has `skipExistingRecords: true`, as qb-rating's pass 1 does (qb-rating also has a pass 2 that corrects the other fields; ja doesn't): without it a reload sent `Status=Draft` and reverted the active classes (measured). qb/en-US, q3 and mfg pcm have the same skip. The cost is that a correction to an existing class's other fields doesn't land on a reload.
 - **No free-trial ramp segments.** The platform rejects a FreeTrial segment until its product has a Yearly or Custom segment, and in one pass that segment doesn't exist yet. en-US carries none, so ja's two were dropped rather than given a second pass.
