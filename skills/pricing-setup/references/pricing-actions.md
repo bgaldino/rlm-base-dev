@@ -127,7 +127,7 @@ its context definition
 | No Calculate Price button | Not on page layout | Add via Page Layouts > Buttons |
 | Button errors or nothing computed | No effective parameter for the object, or mapping mismatch | Check Effective From/To; select the mapping for that object |
 | "Record missing" error with a parameter present | Outside its window, or not exactly one effective row | Fix the dates so exactly one row covers now [Platform behaviour, traced] |
-| `PRICING_PROCEDURE_NOT_FOUND` | Blank procedure and no Default Pricing Procedure on the active recipe | Set the parameter's procedure [Platform behaviour, traced] |
+| `PRICING_PROCEDURE_NOT_FOUND` | Blank procedure and no Default Pricing Procedure on the active recipe ([what "active" means](pricing-recipes.md#set-it-up)) | Set the parameter's procedure [Platform behaviour, traced] |
 | Base context not usable | Base context cannot be used directly | Extend it first |
 | Bundle or derived prices wrong | Standard button lacks custom hydration | Use transaction pricing or a custom button |
 | Context cannot be deactivated | A parameter references it | Unlink the parameter first |

@@ -45,7 +45,7 @@ of that export.
 | Price Adjustment Schedule (rule var) | `PriceAdjustmentScheduleId` | Parameter | Non-contract step | Constant resource holding the schedule id (`VolumePASIdConstant`, placeholder `__VOLUMEPasID__`). [Repo] |
 | Product | `Product2Id` (non-contract) / `ItemId` (contract) | Parameter | Yes | `Product`. Shipped non-contract steps use `Product2Id`, contract steps `ItemId`. [Repo] |
 | Product Selling Model | `ProductSellingModelId` | Parameter | Yes | |
-| Lower Bound / Upper Bound | `LowerBound`, `UpperBound` | Parameter | Yes (Volume only) | Both mapped to `LineItemQuantity` (Help maps both to quantity; with Use Cumulative Pricing map both to `AggregatedQuantity_std`). [Repo][Help] |
+| Lower Bound / Upper Bound | `LowerBound`, `UpperBound` | Parameter | Yes (Volume only) | Both mapped to `LineItemQuantity` (Help maps both to quantity; with Use Cumulative Pricing map both to `AggregatedQuantity__std`, two underscores: the working procedure [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] and the context definition [Repo: docs/references/context-definitions/RLM_SalesTransactionContext.contextDefinition-meta.xml] use that name; Help writes it with one). [Repo][Help] [Open: what a save does with the one-underscore name.] |
 | Effective From / To | `EffectiveFrom`, `EffectiveTo` (non-contract); `StartDate`, `EndDate` (contract) | Parameter | Yes; the Builder doesn't mark `EffectiveTo` required on Tier (below) | `EffectiveDate` / `PricingDate`. [Repo] |
 | Currency | `CurrencyIsoCode` | Parameter | Multi-currency | Shipped in the default procedure only. [Repo] |
 | Tier type / value column | `TierTypeField`, `TierValueField` | Parameter | Both steps | Constants naming the table's type/value columns (`Constant_TierType_<table>_VD`, `Constant_TierValue_<table>_VD`). [Repo] |
@@ -143,7 +143,7 @@ of that export.
 - Bulk edits: Pricing Adjustment Batch Jobs take up to 200 records per batch, one job at a
   time; schedule records need effective dates; logs exist only for failed or partial jobs.
   [Help: ind.pricing_perform_pricing_adjustment_batch_job.htm]
-- Cumulative: aggregated quantity comes from `AggregatedQuantity_std` (Volume) or the
+- Cumulative: aggregated quantity comes from `AggregatedQuantity__std` (Volume) or the
   Cumulative Tier Quantity input (Tier); on real orders/assets it needs a pricing
   contract with aggregation strategy Cumulative; Simulate can use it without a
   contract. [Help] Example: past 6 + current 2 = 8 units, so a 5-10 band's 10% applies to
@@ -333,7 +333,7 @@ Snapshot only. Discover live: `python scripts/expression_sets/describe_expressio
 | No discount | Tier table stale, tier on a schedule no procedure reads (`PriceAdjustmentScheduleId` constant), or selling model/date outside tier | Refresh the decision table; check the schedule id constant. Don't activate the repo's Tier schedule: inactive tiers still price on 264 and an active schedule blocks tier loads [Repo] |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | More than one matching Volume row for the line | Remove the overlapping rows; Output Resolution is not available on this element [Platform behaviour, traced][Help] |
 | `OVERLAPPING_ADJUSTMENT_TIERS` | Overlapping bounds | Fix bounds [Platform behaviour, traced] |
-| Cumulative ignored | Contract aggregation not Cumulative | Set strategy; check `AggregatedQuantity_std` mapping [Help] |
+| Cumulative ignored | Contract aggregation not Cumulative | Set strategy; check `AggregatedQuantity__std` mapping [Help] |
 
 ## Open questions
 - Whether Adjustment Method matters on contract tiers: a separate contract-pricing path handles it [Platform

@@ -13,7 +13,7 @@ metadata:
   area: transactions
   title: "Rate Management"
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -46,10 +46,10 @@ is ground truth over the docs.
    Rate Card per card type [Help: ind.rm_create_price_book_rate_cards].
 3. **Use Base for a flat per-unit rate; use Tier for range-based adjustments** on that
    rate [Help: ind.rm_create_a_rate_card].
-4. **Entries start Draft; activate them.** Active entries accept only limited edits, so
-   finish the entry while Draft [Help: ind.rm_create_a_base_rate_card_entry]; its tiers were
-   locked once it was Active on this repo's 264 loads
-   [Repo: datasets/sfdmu/qb/en-US/qb-rates/README.md].
+4. **Entries start Draft; activate them.** Finish the entry while Draft
+   [Help: ind.rm_create_a_base_rate_card_entry]. Once Active or Inactive, it takes only status
+   changes, and an Active entry's tiers are locked
+   ([measured](../sfdmu-data-plans/references/reload-and-status-objects.md)).
 5. **Start a rating procedure from a clone.** Clone the Default or the Negotiable template
    (Help also allows a custom build), simulate, then activate
    [Help: ind.rm_clone_the_default_rating_procedure].
@@ -64,10 +64,9 @@ is ground truth over the docs.
 
 ## DO NOT
 
-- **DO NOT** treat an activated rate as editable. An Active entry takes limited changes
-  (status) [Help: ind.rm_create_a_base_rate_card_entry], and a tier under it is locked on
-  this repo's 264 loads [Repo: datasets/sfdmu/qb/en-US/qb-rates/README.md].
-  Correct a Draft, or deactivate first.
+- **DO NOT** treat an activated rate as editable. Active or Inactive, an entry takes only
+  status changes, and a tier under an Active one is locked. Correct a Draft, or create a new
+  one ([measured](../sfdmu-data-plans/references/reload-and-status-objects.md)).
 - **DO NOT** let tier ranges overlap. Bounds are inclusive and tiers cannot overlap
   [Help: ind.rm_create_a_tier_rate_card_entry].
 - **DO NOT** mismatch a currency unit of measure code and the org currency ISO code. The

@@ -1,6 +1,6 @@
 # Common Workflows
 
-Moved from `SKILL.md`; text unchanged. Command recipes for the usual CCI tasks and flows.
+Command recipes for the usual CCI tasks and flows.
 
 ## Common Workflows
 

@@ -344,14 +344,14 @@ Ramp deals allow structured, multi-period pricing commitments on a single quote/
 
 ### 20. Create Promotions (GET, POST, PUT) — v66.0
 - **HTTP Method:** GET, POST, PUT
-- **URI Path:** `/global-promotions-management/promotions`
-- **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/global-promotions-management/promotions`
+- **URI Path:** POST `/global-promotions-management/promotions`; GET and PUT `/global-promotions-management/promotions/{promotionId}` [Repo: the Postman collection]
+- **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/global-promotions-management/promotions` (POST), with `/{promotionId}` appended for GET and PUT
 - **Description:** New in Spring '26 (v66.0). Create, retrieve, or update a Unified Promotion — including `promotionDetails` (eligibility, limits, rule library) and `rules` (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.
 - **Available Version:** 66.0
 - **Request Body Fields (POST/PUT — create/update a promotion):**
   - `promotionDetails` (Object, Required): Promotion header — `displayName`/`name`, `isAutomatic`, `isEmailActivated`, `startDateTime`, `promotionEligibility` (eligible customer events, enrollment period, eligible products), `promotionLimits`, `ruleLibrary` (`id`/`name`), `additionalFieldValues`.
   - `rules` (Object[], Required): Promotion rules — `journalType`, `priority`, `ruleName`, `templateName`, `eventConfiguration` (Array), `rewardConfiguration` (Array of `scope`/`scopeDetails`/`rewardDetailsList`/`childProducts`/`type`/`isPrimaryReward`).
-  - The snapshot doesn't document distinct Path/Query parameters for GET or PUT, or a separate Properties table for this resource — it defers the full request/response schema to the [Loyalty/Unified Promotions Connect API](https://developer.salesforce.com/docs/atlas.en-us.264.0.loyalty.meta/loyalty/connect_resources_unified_promotions.htm).
+  - The snapshot doesn't document the `promotionId` path parameter for GET or PUT, which the Postman collection uses, or a separate Properties table for this resource — it defers the full request/response schema to the [Loyalty/Unified Promotions Connect API](https://developer.salesforce.com/docs/atlas.en-us.264.0.loyalty.meta/loyalty/connect_resources_unified_promotions.htm).
 
 *Grounded against: `connect-resources-create-promotions.md`. Added — not present in the prior v66.0 extraction of this document.*
 
