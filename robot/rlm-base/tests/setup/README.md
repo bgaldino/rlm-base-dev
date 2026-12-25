@@ -1,6 +1,6 @@
 # Setup Automation (Robot Framework)
 
-Robot Framework tests that configure Salesforce Setup page options in the browser. Most have no Metadata API field; at least three can be set by a metadata deploy: Default Catalog and Design Document Templates [Measured: 2026-12-24, 264, default Enterprise scratch], which this build still sets here, and Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`) [Repo], yet `enable_timeline` still runs on `billing_ui` builds (it skips when Timeline is already on; TSO builds rely on the settings file). These include toggles, picklist selections, and text inputs across multiple Lightning Setup pages (Revenue Settings, General Settings, Pricing Setup, and more).
+Robot Framework tests that configure Salesforce Setup page options in the browser. Most have no Metadata API field; at least three can be set by a metadata deploy: Default Catalog and Design Document Templates [Measured: 2026-12-24, 264, default Enterprise scratch], which this build still sets here, and Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`) [Repo]. `enable_timeline` still runs on `billing_ui` builds other than TSO and skips when Timeline is already on; a TSO build leaves it to metadata [Repo: `cumulusci.yml`]. These include toggles, picklist selections, and text inputs across multiple Lightning Setup pages (Revenue Settings, General Settings, Pricing Setup, and more).
 
 ## Test Suites
 

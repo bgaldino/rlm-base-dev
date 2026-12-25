@@ -29,9 +29,9 @@ globs:
   These run mid-flow during `prepare_rlm_org` to set Setup page options the
   build does not set by deploy. Most have no Metadata API field; at least three do:
   Default Catalog and Design Document Templates, still set in the browser here, and
-  Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`),
-  yet `enable_timeline` still runs on `billing_ui` builds (it skips when Timeline is
-  already on; TSO builds rely on the settings file).
+  Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`).
+  `enable_timeline` still runs on `billing_ui` builds other than TSO and skips when
+  Timeline is already on; a TSO build leaves it to metadata [Repo: `cumulusci.yml`].
   Must be idempotent.
 - `tests/e2e/` = **functional tests** that validate business workflows
   after the org is provisioned. Gate with `Skip If` on feature flags.
