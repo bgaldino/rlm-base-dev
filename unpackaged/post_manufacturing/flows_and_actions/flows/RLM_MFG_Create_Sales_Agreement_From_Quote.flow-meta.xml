@@ -444,7 +444,7 @@
     <interviewLabel>*Create Sales Agreement From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Create Sales Agreement from RLM Quote</label>
     <loops>
-        <description>Finds the products that are on more than one line of the quote, before anything is saved.</description>
+        <description>Finds the products that are on more than one line of the quote, before the sales agreement is saved.</description>
         <name>Find_Repeated_Products</name>
         <label>Find Repeated Products</label>
         <locationX>0</locationX>

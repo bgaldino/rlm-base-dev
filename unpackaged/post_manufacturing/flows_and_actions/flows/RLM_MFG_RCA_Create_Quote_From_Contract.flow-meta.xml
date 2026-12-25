@@ -24,7 +24,7 @@
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
     <assignments>
-        <description>Only collects the product, so the number of queries does not grow with the number of contract items.</description>
+        <description>Only collects the product, so the number of queries does not grow with the number of contract items. Measured on release 264: after Previous on the last screen the collection starts empty again, so the next quote does not get the products twice.</description>
         <name>Collect_Product</name>
         <label>Collect Product</label>
         <locationX>0</locationX>

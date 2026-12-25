@@ -560,7 +560,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>PB_Entry_Not_Found_Message</name>
-            <fieldText>No pricebook entry in your default currency was found for the selected service contract product and price book combination. Please verify your pricebook setup and try again.</fieldText>
+            <fieldText>No active pricebook entry in your default currency was found for the selected service contract product and price book combination. Please verify your pricebook setup and try again.</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
