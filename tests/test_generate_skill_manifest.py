@@ -1953,6 +1953,71 @@ def test_org_needs_file():
               "rewritten",
               code == 0 and "OLD" not in index_read(root, ORG_FILE)
               and gen.ORG_NEEDS_BEGIN in index_read(root, ORG_FILE), out)
+    bare = "<!-- BEGIN GENERATED: org needs -->"
+    for label, notes in {
+            "in a backtick fence": f"# Mine\n\n```\n{bare}\nexample\n{gen.ORG_NEEDS_END}\n```\n",
+            "in a tilde fence": f"# Mine\n\n~~~text\n{gen.ORG_NEEDS_BEGIN}\n~~~\n\nMy notes.\n",
+            "in a longer fence that holds a shorter one":
+                f"# Mine\n\n````\n```\n{bare}\n```\n````\n",
+            "in a fence under a list item": f"# Mine\n\n- Like this:\n\n  ```\n{bare}\n  ```\n",
+            "in a fence whose closer a looser reader would see early":
+                f"# Mine\n\n```\n \t```\n{bare}\n```\n",
+            "in a fenced block that looks like front matter":
+                f"---\n\n```yaml\n---\nname: x\n---\n{bare}\n```\n",
+            "in a fence after a byte-order mark": f"\ufeff```\n{bare}\n```\n",
+            "in a fence after a lone carriage return": f"# Mine\n\ntext\r```\n{bare}\n```\n",
+            "in an HTML comment": f"# Mine\n\n<!--\n{bare}\n-->\n",
+            "on a line of its own, lower down": f"# Mine\n\nMy notes.\n\n{bare}\nx\n",
+            "on the third line with no heading above": f"Mine\n\n{bare}\n",
+            "on the second line": f"# Mine\n{bare}\n",
+            "on the third line with my own words after it": f"# Mine\n\n{bare} and my notes\n",
+            "on the third line with a comment of my own after it":
+                "# Mine\n\n<!-- BEGIN GENERATED: org needs (old) --> <!-- hand-kept (do not "
+                "regenerate) -->\nMy notes.\n",
+            "on the third line with a carriage return inside its brackets":
+                "# Mine\n\n<!-- BEGIN GENERATED: org needs (\r```\rx) -->\n```\n",
+            "on the third line under a second-level heading": f"## Mine\n\n{bare}\n",
+            "on the third line in a fence a lone carriage return opened on the first":
+                f"# Mine\r```\n\n{bare}\n```\n",
+            "after two line-separator characters, which are not line ends here":
+                f"# Mine\u2028\u2028{bare}\n",
+            "on the third line with text, not a blank line, above it": f"# Mine\nx\n{bare}\n",
+            }.items():
+        with TemporaryDirectory() as root:
+            block_tree(root, declared='"data"')
+            index_write(root, ORG_FILE, notes)
+            before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+            code, out = index_run("--root", root)
+            check(f"a person's file with the marker {label} is refused and left byte for byte",
+                  code == 1 and f"[ERROR] {ORG_FILE}: is not a generated org needs file" in out
+                  and index_read(root, ORG_FILE) == notes
+                  and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
+                  out)
+    for label, opening in {"the generator's own heading": "# Org needs\n\n",
+                           "another heading, in a CRLF copy": "# Was renamed\r\n\r\n"}.items():
+        with TemporaryDirectory() as root:
+            block_tree(root, declared='"data"')
+            eol = "\r\n" if "\r" in opening else "\n"
+            index_write(root, ORG_FILE, f"{opening}{bare}{eol}OLD and hand notes{eol}")
+            code, out = index_run("--root", root)
+            check(f"a file that opens as a generated one does is the generator's, whatever "
+                  f"follows, and is rewritten whole: {label}",
+                  code == 0 and index_read(root, ORG_FILE).split("\n")[:3]
+                  == ["# Org needs", "", gen.ORG_NEEDS_BEGIN]
+                  and "OLD" not in index_read(root, ORG_FILE)
+                  and index_run("--check", "--root", root)[0] == 0, out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        index_run("--root", root)
+        router = index_read(root, "skills/README.md")
+        index_write(root, "skills/README.md", f"```\n{gen.BEGIN}\n{gen.END}\n```\n\n" + router)
+        before = index_read(root, "skills/README.md")
+        code, out = index_run("--root", root)
+        check("in an index file every line counts: a fenced copy of the markers is refused as "
+              "a repeat, and nothing is written",
+              code == 1 and "skills/README.md: needs exactly one" in out
+              and "(found 2 and 2)" in out and index_read(root, "skills/README.md") == before,
+              out)
     with TemporaryDirectory() as root:
         block_tree(root, declared='"data"')
         Path(root, ORG_FILE).mkdir(parents=True)
@@ -2154,6 +2219,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=451)
+    harness = Harness("generate_skill_manifest", expected=473)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

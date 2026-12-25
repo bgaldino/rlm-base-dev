@@ -157,7 +157,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   double-quoted value may escape only `"` and `\` (as `\"` and `\\`), with nothing after the
   closing quote. Missing or unknown metadata, an
   undecodable value, or a missing or repeated marker is reported and nothing is written.
-  Bytes outside the markers are kept.
+  Bytes outside the markers are kept. In a `SKILL.md` a marker quoted inside a code fence is
+  an example; in `AGENTS.md` and the router every line counts, so a quoted copy is refused
+  as a repeated marker.
 
 - **Org needs:** a skill's optional `org_needs` metadata key names what an org must hold
   before the skill's commands and scripts run: ids from `config/org_needs.json`,
@@ -171,7 +173,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   registry does not define, a registry need no skill names, a registry file that is not
   `{"version": 1, "needs": {...}}`, writes a key twice or holds text that is not valid UTF-8
   (an unpaired surrogate escape), a malformed entry, a `references/org-needs.md` the
-  generator did not write or one in a skill that declares no need, a `SKILL.md` that still
+  generator did not write (one that does not open with a `# ` heading, a blank line and an
+  org needs BEGIN marker; nothing below the third line is read) or one in a skill that declares
+  no need, a `SKILL.md` that still
   holds an org needs marker, a `from` folder that
   does not hold the file the item's type maps to (for a record, a row of `<sobject>.csv` with
   those values), and a `scratch_feature` that no org definition under `orgs/` lists. The
