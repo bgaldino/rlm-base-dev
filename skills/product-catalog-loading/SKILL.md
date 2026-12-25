@@ -15,7 +15,7 @@ metadata:
   area: configuration
   title: "Product Catalog Loading"
   router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification setup, the search index and facets, product deep clone, reading each back"
-  version: "1.1.1"
+  version: "1.1.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"

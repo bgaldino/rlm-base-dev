@@ -83,6 +83,12 @@
   `gte`/`lte` as a range route. [M]
 - A `ProductDynamicAttribute` index entry must be turned off (`isFacetable` and `isSearchable`
   false), not omitted, when restoring a configuration. [M]
-- Removing a language from the index setting was rejected (`PCM_INDEX_SETTING_50061`). [M]
+- Removing a language from the index setting was rejected once (`PCM_INDEX_SETTING_50061`). [M] The request was not
+  recorded, so the language may not be the cause: a PATCH without `settingId` returned the same code with status 500,
+  "Setting already exists", once the setting existed [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
+  [Open: on an org with a second active language, remove it with the `settingId` sent]
+- Only a language that is active on the org can be added: with `en_US` alone active, adding `fr` returned 400
+  `PCM_INDEX_SETTING_4004`, "Supported language must be org language only"
+  [Measured: 2026-12-25, 264, one Enterprise scratch org, one language].
 - The Product Discovery default component-group window may not use the PCM index for code or SKU
   search (Browse Catalogs does). `[Open: check on the target org]`
