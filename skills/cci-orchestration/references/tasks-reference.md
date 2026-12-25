@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**305 tasks** across **8 groups**.
+**307 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*218 task(s)*
+*220 task(s)*
 
 ### `activate_agents`
 
@@ -950,6 +950,18 @@
 **Options:**
 
 - `path`: `scripts/apex/activateLedgerRuleFilters.apex`
+
+---
+
+### `activate_mfg_docgen_templates`
+
+**Description:** Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, RLM_MFG_Price_Contract). Fails when either is missing. activate_docgen_templates matches both names too, but passes when one is missing
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/activateMfgDocgenTemplates.apex`
 
 ---
 
@@ -1993,6 +2005,18 @@
 
 ---
 
+### `deploy_post_manufacturing_docgen`
+
+**Description:** Deploy the manufacturing document templates and the price contract's data mappers (unpackaged/post_manufacturing_docgen) after deploy_post_docgen, whose data mappers the proposal uses. The templates arrive in Draft; run activate_mfg_docgen_templates after it
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_docgen`
+
+---
+
 ### `deploy_post_manufacturing_flows`
 
 **Description:** Deploy the manufacturing flows and quick actions (unpackaged/post_manufacturing/flows_and_actions) after deploy_post_manufacturing_core, whose Apex and fields they use. The deploying user must already hold the permission set group RLM_MFG_scratch, or the org refuses the two flows that write Sales Agreements
@@ -2609,7 +2633,7 @@
 
 ### `fix_document_template_binaries`
 
-**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument, unless the latest ContentVersion already has the same MD5 checksum. After an upload it reads the latest checksum back. Fails before any org query when the templates folder is missing or holds no .dt file. Otherwise fails, after processing the rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
+**Description:** Uploads the repo .dt binary for each template in templates_dir as a new ContentVersion of its ContentDocument, unless the latest ContentVersion already has the same MD5 checksum. After an upload it reads the latest checksum back. Fails before any org query when the templates folder is missing or holds no .dt file. Otherwise fails, after processing the rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after the templates are deployed, before or after activation.
 
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 

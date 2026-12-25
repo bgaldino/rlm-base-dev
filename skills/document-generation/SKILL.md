@@ -134,16 +134,16 @@ success line is not the check.
   Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
   with the new version `Draft`, `IsActive` false and the earlier rows untouched. Activating the new version with
   `docgen_template_manage.py activate <name> --org <alias> --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
-  `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex` sets only
-  `IsActive`) is [Open: activate the new version with the Apex and read back `Status` and the previous version]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
+  `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex`) sets only
+  `IsActive`; the same update in `activate_mfg_docgen_templates` gave the same result [Measured: 2026-12-25, 264, scratch org]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
   must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `references/template-lifecycle-and-testing.md`.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
   Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
   must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`
   reports no null or duplicate items. The lint reads the org only and does not compare items with
-  the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file under
-  `unpackaged/post_docgen/omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
+  the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file in its
+  bundle's `omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
 - **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user (and the sales rep persona user once `prepare_personas` has run). Run the template and ODT checks above for each template and ODT the flow ships; the
@@ -223,14 +223,15 @@ A complete Extract + Transform pipeline with all items, through the API: `refere
 
 For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 
-- **Metadata path**: `unpackaged/post_docgen/omniDataTransforms/*.rpt-meta.xml`
+- **Metadata path**: `unpackaged/post_docgen/omniDataTransforms/*.rpt-meta.xml` (shared); the manufacturing templates
+  and the price contract's two mappers are in `unpackaged/post_manufacturing_docgen/`
 - **Deploy flow**: `cci flow run prepare_docgen --org dev-scratch` (10 steps)
 - **Fresh-org bug**: ODT INSERT fails when formula fields referenced in `inputFieldName` don't exist yet.
   Steps 3–5 of `prepare_docgen` pre-deploy the fields and seed stub ODT records as a workaround (setup guide).
 - **Binary fix**: `fix_document_template_binaries` uploads the repo `.docx` binary after metadata deploy, as a
   guard against a past wrong-binary deploy. What was seen, and what 264.15.6 does:
   [template-lifecycle-and-testing.md](references/template-lifecycle-and-testing.md#metadata-deploy-versions-and-activation).
-- **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
+- **Feature gate**: `docgen` for `prepare_docgen`; `mfg_docgen` for steps 9 to 11 of `prepare_manufacturing`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service
   instead of ODTs — see the setup guide for that path.
 
@@ -240,7 +241,7 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 sf project retrieve start --metadata OmniDataTransform:RLMInvoiceGetDetails --target-org dev-scratch
 ```
 
-Then move the retrieved `.rpt-meta.xml` to `unpackaged/post_docgen/omniDataTransforms/`.
+Then move the retrieved `.rpt-meta.xml` over the bundle's copy: `omniDataTransforms/` in either folder above.
 
 ## Related Skills
 

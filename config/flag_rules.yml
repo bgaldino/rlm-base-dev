@@ -142,6 +142,17 @@ rules:
       Two steps of the manufacturing fulfillment data name flows that ship with mfg_core.
       Turn mfg_core on, or turn mfg or dro off.
 
+  - id: mfg-docgen-needs-docgen
+    severity: error
+    when: {mfg_docgen: true}
+    needs: {docgen: true}
+    # The deploy one step earlier may refuse first: not measured. This step raises on the missing library.
+    fails_at: prepare_manufacturing/fix_document_template_binaries
+    basis: derived
+    message: >-
+      The manufacturing templates go in the template library that docgen creates, and the proposal reads
+      its quote with two data mappers that ship with docgen. Turn docgen on, or turn mfg_docgen off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning
@@ -160,6 +171,16 @@ rules:
     basis: derived
     message: >-
       No contract sample data will load: it needs clm on.
+
+  - id: mfg-docgen-expects-clm
+    severity: warning
+    when: {mfg_docgen: true}
+    needs: {clm: true}
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_docgen
+    basis: derived
+    message: >-
+      The price contract template has the usage type Contract_Lifecycle_Management. Whether it deploys
+      and generates with clm off was not measured.
 
   - id: prm-site-needs-prm-tso
     severity: warning

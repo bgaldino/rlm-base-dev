@@ -62,6 +62,7 @@ The most commonly used flags and their defaults:
 - **badger: false** — The Badger brand (manufacturing demo). Turn `quantumbit` off with it: an org can have one brand
 - **mfg_core: false** — The manufacturing core; needs `constraints` and the `ent-mfg` scratch shape
 - **mfg: false** — The manufacturing data, in place of the qb data or beside it. With `dro` on, it needs `mfg_core`
+- **mfg_docgen: false** — The manufacturing document templates; needs `docgen`
 
 ---
 
@@ -264,6 +265,8 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 | 30 | The context mappings (`apply_context_mfg`), with `mfg_core`; fulfillment steps and decomposition rules (`insert_mfg_dro_data`), with `dro` |
 
 With `dro` on it needs `mfg_core`, because two fulfillment steps name flows that ship there; `check_flag_rules` stops a build without it. There is no usage or rating data, and billing covers the US only. See the [plans' README](../../datasets/sfdmu/mfg/README.md). The `ent-badger` profile builds it without the qb data; for both sets, set `qb: true` as well. A new scratch org was built with both sets, and `q3`, on 264 (2026-12-25).
+
+**Manufacturing document templates** (Step 30, last in `prepare_manufacturing`, `mfg_docgen` flag, off by default) — Deploys `unpackaged/post_manufacturing_docgen` (a sales proposal for a quote, a price contract for a contract), checks the template files, and activates both templates. It needs `docgen` on, and no manufacturing flag or data: the documents print whatever the quote or contract holds, under the Badger logo. Keep `clm` on, its default: the price contract has the usage type `Contract_Lifecycle_Management` and was not tried with `clm` off, so the flag check warns. See the [bundle's README](../../unpackaged/post_manufacturing_docgen/README.md).
 
 **UX assembly** (Step 31, `ux` flag) — Assembles and deploys the UX metadata (flexipages, layouts, applications, profiles, object bindings) via the UX assembler. Set `ux: false` to skip all UX assembly when testing feature deploys in isolation. See [Dynamic UX Assembly](../features/dynamic-ux-assembly.md).
 

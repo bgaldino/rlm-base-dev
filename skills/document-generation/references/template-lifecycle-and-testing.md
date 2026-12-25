@@ -14,7 +14,8 @@ Read when managing a DocumentTemplate (list, replace, create, download), executi
 
 ### Metadata API (Primary)
 
-ODTs are source-controlled as XML in `unpackaged/post_docgen/omniDataTransforms/`:
+ODTs are source-controlled as XML in `unpackaged/post_docgen/omniDataTransforms/` (the manufacturing price
+contract's two are in `unpackaged/post_manufacturing_docgen/omniDataTransforms/`, deployed by `prepare_manufacturing`):
 ```
 unpackaged/post_docgen/omniDataTransforms/
   RLMQuoteExtractBasic_1.rpt-meta.xml
@@ -111,7 +112,7 @@ commands when disambiguation is needed.
 - Redeploying a throwaway template creates version N+1 as `Draft` (`..._2`) every time, including an unchanged
   redeploy, a redeploy that changes the meta, and a redeploy over an `Active` version N, through `sf project deploy start` and the CCI
   `deploy` task alike. The shipped `deploy_post_docgen` rerun added no version to the four shipped Active templates
-  with the same meta shape; the condition that decides this is not isolated [Open: redeploy an unchanged shipped-shape template that is Active on a scratch org, then the shipped template, and compare versions]. Version N keeps its status and its file. Activating version N+1 (`IsActive=true`,
+  with the same meta shape; the condition that decides this is not isolated [Open: redeploy an unchanged shipped-shape template that is Active on a scratch org, then the shipped template, and compare versions]. For the two manufacturing templates, an unchanged redeploy added no version while version 1 was Active, and one Draft version each time once version 1 was Archived [Measured: 2026-12-25, 264, scratch org]. Version N keeps its status and its file. Activating version N+1 (`IsActive=true`,
   `Status=Active`) sets version N to `Archived`, `IsActive=false`, with no separate deactivation.
 - `Status = 'Inactive'` fails with `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST ... bad value for restricted picklist field:
   Inactive`; the values are `Draft`, `Active` and `Archived`.

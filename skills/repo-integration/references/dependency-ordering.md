@@ -105,7 +105,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | Expression set versions | `activate_and_deploy_expression_sets` | Must set Rank before activation |
 | Billing treatments | No explicit activation | Active records can never be deleted |
 | Flows | `manage_flows` (activate) | Version management |
-| DocGen templates | `activate_docgen_templates` | Binary content fix runs after |
+| DocGen templates | `activate_docgen_templates` | Binary content fix needs the deploy, not the activation |
 
 ---
 
@@ -142,7 +142,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 27 | prepare_pricing_discovery | Pricing discovery refresh, product discovery settings (when `qb` or `mfg`), then the PCM catalog search index build (async): load products and configure the index before it |
 | 28 | prepare_large_stx | Large Transaction setting first (`post_large_stx_settings`), then large-deal sales-transaction metadata (when `large_stx`) |
 | 29 | prepare_personas | Persona profiles + PSGs + Sales Rep scratch user (when `personas`) |
-| 30 | prepare_manufacturing | Manufacturing settings first (`post_manufacturing_settings`), then fields, Apex and access, then flows (when `mfg_core`); then the context plan and fulfillment data (when `mfg`): two of its steps name those flows |
+| 30 | prepare_manufacturing | Manufacturing settings first (`post_manufacturing_settings`), then fields, Apex and access, then flows (when `mfg_core`); then the context plan and fulfillment data (when `mfg`): two of its steps name those flows; last, the document templates (when `mfg_docgen`), which use `post_docgen`'s data mappers |
 | 31 | prepare_ux | UX assembly + deploy (when `ux`) |
 | 32 | prepare_scratch | Scratch-only data (Account, Contact, BillingAccount) |
 | 33 | refresh_all_decision_tables | DT cache refresh |

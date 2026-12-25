@@ -503,7 +503,7 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 
 ### `prepare_manufacturing`
 
-Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. Nothing goes on a page.
+Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, last, deploy and activate the manufacturing document templates. Nothing goes on a page.
 
 **Steps:**
 
@@ -519,6 +519,10 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 6. **task** `apply_context_mfg`  `when: project_config.project__custom__mfg_core and project_config.project__custom__mfg`
 7. **task** `insert_mfg_dro_data`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
 8. **task** `update_product_fulfillment_decomp_rules`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+9. **task** `deploy_post_manufacturing_docgen`  `when: project_config.project__custom__mfg_docgen`
+10. **task** `fix_document_template_binaries`  `when: project_config.project__custom__mfg_docgen`
+   - `templates_dir`: `unpackaged/post_manufacturing_docgen/documentTemplates`
+11. **task** `activate_mfg_docgen_templates`  `when: project_config.project__custom__mfg_docgen`
 
 ---
 

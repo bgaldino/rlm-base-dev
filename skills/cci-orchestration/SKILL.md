@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.1.2"
+  version: "2.2.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -226,15 +226,8 @@ anchors: they are the `sets` of `config/access_catalog.yml`, which a step names 
 
 ### 5. Tasks (`tasks`)
 
-Custom task definitions use this naming convention:
-- `insert_qb_{plan}_data` / `insert_quantumbit_{plan}_data` — load a data plan
-- `delete_qb_{plan}_data` / `delete_quantumbit_{plan}_data` — delete plan data
-- `extract_qb_{plan}_data` — extract from org to CSV
-- `test_qb_{plan}_idempotency` — idempotency test
-- `activate_{thing}` — run Apex activation script
-- `deploy_*` — deploy metadata bundles
-- `refresh_dt_*` — refresh decision tables
-- `manage_*` — comprehensive management tasks (list, query, activate, etc.)
+Name a new task by its job, such as `insert_`, `delete_`, `extract_`, `activate_` or `refresh_dt_`: see the
+[naming convention](references/project-configuration.md#task-names).
 
 Every task must have a `group` and `description`. The `class_path` points to
 either a built-in CCI class or a custom class in `tasks/`.
@@ -278,7 +271,7 @@ prepare_rlm_org
 ├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
 ├── 28. prepare_large_stx [gated on large_stx]
 ├── 29. prepare_personas [gated on personas]
-├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg]
+├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg; document templates on mfg_docgen]
 ├── 31. prepare_ux [gated on ux]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables
@@ -400,7 +393,7 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
 - `references/custom-task-authoring.md` — read before writing Python CCI tasks.
 - [`project-configuration.md`](references/project-configuration.md) — this project's scratch org configs, common flags, YAML
-  anchors and custom task classes by category.
+  anchors, task names and custom task classes by category.
 - `references/common-workflows.md` — command recipes for the usual tasks and flows.
 - `references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.

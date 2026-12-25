@@ -181,7 +181,6 @@ needs a Manager, below 50% a Director, below 45% the VP.
   approves.
 - Or give margin its own chain if it needs its own sign-off, following Quick Rule 6.
 - Reprice before testing.
-- [matrix-modeling.md](references/matrix-modeling.md) walks through the choices.
 
 **Find out why a quote is stuck at Pending.** Query its `ApprovalSubmission` and work
 items:
@@ -202,12 +201,11 @@ items:
   `SELECT VersionNumber, Status FROM Flow WHERE Definition.DeveloperName = '<flow>'`
   (Tooling API) before and after. A new version of the approval orchestration flow
   also ends Smart Approvals eligibility for resubmissions
-  [Help: `ind.approvals_smart_approval_limitations`]. A file whose strings, or the order of whose
-  named lists, differ from the stored form counts as changed [Platform behaviour, traced], so for a new or generated flow, deploy, retrieve and commit the retrieved form.
-  Deploying an approval flow as Active in a production org needs the org setting that lets flows deploy as active;
-  without it, deploy as Draft and activate separately [Platform behaviour, traced; production gating is not measured].
-  A redeploy with only the status changed to Draft does not deactivate an Active flow [Measured: 2026-11-12, 264, scratch;
-  non-production]. Detail: [flow-redeploy-versions.md](references/flow-redeploy-versions.md).
+  [Help: `ind.approvals_smart_approval_limitations`]. A file whose strings or named-list
+  order differ from the stored form counts as changed [Platform behaviour, traced], so deploy a new or generated flow, retrieve it and commit that form.
+  Deploying as Active to production needs an org setting; without it, deploy as Draft and activate separately
+  [Platform behaviour, traced]. A status-only redeploy to Draft does not deactivate an Active flow
+  [Measured: 2026-11-12, 264, scratch]. Detail: [flow-redeploy-versions.md](references/flow-redeploy-versions.md#deploying-as-active).
 - The approval-flags overlay and the approvals context plan are not applied by
   `prepare_approvals`. A fresh build applies them in `prepare_rlm_org` steps 18 and 19; on an org
   built without them, turn the `approvals` flag on, then run `prepare_approvals` (the fields) and
