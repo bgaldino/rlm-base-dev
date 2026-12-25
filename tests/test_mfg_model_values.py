@@ -17,9 +17,11 @@ Comments are dropped first. These forms are read, over one line or several, F be
 - `F == "a"`, `F != "a"`, and the same with single quotes inside a `filterExpression`
 - `table(F, G, {"a", "b"}, ...)`
 
-Any other string or list in a statement that names F fails the test ("cannot read"), unless it is known not to be a value: a
-message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`, the replacement of a `regexpreplace`, or
+Any other string, or name of a `define`, in a statement that names F fails the test ("cannot read"), unless it is known not to
+be a value: a message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`, what a `regexpreplace` is given, or
 `domainComputation`. So does an F that is not a `string`. When a model needs a new form, add it here.
+
+Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
 
 Run from the repo root: python tests/test_mfg_model_values.py (no org, no dependencies).
 """
@@ -51,7 +53,7 @@ NOT_VALUES = [re.compile(p) for p in (
     rf"\bdomainComputation\s*=\s*{S}",
     rf"\bregexpreplace\(\s*\w+\s*,\s*\w+\s*,\s*{S}\s*\)",
     rf"\b(?:constraint|require)\(.*,\s*{S}\s*\)\s*$",
-    rf"\bmessage\(.*,\s*{S}\s*,\s*{S}\s*\)\s*$")]
+    rf"\bmessage\(.*?,\s*{S}(?:\s*,\s*{S})?\s*\)\s*$")]
 RULE = re.compile(rf"\brule\(.*,\s*{S}\s*,\s*{S}\s*,\s*{S}\s*\)\s*$", re.S)
 
 
@@ -71,7 +73,7 @@ def compare(source, picklists):
 
     text = TOKEN.sub(token, source)
     read = set()  # the numbers of the strings accounted for
-    lists = {}
+    lists, names = {}, set()  # the defines that hold a list, and all of them
 
     def value(field, number):
         read.add(number)
@@ -79,6 +81,7 @@ def compare(source, picklists):
             problems.append((field, "not in the catalog", strings[number]))
 
     for name, items, single in DEFINE.findall(text):
+        names.add(name)
         read.update(numbers(items) or [int(single or -1)])
         if not single:
             lists[name] = numbers(items)
@@ -119,15 +122,17 @@ def compare(source, picklists):
     for statement in text.split(";"):
         for pattern in NOT_VALUES:
             for found in re.finditer(pattern.pattern, statement, re.S):
-                read.update(map(int, found.groups()))
+                read.update(int(n) for n in found.groups() if n)
         rule = RULE.search(statement)
         if rule and strings[int(rule[1])] in ("disable", "hide") and strings[int(rule[2])] == "attribute":
             read.update(map(int, rule.groups()))
         words = set(re.findall(r"\w+", re.sub(S, lambda m: strings[int(m[1])], statement)))
         unread = [strings[n] for n in numbers(statement) if n not in read]
-        # A list by its name, other than in the define itself or a field's declaration.
-        rest = FIELD.sub("", DEFINE.sub("", statement + ";"))
-        unread += [name for name in lists if re.search(rf"\b{name}\b", rest)]
+        unread += re.findall(r"'[^']*'", statement)
+        # A define by its name, other than in the define itself, as the whole of a declaration, or in a regexpreplace.
+        rest = FIELD.sub(lambda m: m[1] + ("" if m[4].strip() in lists else m[4]), DEFINE.sub("", statement + ";"))
+        rest = re.sub(r"\bregexpreplace\([^()]*\)", "", rest)
+        unread += [name for name in sorted(names) if re.search(rf"\b{name}\b", rest)]
         problems += [(field, "cannot read", what) for field in sorted(words & set(picklists)) for what in unread]
     return sorted(set(problems))
 
@@ -171,6 +176,9 @@ for label, source in {
     "a single value, in a type for one of them": 'string Cert = "CSA";',
     "a rule that is commented out": GOOD + '\n// require(Cert == "OLD", a[A] == 1);\n/* Cert == "OLD"\n */',
     "a message": 'require(Cert == "CSA", a[A] == 1, "Cert is a word; // and this, too");',
+    "a message with a level": 'message(Cert == "CSA", "Cert", "Info");',
+    "a message without one": 'message(Cert == "CSA", "Cert");',
+    "a pattern by name": 'define DIGITS "^([0-9]+)$"\nint N = strtoint(regexpreplace(Cert, DIGITS, "$1"), 0);',
     "a field that is no attribute": 'string Bay = ["load"]; int Size2 = [1, 2];',
 }.items():
     check(f"accepted: {label}", compare(source, known), [])
@@ -193,6 +201,11 @@ for label, source in {
     "a rule that sets a value": 'rule(x, "hide", "attribute", "Cert", "value", ["CSA"]);',
     "a rule with another action": 'rule(x, "set", "attribute", "Cert");',
     "a list by name in a rule": 'define CERTS ["NONE", "CSA"]\n' + GOOD + ' constraint(Cert in CERTS);',
+    "a list by name in another field": 'define OLDS ["OLD"]\nboolean old = Cert in OLDS;',
+    "a string by name in a rule": 'define OLD "OLD"\nconstraint(Cert == OLD -> a[A] == 1);',
+    "a string by name in a default": 'define OLD "OLD"\n@(defaultValue = OLD)\n' + GOOD,
+    "a string by name in a table": 'define OLD "OLD"\nconstraint(table(Fuel, Cert, {"H2", OLD}), "text");',
+    "single quotes": "constraint(Cert == 'OLD' -> a[A] == 1);",
     "a list in a rule": 'constraint(Cert in ["NONE", "CSA"]);',
     "a function": 'constraint(strcontain(Cert, "CSA"));',
     "a computed value": 'string Cert = parent(Cert);',
