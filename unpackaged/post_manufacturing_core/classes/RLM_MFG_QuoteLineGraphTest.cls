@@ -244,6 +244,17 @@ private class RLM_MFG_QuoteLineGraphTest {
         Assert.isFalse(message.contains('Graph Priced'), message);
     }
 
+    @isTest
+    static void inactiveEntry_isNotAPrice() {
+        Product2 product = productsOn(sellingModel('Graph Inactive', 'OneTime', null, null), 1, true)[0];
+        update new PricebookEntry(
+            Id = [SELECT Id FROM PricebookEntry WHERE Product2Id = :product.Id].Id, IsActive = false);
+        Quote quote = newQuote(Test.getStandardPricebookId());
+        String message = buildError(new List<RLM_MFG_QuoteLineGraph.Request>{
+            request(quote.Id, new List<Product2>{ product }) });
+        Assert.isTrue(message != null && message.contains('Graph Inactive 0'), message);
+    }
+
     // A quote in another currency must take the entry in that currency, never the corporate one.
     @isTest
     static void entryIsTakenInTheCurrencyOfTheQuote() {

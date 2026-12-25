@@ -154,6 +154,40 @@ private class RLM_MFG_ServiceContractQuoteTest {
             'A product without selling models takes its plain entry');
     }
 
+    private static PricebookEntry entry(Product2 product, ProductSellingModel model, String currencyCode) {
+        PricebookEntry entry = new PricebookEntry(Pricebook2Id = Test.getStandardPricebookId(),
+            Product2Id = product.Id, ProductSellingModelId = model.Id, UnitPrice = 10, IsActive = true);
+        if (currencyCode != null) {
+            entry.put('CurrencyIsoCode', currencyCode);
+        }
+        return entry;
+    }
+
+    @isTest
+    static void componentEntries_areActiveAndInTheCurrencyOfTheUser() {
+        ProductSellingModel annual = model('SCQ Annual', 'TermDefined', 1, 'Annual');
+        Product2 active = component('Active', new Map<ProductSellingModel, Boolean>{ annual => true });
+        Product2 inactive = component('Inactive', new Map<ProductSellingModel, Boolean>{ annual => true });
+        Boolean isMulti = UserInfo.isMultiCurrencyOrganization();
+        String mine = isMulti ? UserInfo.getDefaultCurrency() : null;
+        List<PricebookEntry> own = new List<PricebookEntry>{ entry(active, annual, mine), entry(inactive, annual, mine) };
+        insert own;
+        update new PricebookEntry(Id = own[1].Id, IsActive = false);
+        if (isMulti) {
+            // Without the currency filter the inactive product would get this entry.
+            for (SObject row : Database.query(
+                    'SELECT IsoCode FROM CurrencyType WHERE IsActive = TRUE AND IsoCode != :mine LIMIT 1')) {
+                insert entry(inactive, annual, (String) row.get('IsoCode'));
+            }
+        }
+
+        Assert.areEqual(
+            new Map<String, String>{ RLM_MFG_ServiceContractQuote.pbeKey(active.Id, annual.Id) => own[0].Id },
+            RLM_MFG_ServiceContractQuote.componentEntries(
+                new List<Id>{ active.Id, inactive.Id }, Test.getStandardPricebookId()),
+            'Only the active entry in the currency of the user');
+    }
+
     // The terms of a line must come from the selling model of the entry that prices it.
     @isTest
     static void componentModel_isTheOneOfThePickedEntry() {

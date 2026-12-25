@@ -55,24 +55,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
             optionIds.add(prc.ChildProductId);
         }
 
-        // Map child product + selling model -> PricebookEntry Id. A product can have one
-        // entry per selling model and currency in the same pricebook, so key by the first two
-        // and read only the currency of the quote, to avoid an arbitrary row winning. The quote
-        // is created in the default currency of the user, as PST does when it gets none.
-        String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
-            + ' WHERE Product2Id IN :optionIds AND Pricebook2Id = :priceBookId AND IsActive = TRUE';
-        Map<String, Object> entryBinds = new Map<String, Object>{
-            'optionIds' => optionIds, 'priceBookId' => priceBookId
-        };
-        if (UserInfo.isMultiCurrencyOrganization()) {
-            entrySoql += ' AND CurrencyIsoCode = :currencyCode';
-            entryBinds.put('currencyCode', UserInfo.getDefaultCurrency());
-        }
-        List<PricebookEntry> pbes = Database.queryWithBinds(entrySoql, entryBinds, AccessLevel.USER_MODE);
-        Map<String, String> optionPBEs = new Map<String, String>();
-        for (PriceBookEntry pbe : pbes) {
-            optionPBEs.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);
-        }
+        Map<String, String> optionPBEs = componentEntries(optionIds, priceBookId);
 
         Map<Id, ProductSellingModelOption> defaultOptions = defaultSellingModels(options);
 
@@ -225,6 +208,29 @@ public with sharing class RLM_MFG_ServiceContractQuote {
     @TestVisible
     private static String pbeKey(Id productId, Id sellingModelId) {
         return String.valueOf(productId) + ';' + String.valueOf(sellingModelId);
+    }
+
+    // Map child product + selling model -> PricebookEntry Id. A product can have one
+    // entry per selling model and currency in the same pricebook, so key by the first two
+    // and read only the currency of the quote, to avoid an arbitrary row winning. The quote
+    // is created in the default currency of the user, as PST does when it gets none.
+    @TestVisible
+    private static Map<String, String> componentEntries(List<Id> optionIds, Id priceBookId) {
+        String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
+            + ' WHERE Product2Id IN :optionIds AND Pricebook2Id = :priceBookId AND IsActive = TRUE';
+        Map<String, Object> entryBinds = new Map<String, Object>{
+            'optionIds' => optionIds, 'priceBookId' => priceBookId
+        };
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            entrySoql += ' AND CurrencyIsoCode = :currencyCode';
+            entryBinds.put('currencyCode', UserInfo.getDefaultCurrency());
+        }
+        List<PricebookEntry> pbes = Database.queryWithBinds(entrySoql, entryBinds, AccessLevel.USER_MODE);
+        Map<String, String> optionPBEs = new Map<String, String>();
+        for (PriceBookEntry pbe : pbes) {
+            optionPBEs.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);
+        }
+        return optionPBEs;
     }
 
     @TestVisible
