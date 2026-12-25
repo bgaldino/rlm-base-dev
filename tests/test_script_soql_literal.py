@@ -17,8 +17,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "scripts"))
 
-from scripts.soql_literal import is_record_id, soql_quote, soql_text  # noqa: E402
+from soql_literal import is_record_id, soql_quote, soql_text  # noqa: E402
 from tasks.soql_utils import soql_quote as task_soql_quote  # noqa: E402
 
 

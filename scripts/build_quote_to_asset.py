@@ -125,9 +125,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sf_errors import sf_error_text  # noqa: E402
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from scripts.soql_literal import soql_quote, soql_text  # noqa: E402
+from soql_literal import soql_quote, soql_text  # noqa: E402
 
 DEFAULT_ACCOUNTS = "Infinitech,Kingsbridge Digital"
 DEFAULT_SKU = "QB-DB"

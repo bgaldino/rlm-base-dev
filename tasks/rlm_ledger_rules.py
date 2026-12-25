@@ -11,10 +11,13 @@ access to, and nobody needs access to this field. The Tooling API lists it eithe
 import json
 import re
 import subprocess
+import sys
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from scripts.sf_errors import parse_sf_json, sf_error_detail
 from tasks.rlm_apex_file import CommandException, FileBasedAnonymousApexTask
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
 LEDGER_FIELD = "RLM_Ledger_Class__c"
 LEDGER_OBJECTS = ("InvoiceLine", "CreditMemoLine")
