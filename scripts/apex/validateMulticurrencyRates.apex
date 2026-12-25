@@ -19,6 +19,7 @@ public class MulticurrencyValidationException extends Exception {}
 
 List<String> problems = new List<String>();
 List<String> passed = new List<String>();
+List<String> notChecked = new List<String>();   // printed apart: a skipped check is not a pass
 
 // The QuantumBit products this validator owns. Declared up front because the
 // design-time queries below MUST be scoped to them: an unscoped RateCardEntry
@@ -344,7 +345,7 @@ Map<Id, Asset> qbAssets = new Map<Id, Asset>([
     FROM Asset WHERE Product2.StockKeepingUnit IN :QB_USAGE_SKUS
 ]);
 if (qbAssets.isEmpty()) {
-    passed.add('runtime checks skipped -- no QuantumBit usage assets exist yet');
+    notChecked.add('runtime checks -- no QuantumBit usage assets exist yet');
 } else {
     // Compare PER ASSET, not in aggregate. Checking only `arces.isEmpty()` catches
     // just the all-assets-broken case: one regional asset with zero ARCE rows is
@@ -363,7 +364,7 @@ if (qbAssets.isEmpty()) {
     }
     assetsWithRates.addAll(targetRated);
     if (!targetRated.isEmpty()) {
-        passed.add('SKIPPED rate currency and shape for ' + targetRated.size() + ' asset(s) bound to '
+        notChecked.add('rate currency and shape for ' + targetRated.size() + ' asset(s) bound to '
             + 'an account, contract or custom object -- those checks read AssetRateCardEntry only');
     }
     List<String> rateless = new List<String>();
@@ -531,12 +532,16 @@ if (!qbAssets.isEmpty()) {
 
 // -------------------------------------------------------------------- report
 for (String p : passed) { System.debug('PASS: ' + p); }
+for (String n : notChecked) { System.debug('NOT CHECKED: ' + n); }
 if (!problems.isEmpty()) {
     String report = '\n  - ' + String.join(problems, '\n  - ');
+    // The CLI prints only this message on a failure, not the debug lines above.
+    if (!notChecked.isEmpty()) report += '\n\nNot checked:\n  - ' + String.join(notChecked, '\n  - ');
     throw new MulticurrencyValidationException('Multicurrency rate validation FAILED (' + problems.size()
         + ' problem(s)):' + report
         + '\n\nPassed ' + passed.size() + ' other check(s). '
         + 'Fix the data in datasets/sfdmu/qb/en-US/{qb-rating,qb-rates} and reload; '
         + 'run tests/test_qb_multicurrency_data.py for the offline equivalent.');
 }
-System.debug('Multicurrency rate validation PASSED -- ' + passed.size() + ' check(s).');
+System.debug('Multicurrency rate validation PASSED -- ' + passed.size() + ' check(s), '
+    + notChecked.size() + ' not checked.');

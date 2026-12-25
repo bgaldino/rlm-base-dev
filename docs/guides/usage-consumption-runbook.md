@@ -123,7 +123,8 @@ python scripts/build_quote_to_asset.py --org <alias> --accounts "Infinitech" \
 ```
 
 If the anchor was itself sold with `--binding-target account`, the platform refuses the anchor
-asset as the pack's target. Replace `--anchor-sku QB-DB-TOKEN` with `--binding-target account`
+asset as the pack's target [Measured: 2026-12-24, 264, Enterprise scratch]. Replace
+`--anchor-sku QB-DB-TOKEN` with `--binding-target account`
 ([binding targets](../../skills/usage-consumption/references/binding-targets.md)).
 
 > **Overage belongs to the anchor, never to the Pack.** Only an Anchor product's

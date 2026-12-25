@@ -5,7 +5,7 @@ record, and the exact number that must come out. **Scenarios 1–8 were verified
 live** on a 262 scratch org — the arithmetic is what the platform actually
 produced, not what the design intends. **Scenario 9 is not supported**: the
 platform doesn't process quantity or spend commitments, so there is no arithmetic
-to demo. **Scenario 10 was verified live** on a fresh 264 scratch org.
+to demo. **Scenario 10 was verified live** on 2026-12-24, on a fresh 264 Enterprise scratch org.
 
 ⚠ Scenario 6's drawdown figure predates the current pack grant sizes and is flagged
 inline for re-verification. Everything else reflects the shipped data.
@@ -263,7 +263,7 @@ python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" --s
 Run it a second time with `--allow-existing-asset`, then record usage on both assets **before**
 orchestrating. The same flag takes a contract or `BindingObjectCustomExt` record id. No product
 data changes: `QB-DB` keeps its `Self` policy. Use a throwaway account, because the target can't
-be changed once the asset exists. How it works:
+be changed once the asset exists [Help: ind.qocal_grant_binding]. How it works:
 [binding targets](../../skills/usage-consumption/references/binding-targets.md).
 
 ---

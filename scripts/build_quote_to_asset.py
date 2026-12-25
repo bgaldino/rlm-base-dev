@@ -1019,17 +1019,24 @@ def build_one(org, account, args):
                 org, f"SELECT UsageModelType FROM Product2 WHERE StockKeepingUnit = {soql_str(args.sku)}")):
         raise StepError(f"{args.sku} is a commitment product, which can't have a binding target; "
                         "drop --binding-target and link it with --link-commitment")
+    if args.binding_target:
+        # create_opportunity takes one account of this name, so with two of them the sale could
+        # go to the wrong one, and its binding could never be corrected.
+        named = sf_query(org, f"SELECT Id FROM Account WHERE Name = {soql_str(account)}")
+        if len(named) != 1:
+            raise StepError(f"--binding-target needs exactly one account named {account!r}, "
+                            f"found {len(named)}")
     if args.binding_target and args.binding_target != "account":
-        obj, owner = {"001": ("Account", "Name"), "800": ("Contract", "Account.Name")}.get(
+        obj, owner = {"001": ("Account", "Id"), "800": ("Contract", "AccountId")}.get(
             args.binding_target[:3], ("BindingObjectCustomExt", ""))
-        found = sf_query(org, f"SELECT Id{', ' + owner if owner else ''} FROM {obj} "
+        found = sf_query(org, f"SELECT Id{', ' + owner if owner == 'AccountId' else ''} FROM {obj} "
                               f"WHERE Id = {soql_str(args.binding_target)}")
         if not found:
             raise StepError(f"--binding-target {args.binding_target}: no such {obj} in this org")
-        name = (found[0]["Account"] or {}).get("Name") if obj == "Contract" else found[0].get("Name")
-        if owner and (name or "").casefold() != account.casefold():
-            raise StepError(f"--binding-target {args.binding_target} belongs to account {name!r}, "
-                            f"not {account!r}")
+        # By id, not name. A BindingObjectCustomExt has no account field to compare.
+        if owner and found[0][owner] != named[0]["Id"]:
+            raise StepError(f"--binding-target {args.binding_target} doesn't belong to account "
+                            f"{account!r} ({named[0]['Id']})")
 
     skus = [args.sku] + list(args.with_sku or [])
     ids = create_opportunity(org, account, skus, args.start,
@@ -1195,8 +1202,10 @@ def main():
     ap.add_argument("--binding-target", default=None, metavar="account|RECORD_ID",
                     help="bind the --sku line to the quote's own account ('account'), or to a "
                          "Contract or BindingObjectCustomExt record id, so assets bound to it "
-                         "share one wallet (sharing measured on an account only). Can't be changed once the asset exists. Not for "
-                         "Commit products, and not with --with-sku or --ramp-years")
+                         "share one wallet (sharing measured on an account only). Can't be changed once the "
+                         "asset exists. A BindingObjectCustomExt has a name and an owner but no account, so "
+                         "check yourself that it is this customer's. Not for Commit products, and not with "
+                         "--with-sku or --ramp-years")
     # Deliberately NOT restricted to the three type values: a type is not unique
     # (QB-DAT-THPT has 'Term Monthly' and 'Term Annual', both TermDefined), so the
     # model NAME must be passable to disambiguate. Matching tries name first, then
@@ -1292,8 +1301,9 @@ def main():
             ap.error("--binding-target with --ramp-years isn't supported: whether the later segments "
                      "keep the target hasn't been measured")
         if args.binding_target != "account":
-            # Account, Contract and BindingObjectCustomExt key prefixes: the objects whose
-            # rates land on the target. An asset target is --anchor-sku.
+            # Account, Contract and BindingObjectCustomExt key prefixes (read from their describes
+            # on 264, 2026-12-24): the objects whose rates land on the target. An asset target is
+            # --anchor-sku.
             if not re.fullmatch(r"(?:001|800|1TG)[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?", args.binding_target):
                 ap.error("--binding-target takes 'account' or the id of an account, contract or "
                          f"BindingObjectCustomExt, got {args.binding_target!r}")

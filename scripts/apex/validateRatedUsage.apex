@@ -22,6 +22,7 @@ public class RatedUsageValidationException extends Exception {}
 
 List<String> problems = new List<String>();
 List<String> passed = new List<String>();
+List<String> notChecked = new List<String>();   // printed apart: a skipped check is not a pass
 
 Set<String> QB_USAGE_SKUS = new Set<String>{
     'QB-DB', 'QB-DB-TOKEN', 'QB-CMT-TKN-FLAT', 'QB-CMT-TKN-BND',
@@ -176,6 +177,25 @@ if (!uncoveredKeys.isEmpty()) {
         + 'stream(s) produced NO UsageRatableSummary in this period: '
         + String.join(uncovered, ', ')
         + ' -- that usage was recorded but never rated.');
+}
+
+// One row per target cannot show that every asset behind it was counted: if one asset's
+// Processed journals were missing from the pooled quantity, its siblings' usage would still
+// cover the key. Comparing quantities would need each product's aggregation policy and units,
+// so the limit is reported instead.
+Map<String, Set<Id>> assetsByKey = new Map<String, Set<Id>>();
+for (TransactionJournal j : journals) {
+    String k = targetByAsset.get(j.ReferenceRecordId) + '|' + j.UsageResourceId;
+    if (!assetsByKey.containsKey(k)) assetsByKey.put(k, new Set<Id>());
+    assetsByKey.get(k).add(j.ReferenceRecordId);
+}
+Integer pooledStreams = 0;
+for (String k : assetsByKey.keySet()) {
+    if (assetsByKey.get(k).size() > 1 && representedKeys.contains(k)) pooledStreams++;
+}
+if (pooledStreams > 0) {
+    notChecked.add('whether every asset\'s usage is in the pooled quantity, for ' + pooledStreams
+        + ' summary stream(s) shared by several assets -- compare it with the journals by hand');
 }
 
 if (inScope.isEmpty()) {
@@ -396,6 +416,7 @@ for (UsageEntitlementBucket b : [
 List<String> drawOrder = new List<String>();
 List<String> unapplied = new List<String>();
 List<String> inert = new List<String>();
+List<String> orderUnread = new List<String>();
 Integer exercisedPairs = 0;
 for (Id anchorAssetId : anchorToCommitments.keySet()) {
     Id anchorTargetId = targetByAsset.containsKey(anchorAssetId)
@@ -411,7 +432,13 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
             ? qbAssets.get(anchorAssetId).Account.Name : String.valueOf(anchorAssetId);
         String commitSku = qbAssets.containsKey(commitAssetId)
             ? qbAssets.get(commitAssetId).Product2.StockKeepingUnit : String.valueOf(commitAssetId);
-        if (commitConsumed > 0) {
+        // The anchor's own buckets show the draw order only when it is a QuantumBit asset with
+        // its own wallet. For a link to an account, contract or custom object, or to an asset
+        // sharing a target's wallet, anchorConsumed misses what the other assets drew.
+        Boolean orderReadable = anchorTargetId == anchorAssetId && qbAssetIds.contains(anchorAssetId);
+        if (commitConsumed > 0 && !orderReadable) {
+            orderUnread.add(acct + ': ' + commitSku);
+        } else if (commitConsumed > 0) {
             exercisedPairs++;
         } else if (!resourcesByCommit.containsKey(commitAssetId)) {
             // No buckets at all: the commitment cannot absorb anything, in any period.
@@ -457,30 +484,40 @@ if (!inert.isEmpty()) {
         + 'it can absorb nothing in any period: ' + String.join(inert, '; ')
         + '. Re-assetize the commitment, or check its usage entitlements.');
 }
+if (!orderUnread.isEmpty()) {
+    notChecked.add('commitment draw-order for ' + orderUnread.size() + ' pair(s) whose link does not '
+        + 'name a QuantumBit asset with its own wallet: ' + String.join(orderUnread, ', '));
+}
 if (drawOrder.isEmpty() && unapplied.isEmpty() && inert.isEmpty()) {
     if (exercisedPairs > 0) {
         // Only claim this passed when a commitment was ACTUALLY drawn down. An
         // untouched commitment proves nothing about ordering.
         passed.add('commitment buckets drew before anchor grants across '
             + exercisedPairs + ' exercised commitment/anchor pair(s)');
+    } else if (!orderUnread.isEmpty()) {
+        // Already reported above as not checked.
     } else if (!anchorToCommitments.isEmpty()) {
-        passed.add('SKIPPED commitment draw-order: ' + anchorToCommitments.size()
+        notChecked.add('commitment draw-order: ' + anchorToCommitments.size()
             + ' linked pair(s) exist, but no commitment drew and no linked anchor rated overage '
             + 'on resources its commitment covers in '
             + String.valueOf(USAGE_PERIOD_START) + '..' + String.valueOf(USAGE_PERIOD_END));
     } else {
-        passed.add('SKIPPED commitment draw-order: no UsageCmtAssetRelatedObj links exist');
+        notChecked.add('commitment draw-order: no UsageCmtAssetRelatedObj links exist');
     }
 }
 
 // --------------------------------------------------------------------- report
 for (String s : passed) { System.debug('PASS: ' + s); }
+for (String s : notChecked) { System.debug('NOT CHECKED: ' + s); }
 if (!problems.isEmpty()) {
     String msg = 'Rated usage validation FAILED (' + problems.size() + ' problem(s)):';
     for (String p : problems) { msg += '\n  - ' + p; }
+    // The CLI prints only this message on a failure, not the debug lines above.
+    if (!notChecked.isEmpty()) msg += '\n\nNot checked:\n  - ' + String.join(notChecked, '\n  - ');
     msg += '\n\nPassed ' + passed.size() + ' other check(s). If the orchestration is still '
         + 'running, wait and re-run -- rating and drawdown only settle once a period COMPLETES, '
         + 'and the current billing period stays open.';
     throw new RatedUsageValidationException(msg);
 }
-System.debug('RATED USAGE VALIDATION PASSED -- ' + passed.size() + ' check(s).');
+System.debug('RATED USAGE VALIDATION PASSED -- ' + passed.size() + ' check(s), '
+    + notChecked.size() + ' not checked.');

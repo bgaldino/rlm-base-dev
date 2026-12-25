@@ -112,6 +112,11 @@ expect("a record id with several accounts is refused",
 expect("a name is refused", parsed("--binding-target", "My Contract"), None)
 expect("an asset id is refused (that is --anchor-sku)",
        parsed("--binding-target", "02i000000000001AAA"), None)
+expect("a 15-character id is accepted",
+       [parsed("--binding-target", p + CONTRACT[3:15]) is not None for p in ("001", "800", "1TG")], [True] * 3)
+expect("an id with anything after it, or of another length, is refused",
+       [parsed("--binding-target", v) for v in (CONTRACT + "x", CONTRACT + " ", CONTRACT[:16], CONTRACT[:14])],
+       [None] * 4)
 expect("with --link-commitment is refused",
        parsed("--binding-target", "account", "--link-commitment", "QB-DB"), None)
 expect("with --anchor-sku is refused",
@@ -182,26 +187,32 @@ expect("scoped to this target and this asset",
        any("BindingObjectId = '001A'" in q and "SourceAssetId IN ('02iA')" in q for q in queries), True)
 
 
-def built_with(target, model="Anchor", owner="A"):
+ACCOUNT_ID, CUSTOM_ID, OTHER_ID = "001" + CONTRACT[3:], "1TG" + CONTRACT[3:], "001000000000002AAA"
+
+
+def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,)):
     """(target sent with the quote, target the usage check is given) for one build_one run, or
-    None if build_one refused it before creating the opportunity."""
+    None if build_one refused it before creating the opportunity. `named` holds the ids of the
+    accounts called A, `owner` the account the target contract belongs to (None: no such target)."""
     seen = {}
 
     def query(org, soql):
         if "FROM Product2" in soql:
             return [{"UsageModelType": model}]
+        if "FROM Account WHERE Name = 'A'" in soql:
+            return [{"Id": i} for i in named]
         if owner is None:
             return []
         if "FROM Contract " in soql:
-            return [{"Id": target, "Account": {"Name": owner}}]
-        if "FROM Account " in soql:
-            return [{"Id": target, "Name": owner}]
+            return [{"Id": target, "AccountId": owner}]
+        if "FROM Account WHERE Id" in soql:
+            return [{"Id": target}]
         return [{"Id": target}] if "FROM BindingObjectCustomExt " in soql else []
 
     stubs = {
         "sf_query": query,
         "create_opportunity": lambda *a, **k: seen.update(created=True) or {
-            "ACCOUNT_ID": "001A", "OPP_ID": "006A", "CURRENCY": "USD", "SKU0_SELLING_MODEL": "TermDefined"},
+            "ACCOUNT_ID": ACCOUNT_ID, "OPP_ID": "006A", "CURRENCY": "USD", "SKU0_SELLING_MODEL": "TermDefined"},
         "place_quote": lambda org, ids, *a, **k: seen.update(sent=ids.get("BINDING_TARGET_ID", "")) or "0Q0",
         "wait_for_quote": lambda *a: "Completed", "create_order": lambda *a: "801A",
         "wait_for_calculation": lambda *a: ("Completed", None), "activate_order": lambda *a: {},
@@ -224,21 +235,25 @@ def built_with(target, model="Anchor", owner="A"):
     return seen["sent"], seen["checked"]
 
 
-expect("'account' becomes the quote's own account id, sold and checked", built_with("account"), ("001A", "001A"))
+expect("'account' becomes the quote's own account id, sold and checked", built_with("account"),
+       (ACCOUNT_ID, ACCOUNT_ID))
 expect("a record id is sold and checked as given", built_with(CONTRACT), (CONTRACT, CONTRACT))
-ACCOUNT_ID, CUSTOM_ID = "001" + CONTRACT[3:], "1TG" + CONTRACT[3:]
 expect("an account id and a custom object id are sold and checked as given",
        [built_with(i) for i in (ACCOUNT_ID, CUSTOM_ID)], [(ACCOUNT_ID,) * 2, (CUSTOM_ID,) * 2])
-expect("the account name is matched ignoring case, as the account lookup does", built_with(CONTRACT, owner="a"),
-       (CONTRACT, CONTRACT))
 expect("another account's id or contract is refused before the opportunity exists",
-       [built_with(i, owner="B") for i in (ACCOUNT_ID, CONTRACT)], [None] * 2)
+       [built_with(OTHER_ID), built_with(CONTRACT, owner=OTHER_ID)], [None] * 2)
+expect("two accounts of that name, or none, are refused before the opportunity exists",
+       [built_with(t, named=n) for t in ("account", ACCOUNT_ID, CONTRACT, CUSTOM_ID)
+        for n in ((ACCOUNT_ID, OTHER_ID), (OTHER_ID, ACCOUNT_ID), ())], [None] * 12)
+expect("two accounts of that name still sell an unbound asset",
+       built_with("", named=(ACCOUNT_ID, OTHER_ID)), ("", ""))
 expect("an id that isn't in the org is refused before the opportunity exists",
        [built_with(i, owner=None) for i in (ACCOUNT_ID, CONTRACT, CUSTOM_ID)], [None] * 3)
 expect("no option sells and checks an unbound asset", built_with(""), ("", ""))
 expect("a commitment product is refused before the opportunity exists",
        [built_with("account", m) for m in ("Commit", "CommitmentQuantity", "CommitmentSpend")], [None] * 3)
-expect("a pack can be bound to the account", built_with("account", "Pack"), ("001A", "001A"))
+expect("a pack can be bound to the account", built_with("account", "Pack"),
+       (ACCOUNT_ID, ACCOUNT_ID))
 expect("a commitment without the option still sells", built_with("", "Commit"), ("", ""))
 
 sys.exit(harness.finish())

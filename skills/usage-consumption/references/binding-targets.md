@@ -28,7 +28,8 @@ Whenever a sale with a target was accepted, the target took effect whatever the 
 | Target / Product (a Pack) | an anchor asset that is itself bound to the account | Refused when the quote is placed: "We couldn't bind the usage resource". Bind the pack to the account |
 
 The quote line's *Manage Usage Resources* window also offers every type whatever the policy
-[Measured: 2026-07-25, built TSO org], so a rep can bind a Self product by accident, for good.
+[Measured: 2026-07-25, a TSO org of the 262 line by date, release not
+recorded; not re-checked on 264], so a rep can bind a Self product by accident, for good.
 
 So a non-Product target needs no new data in the `qb-rating` plan. Changing a product's policy to
 Target only adds the requirement: a sale that doesn't pass a target then fails at activation.
@@ -70,6 +71,8 @@ and `AssetStatePeriod` (empty for Self), and `GrantBindingTargetId` on
 `TransactionUsageEntitlement`, `UsageEntitlementAccount`, `UsageSummary`, `UsageRatableSummary` and
 `UsageBillingPeriodItem` (the asset's own id for Self). **Join rated rows on
 `GrantBindingTargetId`, not on `AssetId`.** `validateRatedUsage.apex` and `qb_usage.py report` do.
+Because one row covers every asset on the target, the validator can't tell whether each asset's usage
+is in it; it prints a `NOT CHECKED` line, and you compare the quantity with the journals.
 
 **This repo's own rates component shows no rates for a bound asset.** `rlmAssetRatesGrants` loads its rates through
 `RLM_UsageUploaderController.getRatesForAsset`, which reads `AssetRateCardEntry` only: it returned
@@ -87,7 +90,9 @@ A named record (`Name` and an owner) that stands for something outside Salesforc
 tenant. A fresh org has none, so the Custom lookup on a quote line is empty until someone creates
 one. Create it per customer when it's needed; this repo seeds none on purpose, because a
 placeholder tenant can end up bound to a real asset for good. Only Rate Management admins can create one
-[Dev guide]. For users to pick a record they don't own, set the object's default sharing to
+[Dev guide: sforce-api-objects-bindingobjectcustomext]. Nothing on it names a customer, so
+`build_quote_to_asset.py` can't check that the one you pass is the right customer's.
+For users to pick a record they don't own, set the object's default sharing to
 Public Read Only [Help: ind.qocal_usageselling_record_sharing_settings].
 
 ## Sell one

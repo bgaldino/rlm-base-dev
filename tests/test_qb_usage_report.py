@@ -114,8 +114,9 @@ print("rated summaries on a binding target")
 
 
 def run_rated(targets, accounts=None):
-    """(printed text, rated query) with one summary on an account binding, which has no AssetId."""
-    seen = []
+    """(printed text, rated query, bound-asset query) with one summary on an account binding, which
+    has no AssetId."""
+    seen, asked = [], []
 
     def fake_query(org, soql):
         if "FROM UsageRatableSummary" in soql:
@@ -125,24 +126,33 @@ def run_rated(targets, accounts=None):
                      "OverageQuantity": 40, "NetUnitRate": 15, "TotalAmount": 600,
                      "Status": "RatingComplete", "GrantBindingTarget": {"Type": "Account"}}]
         if "FROM Asset" in soql:
+            asked.append(soql)
             return [{"BindingInstanceTargetId": t} for t in targets]
         return [{"c": 0}] if "COUNT(Id)" in soql else []
     qb.sf_query = fake_query
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         qb.cmd_report(types.SimpleNamespace(org="x", accounts=accounts, as_of=None))
-    return out.getvalue(), seen[0]
+    return out.getvalue(), seen[0], asked[0]
 
 
-text, soql = run_rated(["001A", "001A"])
+text, soql, bound = run_rated(["001A", "001A"])
 check("the target's summaries are queried, each target once",
       "GrantBindingTargetId IN ('001A')" in soql, soql)
+check("a row needs the product or the target, not both: a bound row has no asset to match",
+      ") OR GrantBindingTargetId IN (" in soql, soql)
+check("only QuantumBit assets' targets are looked up",
+      "Product2.StockKeepingUnit IN (" in bound and "'QB-DB'" in bound and "Account.Name" not in bound, bound)
 check("the row says what it is bound to", "Account                RatingComplete" in text, text)
-_, soql = run_rated([])
+_, soql, _ = run_rated([])
 check("no bound asset leaves the asset filter alone",
       "GrantBindingTargetId IN" not in soql and "Asset.Product2.StockKeepingUnit IN" in soql, soql)
-_, soql = run_rated(["001A"], ["Kingsbridge Digital"])
+_, soql, bound = run_rated(["001A"], ["Kingsbridge Digital"])
 check("--accounts still limits both kinds of row",
       soql.split(")) AND ")[-1] == "Account.Name = 'Kingsbridge Digital'", soql)
+check("and the bound assets looked up", bound.endswith(" AND Account.Name = 'Kingsbridge Digital'"), bound)
+_, soql, bound = run_rated(["001A"], ["O'Brien"])
+check("an apostrophe in the account name is escaped in both queries",
+      all(q.endswith("Account.Name = 'O\\'Brien'") for q in (soql, bound)), soql + bound)
 
 sys.exit(harness.finish())

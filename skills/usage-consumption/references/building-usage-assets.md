@@ -98,7 +98,8 @@ python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
 
-An anchor that is itself bound to the account can't be the pack's target: Place refuses it. Use
+An anchor that is itself bound to the account can't be the pack's target: Place refuses it
+[Measured: 2026-12-24, 264, Enterprise scratch]. Use
 `--binding-target account` instead of `--anchor-sku` ([binding-targets.md](binding-targets.md)).
 
 ## Prerequisites and gotchas
