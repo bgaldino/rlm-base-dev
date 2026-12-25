@@ -12,15 +12,35 @@ load or seed qb or q3 data, and load this plan where the flow loads `qb-billing`
 - **Payment terms, billing treatments and billing policies load as Draft.** `activate_default_payment_term` and `activate_billing_records` activate them.
 - **The numbering policies are in this folder.** Run `create_sequence_policies -o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`; without
   the option the task reads qb's. With numbering on and no policy, a credit memo ends in `Error` [Measured: 2026-12-24, 264, scratch].
-- **The ledger step follows every load** (next section).
-- **Billing frequency.** The plan does not set `CanChangeBillingFrequency`, so both treatments get the default, false, where qb's are true.
-  A line billed at another frequency than its pricing term is then refused
-  ([why](../../../qb/en-US/qb-billing/README.md#canchangebillingfrequency-gates-quote-line-creation)).
+- **The ledger step follows every load** ([Ledger rules](#ledger-rules)).
+
+## Billing frequency
+
+Both treatments load with `CanChangeBillingFrequency` true, as qb's do. A line billed at another frequency than its pricing term needs a
+treatment with that field on ([why](../../../qb/en-US/qb-billing/README.md#canchangebillingfrequency-gates-quote-line-creation)):
+an Annual line on the monthly `SUB` was refused with the field off and accepted with it on (264, 2026-12-25).
+
+**If an earlier version of this plan was loaded and the treatments are Active,** a reload does not turn the field on, because it updates
+Draft treatments only. Edit both by hand; the platform accepts that on an Active treatment (264, 2026-12-25):
+
+```bash
+sf data update record --sobject BillingTreatment --where "Name='Billing Treatment - USA - Advance'" --values "CanChangeBillingFrequency=true" --target-org <sf_alias>
+```
+
+```bash
+sf data update record --sobject BillingTreatment --where "Name='Billing Treatment - USA - Arrears'" --values "CanChangeBillingFrequency=true" --target-org <sf_alias>
+```
+
+Then read them back; both must be `true`:
+
+```bash
+sf data query --query "SELECT Name, Status, CanChangeBillingFrequency FROM BillingTreatment" --target-org <sf_alias>
+```
 
 ## Ledger rules
 
 Every account and rule here is also in `qb-billing`, value for value (it has more accounts, and an intercompany rule), so the two sets
-agree on these records (`tests/test_billing_ledger_rules.py`). [Other shared records still conflict](../../README.md). Accounts match on `AccountingCode`; the platform builds an account's `Name` from its code and name.
+agree on these records (`tests/test_billing_ledger_rules.py`). Accounts match on `AccountingCode`; the platform builds an account's `Name` from its code and name.
 
 What a US invoice line credits, and a credit memo line or a void debits:
 

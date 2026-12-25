@@ -18,6 +18,9 @@ Each case builds a throwaway datasets/sfdmu tree and asserts what the three chec
   creates and a lookup set through different parent keys. A stale or missing allowlist entry
   fails the run, per record and per pair of shapes that disagree (qb/ja apart from qb), so a pair
   that agrees today fails once it drifts though another pair still differs (todo 340).
+- Yields: when one plan writes the field only in `skipExistingRecords` passes and the other updates
+  it, the pair is listed as `yields:` and not as a conflict. Two plans that both only create still
+  conflict, judged per record and per field.
 - Intra-shape (todo 337): two plans of one shape writing different values to one field of one
   record conflict, labelled by plan (the todo 336 DisplayUrl replay). The same values, one plan's
   staging, plans of different shapes, and qb/ja against qb/en-US don't; two qb/ja plans are
@@ -697,20 +700,20 @@ def unknown_shared_conflict_fails():
     import contextlib
     import io
     saved = L.KNOWN_SHARED_CONFLICTS
-    L.KNOWN_SHARED_CONFLICTS = saved - {("CurrencyType", "CAD", "ConversionRate", "mfg|qb")}  # AUD stays
+    L.KNOWN_SHARED_CONFLICTS = saved - {("CurrencyType", "CAD", "ConversionRate", "mfg|qb/ja")}  # AUD stays
     try:
         with contextlib.redirect_stdout(io.StringIO()) as out:
             code = L.main([])
         text = out.getvalue()
-        return (code == 1 and "CurrencyType 'CAD' ConversionRate differs between mfg and qb" in text
+        return (code == 1 and "CurrencyType 'CAD' ConversionRate differs between mfg and qb/ja" in text
                 and "CurrencyType 'AUD' ConversionRate differs" not in text
-                and "CAD' ConversionRate differs between mfg and q3" not in text)
+                and "CAD' ConversionRate differs between q3 and qb/ja" not in text)
     finally:
         L.KNOWN_SHARED_CONFLICTS = saved
 
 
 def drifting_pair_fails_though_another_pair_differs():
-    """q3 and qb agree on a rate today while mfg differs from both; when q3 drifts from qb, the run
+    """q3 and qb agree on a rate while mfg differs from both; when q3 drifts from qb, the run
     fails on q3|qb though mfg's entries still allow the field (todo 340)."""
     def ct(rate):
         return ([[decl("CurrencyType", "IsoCode")]],
@@ -720,7 +723,7 @@ def drifting_pair_fails_though_another_pair_differs():
     pairs = lambda plans: sorted(k[3] for k in conflicts(plans, "ConversionRate"))
     if not (pairs(agree) == ["mfg|q3", "mfg|qb"] and pairs(drift) == ["mfg|q3", "mfg|qb", "q3|qb"]):
         return False
-    # And through the run: an allowlist of today's two pairs passes the agreeing tree and fails the
+    # And through the run: an allowlist of those two pairs passes the agreeing tree and fails the
     # drifted one on q3|qb.
     import contextlib
     import io
@@ -868,6 +871,97 @@ SHARED_CASES += [
 ]
 
 
+UOM_NEW = dict(UOM, skipExistingRecords=True)  # creates a missing unit, never changes one
+UNIT = {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,\n"}
+UNIT_QB = {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,Support Cases\n"}
+
+
+def split(plans):
+    """(conflicting, yielding) as the sorted (record, field, pair) of each."""
+    return tuple(sorted(k[1:] for k in found) for found in L.shared_records(tree(plans)))
+
+
+def yields_are_listed_and_pass():
+    """The run passes with an empty allowlist and `--list` names the field as yielded."""
+    import contextlib
+    import io
+    lists = ("KNOWN_SHARED_CONFLICTS", "KNOWN_INTRA_SHAPE_CONFLICTS", "KNOWN_CASE_COLLISIONS",
+             "KNOWN_CROSS_SHAPE_DELETES", "KNOWN_UNKEYED_WRITES", "KNOWN_UNRESOLVED_LOOKUPS")
+    saved = {n: getattr(L, n) for n in lists}
+    try:
+        for n in lists:
+            setattr(L, n, set())
+        root = tree({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT)})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = L.main(["--root", str(root), "--list"])
+    finally:
+        for n, v in saved.items():
+            setattr(L, n, v)
+    text = out.getvalue()
+    return code == 0 and "yields: UnitOfMeasure 'EACH' Description between mfg and qb" in text and "known:" not in text
+
+
+YIELDED = ("EACH", "Description", "mfg|qb")
+SHARED_CASES += [
+    ("a plan that only creates yields to one that updates", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([], [YIELDED])),
+    ("two plans that both only create still conflict", True,
+     split({"qb/en-US/a": ([[UOM_NEW]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    # mfg-billing's shape: pass 1 creates the record, a later pass updates some of its fields.
+    ("a later pass that updates the field ends the yield", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW], [dict(UOM, operation="Update")]],
+                            {**UNIT, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                             "UnitCode,Description\nEACH,\n"})}) == ([YIELDED], [])),
+    ("one that updates another field doesn't", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW], [dict(UOM, operation="Update")]],
+                            {**UNIT, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                             "UnitCode,Status\nEACH,Active\n"})}) == ([], [YIELDED])),
+    # The tax treatment's shape: both create it once, and the second pass leaves the field out.
+    ("a plan whose update leaves the field out doesn't settle it", True,
+     split({"qb/en-US/a": ([[UOM_NEW], [dict(UOM, operation="Update")]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Status\nEACH,Active\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("a pass that updates another record doesn't settle this one", True,
+     split({"qb/en-US/a": ([[UOM_NEW], [UOM]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Description\nGB,Data\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("a lookup one shape sets and the other clears can yield too", True,
+     split({"qb/en-US/a": ([[UOM]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS01\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Name\nEACH,\n"})})
+     == ([], [("EACH", "UnitOfMeasureClass (set in one plan, cleared in another)", "mfg|qb")])),
+    # mfg-billing's pass 3: a Draft record gets the value, an activated one keeps the first load's.
+    ("an update with a WHERE doesn't settle it", True,
+     split({"qb/en-US/a": ([[dict(UOM, query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor does one against a plan that always updates", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW], [dict(UOM, operation="Update",
+                                              query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]],
+                            {**UNIT, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                             "UnitCode,Description\nEACH,\n"})}) == ([YIELDED], [])),
+    ("nor does an update of a record the plan doesn't create", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Update")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("an Insert doesn't settle it", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Insert")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor does a lookup set by an update with a WHERE", True,
+     split({"qb/en-US/a": ([[dict(UOM, query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]],
+                           {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS01\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Name\nEACH,\n"})})
+     == ([("EACH", "UnitOfMeasureClass (set in one plan, cleared in another)", "mfg|qb")], [])),
+    ("another shape that also updates still conflicts", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT),
+            "q3/en-US/c": ([[UOM]], {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,Each\n"})})
+     == ([("EACH", "Description", "q3|qb")], [("EACH", "Description", "mfg|q3"), YIELDED])),
+    ("a yielded field is listed and passes the run", True, yields_are_listed_and_pass()),
+]
+
+
 def intra(plans, field=None):
     """Intra-shape conflicts for the tree, kept only on `field` when given."""
     return {k: v for k, v in L.intra_shape_conflicts(tree(plans)).items() if field in (None, k[2])}
@@ -975,6 +1069,8 @@ INTRA_CASES = [
         "procedure-plans": ([[P2_UPDATE]], {"Product2.csv": "StockKeepingUnit,DisplayUrl\nQB-1,/a.png\n"}),
         "scratch_data": ([[P2_UPDATE]], {"Product2.csv": "StockKeepingUnit,DisplayUrl\nQB-1,/b.png\n"})},
         "DisplayUrl")),
+    ("one of them only creating doesn't excuse a difference inside a shape", True, intra({
+        "qb/en-US/a": ([[UOM]], UNIT_QB), "qb/en-US/b": ([[UOM_NEW]], UNIT)}, "Description")),
     ("a new intra-shape conflict fails the run", True, new_intra_conflict_fails()),
     ("a stale intra-shape entry fails the run", True, stale_intra_entry_fails()),
 ]

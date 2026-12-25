@@ -40,6 +40,13 @@ unseen.
   - A plan's value for a field is the one its last pass writes, so Draft-then-Active staging
     inside one plan isn't a conflict. The order the shapes load in isn't known, so any
     disagreement between plans of different shapes counts.
+  - One case isn't a conflict: one plan writes the field only in `skipExistingRecords` passes and
+    the other in an Upsert or Update with no WHERE. The first only creates, so it leaves the other's
+    value alone, and the other, which also creates the record, overwrites it on every load: the org
+    ends with the second plan's value in either order. `--list` prints it as `yields:`. If both only
+    create, or the second's pass has a WHERE (mfg-billing's `Status = 'Draft'` no longer reaches an
+    activated record) or is an Insert, the first load can win, so that stays a conflict. So does an
+    Update of a record its plan doesn't create.
   - Two plans of **one** shape that write different values to the same field of the same record
     are an `intra:` finding (todo 337), matched the same way and listed in
     `KNOWN_INTRA_SHAPE_CONFLICTS` with the same new/stale rules. A reload of either plan alone
@@ -47,7 +54,7 @@ unseen.
     isn't compared against qb/en-US: its plans rewrite qb's records with Japanese values by
     design (todo 212). A record counts only if a plan that loads into the pair's org creates it
     (for qb/ja, qb/en-US's too; for two top-level plans, any shape's).
-  - Keys two shapes create that differ only in case (mfg `Warranty`, q3 `WARRANTY`) are listed in
+  - Keys two shapes create that differ only in case (`Warranty` and `WARRANTY`) are listed in
     `KNOWN_CASE_COLLISIONS`, with the same new/stale rules: SFDMU matches case-sensitively,
     so the second load adds a near-duplicate.
   - A `deleteOldData` on an object another shape writes is listed in
@@ -89,7 +96,7 @@ the columns both carry only; values are compared as text, so `1` and `1.0` diffe
 
 Usage:
     python scripts/ai/check_sfdmu_layering.py              # every check
-    python scripts/ai/check_sfdmu_layering.py --list       # also print every shared and intra-shape conflict
+    python scripts/ai/check_sfdmu_layering.py --list       # also print every shared and intra-shape conflict and yield
 
 Exit codes: 0 = clean · 1 = findings · 2 = tool error.
 """
@@ -157,48 +164,11 @@ KNOWN_UNRESOLVED_LOOKUPS = {
 # `--list`. A conflict on any other record, field or pair fails the check, and so does an entry
 # that no longer conflicts.
 KNOWN_SHARED_CONFLICTS = {
-    # mfg against qb: mfg still ships its own copies of qb's shared records (rates, schedules,
-    # legal entity, fulfillment steps, cost book); reconciled in todo 327.
-    ('CurrencyType', 'AUD', 'ConversionRate', 'mfg|qb'),
-    ('CurrencyType', 'CAD', 'ConversionRate', 'mfg|qb'),
-    ('CurrencyType', 'CHF', 'ConversionRate', 'mfg|qb'),
-    ('CurrencyType', 'EUR', 'ConversionRate', 'mfg|qb'),
-    ('CurrencyType', 'GBP', 'ConversionRate', 'mfg|qb'),
-    ('CurrencyType', 'JPY', 'ConversionRate', 'mfg|qb'),
-    ('FulfillmentFalloutRule', '000000001', 'RetriesAllowed', 'mfg|qb'),
-    ('FulfillmentStepDefinition', 'Initiate Billing', 'UsageType', 'mfg|qb'),
-    ('FulfillmentStepDefinition', 'Post Invoice', 'UsageType', 'mfg|qb'),
-    ('FulfillmentStepDefinition', 'Receive Payment', 'UsageType', 'mfg|qb'),
-    ('FulfillmentStepDefinitionGroup', 'Finance', 'UsageType', 'mfg|qb'),
-    ('LegalEntity', 'Default Legal Entity - US', 'CompanyName', 'mfg|qb'),
-    ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|qb'),
-    ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|qb'),
-    ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|qb'),
-    ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|qb'),
-    ('TaxTreatment', 'Default Tax Policy', 'ProductCode', 'mfg|qb'),
-    ('UnitOfMeasure', 'EACH', 'Description', 'mfg|qb'),
-    ('UnitOfMeasure', 'EACH', 'UnitOfMeasureClass.Code', 'mfg|qb'),
-    # mfg against q3: mfg's rate, schedule, cost-book and EACH differences, which q3 now shares
-    # with qb (todo 327).
-    ('CurrencyType', 'AUD', 'ConversionRate', 'mfg|q3'),
-    ('CurrencyType', 'CAD', 'ConversionRate', 'mfg|q3'),
-    ('CurrencyType', 'CHF', 'ConversionRate', 'mfg|q3'),
-    ('CurrencyType', 'EUR', 'ConversionRate', 'mfg|q3'),
-    ('CurrencyType', 'GBP', 'ConversionRate', 'mfg|q3'),
-    ('CurrencyType', 'JPY', 'ConversionRate', 'mfg|q3'),
-    ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
-    ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|q3'),
-    ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|q3'),
-    ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|q3'),
-    ('UnitOfMeasure', 'EACH', 'Description', 'mfg|q3'),
-    ('UnitOfMeasure', 'EACH', 'UnitOfMeasureClass.Code', 'mfg|q3'),
-    # mfg against qb/ja: both differ from qb (todo 327, todo 212).
+    # mfg against qb/ja: mfg has qb's values, and qb/ja differs from qb (todo 212).
     # qb/ja's schedules are in JPY, its corporate currency, as the platform seeds them on a
     # JPY-corporate org; a qb/ja build never shares an org with a USD shape (todo 212).
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'CurrencyIsoCode', 'mfg|qb/ja'),
-    ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|qb/ja'),
     ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'CurrencyIsoCode', 'mfg|qb/ja'),
-    ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|qb/ja'),
     ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'CurrencyIsoCode', 'mfg|qb/ja'),
     ('CurrencyType', 'AUD', 'ConversionRate', 'mfg|qb/ja'),
     ('CurrencyType', 'CAD', 'ConversionRate', 'mfg|qb/ja'),
@@ -209,10 +179,7 @@ KNOWN_SHARED_CONFLICTS = {
     ('CurrencyType', 'JPY', 'IsCorporate', 'mfg|qb/ja'),
     ('CurrencyType', 'USD', 'ConversionRate', 'mfg|qb/ja'),
     ('CurrencyType', 'USD', 'IsCorporate', 'mfg|qb/ja'),
-    ('PriceAdjustmentSchedule', 'Standard Price Adjustment Tier', 'EffectiveFrom', 'mfg|qb/ja'),
     ('Pricebook2', 'Standard Price Book;true', 'CostBook.Name', 'mfg|qb/ja'),
-    ('UnitOfMeasure', 'EACH', 'Description', 'mfg|qb/ja'),
-    ('UnitOfMeasure', 'EACH', 'UnitOfMeasureClass.Code', 'mfg|qb/ja'),
     # q3 against qb/ja: qb/ja's JPY-based rates and Japanese names (todo 212). q3
     # and qb/en-US agree on all of these, which is the point of keying by pair (todo 340).
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'CurrencyIsoCode', 'q3|qb/ja'),
@@ -256,10 +223,7 @@ KNOWN_UNKEYED_WRITES: Set[Tuple[str, str]] = set()
 # Keys two shapes create that differ only in case, as (object, lowercased key along the
 # narrower of the two plans' keys). The second shape's load adds a near-duplicate, or is
 # rejected as a duplicate. Same new/stale rules.
-KNOWN_CASE_COLLISIONS = {
-    ("ProductCategory", "warranty"),          # q3 WARRANTY, mfg Warranty
-    ("ProductComponentGroup", "accessories"),  # q3 ACCESSORIES, mfg Accessories
-}
+KNOWN_CASE_COLLISIONS: Set[Tuple[str, str]] = set()
 
 
 def plan_dirs(root: Path) -> Iterator[Path]:
@@ -505,8 +469,10 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
 
 # ---- shared-record check ------------------------------------------------------------------
 
-# plan, pass, op, key, headers, rows, skipExistingRecords
-Write = Tuple[str, int, str, List[str], List[str], List[dict], bool]
+# plan, pass, op, key, headers, rows, reach. Reach is what a load does to a record it finds: None
+# leaves it alone (`skipExistingRecords`), True always updates it, False may not (a WHERE, an Insert,
+# or, in `plan_records`, a record the plan itself doesn't create).
+Write = Tuple[str, int, str, List[str], List[str], List[dict], Optional[bool]]
 CREATES = frozenset({"insert", "upsert"})
 # Records the platform creates in every (USD-corporate) org, as field values that identify
 # them, so an Update to one lands on a record that exists without any plan inserting it.
@@ -648,18 +614,21 @@ def key_of(values: Dict[str, str], fields: List[str]) -> Optional[Tuple[str, ...
 
 
 def plan_records(obj: str, obj_writes: List[Write]):
-    """{plan: (key fields, {key: final values}, {keys the plan creates})} for one object.
+    """{plan: (key fields, {key: final values}, {keys the plan creates}, {key: {field:
+    reach}})} for one object.
 
     A plan's key is its first declaration's `externalId`, and later passes override the fields
     they write on the same key, so Draft-then-Active staging leaves Active. A plan creates a
     record only through an Insert or Upsert row; an Update row changes a record only if
     something else created it. A platform-seeded record (`PLATFORM_SEEDED`) exists in every
     org, so an Update to it counts as a write another shape meets. A `skipExistingRecords` pass
-    doesn't change a record an earlier pass of the plan created.
+    doesn't change a record an earlier pass of the plan created. A field's reach (see
+    `Write`) is that of the last pass without `skipExistingRecords` that writes it; a field no such
+    pass writes has none, because the plan only creates it.
     """
     out = {}
-    for rel, _, op, parts, headers, rows, skip_existing in obj_writes:
-        key, records, created = out.setdefault(rel, (parts, {}, set()))
+    for rel, _, op, parts, headers, rows, reach in obj_writes:
+        key, records, created, updated = out.setdefault(rel, (parts, {}, set(), defaultdict(dict)))
         for row in rows:
             values = row_values(parts, headers, row)
             ident = key_of(values, key)
@@ -687,7 +656,7 @@ def plan_records(obj: str, obj_writes: List[Write]):
                                  f"this check can't split; add the column(s) to the CSV")
             if ident is None:
                 continue
-            if skip_existing and ident in created:
+            if reach is None and ident in created:
                 continue  # an earlier pass of this plan created it, so this pass leaves it alone
             merged = records.setdefault(ident, {})
             # A lookup is one field: a pass that writes it through any column replaces the
@@ -696,8 +665,14 @@ def plan_records(obj: str, obj_writes: List[Write]):
             for col in [c for c in merged if c not in values and relationship_of(c) in written]:
                 del merged[col]
             merged.update({f: ("" if is_null(v) else v) for f, v in values.items() if f != "Id"})
+            if reach is not None:
+                updated[ident].update(dict.fromkeys(values, reach))
             if op in CREATES or is_seeded(obj, merged):
                 created.add(ident)
+    for _, _, created, updated in out.values():
+        for ident in set(updated) - created:
+            # Loaded first, such a plan finds no record to update.
+            updated[ident] = dict.fromkeys(updated[ident], False)
     return out
 
 
@@ -751,9 +726,10 @@ def _writes(root: Path) -> Dict[str, List[Write]]:
             op = sfdmu_export.resolve_operation(decl.get("operation", "Readonly"))
             headers, rows = read_rows(csv_for(plan, export, pass_idx, obj))
             rows = filtered_rows(decl, headers, rows)
-            skip = sfdmu_export.is_js_truthy(decl.get("skipExistingRecords"))
+            reach = None if sfdmu_export.is_js_truthy(decl.get("skipExistingRecords")) else (
+                op != "insert" and not re.search(r"\bWHERE\b", decl.get("query") or "", re.I))
             writes[obj].append((rel, pass_idx, op, parts, written_columns(decl, headers), rows,
-                                skip))
+                                reach))
     return writes
 
 
@@ -773,6 +749,12 @@ def lookup_columns(values: Dict[str, str]) -> Dict[str, Set[str]]:
         if rel:
             out[rel].add(col)
     return out
+
+
+def lookup_reach(cols: Set[str], updated: Dict[str, bool]) -> Optional[bool]:
+    """The reach (see `Write`) of a lookup written through these columns."""
+    found = [updated[c] for c in cols if c in updated]
+    return all(found) if found else None
 
 
 def set_columns(values: Dict[str, str], cols: Set[str]) -> Set[str]:
@@ -814,8 +796,15 @@ def shared_conflicts(root: Path = SFDMU) -> Dict[Tuple[str, str, str, str], str]
     Name, by Code) reach the same record. The order shapes load in isn't known, so any
     disagreement counts.
     """
-    return _shown(_value_conflicts(root, lambda p, q: shape_of(p) != shape_of(q), side_of,
-                                   lambda p, c: True))
+    return shared_records(root)[0]
+
+
+def shared_records(root: Path = SFDMU) -> Tuple[Dict[tuple, str], Dict[tuple, str]]:
+    """(`shared_conflicts`, the differences where one plan yields), both in the same form. A plan
+    yields on a field it only creates when the other plan updates it on every load."""
+    seen, yielded = _value_conflicts(root, lambda p, q: shape_of(p) != shape_of(q), side_of,
+                                     lambda p, c: True)
+    return _shown(seen.items()), _shown((k, v) for k, v in yielded.items() if k not in seen)
 
 
 def side_of(plan_rel: str) -> Optional[str]:
@@ -835,19 +824,20 @@ def intra_shape_conflicts(root: Path = SFDMU) -> Dict[Tuple[str, str, str], str]
     it (qb/ja loads over a qb org); another shape's or locale's records don't count. Two
     top-level plans load into every shape's org, so any plan's record counts for them.
     """
-    return _shown(_value_conflicts(
+    seen, yielded = _value_conflicts(
         root, lambda p, q: p != q and shape_of(p) == shape_of(q) and locale_of(p) == locale_of(q),
         lambda rel: rel, lambda p, c: locale_of(p) == COMMON
         or locale_of(c) in (locale_of(p), COMMON)
-        or (shape_of(c) == shape_of(p) and locale_of(c).endswith("/en-US"))), by_pair=False)
+        or (shape_of(c) == shape_of(p) and locale_of(c).endswith("/en-US")))
+    return _shown([*seen.items(), *yielded.items()], by_pair=False)
 
 
-def _shown(seen, by_pair: bool = True) -> Dict[tuple, str]:
+def _shown(items, by_pair: bool = True) -> Dict[tuple, str]:
     """{(object, record key, field[, "a|b"]): "a=[...]; b=[...]"}. Cross-shape conflicts stay one
     entry per pair of shapes that disagree, so a pair that agrees today fails once it drifts, though
     another pair still differs on that field (todo 340). Intra-shape ones are merged per field."""
     merged: Dict[tuple, Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))
-    for (obj, key, field, pair), by_label in seen.items():
+    for (obj, key, field, pair), by_label in items:
         ident = (obj, key, field, pair) if by_pair else (obj, key, field)
         for name, values in by_label.items():
             merged[ident][name] |= values
@@ -858,29 +848,35 @@ def _shown(seen, by_pair: bool = True) -> Dict[tuple, str]:
 def _value_conflicts(root: Path, paired, label, creates_for):
     """The comparison behind `shared_conflicts` and `intra_shape_conflicts`, for plan pairs
     `paired(p, q)` selects, with each side's values filed under `label(plan)`. A record plan C
-    creates exists for a pair loading plan P when `creates_for(P, C)`. Keyed by (object, record
-    key, field, "a|b"), the two labels that disagree."""
+    creates exists for a pair loading plan P when `creates_for(P, C)`. Returns the conflicts and the
+    differences where one plan yields (`shared_records`), each keyed by (object, record key, field,
+    "a|b"), the two labels that disagree."""
     writes = _writes(root)
     seen: Dict[Tuple[str, str, str, str], Dict[str, Set[str]]] = defaultdict(
         lambda: defaultdict(set))
+    yielded = defaultdict(lambda: defaultdict(set))
     for obj, obj_writes in writes.items():
         rels = {w[0] for w in obj_writes}
         if not any(paired(p, q) for p in rels for q in rels):
             continue
         records = plan_records(obj, obj_writes)
-        created_by = [(rel, r[i]) for rel, (_, r, c) in records.items() for i in c]
+        created_by = [(rel, r[i]) for rel, (_, r, c, _) in records.items() for i in c]
 
-        def note(obj, key, field, p_rel, p_value, q_rel, q_value):
+        def note(obj, key, field, p_rel, p_value, p_reach, q_rel, q_value, q_reach):
             # Filed per pair of labels that disagree, so one pair's conflict can't hide
-            # another's: q3 agreeing with qb on a rate isn't covered by mfg differing.
+            # another's: q3 agreeing with qb on a rate isn't covered by qb/ja differing.
             pair = "|".join(sorted({label(p_rel), label(q_rel)}))
-            seen[(obj, key, field, pair)][label(p_rel)].add(p_value)
-            seen[(obj, key, field, pair)][label(q_rel)].add(q_value)
+            # One plan only creates the field and the other always updates it: the updater's value
+            # stands in either order.
+            found = (yielded if {p_reach, q_reach} == {None, True} else seen)[(obj, key, field, pair)]
+            found[label(p_rel)].add(p_value)
+            found[label(q_rel)].add(q_value)
 
-        def compare(p_rel, p_key, p_values, q_rel, q_values, key):
+        def compare(p_rel, p_key, p_values, p_updated, q_rel, q_values, q_updated, key):
             for field in set(p_values) & set(q_values) - set(p_key):
                 if p_values[field] != q_values[field]:
-                    note(obj, key, field, p_rel, p_values[field], q_rel, q_values[field])
+                    note(obj, key, field, p_rel, p_values[field], p_updated.get(field),
+                         q_rel, q_values[field], q_updated.get(field))
             # A lookup both write through different parent keys (one
             # by AccountingCode, the other by Name) can't be compared field by field; whether they
             # name the same parent isn't known offline, so it counts. One that one shape sets
@@ -901,10 +897,11 @@ def _value_conflicts(root: Path, paired, label, creates_for):
                     field = f"{rel} (different parent keys)"
                 shown = [", ".join(f"{c}={values[c]}" for c in sorted(cols)) or "cleared"
                          for values, cols in ((p_values, p_set), (q_values, q_set))]
-                note(obj, key, field, p_rel, shown[0], q_rel, shown[1])
+                note(obj, key, field, p_rel, shown[0], lookup_reach(p_rels[rel], p_updated),
+                     q_rel, shown[1], lookup_reach(q_rels[rel], q_updated))
 
-        for p_rel, (p_key, p_records, _) in records.items():
-            for q_rel, (q_key, q_records, q_created) in records.items():
+        for p_rel, (p_key, p_records, _, p_updated) in records.items():
+            for q_rel, (q_key, q_records, q_created, q_updated) in records.items():
                 if not paired(p_rel, q_rel):
                     continue
                 # Q's record exists if Q creates it or a plan that loads with P does (Q may only
@@ -917,7 +914,8 @@ def _value_conflicts(root: Path, paired, label, creates_for):
                     ident = key_of(q_values, p_key)
                     p_values = p_records.get(ident) if ident else None
                     if p_values is not None:
-                        compare(p_rel, p_key, p_values, q_rel, q_values, ";".join(ident))
+                        compare(p_rel, p_key, p_values, p_updated[ident],
+                                q_rel, q_values, q_updated[q_ident], ";".join(ident))
                 # Through another plan's created record, so Updates keyed differently (one by
                 # Name, one by Code) still meet on the record they both reach. A record P or Q
                 # creates itself is covered above.
@@ -928,8 +926,9 @@ def _value_conflicts(root: Path, paired, label, creates_for):
                     p_values = p_records.get(p_ident) if p_ident else None
                     q_values = q_records.get(q_ident) if q_ident else None
                     if p_values is not None and q_values is not None:
-                        compare(p_rel, p_key, p_values, q_rel, q_values, ";".join(p_ident))
-    return seen
+                        compare(p_rel, p_key, p_values, p_updated[p_ident],
+                                q_rel, q_values, q_updated[q_ident], ";".join(p_ident))
+    return seen, yielded
 
 
 def cross_shape_deletes(root: Path = SFDMU) -> Dict[Tuple[str, str], str]:
@@ -958,16 +957,16 @@ def cross_shape_deletes(root: Path = SFDMU) -> Dict[Tuple[str, str], str]:
 
 def case_collisions(root: Path = SFDMU) -> Dict[Tuple[str, str], str]:
     """{(object, lowercased key): description} for keys two shapes create that differ only in
-    case (mfg's `Warranty` against q3's `WARRANTY`). SFDMU matches case-sensitively, so the
+    case (`Warranty` against `WARRANTY`). SFDMU matches case-sensitively, so the
     second load inserts a near-duplicate record, or the platform rejects it as a duplicate."""
     keys: Dict[Tuple[str, str], Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))
     for obj, obj_writes in _writes(root).items():
         records = plan_records(obj, obj_writes)
-        for p_rel, (p_key, p_records, p_created) in records.items():
+        for p_rel, (p_key, p_records, p_created, _) in records.items():
             folded = defaultdict(set)
             for ident in p_created:
                 folded[tuple(v.lower() for v in ident)].add(ident)
-            for q_rel, (q_key, q_records, q_created) in records.items():
+            for q_rel, (q_key, q_records, q_created, _) in records.items():
                 if shape_of(p_rel) == shape_of(q_rel):
                     continue
                 # Matched along P's key, as P's load would match Q's record (see
@@ -1000,7 +999,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         lookups, used = lookup_findings(root)
         parent_keys = parent_key_findings(root)
-        conflicts = shared_conflicts(root)
+        conflicts, yields = shared_records(root)
         intra = intra_shape_conflicts(root)
         cases = case_collisions(root)
         deletes = cross_shape_deletes(root)
@@ -1064,6 +1063,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.list:
         for (obj, key, field, pair), shown in sorted(conflicts.items()):
             print(f"known: ({obj!r}, {key!r}, {field!r}, {pair!r}),  # {shown}")
+        for (obj, key, field, pair), shown in sorted(yields.items()):
+            print(f"yields: {obj} '{key}' {field} between {pair.replace('|', ' and ')} ({shown}): one plan "
+                  f"only creates the record, so the other's value stands")
         for (obj, key, field), shown in sorted(intra.items()):
             print(f"known intra: ({obj!r}, {key!r}, {field!r}),  # {shown}")
     failed = bool(lookups or parent_keys or bad_filters or new or stale or new_intra or stale_intra
@@ -1071,7 +1073,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                   or stale_cases or new_deletes or stale_deletes or new_unkeyed or stale_unkeyed)
     print(f"{len(lookups)} unresolvable `$$` lookup(s); {len(parent_keys)} "
           f"unusable parent key(s); {len(conflicts)} shared conflict(s), "
-          f"{len(new)} new, {len(stale)} stale; {len(intra)} intra-shape conflict(s), "
+          f"{len(new)} new, {len(stale)} stale, {len(yields)} yielded; {len(intra)} intra-shape conflict(s), "
           f"{len(new_intra)} new, {len(stale_intra)} stale; {len(cases)} case-only key collision(s), "
           f"{len(new_cases)} new, {len(stale_cases)} stale; {len(deletes)} cross-shape "
           f"delete(s), {len(new_deletes)} new, {len(stale_deletes)} stale; {len(unkeyed)} "

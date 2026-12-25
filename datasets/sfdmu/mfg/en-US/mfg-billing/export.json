@@ -46,7 +46,7 @@
           "excluded": false
         },
         {
-          "query": "SELECT BillingPolicyId, BillingPolicy.Name, CurrencyIsoCode, Description, IsMilestoneBilling, ExcludeFromBilling, LegalEntityId, LegalEntity.Name, Name, Status FROM BillingTreatment",
+          "query": "SELECT BillingPolicyId, BillingPolicy.Name, CanChangeBillingFrequency, CurrencyIsoCode, Description, IsMilestoneBilling, ExcludeFromBilling, LegalEntityId, LegalEntity.Name, Name, Status FROM BillingTreatment",
           "operation": "Upsert",
           "externalId": "Name",
           "skipExistingRecords": true,
@@ -94,7 +94,7 @@
       "name": "Third Pass - Set DefaultBillingTreatmentId on BillingPolicy",
       "objects": [
         {
-          "query": "SELECT BillingPolicyId, BillingPolicy.Name, LegalEntityId, LegalEntity.Name, Name, Status FROM BillingTreatment WHERE Status = 'Draft'",
+          "query": "SELECT BillingPolicyId, BillingPolicy.Name, CanChangeBillingFrequency, LegalEntityId, LegalEntity.Name, Name, Status FROM BillingTreatment WHERE Status = 'Draft'",
           "operation": "Update",
           "externalId": "Name",
           "excluded": false

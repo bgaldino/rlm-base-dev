@@ -21,7 +21,8 @@
     {
       "query": "SELECT ConversionFactor, Description, Id, Name, RoundingMethod, Scale, Sequence, Status, Type, UnitCode, UnitOfMeasureClassId FROM UnitOfMeasure ORDER BY UnitCode ASC",
       "operation": "Upsert",
-      "externalId": "UnitCode"
+      "externalId": "UnitCode",
+      "skipExistingRecords": true
     },
     {
       "query": "SELECT Code, DataType, DefaultHelpText, DefaultValue, Description, DeveloperName, Id, IsActive, IsRequired, Label, Name, PicklistId, SourceSystemIdentifier, UnitOfMeasureId, ValueDescription FROM AttributeDefinition ORDER BY Code ASC",

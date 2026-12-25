@@ -22,7 +22,7 @@ Live guard: `cci task run validate_multicurrency_rates`.
 ## Refreshing exchange rates in the plans
 
 qb/en-US qb-pricing's `CurrencyType.csv` is the rate table for
-the USD-corporate shapes that share a currency with qb (q3 shares it), so refresh it there and copy
+the USD-corporate shapes that share a currency with qb (q3 and mfg), so refresh it there and copy
 the shared rates. qb/ja's is JPY-corporate (USD 0.00663): never point the task's `csv_path` at it, as it
 would write USD-based rates into a JPY-based table.
 
@@ -33,7 +33,12 @@ would write USD-based rates into a JPY-based table.
    `python scripts/expand_currency_pricing_data.py --plan datasets/sfdmu/q3/en-US/q3-pricing --currencies AUD,CAD,CHF,EUR,GBP,JPY --apply`.
    Review the diff: the script also creates six-currency rows for q3's six USD-only entries and for
    its adjustment, tier and derived-price rows, which carry USD only today.
-4. To bring a built org in line, reload the regenerated plans (`CurrencyType` and `PricebookEntry` are
+4. Copy qb-pricing's `CurrencyType.csv` over `mfg-pricing/CurrencyType.csv` (the same seven currencies), then
+   `python scripts/expand_currency_pricing_data.py --plan datasets/sfdmu/mfg/en-US/mfg-pricing --existing-only --apply`.
+   `--existing-only` rewrites the rows the plan already has: one mfg product is priced in other currencies, and
+   without the option the script adds rows for every other product.
+5. Run `python tests/test_currency_prices.py`: every price in another currency must follow the USD price and the rate.
+6. To bring a built org in line, reload the regenerated plans (`CurrencyType` and `PricebookEntry` are
    `Upsert`, so the rows update in place), then refresh the pricing decision tables:
    `cci task run refresh_dt_default_pricing --org <cci_alias>` and
    `cci task run refresh_dt_pricing_discovery --org <cci_alias>` (or `cci flow run
@@ -43,7 +48,6 @@ would write USD-based rates into a JPY-based table.
    describes, then run `cci task run check_decision_table_freshness --org
    <cci_alias>`: no pricing table should be Stale (a "Not comparable" table isn't a failure). `cci task run update_currency_rates` changes only the org's
    `CurrencyType` rates (fetched live again, not read from the CSV) and leaves its prices stale; without
-   `-o iso_codes` it patches every active non-corporate currency, including q3's own and mfg's.
+   `-o iso_codes` it patches every active non-corporate currency, q3's own included.
 
-Prices in a currency follow its rate, so never change one without the other. mfg keeps its own rates
-until it is aligned separately.
+Prices in a currency follow its rate, so never change one without the other.
