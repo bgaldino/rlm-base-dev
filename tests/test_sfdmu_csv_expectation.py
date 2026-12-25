@@ -107,25 +107,19 @@ _FIXTURE_NONUNIQUE_ALLOWLIST = {
 
 
 def allowlisted_issues(*args, **kwargs):
-    """`deferral_issues` with `_FIXTURE_NONUNIQUE_ALLOWLIST` in place of the shipped allowlist."""
+    """`issues_at` with `_FIXTURE_NONUNIQUE_ALLOWLIST` in place of the shipped allowlist."""
     saved = V.SFDMUValidator._KNOWN_NONUNIQUE_SINGLE_FIELD_KEY_PATHS
     V.SFDMUValidator._KNOWN_NONUNIQUE_SINGLE_FIELD_KEY_PATHS = _FIXTURE_NONUNIQUE_ALLOWLIST
     try:
-        return deferral_issues(*args, **kwargs)
+        return issues_at(*args, **kwargs)
     finally:
         V.SFDMUValidator._KNOWN_NONUNIQUE_SINGLE_FIELD_KEY_PATHS = saved
 
 
-def deferral_issues(rel_plan_dir, passes, root_files, severity=None):
-    """Run the validator END-TO-END with the plan materialized at its real
-    `datasets/sfdmu/<rel_plan_dir>` location, so `_is_deferred_empty_csv_plan` (which
-    resolves each CSV against `sfdmu_base`) actually fires.
-
-    `issues()` cannot exercise the deferral: it writes under a temp `.../plan` dir outside
-    `sfdmu_base`, so the predicate always returns False there and the header-only check runs
-    unconditionally. Without this helper, moving the no-header check below the deferral would
-    leave every group green — the exact interaction pinned here (deferral suppresses
-    header-only, but NOT no-header, and only for enumerated files).
+def issues_at(rel_plan_dir, passes, root_files, severity=None):
+    """Like `issues()`, with the plan at its real `datasets/sfdmu/<rel_plan_dir>` location, for the
+    exemptions that are keyed on a plan-relative path (`_known_nonunique_signature`). `issues()`
+    writes outside `sfdmu_base`, where no path ever matches.
     """
     with tempfile.TemporaryDirectory() as td:
         plan = pathlib.Path(td) / "datasets" / "sfdmu" / rel_plan_dir
@@ -1454,7 +1448,7 @@ SINGLE_FIELD_KEY_UNIQUENESS = [
     # Pack 194 removed the last shipped duplicate, so the shipped allowlist is empty and the old
     # RatingFrequencyPolicy collision now fires like any other.
     ("the shipped allowlist exempts nothing: the old RatingFrequencyPolicy duplicate fires HIGH",
-     True, [i for i in deferral_issues(
+     True, [i for i in issues_at(
          "q3/en-US/q3-rating",
          [[{"query": "SELECT Id, RatingPeriod FROM RatingFrequencyPolicy", "operation": "Upsert",
             "externalId": "RatingPeriod"}]],
@@ -1918,12 +1912,20 @@ HEADER_ONLY_CSV_REPORTED = [
                                   "operation": "Upsert", "externalId": "JournalEntryRuleName"}]],
                                {"GeneralLedgerJrnlEntryRule.csv": "Id,JournalEntryRuleName\n"})
             if "header row but 0 data rows" in i]),
+    # Four mfg files were exempt by path until the last of them went (todo 162).
+    ("no plan location is exempt: a header-only CSV under mfg fires HIGH too",
+     True, [i for i in issues_at(
+         "mfg/en-US/mfg-guidedselling",
+         [[{"query": "SELECT Id, Name FROM AssessmentQuestionSet", "operation": "Upsert",
+            "externalId": "Name"}]], {"AssessmentQuestionSet.csv": "Id,Name\n"},
+         severity=V.Severity.HIGH)
+         if "header row but 0 data rows" in i]),
 ]
 
 # Two empty shapes csv.reader does NOT surface as StopIteration, both flagged by Copilot on #427:
 #   1. A whitespace/newline-only file yields an empty (all-blank) first record, so it is a
-#      no-header file, not a header-only one — it must report the no-header CRITICAL (and BEFORE
-#      the family deferral), never be mistaken for the deferrable header-only shape.
+#      no-header file, not a header-only one — it must report the no-header CRITICAL, never be
+#      mistaken for the header-only shape.
 #   2. csv.reader yields [] for a blank line, so a trailing newline / blank separator row must
 #      NOT be counted as data — else `Id,Name\n\n` shows a phantom data row and slips the check.
 NO_HEADER_AND_BLANK_ROWS_DETECTED = [
@@ -1937,7 +1939,7 @@ NO_HEADER_AND_BLANK_ROWS_DETECTED = [
                                  "externalId": "Name"}]], {"Widget__c.csv": "   \n"},
                               severity=V.Severity.CRITICAL)
             if "no header row" in i]),
-    ("...and it is NOT mis-reported as the deferrable header-only shape — control",
+    ("...and it is NOT mis-reported as the header-only shape — control",
      False, [i for i in issues([[{"query": "SELECT Id, Name FROM Widget__c", "operation": "Upsert",
                                   "externalId": "Name"}]], {"Widget__c.csv": "\n"})
             if "header row but 0 data rows" in i]),
@@ -1946,56 +1948,6 @@ NO_HEADER_AND_BLANK_ROWS_DETECTED = [
                                  "externalId": "Name"}]], {"Widget__c.csv": "Id,Name\n\n\n"},
                               severity=V.Severity.HIGH)
             if "header row but 0 data rows" in i]),
-]
-
-# The `mfg` plan tree carries 3 live header-only CSVs (mfg-guidedselling never-populated stubs), all deferred until the mfg re-seed (pack 162). The q3-billing and q3-dro entries left
-# the list in todo 210. The deferral is ENUMERATED by exact plan-relative path
-# (not family-wide, per the Codex #427 finding): it protects the priority `qb` datasets AND still
-# fires on a new object or a currently-populated mfg CSV later truncated to its header. Tested on
-# the method directly: the synthetic-plan harness writes under a temp dir outside `sfdmu_base`, so
-# it can't reach the path predicate.
-_DEFER_V = V.SFDMUValidator(base_dir=str(REPO))
-DEFERRED_PLAN_SKIP = [
-    ("an enumerated mfg header-only CSV is deferred — not flagged",
-     True, _DEFER_V._is_deferred_empty_csv_plan(
-         REPO / "datasets/sfdmu/mfg/en-US/mfg-guidedselling/AssessmentQuestionAssignment.csv")),
-    ("an enumerated mfg header-only CSV is deferred too",
-     True, _DEFER_V._is_deferred_empty_csv_plan(
-         REPO / "datasets/sfdmu/mfg/en-US/mfg-guidedselling/AssessmentQuestionSet.csv")),
-    ("a qb plan tree is NOT deferred — the priority datasets are still checked",
-     False, _DEFER_V._is_deferred_empty_csv_plan(
-         REPO / "datasets/sfdmu/qb/en-US/qb-pricing/CostBook.csv")),
-    # The whole point of enumerating: a NON-enumerated file in a deferred plan is still checked, so
-    # a new object or a currently-populated CSV later truncated to its header is NOT masked.
-    ("a NON-enumerated file in a deferred mfg plan is NOT exempt — new/truncated data still fires",
-     False, _DEFER_V._is_deferred_empty_csv_plan(
-         REPO / "datasets/sfdmu/mfg/en-US/mfg-guidedselling/AssessmentQuestion.csv")),
-]
-
-# End-to-end (not predicate-in-isolation, per the Codex #427 coverage finding): the deferral must
-# actually fire through validate_dataset when a plan sits at its real datasets/sfdmu location, and
-# must suppress ONLY the header-only finding — a no-header (whitespace-only) file in the same
-# enumerated plan stays CRITICAL, and a non-enumerated sibling still fires HIGH. Moving the
-# no-header check below the deferral (the regression this pins) would flip case 2 from present to
-# absent.
-_DEFERRED_PLAN = "mfg/en-US/mfg-guidedselling"
-DEFERRAL_END_TO_END = [
-    ("an enumerated mfg header-only CSV is suppressed end-to-end through validate_dataset",
-     False, [i for i in deferral_issues(
-         _DEFERRED_PLAN, [[{"query": "SELECT Id, Name FROM AssessmentQuestionSet", "operation": "Upsert",
-                  "externalId": "Name"}]], {"AssessmentQuestionSet.csv": "Id,Name\n"})
-         if "header row but 0 data rows" in i]),
-    ("...but a no-header (whitespace-only) CSV for that same enumerated object is STILL Critical "
-     "— the deferral does not cover the no-header shape",
-     True, [i for i in deferral_issues(
-         _DEFERRED_PLAN, [[{"query": "SELECT Id, Name FROM AssessmentQuestionSet", "operation": "Upsert",
-                  "externalId": "Name"}]], {"AssessmentQuestionSet.csv": "\n"})
-         if "no header row" in i]),
-    ("...and a NON-enumerated header-only sibling in the same deferred plan still fires HIGH",
-     True, [i for i in deferral_issues(
-         _DEFERRED_PLAN, [[{"query": "SELECT Id, Name FROM AssessmentQuestion", "operation": "Upsert",
-                  "externalId": "Name"}]], {"AssessmentQuestion.csv": "Id,Name\n"})
-         if "header row but 0 data rows" in i]),
 ]
 
 MALFORMED_EXTERNAL_ID_NOT_DOUBLE_REPORTED = [
@@ -2438,11 +2390,6 @@ def main() -> int:
                  ("a header-only (0-row) CSV for a non-allowlisted object is reported HIGH, "
                   "not silently passed",
                   HEADER_ONLY_CSV_REPORTED),
-                 ("the deferred mfg plan files skip the header-only check; qb is still checked",
-                  DEFERRED_PLAN_SKIP),
-                 ("the deferral fires end-to-end and covers only header-only, not no-header, "
-                  "and only for enumerated files",
-                  DEFERRAL_END_TO_END),
                  ("no-header (whitespace-only) files and blank data rows are detected, "
                   "not mistaken for header-only or counted as data",
                   NO_HEADER_AND_BLANK_ROWS_DETECTED),

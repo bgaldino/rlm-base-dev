@@ -153,6 +153,7 @@ class SFDMUValidator:
         "ProductDecompEnrichmentRule",
         "ProductComponentGrpOverride",
         "ProductRelComponentOverride",
+        "OmniProcessAsmtQuestionVer",   # mfg-guidedselling: its $comment says why
         "UnitOfMeasureClass",           # mfg-pcm: none of its units has a class
     }
 
@@ -179,32 +180,12 @@ class SFDMUValidator:
         "ProductRampSegment",
     }
 
-    # Frozen snapshot of the header-only CSVs currently shipping under the deprioritized
-    # `mfg` plan family (todo pack 162). These are DEFERRED — not real placeholders — until
-    # the mfg re-seed: they are never-populated stubs. The q3 entries left this list in todo
-    # 210, when q3-billing and q3-dro were cut down to their product mappings. The priority
-    # datasets are the `qb` series (verified clean of this shape, 0 findings).
-    #
-    # Enumerated by EXACT plan-relative path (relative to datasets/sfdmu), deliberately NOT
-    # by family prefix: a family-wide skip would also silently swallow a NEWLY added mfg
-    # object, or one of these plans' currently-POPULATED CSVs later truncated to its header
-    # (e.g. mfg-guidedselling/AssessmentQuestion.csv) — exactly the data-loss shape this
-    # check exists to catch. Only these specific files are exempt; anything else still
-    # produces the gating HIGH. Regenerate the set from the live tree (validator findings
-    # with this deferral disabled), and delete entries as each plan is re-seeded.
-    _DEFERRED_EMPTY_CSV_PATHS = frozenset({
-        "mfg/en-US/mfg-guidedselling/AssessmentQuestionAssignment.csv",
-        "mfg/en-US/mfg-guidedselling/AssessmentQuestionSet.csv",
-        "mfg/en-US/mfg-guidedselling/AssessmentQuestionSetConfig.csv",
-    })
-
     def _report_empty_csv_no_header(self, result, obj_name: str, csv_path: Path,
                                     pass_prefix: str) -> None:
         """Report a CSV with no usable header row — a 0-byte file (StopIteration) or a
         whitespace/newline-only file (csv.reader yields an empty/all-blank first record).
-        HIGH for an allowlisted object, CRITICAL otherwise. NOT subject to the family
-        deferral: a no-header file is a stronger defect than a header-only one, and the
-        deferral covers only the header-only finding."""
+        HIGH for an allowlisted object, CRITICAL otherwise: a no-header file is a stronger
+        defect than a header-only one, which `_validate_csv_file` reports."""
         if obj_name in self.KNOWN_EMPTY_CSV_OBJECTS:
             result.add_issue(Issue(
                 severity=Severity.HIGH,
@@ -219,22 +200,6 @@ class SFDMUValidator:
                 message=f"{pass_prefix}CSV file is completely empty (no header row)",
                 file_path=self._make_relative_path(csv_path)
             ))
-
-    def _is_deferred_empty_csv_plan(self, csv_path: Path) -> bool:
-        """True if csv_path is one of the enumerated known-empty mfg CSVs deferred
-        pending the mfg re-seed (pack 162 / _DEFERRED_EMPTY_CSV_PATHS). Matched by
-        EXACT path relative to datasets/sfdmu, so only those specific files are exempt —
-        a new object, or a currently-populated sibling in the same plan later truncated to
-        its header, still produces the gating HIGH.
-
-        Scope note: this defers ONLY the header-only-CSV finding. A deferred plan's CSV that
-        is a completely empty (no-header) file, or one missing a `$$` composite-key column,
-        still fires — those checks are not part of this deferral."""
-        try:
-            rel = csv_path.resolve().relative_to(self.sfdmu_base.resolve()).as_posix()
-        except (ValueError, AttributeError):
-            return False
-        return rel in self._DEFERRED_EMPTY_CSV_PATHS
 
     # Frozen snapshot of the single-field-externalId CSVs whose key values are NOT unique in the
     # tree TODAY (todo pack 116, the guard that found them). The single-field uniqueness check is
@@ -2084,9 +2049,7 @@ class SFDMUValidator:
                 # A whitespace/newline-only file does NOT raise StopIteration — csv.reader
                 # yields an empty (or all-blank) first record, so `headers` normalizes to
                 # all-empty here. That is still a no-header file: report it exactly like the
-                # StopIteration case above, and BEFORE the family deferral, so the no-header
-                # guarantee holds for mfg too (the deferral covers only the header-only
-                # finding, a strictly weaker signal).
+                # StopIteration case above.
                 if not any(h for h in headers):
                     self._report_empty_csv_no_header(result, obj_name, csv_path, pass_prefix)
                     return
@@ -2112,17 +2075,11 @@ class SFDMUValidator:
                 # lost its data rows (bad export, or a file truncated to just its header) passed
                 # validation cleanly. Mirror the severity split:
                 #   - allowlisted object → benign (this IS the expected placeholder state), DEBUG only.
-                #   - enumerated deferred mfg file → this finding only is skipped (see
-                #     _DEFERRED_EMPTY_CSV_PATHS; other empty/key checks still fire, and a new
-                #     or newly-truncated file in the same plan is NOT exempt).
                 #   - any other object   → HIGH. Not CRITICAL: a present header is a weaker failure
                 #     signal than the completely-empty (no-header) file, which stays CRITICAL.
                 if data_row_count == 0:
                     if obj_name in self.KNOWN_EMPTY_CSV_OBJECTS:
                         self.log(f"  Object {obj_name} has 0 data rows (known placeholder)", level="DEBUG")
-                    elif self._is_deferred_empty_csv_plan(csv_path):
-                        self.log(f"  {obj_name} has 0 data rows in a deferred plan tree "
-                                 "(pending the mfg re-seed) — not flagged", level="DEBUG")
                     else:
                         result.add_issue(Issue(
                             severity=Severity.HIGH,
