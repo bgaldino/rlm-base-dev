@@ -73,6 +73,9 @@ exported win, and one invalid line rejects the whole file with a warning.
 - `tests/build_harness/test_tui_launcher.py` - `tui-cci` launcher behavior
 - `tests/build_harness/test_tui_runner.py` - TUI build runner wiring and flag-group parser behavior
 - `tests/build_harness/test_harness_cli.py` - run/resume/report/prune/profiles CLI guardrails and path safety
+- `tests/build_harness/test_snapshot_runs.py` - `run --snapshot`, and what `prepare_snapshot_org` must repair
+- `tests/build_harness/test_dotenv_local.py` - reading `.env.local`
+- `tests/build_harness/test_pde_build_script.py` - `scripts/build_pde_dev_r1.sh`: options, stop signals, the revert, and the two PDE profiles
 
 Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock subprocesses for TUI runner coverage instead of creating real orgs.
 

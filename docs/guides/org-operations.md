@@ -126,10 +126,11 @@ names the run id and the new org's alias.
 Use `ent-default` unless you need Developer Edition (`dev-default`); the scenarios are in
 `scripts/build_harness/scenarios.json` and [`orgs/README.md`](../../orgs/README.md) compares
 the shapes. The `orgs/internal/` shapes pin a Salesforce instance that a typical
-Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
+Dev Hub cannot create orgs on; do not use them unless yours can. The flow the harness runs is
 `prepare_rlm_org`. After the build ends, [verify the org](#verify-your-org).
 
-**The org lasts one day.** Every scenario in `scenarios.json` sets `days` to `1`, and
+**The org lasts one day.** Every scenario in `scenarios.json` except the two PDE
+profiles (30) sets `days` to `1`, and
 `--keep-orgs` only stops the harness deleting the org after a successful build; it does
 not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
 raise `days` on the scenario and pass `--scenarios-file <copy>`; the
@@ -293,7 +294,7 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 ```
 
 A kept org still expires after its scenario's `days` (1 in the shipped
-`scenarios.json`); for a longer-lived org pass `--scenarios-file` with a copy that sets a
+`scenarios.json`, 30 for the PDE profiles); for a longer-lived org pass `--scenarios-file` with a copy that sets a
 larger `days`.
 
 For a demo or a test run, an org made from a snapshot of an earlier build is much faster than a

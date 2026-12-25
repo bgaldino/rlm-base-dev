@@ -101,7 +101,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | knowledge → workstation | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
 | Reach an org through the Salesforce MCP Server connector (`references/mcp-door.md`), or stand up / inspect / debug the build's MCP surface (hosted + custom servers, ECA, proxy) | MCP Integration | knowledge → build | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
 | Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build | Overlay Pack | knowledge → build | [overlay-pack/SKILL.md](overlay-pack/SKILL.md) |
-| Build a PDE (or other org type) via runtime-only feature-flag overrides | PDE Org Build | build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
+| Build a PDE org through the build harness, or resume an interrupted one | PDE Org Build | build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/references/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | knowledge → build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and the platform's schema definitions | Schema Validation | workstation → build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
