@@ -268,7 +268,7 @@ The PCM APIs provide direct catalog access with standard REST semantics (GET/POS
   - `setting` (Object, Required): Object containing the setting details:
     - `defaultLanguage` (String, Required): Default language for the API.
     - `supportedLanguages` (String[], Required): List of supported language locales for indexing.
-    - `productsGrouping` (String, Optional): Product grouping behavior — the dev-guide example sends `GROUPING_VARIATION`, while the Postman collection lists `BestMatch`, `VariationParent` and `NoGrouping` and sends `VariationParent` [Repo]; not itemized in the formal Setting Input schema and neither value confirmed live.
+    - `productsGrouping` (String, Optional): Product grouping behavior — the dev-guide example sends `GROUPING_VARIATION`, while the Postman collection lists `BestMatch`, `VariationParent` and `NoGrouping` and sends `VariationParent` [Repo]; not itemized in the formal Setting Input schema and none of these values confirmed live.
 
 ---
 

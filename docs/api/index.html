@@ -340,7 +340,7 @@ const DOMAINS = {
             desc:'Update global product index settings.',
             query:[{name:'settingId',desc:'(String, Required) ID of the setting to update the details for. Passed as a request parameter — the path /connect/pcm/index/setting has no path placeholder. No source for the value is known: the GET on the same path returns no id, and an empty settingId returned 500 PCM_INDEX_AND_SEARCH_5001 with the setting unchanged [Measured: 2026-12-24, 264, Enterprise scratch build].'}],
             fields:[
-              {name:'setting',type:'Object',req:true,desc:'Object containing the setting details: defaultLanguage (Required), supportedLanguages (Required, list of supported language locales for indexing), and productsGrouping (Optional; the dev-guide example sends GROUPING_VARIATION, while the Postman collection lists BestMatch, VariationParent and NoGrouping and sends VariationParent; not itemized in the formal schema and neither value confirmed live).'},
+              {name:'setting',type:'Object',req:true,desc:'Object containing the setting details: defaultLanguage (Required), supportedLanguages (Required, list of supported language locales for indexing), and productsGrouping (Optional; the dev-guide example sends GROUPING_VARIATION, while the Postman collection lists BestMatch, VariationParent and NoGrouping and sends VariationParent [Repo]; not itemized in the formal schema and none of these values confirmed live).'},
             ]},
         ]
       },

@@ -31,7 +31,7 @@ Before diving into the flow itself, it helps to understand the tools that power 
 
 **Python** powers the custom task classes that wrap SFDMU operations, manage context definitions, handle constraint model imports, and perform other specialized work.
 
-**Robot Framework** drives browser automation for a handful of Salesforce Setup UI configurations — mostly revenue settings switches with no Metadata API field. At least two of them, Default Catalog and Design Document Templates, can be set by a metadata deploy [Measured: 2026-12-24, 264, default Enterprise scratch]; Timeline has `enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml` [Repo]. This build still sets them in the browser.
+**Robot Framework** drives browser automation for a handful of Salesforce Setup UI configurations — mostly revenue settings switches with no Metadata API field. At least three of them can be set by a metadata deploy: Default Catalog and Design Document Templates [Measured: 2026-12-24, 264, default Enterprise scratch], which this build still sets in the browser, and Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`) [Repo], whose browser step still runs on `billing_ui` builds and skips when Timeline is already on.
 
 ---
 
