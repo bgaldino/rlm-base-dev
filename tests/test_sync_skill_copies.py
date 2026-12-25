@@ -42,7 +42,7 @@ FILES = {
     "skills/alpha/scripts/alpha_tool.py": PATHS + "from alpha_kit.core import run\n\n\nif __name__ == '__main__':\n"
                                                   "    print(run(sys.argv[1]))\n",
     "skills/alpha/scripts/alpha_kit/__init__.py": "",
-    "skills/alpha/scripts/alpha_kit/core.py": "from toy_token import token\n\n\ndef run(name):\n"
+    "skills/alpha/scripts/alpha_kit/core.py": "def run(name):\n    from toy_token import token\n"
                                               "    return 'ALPHA ' + token(name)\n",
     "skills/beta/SKILL.md": "",
     "skills/beta/scripts/beta_tool.py": PATHS + "from toy_errors import ToyError\nfrom toy_quote import quote\n\n\n"
@@ -201,13 +201,20 @@ def test_nothing_of_a_persons_is_lost():
         check("a file somebody put in _shared fails the check", run(root, "--check")[0] == 1)
         code, out, _ = run(root)
         check("a run leaves it, says so and exits 1", code == 1 and stray.exists() and "remove it yourself" in out, out)
+    with toy() as root:
+        copy = root / ALPHA_ERRORS
+        copy.write_text("# my own work\n", encoding="utf-8")
+        check("a helper copy without the generated line fails the check", run(root, "--check")[0] == 2)
+        code, _, err = run(root)
+        check("a run does not replace it", code == 2 and "toy_errors.py has no generated line" in err
+              and copy.read_text(encoding="utf-8") == "# my own work\n", err)
     with toy(sync=False) as root:
         mine = root / "skills/beta/scripts/toyReset.apex"
         mine.write_text("// mine\n", encoding="utf-8")
         before = tree(root)
         code, _, err = run(root)
         check("a whole copy never replaces a script somebody wrote, and nothing else is written first",
-              code == 2 and "not a generated copy" in err and tree(root) == before, err)
+              code == 2 and "has no generated line" in err and tree(root) == before, err)
     with toy() as root:
         copy, source = root / ALPHA_ERRORS, root / "scripts/toy_errors.py"
         copy.unlink()
@@ -221,6 +228,12 @@ def test_nothing_of_a_persons_is_lost():
         copy.unlink()
         copy.symlink_to(root / "skills/beta/scripts/_shared/toy_errors.py")
         check("so does a link to another skill's identical copy", run(root, "--check")[0] == 1)
+    for folder in ("skills/alpha", "skills/alpha/scripts"):
+        with toy() as root:
+            real = root.parent / "real"
+            (root / folder).rename(real)
+            (root / folder).symlink_to(real, target_is_directory=True)
+            check(f"a linked {folder} is refused", run(root)[0] == 2)
     with toy() as root:
         shared = root / "skills/alpha/scripts/_shared"
         shutil.rmtree(shared)
@@ -239,6 +252,8 @@ def test_cannot_run():
         ("a skill's own module with a helper's name", {"skills/beta/scripts/toy_quote.py": "x = 1\n"}, WHOLE, "toy_quote"),
         ("two sources with one name", {"docs/b/toy-data.txt": ""},
          {"docs/toy-data.txt": ("gamma",), "docs/b/toy-data.txt": ("gamma",)}, "toy-data.txt"),
+        ("a whole tool that imports a module beside it", {"scripts/ai/toy_lookup.py": "import beside\n", "scripts/ai/beside.py": ""},
+         WHOLE, "list scripts/ai/beside.py in WHOLE_FILES"),
     ]:
         with toy() as root:
             write(root, files)
@@ -246,6 +261,12 @@ def test_cannot_run():
             code, _, err = run(root, "--check", whole=whole)
             check(f"{label}: exit 2 and it is named", code == 2 and words in err and "Traceback" not in err, (code, err))
             check(f"{label}: a run writes nothing", run(root, whole=whole)[0] == 2 and tree(root) == before)
+    with toy() as root:
+        (root / "scripts/toy_token.py").rename(root / "scripts/toy_token2.py")
+        before = tree(root)
+        code, _, err = run(root)
+        check("a helper that was renamed while a skill still imports it: exit 2, and its copy stays",
+              code == 2 and "there is no scripts/toy_token.py" in err and tree(root) == before, err)
     with tempfile.TemporaryDirectory() as tmp:
         check("a folder with no skills/ is exit 2, not a pass", run(Path(tmp), "--check")[0] == 2)
 
@@ -254,9 +275,10 @@ def test_left_alone():
     with toy() as root:
         write(root, {"skills/alpha/scripts/_shared/__pycache__/toy_errors.pyc": "x", "skills/alpha/scripts/_shared/.DS_Store": "x",
                      "skills/alpha/references/x.py": "from toy_unused import x\n",
-                     "skills/alpha/scripts/rel.py": "from .toy_unused import x\nimport json\n"})
+                     "skills/alpha/scripts/rel.py": "from .toy_unused import x\nimport json\nimport beside\n",
+                     "skills/alpha/scripts/beside.py": ""})
         code, out, _ = run(root, "--check")
-        check("caches, hidden files, Python outside scripts/ and relative imports ask for nothing", code == 0, out)
+        check("caches, hidden files, Python outside scripts/, relative imports and a skill's own modules ask for nothing", code == 0, out)
 
 
 def test_the_copies_work():
@@ -295,6 +317,6 @@ def test_the_copies_work():
 
 
 if __name__ == "__main__":
-    harness = Harness("sync skill copies", expected=73)
+    harness = Harness("sync skill copies", expected=80)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

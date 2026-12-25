@@ -13,8 +13,8 @@ cannot import a module from `scripts/`. It gets a copy instead:
   `skills/<skill>/scripts/_shared/`. Nobody keeps a list.
 - **Whole files.** WHOLE_FILES names the other files a skill needs: a tool whose source stays at the
   top level, an Apex script, or the data a tool reads. A `.py` or `.apex` file is copied to the skill's
-  `scripts/`, and the helpers a `.py` file imports come with it. Any other file is data and goes to
-  `_shared/`.
+  `scripts/`, and the helpers a `.py` file imports come with it. A module beside it in its own folder does
+  not: list that one too. Any other file is data and goes to `_shared/`.
 
 A `.py` or `.apex` copy starts with a line that names its source (after a `#!` line, if there is one).
 Data has no room for a comment and is copied as it is. Every file in `_shared/` is a copy.
@@ -27,14 +27,15 @@ The script finds its helpers with these two lines before its other imports:
 Reported, one line each: MISSING, DIFFERS (the copy or its source was edited) and NOT NEEDED (nothing
 asks for it any more). Without `--check` the first two are written and a NOT NEEDED file is deleted if it
 starts with the generated line. One that does not may be somebody's own work, so it stays and the run
-exits 1.
+exits 1. For the same reason a `.py` or `.apex` file without that line is never replaced. A data copy
+cannot be told from other work, so a data file in `_shared/` with the name of a copy is replaced.
 
 Not seen: a helper imported by a name built at run time or named in a string
 (`importlib.import_module("sf_errors")`).
 
 Exit 0 when the copies match or were written, 1 when `--check` finds a difference or a file is left for a
 person to remove, 2 when it cannot run: a script that does not parse, a skill or source that is not
-there, a copy that would replace a file somebody wrote.
+there, an import whose source is gone or not listed, a copy that would replace a script somebody wrote.
 """
 from __future__ import annotations
 
@@ -113,7 +114,7 @@ def skill_script_folders(root):
 
 def expected(root, whole_files):
     """{path of a copy: its bytes} for every copy the skills need."""
-    helpers = {p.stem for p in (root / "scripts").glob("*.py")} - {"__init__"}
+    helpers = {p.stem for p in (root / "scripts").glob("*.py")}
     folders = skill_script_folders(root)
     for source, skills in whole_files.items():
         for name in skills:
@@ -122,17 +123,26 @@ def expected(root, whole_files):
     want = {}
     for skill, scripts in folders.items():
         sources = [source for source, skills in whole_files.items() if skill in skills]
-        todo = [root / source for source in sources if source.endswith(".py")]
-        copied = {path.stem for path in todo}
+        whole = [root / source for source in sources if source.endswith(".py")]
+        copied = {path.stem for path in whole}
         own = [p for p in files_in(scripts) if p.relative_to(scripts).parts[0] != SHARED and not is_marked(p)]
         # What this skill's scripts can import by plain name from their own folder.
         own_names = {Path(p.relative_to(scripts).parts[0]).stem for p in own if p.suffix == ".py"}
-        todo += [p for p in own if p.suffix == ".py"]
+        todo = whole + [p for p in own if p.suffix == ".py"]
         needed = set()
         while todo:
             path = todo.pop()
             for name in imported(path):
-                if name not in helpers or name in needed or name in copied:
+                if name in needed or name in copied:
+                    continue
+                if name not in helpers:
+                    # Another package, unless one of these says that a file of ours is missing.
+                    if (scripts / SHARED / f"{name}.py").exists():
+                        raise CopyError(f"{path.relative_to(root)} imports {name}, which is in the skill's "
+                                        f"{SHARED}/ folder, but there is no scripts/{name}.py")
+                    if path in whole and (path.parent / f"{name}.py").is_file():
+                        raise CopyError(f"{path.relative_to(root)} imports {name} from its own folder; list "
+                                        f"{(path.parent / name).relative_to(root)}.py in WHOLE_FILES too")
                     continue
                 if name in own_names:
                     raise CopyError(f"{path.relative_to(root)} imports {name}, which is both scripts/{name}.py "
@@ -142,13 +152,13 @@ def expected(root, whole_files):
         sources += [f"scripts/{name}.py" for name in sorted(needed)]
         for source in sources:
             name = Path(source).name
-            whole = source in whole_files and Path(source).suffix in COMMENT
-            target = scripts / name if whole else scripts / SHARED / name
+            script = Path(source).suffix in COMMENT
+            target = scripts / name if script and source in whole_files else scripts / SHARED / name
             if target in want:
                 raise CopyError(f"two sources of {skill} are named {name}")
-            if target.is_dir() or (whole and target.exists() and not is_marked(target)):
-                raise CopyError(f"{target.relative_to(root)} is not a generated copy; the copy of {source} "
-                                "would replace it")
+            if script and target.exists() and not target.is_symlink() and not is_marked(target):
+                raise CopyError(f"{target.relative_to(root)} has no generated line, so the copy of {source} "
+                                "does not replace it; move or remove it")
             want[target] = rendered(root, source)
     return want
 
@@ -178,15 +188,14 @@ def sync(root, check, whole_files):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     for path in sorted(set(present(root)) - set(want)):
-        line = f"NOT NEEDED {path.relative_to(root)}"
-        if check:
-            left += 1
-        elif is_marked(path):
-            path.unlink()
-        else:
-            left += 1
-            line += " (it has no generated line, so it was not deleted; remove it yourself)"
+        line, marked = f"NOT NEEDED {path.relative_to(root)}", is_marked(path)
+        if not marked:
+            line += " (it has no generated line, so a run does not delete it; remove it yourself)"
         lines.append(line)
+        if check or not marked:
+            left += 1
+        else:
+            path.unlink()
     return len(want), lines, left
 
 

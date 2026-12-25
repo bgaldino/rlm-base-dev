@@ -5,7 +5,8 @@ A plugin install copies the whole repository into the harness's plugin cache, so
 from there must not write there. The rule, first match: RLM_OUTPUT_ROOT (created if missing);
 the current folder when it is not the repository or inside it; else the repository root. A clone
 run from its own root or a folder inside it writes where it always did; from any other folder,
-output goes to that folder.
+output goes to that folder. A script inside a skill folder follows skill_output_root, which adds the
+case of a skill installed without this repository and refuses to write inside a skill.
 
 Run: python tests/test_output_root.py   (stdlib only; no org, no network)
 """
@@ -152,6 +153,11 @@ def test_skill_in_a_repository():
             check(f"skill in a clone, cwd {cwd.relative_to(base)}: the clone's root", got == clone, got)
         with setting(elsewhere):
             check("skill in a clone, cwd outside: the current folder", refused(skill) == elsewhere)
+        installed = base / ".claude" / "skills" / "other"
+        installed.mkdir(parents=True)
+        (installed / "SKILL.md").touch()
+        with setting(installed):
+            check("skill in a clone, cwd in an installed skill: refused", is_refusal(refused(skill)))
         link = base / "clone" / ".claude" / "skills"
         link.mkdir(parents=True)
         (link / "demo").symlink_to(skill, target_is_directory=True)
@@ -189,8 +195,8 @@ def test_skill_installed_alone():
                 check(f"{label}, cwd inside {cwd.relative_to(skills)}: refused", is_refusal(got), got)
             with setting(skill, env=work / "out"):
                 check(f"{label}, cwd inside the skill, variable set: the variable", refused(skill) == work / "out")
-            with setting(skill, env=""):
-                check(f"{label}, an empty variable is no permission", is_refusal(refused(skill)))
+            with setting(skill, env=" "):
+                check(f"{label}, a blank variable is no permission", is_refusal(refused(skill)))
         unzipped = work / "demo"
         unzipped.mkdir()
         (work / "reports").mkdir()
@@ -203,6 +209,13 @@ def test_skill_installed_alone():
         with setting(work):
             check("a cumulusci.yml two folders up is not a clone without skills/ between them",
                   refused(unzipped) == work)
+        linked = base / "linked" / "skills"
+        linked.mkdir(parents=True)
+        (linked / "demo").symlink_to(home / "skills" / "demo", target_is_directory=True)
+        (linked / "other").mkdir()
+        (linked / "other" / "SKILL.md").touch()
+        with setting(linked / "other"):
+            check("skill reached by a link, cwd in a skill beside the link: refused", is_refusal(refused(linked / "demo")))
         # A plugin that carries skills but not this repository.
         plugin = base / "plugins" / "cache" / "y" / "2"
         (plugin / "skills" / "demo").mkdir(parents=True)
@@ -340,6 +353,6 @@ def test_verify_org_state_deleted_cwd():
 
 
 if __name__ == "__main__":
-    harness = Harness("output_root", expected=53)
+    harness = Harness("output_root", expected=55)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

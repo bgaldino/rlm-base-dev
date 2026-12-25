@@ -65,25 +65,26 @@ def skill_output_root(skill_dir: Path) -> Path:
     """Return the folder a script inside the skill at `skill_dir` should write under.
 
     `skill_dir` is the folder that holds SKILL.md. In a clone or a plugin install of this repository
-    (`cumulusci.yml` beside `skills/`) this is output_root of that repository. Anywhere else the skill
-    was installed alone, or by a plugin that does not carry this repository: RLM_OUTPUT_ROOT if set,
-    else the current folder, unless that folder is inside an installed skill (this one or one beside it)
-    or a plugin cache. Then it raises InstalledSkillOutputError, an OSError, as nothing a user should
-    keep belongs there.
+    (`cumulusci.yml` beside `skills/`) this follows output_root of that repository. Anywhere else the
+    skill was installed alone, or by a plugin that does not carry this repository, and the folder is
+    RLM_OUTPUT_ROOT if set, else the current folder.
+
+    In every install, a current folder outside this repository is refused with
+    InstalledSkillOutputError, an OSError, when it is inside this skill, inside any folder that holds a
+    SKILL.md, or inside a plugin cache: nothing a user should keep belongs there.
     """
     skill = Path(skill_dir).resolve()
-    repo = skill.parent.parent
-    if skill.parent.name == "skills" and (repo / "cumulusci.yml").is_file():
-        return output_root(repo)
+    root = skill.parent.parent
+    in_repo = skill.parent.name == "skills" and (root / "cumulusci.yml").is_file()
+    if not in_repo:
+        root = skill
     if not os.environ.get("RLM_OUTPUT_ROOT", "").strip():
         cwd = Path.cwd().resolve()
-        inside = None
-        if skill.parent in cwd.parents:
-            folder = skill.parent / cwd.relative_to(skill.parent).parts[0]
-            if folder == skill or (folder / "SKILL.md").is_file():
-                inside = folder
-        if inside or _looks_like_plugin_cache(cwd):
-            raise InstalledSkillOutputError(
-                f"{cwd} is inside {'the installed skill ' + str(inside) if inside else 'a plugin cache'}; "
-                "run the script from your own folder, or set RLM_OUTPUT_ROOT to a folder to write under")
-    return output_root(skill)
+        folders = (cwd, *cwd.parents)
+        if not (in_repo and root in folders):
+            inside = next((f for f in folders if f == skill or (f / "SKILL.md").is_file()), None)
+            if inside or _looks_like_plugin_cache(cwd):
+                raise InstalledSkillOutputError(
+                    f"{cwd} is inside {f'the skill {inside}' if inside else 'a plugin cache'}; run the script "
+                    "from your own folder, or set RLM_OUTPUT_ROOT to a folder to write under")
+    return output_root(root)
