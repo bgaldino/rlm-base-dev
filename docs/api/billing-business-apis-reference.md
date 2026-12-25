@@ -367,7 +367,7 @@ Sources: `connect-resources-collections-composite-collection-plan.md`, `connect-
 - `paymentMethodId` (String, Required — must reference a valid, active payment method)
 - `refundReason` (String, Required)
 - `currencyIsoCode` (String, Required if multi-currency is enabled — must match the credit memo's currency)
-- `refundNotes` (String, Optional)
+- `refundNotes` (String, Optional per the dev guide). An earlier live call that sent it was rejected with `JSON_PARSER_ERROR`, on an org since upgraded; unconfirmed, not remeasured as of 2026-12-24. [Open: send it on a current 264 org]
 
 Sources: `connect-resources-refund-credit-memo.md`, `connect-requests-refund-credit-memo-input.md`, `connect-responses-refund-credit-memo-output.md`, `connect-responses-refund-error-output.md`, `connect-responses-refund-application-output.md`.
 

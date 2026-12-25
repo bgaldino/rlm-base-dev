@@ -640,7 +640,7 @@ For Infinitech: their finance team requires audit trails on all price modificati
 
 ### Walkthrough
 
-1. From Setup → Package Manager → New
+1. From Setup → Package Manager → New [Help: `ind.pricing_export_and_import_your_pricing_data.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
 2. Add components (Components tab → Add → select **Procedure Plans** + recipes + decision tables + procedures)
 3. Upload package
 4. Install on target org

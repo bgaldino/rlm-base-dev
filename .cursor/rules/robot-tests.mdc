@@ -26,8 +26,10 @@ globs:
 ## Setup vs E2E — Different Purposes
 
 - `tests/setup/` = **org configuration automation** (not traditional tests).
-  These run mid-flow during `prepare_rlm_org` to toggle settings that have
-  no Metadata API equivalent. Must be idempotent.
+  These run mid-flow during `prepare_rlm_org` to set Setup page options the
+  build does not set by deploy. Some have no Metadata API field; two do (Default
+  Catalog, Design Document Templates) and are still set in the browser here.
+  Must be idempotent.
 - `tests/e2e/` = **functional tests** that validate business workflows
   after the org is provisioned. Gate with `Skip If` on feature flags.
 
