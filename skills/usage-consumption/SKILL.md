@@ -33,14 +33,15 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 ## Quick Rules
 
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
-   Getting this wrong is unrecoverable for that period.
+   Getting this wrong is unrecoverable for a period that has ended.
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
-   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. Once the
-   period has started and its end is less than one day after the run time, a run creates zero-usage summaries and
-   moves the entitlement account to the next period [Platform behaviour, traced]; that settling needs this move is `[inferred]`.
-   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch], so do not plan to settle the
-   current period early. A backdated asset's past periods are eligible at once: record their usage before the next daily
-   `RLM_OrchestrateUsageManagement` run (midnight in the org's time zone), or it closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
+   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. So use a period
+   that ended more than 3 days ago; exit `0` from `orchestrate` does not mean a period inside its wait has settled. Once a
+   period has started and its end is less than one day after the run time, a run creates zero-usage summaries and, once
+   the current period has expired, moves the usage entitlement account to the next [Platform behaviour, traced].
+   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so do not plan to settle the
+   current period early. Record a backdated asset's usage before the next daily `RLM_OrchestrateUsageManagement` run,
+   or it closes the past periods empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Orchestrate several times.** One pass does not finish the pipeline —
@@ -57,7 +58,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 
 ## DO NOT
 
-- **DO NOT** record usage after orchestrating that period (by hand or by the daily scheduled run) — a `UsageSummary` at
+- **DO NOT** record usage into an ended period after orchestrating it (by hand or by the daily run) — a `UsageSummary` at
   `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**, and the
   journals stay `Pending` forever with no error
 - **DO NOT** expect `clearUsageData.apex` to reopen a closed period. It drains the
@@ -131,7 +132,7 @@ the script does, not direct `QuoteLineItem` DML, which gives un-priced, inconsis
 sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ```
 
-`USAGE_DATE` must be in a **past** period. `MULTIPLIER` scales the declared profile —
+`USAGE_DATE` must be in a period past its wait. `MULTIPLIER` scales the declared profile —
 `1` for baseline scenarios, `3` to drive commitment exhaustion and overage.
 
 ### 3. Orchestrate
@@ -146,7 +147,7 @@ jobs. **Branch on the exit code, not on the last line of output:**
 
 | Exit | Meaning |
 |---|---|
-| `0` | Journals aggregated **and** rating jobs settled — safe to verify |
+| `0` | Journals aggregated **and** rating jobs finished — safe to verify a period past its wait |
 | `1` | Not ready: journals pending, or rating jobs still running |
 | `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded |
 | `3` | Nothing started: the class or flow it calls was not found; the output names which |
@@ -219,9 +220,9 @@ grant; a Pack product *adds* allowance and carries a grant but no commitment pol
 Do **not** start by inspecting rates. Check ordering first:
 
 1. Was usage recorded *before* that period was orchestrated (including the daily
-   scheduled run of `RLM_OrchestrateUsageManagement`)? If not, the period is
-   unrecoverable — pick a different period.
-2. Was `USAGE_DATE` in a **past** period?
+   scheduled run of `RLM_OrchestrateUsageManagement`)? If not, a period that
+   has ended is unrecoverable — pick a different one.
+2. Was `USAGE_DATE` in a period past its wait?
 3. Is this the account's *first* orchestration (manual or scheduled)? The first pass
    closes every past period empty.
 4. Were the journals uploaded to the **anchor**, not the commitment?
@@ -248,11 +249,10 @@ Pick the tool by what must survive:
   one, so deleting them strands a rate-less asset. Set
   `DELETE_ASSET_RATE_CARD_ENTRIES = true` only when reloading `qb-rates` or when
   the assets are going away too.
-- **Re-testing the SAME period**: a usage clear is **not enough**; the period stays closed and the next journals
-  strand. Reset the account and rebuild the asset ([why](references/orchestration-and-reset.md#why-a-usage-clear-is-not-enough)).
-- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records,
-  and a leftover asset for the same SKU makes the next build ambiguous. Use the full per-account reset
-  (`RLM_AccountUtilities`, or Account Utilities in the org) first.
+- **Re-testing the SAME period**: a usage clear is **not enough**.
+  Reset the account and rebuild the asset ([why](references/orchestration-and-reset.md#why-a-usage-clear-is-not-enough)).
+- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records.
+  Use the full per-account reset (`RLM_AccountUtilities`, or Account Utilities in the org) first.
 
 If a reset fails with a delete error, do not add another ordered delete step —
 confirm the teardown is a convergent loop and that no savepoint is discarding its

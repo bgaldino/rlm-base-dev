@@ -1,21 +1,22 @@
 # Orchestration Timing, Exit Codes and the Convergent Reset
 
-A period **settles** when its summary is final and drawdown and final rating are done. Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
+Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
 usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 
 **Book usage into a PAST period.** Drawdown and final rating settle only when a
-period *completes*. Orchestrate once the period has started and its end is less than one day after the run time.
-That one-day condition and the wait below are two separate statements about two steps:
+period *completes*. A period **settles** when its summary is final and drawdown and final rating are done.
+To settle a demo, use a period that ended more than 3 days ago (the default wait below): record its usage, then orchestrate.
+The one-day condition and the wait below are two separate statements about two steps:
 
-- **The one-day condition: zero-usage summaries and the next period.** Once it is met, a run creates
-  zero-usage summaries (their usage amount is zero) and moves the usage entitlement account to its next billing period
+- **The one-day condition: zero-usage summaries and the next period.** Once the period has started and its end is less
+  than one day after the run time, a run creates zero-usage summaries (their usage amount is zero) and moves the usage entitlement account to its next billing period
   once the current one has expired [Platform behaviour, traced].
 - **The wait: when a usage summary is complete.** Help says the process adds a waiting period after the ratable period's
   end, 3 days by default, which can be changed in the flows. After it the usage summary becomes `UsageSummaryComplete`,
-  then drawdown and the net unit rate follow, and usage added later is ignored for that period
+  drawdown and the net unit rate follow on the day after the wait, and usage added later is ignored for that period
   [Help, "Orchestrate Usage Management Flow Stages": `ind.um_usage_orchestration_flow_stages`]. So a period that has just
   ended can stay `InProgress`: run the orchestration again after the wait.
   - **In this repo.** `RLM_OrchestrateUsageManagement` passes no input to the platform subflows it calls, so it sets no
@@ -23,12 +24,12 @@ That one-day condition and the wait below are two separate statements about two 
     not in the repo. [Open: read in an org what wait the subflow that creates usage summaries uses, and whether the
     one-day condition is a separate input]
   - **Measured.** One resource rated daily, with a rating delay of 0 on its policy: a run on 11 December left the days up
-    to 7 December `RatingComplete` and 8 to 11 December `InProgress`
+    to 7 December `RatingComplete` and 8 to 11 December `InProgress` (both on `UsageRatableSummary`)
     [Measured: 2026-12-11, 264, one scratch org, one resource]. Why it still lagged
     three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
     A monthly period was not read through its wait.
 - **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
-  monthly resource's December summary `InProgress`, with an amount for the usage so far, while November's was
+  monthly resource's December `UsageRatableSummary` `InProgress`, with an amount for the usage so far, while November's was
   `RatingComplete` [Measured: 2026-12-11, 264, one scratch org]. No such run has been seen to settle its period, so do
   not plan a demo on settling the current one early.
 
@@ -42,15 +43,16 @@ on June periods read on 24 July, more than three weeks after they ended: usage r
 summary is complete. Recording usage inside the wait, after an orchestration pass, was not tried.
 
 A later run rates an open period again: with more usage recorded, the ratable summary was rated on the new total, tiers
-included, while the liable summary kept its first amount, because its job did not run that time
+included, while the liable summary kept its first amount, because its job did not run that time. The run was about a day
+from the end of its period, so it may already have met the one-day condition
 [Measured: 2026-12-13, 264, one scratch org] [Open: rerun until `Create_Liable_Summary_v4` runs, then compare the liable summary with the ratable one].
 
 The platform's own orchestration and scheduled
 flow templates are Draft with a one-time schedule, so nothing runs them automatically.
 This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
-so a scheduled run can close an eligible period on its own. A backdated asset's
-past periods are eligible as soon as it exists, so record their usage before the next
+so a scheduled run can close a past period on its own. A backdated asset's
+past periods are open to that run as soon as the asset exists, so record their usage before the next
 daily run; otherwise that run closes them empty, as a first manual pass
 would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
 org's default time zone, not UTC. This repo's flow sets it: a Daily schedule with `<startTime>00:00:00.000Z</startTime>` and no
@@ -65,7 +67,7 @@ period dates can be edited.
 
 ## How `orchestrate` decides it is done
 
-The command polls the rating jobs itself, so exit `0` already covers them; treat exit
+The command polls the rating jobs itself, so exit `0` already covers them (the jobs only: a period still inside its wait can stay `InProgress` after an exit `0`); treat exit
 `1` as "check again", not as a failed run, unless it comes with a traceback, usually naming
 `ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed. (A read that only
 describes what the org shows prints "could not read" and does not change the exit code.) Contract is stated at the top of
