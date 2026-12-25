@@ -101,6 +101,7 @@ so edit Rank only after deactivating. Full account:
 
 **Seen once:** after a `configure_revenue_settings` run failed (`ElementClickInterceptedException`, a spinner over the combobox), Place refused every quote with this message; a rerun of the task fixed it [Measured: 2026-11-29, 264, fresh scratch; one observation].
 **Fix:** rerun the task, and confirm quotes place before testing anything else ([`../../pricing-procedures/references/elements/price-propagation.md`](../../pricing-procedures/references/elements/price-propagation.md)).
+With an org default promotions library set, saving this repo's default pricing procedure was refused and left the org with none: [check and recover](../../promotions/references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings) [Measured: 2026-12-25, 264, one fresh Enterprise scratch build].
 
 ### Prices look plausible, but a procedure change did not take effect
 

@@ -30,7 +30,11 @@ Order of setup, and what fails without it [Measured: 2026-12-14, 264.15.3, ent-r
   settings off, and promotions still applied with them on (headless calls).
 - While an org default promotions library is set, Revenue Settings accepts only a default pricing procedure
   whose Promotion Execution step uses that library ("Add a Promotion Execution element to the default
-  transaction pricing procedure for this org...").
+  transaction pricing procedure for this org...") [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. The page
+  clears the old procedure before it saves the new one, so a refused save left the org with no default pricing
+  procedure, and pricing failed:
+  [what happens and how to recover](#what-the-default-does-to-pricing-and-revenue-settings).
+  [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]
 - The guided selection API returned each product's eligible promotions only with `usePromotions` true and the
   account in `userContext.accountId`; without the account every list was empty. The product list API returned
   them too (not tried without the account).
@@ -50,13 +54,11 @@ Results below, unless a line says otherwise: [Measured: 2026-12-24, 264, one fre
 With the right default, a line with no promotion returns an empty list and a line of another transaction
 returns 400 "Specify valid line item IDs."
 
-> **Try this on a disposable org first. A settings deploy could not clear the default once it was set.**
-> Leaving the field out of the file, or sending it as `xsi:nil`, deployed successfully and kept the old value;
-> an empty value failed the deploy. Setting it to another library worked. On another build, an
-> org default promotions library made Revenue Settings accept only a default pricing procedure whose Promotion
-> Execution step uses that library (above); not checked with the field set here. [Open: does a quote still
-> price the same with a default library set and a default procedure that has no Promotion Execution step, as
-> this repo's has not]
+> **Setting this default can cost the org its pricing. Try it on a disposable org first.** With it set
+> and a default pricing procedure that has no Promotion Execution step (this repo's has none), the next save of
+> that procedure on the Revenue Settings page was refused, and the org was left with no default pricing procedure.
+> [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]
+> Read [what the default does to pricing](#what-the-default-does-to-pricing-and-revenue-settings) before step 4.
 
 Turn the promotions settings on first (`cci task run deploy_promotions_settings --org <cci_alias>`): a library
 created while they are off keeps failing (above). The run's user also held `PromotionDesignerBasic` and
@@ -89,16 +91,66 @@ Paths below start after `/services/data/v68.0`.
 3. Activate it: `PATCH /sobjects/RuleLibraryVersion/<id>` with `{"Status": "Active"}`. The id, and afterwards the
    read-back (`Active`): `SELECT Id, VersionNumber, Status FROM RuleLibraryVersion WHERE RuleLibraryId = '<id>'`.
 4. Make it the default: retrieve the `ProductDiscovery` settings, add this field to the retrieved file, keep its
-   other values, and deploy it: `<promoRuleLibraryNameOrgValue>LIBRARY_NAME</promoRuleLibraryNameOrgValue>`.
-   [Open: does the field take the library's `Name` or its `ApiName`? The run's library had the same value for
-   both; deploy the field for a library where they differ, and read it back.] The 264 guide page for
+   other values, and deploy it: `<promoRuleLibraryNameOrgValue>LIBRARY_API_NAME</promoRuleLibraryNameOrgValue>`.
+   Use the library's `ApiName`. For a library whose `Name` differs, the `Name` also deployed without an error and
+   was stored, but the request then returned 500 `UNKNOWN_EXCEPTION`; with the `ApiName` it returned 201. A
+   check-only deploy passed even for a library that does not exist, so it does not check the value.
+   [Measured: 2026-12-25, 264, one fresh Enterprise scratch build] The 264 guide page for
    `ProductDiscoverySettings` does not list the field. Read it back with a new retrieve and compare it with the
-   library you meant.
+   `ApiName` you meant.
 5. Create a promotion in this library and activate it ([create-apply-verify.md](create-apply-verify.md)). With
    the API, name this library in `ruleLibrary`. With `manage_promotions`, set `ruleLibraryName` in the definition
-   to this library's `Name`; without it the task takes `GlobalPromotionsManagement` when that is complete
-   [Repo: tasks/rlm_promotions.py]. Until a promotion was active, the call returned an empty list.
-   [Open: does the call return a promotion compiled into a library other than the default]
+   to this library's `Name` (not the `ApiName`); without it the task takes `GlobalPromotionsManagement` when that
+   is complete [Repo: tasks/rlm_promotions.py]. Until a promotion was active, the call returned an empty list
+   [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
+   With both libraries on the org, the call returned the promotion made with `ruleLibraryName` and not the one
+   made without it, which had gone to `GlobalPromotionsManagement`. The two promotions were for different
+   products, both on the quote; the same promotion was not tried in each library.
+   [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]
+
+### What the default does to pricing and Revenue Settings
+
+[Measured: 2026-12-25, 264, one fresh Enterprise scratch build], with this repo's default pricing procedure, which
+has no Promotion Execution step. The promotions settings were already on in the finished build, so there is no
+comparison with an org that never had them on. Not measured: orders, any other pricing procedure, a second org.
+
+- **Prices did not move.** One four-line quote priced the same before and after the default was set, with no active
+  promotion and with an active automatic one on one of its lines. Get Eligible Promotions returned that promotion;
+  pricing did not apply it.
+- **A procedure that is already set stays set,** and the deploy of the default gives no warning.
+- **Saving the default pricing procedure again was refused.** On the Revenue Settings page the procedure is cleared
+  first and then selected again. The clear was saved; the new selection was not: "Add a Promotion Execution element
+  to the default transaction pricing procedure for this org. Then, select the rule library used in the element."
+- **Pricing then failed.** The org had no default pricing procedure, and repricing the quote returned "We couldn't
+  find the default pricing procedure. Ask your Salesforce admin for help." The quote kept its old prices with
+  `CalculationStatus` `SaveFailedOrIncomplete`.
+- **A passing `configure_revenue_settings` run does not prove that a save works.** With the procedure already set,
+  the task passed because it skips that save. With the procedure empty it failed with `No pill appeared in "Set Up
+  Salesforce Pricing"`, which does not name the library as the cause.
+
+To see whether a default is set, retrieve the settings into a temporary folder, so that no tracked file is
+overwritten: `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`.
+If one is set, the retrieved `ProductDiscovery.settings` file holds `promoRuleLibraryNameOrgValue`.
+
+These steps recovered the org, which prices with this repo's default procedure; no other procedure was tried. They
+switch promotions off for the whole org, so do not follow them on an org that prices through a Promotion Execution
+step on that library.
+
+1. On the Revenue Settings page, switch **Promotions for Transactions** off and reload to check that it stayed off.
+   This cleared the default library: retrieve the settings again and check that the field is gone. It also took the
+   permission set `RevPromotionsManagement` off the org while the switch was off. A settings deploy could not clear
+   the default (field left out or `xsi:nil`: old value kept; empty value: deploy failed)
+   [Measured: 2026-12-24, 264, one fresh Enterprise scratch build], and the page's Rule Library list has no empty
+   choice.
+2. Set this repo's default procedure again: `cci task run configure_revenue_settings --org <cci_alias>`, which also
+   sets this repo's other Revenue Settings values. Check the page after a reload, and reprice the quote that failed.
+3. To have promotions on again, deploy the settings: `cci task run deploy_promotions_settings --org <cci_alias>` (the
+   run deployed the same switches from the org's own settings file). The page did not save the switch without a rule
+   library. The permission set came back with its assignment, the default library stayed empty, and Get Eligible
+   Promotions returned 500 again.
+
+Afterwards every settings file matched the one from before the default was set, and the rule libraries, the
+promotions and the quote's prices were unchanged.
 
 ## Line side panel (Promotions tab)
 
