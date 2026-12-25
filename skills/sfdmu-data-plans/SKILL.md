@@ -31,7 +31,7 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 4. Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV remedy*](references/csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not interchangeable.
 5. Parent → child order in `objects` array (deletion runs reverse).
 6. `$$` CSV column must match externalId fields exactly.
-7. After extraction: run `post_process_extraction.py` to add `$$` columns.
+7. After extraction: run `scripts/post_process_extraction.py` to add `$$` columns.
 8. **A plan that loads cleanly into a fresh org is not safe to re-run into a *used* org** — check the plan's operations against what the org already has. See [*Reloading a plan into a live org*](references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org).
 9. **Exit 0 is not a clean load.** SFDMU logs `Inserted N` (rows *attempted*) and exits 0 even when Salesforce rejects every row; the rejection is only in the `Errors` column of `<plan>/target/[object-set-N/]<Object>_<operation>_target.csv` (`#N/A` or empty = success). `LoadSFDMUData` reads those files and FAILS on a rejected row (`fail_on_row_errors`, default true). A plan that rejects rows on a fresh build today lists each object in `ignore_row_errors_for` with the expected error text (`Object: "substring"`) and the reason beside it; a different error, or any other object, still fails. Fix the plan and remove the entry; don't add one to get a build green.
 
@@ -139,19 +139,20 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 ## CSV Conventions
 
 - Match CSV filename case exactly to the query's FROM object, including pass
-  overrides. A case-insensitive local filesystem can hide a mismatch that fails
+  overrides. A case-insensitive filesystem can hide a mismatch that fails
   on Linux; `Account.csv` and `account.csv` are not interchangeable.
 - With `excludeIdsFromCSVFiles: true`, omit `Id` from portable CSV headers even
   when SELECT includes it for internal matching. Validate the exported projection,
   not a literal copy of the SOQL field list.
 - Verify that single-field key values are unique, non-null and not made equivalent
-  by the target field's numeric coercion. A convenient Name is not inherently unique.
+  by the target field's numeric coercion.
 - `$$` composite key columns: header format `$$Field1$Parent.Field2` — values must match exactly
 - **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank `UpperBound`, and `QB-API;PCG`, not
   `;QB-API;;PCG`. A source value that keeps one never matches, so `Upsert` inserts a duplicate on every reload.
   `post_process_extraction.py` and the validator's `--fix-composite-keys` write it this way.
+- Use LF in the whole file: SFDMU 5.8.0 skipped odd-ending rows, exit 0 [Measured: 2026-12-24, 264, scratch]
+  ([details](references/v5-bugs.md#rows-skipped-in-a-csv-with-mixed-line-endings)).
 - Empty CSVs: must have `excluded: true` in export.json to prevent destructive delete
-- After extraction, run `scripts/post_process_extraction.py` to add the `$$` columns SFDMU v5 doesn't write
 - A variant plan (q3, mfg, qb/ja) that keys an object, or a parent it references, differently from its qb/en-US sibling lists the
   object in the plan's top-level `"$ownSchemaObjects": [...]` (with a `$comment_ownSchemaObjects` saying why), or distinct
   rows collapse on reload after an extraction ([why, and the `$$` value's form](references/csv-locations-and-remedies.md#composite-key-values-and-variant-plans)).

@@ -38,6 +38,9 @@ sent to an Active record:
   through qb-rating's or q3-rating's pass 2, for the classes those plans carry. ja and mfg have
   no such pass: mfg has no rating plan (`datasets/sfdmu/mfg/en-US/` lists none) and no classes.
 
+**An object that can't be updated through the API can't be upserted.** SFDMU 5.8.0 changes `Upsert` to `Insert` for it, reads no target rows and exits 0, so every load adds the rows again:
+two loads of one `BillingBatchFilterCriteria` row left two [Measured: 2026-12-24, 264, scratch]. Create such rows in a step that adds only what is missing, as `activate_ledger_rule_filters` does.
+
 **A load that fails partway can leave children that no reload repairs** (todo 330). When
 SFDMU rejects a parent row, it still inserts the children that look it up, with that lookup
 blank. A later reload matches those children on their key, but it can't set a lookup the

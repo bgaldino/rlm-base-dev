@@ -2271,7 +2271,9 @@ tasks:
 
   insert_billing_data:
     group: Revenue Lifecycle Management
-    description: Insert QuantumBit Billing Data
+    description: >
+      Insert QuantumBit Billing Data. Run activate_ledger_rule_filters after it: every load sets the
+      filtered ledger rules Inactive.
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_billing_dataset
@@ -2825,6 +2827,22 @@ tasks:
     options:
       path: scripts/apex/checkDecisionTableFreshness.apex
 
+  activate_ledger_rule_filters:
+    group: Revenue Lifecycle Management
+    description: >
+      Give the six filtered ledger rules of the billing plan their filter rows and set them Active, so
+      subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it
+      after every insert_billing_data: the plan loads these rules Inactive, and until this runs their lines
+      post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive
+      where lines would post twice or to the wrong account, naming each. After writing it reads the rules back
+      and fails if the org does not hold what it intended. A rule that is missing, or has another priority or
+      other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes
+      nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass
+      -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+    class_path: tasks.rlm_ledger_rules.ActivateLedgerRuleFilters
+    options:
+      path: scripts/apex/activateLedgerRuleFilters.apex
+
   verify_quote_to_cash:
     group: Revenue Lifecycle Management
     description: >
@@ -3310,7 +3328,7 @@ tasks:
 
   test_qb_billing_idempotency:
     group: Data Management - Idempotency
-    description: "Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import."
+    description: "Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards."
     class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
     options:
       pathtoexportjson: *quantumbit_billing_dataset
@@ -4613,8 +4631,14 @@ flows:
       15:
         task: apply_context_billing_order
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
-      # There is no step 16: prepare_billing_portal moved to step 20, after the sample accounts
-      # (step 19) its sample portal user needs (todo 256). Steps 17-19 keep the numbers docs cite.
+      16:
+        # Step 2 loads the filtered ledger rules Inactive, because SFDMU can't load their filter rows
+        # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
+        # the rules are there after the first load.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__qb
+      # prepare_billing_portal is step 20, after the sample accounts (step 19) its sample portal
+      # user needs.
       17:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
@@ -4923,8 +4947,9 @@ flows:
     group: Revenue Lifecycle Management
     description: >
       Post-spin readiness, read-only: every decision table's freshness verdict (a table
-      whose last full sync predates the org reads Stale: never built here) and whether the
-      search index was built in this org. Run it on a Trialforce-spun org after
+      whose last full sync predates the org reads Stale: never built here), whether the
+      search index was built in this org, and with billing and qb on whether the filtered ledger
+      rules are Active with their filter rows. Run it on a Trialforce-spun org after
       refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for
       the index build. In Release 264 a refresh within a day of the template's full
       sync can run incremental and leave a table Stale (never built here); the refresh
@@ -4932,14 +4957,20 @@ flows:
       chooses the type unless an admin turns on Auto Select Refresh for Decision Tables
       (Setup, Decision Tables, Settings), which hands the choice back to the request
       (not measured on a spun org). Rerun more than a day after the template's last
-      full sync. Both steps report; to fail on a not-ready result pass each step's strict
+      full sync. Every step reports; to fail on a not-ready result pass each step's strict
       option, e.g. -o check_decision_table_freshness__param1 strict
-      -o check_search_index_readiness__strict true.
+      -o check_search_index_readiness__strict true
+      -o activate_ledger_rule_filters__param1 check,strict.
     steps:
       1:
         task: check_decision_table_freshness
       2:
         task: check_search_index_readiness
+      3:
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__qb
+        options:
+          param1: check
 
   refresh_all_decision_tables:
     group: Revenue Lifecycle Management
@@ -5522,7 +5553,9 @@ flows:
 
   run_qb_idempotency_tests:
     group: Data Management - Idempotency
-    description: Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+    description: >
+      Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+      The billing test leaves the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
     steps:
       1:
         task: test_qb_pcm_idempotency
