@@ -37,8 +37,8 @@ Order of setup, and what fails without it [Measured: 2026-12-14, 264.15.3, ent-r
 
 ## Get Eligible Promotions: the default library
 
-`POST .../revenue/transaction-management/sales-transactions/actions/get-eligible-promotions` reads the org's
-default promotions rule library, and that library must be on the sales transaction context.
+In the run below, `POST .../revenue/transaction-management/sales-transactions/actions/get-eligible-promotions`
+answered 201 only with an org default promotions rule library on the sales transaction context.
 Results below, unless a line says otherwise: [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
 
 | Org default promotions library | Answer, for a line the promotion covers |
@@ -52,10 +52,11 @@ returns 400 "Specify valid line item IDs."
 
 > **Try this on a disposable org first. A settings deploy could not clear the default once it was set.**
 > Leaving the field out of the file, or sending it as `xsi:nil`, deployed successfully and kept the old value;
-> an empty value failed the deploy. Setting it to another library worked. While a default is set, Revenue
-> Settings accepts only a default pricing procedure whose Promotion Execution step uses that library (measured
-> on another build, above). [Open: does a quote still price the same with a default library set and a default
-> procedure that has no Promotion Execution step, as this repo's has not]
+> an empty value failed the deploy. Setting it to another library worked. On another build, an
+> org default promotions library made Revenue Settings accept only a default pricing procedure whose Promotion
+> Execution step uses that library (above); not checked with the field set here. [Open: does a quote still
+> price the same with a default library set and a default procedure that has no Promotion Execution step, as
+> this repo's has not]
 
 Turn the promotions settings on first (`cci task run deploy_promotions_settings --org <cci_alias>`): a library
 created while they are off keeps failing (above). The run's user also held `PromotionDesignerBasic` and
@@ -89,9 +90,10 @@ Paths below start after `/services/data/v68.0`.
    read-back (`Active`): `SELECT Id, VersionNumber, Status FROM RuleLibraryVersion WHERE RuleLibraryId = '<id>'`.
 4. Make it the default: retrieve the `ProductDiscovery` settings, add this field to the retrieved file, keep its
    other values, and deploy it: `<promoRuleLibraryNameOrgValue>LIBRARY_NAME</promoRuleLibraryNameOrgValue>`.
-   The run's library had the same `Name` and `ApiName`, so which of the two the field takes is not known. The
-   264 guide page for `ProductDiscoverySettings` does not list the field. Read it back with a new retrieve and
-   compare it with the library you meant.
+   [Open: does the field take the library's `Name` or its `ApiName`? The run's library had the same value for
+   both; deploy the field for a library where they differ, and read it back.] The 264 guide page for
+   `ProductDiscoverySettings` does not list the field. Read it back with a new retrieve and compare it with the
+   library you meant.
 5. Create a promotion in this library and activate it ([create-apply-verify.md](create-apply-verify.md)). With
    the API, name this library in `ruleLibrary`. With `manage_promotions`, set `ruleLibraryName` in the definition
    to this library's `Name`; without it the task takes `GlobalPromotionsManagement` when that is complete

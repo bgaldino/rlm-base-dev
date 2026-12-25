@@ -1037,7 +1037,7 @@ const DOMAINS = {
               {name:'inputParameters',type:'Map&lt;String, Object&gt;',req:false,desc:'v67.0+. Input parameters to preview (e.g., approverComments, requestType).'}
             ]},
           { method:'POST', path:'/revenue/transaction-management/sales-transactions/actions/get-eligible-promotions', title:'Get Eligible Promotions', version:'66.0',
-            desc:'Get eligible promotions for line items within a quote or an order. Accepts line item IDs and a sales transaction ID, then initializes the context by filtering on the specified line items. Needs an org default promotions rule library on the sales transaction context: with none, or with one on a cart context, it returned 500 [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]. Steps: the promotions skill, promotion-execution-and-side-panel.md.',
+            desc:'Get eligible promotions for line items within a quote or an order. Accepts line item IDs and a sales transaction ID, then initializes the context by filtering on the specified line items. In the one run made, it needed an org default promotions rule library on the sales transaction context: with none, or with one on a cart context (the one prepare_promotions creates), it returned 500 [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]. Steps: the promotions skill, promotion-execution-and-side-panel.md.',
             fields:[
               {name:'salesTransactionId',type:'String',req:true,desc:'The sales transaction ID (order ID or quote ID) for the promotion evaluation.'},
               {name:'lineItemIds',type:'String[]',req:true,desc:'List of line item IDs to evaluate for promotions; the object type is auto-determined from the sales transaction ID.'}
