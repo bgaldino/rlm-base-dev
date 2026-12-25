@@ -178,13 +178,40 @@ def line_results(response: Any) -> List[Dict[str, Any]]:
     return [dict(v, dataPath=k) for k, v in ordered]
 
 
+def waterfall_failures(response: Any) -> List[str]:
+    """One message per line the price waterfall reports as failed.
+
+    A line can fail inside the procedure while the action still reports
+    ``isSuccess`` true, no ``errors`` and an empty ``pricingProcessErrors``: the only
+    trace is a ``PriceWaterFall`` entry whose JSON ``value`` has ``success`` false and
+    an ``error`` with a code and message (``END_DATE_MISSING`` on a Term Defined line
+    with no end date and no term). The line's result tags are still there, so a
+    price built from them looks priced.
+    """
+    item = response[0] if isinstance(response, list) and response else {}
+    out = item.get("outputValues") if isinstance(item, dict) else None
+    result = _parse((out or {}).get("pricingResult")) or {}
+    entries = result.get("PriceWaterFall") if isinstance(result, dict) else None
+    messages: List[str] = []
+    for e in (entries if isinstance(entries, list) else [entries] if entries else []):
+        value = _parse(e.get("value")) if isinstance(e, dict) else None
+        if not isinstance(value, dict) or value.get("success") is not False:
+            continue
+        err = value.get("error") if isinstance(value.get("error"), dict) else {}
+        line = value.get("lineItemId") or value.get("id") or "?"
+        messages.append(f"line {line}: {err.get('errorCode') or 'failed'}"
+                        + (f": {err['message']}" if err.get("message") else ""))
+    return messages
+
+
 def response_problems(response: Any) -> List[str]:
     """Why a response is not a clean pricing run (empty list = clean).
 
-    An action can fail inside an HTTP 200: ``isSuccess`` false, ``errors`` set, or
-    ``pricingProcessErrors`` alongside partial line results. All of these must fail
-    the run, whatever the output format, so a scripted golden-number check cannot
-    pass on a failed or partial price.
+    An action can fail inside an HTTP 200: ``isSuccess`` false, ``errors`` set,
+    ``pricingProcessErrors`` alongside partial line results, or a line the
+    ``PriceWaterFall`` reports as failed. All of these must fail the run, whatever
+    the output format, so a scripted golden-number check cannot pass on a failed or
+    partial price.
     """
     item = response[0] if isinstance(response, list) and response else None
     if not isinstance(item, dict):
@@ -199,6 +226,8 @@ def response_problems(response: Any) -> List[str]:
         problems.append(f"pricingProcessErrors: {perrors}")
     if not line_results(response):
         problems.append("no line results")
+    for message in waterfall_failures(response):
+        problems.append(f"price waterfall: {message}")
     return problems
 
 

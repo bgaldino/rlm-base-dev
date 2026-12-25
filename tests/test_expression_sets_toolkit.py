@@ -3200,6 +3200,22 @@ def test_headless_response_failures():
         hp.response_problems([{"isSuccess": True, "outputValues": {
             "pricingResult": line, "pricingProcessErrors": '["bad line"]'}}])))
     check("an empty response is a problem", bool(hp.response_problems([])))
+    failed = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_1",
+                         "error": {"errorCode": "END_DATE_MISSING", "message": "Specify an end date."}})
+    ok_wf = json.dumps({"success": True, "lineItemId": "HEADLESS_LINE_2"})
+    wf_resp = [{"isSuccess": True, "errors": None, "outputValues": {
+        "pricingProcessErrors": "[]",
+        "pricingResult": dict(line, PriceWaterFall=[{"value": failed}, {"value": ok_wf}])}}]
+    wf_problems = hp.response_problems(wf_resp)
+    check("a line failed in the price waterfall is a problem although isSuccess is true",
+          len(wf_problems) == 1 and "END_DATE_MISSING" in wf_problems[0]
+          and "HEADLESS_LINE_1" in wf_problems[0], wf_problems)
+    check("a waterfall with only successful lines is clean", hp.response_problems(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": ok_wf}])}}]) == [])
+    check("a pricingResult passed as a JSON string is read too", bool(hp.response_problems(
+        [{"isSuccess": True, "outputValues": {"pricingResult": json.dumps(
+            dict(line, PriceWaterFall=[{"value": failed}]))}}])))
 
     class _T:
         def __init__(self, *a, **k):
