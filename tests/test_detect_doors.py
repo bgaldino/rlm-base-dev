@@ -17,7 +17,7 @@ import os
 import shlex
 import subprocess
 import sys
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -735,24 +735,33 @@ def test_commands_and_privacy():
     check("the output carries no org detail", SECRET not in text and "00D" not in text and "x.example" not in text)
 
 
-def test_any_argument_prints_usage_and_runs_nothing():
+def test_arguments_run_nothing():
     ran = []
     real = dd.detect
     dd.detect = lambda **_: ran.append("detect")
     try:
-        for args in (["--help"], ["-h"], ["install"]):
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                code = dd.main(args)
-            lines = [ln for ln in buf.getvalue().splitlines() if ln.strip()]
-            check("%s exits 0" % args[0], code == 0)
-            check("%s prints a two-line usage note" % args[0], len(lines) == 2, lines)
+        for args, code in ((["--help"], 0), (["-h"], 0), (["install"], 2), (["--json"], 2)):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                try:
+                    got = "returned %s" % dd.main(args)
+                except SystemExit as exc:
+                    got = exc.code
+            check("%s exits %d" % (args[0], code), got == code, got)
+            if code:
+                check("%s is named in the refusal, and nothing else is printed" % args[0],
+                      args[0] in err.getvalue() and out.getvalue() == "", err.getvalue())
+            else:
+                check("%s prints the whole docstring" % args[0], dd.__doc__.strip() in out.getvalue(), out.getvalue())
+        with mock.patch.object(sys, "argv", ["detect_doors.py", "install"]), redirect_stderr(io.StringIO()):
+            try:
+                got = "returned %s" % dd.main()
+            except SystemExit as exc:
+                got = exc.code
+        check("an argument on the real command line exits 2", got == 2, got)
     finally:
         dd.detect = real
     check("an argument runs no detection", ran == [], ran)
-    before = len(REAL_CALLS)
-    dd.main(["--help"])
-    check("--help starts no sf or cci process", len(REAL_CALLS) == before, REAL_CALLS)
 
 
 def test_sentinel_catches_an_unpatched_run():
@@ -768,7 +777,7 @@ def test_source_is_self_contained_and_never_installs():
     source = SCRIPT.read_text()
     tree = ast.parse(source)
     stdlib = set(sys.stdlib_module_names) if hasattr(sys, "stdlib_module_names") else {
-        "__future__", "json", "os", "shlex", "shutil", "subprocess", "sys", "pathlib", "typing"}
+        "__future__", "argparse", "json", "os", "shlex", "shutil", "subprocess", "sys", "pathlib", "typing"}
     imported = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -791,6 +800,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=299)
+    harness = Harness("detect_doors", expected=301)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

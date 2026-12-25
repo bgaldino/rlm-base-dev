@@ -47,7 +47,7 @@ anything.
    open. The tool names can change in a later release; the current ones are in
    `mcp-integration/references/salesforce-mcp-server.md`.
 3. **The script runs only `sf org list --json --skip-connection-status` and `cci version`**,
-   takes no arguments and always exits 0.
+   takes no arguments and exits 0 whatever it finds (2 for a wrong argument).
 4. **Report doors, then skills.** Name the open doors, then say which skills are fully
    usable, usable in part, or out of reach.
 5. **Read a skill's need from the Needs line under its title** in that skill's own
@@ -175,10 +175,10 @@ Reading the answers:
 Run it by its full path from the person's own working folder:
 
 ```sh
-python3 /path/to/setup-tiers/scripts/detect_doors.py
+python3 "<skill_dir>/scripts/detect_doors.py"
 ```
 
-Replace the path with where this skill's folder is installed. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step, and a plugin's copy gives none: the next step is the person's own folder. It prints a table of door,
+`<skill_dir>` is the absolute path of the folder that holds this `SKILL.md`. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step, and a plugin's copy gives none: the next step is the person's own folder. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
 yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
 Python gets its own step, and it and the missing-files step name the `setup` skill; only a missing `sf` also gets the install page straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the `setup` skill's sign-in; a failed `sf org list` goes to `troubleshooting` only. Only the current folder's checkout can open the build door, so neither a plugin's files nor the script's own clone hide or stand in for it. It never raises: a missing tool, a timeout or unreadable output becomes
@@ -237,7 +237,7 @@ tools and never starts a real process: no tools, `sf` with an empty list (unconf
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
 search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (workstation still open, build `partly`), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
-clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
+clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and that an argument runs nothing. It also checks that the script imports only the standard library
 and has no install or login argument.
 
 Review checks before you answer: you ran only the hand checks or the script, you took no

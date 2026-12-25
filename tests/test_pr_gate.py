@@ -310,6 +310,9 @@ for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
 for _source in ("scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"):
     check(f"a change to {_source} selects the check of the skill copies", "skill_copies" in selected_names([_source]),
           selected_names([_source]))
+for _source in ("scripts/sf_errors.py", "skills/x/scripts/y.py", "skills/x/SKILL.md"):
+    check(f"a change to {_source} selects the script contract check", "script_contract" in selected_names([_source]),
+          selected_names([_source]))
 # A suffix selector, for the check that walks every .md in the repo. Prefix triggers left
 # the root README and seven datasets/**/README.md build-step citations unable to select the
 # suite that audits them.
@@ -6471,7 +6474,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 995
+EXPECTED = 1001
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "
@@ -6490,7 +6493,11 @@ _NUM_WORDS = {13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen", 17: 
               27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine", 30: "thirty",
               31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
               34: "thirty-four", 35: "thirty-five", 36: "thirty-six", 37: "thirty-seven", 38: "thirty-eight", 39: "thirty-nine",
-              40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five"}
+              40: "forty"}
+# It once ended at forty-five, so from the forty-sixth check on nothing here noticed a stale sentence.
+for _ten, _word in ((40, "forty"), (50, "fifty"), (60, "sixty"), (70, "seventy")):
+    _ones = ("", "-one", "-two", "-three", "-four", "-five", "-six", "-seven", "-eight", "-nine")
+    _NUM_WORDS.update({_ten + n: _word + one for n, one in enumerate(_ones)})
 _actual = len(pr_gate.CHECKS)
 # A word boundary that also rejects a trailing hyphen, so the pattern for a smaller number word
 # does not match inside a hyphenated compound of a larger one: "two of the twenty" must NOT
@@ -6498,11 +6505,11 @@ _actual = len(pr_gate.CHECKS)
 # did, and every count in the twenties reintroduces that collision.
 _stale = [w for n, w in _NUM_WORDS.items() if n != _actual
           for pat in (f"of {w} validators", f"two of the {w}", f"all {w} ran",
-                      f"each of the {w} trigger lists", f"run is {n} checks")
+                      f"run is {n} checks")
           if re.search(re.escape(pat) + r"(?![\w-])", _readme_text)]
 check(f"no sentence in scripts/ai/README.md describes the CHECKS matrix with a size other than "
       f"{_actual} ({_NUM_WORDS.get(_actual, _actual)})",
-      not _stale, _stale)
+      _actual in _NUM_WORDS and not _stale, _stale or "no number word for the size: extend _NUM_WORDS")
 # Fewer checks than EXPECTED means a rule stopped running: diff the [PASS]/[FAIL] labels against a
 # known-good run to find which, because lowering this number is how a silenced rule ships. More
 # means checks were added: raise EXPECTED above. Never raise it just to clear the failure: a step

@@ -111,11 +111,14 @@ metadata:
   Omit it for a skill that only reads, plans or edits local files; there is no
   `"false"`. The generator checks it (see the section linked above) but does not copy
   it into the indexes or the manifest.
+- **`destructive`** (optional): `"true"`, beside `writes_org`, when a script of the skill deletes data in an
+  org or overwrites data that cannot be restored. The DO NOT section then names that script. The generator
+  checks the value; `check_script_contract.py` checks that both are there for a script that says it deletes.
 - **`org_needs`** (optional): what an org must already hold before the skill's commands and
   scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
   `"none"`, which stands alone. See [Org needs](#org-needs).
 - Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
-  `version`, `writes_org` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+  `version`, `writes_org`, `destructive` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
   be plain.
 
 The generator also keeps a **Needs** line in each `SKILL.md`, between

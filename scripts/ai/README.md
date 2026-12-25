@@ -254,11 +254,13 @@ Two check modes:
   path that Git does not track. A path is any word in the span whose first segment is a
   tracked top-level folder. An `#anchor`, `:line` or `::NAME` suffix is ignored, and for a
   glob or a placeholder (`tasks/rlm_<name>.py`) only the folders before it must exist.
-  Stage a new file before running the check. Fenced or indented code, comments and the
-  generated references are not read. Any other path is never checked: `references/x.md`,
-  `../other/x.md`, or one whose top-level folder is misspelled. A skill's own `scripts/`
-  and `tests/` share a name with a top-level folder, so those are looked up in the skill's
-  folder too. A path that is absent on purpose (run-time output, another repository, a
+  Stage a new file before running the check. Two kinds are read in fenced and indented code
+  too: a path that starts with `<skill_dir>`, the citing skill's folder, and one that starts
+  with `scripts/` or `skills/<skill>/scripts/`. `scripts/` always means the top-level folder,
+  so a skill's own script is written `<skill_dir>/scripts/x.py`. Any other path is never
+  checked: `references/x.md`, `../other/x.md`, one whose top-level folder is misspelled, or
+  any other in code. Comments and the generated references are not read. A skill's own `tests/` shares a name with a
+  top-level folder, so it is looked up in the skill's folder too. A path that is absent on purpose (run-time output, another repository, a
   removed file the text warns about) needs an entry, with its reason, in
   `CITED_PATH_ALLOWLIST`; limit the entry to the citing file unless it covers a whole
   class of paths.
@@ -732,14 +734,19 @@ python scripts/ai/sync_skill_copies.py --check    # compare only; exit 1 on a di
 
 Each copy that is missing, differs or is no longer needed is one line of output. Exit 0 when the copies
 match or were written, 1 when `--check` finds a difference or a file is left for you to remove, 2 when it
-cannot run, as on a Python older than 3.10. The script's docstring says which imports it does not see,
-such as relative ones, and has the full list of what stops the run.
+cannot run, as on a Python older than 3.10. A refusal writes nothing. If the operating system refuses a
+read or a write, the exit is also 2, and copies written before it stay. The script's docstring says which
+imports it does not see, such as relative ones, and has the full list of what stops the run. The list of
+standard library modules is that of the Python that runs it; CI runs 3.13.
+
+A script directly under a skill's `scripts/` needs two lines to find its helpers; the docstring has them.
+This tool does not check that they are there: `check_script_contract.py`, below, does.
 
 Those you are most likely to meet, each with exit code 2 and a message that names the file. They fail the
 gate too:
 
 - An import that a skill installed alone would not have.
-- An import of a helper that has the name of a standard library module.
+- An import of a helper that has the name of a standard library module or of a package in `PACKAGES`.
 - A file in `_shared/` without the generated line, where a copy belongs.
 - A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
   your working checkout counts too, such as those in a virtual environment.
@@ -753,6 +760,22 @@ take one over as the skill's own module:
 
 It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
 `tests/test_sync_skill_copies.py`.
+
+### `check_script_contract.py`
+
+The lint of the scripts inside skill folders. The contract, with what a reviewer has to check, is in
+[skill-authoring](../../skills/skill-authoring/references/structure.md#the-script-contract); the script's
+docstring lists each rule and what it does not see. It reads the source and runs nothing.
+
+```bash
+python scripts/ai/check_script_contract.py
+```
+
+Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any finding, 2 when it cannot
+run.
+
+It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+`tests/test_check_script_contract.py`.
 
 ### `check_mirror_safety.py`
 
@@ -848,7 +871,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of forty-seven validators a given diff should have run.
+of fifty-six validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -1101,7 +1124,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 49 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 56 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -1116,7 +1139,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (995 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1001 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -1135,7 +1158,7 @@ empty stdout, indistinguishable from a clean tree, so it would drop uncommitted 
 the selection and, in the CCI-reference check, report "no drift" and pass — `--untracked-files=all`
 dropped, the setuptools co-requirement dropped or emitted after the package that needs it,
 a directory claim swallowing shell suites again, `pyproject.toml` removed from either
-pytest-driven check's triggers, each of the forty-seven trigger lists narrowed back off an input its
+pytest-driven check's triggers, each of the trigger lists the matrix had then (forty-seven) narrowed back off an input its
 check reads or a script it runs, and each of the four read-enumeration shapes stopped being recognised (directory
 arguments unexpanded, rooted single segments unseen, chain prefixes unfiltered, a root
 directory counted as a read). The rest of the corpus — the figure given below, counted

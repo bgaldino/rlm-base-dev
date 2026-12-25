@@ -175,6 +175,12 @@ def test_nothing_of_a_persons_is_lost():
             check(f"{name} in _shared does not start with the generated line, so a run leaves it", code == 1 and stray.exists()
                   and f"NOT NEEDED skills/alpha/scripts/_shared/{name}" in out and "remove it yourself" in out, out)
     with toy() as root:
+        old = root / "skills/alpha/scripts/_shared/old.csv"
+        old.write_text(ssc.MARK.decode() + "scripts/old.csv.\na,b\n", encoding="utf-8")
+        code, out, _ = run(root)
+        check("a file of any type in _shared that starts with the generated line is a copy, and a run deletes it",
+              code == 0 and not old.exists() and "NOT NEEDED skills/alpha/scripts/_shared/old.csv" in out, out)
+    with toy() as root:
         kept = root / "skills/beta/scripts/kept.py"
         kept.write_bytes((root / ALPHA_ERRORS).read_bytes())
         code, out, _ = run(root)
@@ -230,6 +236,18 @@ def test_cannot_run():
         ("a helper with the name of a standard library module",
          {"scripts/queue.py": "", "skills/gamma/scripts/use.py": "import queue\n"},
          "skills/gamma/scripts/use.py imports queue, which is both scripts/queue.py and a standard library module"),
+        ("a helper that imports a helper with the name of a standard library module",
+         {"scripts/queue.py": "", "scripts/toy_quote.py": "import queue\n"},
+         "scripts/toy_quote.py imports queue, which is both scripts/queue.py and a standard library module"),
+        ("the same after another helper",
+         {"scripts/queue.py": "", "skills/gamma/scripts/use.py": "import toy_errors\nimport queue\n"},
+         "skills/gamma/scripts/use.py imports queue, which is both scripts/queue.py and a standard library module"),
+        ("a helper with the name of an installed package",
+         {"scripts/requests.py": "", "skills/gamma/scripts/use.py": "import requests\n"},
+         "skills/gamma/scripts/use.py imports requests, which is both scripts/requests.py and an installed package"),
+        ("a folder with only data in it, which is not the skill's own module",
+         {"scripts/toy_quote.py": "import yaml\n", "skills/beta/scripts/yaml/schema.json": "{}"},
+         "scripts/toy_quote.py imports yaml, which the skill beta would not have"),
         ("a helper that imports a module in another folder", {"scripts/ai/beside.py": "", "scripts/toy_quote.py": "import beside\n"},
          "toy_quote.py imports beside"),
         ("a helper that imports a package under scripts/", {"scripts/toy_quote.py": "from scripts.ai.other import x\n"},
@@ -276,6 +294,8 @@ def test_links_are_refused():
         ("a file four levels deep", "skills/beta/scripts/a/b/c/more.txt", "docs/toy.txt"),
         ("a broken link", "skills/beta/scripts/broken.txt", "nowhere"),
         ("a hidden link", "skills/beta/scripts/.hidden", "docs/toy.txt"),
+        ("a link in a hidden folder, such as a virtual environment", "skills/beta/scripts/.venv/bin/python", "docs/toy.txt"),
+        ("a link in __pycache__", "skills/beta/scripts/__pycache__/x.pyc", "docs/toy.txt"),
         ("a broken link directly in skills/", "skills/broken", "nowhere"),
         ("a link to a file directly in skills/", "skills/notes.txt", "docs/toy.txt"),
     ]:
@@ -331,6 +351,12 @@ def test_imports_that_are_easy_to_misread():
         write(root, {"skills/alpha/scripts/dotted.py": "import alpha_kit.core\nimport os.path\n"})
         code, _, err = run(root, "--check")
         check("a dotted import means its first part", code == 0, err)
+    with toy() as root:
+        write(root, {"skills/alpha/scripts/uses.py": "import kit3\nimport kit4\n", "skills/alpha/scripts/kit3/tool.py": "",
+                     "skills/alpha/scripts/kit4/more/deep.py": ""})
+        code, _, err = run(root, "--check")
+        check("a folder without an __init__.py is the skill's own module when it holds Python, at any depth", code == 0, err)
+
 
 def test_left_alone():
     with toy() as root:
@@ -378,7 +404,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 102)
+    harness = Harness("sync skill copies", expected=2 if old else 120)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))

@@ -450,6 +450,14 @@ CHECKS = [
         deps=[], min_python=(3, 10), gating=True,
     ),
     dict(
+        name="script_contract",
+        cmd=["python", "scripts/ai/check_script_contract.py"],
+        # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
+        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        triggers=["scripts/", "skills/"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="post_ux_generated",
         cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
         # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
@@ -1370,6 +1378,7 @@ STDLIB_SUITES = [
     "tests/test_check_mirror_safety.py",
     "tests/test_check_docs_entry_paths.py",
     "tests/test_check_helper_imports.py",
+    "tests/test_check_script_contract.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_coverage.py",
     "tests/test_check_skill_packaging.py",

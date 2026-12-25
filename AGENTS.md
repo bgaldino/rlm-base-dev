@@ -59,7 +59,9 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
-Skills cite paths relative to the repository root, the folder that contains this file. In a
+In a skill, `<skill_dir>` is the absolute path of the folder that holds its `SKILL.md`; a skill runs its
+own scripts as `python3 "<skill_dir>/scripts/x.py"`. Every other path is relative to the repository
+root, the folder that contains this file. In a
 plugin install that is the install folder, a cache copy: run its scripts from your own folder,
 by full path ([where their output goes](docs/guides/agent-skill-discovery.md#running-scripts-from-a-plugin-install)).
 A skills-only install holds the skill folders alone; read the other files at
