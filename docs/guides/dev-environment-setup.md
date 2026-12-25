@@ -527,9 +527,9 @@ The script handles:
    is gone) with the exact `rm` of that one symlink. Nothing
    is installed for you, and the listing never fails the run
 5. `pipx reinstall cumulusci --python <new patch>` (if Python patch bumped, or
-   CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` (step 6 says
-   when that upgrade is skipped) —
-   required because patch upgrades break the venv's python symlink. The script
+   CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —
+   required because patch upgrades break the venv's python symlink (step 6 says
+   when the upgrade is skipped). The script
    then checks the venv really runs the new patch. First, it stops pipx recording
    the repo's packages (setuptools, PyYAML and `robot/requirements.txt`) as injections
    (`pipx uninject`), which an older pipx recorded and which pipx 1.21+ can't

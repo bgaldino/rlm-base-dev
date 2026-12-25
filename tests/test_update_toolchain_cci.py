@@ -95,7 +95,7 @@ class UpdateToolchainCci(unittest.TestCase):
         return executable(self.tmp / "tools" / "pipx", f'''
 [ "$1" = environment ] && echo "{self.venvs}" && exit 0
 [ "$1" = reinstall ] && [ "$2" = --help ] && echo "{help_text}" && exit 0
-[ "$1" = runpip ] && [ "$3" = list ] && {{ cat "{self.tmp}/uptodate.json" 2>/dev/null; exit $?; }}
+[ "$1" = runpip ] && [ "$3" = list ] && {{ echo "$*" >> "{self.tmp}/list.args"; [ "$4" = --uptodate ] && [ "$5" = --format=json ] || exit 1; cat "{self.tmp}/uptodate.json" 2>/dev/null; exit $?; }}
 echo "pipx $*" >> "{self.calls}"
 for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
 [ "$1" = runpip ] && [ "$3" = install ] && {{ cat "{self.tmp}/install.out" 2>/dev/null; [ -f "{self.tmp}/install.rc" ] && exit "$(cat "{self.tmp}/install.rc")"; }}
@@ -365,6 +365,14 @@ exit 0
         self.assertTrue(calls[0].startswith("pipx uninject cumulusci"), calls)
         self.assertEqual(calls[1], "pipx upgrade cumulusci")
 
+    def test_the_currency_check_asks_pip_for_the_uptodate_json_list(self):
+        # The stub refuses any other list form, so a changed flag turns the skip into an upgrade.
+        self.record([])
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        self.run_step(self.pipx())
+        self.assertEqual((self.tmp / "list.args").read_text().strip(),
+                         "runpip cumulusci list --uptodate --format=json")
+
     def test_an_outdated_cci_is_upgraded(self):
         self.record([])
         (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}]\n')
@@ -424,6 +432,16 @@ exit 0
         out, _ = self.run_step(self.pipx())
         self.assertIn("ERROR: pip's dependency resolver", out)
         self.assertNotIn("(expected:", out)
+
+    def test_a_conflict_block_at_the_end_of_the_output_is_still_printed(self):
+        # No trailing line follows the block: only the end-of-input flush prints it.
+        self.record([])
+        (self.tmp / "install.out").write_text(
+            "ERROR: pip's dependency resolver does not currently take into account all the packages "
+            "that are installed.\nfoo 1.0 requires bar<2, but you have bar 3.0 which is incompatible.\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("foo 1.0 requires bar<2", out)
 
     def test_a_single_expected_pin_still_becomes_the_note(self):
         self.record([])
