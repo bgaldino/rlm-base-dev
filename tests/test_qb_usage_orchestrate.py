@@ -103,8 +103,14 @@ class TimedOrg(FakeOrg):
     `journals` is a list of (from_second, pending count). `jobs` is a list of (name, start,
     end, final status); an `end` of None never ends. `interviews` and `subscribers` are the
     rows those two reads return, or a string: the message of a failed read. `job_list_error`
-    fails the reads that list jobs, not the ones that count them.
+    fails the reads that list jobs, not the ones that count them. The org also holds a run
+    that is not paused and a subscriber to another event: a read without its filter gets them.
     """
+
+    OTHER_RUN = {"InterviewLabel": "RLM Orchestrate Usage Management 12/1/2026, 1:00 AM",
+                 "CurrentElement": "NotPaused", "CreatedDate": "2026-12-01T09:00:00.000+0000"}
+    OTHER_SUBSCRIBER = {"Name": "Other Subscriber", "Status": "Running", "Position": 1,
+                        "Tip": 9, "LastError": None}
 
     def __init__(self, journals, jobs=(), interviews=(), subscribers=(), job_list_error=None):
         super().__init__(journals=[0], jobs=[[]])
@@ -138,13 +144,23 @@ class TimedOrg(FakeOrg):
             if self.job_list_error:
                 return [], self.job_list_error
             jobs = self._jobs_now()
-            if "NOT IN" in soql:
-                return [j for j in jobs if j["Status"] not in TERMINAL], None
-            return [j for j in jobs if j["Status"] in TERMINAL[1:]], None
-        answer = (self.interviews if "FROM FlowInterview" in soql
-                  else self.subscribers if "FROM EventBusSubscriber" in soql else None)
-        assert answer is not None, f"unexpected SOQL: {soql}"
-        return ([], answer) if isinstance(answer, str) else (list(answer), None)
+            if " IN (" not in soql:
+                return jobs, None
+            before, listed = soql.split(" IN (", 1)
+            named = listed.split(")")[0].replace("'", "").split(",")
+            return [j for j in jobs
+                    if (j["Status"] in named) != before.endswith("NOT")], None
+        if "FROM FlowInterview" in soql:
+            answer, other, kept = (self.interviews, self.OTHER_RUN,
+                                   "InterviewStatus = 'Paused'" in soql)
+        elif "FROM EventBusSubscriber" in soql:
+            answer, other, kept = (self.subscribers, self.OTHER_SUBSCRIBER,
+                                   "Topic = 'BatchJobStatusChangedEvent'" in soql)
+        else:
+            raise AssertionError(f"unexpected SOQL: {soql}")
+        if isinstance(answer, str):
+            return [], answer
+        return list(answer) + ([] if kept else [other]), None
 
 
 def run(fake, passes=4, quiet_window=60, org_check=None, max_wait=900):
@@ -295,6 +311,7 @@ check("a 6 minute summary job ends in exit 0", code == 0, f"code={code}\n{out}")
 check("and the output never calls the journals stranded",
       "stranded" not in out and "unrecoverable" not in out, out)
 check("it names the job it waits for", f"{SUMMARY} (InProgress, created 02:00:17Z)" in out, out)
+check("once, not at every look", out.count("running now:") == 1, out)
 check("and starts no more orchestration while it waits", fake.apex_runs == 3,
       f"apex_runs={fake.apex_runs}\n{out}")
 
@@ -323,6 +340,14 @@ fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
 code, out, _ = run(fake, passes=8, max_wait=400)
 check("--max-wait sets the limit", code == 1 and fake.clock() == 400,
       f"code={code} {fake.sleeps}")
+
+# The limit passes during a quiet window in which a job started and finished.
+fake = TimedOrg(journals=[(0, 2)], jobs=[(SUMMARY, 17, 860, "Completed"),
+                                         ("Next Step", 930, 945, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("at the limit with a job that came and went, it says none is running now",
+      code == 1 and "still running:" not in out and "no job is running at this moment" in out,
+      f"code={code}\n{out}")
 
 fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
 code, out, _ = run(fake, passes=8, max_wait=100)
@@ -370,6 +395,7 @@ check("it lists each paused run, where it waits and since when",
 check("and where the subscriber that resumes them stands",
       "Flow Resume: Running, at event 20, newest event 23" in out
       and "has not reached the newest event" in out, out)
+check("and no other run or subscriber", "NotPaused" not in out and "Other Sub" not in out, out)
 check("and does not call those journals unrecoverable", "unrecoverable" not in out, out)
 check("but still names a closed period as a possible cause: a paused run can be an old one",
       "period may already have closed" in out, out)
@@ -400,6 +426,14 @@ check("nothing paused: says so for this user, and gives the closed-period cause"
       and "already closed" in out, f"code={code}\n{out}")
 check("and does not read the subscriber, which has no row when nothing is paused",
       not any("EventBusSubscriber" in s for s in fake.other_soql), str(fake.other_soql))
+
+for status in ("Canceled", "CompletedWithFailures"):
+    fake = TimedOrg(journals=[(0, 2)], jobs=[("Create Empty Summaries", 0, 2, "Completed"),
+                                             (SUMMARY, 17, 200, status)])
+    code, out, _ = run(fake, passes=8)
+    check(f"a job that ended {status} is named, a Completed one is not",
+          code == 2 and f"{SUMMARY} ({status}," in out and "Create Empty" not in out,
+          f"code={code}\n{out}")
 
 fake = TimedOrg(journals=[(0, 2)], interviews="INSUFFICIENT_ACCESS", subscribers="NO_ACCESS")
 code, out, _ = run(fake, passes=8)
@@ -441,6 +475,12 @@ job_reads = fake.batch_soql + [s for s in fake.other_soql if "FROM BatchJob" in 
 check("every BatchJob read covers yesterday too",
       job_reads and all("CreatedDate = LAST_N_DAYS:1" in s for s in job_reads),
       "\n".join(job_reads))
+
+# Midnight inside the quiet window: the oldest day leaves the count.
+fake = FakeOrg(journals=[3, 0], jobs=[DONE, DONE, DONE, DONE[:1]])
+code, out, _ = run(fake, passes=1)
+check("a job count that drops is not called jobs that started",
+      code == 1 and "started during" not in out and "count dropped" in out, f"code={code}\n{out}")
 
 print("the default limit is 15 minutes")
 seen = []

@@ -199,7 +199,7 @@ success line and `reached_stage` are not the check.
   the manifest are not covered.
 - **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
   when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
-  returns no rows on two reads about 60 seconds apart with today's `BatchJob` count unchanged (`cli rate` only starts the
+  returns no rows on two reads about 60 seconds apart with the `BatchJob` count for those two days unchanged (`cli rate` only starts the
   chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
   `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
   Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or

@@ -33,7 +33,7 @@ Exit codes (orchestrate):
     0  journals aggregated AND the rating jobs have settled -- no Data Processing
        Engine job running at two looks --quiet-window seconds apart, and none created
        between them -- safe to validate
-    1  not ready, look again: journals still pending after the last pass, or a job still
+    1  not ready, look again: journals still pending after the last pass, or jobs still
        running --max-wait seconds (default 900) after the first orchestration call with
        journals pending, or aggregation finished while Data Processing Engine
        rating jobs are still running. Once no journal is pending, later passes only
@@ -478,8 +478,9 @@ def cmd_report(args):
     n = pending[0].get("c") if pending else 0
     if n:
         print(f"\n  ⚠ {n} TransactionJournal row(s) still Pending. If orchestration has "
-              f"finished,\n    their period closed before the usage was recorded and they will "
-              f"NEVER rate.")
+              f"finished,\n    usually their period closed before the usage was recorded, and "
+              f"then they NEVER rate.\n    `orchestrate` says whether a job is still running or "
+              f"its runs are paused instead.")
     return 0
 
 
@@ -674,6 +675,10 @@ def cmd_orchestrate(args):
         if running:
             return False, running
         total_after = batch_job_count(running_only=False)
+        if total_after < total:
+            # Midnight: the oldest day left RECENT_JOBS. Nothing to conclude, so look again.
+            print("  the job count dropped during the quiet window — looking again")
+            return False, 0
         if total_after != total:
             print(f"  {total_after - total} rating job(s) started during the "
                   f"{args.quiet_window}s quiet window — the chain is still stepping")
@@ -742,10 +747,11 @@ def cmd_orchestrate(args):
                         # Exit 1, NOT 2: a job that is still running may yet move them.
                         print(f"  gave up waiting after {minutes(time.monotonic() - started)}: "
                               f"{left} journal(s) still pending.")
-                        print_jobs(org, NOT_TERMINAL, "still running:")
-                        print("  Check those jobs (Setup, Data Processing Engine) and run "
-                              "orchestrate again when they\n  finish. Do not reset anything "
-                              "while they run. --max-wait sets the limit.")
+                        if print_jobs(org, NOT_TERMINAL, "still running:") is False:
+                            print("  no job is running at this moment.")
+                        print("  Check the jobs (Setup, Data Processing Engine) and run "
+                              "orchestrate again when none is\n  running. Do not reset anything "
+                              "while one runs. --max-wait sets the limit.")
                         return 1
                     if left == after:
                         # Exit 2, NOT 0. Journals still Pending means the run did not do

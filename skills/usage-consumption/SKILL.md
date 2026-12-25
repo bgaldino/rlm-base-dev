@@ -149,7 +149,7 @@ jobs. **Branch on the exit code, not on the last line of output:**
 |---|---|
 | `0` | Journals aggregated **and** rating jobs settled — safe to verify |
 | `1` | Not ready: journals pending, or rating jobs still running |
-| `2` | Stalled, no job running: the period closed before the usage was recorded, or runs are paused (it says) |
+| `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded |
 | `3` | Nothing started: the class or flow it calls was not found; the output names which |
 
 Treat exit `1` as "check again", not as a failed run. A rating step that starts more than `--quiet-window` (default 60 seconds) after

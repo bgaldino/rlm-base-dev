@@ -43,7 +43,7 @@ previous one is the case the exit code cannot cover, so confirm before verifying
 until the summary job is nearly done, and that job can outlast three passes: 4 to 6 minutes on two
 orgs [Measured: 2026-12-24 and 2026-12-25, 264, scratch]. While any job runs it waits, starting no
 more orchestration, up to `--max-wait` seconds from the first call (default 900), then exits `1` and
-names the job. With no job running, and none started across `--quiet-window`, it exits `2` and prints
+names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
 what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
 running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
 `BatchJobStatusChangedEvent`). Paused runs were seen on one org; the cause is not known, and a

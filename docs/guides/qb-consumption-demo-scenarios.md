@@ -50,7 +50,10 @@ and is not a result you can trust.
 
 Pass 1 seeds the empty summaries; a later pass aggregates the journals and rates
 them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
-repeatedly — loop until `TransactionJournal.Status = 'Pending'` stops falling.
+repeatedly. `python scripts/qb_usage.py orchestrate --org <alias>` does the loop. In a loop of
+your own, a pending count that does not fall is not the end: the journals clear only when a job
+that takes minutes is nearly done, so also check that no `BatchJob` is running
+([how long it waits](usage-consumption-runbook.md#how-long-it-waits)).
 
 Then assert with `scripts/apex/validateRatedUsage.apex`, which checks all three of
 the above plus the drawdown order.
@@ -300,8 +303,8 @@ python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
-Then record usage into a past period, orchestrate until journals stop moving, wait
-for the Data Processing Engine rating jobs to finish (journals stopping means
+Then record usage into a past period, orchestrate until no journal is pending, wait
+for the Data Processing Engine rating jobs to finish (none pending means
 aggregated, not rated — see [the runbook](usage-consumption-runbook.md)), and assert:
 
 ```bash

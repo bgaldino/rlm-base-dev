@@ -164,8 +164,8 @@ The standard profile is 5,000 CPU minutes + 50 TB storage = 25,500 tokens per mo
 python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
-Rating is asynchronous and multi-stage, so this loops until the journals stop moving.
-A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+Rating is asynchronous and multi-stage, so this loops until no journal is pending and
+the rating jobs have settled. A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
 rating jobs: each orchestration run starts the Data Processing Engine chain over, so
 re-running it every interval would keep the chain busy and never let it settle.
 
@@ -218,7 +218,7 @@ makes the command look at the jobs:
 
 - **A job is running:** it waits, and starts no more orchestration. The limit is `--max-wait`
   seconds from the first orchestration call, 900 (15 minutes) by default. At the limit it exits
-  `1` and names the job. Check that job, and run the command again when it has finished.
+  `1` and names the jobs still running. Check them, and run the command again when none is running.
 - **No job is running, and none started across `--quiet-window`:** it exits `2`.
 
 The summary job took 4 minutes 2 seconds on one org and at most 5 minutes 32 seconds to 6 minutes
