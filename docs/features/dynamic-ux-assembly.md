@@ -300,7 +300,9 @@ The last patch in that order, `badger`, is a brand patch: with `badger` on and `
 elements and one `<brand>`; each value under `<brand>` replaces the one the app has. Any other element, or a
 brand value the app does not have, fails the assembly. `shouldOverrideOrgTheme` is `false` in every version
 of the app, so the org's active theme decides the colors people see wherever it sets them. The Badger theme has the
-same red as its brand color, and a white header background.
+same red as its brand color, and a white header background: in a build with `badger` on and
+`quantumbit` off, the app's header is white
+[Measured: 2026-12-24, 264].
 
 The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet.
 

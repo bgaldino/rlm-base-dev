@@ -140,7 +140,11 @@
         "badger": true,
         "mfg_core": true
       },
-      "tested": null,
+      "tested": {
+        "release": "264",
+        "date": "2026-12-24",
+        "commit": "414e72397"
+      },
       "notes": "The Badger brand and the manufacturing core (settings, fields, Apex, flows, access) on the manufacturing shape. The products are still the qb samples. No manufacturing pages or data."
     }
   ]

@@ -1429,6 +1429,18 @@ def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
     assert all(flag in UX_KNOWN_FLAGS for flag in gate)
 
 
+def test_badger_gate_mirrors_its_deploy_step():
+    """The brand's own flag is the deploy step's; "!quantumbit" picks the base app the patch fits."""
+    from scripts.ux import _flags
+    from scripts.ux._flags import APP_PATCH_ORDER
+
+    gate = _flags.BADGER_GATE
+    assert {flag for flag in gate if not flag.startswith("!")} == _deploy_gate("prepare_quantumbit", "deploy_post_badger")
+    assert {flag for flag in gate if flag.startswith("!")} == {"!quantumbit"}
+    assert all(flag.lstrip("!") in UX_KNOWN_FLAGS for flag in gate)
+    assert {d: g for g, d in APP_PATCH_ORDER}["badger"] == gate
+
+
 def test_tables_use_the_compound_gates():
     from scripts.ux import _flags
     from scripts.ux._flags import (
