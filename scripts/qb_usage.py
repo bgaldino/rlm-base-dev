@@ -60,6 +60,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sf_errors import sf_error_detail  # noqa: E402
+from soql_literal import soql_quote  # noqa: E402
+from usage_tools_check import usage_tools_problems  # noqa: E402
 
 CURRENCIES = {"USD", "GBP", "EUR", "AUD", "CAD", "CHF", "JPY"}
 BILLING_PERIOD = "Monthly"
@@ -70,11 +72,6 @@ QB_USAGE_SKUS = [
     "QB-CMT-TKN-EACH", "QB-CMT-TKN-TIER", "QB-QTY-CMT", "QB-MTY-CMT",
     "QB-TOKENS-PACK", "QB-DAT-THPT",
 ]
-
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, REPO_ROOT)
-from scripts.soql_literal import soql_quote  # noqa: E402
-from scripts.usage_tools_check import usage_tools_problems  # noqa: E402
 
 
 # ----------------------------------------------------------------------

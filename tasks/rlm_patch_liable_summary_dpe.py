@@ -17,13 +17,15 @@ expression (Salesforce may have fixed it).
 """
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag
-from scripts.sf_errors import sf_error_detail
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask

@@ -282,23 +282,25 @@ for _probe in ("force-app/main/default/namedCredentials/X.namedCredential-meta.x
 # citation can appear in any tracked text file, and a file force-added anywhere .dockerignore
 # excludes drops out of a local image, and an AGENTS.md DO NOT item (an access token as a target
 # org) can be broken in any .py or .sh file, and an internal-source citation can appear in any text
-# file, and so can the retired name of the hosted MCP product. The eight cheap whole-repo checks
+# file, and so can the retired name of the hosted MCP product, and any .py file can import a shared
+# helper as `scripts.<name>`. The nine cheap whole-repo checks
 # (navigation baseline, release_refs, dockerignore, private_refs, api_version_pins, do_not_rules,
-# mirror_safety, docs_entry_paths) therefore run for every
+# mirror_safety, docs_entry_paths, helper_imports) therefore run for every
 # non-empty change, while unrelated expensive checks stay skipped.
 # docker/compose.yaml used to be that path; it forwards RLM_AWS_ACCOUNT_ID now, which
 # yaml_offline_suites asserts (todo 481), so a file nothing reads stands in for it.
 sel = selected_names(["docker/motd.sh"])
-check("an otherwise unrelated path selects only the eight whole-repo baselines",
+check("an otherwise unrelated path selects only the nine whole-repo baselines",
       sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
-              "api_version_pins", "do_not_rules", "mirror_safety", "docs_entry_paths"}, sel)
+              "api_version_pins", "do_not_rules", "mirror_safety", "docs_entry_paths",
+              "helper_imports"}, sel)
 # docker/Dockerfile used to be that unrelated path; it names the Node major line now, so it selects
 # the one cheap check that compares it with .nvmrc — and still nothing expensive.
 sel = selected_names(["docker/Dockerfile"])
 check("a Dockerfile change selects the Node-line check and nothing expensive",
       sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
               "api_version_pins", "do_not_rules", "mirror_safety", "docs_entry_paths",
-              "node_line"}, sel)
+              "helper_imports", "node_line"}, sel)
 # A trigger list mirroring .dockerignore once let a force-added file under an excluded path skip
 # the suite that checks every tracked file still reaches the image (PR review, todo 357).
 for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
@@ -538,6 +540,9 @@ def first_party_imports(suite):
     # harness change skip every check that runs a migrated suite outside the `tests/` triggers.
     here = os.path.dirname(suite)
     found |= {os.path.join(here, m.replace(".", "/") + ".py") for m in named}
+    # Or under scripts/: the shared helpers are imported by plain name with scripts/ on sys.path
+    # (`from sf_errors import x`), the form scripts/ai/check_helper_imports.py asks for.
+    found |= {"scripts/" + m.replace(".", "/") + ".py" for m in named}
     return {p for p in found | paths if os.path.exists(os.path.join(REPO, p))}
 
 
@@ -575,6 +580,7 @@ with tempfile.TemporaryDirectory() as _synth_dir:
         ("spec_from_file_location", "import importlib.util\n"
          "importlib.util.spec_from_file_location('m', REPO / 'tasks' / 'rlm_validate_setup.py')\n",
          "tasks/rlm_validate_setup.py"),
+        ("plain import of a module under scripts/", "from sf_errors import sf_error_detail\n", "scripts/sf_errors.py"),
     ):
         _synth = os.path.join(_synth_dir, "test_synthetic.py")
         pathlib.Path(_synth).write_text(_src)
@@ -584,6 +590,13 @@ with tempfile.TemporaryDirectory() as _synth_dir:
     check("and does not invent a module that is not in the repo", first_party_imports(_synth) == set(),
           sorted(first_party_imports(_synth)))
 _by_name = {c["name"]: c for c in pr_gate.CHECKS}
+# harness_suites runs folders, whose imports the rule above does not read, so what its suites use outside
+# them is pinned by name.
+_missing_harness = [p for p in ("scripts/_output_root.py", "scripts/build_pde_dev_r1.sh", "scripts/sf_errors.py",
+                                "scripts/soql_literal.py", "scripts/usage_tools_check.py")
+                    if "harness_suites" not in selected_names([p])]
+check("harness_suites runs on a change to each file under scripts/ that its folder suites use",
+      _missing_harness == [], _missing_harness)
 _missing_soql = [n for n in ("extend_stdctx_recovery", "sfdmu_id_lookup_wiring", "ux_tool_suite")
                  if "tasks/soql_utils.py" not in _by_name[n]["triggers"]]
 check("extend_stdctx_recovery, sfdmu_id_lookup_wiring and ux_tool_suite trigger on tasks/soql_utils.py, "
@@ -594,11 +607,16 @@ check("dropping a dynamically loaded module's trigger (tasks/rlm_currency.py fro
       "requests_offline_suites) fails the rule",
       any("tasks/rlm_currency.py" in line and line.startswith("requests_offline_suites")
           for line in uncovered_imports(_dropped)), uncovered_imports(_dropped))
+_dropped = [dict(c, triggers=[t for t in c["triggers"] if t != "scripts/sf_errors.py"])
+            if c["name"] == "requests_offline_suites" else c for c in pr_gate.CHECKS]
+check("and so does dropping the trigger of a shared helper a suite imports by plain name "
+      "(scripts/sf_errors.py from requests_offline_suites)",
+      any("scripts/sf_errors.py" in line and line.startswith("requests_offline_suites")
+          for line in uncovered_imports(_dropped)), uncovered_imports(_dropped))
 # The shared SFDMU parser module (pack 191) is executed transitively — the validator delegates its
 # primitives to it, and the two live-tree/synthetic README suites reach it through the validator —
-# but the import-coverage guard above cannot see that: the module lives under scripts/ (which
-# first_party_imports resolves repo-relative, not as first-party) and one suite loads the validator
-# through a spec loader, not an `import` statement. So the guarantee that a parser-only follow-on
+# but the import-coverage guard above cannot see that: it reads what a suite imports itself, not what
+# those modules import in turn. So the guarantee that a parser-only follow-on
 # still runs the validator's integration/live-tree coverage has to be pinned by name (Copilot/Codex
 # review on PR #429). Subset, not equality: a broader trigger elsewhere selecting the module too is
 # not a regression, but dropping any of these is.
@@ -6449,7 +6467,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 983
+EXPECTED = 989
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "
