@@ -434,6 +434,9 @@
         <connector>
             <targetReference>New_Sales_Agreement</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>EntityParticleId</field>
@@ -462,6 +465,9 @@
         <connector>
             <targetReference>Check_if_AccountId_Is_Null</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -483,6 +489,9 @@
         <connector>
             <targetReference>defaultScheduleFrequency</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>

@@ -108,6 +108,9 @@
         <connector>
             <targetReference>Check_Assets_Exist</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>AccountId</field>
@@ -136,6 +139,9 @@
         <connector>
             <targetReference>Check_PB_Entry_Found</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Product2Id</field>
@@ -164,6 +170,9 @@
         <connector>
             <targetReference>get_Prod2_Service_Contract</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>IsActive</field>
@@ -185,6 +194,9 @@
         <connector>
             <targetReference>get_Product_Relationship_Type</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Name</field>
@@ -206,6 +218,9 @@
         <connector>
             <targetReference>AssetsScreen</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Name</field>

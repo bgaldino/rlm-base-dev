@@ -336,6 +336,9 @@
         <connector>
             <targetReference>SetQuoteLineItemsRecordsCountForDiscount</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>SetErrorMessage</targetReference>
+        </faultConnector>
         <filterLogic>1 AND (2 OR 3)</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -373,6 +376,9 @@
         <connector>
             <targetReference>SetQuoteLineItemsRecordsCountForPrice</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>SetErrorMessage</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>

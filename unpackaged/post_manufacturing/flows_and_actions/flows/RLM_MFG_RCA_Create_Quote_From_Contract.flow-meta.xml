@@ -276,6 +276,9 @@
         <connector>
             <targetReference>New_Quote</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -297,6 +300,9 @@
         <connector>
             <targetReference>get_contract_line_items</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -318,6 +324,9 @@
         <connector>
             <targetReference>get_First_Contact_From_Account</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>ContractId</field>
@@ -339,6 +348,9 @@
         <connector>
             <targetReference>get_Account</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>AccountId</field>

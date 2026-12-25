@@ -2,9 +2,9 @@
 """The manufacturing flows handle a failed save, and users have the field access they need.
 
 Rules, most of them broken before, none of which gives an error at deploy time:
-- Every element that saves data or runs an action has a fault connector, and the path from it is
-  the one in FAULT_ROUTES: through the rollback where there is one, to an error screen or to an
-  assignment of isSuccess = false. The flow that runs after a contract is saved goes on to the
+- Every element that reads or saves data or runs an action has a fault connector, and the path from
+  it is the one in FAULT_ROUTES: through the rollback where there is one, to an error screen or to
+  an assignment of isSuccess = false. The flow that runs after a contract is saved goes on to the
   next element instead. A new element without a connector ends in an unhandled flow error.
 - A flow that calls a subflow which reports isSuccess acts on it, by the path in AFTER_ROUTES.
 - Every flow is Active.
@@ -12,8 +12,9 @@ Rules, most of them broken before, none of which gives an error at deploy time:
   classes. Some losses are silent when the grant is missing: an order saved at a unit price of 0,
   a discounted quote's agreement saved at list price, entitlements saved without their
   contract. So the list is kept whole, at the level measured on an org.
-- The error screen of the fulfillment step flow offers no Finish. Finishing the flow completes the
-  step, so a Finish there completed it with no service contract.
+- The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
+  step, so a Finish there completed it with no service contract. After a failed read there is no
+  screen to go back to either, so that one has no footer.
 
 Run from the repo root: python tests/test_mfg_flow_faults.py (no org, no dependencies).
 """
@@ -30,7 +31,7 @@ REPO = Path(__file__).resolve().parents[1]
 FLOWS = REPO / "unpackaged/post_manufacturing/flows_and_actions/flows"
 RCA = REPO / "unpackaged/post_manufacturing_core/permissionsets/RLM_MFG_RCA.permissionset-meta.xml"
 NS = "{http://soap.sforce.com/2006/04/metadata}"
-FAULTABLE = ("recordCreates", "recordUpdates", "recordDeletes", "actionCalls")
+FAULTABLE = ("recordLookups", "recordCreates", "recordUpdates", "recordDeletes", "actionCalls")
 # Where a path stops being followed: these elements have a path of their own, or repeat.
 STOP = FAULTABLE + ("subflows", "loops")
 CONTRACT_FAULT = (
@@ -39,11 +40,20 @@ CONTRACT_FAULT = (
 AGREEMENT_FAULT = (
     "Roll_Back_Sales_Agreement > Was_Agreement_Already_Saved (Create_Pricing_Contract EqualTo true: "
     "Sales_Agreement_Incomplete_Error; else: Sales_Agreement_Creation_Error)")
+# Nothing is written by the contract subflow before its reads, so there is nothing to roll back.
+CONTRACT_READ_FAULT = CONTRACT_FAULT.removeprefix("RollBackContract > ")
 SERVICE_CONTRACT_FAULT = "Roll_Back_Service_Contract > Service_Contract_Creation_Error"
-# The path from each fault connector. An element that saves data or runs an action must have one.
+# The path from each fault connector. An element that reads or saves data or runs an action must have one.
 FAULT_ROUTES = {
     "Activate_Sales_Agreement.Activate_Sales_Agreement": "Activation_Error",
     "Activate_Sales_Agreement.refresh_SA_Page": "Refresh_Page_Error",
+    "Add_QuoteLineItem_to_Quote.Get_Quote_Details": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.Get_Standard_PricebookId": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.GetProduct": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.Get_Records_5": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.Get_Product_Selling_Model": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.Get_Price_Book_Entry": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After": "Populate_Error_Message [isSuccess = false]",
     "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA": "Populate_Error_Message [isSuccess = false]",
     # After a contract is saved: each fault goes on to the next element, so the contract is kept.
     "Contracts_Add_Obligations.Update_Contract_Fields": "Service_Availability_Commitment",
@@ -53,31 +63,56 @@ FAULT_ROUTES = {
     "Contracts_Add_Obligations.Copy_2_of_Regulatory_Compliance_and_SDS_Obligation":
         "Copy_2_of_Safety_Handling_and_Compliance",
     "Contracts_Add_Obligations.Copy_2_of_Safety_Handling_and_Compliance": "Absorb_Obligation_Fault",
+    "Create_Sales_Agreement_From_Quote.Get_Quote": "Sales_Agreement_Creation_Error",
+    "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items": "Sales_Agreement_Creation_Error",
+    "Create_Sales_Agreement_From_Quote.defaultScheduleFrequency": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Update_QuoteAccountId": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Create_New_Sales_Agreement": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Update_Contract_Id_on_Agreement": AGREEMENT_FAULT,
     "Create_Sales_Agreement_From_Quote.Insert_SA_Products": AGREEMENT_FAULT,
     "Create_Sales_Agreement_From_Quote.Open_new_Sales_Agreement": "Open_Sales_Agreement_Error",
     "Create_Work_Order_DRO.Create_Work_Order": "Fail_Create_Work_Order [isSuccess = false]",
+    "Order_to_Svc_Contract_DRO_Task.get_Order": "Order_Details_Error",
+    "Order_to_Svc_Contract_DRO_Task.get_Quote_Details": "Order_Details_Error",
+    "Order_to_Svc_Contract_DRO_Task.get_Svc_Contract_Parent_QL": "Order_Details_Error",
     "Order_to_Svc_Contract_DRO_Task.create_Service_Contracts": "Contract_Creation_Error",
     "Order_to_Svc_Contract_DRO_Task.open_Service_Contract": "Open_Service_Contract_Error",
+    "Quote_to_ServiceContract.get_Quote_Details": "Service_Contract_Creation_Error",
+    "Quote_to_ServiceContract.get_Svc_Contract_Parent_QL": "Service_Contract_Creation_Error",
+    "Quote_to_ServiceContract.get_Svc_Contract_PB_Entry": "Service_Contract_Creation_Error",
+    "Quote_to_ServiceContract.get_Quote_Line_Entitlements": "Service_Contract_Creation_Error",
     "Quote_to_ServiceContract.Create_Service_Contract": SERVICE_CONTRACT_FAULT,
     "Quote_to_ServiceContract.Create_Entitlements": SERVICE_CONTRACT_FAULT,
     "Quote_to_ServiceContract.Create_Contract_Line_Item": SERVICE_CONTRACT_FAULT,
+    "RCA_Create_Quote_From_Contract.get_Contract_Details": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.get_contract_line_items": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.get_First_Contact_From_Account": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.get_Account": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.Create_Quote": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.open_Quote": "Open_Quote_Error",
+    "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithPrice": CONTRACT_READ_FAULT,
+    "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithDiscount": CONTRACT_READ_FAULT,
     "RC_Create_Contract_From_Quote.CreateContract": CONTRACT_FAULT,
     "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field": CONTRACT_FAULT,
+    "RC_Create_Sales_Agreement_From_Contract.get_Contract": "Contract_Details_Error",
+    "Sales_Agreement_Order_Execution.get_Sales_Agreement_details": "Order_Creation_Error",
+    "Sales_Agreement_Order_Execution.get_SA_Product_Schedules": "Order_Creation_Error",
     "Sales_Agreement_Order_Execution.create_Order": "Order_Creation_Error",
     "Sales_Agreement_Order_Execution.open_Order": "Open_Order_Error",
+    "Service_Contract_Quoting.get_Assets": "Quote_Creation_Error",
+    "Service_Contract_Quoting.get_Pricebooks": "Quote_Creation_Error",
+    "Service_Contract_Quoting.get_Prod2_Service_Contract": "Quote_Creation_Error",
+    "Service_Contract_Quoting.get_Product_Relationship_Type": "Quote_Creation_Error",
+    "Service_Contract_Quoting.get_PB_Entry_for_Service_Contract": "Quote_Creation_Error",
     "Service_Contract_Quoting.Create_Service_Contract_Quote": "Quote_Creation_Error",
     "Service_Contract_Quoting.Open_Quote": "Open_Quote_Error",
 }
 # The path after an element that decides what is reported: a subflow that reports isSuccess, the
 # actions that set it, and the loop and save on the way to the report of a missing contract.
 AFTER_ROUTES = {
-    "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA":
-        "Get_Quote_Lines_After > Count_Quote_Lines_After > Was_Quote_Line_Saved "
+    "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA": "Get_Quote_Lines_After",
+    "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After":
+        "Count_Quote_Lines_After > Was_Quote_Line_Saved "
         "(QuoteLinesAfter GreaterThan Get_Quote_Details.LineItemCount: Populate_Output_Message [isSuccess = true]; "
         "else: Populate_Refused_Message [isSuccess = false])",
     "RC_Create_Contract_From_Quote.CreateContract":
@@ -209,6 +244,10 @@ def test_seller_field_access():
 def test_step_error_screen():
     root = ET.parse(FLOWS / "RLM_MFG_Order_to_Svc_Contract_DRO_Task.flow-meta.xml").getroot()
     screens = {text(s, "name"): s for s in root.findall(NS + "screens")}
+    for read in root.findall(NS + "recordLookups"):
+        screen = screens.get(text(read, "faultConnector/targetReference"))
+        check(f"{text(read, 'name')} faults to a screen with no Finish and no footer",
+              screen is not None and (text(screen, "allowFinish"), text(screen, "showFooter")), ("false", "false"))
     for action in root.findall(NS + "actionCalls"):
         if text(action, "actionType") != "apex":
             continue

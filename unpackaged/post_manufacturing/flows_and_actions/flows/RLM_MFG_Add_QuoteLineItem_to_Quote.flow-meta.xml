@@ -555,6 +555,9 @@
         <connector>
             <targetReference>Assign_QuoteLineItem_Fields</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Pricebook2Id</field>
@@ -591,6 +594,9 @@
         <connector>
             <targetReference>Get_Price_Book_Entry</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -613,6 +619,9 @@
         <connector>
             <targetReference>Decision_1</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -635,6 +644,9 @@
         <connector>
             <targetReference>Get_Product_Selling_Model</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Product2Id</field>
@@ -664,6 +676,9 @@
         <connector>
             <targetReference>GetProduct</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>IsStandard</field>
@@ -688,6 +703,9 @@
         <connector>
             <targetReference>Get_Records_5</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -710,6 +728,9 @@
         <connector>
             <targetReference>Count_Quote_Lines_After</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>

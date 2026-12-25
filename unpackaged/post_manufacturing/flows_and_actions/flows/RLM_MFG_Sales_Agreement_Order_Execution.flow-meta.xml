@@ -132,6 +132,9 @@
         <connector>
             <targetReference>Select_Products</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>StartDate</field>
@@ -167,6 +170,9 @@
         <connector>
             <targetReference>Select_an_Order_Date</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>

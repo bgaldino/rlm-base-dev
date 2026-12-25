@@ -478,6 +478,9 @@
         <connector>
             <targetReference>get_Svc_Contract_Parent_QL</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Service_Contract_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -499,6 +502,9 @@
         <connector>
             <targetReference>Service_Contract_Details</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Service_Contract_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -527,6 +533,9 @@
         <connector>
             <targetReference>get_Svc_Contract_PB_Entry</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Service_Contract_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -555,6 +564,9 @@
         <connector>
             <targetReference>get_Quote_Line_Entitlements</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Service_Contract_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Pricebook2Id</field>
