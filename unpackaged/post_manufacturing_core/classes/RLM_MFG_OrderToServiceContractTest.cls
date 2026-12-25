@@ -45,7 +45,8 @@ private class RLM_MFG_OrderToServiceContractTest {
         insert inCurrency(opp, currencyCode);
 
         Quote qt = new Quote(
-            Name = 'Test Quote', OpportunityId = opp.Id, Pricebook2Id = stdPbId, ContactId = con.Id);
+            Name = 'Test Quote', OpportunityId = opp.Id, Pricebook2Id = stdPbId, ContactId = con.Id,
+            Status = 'Draft');
         insert inCurrency(qt, currencyCode);
 
         Order ord = new Order(
@@ -238,7 +239,7 @@ private class RLM_MFG_OrderToServiceContractTest {
         Integer dmlUsed = Limits.getDmlStatements();
         Test.stopTest();
 
-        Assert.areEqual(3, dmlUsed, 'One insert for each object, whatever the number of lines');
+        Assert.areEqual(4, dmlUsed, 'A savepoint and one insert for each object, whatever the number of lines');
         Assert.areEqual(3, results[0].serviceContractIds.size(), 'One contract for each line');
         Assert.areEqual(results[0].serviceContractIds[0], results[0].primaryServiceContractId,
             'The first contract is the primary one');
@@ -267,21 +268,68 @@ private class RLM_MFG_OrderToServiceContractTest {
             'The entitlement is on the contract of its own parent line');
     }
 
+    // Runs createFromLines and returns the error it lets through, or null.
+    private static DmlException insertError(Order ord, List<QuoteLineItem> lines,
+            Map<Id, List<QuoteLineItem>> children) {
+        try {
+            RLM_MFG_OrderToServiceContract.createFromLines(makeRequest(ord.Id), ord, lines, children);
+        } catch (DmlException e) {
+            return e;
+        }
+        return null;
+    }
+
+    @isTest
+    static void failedEntitlement_leavesNothingBehind() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        // An entitlement needs a name, and takes it from the child line.
+        Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
+            lines[0].Id => new List<QuoteLineItem>{ fakeChild(null, 1, null, null) }
+        };
+
+        Test.startTest();
+        DmlException error = insertError(ord, lines, children);
+        Test.stopTest();
+
+        Assert.isNotNull(error, 'The error of the second insert reaches the caller');
+        Assert.areEqual(new List<String>{ 'Name' }, error.getDmlFieldNames(0), 'The entitlement was refused');
+        assertNothingWritten();
+    }
+
+    @isTest
+    static void failedContractLine_leavesNothingBehind() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
+            lines[0].Id => new List<QuoteLineItem>{ fakeChild('Inspection Report', 1, null, null) }
+        };
+        // The platform refuses a contract line on an inactive entry.
+        update new PricebookEntry(
+            Id = [SELECT Id FROM PricebookEntry WHERE Product2Id = :lines[0].Product2Id].Id, IsActive = false);
+
+        Test.startTest();
+        DmlException error = insertError(ord, lines, children);
+        Test.stopTest();
+
+        Assert.isNotNull(error, 'The error of the third insert reaches the caller');
+        Assert.areEqual(new List<String>{ 'PricebookEntryId' }, error.getDmlFieldNames(0), 'The contract line was refused');
+        assertNothingWritten();
+    }
+
     // The contract must be in the currency of the order, and its line on the entry in that currency.
-    // Runs only in an org with more than one active currency, as nothing else can show it.
+    // Only an org with a second active currency can tell the currency of the order from the default one.
+    // Elsewhere this test shows only that the contract and its line are created with the currency that
+    // there is.
     @isTest
     static void orderInAnotherCurrency_createsContractInThatCurrency() {
-        if (!UserInfo.isMultiCurrencyOrganization()) {
-            return;
-        }
         String other;
-        for (SObject row : Database.query('SELECT IsoCode FROM CurrencyType WHERE IsActive = TRUE')) {
-            if (row.get('IsoCode') != UserInfo.getDefaultCurrency()) {
-                other = (String) row.get('IsoCode');
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            for (SObject row : Database.query('SELECT IsoCode FROM CurrencyType WHERE IsActive = TRUE')) {
+                if (row.get('IsoCode') != UserInfo.getDefaultCurrency()) {
+                    other = (String) row.get('IsoCode');
+                }
             }
-        }
-        if (other == null) {
-            return;
         }
         Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1, other));
         List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
@@ -291,8 +339,11 @@ private class RLM_MFG_OrderToServiceContractTest {
             makeRequest(ord.Id), ord, lines, new Map<Id, List<QuoteLineItem>>());
         Test.stopTest();
 
-        SObject contract = Database.query('SELECT CurrencyIsoCode FROM ServiceContract');
-        Assert.areEqual(other, contract.get('CurrencyIsoCode'), 'Currency of the order');
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            SObject contract = Database.query('SELECT CurrencyIsoCode FROM ServiceContract');
+            Assert.areEqual(other ?? UserInfo.getDefaultCurrency(), contract.get('CurrencyIsoCode'),
+                'Currency of the order');
+        }
         Assert.areEqual([SELECT PricebookEntryId FROM QuoteLineItem].PricebookEntryId,
             [SELECT PricebookEntryId FROM ContractLineItem].PricebookEntryId,
             'The entry of the quote line, not the one in the default currency');

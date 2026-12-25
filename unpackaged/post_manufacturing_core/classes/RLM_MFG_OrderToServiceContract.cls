@@ -162,10 +162,6 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         Id effContactId = req.contactId != null ? toId(req.contactId, 'contact id') : ord.Quote.ContactId;
 
         // ── Build service contracts (one per parent line) ─────────────────────────
-        // Retain each contract's effective start/end by parent QL so the contract line
-        // item can inherit the same dates instead of recomputing a divergent range.
-        Map<Id, Date> effStartByParent = new Map<Id, Date>();
-        Map<Id, Date> effEndByParent   = new Map<Id, Date>();
         List<ServiceContract> contracts = new List<ServiceContract>();
         for (QuoteLineItem p : parentQLs) {
             String assetName = (p.RLM_MFG_Covered_Asset__r != null && p.RLM_MFG_Covered_Asset__r.Name != null)
@@ -186,8 +182,6 @@ public with sharing class RLM_MFG_OrderToServiceContract {
                           : (p.EndDate != null ? p.EndDate : Date.today().addYears(1));
             sc.StartDate = effStart;
             sc.EndDate   = effEnd;
-            effStartByParent.put(p.Id, effStart);
-            effEndByParent.put(p.Id, effEnd);
 
             if (ord.Account != null) {
                 sc.BillingStreet     = ord.Account.BillingStreet;
@@ -208,50 +202,15 @@ public with sharing class RLM_MFG_OrderToServiceContract {
             }
             contracts.add(sc);
         }
-        insert as user contracts;
 
-        // Map parent QL -> its new service contract (positional, same order as parentQLs)
-        Map<Id, Id> contractByParent = new Map<Id, Id>();
-        for (Integer i = 0; i < parentQLs.size(); i++) {
-            contractByParent.put(parentQLs[i].Id, contracts[i].Id);
-        }
-
-        // ── Build entitlements (per child line; maintenance lines expand by qty) ──
-        List<Entitlement> entitlements = new List<Entitlement>();
-        for (QuoteLineItem p : parentQLs) {
-            Id contractId = contractByParent.get(p.Id);
-            List<QuoteLineItem> kids = childrenByParent.get(p.Id);
-            if (kids == null) continue;
-
-            for (QuoteLineItem child : kids) {
-                // Counter starts fresh for every child line (fixes never-reset bug)
-                Integer copies = copiesForChild(child);
-                for (Integer c = 0; c < copies; c++) {
-                    entitlements.add(buildEntitlement(child, contractId, effAccountId));
-                }
-            }
-        }
-        if (!entitlements.isEmpty()) {
-            insert as user entitlements;
-        }
-
-        // ── Build one contract line item per parent line ──────────────────────────
-        List<ContractLineItem> contractLines = new List<ContractLineItem>();
-        for (QuoteLineItem p : parentQLs) {
-            ContractLineItem cli = new ContractLineItem();
-            cli.ServiceContractId = contractByParent.get(p.Id);
-            // Inherit the parent service contract's effective dates so the line item
-            // cannot diverge from its contract (e.g. an overridden/future contract).
-            cli.StartDate = effStartByParent.get(p.Id);
-            cli.EndDate   = effEndByParent.get(p.Id);
-            cli.AssetId = p.RLM_MFG_Covered_Asset__c;
-            cli.Quantity = p.Quantity;
-            cli.UnitPrice = p.NetUnitPrice;
-            cli.PricebookEntryId = pbeByProductAndModel.get(pbeKey(p.Product2Id, p.ProductSellingModelId));
-            contractLines.add(cli);
-        }
-        if (!contractLines.isEmpty()) {
-            insert as user contractLines;
+        // All or nothing: an Apex caller that catches the error must not keep a contract without its
+        // entitlements or its line.
+        Savepoint beforeInserts = Database.setSavepoint();
+        try {
+            insertContracts(contracts, parentQLs, childrenByParent, pbeByProductAndModel);
+        } catch (Exception e) {
+            Database.rollback(beforeInserts);
+            throw e;
         }
 
         List<Result> results = new List<Result>();
@@ -263,6 +222,51 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         r.primaryServiceContractId = contracts[0].Id;
         results.add(r);
         return results;
+    }
+
+    // Inserts the contracts, the entitlements of their child lines and one contract line item each.
+    // `contracts` has one contract for each parent line, in the same order.
+    private static void insertContracts(List<ServiceContract> contracts, List<QuoteLineItem> parentQLs,
+            Map<Id, List<QuoteLineItem>> childrenByParent, Map<String, Id> pbeByProductAndModel) {
+        insert as user contracts;
+
+        // ── Build entitlements (per child line; maintenance lines expand by qty) ──
+        List<Entitlement> entitlements = new List<Entitlement>();
+        for (Integer i = 0; i < parentQLs.size(); i++) {
+            List<QuoteLineItem> kids = childrenByParent.get(parentQLs[i].Id);
+            if (kids == null) continue;
+
+            for (QuoteLineItem child : kids) {
+                // Counter starts fresh for every child line (fixes never-reset bug)
+                Integer copies = copiesForChild(child);
+                for (Integer c = 0; c < copies; c++) {
+                    entitlements.add(buildEntitlement(child, contracts[i].Id, contracts[i].AccountId));
+                }
+            }
+        }
+        if (!entitlements.isEmpty()) {
+            insert as user entitlements;
+        }
+
+        // ── Build one contract line item per parent line ──────────────────────────
+        List<ContractLineItem> contractLines = new List<ContractLineItem>();
+        for (Integer i = 0; i < parentQLs.size(); i++) {
+            QuoteLineItem p = parentQLs[i];
+            ContractLineItem cli = new ContractLineItem();
+            cli.ServiceContractId = contracts[i].Id;
+            // Inherit the parent service contract's effective dates so the line item
+            // cannot diverge from its contract (e.g. an overridden/future contract).
+            cli.StartDate = contracts[i].StartDate;
+            cli.EndDate   = contracts[i].EndDate;
+            cli.AssetId = p.RLM_MFG_Covered_Asset__c;
+            cli.Quantity = p.Quantity;
+            cli.UnitPrice = p.NetUnitPrice;
+            cli.PricebookEntryId = pbeByProductAndModel.get(pbeKey(p.Product2Id, p.ProductSellingModelId));
+            contractLines.add(cli);
+        }
+        if (!contractLines.isEmpty()) {
+            insert as user contractLines;
+        }
     }
 
     // Composite key for the PricebookEntry lookup: a product may have one entry per
