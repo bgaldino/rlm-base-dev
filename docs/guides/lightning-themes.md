@@ -41,9 +41,9 @@ Badger is the manufacturing demo brand, off by default. `quantumbit` is on by de
 you turn `badger` on: `check_flag_rules` stops a build with both. `deploy_post_badger` (step 20 of
 `prepare_quantumbit`) deploys its theme, logos and the setting that activates the theme in one deploy, as
 `deploy_quantumbit` does. Deploying that bundle to a scratch org changed `activeThemeName` from
-QuantumBit's theme to `Badger` [Measured: 2026-12-24, 264]. In a full build of the
-`ent-badger` profile, the Home page and the Revenue Cloud app both show a white header with the Badger
-wordmark and red accents [Measured: 2026-12-24, 264].
+QuantumBit's theme to `Badger` [Measured: 2026-12-24, 264, ent-mfg scratch]. In one full
+build of the `ent-badger` profile, the Home page and the Revenue Cloud app both showed a white header with
+the Badger wordmark and red accents [Measured: 2026-12-24, 264, ent-mfg harness build].
 
 To show your own logos, build with both brand flags off and replace the two `.asset` files in
 `unpackaged/post_brand_placeholders/contentassets/` first, keeping the names. On an org that already
