@@ -558,10 +558,12 @@ The script handles:
    it upgrades, so the script records none. A run that changes nothing in CumulusCI
    skips `pipx upgrade` when pip reports CumulusCI as current (that upgrade re-resolves
    CCI's own pins and downgrades the Robot packages even as a no-op), finds the Robot
-   packages already at the repo's versions and prints no pip `ERROR`. When pip does have
+   packages already at the repo's versions and prints no pip `ERROR` [Measured: 2026-12-24,
+   macOS workstation, no-op run]. The up-to-date check asks the index about every package
+   in CCI's venv, so it takes a few seconds. When pip does have
    to install them it prints `ERROR: pip's dependency resolver … incompatible` for the
-   two Robot pins below, which the script replaces with one "expected" note; if the block
-   holds any other conflict line, the original ERROR block is printed unchanged. It exits 0.
+   two Robot pins below, which the script replaces with one "expected" note when the block holds exactly
+   those two pins; if it holds any other conflict line or a changed bound, the original ERROR block is printed unchanged. It exits 0.
    `setuptools>=75.4`: snowfakery 4.x
    requires modern setuptools. The historical `<71` pin (older docs)
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI

@@ -98,14 +98,14 @@ class UpdateToolchainCci(unittest.TestCase):
 [ "$1" = runpip ] && [ "$3" = list ] && {{ cat "{self.tmp}/uptodate.json" 2>/dev/null; exit $?; }}
 echo "pipx $*" >> "{self.calls}"
 for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
-[ "$1" = runpip ] && [ "$3" = install ] && cat "{self.tmp}/install.out" 2>/dev/null
+[ "$1" = runpip ] && [ "$3" = install ] && {{ cat "{self.tmp}/install.out" 2>/dev/null; [ -f "{self.tmp}/install.rc" ] && exit "$(cat "{self.tmp}/install.rc")"; }}
 [ "$1" = uninstall ] && rm -rf "{self.venv}"
 {{ [ "$1" = install ] || [ "$1" = reinstall ]; }} && mkdir -p "{self.venv}/bin" && rm -f "{self.venv}/bin/python" && printf '#!/bin/sh\necho {PY_TARGET}\n' > "{self.venv}/bin/python" \
   && chmod +x "{self.venv}/bin/python"
 exit 0
 ''')
 
-    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0, home=None):
+    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0, home=None, path_prefix=""):
         prelude = (
             "set -euo pipefail\n"
             f'REPO_ROOT="{REPO}"\nPY_TARGET_BIN="{sys.executable}"\nPY_TARGET={PY_TARGET}\n'
@@ -116,7 +116,7 @@ exit 0
             'notice_later() { printf "NOTICE %s\\n" "$*"; }\n'
             f'PIPX=( "{pipx}" )\n'
         )
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home or self.tmp)}
+        env = {"PATH": path_prefix + "/usr/bin:/bin", "HOME": str(home or self.tmp)}
         proc = subprocess.run([BASH, "-c", prelude + step5() + '\necho "FAILED=${#STEP_FAILED[@]}"'],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
@@ -425,6 +425,46 @@ exit 0
         out, _ = self.run_step(self.pipx())
         self.assertNotIn("ERROR", out)
         self.assertEqual(out.count("(expected:"), 1)
+
+    def test_a_changed_pin_bound_keeps_the_original_block(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace("selenium<4", "selenium<5"))
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("requires selenium<5", out)
+        self.assertNotIn("(expected:", out)
+
+    def test_blank_lines_between_expected_pins_still_become_one_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace(
+            "cumulusci 4.11.0 requires selenium<4", "\ncumulusci 4.11.0 requires selenium<4"))
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertEqual(out.count("(expected:"), 1)
+
+    def test_blank_lines_before_an_unexpected_line_keep_the_original_block(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace(
+            "Successfully", "\nfoo 1.0 requires bar, which is not installed.\nSuccessfully"))
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("foo 1.0 requires bar", out)
+
+    def test_a_pip_failure_after_the_error_block_is_still_a_failure(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT)
+        (self.tmp / "install.rc").write_text("1")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("FAILED=1", out)
+        self.assertIn("WARN couldn't install the repo's packages", out)
+
+    def test_a_failing_output_filter_is_reported(self):
+        self.record([])
+        fake = self.tmp / "fakebin"
+        executable(fake / "awk", "cat >/dev/null\nexit 3\n")
+        out, _ = self.run_step(self.pipx(), path_prefix=f"{fake}:")
+        self.assertIn("FAILED=1", out)
+        self.assertIn("output filter for pip's install exited 3", out)
 
     def test_another_pip_error_still_shows(self):
         self.record([])

@@ -653,11 +653,13 @@ fi
 # resolver ... incompatible" for the two pins: expected, and it exits 0.
 # pip prints that ERROR only when it installs something, so a venv already at the
 # repo's versions prints none. When it does, the block is replaced by one note
-# only if every line after the header is one of the two expected pins; any other
-# conflict line keeps the whole original block. Streamed, stderr merged into
+# only if every line after the header is exactly one of the two expected pins
+# (selenium<4, SeleniumLibrary<6, so the note's claim is always true); any other
+# conflict line, a changed bound included, keeps the whole original block. Streamed, stderr merged into
 # stdout (the same stream the terminal showed), pip's status kept via PIPESTATUS.
 log "CCI: installing setuptools>=75.4 and robot/requirements.txt"
 PIP_RC=0
+AWK_RC=0
 "${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" 2>&1 | awk '
   function flush() {
     if (!held) return
@@ -666,13 +668,15 @@ PIP_RC=0
     held = 0; buf = ""
   }
   /^ERROR: pip.s dependency resolver does not currently take into account/ { flush(); held = 1; ok = 1; n = 0; buf = $0 "\n"; next }
-  held && /^cumulusci [^ ]+ requires (selenium|robotframework-seleniumlibrary)<[^,]*, but you have / { n++; buf = buf $0 "\n"; next }
+  held && /^cumulusci [^ ]+ requires (selenium<4|robotframework-seleniumlibrary<6), but you have / { n++; buf = buf $0 "\n"; next }
   held && /^[^ ]+ [^ ]+ requires / { ok = 0; buf = buf $0 "\n"; next }
   held && /^$/ { buf = buf "\n"; next }
   { flush(); print }
   END { flush() }
-' || PIP_RC="${PIPESTATUS[0]}"
-[ "$PIP_RC" -eq 0 ] \
+' || { PIP_STATUS=("${PIPESTATUS[@]}"); PIP_RC="${PIP_STATUS[0]}"; AWK_RC="${PIP_STATUS[1]}"; }
+# A failed filter counts like a failed pip: the output may be incomplete.
+[ "$AWK_RC" -eq 0 ] || warn "the output filter for pip's install exited $AWK_RC, so pip's output above may be incomplete (pip itself exited $PIP_RC)"
+[ "$PIP_RC" -eq 0 ] && [ "$AWK_RC" -eq 0 ] \
   || fail_later "couldn't install the repo's packages into CCI's venv — run: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\" (validate_setup only flags selenium below 4.10)"
 
 
