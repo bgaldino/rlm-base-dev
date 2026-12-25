@@ -8,8 +8,7 @@ org before anything is loaded, through the shared step in `scripts/sfdmu_id_look
 ships its own `parent_id_lookups.json` uses that instead. The load also stops first when the org has
 two accounts with a name the plan sends: SFDMU would pick one of them.
 
-The plan's delete is not scoped: it removes every AdvAcctForecastSetPartner and AdvAccountForecastFact
-in the org, whichever account or forecast set they belong to.
+The plan deletes nothing. A reload updates its own records by key and leaves other forecasts alone.
 """
 import json
 import os

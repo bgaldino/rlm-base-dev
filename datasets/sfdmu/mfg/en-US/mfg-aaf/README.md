@@ -31,3 +31,29 @@ AdvAcctForecastSetPartner.csv            # 1 record
 AdvAccountForecastFact.csv               # 80 records
 ```
 <!-- generate_plan_readme:end -->
+
+## What it loads
+
+One account forecast, `Acme Forecast`, on the forecast set `CategoryForecastSet`: 80 facts, for ten products in each of
+the eight quarters `FQ1 FY 2025` to `FQ4 FY 2026`.
+
+`insert_mfg_aaf_data` loads it. A build with the `mfg_aaf` flag runs that task after the
+[metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`, and the
+org needs fiscal periods with those eight labels.
+
+**The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
+A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
+
+**Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
+that the plan names. SFDMU alone would load those facts with a blank lookup.
+
+**Calculated amounts.** The org calculates `ForecastedRevenue` and `ForecastedQuantity` from the forecast set's formula on
+every save, so the CSV holds the values the formula gives. `tests/test_aaf_tasks.py` checks them.
+
+## Reloading
+
+A reload matches the partner on its name and each fact on its five-part key. It deletes nothing. Loaded four times into one
+org, it kept every record and Id, left a partner and a fact made by hand untouched, and put an amount changed by hand back to
+the plan's value (264, 2026-12-25). The last load had nothing to update.
+
+A partner of your own named `Acme Forecast` would be taken as the plan's.

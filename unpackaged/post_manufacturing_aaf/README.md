@@ -1,14 +1,16 @@
 # Manufacturing: Advanced Account Forecasting
 
-A forecast by product category and product for Manufacturing accounts, with two measures the account manager enters. **No flow deploys this folder yet.** The org needs Advanced Account Forecasting turned on; its data is the [mfg-aaf plan](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md).
+A forecast by product category and product for Manufacturing accounts, with two measures the account manager enters. **The `mfg_aaf` flag deploys this folder**, off by default, in `prepare_manufacturing`, and then loads its data, the [mfg-aaf plan](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md). It needs `mfg` and `mfg_core`: `mfg_core` turns Advanced Account Forecasting on and gives the running user `RLM_MFG_scratch`, which grants the forecast objects.
 
-Deploy the four folders one at a time, in this order:
+The flow deploys the four folders one at a time, in this order:
 
-1. `fields`: three custom fields on `AdvAccountForecastFact` (`Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
-2. `permissions`: `MFG_AAF`, which grants those fields and the object. Assign it before loading data.
-3. `dim_source`: the `Category` dimension, read from `ProductCategory`.
-4. `forecast_set`: `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
+1. `fields` (`deploy_post_manufacturing_aaf_fields`): three custom fields on `AdvAccountForecastFact` (`Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
+2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields and the object. The flow then assigns it to the running user.
+3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `Category` dimension, read from `ProductCategory`.
+4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
 
-Then load the plan with `LoadAAFData` (`tasks/rlm_aaf_load.py`), after the manufacturing products and the account the plan names. **Each load first deletes every forecast set partner and forecast fact in the org, whichever account or forecast set they belong to**, so do not run it on an org whose forecasts you want to keep. It stops before deleting anything when the org lacks a parent the plan names, a fiscal period included, and reads the facts back by key afterwards. It does not compare amounts.
+`CategoryForecastSet` calculates the forecasted revenue and quantity of each fact as the average of the account manager, opportunity and sales agreement figures. The org applies that whenever a fact is saved, whatever value is sent [Measured: 2026-12-25, 264, ent-mfg harness build].
+
+To see a forecast, open the Advanced Forecasts list (`/lightning/o/AdvAcctForecastSetPartner/list`), then a record.
 
 The folder holds no `AdvAccountForecastFact.object-meta.xml` and no files for the object's standard fields: deploying them would set the org's sharing model and field history to the source org's values.
