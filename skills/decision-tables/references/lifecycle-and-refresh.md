@@ -223,8 +223,24 @@ Their sources change only by admin edits: rates, qualification rules, tax setup.
 1. **Refresh stale only.** The edit turns Stale every table that reads the edited object and
    could change because of it. Measured: retiring one rate card entry turned 8 of the 11 tables
    that read `RateCardEntry` Stale, and the other 29 tables stayed Fresh. The 3 that stayed Fresh
-   are the Binding Object rate tables. Their own source objects hold no rows, so they are empty
-   whatever `RateCardEntry` holds, and the verdict says so.
+   are the Binding Object rate tables (`Binding_Object_Rate_Decision_Table_V2` and the Tier and
+   Volume rate adjustment tables). In that org their own Binding Object source objects held no
+   rows.
+   Bound sales give one of those sources rows. With assets bound to an account, a contract and
+   a custom object sold, `BindingObjectRateCardEntry` held 46 rows after 12 bound sales
+   [Measured: 2026-12-24, 264, fresh Enterprise scratch, read after the sales]. The rows came
+   with the sales; the count before the first sale was not read. That object is the source of
+   `Binding_Object_Rate_Decision_Table_V2`, the one of the three that reads `RateCardEntry`,
+   and of the two Rate Card Entry Resolution tables; their lookup contents were not read.
+   `Binding_Object_Tier_based_Rate_Adjustment_V2`, `Binding_Object_Volume_based_Rate_Adjustment_V2`
+   and `Binding_Object_Rate_Adjustment_Resolution_Entries` have `BindingObjectRateAdjustment` as
+   their source, which held 0 rows after the same sales. All six read Fresh afterwards, each
+   synced within 24 seconds of the last bound order's activation with no refresh run. The three
+   on `BindingObjectRateCardEntry` synced incrementally, so read `LastIncrementalSyncDate` and
+   not `LastSyncDate` alone.
+   [Open: edit or retire a `RateCardEntry` while `BindingObjectRateCardEntry` holds rows and
+   read whether `Binding_Object_Rate_Decision_Table_V2` turns Stale; and whether a commitment
+   over a bound anchor writes `BindingObjectRateAdjustment` rows, since none was linked.]
 2. When a table reads **Not comparable** or **Unknown**, or the edit is outside what you can
    see (the verdict is judged on what the running user can read), use the **Reads object**
    filter instead.
