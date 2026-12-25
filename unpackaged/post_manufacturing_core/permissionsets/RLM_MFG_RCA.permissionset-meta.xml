@@ -123,6 +123,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>SalesAgreementProduct.IsActualsCalculationProduct</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>SalesAgreementProduct.RLM_MFG_ConstraintEngineNodeStatus__c</field>
         <readable>true</readable>
     </fieldPermissions>

@@ -121,6 +121,15 @@ AFTER_ROUTES = {
     "Create_Sales_Agreement_From_Quote.Create_Contract_w_agreement":
         "Was_Contract_Created (Create_Contract_w_agreement.isSuccess EqualTo true: Update_Contract_Id_on_Agreement; "
         "else: Loop_through_Quote_Products)",
+    # Each quote line gives one agreement product. Only the first of a repeated product is marked,
+    # since an agreement with a repeated product and no marked row cannot be activated.
+    "Create_Sales_Agreement_From_Quote.Set_new_SA_Product":
+        "Dupe_check (productIdList Contains loopSAProduct.ProductId: "
+        "Add_SA_Prod_to_List > Loop_through_Quote_Products; "
+        "repeatedProductIds Contains loopSAProduct.ProductId: "
+        "Mark_for_Actuals_Calculation > Add_SA_Prod_to_List > Loop_through_Quote_Products; "
+        "else: Add_SA_Prod_to_List > Loop_through_Quote_Products)",
+    "Create_Sales_Agreement_From_Quote.Find_Repeated_Products": "defaultScheduleFrequency",
     "Create_Sales_Agreement_From_Quote.Loop_through_Quote_Products": "Insert_SA_Products",
     "Create_Sales_Agreement_From_Quote.Insert_SA_Products":
         "Is_Contract_Missing (Create_Pricing_Contract EqualTo true and "
@@ -132,7 +141,7 @@ EDIT = {
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
     "Entitlement": ("EndDate", "ServiceContractId", "StartDate"),
     "Order": ("BillingAddress", "SalesAgreementId", "ShippingAddress"),
-    "SalesAgreementProduct": ("DiscountPercentage", "SalesPrice"),
+    "SalesAgreementProduct": ("IsActualsCalculationProduct", "SalesPrice"),
     "ServiceContract": ("AccountId", "BillingAddress", "ContactId", "Description", "EndDate",
                         "ShippingAddress", "StartDate"),
 }

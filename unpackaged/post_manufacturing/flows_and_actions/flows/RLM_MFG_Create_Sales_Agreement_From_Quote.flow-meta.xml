@@ -47,6 +47,57 @@
         </connector>
     </assignments>
     <assignments>
+        <description>A sales agreement that holds a product more than once can be activated only when one of those rows is the product for actuals calculation.</description>
+        <name>Mark_for_Actuals_Calculation</name>
+        <label>Mark for Actuals Calculation</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>loopSAProduct.IsActualsCalculationProduct</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Add_SA_Prod_to_List</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Remembers the products of the lines that were read so far.</description>
+        <name>Note_Product</name>
+        <label>Note Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>seenProductIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>Find_Repeated_Products.Product2Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Find_Repeated_Products</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>This product is on an earlier line of the quote too.</description>
+        <name>Note_Repeated_Product</name>
+        <label>Note Repeated Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>repeatedProductIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>Find_Repeated_Products.Product2Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Find_Repeated_Products</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
         <name>Refresh_Quote_AccountId_In_Memory</name>
         <label>Refresh Quote AccountId In Memory</label>
         <locationX>0</locationX>
@@ -110,10 +161,10 @@
             </value>
         </assignmentItems>
         <assignmentItems>
-            <assignToReference>loopSAProduct.DiscountPercentage</assignToReference>
+            <assignToReference>loopSAProduct.IsActualsCalculationProduct</assignToReference>
             <operator>Assign</operator>
             <value>
-                <elementReference>Loop_through_Quote_Products.Discount</elementReference>
+                <booleanValue>false</booleanValue>
             </value>
         </assignmentItems>
         <assignmentItems>
@@ -186,6 +237,7 @@
         </rules>
     </decisions>
     <decisions>
+        <description>Each quote line gives its own agreement product, with its own quantity, price and price book entry. The first one of a repeated product is marked for the actuals calculation.</description>
         <name>Dupe_check</name>
         <label>Dupe check</label>
         <locationX>0</locationX>
@@ -205,9 +257,50 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Loop_through_Quote_Products</targetReference>
+                <targetReference>Add_SA_Prod_to_List</targetReference>
             </connector>
             <label>Dupe product ID found</label>
+        </rules>
+        <rules>
+            <name>First_of_Repeated_Product</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>repeatedProductIds</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <elementReference>loopSAProduct.ProductId</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Mark_for_Actuals_Calculation</targetReference>
+            </connector>
+            <label>First of Repeated Product</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Is the product of this line on an earlier line too?</description>
+        <name>Is_Product_Repeated</name>
+        <label>Is Product Repeated</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Note_Product</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>First Line of Product</defaultConnectorLabel>
+        <rules>
+            <name>Product_Is_Repeated</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>seenProductIds</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <elementReference>Find_Repeated_Products.Product2Id</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Note_Repeated_Product</targetReference>
+            </connector>
+            <label>Product Is Repeated</label>
         </rules>
     </decisions>
     <decisions>
@@ -350,6 +443,21 @@
     <environments>Default</environments>
     <interviewLabel>*Create Sales Agreement From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Create Sales Agreement from RLM Quote</label>
+    <loops>
+        <description>Finds the products that are on more than one line of the quote, before anything is saved.</description>
+        <name>Find_Repeated_Products</name>
+        <label>Find Repeated Products</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Quote_Line_Items</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Is_Product_Repeated</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>defaultScheduleFrequency</targetReference>
+        </noMoreValuesConnector>
+    </loops>
     <loops>
         <name>Loop_through_Quote_Products</name>
         <label>Loop through Quote Products</label>
@@ -526,7 +634,7 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>defaultScheduleFrequency</targetReference>
+            <targetReference>Find_Repeated_Products</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Sales_Agreement_Creation_Error</targetReference>
@@ -983,6 +1091,22 @@
         <name>selectedFrequency</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The products that are on more than one line of the quote.</description>
+        <name>repeatedProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The products of the quote lines that were read so far.</description>
+        <name>seenProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
