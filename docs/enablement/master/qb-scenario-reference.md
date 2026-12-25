@@ -254,7 +254,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-rating/` (policies and grants on each PUR: `
 
 ## 7. CML Constraint Models (2 imported, 2 active)
 
-`prepare_constraints` imports two CML constraint models and activates both against the QB catalog — **Server2** (hardware) and **QuantumBitBundle** (software). See `datasets/constraints/README.md` → "QuantumBitBundle".
+With the default flags, `prepare_constraints` imports two CML constraint models and activates both against the QB catalog — **Server2** (hardware) and **QuantumBitBundle** (software). See `datasets/constraints/README.md` → "QuantumBitBundle".
 
 ### QuantumBitBundle (61 ESC records = 33 Type + 28 Port, 33 products) — ACTIVE software model
 

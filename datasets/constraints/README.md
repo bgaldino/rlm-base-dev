@@ -84,9 +84,9 @@ cci task run validate_cml \
 
 `data_dirs` validates the exact blob named by each directory's
 ExpressionSetDefinitionVersion.csv against that directory's own ESC rows. Missing,
-extra, or misnamed blobs and missing/empty required CSVs are errors. Validation runs
-before any model import. Require zero errors; annotation warnings can be compared
-with the retained-model baseline.
+extra, or misnamed blobs and missing/empty required CSVs are errors. Each data
+set's models are validated before the first of them is imported. Require zero
+errors; annotation warnings can be compared with the retained-model baseline.
 
 For standalone `.cml` files, explicitly pass `-o cml_dir <directory>` and optionally
 `-o data_dir <model-dataset>` for association checks. There is no default reference

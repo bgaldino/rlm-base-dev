@@ -21,9 +21,9 @@ ExpressionSetConstraintObj.csv           # 231 records
 
 ## Not used: the build imports the model instead
 
-No task or flow loads this plan. With the `mfg` flag on, `prepare_constraints` imports the whole `GeneratorSet` model from
+No task or flow loads this plan. With `mfg` and `constraints_data` on, `prepare_constraints` imports the whole `GeneratorSet` model from
 [`datasets/constraints/mfg/genSet`](../../../../constraints/README.md): its text, its context definition, and all 467 links to
-products and components. Use that, not this plan.
+products, components and one product classification. Use that, not this plan.
 
 This plan has 231 of the model's 236 `Type` rows. The five missing ones are all for the switchgear:
 

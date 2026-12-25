@@ -204,6 +204,6 @@ rules:
     fails_at: prepare_constraints/deploy_post_constraints
     basis: derived
     message: >-
-      Any constraint models (those of qb and mfg) will be imported without the post_constraints bundle (settings, fields and
-      triggers), its permission set and the context change, which need constraints on. Whether the
-      models then work is not known.
+      With qb or mfg on, their constraint models will be imported without the post_constraints
+      bundle (settings, fields and triggers), its permission set and the context change, which
+      need constraints on. Whether the models then work is not known.

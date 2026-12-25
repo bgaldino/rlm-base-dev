@@ -6,7 +6,7 @@ cell's CSA certificate once had the Name `CSA_C22.2`, which the model lists, and
 failed with "not in domain" and none of its rules ran.
 
 A model field belongs to a catalog attribute when it has the attribute's DeveloperName. For those with a
-picklist, this checks the values the field can take, and the values the rules compare it with.
+picklist, this checks the values the field can take, its default, and those that rules, filters and tables compare it with.
 
 Run from the repo root: python tests/test_mfg_model_values.py (no org, no dependencies).
 """
@@ -27,7 +27,11 @@ MODELS = REPO / "datasets/constraints/mfg"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 DEFINE = re.compile(r"^\s*define\s+(\w+)\s+\[(.*)\]\s*$", re.M)
 FIELD = re.compile(r"^\s*string\s+(\w+)\s*=\s*(.+?);\s*(?://.*)?$", re.M)
-COMPARED = re.compile(rf"\b(\w+)\s*[!=]=\s*{STRING}")
+# An annotation line right above the field it is for.
+DEFAULT = re.compile(rf"^\s*@\([^\n]*\bdefaultValue\s*=\s*{STRING}[^\n]*\)\s*\n\s*string\s+(\w+)", re.M)
+# A filterExpression is itself a quoted string, so its values have single quotes.
+COMPARED = re.compile(rf"\b(\w+)\s*[!=]=\s*(?:{STRING}|'([^']*)')")
+TABLE = re.compile(r"\btable\(([\w\s,]+?),\s*((?:\{[^}]*\}[\s,]*)+)\)")
 
 
 def rows(name):
@@ -45,8 +49,14 @@ def named(text):
             found.setdefault(field, set()).update(re.findall(STRING, right))
         elif right in lists:
             found.setdefault(field, set()).update(lists[right])
-    for field, value in COMPARED.findall(text):
+    for value, field in DEFAULT.findall(text):
         found.setdefault(field, set()).add(value)
+    for field, double, single in COMPARED.findall(text):
+        found.setdefault(field, set()).add(double or single)
+    for fields, body in TABLE.findall(text):
+        for row in re.findall(r"\{([^}]*)\}", body):
+            for field, value in zip(re.findall(r"\w+", fields), re.findall(STRING, row)):
+                found.setdefault(field, set()).add(value)
     return found
 
 
@@ -74,11 +84,14 @@ for path in models:
                        "specialApplication", "applicationEmissionCertification"}}[path.parent.parent.name]
     check(f"{path.parent.parent.name}: the attributes its rules use are read", want - read, set())
 
-# The check itself: the defect it was written for, in each of the three places a model can name a value.
+# The check itself: the defect it was written for, in each form these models use to name a value.
 known = {"Cert": {"NONE", "UL2200 & CSA C22.2"}}
 for label, text in (("a list", 'string Cert = ["NONE", "CSA_C22.2"];'),
                     ("a define", 'define CERTS ["NONE", "CSA_C22.2"]\n    string Cert = CERTS;'),
-                    ("a rule", 'require(Cert == "CSA_C22.2", battery[Battery] == 2);')):
+                    ("a default", '@(defaultValue = "CSA_C22.2")\n    string Cert = CERTS;'),
+                    ("a rule", 'require(Cert == "CSA_C22.2", battery[Battery] == 2);'),
+                    ("a filter", """@(filterExpression = "(parent.Cert=='CSA_C22.2')?A==true:B==true")"""),
+                    ("a table", 'constraint(table(Fuel,Cert,{"H2","NONE"},{"H2","CSA_C22.2"}), "text")')):
     check(f"a value the catalog does not store is caught in {label}", unknown(text, known), [("Cert", "CSA_C22.2")])
 check("a field that is no attribute is left alone", unknown('string Bay = ["load"];', known), [])
 

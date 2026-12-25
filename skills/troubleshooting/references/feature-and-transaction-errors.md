@@ -134,7 +134,7 @@ off `executeConfigurationRules`: that skips the rules.
 
 **Cause:** the constraint-version resource refused to deploy (or remove) the model and said
 so in its response body; HTTP was still 200. `manage_expression_sets` activates constraint
-models through that resource, so `prepare_constraints` step 10 fails instead of reporting
+models through that resource, so `prepare_constraints` step 10 (step 15 for manufacturing) fails instead of reporting
 success while the solver keeps the old model. The `errors` in the message come from the
 platform. Typical causes: the model doesn't compile (check it with `validate_cml`), a product
 in it has no `Type`/`Port` association (see *Unresolved ESC associations*), or the context

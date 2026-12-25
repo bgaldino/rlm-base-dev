@@ -683,7 +683,7 @@ class ImportCML(CMLBaseTask):
         # ExpressionSetDefinitionVersion + ExpressionSetVersion (all inactive). This is
         # why Step 2 can *resolve* the ESDV by DeveloperName even on a fresh org where no
         # ExpressionSetDefinition metadata is deployed -- the version was just provisioned
-        # here. (Both shipped QB constraint models rely on this; none ship ESD metadata.)
+        # here. (Every shipped constraint model relies on this; none ship ESD metadata.)
         ess.pop("Id", None)
         ess_id = self._upsert_expression_set(ess, dry_run)
         if not ess_id:
@@ -1107,8 +1107,8 @@ class ValidateCML(BaseTask):
             problems = []
             for dd in data_dirs:
                 # Every CSV import_cml reads unconditionally must be present with a
-                # row, so the flow fails here, before any import mutates the org,
-                # rather than part-way through steps 7-8.
+                # row, so the flow fails here, before any import of the same data
+                # set, rather than part-way through steps 7-8 (qb) or 12-13 (mfg).
                 rows_by_file = {}
                 for name in REQUIRED_MODEL_CSVS:
                     path = os.path.join(dd, name)
@@ -1230,7 +1230,7 @@ class ValidateCML(BaseTask):
                 self.logger.warning(f"  [{severity}] {loc}{message}")
 
         if has_errors:
-            # Step 6 of prepare_constraints guards the imports that follow, so a
+            # Steps 6 and 11 of prepare_constraints guard the imports that follow, so a
             # structural error must stop the flow rather than only be logged.
             raise CumulusCIFailure("CML validation found errors (see the [error] lines above)")
 
