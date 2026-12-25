@@ -189,8 +189,9 @@ def validate_spec(spec):
     if len({a["dev"].lower() for a in spec["attrs"]}) != len(spec["attrs"]):
         raise ExpressionSetClientError("attr 'dev' values must be unique (case-insensitive)")
     for p in spec["products"]:
-        if not isinstance(p.get("name"), str) or not p["name"] or not p.get("tag"):
-            raise ExpressionSetClientError("each product needs a string 'name' and a 'tag'")
+        if not isinstance(p.get("name"), str) or not p["name"] \
+                or not isinstance(p.get("tag"), str) or not p["tag"]:
+            raise ExpressionSetClientError("each product needs a non-empty string 'name' and 'tag'")
     if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
         raise ExpressionSetClientError("product names must be unique (case-insensitive)")
     devs = {a["dev"] for a in spec["attrs"]}

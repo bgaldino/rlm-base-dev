@@ -263,6 +263,7 @@ def test_validate_spec_round7_refusals():
     bad = [comp(relation=r) for r in ("my parts", "9-x", " ", "a.b", "a\n")]
     bad += [comp(min=1), comp(component="x"),
             spec(attrs=[{"dev": "A\n", "values": ["v"]}]),
+            spec([{"name": "n", "tag": 5}]), spec([{"name": "n", "tag": ["x"]}]), spec([{"name": "n", "tag": ""}]),
             spec([{"name": "Kit", "tag": "t"}, {"name": "kit", "tag": "u"}])]
     for b in bad:
         try:
@@ -292,8 +293,9 @@ def test_scaffold_component_rows_and_preview():
             self.calls.append((sobject, body))
             return {"success": True, "id": f"{sobject}#{Strict.n}"}
     spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
-            "products": [{"name": "Kit", "tag": "Kit", "components": [{"child": "Part", "relation": "parts"}]},
-                         {"name": "Part", "tag": "Part"}]}
+            "products": [{"name": "Kit", "tag": "Kit", "components": [
+                {"child": "Part", "relation": "parts"}, {"child": "Spare", "relation": "spares"}]},
+                         {"name": "Part", "tag": "Part"}, {"name": "Spare", "tag": "Spare"}]}
     with tempfile.TemporaryDirectory() as td:
         sp = Path(td) / "spec.json"
         sp.write_text(_json.dumps(spec))
@@ -304,28 +306,35 @@ def test_scaffold_component_rows_and_preview():
         with contextlib.redirect_stderr(err):
             cml_tool.cmd_scaffold(pv, argparse.Namespace(spec=str(sp), confirm=False, out=None))
         assert pv.calls == []
-        assert "1 component groups, 1 related components and 1 Port rows" in err.getvalue(), err.getvalue()
+        assert "1 component groups, 2 related components and 2 Port rows" in err.getvalue(), err.getvalue()
         t = Strict()
         with contextlib.redirect_stdout(io.StringIO()):
             cml_tool.cmd_scaffold(t, argparse.Namespace(spec=str(sp), confirm=True, out=None))
     rows = {}
     for o, b in t.calls:
         rows.setdefault(o, []).append(b)
-    prod_ids = {}
+    prod_ids, prcs, es_id = {}, {}, None
     n = Strict.n - len(t.calls)
     for o, b in t.calls:
         n += 1
         if o == "Product2":
             prod_ids[b["Name"]] = f"Product2#{n}"
+        if o == "ExpressionSet":
+            es_id = f"ExpressionSet#{n}"
         if o == "ProductComponentGroup":
             grp = (b, f"ProductComponentGroup#{n}")
         if o == "ProductRelatedComponent":
-            prc = (b, f"ProductRelatedComponent#{n}")
-    assert grp[0]["ParentProductId"] == prod_ids["Kit"] and grp[0]["MaxBundleComponents"] == 1, grp
-    assert prc[0]["ChildProductId"] == prod_ids["Part"] and prc[0]["ParentProductId"] == prod_ids["Kit"], prc
-    assert prc[0]["ProductRelationshipTypeId"] == "REL_ID" and prc[0]["ProductComponentGroupId"] == grp[1], prc
-    port = [b for b in rows["ExpressionSetConstraintObj"] if b["ConstraintModelTagType"] == "Port"]
-    assert len(port) == 1 and port[0]["ConstraintModelTag"] == "parts" and port[0]["ReferenceObjectId"] == prc[1], port
+            prcs[b["ChildProductId"]] = (b, f"ProductRelatedComponent#{n}")
+    assert len(rows["ProductComponentGroup"]) == 1 and len(prcs) == 2
+    assert grp[0]["ParentProductId"] == prod_ids["Kit"] and grp[0]["MaxBundleComponents"] == 2, grp
+    for child, rel in (("Part", "parts"), ("Spare", "spares")):
+        prc = prcs[prod_ids[child]]
+        assert prc[0]["ParentProductId"] == prod_ids["Kit"], prc
+        assert prc[0]["ProductRelationshipTypeId"] == "REL_ID" and prc[0]["ProductComponentGroupId"] == grp[1], prc
+        port = [b for b in rows["ExpressionSetConstraintObj"]
+                if b["ConstraintModelTagType"] == "Port" and b["ReferenceObjectId"] == prc[1]]
+        assert len(port) == 1 and port[0]["ConstraintModelTag"] == rel and port[0]["ExpressionSetId"] == es_id, port
+    assert all(b["ExpressionSetId"] == es_id for b in rows["ExpressionSetConstraintObj"])
 
 
 def test_validate_spec_accepts_realistic_specs():
