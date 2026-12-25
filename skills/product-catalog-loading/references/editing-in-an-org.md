@@ -61,7 +61,7 @@ Use relationship type "Bundle to Product Classification Component", set `Product
 the catalog, category and category-product rows. Refresh the price book entry and qualification
 decision tables before the configurator opens. 1..1 groups shift the Add button. [M]
 
-**Read back.** Query `Product2.BasedOnId` for the product, the group's component row and the product's `ProductCategoryProduct` row, then run `check_decision_table_freshness` and wait until every table reads Fresh before opening the configurator.
+**Read back.** Query `Product2.BasedOnId` for the product, the group's component row and the product's `ProductCategoryProduct` row, then run `check_decision_table_freshness` and wait until each table you refreshed has a sync stamp later than the refresh start and `RefreshStatus` `Completed` ([the recipe](../../decision-tables/references/qualification-table-refresh.md)), and it must not read Stale; Fresh alone is not the test, before opening the configurator.
 
 ## Variation parents
 
@@ -72,7 +72,7 @@ refreshed price book entry, product qualification and category qualification tab
 Catalogs lists them with pricing on. Attribute values carry no image, Product Variants has display
 limits (use a custom widget for more), and the header has no image input. [M]
 
-**Read back.** For each parent (not only its variations), query its `PricebookEntry` and selling model option rows, then run `check_decision_table_freshness` and wait for Fresh before looking at Browse Catalogs.
+**Read back.** For each parent (not only its variations), query its `PricebookEntry` and selling model option rows, then run `check_decision_table_freshness` and wait until each table you refreshed has a sync stamp later than the refresh start and `RefreshStatus` `Completed` ([the recipe](../../decision-tables/references/qualification-table-refresh.md)), and it must not read Stale; Fresh alone is not the test, before looking at Browse Catalogs.
 
 ## Category disqualification
 
@@ -82,7 +82,7 @@ category (no parent cascade) and effective dates are required. Get Categories
 `qualificationProcedureName` takes the procedure label. Qualification table rules:
 [decision-tables](../../decision-tables/references/qualification-table-refresh.md#qualification-rule-behavior). [M]
 
-**Read back.** Query `ProductCategoryDisqual` and compare its rows with the leaf categories you meant to disqualify (one row each, with effective dates), then check the qualification table is Fresh before reading Get Categories.
+**Read back.** Query `ProductCategoryDisqual` and compare its rows with the leaf categories you meant to disqualify (one row each, with effective dates), then run `check_decision_table_freshness` and wait until each table you refreshed has a sync stamp later than the refresh start and `RefreshStatus` `Completed` ([the recipe](../../decision-tables/references/qualification-table-refresh.md)), and it must not read Stale; Fresh alone is not the test, before reading Get Categories.
 
 ## Product images
 

@@ -387,6 +387,7 @@ fills these in, runs one request (nothing saved) and prints each line's `ListPri
 `NetTotalPrice` and `PricingTermCount` [Repo: `scripts/expression_sets/run_headless_pricing.py`]. `--print-request` shows the body.
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
+
 **Exit code 0 doesn't prove the line was prorated.** A Term Defined line, quantity 2 at 15,000, with no end date and no term printed
 `NetTotalPrice=30000.0` and `PricingTermCount=` with nothing after it, and the script exited 0, with `END_DATE_MISSING` only in the
 waterfall. On a Term Defined line, treat an empty or `None` `PricingTermCount` as a failure

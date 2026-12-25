@@ -89,7 +89,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | Context definition attributes | Connect API (Python task) | No Metadata API support |
 | Lightning Email Templates (approval) | REST API sidecar task | EmailTemplatePage can't deploy |
 | Procedure Plan definitions | Connect API (Python task) | API-only creation |
-| Setup page toggles | Robot Framework | Most have no Metadata API field; Default Catalog and Design Document Templates do, and are still set in the browser [Measured: 2026-12-24, 264, default Enterprise scratch] |
+| Setup page toggles | Robot Framework | Most have no Metadata API field; at least Default Catalog and Design Document Templates do [Measured: 2026-12-24, 264, default Enterprise scratch], as does Timeline (`enableTimelinePref`, [Repo]); all are still set in the browser |
 | Org settings (pricing/billing enabled) | Settings XML | Standard metadata |
 | App Launcher ordering | Aura XHR (Robot task) | SortOrder is platform read-only |
 | Record state changes (activate/deactivate) | Apex script or management task | Requires DML with constraints |

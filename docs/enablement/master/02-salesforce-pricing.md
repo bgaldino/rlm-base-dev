@@ -620,7 +620,7 @@ The auto-generated name flows through to:
 
 **Price History Tracking** persists every price change for audit and compliance. The `ProductPriceHistoryLog` object stores changes, accessible via standard reports.
 
-For Infinitech: their finance team requires audit trails on all price modifications during the contract lifecycle. With Price History Tracking on, every adjustment, override, or amendment is logged with timestamp + user + before/after values.
+For Infinitech: their finance team requires audit trails on all price modifications during the contract lifecycle. With Price History Tracking on, every adjustment, override, or amendment is logged with timestamp + user + before/after values. Before switching tracking on or off, read [Before you turn tracking on or off](../../../skills/pricing-procedures/references/elements/price-tracking.md#before-you-turn-tracking-on-or-off).
 
 > **Detailed walkthrough:** `docs/enablement/252/Winter '25 - Pricing Exercises.pdf` § Price History Tracking.
 
@@ -640,7 +640,7 @@ For Infinitech: their finance team requires audit trails on all price modificati
 
 ### Walkthrough
 
-1. From Setup → Package Manager → New [Help: `ind.pricing_export_and_import_your_pricing_data.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
+1. From Setup → Package Manager → New [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
 2. Add components (Components tab → Add → select **Procedure Plans** + recipes + decision tables + procedures)
 3. Upload package
 4. Install on target org
