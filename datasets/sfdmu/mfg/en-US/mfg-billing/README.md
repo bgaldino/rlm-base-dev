@@ -6,12 +6,11 @@ Accounting periods, payment terms, billing policies and treatments, ledger accou
 ## What an org needs
 
 The data is of use only with the billing metadata and setup that the flow `prepare_billing` provides (its steps are in `cumulusci.yml`).
-No build wires that for an org with only the manufacturing data yet. Until one does, run the flow's steps by hand, except those that
-load or seed qb or q3 data, and load this plan where the flow loads `qb-billing`. What is particular to this plan:
+With the `mfg` flag on, that flow loads this plan (`insert_mfg_billing_data`) after the qb and q3 ones. What is particular to this plan:
 
 - **Payment terms, billing treatments and billing policies load as Draft.** `activate_default_payment_term` and `activate_billing_records` activate them.
-- **The numbering policies are in this folder.** Run `create_sequence_policies -o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`; without
-  the option the task reads qb's. With numbering on and no policy, a credit memo ends in `Error` [Measured: 2026-12-24, 264, scratch].
+- **The numbering policies are in this folder.** The build runs `create_sequence_policies` with `plan_dir` set to it; by hand, add
+  `-o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`, because without the option the task reads qb's. With numbering on and no policy, a credit memo ends in `Error` [Measured: 2026-12-24, 264, scratch].
 - **The ledger step follows every load** ([Ledger rules](#ledger-rules)).
 
 ## Billing frequency
@@ -54,7 +53,7 @@ What a US invoice line credits, and a credit memo line or a void debits:
 A service is a product whose family is `Service` or `Services`. This shows how billing posts to the ledger; it is not revenue
 recognition ([how the rules work](../../../../../skills/billing-payments/references/accounting.md#the-filtered-rules)).
 
-**After every load, run `cci task run activate_ledger_rule_filters --org <cci_alias>`.** The plan loads the six rules that split
+**After every load by hand, run `cci task run activate_ledger_rule_filters --org <cci_alias>`** (`prepare_billing` runs it itself). The plan loads the six rules that split
 these lines Inactive, because SFDMU cannot load the rows they filter on. Until the step has run, every line posts to 4100. It needs
 the field `RLM_Ledger_Class__c` on `InvoiceLine` and `CreditMemoLine` (`deploy_post_billing`).
 

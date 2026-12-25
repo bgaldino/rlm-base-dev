@@ -52,6 +52,12 @@ FulfillmentTaskAssignmentRule.csv        # 0 records
 ```
 <!-- generate_plan_readme:end -->
 
+## Usage type
+
+Every step and step group has `UsageType` `Fulfillment`, the platform's default and what `qb-dro` sends. Keep it on new ones: the
+platform refuses a dependency between two steps of different usage types, and the load then stops with only `An unexpected error
+occurred` (264, 2026-12-25).
+
 ## After a load
 
 The decomposition rules need no further step. The plan does not load `SourceIdentifier` for these rules, as `qb-dro` does not: the

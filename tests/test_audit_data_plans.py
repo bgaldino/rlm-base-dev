@@ -29,6 +29,7 @@ Run: `python tests/test_audit_data_plans.py` (offline, no org).
 """
 from __future__ import annotations
 
+import csv
 import importlib.util
 import json
 import pathlib
@@ -1216,12 +1217,29 @@ def test_committed_snapshot():
           {k: meta.get(k) for k in current_meta()}, current_meta())
 
 
+def test_fulfillment_dependencies_share_a_usage_type():
+    """The platform refuses a dependency between steps of different UsageType, which a describe does not show.
+    With SFDMU 5.8.0 that ends the load with a bare "unexpected error"."""
+    print("fulfillment step dependencies")
+    plans = sorted(p.parent for p in (REPO / "datasets/sfdmu").glob("*/*/*-dro/FulfillmentStepDependencyDef.csv"))
+    check("the dro plans were found", {"qb-dro", "mfg-dro"} <= {p.name for p in plans}, True)
+    for plan in plans:
+        def rows(name):
+            with (plan / f"{name}.csv").open(encoding="utf-8-sig", newline="") as fh:
+                return list(csv.DictReader(fh))
+        usage = {r["Name"]: r["UsageType"] for r in rows("FulfillmentStepDefinition")}
+        split = [r["Name"] for r in rows("FulfillmentStepDependencyDef")
+                 if usage.get(r["FulfillmentStepDefinition.Name"]) != usage.get(r["DependsOnStepDefinition.Name"])]
+        check(f"{plan.parent.parent.name}/{plan.name}: each dependency joins steps of one UsageType", split, [])
+
+
 for t in (test_findings, test_required_missing_column, test_deep_paths_and_external_id,
           test_unsupported_filter_is_an_error, test_required_each_creating_pass,
           test_required_later_pass_keyed_on_fewer_fields, test_required_repeated_key_in_a_pass,
           test_required_three_passes_and_default_key, test_required_unselected_column_is_not_a_key,
           test_csv_lookup_paths_and_api_version, test_insert_after_upsert_is_checked, test_delete_old_data_and_exclusions, test_object_missing_once_per_plan_object, test_picklist_rejected_rows_are_not_persisted, test_unmatched_plan_prefix_is_an_error, test_skipped_rows_add_no_key_for_later_passes, test_rejected_patch_rows_add_no_key_for_later_passes, test_where_scoped_upsert_is_not_a_patch, test_non_writable_columns_add_no_key_for_later_passes, test_id_key_still_matches_later_passes, test_non_writable_key_still_matches_later_passes, test_blank_composite_lookup_is_blank, test_any_delete_of_an_object_clears_earlier_rows, test_patch_rows_persist_only_updateable_values, test_unwritable_system_field_is_not_a_match_key_for_a_later_pass, test_unknown_plain_column_is_not_a_match_key, test_upsert_excluded_from_update_fields_is_not_inserted, test_patched_row_keeps_what_the_create_wrote, test_patch_replaces_the_lookup_an_earlier_pass_set, test_option_spellings_and_malformed_plans, test_discriminator_needs_a_lookup_and_a_type, test_skip_existing_rows_are_not_value_checked, test_rejected_rows_are_not_persisted,
           test_system_fields_and_dead_columns, test_classify, test_merge,
-          test_compact_describe, test_captured_snapshot_passes_its_own_check, test_main, test_committed_snapshot):
+          test_compact_describe, test_captured_snapshot_passes_its_own_check, test_main, test_committed_snapshot,
+          test_fulfillment_dependencies_share_a_usage_type):
     t()
 sys.exit(harness.finish())

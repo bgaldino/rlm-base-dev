@@ -6,7 +6,7 @@ started have both finished. What matters:
   current flags: when: conditions are evaluated, nested flows followed, step options win
   over task options, and names dedupe case-insensitively as the refresh task does;
 - a rebuild in flight is not done, even when an earlier build completed (the build starts
-  one at step 27.4 on an org that may already have one);
+  one at step 27.5 on an org that may already have one);
 - a build inherited from a template is not done, and a failed build fails at once rather
   than waiting out the timeout;
 - a running refresh, a table not built in this org, a Stale table or a Failed one is not
@@ -575,7 +575,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(sum(u.endswith("snapshots") for u in calls), 3)
 
     def test_a_rebuild_that_shows_up_after_an_earlier_build_read_done_is_waited_on(self):
-        # Rerun: the first poll sees only the earlier build; step 27.4's rebuild shows up later.
+        # Rerun: the first poll sees only the earlier build; step 27.5's rebuild shows up later.
         earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
         rebuilding = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         rebuilt = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("COMPLETED", "2026-10-28T10:00:00.000Z"))

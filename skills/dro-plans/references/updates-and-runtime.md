@@ -435,7 +435,7 @@ these conditions; rerun the amendment and cancel checks there.
       flow ships `Draft` in source and no build step activates it (a generic `manage_flows`
       activation could, but none is configured for it). So none of these paths has any
       runtime effect until the flow is activated and a failing step is run live. In this repo only the `mfg-dro` `Convert Order to Asset` step binds it,
-      and `mfg-dro` is not wired into `cumulusci.yml`. The `qb-dro` steps all have a blank
+      and `mfg-dro` loads only with the `mfg` flag, off by default. The `qb-dro` steps all have a blank
       flow name, so no `qb-dro` step binds it; `qb-dro` jeopardy rule `000000002`
       (`FulfillmentStepJeopardyRule.csv`) names it, as does `mfg-dro`'s (`FulfillmentStepJeopardyRule.csv` line 3). What that jeopardy reference does on a
       `qb-dro` build is not measured.
@@ -638,7 +638,7 @@ when the target org has no unnamespaced `RLM` named credential record (it checks
 not that it answers). The two steps that depended on it then have no predecessor
 (checked on a fresh org with no `RLM` credential) [Measured: 2026-11-25, 264, scratch, one org], so they start with the plan [inferred; no order was run]. Details are in the
 [qb-dro README](../../../datasets/sfdmu/qb/en-US/qb-dro/README.md). A load never deletes the step from an org
-that already has it. `mfg-dro` has no conditions file yet, so a load of it (no cumulusci.yml task runs one today) would carry both of its tenant steps, which have different names from qb-dro's.
+that already has it. `mfg-dro` has no conditions file, so a load carries both of its tenant steps, which have different names from qb-dro's. No `mfg-dro` scenario uses either step's group, so no manufacturing order runs them [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/ProductFulfillmentScenario.csv].
 
 **Mock provider for callout steps.** `DFOApexMockService` (definition in
 `unpackaged/post_integrations/integrationProviderDefinitions/`) returns success, response code 200, by default.
@@ -678,7 +678,7 @@ assigned to them.
   Its `AwsAccountId` is a committed placeholder: `deploy_post_integrations` sets it in the deploy zip from the
   sensitive `aws_account_id` option or `RLM_AWS_ACCOUNT_ID`, and leaves the parameter out when neither is
   set [Repo: tasks/rlm_external_credentials.py].
-- Of the shipped plans only `mfg-dro` (not wired into the build) has callout steps through these credentials (eight
+- Of the shipped plans only `mfg-dro` (`mfg` flag, off by default) has callout steps through these credentials (eight
   `DFOApexMockService` steps) [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/FulfillmentStepDefinition.csv;
   force-app/main/default/classes/DFOApexMockService.cls]. `qb-dro`'s one callout step, the tenant step, uses the
   `RLM` credential [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv;

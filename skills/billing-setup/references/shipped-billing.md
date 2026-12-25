@@ -9,7 +9,8 @@ below.
 ## The flow
 
 `prepare_billing` is step 13 of `prepare_rlm_org`. Most steps run when the `billing` flag is
-on. Steps 2, 3, 4, 16 and 19 also need `qb`; of these, all but 16 skip on `refresh` builds
+on. Steps 2, 3, 5 and 21 also need `qb`, steps 4 and 6 need `mfg`, and step 18 needs either; of these,
+all but 18 skip on `refresh` builds
 [Repo: `cumulusci.yml` → `prepare_billing`]. The steps that shape billing behaviour:
 
 | Step | Task | What it does |
@@ -17,12 +18,13 @@ on. Steps 2, 3, 4, 16 and 19 also need `qb`; of these, all but 16 skip on `refre
 | 1 | `deploy_post_billing` | Billing settings and the billing flows from `unpackaged/post_billing` |
 | 2 | `insert_billing_data` | The `qb-billing` data plan (policies, treatments, payment terms, accounting) |
 | 3 | `insert_q3_billing_data` | With `q3` and `tax` on too: maps the q3 products onto the qb-billing policies |
-| 5 | `activate_flow` | Activates `RLM_Order_to_Billing_Schedule_Flow` |
-| 6, 7 | `activate_default_payment_term`, `activate_billing_records` | Activate the payment terms, then treatment items, treatments and policies |
-| 9 | `deploy_billing_id_settings` | Sets the org's default billing treatment (*Billing Treatment - USA - Advance*), default legal entity, tax treatment and GL accounts |
-| 16 | `activate_ledger_rule_filters` | Gives the six filtered ledger rules their filter rows, activates them and reads them back ([accounting.md](../../billing-payments/references/accounting.md#the-filtered-rules)) |
+| 4 | `insert_mfg_billing_data` | With `mfg` on: the `mfg-billing` plan, alone or beside qb's |
+| 7 | `activate_flow` | Activates `RLM_Order_to_Billing_Schedule_Flow` |
+| 8, 9 | `activate_default_payment_term`, `activate_billing_records` | Activate the payment terms, then treatment items, treatments and policies |
+| 11 | `deploy_billing_id_settings` | Sets the org's default billing treatment (*Billing Treatment - USA - Advance*), default legal entity, tax treatment and GL accounts |
+| 18 | `activate_ledger_rule_filters` | Gives the six filtered ledger rules their filter rows, activates them and reads them back ([accounting.md](../../billing-payments/references/accounting.md#the-filtered-rules)) |
 
-The plan's README has every step and its flag conditions
+The `qb-billing` README has every step and its flag conditions
 [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
 
 ## Policies, treatments and products

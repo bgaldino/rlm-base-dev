@@ -55,7 +55,7 @@ rlm-base-dev/
 │   ├── post_approvals/         # Approvals metadata
 │   ├── post_badger/            # Badger theme and logos, the manufacturing demo brand (badger flag)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
-│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 12)
+│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 14)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions
@@ -69,7 +69,7 @@ rlm-base-dev/
 │   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
 │   ├── post_manufacturing_core/ # Manufacturing fields, Apex, permission set and group (mfg_core flag)
 │   ├── post_manufacturing_settings/ # Manufacturing, Sales Agreement and Rebate settings, deployed first (mfg_core flag)
-│   ├── post_mfg_images/        # Product images the manufacturing data names (no build step deploys it yet)
+│   ├── post_mfg_images/        # Product images the manufacturing data names (mfg flag)
 │   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings

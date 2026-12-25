@@ -158,8 +158,8 @@ their own, `MFG-WARRANTY` and `FESBA-ACCESSORIES` (q3 has `WARRANTY` and `ACCESS
 `Insert`. The platform seeded 'Default Proration Policy' on every org checked, so the insert is
 rejected as a duplicate, and the pricing plans' `Update` of it has no updateable field to
 change, so no shape's values land. qb-pcm and q3-pcm list that rejection in
-`ignore_row_errors_for`. mfg-pcm and qb/ja qb-pcm will need the same entry once a task loads
-them.
+`ignore_row_errors_for`, and so does the mfg-pcm task. qb/ja qb-pcm will need the same entry
+once a task loads it.
 
 **Currency types:**
 

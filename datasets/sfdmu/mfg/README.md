@@ -3,12 +3,10 @@
 Eleven SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equipment". The set has to load
 **without** the qb plans, so it carries its own currencies, price book rows, legal entity, tax, billing and accounts.
 
-> **Not wired into `cumulusci.yml` yet.** No CCI task, flow or feature flag loads these plans. They have to be
-> loaded by hand, in the order below, after what each one needs. Plans 1 to 5 were loaded this way into 264 scratch
-> orgs without qb data on 2026-12-24 and 2026-12-25, and the loaded fields were read back. Plans 6 and 8 to 10 have not been loaded, and plan 7 loads nothing.
->
-> To load one, give a qb load task this plan's folder, for example
-> `cci task run insert_quantumbit_pcm_data -o pathtoexportjson datasets/sfdmu/mfg/en-US/mfg-pcm --org <cci_alias>`.
+**The `mfg` flag loads plans 1 to 5** (off by default; [what it adds, step by step](../../../docs/guides/prepare-rlm-org-build-guide.md#manufacturing-data)).
+With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../../../docs/guides/build-harness.md#profiles), builds it without the qb data. To load one plan into an org, run its task:
+`insert_mfg_pcm_data`, `insert_mfg_pricing_data`, `insert_mfg_tax_data`, `insert_mfg_billing_data` or `insert_mfg_dro_data`, in that order, after what each one needs.
+No task loads the others: plans 6 and 8 to 10 have not been loaded, and plan 7 loads nothing.
 
 **Beside the qb data.** One org can hold both sets. They write some of the same records: currencies, the standard price book and
 its cost book, price adjustment schedules, the US legal entity, tax and billing setup, ledger accounts. On those, plans 1 to 4 send
@@ -37,11 +35,11 @@ Objects, operations, keys and record counts are in each plan's README.
 
 | Order | Plan | What it loads | Needs first |
 |---|---|---|---|
-| 1 | [`mfg-pcm`](en-US/mfg-pcm/README.md) | Products, classifications, attributes, selling models, bundles, catalogs and categories | The static resources its README names, or product images do not resolve. The platform already has a `Default Proration Policy`, so expect that one row to be rejected as a duplicate; `LoadSFDMUData` then reports a failure unless `ignore_row_errors_for` lists it, as the qb and q3 tasks do |
+| 1 | [`mfg-pcm`](en-US/mfg-pcm/README.md) | Products, classifications, attributes, selling models, bundles, catalogs and categories | The static resources its README names, or product images do not resolve. The platform already has a `Default Proration Policy`, so expect that one row to be rejected as a duplicate; the load task allows that one, as the qb and q3 tasks do |
 | 2 | [`mfg-pricing`](en-US/mfg-pricing/README.md) | Currencies, standard price book, prices, volume and attribute adjustments, costs | `mfg-pcm` |
 | 3 | [`mfg-tax`](en-US/mfg-tax/README.md) | US legal entity, tax policy and treatment; products' tax policy | `mfg-pcm`, and the tax engine from `create_tax_engine`: this plan sends only the engine's name and status, not the provider and credential a new one requires. That task needs the named credential `RLM_MockTax` (`unpackaged/post_integrations/`) and the Apex class `RLM_MockTaxAdapter` (`unpackaged/pre/4_tax/`) |
 | 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`, and `mfg-tax` for the legal entity, which this plan only looks up. After every load, [run the ledger step](en-US/mfg-billing/README.md#ledger-rules). The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
-| 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only `LoadSFDMUData` with `dynamic_assigned_to_user: true` replaces, so a plain `sf sfdmu run` leaves those steps without a user. No task has to run after the load; [the plan README](en-US/mfg-dro/README.md#after-a-load) names the one case that needs `update_product_fulfillment_decomp_rules` |
+| 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only the load task replaces, so a plain `sf sfdmu run` leaves those steps without a user. No task has to run after the load; [the plan README](en-US/mfg-dro/README.md#after-a-load) names the one case that needs `update_product_fulfillment_decomp_rules` |
 | 6 | [`mfg-constraints-p`](en-US/mfg-constraints-p/README.md), [`mfg-constraints-prc`](en-US/mfg-constraints-prc/README.md) | Which products and bundle components the `GeneratorSet` constraint model covers | **Use the model import instead** ([`datasets/constraints/`](../../constraints/README.md), `mfg/genSet`), which finds components by product and position. `mfg-constraints-prc` names them by the source org's auto-numbers, which another org does not share |
 | 7 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and scripts are metadata, which this repository does not ship yet. [The plan README](en-US/mfg-guidedselling/README.md) says why the links are kept |
 | 8 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible). It also looks up the calculation job `Aggregate_by_Member_Rebates`, which this repository does not ship |
@@ -60,7 +58,7 @@ before `activate_billing_records`, so do the same.
 `tests/test_mfg_billing_names.py` checks every looked-up record against these plans.
 
 `mfg-billing/SequencePolicies.json` holds the US invoice and credit memo numbering policies, in the format
-`create_sequence_policies` reads. SFDMU does not load it, and no task points at it yet: pass `-o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`.
+`create_sequence_policies` reads. SFDMU does not load it. With `mfg` on, `prepare_billing` runs that task on it; by hand, pass `-o plan_dir datasets/sfdmu/mfg/en-US/mfg-billing`.
 
 ## What the set leaves out
 
