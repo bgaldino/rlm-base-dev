@@ -1,3 +1,3 @@
-BillingPolicy.Name,LegalEntity.Name,Name,Status
-Billing Policy - Advance,Default Legal Entity - US,Billing Treatment - USA - Advance,Draft
-Billing Policy - Arrears,Default Legal Entity - US,Billing Treatment - USA - Arrears,Draft
+BillingPolicy.Name,CanChangeBillingFrequency,LegalEntity.Name,Name,Status
+Billing Policy - Advance,true,Default Legal Entity - US,Billing Treatment - USA - Advance,Draft
+Billing Policy - Arrears,true,Default Legal Entity - US,Billing Treatment - USA - Arrears,Draft

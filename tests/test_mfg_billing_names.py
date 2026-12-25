@@ -169,6 +169,16 @@ for obj, where in lookups:
     check(f"{obj} {where}: its parents are created",
           [m for r in created(MFG / OWNER[obj], obj) + hits for m in missing_parents(obj, r)], [])
 
+print("Billing frequency")
+# False, the platform's default, refuses a line billed at another frequency than its pricing term. Pass 1
+# only creates, so pass 3 has to carry the field too for a Draft treatment an org already holds.
+for n, decl in passes(MFG / "mfg-billing", "BillingTreatment"):
+    path = MFG / "mfg-billing" / (f"objectset_source/object-set-{n}" if n > 1 else "") / "BillingTreatment.csv"
+    check(f"pass {n} lets a line change its billing frequency on every treatment",
+          ("CanChangeBillingFrequency" in decl["query"],
+           {r["Name"]: r.get("CanChangeBillingFrequency") for r in rows(path)}),
+          (True, {r["Name"]: "true" for r in created(MFG / "mfg-billing", "BillingTreatment")}))
+
 print("Account names")
 # The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is
 # sent, so a CSV name that differs is not what the org shows. The plan matches accounts on their code. Name "is a combination of the accounting code and the account name"

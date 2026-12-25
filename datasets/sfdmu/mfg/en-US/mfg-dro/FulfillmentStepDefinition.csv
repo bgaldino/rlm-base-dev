@@ -2,9 +2,9 @@ AmendGroup.Name,AssignedTo.Name,CancelledGroup.Name,CustomBaseExecutionDate,Cust
 #N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Assetize Order,#N/A,#N/A,#N/A,Plan,Tenant Provisioning + Activation,Milestone,#N/A,#N/A
 #N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Validate Order Info,#N/A,#N/A,#N/A,Plan,Order Processing,ManualTask,#N/A,#N/A
 #N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,RLM_DFOTenantProvisioningCallout,false,Stage New Tenant for Provisioning,#N/A,#N/A,#N/A,Plan,Tenant Provisioning + Activation,Callout,#N/A,#N/A
-#N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Initiate Billing,#N/A,#N/A,#N/A,Plan,Finance,Milestone,#N/A,#N/A
-#N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Post Invoice,#N/A,#N/A,#N/A,Plan,Finance,ManualTask,#N/A,#N/A
-#N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Receive Payment,#N/A,#N/A,#N/A,Plan,Finance,ManualTask,#N/A,#N/A
+#N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Initiate Billing,#N/A,#N/A,#N/A,Plan,Finance,Milestone,#N/A,Fulfillment
+#N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Post Invoice,#N/A,#N/A,#N/A,Plan,Finance,ManualTask,#N/A,Fulfillment
+#N/A,__DRO_ASSIGNED_TO_USER__,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,#N/A,false,Receive Payment,#N/A,#N/A,#N/A,Plan,Finance,ManualTask,#N/A,Fulfillment
 #N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,DFOApexMockService,false,IoT Health Check,#N/A,#N/A,#N/A,Plan,Equipment Health Check,Callout,#N/A,#N/A
 #N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,RLM_Assetize_Order_DRO_Fulfillment,Never,#N/A,false,Convert Order to Asset,#N/A,#N/A,#N/A,Plan,Asset Conversion,AutoTask,#N/A,#N/A
 #N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,Never,RLM_DFOTenantProvisioningCallout,false,Stage New Tenant for Provisioning (Standard),#N/A,#N/A,#N/A,Plan,Tenant Provisioning,Callout,#N/A,#N/A

@@ -5,16 +5,31 @@ Eleven SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger E
 
 > **Not wired into `cumulusci.yml` yet.** No CCI task, flow or feature flag loads these plans. They have to be
 > loaded by hand, in the order below, after what each one needs. Plans 1 to 5 were loaded this way into 264 scratch
-> orgs without qb data on 2026-12-24, and the loaded fields were read back. Plans 6 and 8 to 10 have not been loaded, and plan 7 loads nothing.
+> orgs without qb data on 2026-12-24 and 2026-12-25, and the loaded fields were read back. Plans 6 and 8 to 10 have not been loaded, and plan 7 loads nothing.
 >
 > To load one, give a qb load task this plan's folder, for example
 > `cci task run insert_quantumbit_pcm_data -o pathtoexportjson datasets/sfdmu/mfg/en-US/mfg-pcm --org <cci_alias>`.
 
-**Do not load these plans into an org that holds the qb or q3 data yet.** One org is meant to be able to hold both, but
-the shared records are not reconciled. Both sides write some of the same records with
-different values (currency rates, tax records, fulfillment steps), so the later load changes the
-earlier one's data. The ledger accounts and posting rules are reconciled: both sets write the same values.
-`python scripts/ai/check_sfdmu_layering.py --list` prints every conflict.
+**Beside the qb data.** One org can hold both sets. They write some of the same records: currencies, the standard price book and
+its cost book, price adjustment schedules, the US legal entity, tax and billing setup, ledger accounts. On those, plans 1 to 4 send
+qb's own values or only create what is missing. Loaded twice into an org with qb data, they changed none of qb's values except the
+six filtered ledger rules (264, 2026-12-25). `mfg-billing` sets those Inactive for both sets, so run the ledger step after it.
+q3 was then loaded into the same org, and these plans twice more: no value of q3's or qb's changed, except the same six rules.
+
+**Load qb first.** The other order was run once, with manufacturing's billing records already Active (264, 2026-12-25). The shared
+values and the record Ids came out as planned, but qb's billing load left 12 of its billing treatments with no billing policy: Advance
+and Arrears for the six regions other than the US. `activate_billing_records` then made them Active. This is a defect in the
+`qb-billing` plan, with or without these plans: its last pass sets the policy, and cannot find one that is already Active. The load
+still succeeds, and loading qb again does not help.
+
+If manufacturing is already in the org, run `cci task run validate_billing_structure --org <cci_alias>` after qb's billing load. It
+fails and names the treatments; ignore its advice to load again. Set `Billing Policy - Advance` on the Advance ones and
+`Billing Policy - Arrears` on the Arrears ones by hand, which the platform accepts on an Active treatment (tried on one), and run it
+again: it passes when none is left. Then run the ledger step, because qb's billing load sets the six ledger rules Inactive too.
+
+`python scripts/ai/check_sfdmu_layering.py --list` prints any field on which two sets differ.
+
+**Do not load `mfg-dro` into an org that holds the qb data yet.** That has not been run.
 
 ## Plans and load order
 
@@ -30,7 +45,7 @@ Objects, operations, keys and record counts are in each plan's README.
 | 6 | [`mfg-constraints-p`](en-US/mfg-constraints-p/README.md), [`mfg-constraints-prc`](en-US/mfg-constraints-prc/README.md) | Which products and bundle components the `GeneratorSet` constraint model covers | **Use the model import instead** ([`datasets/constraints/`](../../constraints/README.md), `mfg/genSet`), which finds components by product and position. `mfg-constraints-prc` names them by the source org's auto-numbers, which another org does not share |
 | 7 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and scripts are metadata, which this repository does not ship yet. [The plan README](en-US/mfg-guidedselling/README.md) says why the links are kept |
 | 8 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible). It also looks up the calculation job `Aggregate_by_Member_Rebates`, which this repository does not ship |
-| 9 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg-rebates` (the `Acme` account), and Advanced Account Forecasting turned on. It only looks up its four accounts, and `Acme` is the only one an mfg plan creates. It also needs the forecast set `CategoryForecastSet` and three custom fields on the forecast fact, which this repository does not ship |
+| 9 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg-rebates` (the `Acme` account), and Advanced Account Forecasting turned on. It only looks up its four accounts, and `Acme` is the only one an mfg plan creates. It looks up the org's fiscal periods by label: its 80 facts use the eight quarters `FQ1 FY 2025` to `FQ4 FY 2026`. It also needs the forecast set `CategoryForecastSet` and three custom fields on the forecast fact, which this repository does not ship |
 | 10 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
 
 ## Names the billing setup looks up
@@ -52,6 +67,7 @@ before `activate_billing_records`, so do the same.
 - **Billing outside the US.** There is one legal entity, with US billing and tax treatments. 24 of the 344 price book
   entries are in other currencies; billing an order in one of them is not covered.
 - **Usage.** No product has a usage model, and there is no rating or rates plan.
+- **Payment retries.** There are no payment retry rules; `qb-billing` has one set of six.
 
 ## Reloading
 
@@ -61,17 +77,32 @@ Loading a plan twice is safe only where every object matches existing records an
 org, run `update_product_fulfillment_decomp_rules` once ([why](en-US/mfg-dro/README.md#after-a-load)).
 
 A reload sends each plan's values again, so a field you changed goes back to the plan's value where the platform allows it. That
-includes prices, costs, ledger accounts, posting rules and the accounting periods' `Open` status, and it sets the six filtered
+includes prices, costs, currency rates, ledger accounts, posting rules and the accounting periods' `Open` status, and it sets the six filtered
 posting rules Inactive again. The exceptions:
 
 - **Changed key:** if you changed a field of a record's key, such as a volume tier's discount, lower bound or start date, the record no
   longer matches, and the plan sends its own again.
-- **Tax and billing setup:** the tax engine, tax and billing policies, treatments, treatment items and payment terms are created once.
-  Later loads update only policies, treatments and treatment items that are still Draft.
+- **Tax and billing setup:** the legal entity, tax engine, tax and billing policies, treatments, treatment items and payment terms are
+  created once. Later loads update only policies, treatments and treatment items that are still Draft.
+- **Units of measure** are created once, so a reload never changes one.
 - **Records of your own:** none is deleted. `mfg-pricing` matches entries of the standard price book only, so prices in your own price
   books stay as they are.
 - **Fallout and jeopardy rules:** `mfg-dro` matches them on `Name`, an auto-number, as `qb-dro` does. In an org that already had such
   rules, or had numbered some and deleted them, a load can overwrite one of yours or add its own again. That case has not been run.
+
+**If the org holds a version of these plans from before 2026-12-25,** change two codes before the next load, and check the rest after it:
+
+- **Two codes changed.** The product category `Warranty` is now `MFG-WARRANTY`, and the component group `Accessories` is now
+  `FESBA-ACCESSORIES`, because q3 uses the old codes in capitals. Change both codes in the org before the load, and the records are
+  matched and keep their Ids. Otherwise the load adds a second category and a second group with the same names, and the old ones stay.
+- **The cost book is now `Standard Cost Book`,** as in qb. The load creates it with its 314 costs, makes it the default and links it to
+  the standard price book. `MFG Cost Books` stays with its own 314 costs, no longer the default (264, 2026-12-25).
+- **Values that are now qb's:** the currency rates and the prices of `SUB` that follow them, the start date of the three price
+  adjustment schedules, and in `mfg-dro` the usage type of three steps and the `Finance` group, and the fallout rule's retries.
+- **Records created once keep their old values.** For the billing treatments that matters:
+  [set one field by hand](en-US/mfg-billing/README.md#billing-frequency).
+- **If that version was loaded over qb data,** it set the company name of the US legal entity and cleared the class and description of
+  the unit `EACH`. These plans leave both records alone, so reload `qb-pcm` and `qb-tax`, which write them on every load.
 
 The others are not safe to reload, or have not been tried:
 

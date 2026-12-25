@@ -23,6 +23,10 @@ regenerated from the base rows, so you can re-run this after
 current rates. USD base rows are preserved byte-for-byte; only generated rows
 are (re)written.
 
+**``--existing-only``** adds and removes no row: it recalculates the amounts of the
+converted rows a plan already holds. Use it for a plan that prices only some products in
+other currencies, such as mfg-pricing; without it every USD row would gain a row per currency.
+
 Conversion rules
 ----------------
 * **Monetary** fields (``PricebookEntry.UnitPrice``, ``CostBookEntry.Cost``, and
@@ -45,6 +49,7 @@ Usage
     python scripts/expand_currency_pricing_data.py --apply
     python scripts/expand_currency_pricing_data.py --plan datasets/sfdmu/qb/ja/qb-pricing --apply
     python scripts/expand_currency_pricing_data.py --currencies GBP,EUR,AUD,CAD,CHF,JPY --round 0.5
+    python scripts/expand_currency_pricing_data.py --plan datasets/sfdmu/mfg/en-US/mfg-pricing --existing-only --apply
 """
 import argparse
 import csv
@@ -164,11 +169,8 @@ def make_variant(row, ccy, base, fieldnames, money_col, pred, rates, whole, step
     return v
 
 
-def process(plan, fname, money_col, pred, base, targets, rates, whole, step, apply):
-    path = os.path.join(plan, fname)
-    if not os.path.isfile(path):
-        print(f"  {fname:34s} (absent — skipped)")
-        return 0
+def read_plan_csv(path):
+    """(header line, raw data lines, field names, parsed rows), one raw line per row."""
     raw = open(path, newline="").read().splitlines()
     header_line, data_raw = raw[0], [l for l in raw[1:] if l != ""]
     with open(path, newline="") as fh:
@@ -176,7 +178,54 @@ def process(plan, fname, money_col, pred, base, targets, rates, whole, step, app
         fieldnames = reader.fieldnames
         rows = list(reader)
     if len(rows) != len(data_raw):
-        sys.exit(f"{fname}: line/row misalignment ({len(rows)} vs {len(data_raw)}) — embedded newline?")
+        sys.exit(f"{os.path.basename(path)}: line/row misalignment ({len(rows)} vs {len(data_raw)}) "
+                 f"— embedded newline?")
+    return header_line, data_raw, fieldnames, rows
+
+
+def reprice_existing(plan, fname, money_col, pred, base, targets, rates, whole, step, pending):
+    """Recalculate the amounts of the target-currency rows the file already holds; returns how many changed.
+    The new text goes into `pending` {path: text}, for main() to write.
+    A row's base row is the one whose key column, with the currency replaced, is the row's own."""
+    path = os.path.join(plan, fname)
+    if money_col is None or not os.path.isfile(path):
+        return 0
+    header_line, data_raw, fieldnames, rows = read_plan_csv(path)
+    existing = [r for r in rows if r["CurrencyIsoCode"] in targets]
+    if not existing:
+        return 0
+    key = next((h for h in fieldnames if h.startswith("$$") and "CurrencyIsoCode" in _tokens(h)), None)
+    if key is None:
+        sys.exit(f"error: {fname} has no $$ key column with CurrencyIsoCode to match rows on")
+    wanted = {}
+    for row in rows:
+        if row["CurrencyIsoCode"] == base:
+            for t in targets:
+                v = make_variant(row, t, base, fieldnames, money_col, pred, rates, whole, step)
+                if v[key] in wanted:
+                    sys.exit(f"error: {fname}: two {base} rows have the key {row[key]}")
+                wanted[v[key]] = v[money_col]
+    orphans = [r[key] for r in existing if r[key] not in wanted]
+    if orphans:
+        sys.exit(f"error: {fname}: no {base} row to convert for {orphans[0]} ({len(orphans)} in all)")
+    out, changed = [header_line], 0
+    for raw_line, row in zip(data_raw, rows):
+        if row["CurrencyIsoCode"] in targets and row[money_col] != wanted[row[key]]:
+            raw_line = serialize({**row, money_col: wanted[row[key]]}, fieldnames)
+            changed += 1
+        out.append(raw_line)
+    if changed:
+        pending[path] = "\n".join(out) + "\n"
+    print(f"  {fname:34s} converted rows={len(existing):4d}  changed={changed:4d}")
+    return changed
+
+
+def process(plan, fname, money_col, pred, base, targets, rates, whole, step, pending):
+    path = os.path.join(plan, fname)
+    if not os.path.isfile(path):
+        print(f"  {fname:34s} (absent — skipped)")
+        return 0
+    header_line, data_raw, fieldnames, rows = read_plan_csv(path)
 
     out, base_count, sample = [header_line], 0, []
     for raw_line, row in zip(data_raw, rows):
@@ -191,8 +240,7 @@ def process(plan, fname, money_col, pred, base, targets, rates, whole, step, app
                 out.append(serialize(v, fieldnames))
                 if money_col and len(sample) < 2 and t in ("GBP", "JPY"):
                     sample.append((row.get(money_col), t, v[money_col]))
-    if apply:
-        open(path, "w", newline="").write("\n".join(out) + "\n")
+    pending[path] = "\n".join(out) + "\n"
     added = base_count * len(targets)
     # Count the actual output rows: with a --currencies subset, non-target rows are
     # preserved in `out` and a base*(targets+1) formula silently undercounts them.
@@ -210,6 +258,8 @@ def main(argv=None):
                     help=f"Comma-separated target currencies (default: {DEFAULT_CURRENCIES})")
     ap.add_argument("--round", dest="step", default=DEFAULT_ROUND,
                     help=f"Rounding step for non-whole currencies (default: {DEFAULT_ROUND})")
+    ap.add_argument("--existing-only", action="store_true",
+                    help="Recalculate the converted rows the plan already holds; add and remove none")
     ap.add_argument("--apply", action="store_true", help="Write changes (default: dry-run)")
     args = ap.parse_args(argv)
 
@@ -244,11 +294,17 @@ def main(argv=None):
     print(f"Plan: {args.plan}")
     print("Rates: " + ", ".join(f"{c}={rates[c]}{' [whole]' if c in whole else ''}" for c in targets))
     print(f"{'APPLYING' if args.apply else 'DRY-RUN'} (base={base}, round={step}):")
+    work = reprice_existing if args.existing_only else process
+    pending = {}
     total = sum(
-        process(args.plan, fname, mc, pr, base, targets, rates, whole, step, args.apply)
+        work(args.plan, fname, mc, pr, base, targets, rates, whole, step, pending)
         for fname, (mc, pr) in CONFIG.items()
     )
-    print(f"Total generated rows: {total}")
+    if args.apply:  # after every file was read, so an error in one leaves all of them as they were
+        for path, text in pending.items():
+            with open(path, "w", newline="") as f:
+                f.write(text)
+    print(f"Total {'changed' if args.existing_only else 'generated'} rows: {total}")
     if not args.apply:
         print("(dry-run — re-run with --apply to write)")
 
