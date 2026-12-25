@@ -36,7 +36,7 @@ Exit codes (orchestrate):
     1  not ready, look again: journals still pending after the last pass, or jobs still
        running --max-wait seconds (default 900) after the first orchestration call with
        journals pending, or aggregation finished while Data Processing Engine
-       rating jobs are still running. Once no journal is pending, later passes only
+       rating jobs are still running, or new journals arrived while they ran. Once no journal is pending, later passes only
        poll those jobs: re-running orchestration would restart the rating chain. Zero pending journals is NOT "rated"; validating
        on that signal reads a healthy run as a failure.
     2  stalled: journals still pending, none moved, no job running and none started
