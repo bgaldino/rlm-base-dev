@@ -216,7 +216,7 @@ def run_main(*args, org=None, auth=None):
     with mock.patch.object(erb, "org_auth", fake_auth), mock.patch.object(erb, "Org", lambda *a: org), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            code = erb.main(["--target-org", "an-org", *args])
+            code = erb.main([*(() if "--target-org" in args else ("--target-org", "an-org")), *args])
         except SystemExit as exc:
             code = exc.code
     return code, out.getvalue(), err.getvalue(), asked
@@ -239,12 +239,27 @@ def test_blank_values_are_refused_before_the_sign_in():
 
 
 def test_an_option_given_twice_is_refused():
-    for option in ("--objects", "--exclude"):
+    twice = [(o, "Account", o, "Quote") for o in ("--objects", "--exclude")]
+    twice += [("--target-org", "one-org", "--target-org", "another"), ("--api-version", "67.0", "--api-version", "68.0")]
+    twice += [("--objects", "", "--objects", "Account"), ("--exclude", "Account", "--excl", "Quote"), ("--target-org", "x", "--target-org", "x")]
+    for args in twice:
         for execute in ((), ("--execute",)):
             org = everything()
-            code, _, err, asked = run_main(option, "Account", option, "Quote", *execute, org=org)
-            assert code == 2 and f"{option} is given more than once" in err, (option, execute, code, err)
-            assert asked == [] and org.purge_calls == [], (option, execute)
+            code, _, err, asked = run_main(*args, *execute, org=org)
+            assert code == 2 and f"{args[0]} is given more than once" in err, (args, execute, code, err)
+            assert asked == [] and org.purge_calls == [], (args, execute)
+    org = everything()
+    assert run_main("--execute", "--execute", org=org)[0] == 0 and len(org.purge_calls) == 2, "--execute twice is harmless"
+
+
+def test_every_option_with_a_value_is_refused_twice():
+    # Holds for an option added later too.
+    made = {}
+    with mock.patch.object(erb.argparse.ArgumentParser, "parse_args", lambda p, argv: made.update(p=p) or sys.exit(0)):
+        assert run_main()[0] == 0
+    options = {a.option_strings[0]: type(a) for a in made["p"]._actions if a.nargs is None}
+    assert set(options) == {"--target-org", "--objects", "--exclude", "--api-version"}, options
+    assert set(options.values()) == {erb.Once}, options
 
 
 ODD_NAMES = ("Account Contact", "Account\tContact", "Account a", "Account.Name", "Account'", 'Account"', "Account;",

@@ -26,8 +26,9 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 - **A name that is not a plain object name is refused** (a letter, then letters, digits or underscores). With a
   space for a comma, `"Account Contact"`, Salesforce would read Account.
 - **A blank `--objects` or `--exclude` is refused**, also in a preview, because an unset shell variable gives
-  one. Leave the option out to cover every object, or to exclude nothing. Either option given twice is refused
-  too: give it once, with the names separated by commas.
+  one. Leave the option out to cover every object, or to exclude nothing.
+- **An option with a value is refused when it is given twice**, `--target-org` included. Give several objects in
+  one `--objects`, separated by commas.
 - **An object that could not be counted**, without `--objects`, gets a `NOT COUNTED` line with the status and
   error code, and the exit code is 1. Its deleted records are not in the list and are not purged: run the
   preview again before you purge. An object that you named stops the run instead, and nothing is purged.

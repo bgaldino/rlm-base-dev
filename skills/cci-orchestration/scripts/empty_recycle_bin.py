@@ -37,8 +37,8 @@ Exit codes:
      list, and are not purged), or an API or network call failed, also because of an --api-version the
      org does not have
   2  bad input (an object asked for by name that the org does not have, or that refuses the count; a
-     name that is not a plain object name; a blank --objects, --exclude or --target-org; --objects or
-     --exclude given twice), an sf CLI that is missing or cannot be run, no sign-in to the org, or no
+     name that is not a plain object name; a blank --objects, --exclude or --target-org; an option with a
+     value given twice), an sf CLI that is missing or cannot be run, no sign-in to the org, or no
      `requests` package
 """
 
@@ -286,6 +286,16 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     return 1 if failed or uncounted else 0
 
 
+class Once(argparse.Action):
+    """Take an option's value, and refuse the option a second time: argparse would keep the last one without a
+    word, and purge another org, or an object that the first --exclude named."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{self.option_strings[0]} is given more than once; give it once")
+        setattr(namespace, self.dest, value)
+
+
 def refuse_odd_names(names: Iterable[str], option: str, error: type) -> None:
     """Raise `error` for a name that is not a plain object name. With "Account Contact", SOQL takes the second
     word for an alias: it would purge Account, and an exclusion of Account would not match."""
@@ -294,13 +304,11 @@ def refuse_odd_names(names: Iterable[str], option: str, error: type) -> None:
             raise error(f"{option}: {name!r} is not an object name; separate the names with commas")
 
 
-def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]], left_out: str) -> List[str]:
+def names_in(p: argparse.ArgumentParser, option: str, value: Optional[str], left_out: str) -> List[str]:
     """The object names given to `option`; exits 2 on input that would purge more than the caller asked for."""
-    if values is None:
+    if value is None:
         return []
-    if len(values) > 1:
-        p.error(f"{option} is given more than once; give it once, with the names separated by commas")
-    names = [x.strip() for x in values[0].split(",") if x.strip()]
+    names = [x.strip() for x in value.split(",") if x.strip()]
     if not names:  # an unset shell variable gives this
         p.error(f"{option} names no object; leave the option out to {left_out}")
     try:
@@ -312,12 +320,12 @@ def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--target-org", required=True, help="sf CLI alias or username (not a CCI alias)")
-    p.add_argument("--objects", action="append",
+    p.add_argument("--target-org", action=Once, required=True, help="sf CLI alias or username (not a CCI alias)")
+    p.add_argument("--objects", action=Once,
                    help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
-    p.add_argument("--exclude", action="append",
+    p.add_argument("--exclude", action=Once,
                    help="Comma-separated sObjects to leave alone; a misspelled name is ignored")
-    p.add_argument("--api-version", help="API version, e.g. 68.0 (default: org's latest)")
+    p.add_argument("--api-version", action=Once, help="API version, e.g. 68.0 (default: org's latest)")
     p.add_argument("--execute", action="store_true", help="Actually purge; without it this only counts")
     args = p.parse_args(argv)
 
