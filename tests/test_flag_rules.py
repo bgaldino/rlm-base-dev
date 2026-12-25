@@ -13,6 +13,7 @@ import re
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -337,6 +338,8 @@ class Wiring(unittest.TestCase):
             self.assertFalse(set(own) & set(build(**{name: not CUSTOM[name]})), name)
         self.assertEqual(ids(fr.check({**CUSTOM, "mfg_docgen": True, "docgen": False}).errors), ["mfg-docgen-needs-docgen"])
         self.assertEqual(fr.report(fr.check({**CUSTOM, "mfg_docgen": True})), "")
+        without_clm = fr.check({**CUSTOM, "mfg_docgen": True, "clm": False})
+        self.assertEqual((ids(without_clm.errors), ids(without_clm.warnings)), ([], ["mfg-docgen-expects-clm"]))
 
     def test_the_manufacturing_templates_ship_with_what_they_name(self):
         """The activation script names every template of the bundle; each mapper is here or in post_docgen."""
@@ -351,6 +354,40 @@ class Wiring(unittest.TestCase):
         self.assertFalse(mappers(bundle) & mappers(shared), "a copy here would replace the shared mapper")
         used = set(re.findall(r"<(?:extract|mapper)OmniDataTransformName>(.*?)<", "".join(metas)))
         self.assertLessEqual(used, mappers(bundle) | mappers(shared))
+
+    def test_the_manufacturing_templates_ask_only_for_what_their_transform_gives(self):
+        """A token the transform does not output prints blank; review marks and names would ship to every org."""
+        bundle, shared = REPO / "unpackaged/post_manufacturing_docgen", REPO / "unpackaged/post_docgen"
+        for path in sorted((bundle / "documentTemplates").glob("*.dt")):
+            meta = Path(f"{path}-meta.xml").read_text(encoding="utf-8")
+            mapper = re.search(r"<mapperOmniDataTransformName>(.*?)<", meta).group(1)
+            source, = [p for root in (bundle, shared) for p in (root / "omniDataTransforms").glob(f"{mapper}_*.rpt-meta.xml")]
+            given = set(re.findall(r"<outputFieldName>(.*?)<", source.read_text(encoding="utf-8")))
+            with zipfile.ZipFile(path) as doc:
+                parts = {name: doc.read(name).decode("utf-8") for name in doc.namelist() if name.endswith(".xml")}
+            asked = set()
+            for name, xml in parts.items():
+                if not re.match(r"word/(document|header|footer)", name):
+                    continue
+                inside = []
+                for kind, token in re.findall(r"\{\{([#/]?)([^{}]+)\}\}", "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)<", xml))):
+                    if kind == "/":
+                        self.assertEqual(inside.pop(), token, f"{path.name}: sections close in order")
+                    elif kind == "#":
+                        inside.append(token)
+                    else:
+                        asked.add(":".join([*inside, token]))
+                self.assertEqual(inside, [], f"{path.name}: every section closes")
+            with self.subTest(template=path.name):
+                self.assertTrue(asked)
+                # An IF_ section is one formula output; the fields inside it are the document's own.
+                self.assertEqual({t for t in asked if re.sub(r"^IF_\w+:", "", t) not in given}, set())
+                self.assertEqual({t.split(":")[0] for t in asked if t.startswith("IF_")} - given, set())
+                self.assertEqual(set(re.search(r"<tokenList>(.*?)<", meta).group(1).split(",")), asked)
+                self.assertFalse([n for n in parts if "comments" in n or n.endswith("people.xml")])
+                self.assertFalse([n for n, xml in parts.items() if re.search(r"<w:(ins|del|moveFrom|moveTo)\b", xml)])
+                for field in ("dc:creator", "cp:lastModifiedBy"):
+                    self.assertRegex(parts["docProps/core.xml"], rf"<{field}(/>|></{field}>)")
 
     def test_data_pipelines_follow_the_analytics_flag_alone(self):
         """Every brand gets the setting. An earlier build with analytics off was refused it."""

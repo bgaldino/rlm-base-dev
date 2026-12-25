@@ -190,5 +190,13 @@ with tempfile.TemporaryDirectory() as d:
         check(f"{label}: nothing uploaded", sf.created == [], sf.created)
         check(f"{label}: no org query made", sf.queries == [], sf.queries)
 
+print("\n[9] every .dt of the manufacturing bundle is matched by its template name")
+bundle = REPO / "unpackaged/post_manufacturing_docgen/documentTemplates"
+names = {"RLM_MFG_Price_Contract": "069P", "RLM_MFG_Sales_Proposal_Document": "069S"}
+sf = FakeSf(names, {"069P": hashlib.md5((bundle / "RLM_MFG_Price_Contract_1.dt").read_bytes()).hexdigest(), "069S": "0" * 32})
+err = run(make_task(bundle, sf))
+check("no error", err is None, repr(err))
+check("only the differing file is uploaded, to its own document",
+      [c["ContentDocumentId"] for c in sf.created] == ["069S"], [c["ContentDocumentId"] for c in sf.created])
 
 sys.exit(harness.finish())

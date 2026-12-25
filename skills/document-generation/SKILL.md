@@ -223,14 +223,15 @@ A complete Extract + Transform pipeline with all items, through the API: `refere
 
 For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 
-- **Metadata path**: `unpackaged/post_docgen/omniDataTransforms/*.rpt-meta.xml`
+- **Metadata path**: `unpackaged/post_docgen/`; the manufacturing templates and the price contract's two mappers
+  are in `unpackaged/post_manufacturing_docgen/`
 - **Deploy flow**: `cci flow run prepare_docgen --org dev-scratch` (10 steps)
 - **Fresh-org bug**: ODT INSERT fails when formula fields referenced in `inputFieldName` don't exist yet.
   Steps 3–5 of `prepare_docgen` pre-deploy the fields and seed stub ODT records as a workaround (setup guide).
 - **Binary fix**: `fix_document_template_binaries` uploads the repo `.docx` binary after metadata deploy, as a
   guard against a past wrong-binary deploy. What was seen, and what 264.15.6 does:
   [template-lifecycle-and-testing.md](references/template-lifecycle-and-testing.md#metadata-deploy-versions-and-activation).
-- **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
+- **Feature gate**: `docgen` for `prepare_docgen`; `mfg_docgen` for steps 9 to 11 of `prepare_manufacturing`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service
   instead of ODTs — see the setup guide for that path.
 
@@ -240,7 +241,7 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 sf project retrieve start --metadata OmniDataTransform:RLMInvoiceGetDetails --target-org dev-scratch
 ```
 
-Then move the retrieved `.rpt-meta.xml` to `unpackaged/post_docgen/omniDataTransforms/`.
+Then move the retrieved `.rpt-meta.xml` over the bundle's copy: `omniDataTransforms/` in either folder above.
 
 ## Related Skills
 
