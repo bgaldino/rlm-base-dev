@@ -54,12 +54,10 @@ models are Expression Sets with `UsageType=Constraint`).
 7. **Do not activate overlapping models.** The shipped QB build uses Bundle for
    software and Server2 for hardware. Discover the org's active models before
    changing versions; unrelated model families can be active together.
-8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold
-   solver (every template-spun org, since the cache is keyed by org; also any org whose models were activated by an
-   `IsActive` update), the first configuration-rules run redeploys the models as the running user, who needs Read on those rows; the
-   sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints` gives it to all internal users.
-   Without it, every non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. [Detail](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
+8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold solver, as in every
+   template-spun org, the first rules run redeploys the models as the running user. Without the sharing rule in
+   `post_constraints`, every non-admin fails with "Something went wrong while running configuration rules" until
+   an admin runs the rules once. [Which orgs, and the rule](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
 
 ## DO NOT
 
@@ -242,12 +240,12 @@ Before calling a constraint-model change done:
 
 Checks 1 and 2 are offline; checks 3 to 7 read the org. Together they are the read-back for these writes:
 
-- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8). Wait for:
+- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8, 12-13). Wait for:
   none (synchronous). Run the `ConstraintModel` read
   [above](#read-the-deployed-model-back-out-of-an-org), save the output (`curl ... > $TMPDIR/deployed.cml`, without the
   `grep`, which only finds a marker) and `diff` it against the shipped
   `.ffxblob`. Equal text shows stored only, not that the model is running (check 7).
-- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10). Wait for:
+- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10, 14-15). Wait for:
   none documented. Query
   `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId IN (SELECT Id FROM ExpressionSet WHERE ApiName = '<Model>')`
   with `--use-tooling-api` if refused, and expect the version you changed to be the one with

@@ -361,6 +361,18 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 10. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__qb`
    - `operation`: `activate_versions`
    - `version_full_names`: `Server2_V1,QuantumBitBundle_V1`
+11. **task** `validate_cml`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `data_dirs`: `datasets/constraints/mfg/genSet,datasets/constraints/mfg/fuelCell`
+12. **task** `import_cml`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `data_dir`: `datasets/constraints/mfg/genSet`
+13. **task** `import_cml`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `data_dir`: `datasets/constraints/mfg/fuelCell`
+14. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `operation`: `deactivate_versions`
+   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+15. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `operation`: `activate_versions`
+   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
 
 ---
 

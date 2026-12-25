@@ -1115,8 +1115,8 @@ CHECKS = [
                   "tests/_harness.py",
                   ".claude/skill-manifest.yml",
                   "datasets/sfdmu/qb/en-US/qb-dro/",
-                  # test_prepare_constraints_validation.py asserts the shipped model set under here.
-                  "datasets/constraints/qb/",
+                  # test_prepare_constraints_validation.py asserts the shipped model sets under here.
+                  "datasets/constraints/",
                   "tests/test_decision_table_tasks.py",
                   "tests/test_cumulusci_when_guards.py",
                   "tests/test_deactivate_changed_decision_tables.py",
@@ -1380,6 +1380,7 @@ STDLIB_SUITES = [
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
+    "tests/test_mfg_model_values.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",

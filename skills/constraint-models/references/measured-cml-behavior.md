@@ -83,6 +83,9 @@ The picklist-default behaviour measured on the same org is in
 - Two-pass pipeline (configure, price, configure) is the workaround when a rule reads a stale
   price. [M]
 - Update-nodes on a picklist attribute needs the `AttributePicklistValue` id. [M]
+- A picklist attribute is compared by the option's `Value`, not its Name, Code or DisplayValue. An option whose Value the
+  model's list does not name fails with `Value '…' is not in domain [...]`, and none of the rules on it run
+  [Measured: 2026-12-25, 264, scratch].
 
 ## Dates
 

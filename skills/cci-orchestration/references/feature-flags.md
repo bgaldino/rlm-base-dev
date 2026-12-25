@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**50 feature flags**, **90 configuration values**, **28 YAML anchors** under `project.custom`.
+**50 feature flags**, **92 configuration values**, **28 YAML anchors** under `project.custom`.
 
 ---
 
@@ -36,7 +36,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `collections` | `True` | 5 flow step(s) |
 | `commerce` | `False` | 2 flow step(s) |
 | `constraints` | `True` | 4 flow step(s) |
-| `constraints_data` | `True` | 7 flow step(s) |
+| `constraints_data` | `True` | 12 flow step(s) |
 | `docgen` | `True` | 11 flow step(s) |
 | `dro` | `True` | 14 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
@@ -45,7 +45,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 15 flow step(s) |
+| `mfg` | `False` | 20 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
@@ -233,6 +233,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_constraints` step 8 → `import_cml`
 - `prepare_constraints` step 9 → `manage_expression_sets`
 - `prepare_constraints` step 10 → `manage_expression_sets`
+- `prepare_constraints` step 11 → `validate_cml`
+- `prepare_constraints` step 12 → `import_cml`
+- `prepare_constraints` step 13 → `import_cml`
+- `prepare_constraints` step 14 → `manage_expression_sets`
+- `prepare_constraints` step 15 → `manage_expression_sets`
 
 ### `docgen` (default: `True`)
 
@@ -317,6 +322,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 18 → `activate_ledger_rule_filters`
 - `prepare_tax` step 4 → `insert_mfg_tax_data`
 - `check_org_readiness` step 3 → `activate_ledger_rule_filters`
+- `prepare_constraints` step 11 → `validate_cml`
+- `prepare_constraints` step 12 → `import_cml`
+- `prepare_constraints` step 13 → `import_cml`
+- `prepare_constraints` step 14 → `manage_expression_sets`
+- `prepare_constraints` step 15 → `manage_expression_sets`
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
@@ -643,9 +653,11 @@ Non-boolean scalar values under `project.custom` used as YAML anchors for contex
 | `default_context_start_date` | `2020-01-01T00:00:00.000Z` |
 | `default_context_ttl` | `30` |
 | `flag_rules_allow` | `` |
+| `fuel_cell_constraints_data_dir` | `datasets/constraints/mfg/fuelCell` |
 | `fulfillment_asset_context_base_reference` | `FulfillmentAssetContext__stdctx` |
 | `fulfillment_asset_context_default_mapping` | `FulfillAssetEntitiesMapping` |
 | `fulfillment_asset_context_name` | `RLM_FulfillmentAssetContext` |
+| `generator_set_constraints_data_dir` | `datasets/constraints/mfg/genSet` |
 | `locale` | `en_US` |
 | `mfg_billing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-billing` |
 | `mfg_dro_dataset` | `datasets/sfdmu/mfg/en-US/mfg-dro` |

@@ -207,3 +207,14 @@ rules:
       Constraint models will be imported without the post_constraints bundle (settings, fields and
       triggers), its permission set and the context change, which need constraints on. Whether the
       models then work is not known.
+
+  - id: mfg-constraint-models-without-engine
+    severity: warning
+    when: {constraints_data: true, qb: false, mfg: true}
+    needs: {constraints: true}
+    fails_at: prepare_constraints/deploy_post_constraints
+    basis: derived
+    message: >-
+      The manufacturing constraint models will be imported without the post_constraints bundle
+      (settings, fields and triggers), its permission set and the context change, which need
+      constraints on. Whether the models then work is not known.

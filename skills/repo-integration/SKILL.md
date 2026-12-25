@@ -64,7 +64,7 @@ capabilities to the rlm-base-dev repository.
 | Robot E2E test | `robot/rlm-base/tests/e2e/<name>.robot` |
 | Robot setup automation | `robot/rlm-base/tests/setup/<name>.robot` |
 | Context definition plan | `datasets/context_plans/<Name>/manifest.json` |
-| Constraint model data | `datasets/constraints/qb/<Name>/` |
+| Constraint model data | `datasets/constraints/qb/<Name>/`, or `mfg/` beside it |
 
 ## Drift Capture and Writeback
 
