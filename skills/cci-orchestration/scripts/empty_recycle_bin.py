@@ -34,12 +34,13 @@ records, otherwise the user's own. Needs the sf CLI, signed in to the org, and t
 Exit codes:
   0  previewed, purged, or nothing to do
   1  some records could not be purged, some objects could not be counted (their records are not in the
-     list, and are not purged), or an API or network call failed, also because of an --api-version the
-     org does not have
-  2  bad input (an object asked for by name that the org does not have, or that refuses the count; a
-     name that is not a plain object name; a blank --objects, --exclude or --target-org; an option with a
-     value given twice), an sf CLI that is missing or cannot be run, no sign-in to the org, or no
-     `requests` package
+     list, and are not purged), an object asked for by name got any answer but a count or a code named
+     under 2 (its status and code are printed), or an API or network call failed, also because of an
+     --api-version the org does not have
+  2  bad input (an object asked for by name that the org refuses to count with HTTP 400 and INVALID_TYPE,
+     INVALID_FIELD, INVALID_TYPE_FOR_OPERATION or MALFORMED_QUERY; a name that is not a plain object name;
+     a blank --objects, --exclude or --target-org; an option with a value given twice), an sf CLI that is
+     missing or cannot be run, no sign-in to the org, or no `requests` package
 """
 
 import argparse
@@ -63,11 +64,12 @@ from sf_token import SfTokenError, org_auth  # noqa: E402
 BATCH_SIZE = 25  # composite/batch subrequest limit
 PURGE_CHUNK = 200  # emptyRecycleBin Id limit per call
 # The codes of an object that refuses the count, all with HTTP 400: the org has no such object, it has no
-# IsDeleted, or it takes no query without a filter on an Id. Any other answer is a count that failed: a
+# IsDeleted, or it takes no query, or none without a filter on an Id. Any other answer is a count that failed: a
 # query that timed out is an HTTP 400 too, and must not pass for an object with nothing to purge.
-# [Measured: 2026-12-25, 264. Of the objects the script finds, two refuse on a bare scratch org and the same
-# two on a full default build, with MALFORMED_QUERY. The other two codes came for objects asked for by name.]
-REFUSALS = {"INVALID_TYPE", "INVALID_FIELD", "MALFORMED_QUERY"}
+# [Measured: 2026-12-25, 264. MALFORMED_QUERY: for two of the objects the script finds, the same two on a bare
+# scratch org and on a full default build, and for names given by hand on the bare org. INVALID_TYPE,
+# INVALID_FIELD and INVALID_TYPE_FOR_OPERATION: only for names given by hand, on the bare org.]
+REFUSALS = {"INVALID_TYPE", "INVALID_FIELD", "INVALID_TYPE_FOR_OPERATION", "MALFORMED_QUERY"}
 TIMEOUT = 120
 
 _SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
@@ -79,7 +81,7 @@ class RecycleBinError(RuntimeError):
 
 
 class ObjectNameError(RecycleBinError):
-    """An object that was asked for by name refuses the count."""
+    """The org refuses to count an object that was asked for by name, with one of the codes in REFUSALS."""
 
 
 def chunked(items: Sequence, size: int) -> Iterable[Sequence]:

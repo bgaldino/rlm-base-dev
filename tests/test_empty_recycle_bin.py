@@ -407,7 +407,7 @@ def test_exit_codes():
 
 
 # What orgs answered for objects that refuse the count, and answers that are a count that failed.
-REFUSED = ((400, "INVALID_TYPE"), (400, "INVALID_FIELD"), (400, "MALFORMED_QUERY"))
+REFUSED = ((400, "INVALID_TYPE"), (400, "INVALID_FIELD"), (400, "INVALID_TYPE_FOR_OPERATION"), (400, "MALFORMED_QUERY"))
 FAILED = ((400, "QUERY_TIMEOUT"), (400, "SOMETHING_NEW"), (400, None), (401, "INVALID_SESSION_ID"),
           (403, "REQUEST_LIMIT_EXCEEDED"), (404, "INVALID_TYPE"), (500, "MALFORMED_QUERY"), (503, None))
 
@@ -461,6 +461,21 @@ def test_an_object_that_could_not_be_counted_is_not_an_empty_bin():
         code, out, _, _ = run_main(*execute, org=org)
         assert code == 1 and "empty" not in out and org.purge_calls == [], (execute, code, out)
         assert "skip Account: HTTP 400 MALFORMED_QUERY" in out and "NOT COUNTED Quote: HTTP 503" in out and "1 object(s) could not be counted" in out, out
+
+
+def test_a_named_object_exits_2_for_a_listed_code_only():
+    # The help and the reference page name the codes. This keeps them and the list the same.
+    listed = {code for _, code in REFUSED}
+    exits_2 = erb.__doc__.split("\n  2  ")[1]
+    page = (SCRIPT.parent.parent / "references" / "recycle-bin.md").read_text()
+    skip = page.split("- **A `skip` line")[1].split("- **An object that you name**")[0]
+    assert erb.REFUSALS == listed == set(re.findall(r"[A-Z]+(?:_[A-Z]+)+", exits_2)) == set(re.findall(r"`([A-Z]+(?:_[A-Z]+)+)`", skip))
+    for execute in ((), ("--execute",)):
+        for answer, want in (((400, "INVALID_TYPE_FOR_OPERATION"), 2), ((400, "A_CODE_NOBODY_LISTED"), 1), ((403, "INVALID_TYPE"), 1)):
+            org = failing(everything(), Quote=answer)
+            code, _, err, _ = run_main("--objects", "Account,Quote", *execute, org=org)
+            assert code == want and f"cannot count deleted Quote: HTTP {answer[0]} {answer[1]}" in err, (answer, code, err)
+            assert org.purge_calls == [], (answer, execute)
 
 
 def test_a_failed_count_in_an_early_batch_is_kept():
