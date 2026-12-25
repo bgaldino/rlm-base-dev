@@ -170,7 +170,7 @@
 
 ### `extract_mfg_aaf_data`
 
-**Description:** Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when a fact comes back without its category code.
+**Description:** Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when there are no facts or one comes back without its category code.
 
 **Class:** `tasks.rlm_aaf_load.ExtractAAFData`
 
@@ -2796,7 +2796,7 @@
 
 ### `insert_mfg_aaf_data`
 
-**Description:** Insert the manufacturing account forecast data (mfg-aaf), then read the facts back by key. Run after insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Stops before loading anything when the org lacks a product, category, forecast set or fiscal period that the data names.
+**Description:** Insert the manufacturing account forecast data (mfg-aaf), then read the facts back by key. Run after insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Stops before loading anything when the org lacks a product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two forecast partners named Acme Forecast.
 
 **Class:** `tasks.rlm_aaf_load.LoadAAFData`
 

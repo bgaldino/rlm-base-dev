@@ -507,6 +507,10 @@ class Wiring(unittest.TestCase):
                 for earlier in (("deploy_post_manufacturing_settings", None), ("assign_org_access", "mfg_core_groups"),
                                 ("insert_mfg_pcm_data", None)):
                     self.assertLess(order.index(earlier), order.index((forecast[0][0], None)), earlier)
+        # Built past the rule: without the products there is nothing the load could attach to.
+        flags = {"mfg": False, "mfg_core": True, "mfg_aaf": True}
+        self.assertEqual([step[:2] for step in build(**flags) if step[:2] in forecast], forecast[:-1])
+        self.assertEqual(RULES["mfg-aaf-needs-mfg"]["fails_at"], f"prepare_manufacturing/{forecast[0][0]}")
         for name in (None, *(flag for flag in FLAGS if flag != "mfg_aaf")):
             flags = {"mfg": True, "mfg_core": True, **({name: not CUSTOM[name]} if name else {})}
             self.assertFalse([step for step in build(**flags) if step[:2] in forecast], f"{name} flipped")

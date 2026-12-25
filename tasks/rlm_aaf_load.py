@@ -6,11 +6,12 @@ blank lookup, so a parent missing from the org would leave orphaned facts, and a
 the next load, because their key would not match. `AAF_LOOKUPS` resolves those four on the target
 org before anything is loaded, through the shared step in `scripts/sfdmu_id_lookups.py`. A plan that
 ships its own `parent_id_lookups.json` uses that instead. The load also stops first when the org has
-two accounts with a name the plan sends: SFDMU would pick one of them.
+two accounts, or two forecast partners, with a name the plan sends: SFDMU would pick one of them.
 
 The plan deletes nothing. A reload updates its own records by key and leaves other forecasts alone.
 
-The extraction stops when a fact comes back without its category code, which is part of its key.
+The extraction stops when it holds no facts, or when a fact comes back without its category code,
+which is part of its key.
 """
 import json
 import os
@@ -66,17 +67,23 @@ class LoadAAFData(LoadSFDMUData):
             super()._apply_parent_id_lookups()
         except sfdmu_id_lookups.IdLookupError as exc:
             raise CommandException(f"{exc}\nNothing was loaded.") from exc
-        self._refuse_shared_account_names()
+        self._refuse_shared_names()
 
-    def _refuse_shared_account_names(self) -> None:
-        _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.pathtoexportjson, "Account.csv"))
-        names = ", ".join(soql_quote(name) for name in sorted({row["Name"] for row in rows}))
-        records = sf_query_records(sfdmu_cli_org(self.org_config, self.options.get("targetusername")),
-                                   f"SELECT Name FROM Account WHERE Name IN ({names})")
-        shared = sorted(name for name, n in Counter(record["Name"] for record in records).items() if n > 1)
-        if shared:
-            raise CommandException(f"More than one account on the org is named {', '.join(shared)}, and the plan "
-                                   "matches accounts by name. Rename or merge the extra ones.\nNothing was loaded.")
+    def _refuse_shared_names(self) -> None:
+        """Stop when the org has two records with a name the plan matches on."""
+        org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
+        for name, label in (("Account", "account"), (PARTNER, "forecast partner")):
+            _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.pathtoexportjson, f"{name}.csv"))
+            names = sorted({row["Name"] for row in rows if row.get("Name")})
+            if not names:
+                raise CommandException(f"{name}.csv names no {label}, so the plan has nothing to attach its "
+                                       "facts to.\nNothing was loaded.")
+            records = sf_query_records(
+                org, f"SELECT Name FROM {name} WHERE Name IN ({', '.join(map(soql_quote, names))})")
+            shared = sorted(key for key, n in Counter(record["Name"] for record in records).items() if n > 1)
+            if shared:
+                raise CommandException(f"More than one {label} on the org is named {', '.join(shared)}, and the plan "
+                                       f"matches each {label} by name. Rename the extra ones.\nNothing was loaded.")
 
     def _run_task(self) -> None:
         super()._run_task()
@@ -117,20 +124,22 @@ class LoadAAFData(LoadSFDMUData):
 
 
 class ExtractAAFData(ExtractSFDMUData):
-    """`ExtractSFDMUData` for mfg-aaf: stops when a fact comes back without its category code."""
+    """`ExtractSFDMUData` for mfg-aaf: stops without facts, or when one has no category code."""
 
     def _collect_output(self, work_dir: str) -> str:
         output_dir = super()._collect_output(work_dir)
         path = os.path.join(output_dir, f"{FACT}.csv")
-        if os.path.isfile(path):
-            _, rows = sfdmu_id_lookups._read_csv(path)
-            blank = [row.get("Name") for row in rows if not _key_text(row.get(CATEGORY_CODE))]
-            if blank:
-                raise CommandException(
-                    f"{CATEGORY_CODE} is empty on {len(blank)} of {len(rows)} fact(s) in {path}, e.g. "
-                    f"{blank[0]!r}. Look at Category__c on those facts in the org. If it is set, SFDMU did not "
-                    "export the code: check its version. If it is empty and the fact is the plan's, set it. If it "
-                    "is another forecast's, leave it, and extract with a copy of the plan (pathtoexportjson) "
-                    "whose fact query leaves that forecast out. "
-                    "Do not load this extraction; it was not post-processed.")
+        _, rows = sfdmu_id_lookups._read_csv(path) if os.path.isfile(path) else ([], [])
+        if not rows:
+            raise CommandException(f"The extraction holds no facts ({path} is missing or empty). Check that the org "
+                                   f"has {FACT} records and that the user can read them.")
+        blank = [row.get("Name") for row in rows if not _key_text(row.get(CATEGORY_CODE))]
+        if blank:
+            raise CommandException(
+                f"{CATEGORY_CODE} is empty on {len(blank)} of {len(rows)} fact(s) in {path}, e.g. "
+                f"{blank[0]!r}. Look at Category__c on those facts in the org. If it is set, SFDMU did not "
+                "export the code: check its version. If it is empty and the fact is the plan's, set it. If it "
+                "is another forecast's, leave it, and extract with a copy of the plan (pathtoexportjson) "
+                "whose fact query leaves that forecast out. "
+                "Do not load this extraction; it was not post-processed.")
         return output_dir

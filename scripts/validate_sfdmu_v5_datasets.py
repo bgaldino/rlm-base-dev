@@ -138,8 +138,8 @@ class ValidationResult:
 class SFDMUValidator:
     """Validator for SFDMU v5 datasets."""
 
-    # Objects whose live `deleteOldData` is documented, one per declaration that still deletes
-    # (todo 216). Empty since mfg-aaf, the last plan that deleted, moved to Upsert (2026-12-25).
+    # Objects whose live `deleteOldData` is documented, one per declaration that still deletes.
+    # Empty since mfg-aaf, the last plan that deleted, moved to Upsert (2026-12-25).
     # Remove an entry when its delete goes, so a delete reintroduced later is reported.
     DELETE_OLD_DATA_OBJECTS: Set[str] = set()
 

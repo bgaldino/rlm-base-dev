@@ -16,6 +16,10 @@ import re
 import shutil
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+from decimal import ROUND_HALF_UP, Decimal
+
+import yaml
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -75,7 +79,7 @@ PARENT_KEYS = {"AdvAccountForecastSet": "DeveloperName", "Period": "FullyQualifi
 
 def full_org():
     """{object: records} holding every parent the plan reads, and the facts a good load leaves."""
-    org = {"Account": []}
+    org = {"Account": [], PARTNER: []}
     for prefix, (name, key) in enumerate(PARENT_KEYS.items()):
         org[name] = [{"Id": f"{prefix:03d}{i:012d}AAA", key: row[key]}
                      for i, row in enumerate(read(PLAN / f"{name}.csv"))]
@@ -180,6 +184,45 @@ def test_lookups_match_the_plan():
     check("that key is unique in the shipped CSV", len({tuple(r[c] for c in load.FACT_KEY) for r in FACTS}), len(FACTS))
 
 
+def test_the_build_uses_these_tasks():
+    """The plain load and extract tasks would run too, without any of the checks below."""
+    config = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["tasks"]
+    for name, cls in (("insert_mfg_aaf_data", load.LoadAAFData), ("extract_mfg_aaf_data", load.ExtractAAFData)):
+        check(f"{name}: class and plan", (config[name]["class_path"], config[name]["options"]["pathtoexportjson"]),
+              (f"{cls.__module__}.{cls.__name__}", str(PLAN.relative_to(REPO))))
+
+
+def test_the_2027_figures_follow_the_rule():
+    """2026 plus 5%, rounded half up; the previous year's orders are 2026's; no orders yet."""
+    forecast = [f"{who}{what}" for who in ("SalesAgreement", "Opportunity") for what in ("Revenue", "Quantity")]
+    forecast += [f"Account_Manager_Forecasted_{what}__c" for what in ("Revenue", "Quantity")]
+    by_key = {(r["Product.StockKeepingUnit"], r["Period.FullyQualifiedLabel"]): r for r in FACTS}
+    pairs = [(row, by_key[sku, period.replace("2027", "2026")]) for (sku, period), row in by_key.items()
+             if period.endswith("2027")]
+    check("ten products in each quarter", len(pairs), 40)
+    whole = lambda value: (Decimal(value) * Decimal("1.05")).quantize(Decimal(1), ROUND_HALF_UP)
+    check("the forecasts are 2026 plus 5%", [(new["Name"], c) for new, old in pairs for c in forecast
+                                             if Decimal(new[c]) != whole(old[c])], [])
+    check("the previous year's orders are 2026's", [(new["Name"], what) for new, old in pairs
+          for what in ("Revenue", "Quantity") if new[f"LastYearOrder{what}"] != old[f"Order{what}"]], [])
+    check("orders are empty", {new[c] for new, _ in pairs for c in ("OrderRevenue", "OrderQuantity")}, {"#N/A"})
+
+
+def test_the_permission_set_grants_no_delete():
+    """A reload updates in place, so nothing here needs to delete a fact."""
+    path = REPO / "unpackaged/post_manufacturing_aaf/permissions/permissionsets/MFG_AAF.permissionset-meta.xml"
+    root = ET.parse(path).getroot()
+    tag = lambda node: node.tag.rpartition("}")[2]
+    grants = [{tag(child): child.text for child in node} for node in root if tag(node) == "objectPermissions"]
+    check("read, create and edit on the fact, and nothing more",
+          [(g["object"], sorted(k for k, v in g.items() if v == "true")) for g in grants],
+          [(FACT, ["allowCreate", "allowEdit", "allowRead"])])
+    fields = [{tag(child): child.text for child in node} for node in root if tag(node) == "fieldPermissions"]
+    check("the three custom fields are editable", sorted((f["field"].partition(".")[2], f["editable"]) for f in fields),
+          [("Account_Manager_Forecasted_Quantity__c", "true"), ("Account_Manager_Forecasted_Revenue__c", "true"),
+           ("Category__c", "true")])
+
+
 def test_load_resolves_parents():
     org = full_org()
     run = Load(org)
@@ -240,6 +283,33 @@ def test_the_account_is_the_plans_own():
     check("two accounts with the name: refused, naming it", (type(run.error).__name__, "named Acme" in str(run.error)),
           ("CommandException", True))
     check("two accounts with the name: SFDMU never runs", (run.shell.loads, run.temp_removed), ([], True))
+    for label, extra in (("with the plan's own lookups", {"edit": ship_lookups}),
+                         ("in a simulation", {"options": {"simulation": "true"}})):
+        run = Load(org, **extra)
+        check(f"two accounts {label}: refused all the same", ("named Acme" in str(run.error), run.shell.loads), (True, []))
+    org["Account"], org[PARTNER] = [], [{"Name": "Acme Forecast"}]
+    check("an org that has the partner loads", Load(org).error, None)
+    org[PARTNER] *= 2
+    run = Load(org)
+    check("two partners with the name: refused, naming it",
+          ("forecast partner on the org is named Acme Forecast" in str(run.error), run.shell.loads), (True, []))
+
+
+def test_the_name_check_reads_the_plans_names():
+    def rename(plan):
+        for name in ("Account", PARTNER):
+            write(plan / f"{name}.csv", [{**row, "Name": "O'Neil"} for row in read(plan / f"{name}.csv")])
+    queries = [soql for _, soql in Load(edit=rename).shell.queries]
+    for name in ("Account", PARTNER):
+        check(f"{name}: a quote in the name is escaped", f"SELECT Name FROM {name} WHERE Name IN ('O\\'Neil')" in queries, True)
+
+        def empty(plan, name=name):
+            path = plan / f"{name}.csv"
+            path.write_text(path.read_text().splitlines()[0] + "\n")
+        run = Load(edit=empty)
+        check(f"{name}: an empty file is named, and nothing is loaded",
+              (type(run.error).__name__, f"{name}.csv names no" in str(run.error), run.shell.loads),
+              ("CommandException", True, []))
 
 
 def test_a_wrong_plan_path_is_named():
@@ -296,17 +366,19 @@ def test_read_back():
     check("a quote in a partner name is escaped", "IN ('Acme\\'s')" in Load(edit=rename).fact_queries[0], True)
 
 
+def ship_lookups(plan):
+    spec = {"lookups": [i for i in load.AAF_LOOKUPS["lookups"] if i["object"] == "Period"]}
+    (plan / "parent_id_lookups.json").write_text(json.dumps(spec))
+
+
 def test_the_plans_own_lookups_win():
-    def ship(plan):
-        spec = {"lookups": [i for i in load.AAF_LOOKUPS["lookups"] if i["object"] == "Period"]}
-        (plan / "parent_id_lookups.json").write_text(json.dumps(spec))
-    run = Load(edit=ship)
+    run = Load(edit=ship_lookups)
     check("only the plan's own lookups are resolved",
-          [soql for _, soql in run.shell.queries if not re.search(rf" FROM ({FACT}|Period|Account)\b", soql)], [])
+          [soql for _, soql in run.shell.queries if not re.search(rf" FROM ({FACT}|{PARTNER}|Period|Account)\b", soql)], [])
 
 
 def extract(codes):
-    """One ExtractAAFData run in which SFDMU writes one fact per code; (error, processed/ written)."""
+    """One ExtractAAFData run in which SFDMU writes one fact per code, or no file for none; (error, processed rows)."""
     root = pathlib.Path(tempfile.mkdtemp())
     facts = [{**row, "Category__r.Code": code} for row, code in zip(FACTS, codes)]
     for row in facts:
@@ -318,7 +390,10 @@ def extract(codes):
         plan = pathlib.Path(re.search(r" -p (\S+)", cmd).group(1))
         check("SFDMU is not asked for the calculated fields",
               [f for f in CALCULATED if f in (plan / "export.json").read_text()], [])
-        write(plan / f"{FACT}.csv", facts)
+        if facts:
+            write(plan / f"{FACT}.csv", facts)
+        else:
+            (plan / f"{FACT}.csv").unlink(missing_ok=True)
         return Result()
 
     task = make_task(load.ExtractAAFData, SCRATCH, {"pathtoexportjson": str(PLAN), "output_dir": str(root)}, [])
@@ -342,6 +417,9 @@ def test_extraction_needs_every_category_code():
                                       (f"1 of {len(FACTS)}", FACTS[-1]["Name"], "Category__c", "SFDMU")]),
               ("CommandException", [True] * 4))
         check(f"one code {label}: nothing to load is written", rows, None)
+    error, rows = extract([])
+    check("no fact file: refused", (type(error).__name__, "holds no facts" in str(error), rows),
+          ("CommandException", True, None))
 
 
 if __name__ == "__main__":
