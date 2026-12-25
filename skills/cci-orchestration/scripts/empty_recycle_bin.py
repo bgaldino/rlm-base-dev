@@ -10,6 +10,9 @@ Nothing restores a purged record. Without --execute this only counts them (a pre
 Without --objects it covers every object that has a Recycle Bin. A misspelled --exclude name is
 ignored, and that object IS purged: run the preview and read its list before you add --execute.
 
+--exclude protects records of that object that were deleted on their own. A child deleted together with its
+parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
+
 There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
 SOAP `emptyRecycleBin` call:
 
@@ -34,11 +37,13 @@ Exit codes:
      list, and are not purged), or an API or network call failed, also because of an --api-version the
      org does not have
   2  bad input (an object asked for by name that the org does not have, or that refuses the count; a
-     blank --objects, --exclude or --target-org; --objects or --exclude given twice), an sf CLI that is
-     missing or cannot be run, no sign-in to the org, or no `requests` package
+     name that is not a plain object name; a blank --objects, --exclude or --target-org; --objects or
+     --exclude given twice), an sf CLI that is missing or cannot be run, no sign-in to the org, or no
+     `requests` package
 """
 
 import argparse
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -281,6 +286,14 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     return 1 if failed or uncounted else 0
 
 
+def refuse_odd_names(names: Iterable[str], option: str, error: type) -> None:
+    """Raise `error` for a name that is not a plain object name. With "Account Contact", SOQL takes the second
+    word for an alias: it would purge Account, and an exclusion of Account would not match."""
+    for name in names:
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+            raise error(f"{option}: {name!r} is not an object name; separate the names with commas")
+
+
 def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]], left_out: str) -> List[str]:
     """The object names given to `option`; exits 2 on input that would purge more than the caller asked for."""
     if values is None:
@@ -290,6 +303,10 @@ def names_in(p: argparse.ArgumentParser, option: str, values: Optional[List[str]
     names = [x.strip() for x in values[0].split(",") if x.strip()]
     if not names:  # an unset shell variable gives this
         p.error(f"{option} names no object; leave the option out to {left_out}")
+    try:
+        refuse_odd_names(names, option, ValueError)
+    except ValueError as exc:
+        p.error(str(exc))
     return names
 
 

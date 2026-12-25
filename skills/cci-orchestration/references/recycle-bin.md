@@ -19,6 +19,11 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 
 - **A misspelled `--exclude` name is ignored, and that object is purged.** The preview shows it in the list, so
   read the list before you add `--execute`.
+- **`--exclude` protects records of that object that were deleted on their own.** A child deleted together with
+  its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored
+  [Measured: 2026-12-25, 264, scratch org].
+- **A name that is not a plain object name is refused** (a letter, then letters, digits or underscores). With a
+  space for a comma, `"Account Contact"`, Salesforce would read Account.
 - **A blank `--objects` or `--exclude` is refused**, also in a preview, because an unset shell variable gives
   one. Leave the option out to cover every object, or to exclude nothing. Either option given twice is refused
   too: give it once, with the names separated by commas.

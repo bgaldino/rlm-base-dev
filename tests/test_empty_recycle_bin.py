@@ -244,6 +244,37 @@ def test_an_option_given_twice_is_refused():
             assert asked == [] and org.purge_calls == [], (option, execute)
 
 
+ODD_NAMES = ("Account Contact", "Account\tContact", "Account a", "Account.Name", "Account'", 'Account"', "Account;",
+             "Account\nContact", "1Account", "_Account", "Ac-count", "Compte\u00e9")
+
+
+def test_a_name_that_is_no_object_name_is_refused():
+    for option in ("--objects", "--exclude"):
+        for name in ODD_NAMES:
+            for value in (name, f"Quote,{name}"):
+                for execute in ((), ("--execute",)):
+                    org = everything()
+                    code, _, err, asked = run_main(option, value, *execute, org=org)
+                    assert code == 2 and f"{option}: {name!r} is not an object name" in err, (option, value, execute, code, err)
+                    assert asked == [] and org.purge_calls == [], (option, value, execute)
+
+
+def test_every_kind_of_object_name_is_taken():
+    for name in ("Account", "Thing__c", "ns__Thing__c", "Thing__x", "Thing__Share", "Thing__History", "Thing2__mdt"):
+        org = FakeOrg({name: ["1"], "Quote": ["2"]})
+        code, out, err, _ = run_main("--objects", f"{name}, Quote", "--exclude", "Quote", "--execute", org=org)
+        assert code == 0 and org.purge_calls == [["1"]], (name, code, out, err)
+        code, out, err, _ = run_main("--objects", f"{name},Quote", "--exclude", name, "--execute", org=org)
+        assert code == 0 and org.purge_calls[1:] == [["2"]], (name, code, out, err)
+
+
+def test_a_space_for_a_comma_does_not_get_past_exclude():
+    # On an org, "Account Contact" purged Account although it was excluded: Contact was read as an alias.
+    org = everything()
+    code, _, _, asked = run_main("--objects", "Account Contact", "--exclude", "Account", "--execute", org=org)
+    assert code == 2 and asked == [] and org.purge_calls == [], (code, asked, org.purge_calls)
+
+
 def test_unset_shell_variable_is_refused():
     # A real shell and a stand-in `sf` that leaves a mark: nothing may ask it for a sign-in.
     with tempfile.TemporaryDirectory() as tmp:
