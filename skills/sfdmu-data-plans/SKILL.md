@@ -117,8 +117,8 @@ workaround, and what 5.6.3 still blanks on **extract**.
 
 `deleteOldData: true` deletes every target record matched by the object's own query (all of them when it has no WHERE) before inserting, or the records matched by a per-object `deleteQuery` if one is set (SELECT is forced to `Id`; the WHERE is used verbatim against the target org). Misapplied, it wipes data Upsert would have matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org.
 
-**If a delete has to stay, scope it.** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of
-Upsert matching. If one can't, give it a `deleteQuery` scoped on a parent's stable key, never the child's own auto-number `Name`,
+**If a delete has to stay, scope it.** Prefer Upsert matching: on the 5.6.4+ floor no shipped plan needs a delete.
+If a plan can't match, give the object a `deleteQuery` scoped on a parent's stable key, never the child's own auto-number `Name`,
 and probe it first with `sf sfdmu run … --simulation`, which logs how many records it would delete and skips all DML. Read
 [`reload-and-status-objects.md`](references/reload-and-status-objects.md#scoping-a-delete-that-has-to-stay) before writing one: the
 `deleteQuery` form, what a scope can't get past, and the `--canmodify` prompt.

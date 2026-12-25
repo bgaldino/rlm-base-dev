@@ -135,7 +135,7 @@ When another task later rewrites a field (an overlay that resequences, for examp
 
 Misapplied, `deleteOldData: true` wipes data that Upsert would have safely matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org (todo 298), which is why that plan now matches instead of deleting (see *Reload-Safe Status Objects and Child Lookups* above).
 
-**Scoping a delete that has to stay (verified, SFDMU 5.8.0, todo 331).** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of Upsert matching. If one can't, scope it:
+**Scoping a delete that has to stay (verified, SFDMU 5.8.0, todo 331).** Prefer Upsert matching: on the 5.6.4+ floor no shipped plan needs a delete. If a plan can't match, scope the delete:
 
 - A `deleteQuery` WHERE can traverse a relationship. `SELECT Id FROM FulfillmentWorkspaceItem WHERE FulfillmentWorkspace.Name IN ('…')` selected only that shape's items on a qb org (run under `--simulation`), where the unscoped delete selected another shape's too. A malformed `deleteQuery` fails at startup.
 - Scope on a **parent's stable key**, never the child's own auto-number `Name`, which changes on every delete-and-reinsert. Keep the IN list in step with the plan's parents: a parent added to the CSV but not to the list is left behind on reload.

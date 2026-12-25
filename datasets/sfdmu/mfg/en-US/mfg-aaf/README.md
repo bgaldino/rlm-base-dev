@@ -92,5 +92,5 @@ the facts (264, 2026-12-25).
 
 It stops when it finds no facts, and when any fact comes back without its category code, because the code is part of the
 fact's key. A forecast of your own that uses no categories stops it too: extract with a copy of the plan whose fact query
-leaves that forecast out, and give the output folder with `-o output_dir`, whose default is relative to the plan. An earlier report said an extraction always leaves that code empty. That could not be reproduced: with SFDMU 5.8.0 the code was filled on every fact
-(264, 2026-12-25).
+leaves that forecast out, and give the output folder with `-o output_dir`, whose default is relative to the plan.
+With SFDMU 5.8.0 the code was filled on every fact (264, 2026-12-25).
