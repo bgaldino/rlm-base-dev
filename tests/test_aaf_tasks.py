@@ -171,6 +171,12 @@ def test_lookups_match_the_plan():
           readonly)
     check("the read-back key is the plan's externalId", ";".join(load.FACT_KEY),
           next(o["externalId"] for o in objects if name(o) == FACT))
+    # The org sets both from the forecast set's formula whenever a fact is saved, whatever is sent.
+    for unit in ("Revenue", "Quantity"):
+        parts = (f"Account_Manager_Forecasted_{unit}__c", f"Opportunity{unit}", f"SalesAgreement{unit}")
+        check(f"Forecasted{unit} is the average the org calculates",
+              [r["Name"] for r in FACTS if abs(sum(float(r[p]) for p in parts) / 3 - float(r[f"Forecasted{unit}"])) > 1e-5],
+              [])
     check("that key is unique in the shipped CSV", len({tuple(r[c] for c in load.FACT_KEY) for r in FACTS}), len(FACTS))
 
 
