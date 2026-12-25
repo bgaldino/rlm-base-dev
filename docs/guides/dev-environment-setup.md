@@ -557,7 +557,9 @@ The script handles:
    with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject
    that breaks CCI's requirements, and pins every injection it has recorded while
    it upgrades, so the script records none. The script skips `pipx upgrade`
-   when pip reports CumulusCI as current and nothing was uninjected in this run (on a
+   when pip reports CumulusCI as current, CCI was installed from PyPI's cumulusci with no
+   pip arguments (pip compares versions only, so a Git branch or fork always upgrades),
+   and nothing was uninjected in this run (on a
    pipx older than 1.21 an uninject removes PyYAML, which only the upgrade restores);
    that upgrade re-resolves
    CCI's own pins and downgrades the Robot packages even as a no-op. A run that skips it finds the Robot

@@ -467,7 +467,9 @@ cci_python() {
 # gate-script hints, and the robot/requirements.txt names); with `other`, the
 # rest, which are the owner's; with `source`, a line when CCI
 # itself was installed from something other than PyPI's cumulusci, or with pip
-# arguments (it prints no spec or arguments: they can hold credentials).
+# arguments (it prints no spec or arguments: they can hold credentials); with
+# `index`, the line `index` only when the record positively shows PyPI's
+# cumulusci with no pip arguments (nothing when the record is missing or unreadable).
 # This script and the guides injected the repo's with `pipx inject` before pipx
 # 1.21. From 1.21 on, pipx pins every recorded injection at its installed version
 # while it upgrades or reinstalls CCI, and checks each against CCI's own
@@ -491,10 +493,13 @@ try:
         main = {}
 except (OSError, ValueError, AttributeError):
     sys.exit(0)
-if mode == "source":
+if mode in ("source", "index"):
     spec = str(main.get("package_or_url") or "cumulusci")
-    if main.get("pip_args") or not re.fullmatch(r"\s*cumulusci\s*(\[[^\]]*\])?\s*([<>=!~][^@]*)?", spec, re.I):
+    custom = bool(main.get("pip_args")) or not re.fullmatch(r"\s*cumulusci\s*(\[[^\]]*\])?\s*([<>=!~][^@]*)?", spec, re.I)
+    if mode == "source" and custom:
         print("custom")
+    if mode == "index" and not custom and main.get("package_or_url"):
+        print("index")
     sys.exit(0)
 wanted = {"setuptools", "pyyaml"}  # CCI requires PyYAML: uninject keeps it installed
 with open(requirements, encoding="utf-8") as f:
@@ -623,8 +628,10 @@ else
   # resolver ERROR on every run. So skip the upgrade only when pip positively
   # lists CCI as up to date; if it can't say (offline, index error), upgrade as before.
   # Not after an uninject this run: pipx older than 1.21 removed PyYAML with it, and
-  # only the upgrade restores CCI's own requirements.
-  if [ -z "$REPO_INJECTED" ] && cci_is_current; then
+  # only the upgrade restores CCI's own requirements. Only for an install from the
+  # index: pip compares versions alone, so a Git branch or fork at the latest
+  # release's version would read as current while its source has newer commits.
+  if [ -z "$REPO_INJECTED" ] && [ "$(recorded_injections index)" = index ] && cci_is_current; then
     log "CCI: already at the latest release — skipping pipx upgrade (it would reset the repo's Robot packages to CCI's own pins)"
   else
     log "CCI: upgrade in place"

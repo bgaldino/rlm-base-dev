@@ -98,7 +98,7 @@ class UpdateToolchainCci(unittest.TestCase):
 [ "$1" = runpip ] && [ "$3" = list ] && {{ echo "$*" >> "{self.tmp}/list.args"; [ "$4" = --uptodate ] && [ "$5" = --format=json ] || exit 1; cat "{self.tmp}/uptodate.json" 2>/dev/null; exit $?; }}
 echo "pipx $*" >> "{self.calls}"
 for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
-[ "$1" = runpip ] && [ "$3" = install ] && {{ cat "{self.tmp}/install.out" 2>/dev/null; [ -f "{self.tmp}/install.rc" ] && exit "$(cat "{self.tmp}/install.rc")"; }}
+[ "$1" = runpip ] && [ "$3" = install ] && {{ cat "{self.tmp}/install.out" 2>/dev/null; [ -f "{self.tmp}/install.err" ] && cat "{self.tmp}/install.err" >&2; [ -f "{self.tmp}/install.rc" ] && exit "$(cat "{self.tmp}/install.rc")"; }}
 [ "$1" = uninstall ] && rm -rf "{self.venv}"
 {{ [ "$1" = install ] || [ "$1" = reinstall ]; }} && mkdir -p "{self.venv}/bin" && rm -f "{self.venv}/bin/python" && printf '#!/bin/sh\necho {PY_TARGET}\n' > "{self.venv}/bin/python" \
   && chmod +x "{self.venv}/bin/python"
@@ -373,6 +373,39 @@ exit 0
         self.assertEqual((self.tmp / "list.args").read_text().strip(),
                          "runpip cumulusci list --uptodate --format=json")
 
+    def test_a_current_cci_from_another_source_is_still_upgraded(self):
+        # pip compares versions only: a Git branch at the latest release's version reads as
+        # current while the branch has newer commits, and pip arguments can name another index.
+        for spec, pip_args in (("git+https://github.com/example/CumulusCI@main", ()),
+                               ("cumulusci", ("--index-url", "https://mirror.example/simple"))):
+            with self.subTest(spec=spec, pip_args=pip_args):
+                self.calls.write_text("")
+                self.record([], main_spec=spec, pip_args=pip_args)
+                (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+                out, calls = self.run_step(self.pipx())
+                self.assertEqual(calls[0], "pipx upgrade cumulusci")
+                self.assertNotIn("skipping pipx upgrade", out)
+
+    def test_a_current_cci_with_no_readable_record_is_still_upgraded(self):
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        for record in (None, "{not json", '{"injected_packages": {}}'):
+            with self.subTest(record=record):
+                self.calls.write_text("")
+                meta = self.venv / "pipx_metadata.json"
+                if record is None:
+                    meta.unlink(missing_ok=True)
+                else:
+                    meta.write_text(record)
+                _, calls = self.run_step(self.pipx())
+                self.assertEqual(calls[0], "pipx upgrade cumulusci")
+
+    def test_a_current_cci_pinned_on_pypi_is_not_upgraded(self):
+        self.record([], main_spec="cumulusci==4.11.0")
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        out, calls = self.run_step(self.pipx())
+        self.assertNotIn("pipx upgrade cumulusci", calls)
+        self.assertIn("skipping pipx upgrade", out)
+
     def test_an_outdated_cci_is_upgraded(self):
         self.record([])
         (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}]\n')
@@ -400,6 +433,14 @@ exit 0
         self.assertNotIn("cumulusci 4.11.0 requires", out)
         self.assertEqual(out.count("(expected: CCI declares selenium<4"), 1)
         self.assertIn("Successfully installed selenium-4.55.0", out)
+
+    def test_pips_conflict_error_on_stderr_also_becomes_the_note(self):
+        # pip writes the resolver ERROR to stderr: the filter must read stderr too.
+        self.record([])
+        (self.tmp / "install.err").write_text(self.PIP_CONFLICT)
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertEqual(out.count("(expected: CCI declares selenium<4"), 1)
 
     def test_an_unexpected_conflict_line_keeps_the_whole_original_block(self):
         self.record([])
