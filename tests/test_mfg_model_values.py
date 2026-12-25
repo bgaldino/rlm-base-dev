@@ -6,7 +6,8 @@ cell's CSA certificate once had the Name `CSA_C22.2`, which the model lists, and
 failed with "not in domain" and none of its rules ran. So:
 
 - every value a model gives such an attribute, or compares it with, is a Value of the attribute's picklist;
-- every Value of the picklist is in each list a model declares for the attribute.
+- every Value of the picklist is in each list a model declares for the attribute. A type that may have several values but
+  not all is refused too; none does today.
 
 A model field belongs to a catalog attribute when it has the attribute's DeveloperName, letter for letter.
 
@@ -18,7 +19,7 @@ Comments are dropped first. These forms are read, over one line or several, F be
 - `table(F, G, {"a", "b"}, ...)`
 
 Any other string, or name of a `define`, in a statement that names F fails the test ("cannot read"), unless it is known not to
-be a value: a message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`, what a `regexpreplace` is given, or
+be a value: a message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`, a `regexpreplace` whose pattern is a `define`, or
 `domainComputation`. So does an F that is not a `string`. When a model needs a new form, add it here.
 
 Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
@@ -159,7 +160,8 @@ models = {path.parent.parent.name: path.read_text(encoding="utf-8") for path in 
 check("both manufacturing models are read", sorted(models), sorted(DECLARED))
 for name, source in models.items():
     check(f"{name}: model and catalog agree, and every form is read", compare(source, PICKLISTS), [])
-    fields = {field for _, _, field, _ in FIELD.findall(source)}
+    uncommented = TOKEN.sub(lambda m: " " if m[1] is None else "#0#", source)
+    fields = {field for _, _, field, _ in FIELD.findall(uncommented)}
     check(f"{name}: the picklist attributes it declares", fields & set(PICKLISTS), DECLARED[name])
     lower = {attribute.lower() for attribute in PICKLISTS}
     check(f"{name}: fields that match an attribute but for upper and lower case",
