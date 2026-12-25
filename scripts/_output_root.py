@@ -69,9 +69,9 @@ def skill_output_root(skill_dir: Path) -> Path:
     skill was installed alone, or by a plugin that does not carry this repository, and the folder is
     RLM_OUTPUT_ROOT if set, else the current folder.
 
-    In every install, a current folder outside this repository is refused with
-    InstalledSkillOutputError, an OSError, when it is inside this skill, inside any folder that holds a
-    SKILL.md, or inside a plugin cache: nothing a user should keep belongs there.
+    In every install, with RLM_OUTPUT_ROOT not set, a current folder outside this repository is refused
+    with InstalledSkillOutputError, an OSError, when it is inside this skill, inside any folder that holds
+    a SKILL.md, or inside a plugin cache: nothing a user should keep belongs there.
     """
     skill = Path(skill_dir).resolve()
     root = skill.parent.parent

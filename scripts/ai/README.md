@@ -704,6 +704,9 @@ It does not see `import scripts` followed by `scripts.<name>.x`, `from scripts i
 at run time (an f-string or a concatenation), `importlib.import_module(".<name>", "scripts")`, or code
 inside a string (`python -c`). No file did any of these when the check was added.
 
+A script inside a skill uses the same plain name, with its copies in `_shared/` on `sys.path` and not
+`scripts/` (`sync_skill_copies.py`, below).
+
 ```bash
 python scripts/ai/check_helper_imports.py
 ```
@@ -718,7 +721,8 @@ A skill can be installed without the rest of the repository, so a script in `ski
 imports generated copies from `skills/<skill>/scripts/_shared/` and not the modules under `scripts/`.
 This writes those copies. It reads the imports of each skill's scripts, follows a helper that needs
 another helper, and copies exactly those. `WHOLE_FILES` in the script lists the other files a skill needs:
-a tool whose source stays at the top level, an Apex script, or a data file.
+a tool whose source stays at the top level, an Apex script, or a data file. An import that a skill
+installed alone would not have stops the run and is named; `PACKAGES` lists the installed packages allowed.
 
 Never edit a copy. Change the source, run the script and commit both:
 

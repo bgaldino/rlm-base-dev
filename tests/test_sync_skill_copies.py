@@ -143,6 +143,14 @@ def test_a_whole_tool_that_is_also_imported():
               and (scripts / "_shared/toy_errors.py").exists() and run(root, "--check", whole=whole)[0] == 0, out)
 
 
+def test_a_file_can_be_a_whole_copy_in_one_skill_and_a_helper_in_another():
+    with toy(sync=False) as root:
+        run(root, whole={**WHOLE, "scripts/toy_quote.py": ("beta",)})
+        check("each skill gets it where that skill asked for it",
+              (root / "skills/beta/scripts/toy_quote.py").exists() and (root / "skills/gamma/scripts/_shared/toy_quote.py").exists()
+              and not (root / "skills/gamma/scripts/toy_quote.py").exists())
+
+
 def test_the_check_finds():
     """Each state fails the check with the file named, the check changes nothing, and a run repairs it."""
     def edit(rel, text="# edited\n"):
@@ -235,6 +243,9 @@ def test_nothing_of_a_persons_is_lost():
             (root / folder).symlink_to(real, target_is_directory=True)
             check(f"a linked {folder} is refused", run(root)[0] == 2)
     with toy() as root:
+        (root / "skills/alpha/scripts/_shared/more").symlink_to(root / "docs", target_is_directory=True)
+        check("a stray link to a folder in _shared does not pass", run(root, "--check")[0] != 0)
+    with toy() as root:
         shared = root / "skills/alpha/scripts/_shared"
         shutil.rmtree(shared)
         shared.symlink_to(root / "scripts", target_is_directory=True)
@@ -253,7 +264,14 @@ def test_cannot_run():
         ("two sources with one name", {"docs/b/toy-data.txt": ""},
          {"docs/toy-data.txt": ("gamma",), "docs/b/toy-data.txt": ("gamma",)}, "toy-data.txt"),
         ("a whole tool that imports a module beside it", {"scripts/ai/toy_lookup.py": "import beside\n", "scripts/ai/beside.py": ""},
-         WHOLE, "list scripts/ai/beside.py in WHOLE_FILES"),
+         WHOLE, "toy_lookup.py imports beside"),
+        ("a whole tool taken off the list while a script still imports it",
+         {"skills/gamma/scripts/mine.py": "import toy_lookup\n"}, {}, "mine.py imports toy_lookup"),
+        ("a helper that imports a package under scripts/", {"scripts/toy_quote.py": "from scripts.ai.toy_lookup import x\n"},
+         WHOLE, "toy_quote.py imports scripts"),
+        ("a copy imported as _shared.<name>", {"skills/beta/scripts/bad.py": "from _shared.toy_quote import quote\n"},
+         WHOLE, "bad.py imports _shared"),
+        ("a package that is not listed", {"skills/beta/scripts/bad.py": "import some_package\n"}, WHOLE, "PACKAGES"),
     ]:
         with toy() as root:
             write(root, files)
@@ -266,7 +284,7 @@ def test_cannot_run():
         before = tree(root)
         code, _, err = run(root)
         check("a helper that was renamed while a skill still imports it: exit 2, and its copy stays",
-              code == 2 and "there is no scripts/toy_token.py" in err and tree(root) == before, err)
+              code == 2 and "core.py imports toy_token" in err and tree(root) == before, err)
     with tempfile.TemporaryDirectory() as tmp:
         check("a folder with no skills/ is exit 2, not a pass", run(Path(tmp), "--check")[0] == 2)
 
@@ -275,10 +293,12 @@ def test_left_alone():
     with toy() as root:
         write(root, {"skills/alpha/scripts/_shared/__pycache__/toy_errors.pyc": "x", "skills/alpha/scripts/_shared/.DS_Store": "x",
                      "skills/alpha/references/x.py": "from toy_unused import x\n",
-                     "skills/alpha/scripts/rel.py": "from .toy_unused import x\nimport json\nimport beside\n",
-                     "skills/alpha/scripts/beside.py": ""})
+                     "skills/alpha/scripts/rel.py": "from .toy_unused import x\nimport json\nimport requests\nimport beside\n",
+                     "skills/alpha/scripts/beside.py": "",
+                     "skills/alpha/scripts/kit2/tool.py": "import near\nimport alpha_kit\n",
+                     "skills/alpha/scripts/kit2/near.py": ""})
         code, out, _ = run(root, "--check")
-        check("caches, hidden files, Python outside scripts/, relative imports and a skill's own modules ask for nothing", code == 0, out)
+        check("caches, hidden files, Python outside scripts/, relative imports, a listed package and a skill's own modules ask for nothing", code == 0, out)
 
 
 def test_the_copies_work():
@@ -317,6 +337,6 @@ def test_the_copies_work():
 
 
 if __name__ == "__main__":
-    harness = Harness("sync skill copies", expected=80)
+    harness = Harness("sync skill copies", expected=90)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
