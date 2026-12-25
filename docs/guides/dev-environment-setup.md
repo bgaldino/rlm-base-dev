@@ -557,16 +557,17 @@ The script handles:
    with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject
    that breaks CCI's requirements, and pins every injection it has recorded while
    it upgrades, so the script records none. The script skips `pipx upgrade`
-   when pip reports CumulusCI as current, pipx recorded CCI's install as a plain `cumulusci`
-   spec with no pip arguments (pip compares versions only, so an install from a Git branch, a
-   fork or an index named on the install command always upgrades; an index set in pip's own
-   configuration is not in that record),
-   and nothing was uninjected in this run (on a
-   pipx older than 1.21 an uninject removes PyYAML, which only the upgrade restores);
-   that upgrade re-resolves
-   CCI's own pins and downgrades the Robot packages even as a no-op. A run that skips it finds the Robot
-   packages already at the repo's versions and prints no pip `ERROR` [Measured: 2026-12-24,
-   macOS workstation, no-op run]. The up-to-date check queries the index once for every package
+   only when all three hold: pip reports CumulusCI as current; pipx recorded CCI's install as a
+   plain `cumulusci` spec with no pip arguments; and nothing was uninjected in this run (on a
+   pipx older than 1.21 an uninject removes PyYAML, which only the upgrade restores). That
+   upgrade re-resolves CCI's own pins and downgrades the Robot packages even as a no-op. A run
+   that skips it finds the Robot packages already at the repo's versions and prints no pip
+   `ERROR` [Measured: 2026-12-24, macOS workstation, no-op run]. pip compares versions only, so
+   for an install from a Git branch, a fork or an index named on the install command the script
+   always runs `pipx upgrade` (an index set in pip's own configuration is not in pipx's record).
+   At an unchanged version that upgrade exits 0 and keeps the installed code [Measured:
+   2026-12-24, a throwaway package installed from a Git source], so take new commits from such
+   a source with `pipx reinstall cumulusci`, which installs again from the recorded spec. The up-to-date check queries the index once for every package
    in CCI's venv. When pip does have
    to install them it prints `ERROR: pip's dependency resolver … incompatible` for the
    two Robot pins below, which the script replaces with one "expected" note when every conflict line in the block is
