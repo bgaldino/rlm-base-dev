@@ -30,7 +30,7 @@ period dates can be edited.
 ## How `orchestrate` decides it is done
 
 The command polls the rating jobs itself, so exit `0` already covers them; treat exit
-`1` as "check again", not as a failed run. Contract is stated at the top of
+`1` as "check again", not as a failed run, unless it comes with an `ApexRunError` traceback: then a read or an Apex run failed. Contract is stated at the top of
 `scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
 (`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
 so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a

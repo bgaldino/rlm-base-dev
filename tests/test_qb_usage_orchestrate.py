@@ -38,7 +38,7 @@ check = harness.check
 spec = importlib.util.spec_from_file_location("qb_usage", REPO / "scripts/qb_usage.py")
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
-real_sf_rows = qb.sf_rows     # run() puts a fake in its place
+real_sf_rows, real_sf_query = qb.sf_rows, qb.sf_query     # run() puts fakes in their place
 
 TERMINAL = ("Completed", "Failed", "Canceled", "CompletedWithFailures")
 
@@ -378,6 +378,13 @@ check("journals are read after the quiet window, not before it", code == 0,
       f"code={code}\n{out}")
 
 print("a chain that moved only some journals goes on")
+# Pass 3 itself moves some (200 s is between its two reads): that is progress, not a stall.
+fake = TimedOrg(journals=[(0, 5), (200, 3), (400, 0)], jobs=[(SUMMARY, 17, 240, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("a third pass that moves some journals is not a stall",
+      code == 0 and fake.apex_runs == 4 and "stalled" not in out,
+      f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
 fake = TimedOrg(journals=[(0, 5), (350, 3), (450, 0)], jobs=[(SUMMARY, 17, 360, "Completed")])
 code, out, _ = run(fake, passes=8)
 check("orchestration runs again for the rest", code == 0 and fake.apex_runs == 4,
@@ -409,6 +416,8 @@ check("and where the subscriber that resumes them stands",
       and "has not reached the newest event" in out, out)
 check("and no other run or subscriber", "NotPaused" not in out and "Other Sub" not in out, out)
 check("and does not call those journals unrecoverable", "unrecoverable" not in out, out)
+check("nor print a missing subscriber or an error when there is neither",
+      "no subscriber" not in out and "last error" not in out, out)
 check("but still names a closed period as a possible cause: a paused run can be an old one",
       "period may already have closed" in out, out)
 
@@ -423,6 +432,12 @@ fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
 code, out, _ = run(fake, passes=8)
 check("nor is one whose position is not an event number",
       code == 2 and "at event -2" in out and "has not reached" not in out, f"code={code}\n{out}")
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastPublished=None)])
+code, out, _ = run(fake, passes=8)
+check("nor is one whose newest event is not known",
+      code == 2 and "newest event None" in out and "has not reached" not in out,
+      f"code={code}\n{out}")
 fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
                 subscribers=[dict(BEHIND[0], LastProcessed="9", LastPublished="10")])
 code, out, _ = run(fake, passes=8)
@@ -740,13 +755,14 @@ check("a class the read does not find: exit 3, its sentence, no Apex",
 print("the read behind the stall report: a refused query is a failure, not an empty answer")
 
 
-def read_rows(payload, returncode):
-    """The real sf_rows, with only the sf CLI (subprocess.run) faked."""
+def read_rows(payload, returncode, read=real_sf_rows):
+    """A real read, with only the sf CLI (subprocess.run) faked. A str payload is no JSON."""
     real_run = subprocess.run
+    stdout = payload if isinstance(payload, str) else json.dumps(payload)
     subprocess.run = lambda *a, **k: types.SimpleNamespace(
-        stdout=json.dumps(payload), stderr="", returncode=returncode)
+        stdout=stdout, stderr="", returncode=returncode)
     try:
-        return real_sf_rows("an-org", "SELECT Id FROM FlowInterview")
+        return read("an-org", "SELECT Id FROM FlowInterview")
     finally:
         subprocess.run = real_run
 
@@ -754,7 +770,28 @@ def read_rows(payload, returncode):
 rows, why = read_rows({"status": 1, "message": "sObject type 'FlowInterview' is not supported."}, 1)
 check("a refused query returns its message", rows == [] and "is not supported" in (why or ""),
       f"rows={rows} why={why}")
+rows, why = read_rows("Error: no such org", 1)
+check("so does output that is not JSON", rows == [] and "no such org" in (why or ""),
+      f"rows={rows} why={why}")
 rows, why = read_rows({"status": 0, "result": {"records": [], "totalSize": 0}}, 0)
 check("an empty answer returns no message", rows == [] and why is None, f"rows={rows} why={why}")
+
+qb.sf_rows = real_sf_rows
+for payload, told in (({"status": 1, "message": "INVALID_SESSION_ID"}, True),
+                      ({"status": 0, "result": {"records": []}}, False)):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rows = read_rows(payload, int(told), read=real_sf_query)
+    check(f"sf_query {'prints why a query failed' if told else 'is silent on an empty answer'}",
+          rows == [] and ("INVALID_SESSION_ID" in out.getvalue()) is told
+          and ("query failed" in out.getvalue()) is told, out.getvalue())
+
+print("a journal count that fails stops the command, and is never read as none pending")
+fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
+fake.query = lambda org, soql: []
+code, out, error = run(fake, passes=1)
+check("it raises ApexRunError before any Apex is sent",
+      code is None and "pending-journal query" in str(error) and fake.apex_runs == 0,
+      f"code={code} error={error}\n{out}")
 
 sys.exit(harness.finish())
