@@ -309,7 +309,8 @@ def test_scaffold_component_rows_and_preview():
         assert "1 component groups, 2 related components and 2 Port rows" in err.getvalue(), err.getvalue()
         t = Strict()
         with contextlib.redirect_stdout(io.StringIO()):
-            cml_tool.cmd_scaffold(t, argparse.Namespace(spec=str(sp), confirm=True, out=None))
+            cml_tool.cmd_scaffold(t, argparse.Namespace(spec=str(sp), confirm=True, out=str(Path(td) / "ids.json")))
+        saved = _json.loads((Path(td) / "ids.json").read_text())
     rows = {}
     for o, b in t.calls:
         rows.setdefault(o, []).append(b)
@@ -327,14 +328,89 @@ def test_scaffold_component_rows_and_preview():
             prcs[b["ChildProductId"]] = (b, f"ProductRelatedComponent#{n}")
     assert len(rows["ProductComponentGroup"]) == 1 and len(prcs) == 2
     assert grp[0]["ParentProductId"] == prod_ids["Kit"] and grp[0]["MaxBundleComponents"] == 2, grp
+    assert grp[0]["Code"] == "P_Kit_Group" and grp[0]["Name"] == "P Kit Group", grp
+    assert grp[0]["MinBundleComponents"] == 0 and grp[0]["Sequence"] == 1, grp
     for child, rel in (("Part", "parts"), ("Spare", "spares")):
         prc = prcs[prod_ids[child]]
+        assert (prc[0]["Quantity"], prc[0]["IsComponentRequired"], prc[0]["IsDefaultComponent"],
+                prc[0]["IsQuantityEditable"], prc[0]["DoesBundlePriceIncludeChild"]) == (1, False, False, True, False), prc
         assert prc[0]["ParentProductId"] == prod_ids["Kit"], prc
         assert prc[0]["ProductRelationshipTypeId"] == "REL_ID" and prc[0]["ProductComponentGroupId"] == grp[1], prc
         port = [b for b in rows["ExpressionSetConstraintObj"]
                 if b["ConstraintModelTagType"] == "Port" and b["ReferenceObjectId"] == prc[1]]
+        assert saved["components"][f"Kit.{rel}.{child}"] == prc[1], saved
+        assert saved["ports"][f"Kit.{rel}.{child}"].startswith("ExpressionSetConstraintObj#"), saved
         assert len(port) == 1 and port[0]["ConstraintModelTag"] == rel and port[0]["ExpressionSetId"] == es_id, port
     assert all(b["ExpressionSetId"] == es_id for b in rows["ExpressionSetConstraintObj"])
+
+
+def test_validate_spec_round8_refusals():
+    base = {"prefix": "p", "attrs": [{"dev": "A", "values": ["v", "w"]}], "products": [{"name": "n", "tag": "t"}]}
+
+    def mod(**top):
+        return dict(base, **top)
+
+    def prod(**p):
+        return mod(products=[dict({"name": "n", "tag": "t"}, **p)])
+
+    def attr(**a):
+        return mod(attrs=[dict({"dev": "A", "values": ["v", "w"]}, **a)])
+    bad = [mod(extra=1), mod(contxt="x"), mod(context=5), mod(context=""), mod(prefix=" p"), mod(prefix="p\n"),
+           mod(attrs="x"), mod(products="x"), [],
+           prod(component=[]), prod(colour=1), attr(lable="x"), attr(label=5), attr(required="yes"),
+           attr(default="zz"), attr(default=5),
+           prod(price="x"), prod(price=True), prod(price=-1), prod(price=float("nan")),
+           prod(overrides={"A": {"requird": True}}), prod(overrides={"A": {"required": "y"}}),
+           prod(overrides={"A": {"default": "zz"}}),
+           prod(name="A\n"), prod(name=" "), prod(name=" A"),
+           prod(name="A\tB"), prod(tag="T\n"), prod(tag="my kit"), prod(tag="9k"),
+           mod(products=[{"name": "A", "tag": "t"}, {"name": "A ", "tag": "u"}])]
+    comps = [{"name": "n", "tag": "t"}, {"name": "m", "tag": "u"}]
+    bad += [mod(products=[dict(comps[0], components=[{"child": "m", "relation": "9x"}]), comps[1]]),
+            mod(products=[dict(comps[0], components=[{"child": "m", "relation": "r"}, {"child": "k", "relation": "R"}]),
+                          comps[1], {"name": "k", "tag": "v"}])]
+    for b in bad:
+        try:
+            cml_tool.validate_spec(b)
+        except cml_tool.ExpressionSetClientError:
+            continue
+        raise AssertionError(f"spec accepted: {b}")
+    cml_tool.validate_spec(mod(context="Ctx", attrs=[{"dev": "A", "values": ["v"], "default": "v", "label": "L",
+                                                      "required": True}],
+                               products=[{"name": "My Kit", "tag": "K_1", "price": 12.5,
+                                          "overrides": {"A": {"default": "v", "required": False}}}]))
+
+
+def test_bad_spec_writes_and_reads_nothing():
+    import argparse
+    import json as _json
+    import tempfile
+
+    class Watch(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.queries = []
+
+        def soql(self, query):
+            self.queries.append(query)
+            return [{"Id": "Y"}]
+
+        def sobject(self, method, sobject, record_id=None, body=None, **kw):
+            self.calls.append((sobject, body))
+            return {"success": True, "id": "X"}
+    bad = {"prefix": "593", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]}
+    with tempfile.TemporaryDirectory() as td:
+        sp = Path(td) / "spec.json"
+        sp.write_text(_json.dumps(bad))
+        for confirm in (True, False):
+            w = Watch()
+            try:
+                cml_tool.cmd_scaffold(w, argparse.Namespace(spec=str(sp), confirm=confirm, out=None))
+            except cml_tool.ExpressionSetClientError:
+                pass
+            else:
+                raise AssertionError(f"bad spec accepted (confirm={confirm})")
+            assert w.calls == [] and w.queries == [], (confirm, w.calls, w.queries)
 
 
 def test_validate_spec_accepts_realistic_specs():

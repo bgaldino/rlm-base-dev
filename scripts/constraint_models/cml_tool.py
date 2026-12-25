@@ -166,21 +166,53 @@ _DEVNAME = re.compile(r"[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*")
 _RELATION = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a CML identifier: letters, digits, underscore; no leading digit
 
 
+def _no_unknown(obj, allowed, what):
+    extra = sorted(set(obj) - allowed)
+    if extra:
+        raise ExpressionSetClientError(f"{what} has unknown keys {extra}; it reads only {sorted(allowed)}")
+
+
+def _plain_text(value, what):
+    """A name or prefix: a non-empty string with no leading or trailing space and no control characters."""
+    if not isinstance(value, str) or not value or value != value.strip() \
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ExpressionSetClientError(
+            f"{what} must be a non-empty string with no leading or trailing whitespace and no control characters")
+
+
+def _default_in(value, values, what):
+    if not isinstance(value, str) or value not in values:
+        raise ExpressionSetClientError(f"{what} default must be one of its values {values}")
+
+
 def validate_spec(spec):
+    if not isinstance(spec, dict):
+        raise ExpressionSetClientError("spec must be a JSON object")
+    _no_unknown(spec, {"prefix", "attrs", "products", "context"}, "spec")
     for key in ("prefix", "attrs", "products"):
         if not spec.get(key):
             raise ExpressionSetClientError(f"spec needs a non-empty '{key}'")
+    if not isinstance(spec["attrs"], list) or not isinstance(spec["products"], list):
+        raise ExpressionSetClientError("'attrs' and 'products' must be lists")
     if not all(isinstance(x, dict) for x in spec["attrs"]) or not all(isinstance(x, dict) for x in spec["products"]):
         raise ExpressionSetClientError("'attrs' and 'products' entries must be objects")
-    if not isinstance(spec["prefix"], str):
-        raise ExpressionSetClientError("'prefix' must be a string")
+    _plain_text(spec["prefix"], "'prefix'")
+    if "context" in spec and (not isinstance(spec["context"], str) or not spec["context"]):
+        raise ExpressionSetClientError("'context' must be a non-empty string")
     safe = re.sub(r"[^A-Za-z0-9]+", "_", spec["prefix"]).strip("_")
     for a in spec["attrs"]:
+        _no_unknown(a, {"dev", "values", "label", "required", "default"}, "attr")
         if not isinstance(a.get("dev"), str) or not a["dev"]:
             raise ExpressionSetClientError("each attr needs a string 'dev'")
         if not isinstance(a.get("values"), list) or not a["values"] \
                 or not all(isinstance(v, str) and v for v in a["values"]):
             raise ExpressionSetClientError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
+        if "label" in a and (not isinstance(a["label"], str) or not a["label"]):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' label must be a non-empty string")
+        if "required" in a and not isinstance(a["required"], bool):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' required must be true or false")
+        if "default" in a:
+            _default_in(a["default"], a["values"], f"attr '{a['dev']}'")
         if not _DEVNAME.fullmatch(f"{safe}_{a['dev']}" if safe else "") or not _DEVNAME.fullmatch(f"CM_{safe}"):
             raise ExpressionSetClientError(
                 f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
@@ -189,18 +221,29 @@ def validate_spec(spec):
     if len({a["dev"].lower() for a in spec["attrs"]}) != len(spec["attrs"]):
         raise ExpressionSetClientError("attr 'dev' values must be unique (case-insensitive)")
     for p in spec["products"]:
-        if not isinstance(p.get("name"), str) or not p["name"] \
-                or not isinstance(p.get("tag"), str) or not p["tag"]:
-            raise ExpressionSetClientError("each product needs a non-empty string 'name' and 'tag'")
+        _no_unknown(p, {"name", "tag", "price", "overrides", "components"}, "product")
+        _plain_text(p.get("name"), "product 'name'")
+        if not isinstance(p.get("tag"), str) or not _RELATION.fullmatch(p["tag"]):
+            raise ExpressionSetClientError(
+                f"product '{p['name']}' needs a 'tag' that is a CML identifier (letters, digits, '_'; no leading digit)")
+        if "price" in p and (isinstance(p["price"], bool) or not isinstance(p["price"], (int, float))
+                             or not 0 <= p["price"] < 1e15):
+            raise ExpressionSetClientError(f"product '{p['name']}' price must be a non-negative number")
     if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
         raise ExpressionSetClientError("product names must be unique (case-insensitive)")
-    devs = {a["dev"] for a in spec["attrs"]}
+    values = {a["dev"]: a["values"] for a in spec["attrs"]}
     for p in spec["products"]:
         ov = p.get("overrides", {})
         if not isinstance(ov, dict) or not all(isinstance(v, dict) for v in ov.values()):
             raise ExpressionSetClientError(f"'overrides' of '{p['name']}' must be an object of objects")
-        if set(ov) - devs:
-            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' name unknown attrs: {sorted(set(ov) - devs)}")
+        if set(ov) - set(values):
+            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' name unknown attrs: {sorted(set(ov) - set(values))}")
+        for dev, o in ov.items():
+            _no_unknown(o, {"required", "default"}, f"override '{dev}' of '{p['name']}'")
+            if "required" in o and not isinstance(o["required"], bool):
+                raise ExpressionSetClientError(f"override '{dev}' of '{p['name']}': required must be true or false")
+            if "default" in o:
+                _default_in(o["default"], values[dev], f"override '{dev}' of '{p['name']}'")
     _validate_components(spec)
 
 
@@ -230,11 +273,11 @@ def _validate_components(spec):
                     f"component child '{c['child']}' of '{p['name']}' cannot contain '.' (ids are keyed parent.relation.child)")
             if c["child"] == p["name"]:
                 raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
-            if c["relation"] in seen:
+            if c["relation"].lower() in seen:
                 raise ExpressionSetClientError(
                     f"'{p['name']}' has two components under relation '{c['relation']}'; "
-                    "the tool allows one child per relation (more than one is unmeasured)")
-            seen.add(c["relation"])
+                    "the tool allows one child per relation, compared ignoring case (more than one is unmeasured)")
+            seen.add(c["relation"].lower())
             graph.setdefault(p["name"], set()).add(c["child"])
 
     colour = {}  # absent = white, 1 = grey (on the stack), 2 = black (done)
