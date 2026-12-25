@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**305 tasks** across **8 groups**.
+**307 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*218 task(s)*
+*220 task(s)*
 
 ### `activate_agents`
 
@@ -950,6 +950,18 @@
 **Options:**
 
 - `path`: `scripts/apex/activateLedgerRuleFilters.apex`
+
+---
+
+### `activate_mfg_docgen_templates`
+
+**Description:** Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, Price_Contract). Fails when either is missing. activate_docgen_templates covers only names that start with RLM_
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/activateMfgDocgenTemplates.apex`
 
 ---
 
@@ -1990,6 +2002,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_manufacturing_core`
+
+---
+
+### `deploy_post_manufacturing_docgen`
+
+**Description:** Deploy the manufacturing document templates and the price contract's data mappers (unpackaged/post_manufacturing_docgen) after deploy_post_docgen, whose data mappers the proposal uses. The templates arrive in Draft; run activate_mfg_docgen_templates after it
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_docgen`
 
 ---
 

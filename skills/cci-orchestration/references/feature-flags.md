@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**50 feature flags**, **92 configuration values**, **28 YAML anchors** under `project.custom`.
+**51 feature flags**, **92 configuration values**, **28 YAML anchors** under `project.custom`.
 
 ---
 
@@ -47,6 +47,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `mfg` | `False` | 20 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
+| `mfg_docgen` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 13 flow step(s) |
@@ -340,6 +341,12 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_manufacturing` step 4 → `assign_org_access`
 - `prepare_manufacturing` step 5 → `deploy_post_manufacturing_flows`
 - `prepare_manufacturing` step 6 → `apply_context_mfg`
+
+### `mfg_docgen` (default: `False`)
+
+- `prepare_manufacturing` step 9 → `deploy_post_manufacturing_docgen`
+- `prepare_manufacturing` step 10 → `fix_document_template_binaries`
+- `prepare_manufacturing` step 11 → `activate_mfg_docgen_templates`
 
 ### `payments` (default: `True`)
 

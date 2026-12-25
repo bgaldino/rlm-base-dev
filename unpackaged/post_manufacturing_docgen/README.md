@@ -1,24 +1,31 @@
 # Manufacturing Document Templates
 
-Two server-side document templates for the manufacturing (Badger) demo. **No task, flow, flag or package directory deploys this bundle yet**, and no document has been generated from it on Release 264. It deploys and activates there.
+Two server-side document templates for the manufacturing (Badger) demo, deployed and activated by the last steps of `prepare_manufacturing` when the `mfg_docgen` flag is on. The flag is off by default and needs `docgen`.
 
 | Template | Built from | Extract | Transform |
 |---|---|---|---|
 | `RLM_MFG_Sales_Proposal_Document` | a quote | `RLMQuoteProposalExtract` (shared) | `RLMQuoteProposalTransform` (shared) |
 | `Price_Contract` | a contract and its `ContractItemPrice` rows | `getContract` (here) | `tfContract` (here) |
 
-## What the wiring has to respect
+## Deploy order
 
-- **Deploy after `post_docgen`.** The proposal uses the two shared data mappers, which ship there. Do not add copies here: a file with the same name would replace the shared mapper for `RLM_Sales_Proposal_Document` too.
-- **Then check the binaries.** `fix_document_template_binaries` takes a `templates_dir` option; point it at `documentTemplates` here. On a clean deploy it uploads nothing. `prepare_docgen` runs it after activation; the task does not read the template's status, and checking first means a wrong file is corrected while the template is still in Draft.
-- **Then activate with `scripts/apex/activateMfgDocgenTemplates.apex`.** A deploy leaves both templates in Draft. The shared `activateDocgenTemplates.apex` only looks at names that start with `RLM_`, so it misses `Price_Contract`. The manufacturing script fails when either template is missing.
+1. **`prepare_docgen`.** It creates the template library and ships the two shared data mappers the proposal uses. Do not add copies here: a file with the same name would replace the shared mapper for `RLM_Sales_Proposal_Document` too.
+2. **`deploy_post_manufacturing_docgen`.** Both templates arrive in Draft.
+3. **`fix_document_template_binaries`** with `templates_dir` pointed at `documentTemplates` here. On a clean deploy it uploads nothing.
+4. **`activate_mfg_docgen_templates`.** The shared `activate_docgen_templates` only looks at names that start with `RLM_`, so it misses `Price_Contract`. This one fails when either template is missing.
+
+After you change a template, deploy and activate again: the deploy makes a new version in Draft, and the activation archives the old one.
+
+## What the price contract prints
+
+- **Dates.** The contract's start date is the "Effective Date" and its end date the "Expiration Date".
+- **Discounts.** A percent discount prints as `15%` and an amount discount as `$25.50`. `getContract` reads each price row again, once per `DiscountType`, so that each kind gets its own format. A discount value without a `DiscountType` does not print.
+- **Unit price.** "Contracted Unit Price ($)" is blank on a discount row, because such a row [carries no `Price`](../../docs/guides/contract-pricing.md#what-a-contract-can-carry). The template computes no price.
+- **Currency.** Amounts print with a dollar sign whatever the contract's currency, as in the shared quote templates.
+- **Product name.** It is looked up on `Product2`. A price row for a product category prints a blank name. Pricing in this repo [does not use such rows](../../docs/guides/contract-pricing.md#known-limits).
+
+The contract text is sample text, including the twelve-month warranty (8.1) and Delaware as the governing state (11.1). Replace it before real use.
 
 ## Logo
 
 The Badger logo is image data inside each `.dt` file (a `.docx` archive), like the logos in the `post_docgen` templates. A Word file cannot name a content asset, so the neutral name `RLM_Brand_Logo` does not reach it. To change the logo, replace the picture in the document's header.
-
-## Before a demo uses the contract
-
-Two bracketed drafting notes in the contract print as they are: the warranty period (8.1) and the governing state (11.1). The price table prints `DiscountValue` under "Contracted Discount (%)" whatever the `DiscountType`, so an amount discount reads as a percentage. "Contracted Unit Price" prints only `Price`, which a [discount row does not carry](../../docs/guides/contract-pricing.md#what-a-contract-can-carry), so that cell is blank on discount rows. The text also defines the "Effective Date" as the whole date range, start to end.
-
-`getContract` looks up the product name on `Product2` by `ContractItemPrice.ItemId`. A price row for a product category instead of a product prints a blank name. Check the names on the first generated contract.

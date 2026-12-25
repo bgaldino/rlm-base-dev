@@ -312,6 +312,46 @@ class Wiring(unittest.TestCase):
         self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
                          ["$project_config.project__custom__index_and_search"])
 
+    def test_the_manufacturing_templates_deploy_last_and_only_on_their_flag(self):
+        folder = "unpackaged/post_manufacturing_docgen"
+        own = [("deploy_post_manufacturing_docgen", folder),
+               ("fix_document_template_binaries", f"{folder}/documentTemplates"),
+               ("activate_mfg_docgen_templates", "scripts/apex/activateMfgDocgenTemplates.apex")]
+
+        def build(**flags):
+            return [(task, options.get("templates_dir") or options.get("path")) for task, when, options in steps()
+                    if runs(when, {**CUSTOM, **flags})]
+
+        for data in ({}, {"mfg": True, "mfg_core": True}, {"mfg_core": True}):
+            with self.subTest(**data):
+                off, on = build(**data), build(mfg_docgen=True, **data)
+                self.assertFalse(set(own) & set(off))
+                at = on.index(own[0])
+                self.assertEqual(on[at:at + 3], own, "deploy, check the files, then activate")
+                self.assertEqual(on[:at] + on[at + 3:], off, "the flag only adds its three steps")
+                earlier = [task for task, _ in on[:at]]
+                self.assertIn("deploy_post_docgen", earlier)
+                self.assertIn("activate_docgen_templates", earlier)
+                self.assertFalse([task for task, _ in on[at:] if task.startswith("insert_mfg_")])
+        for name in set(FLAGS) - {"mfg_docgen"}:
+            self.assertFalse(set(own) & set(build(**{name: not CUSTOM[name]})), name)
+        self.assertEqual(ids(fr.check({**CUSTOM, "mfg_docgen": True, "docgen": False}).errors), ["mfg-docgen-needs-docgen"])
+        self.assertEqual(fr.report(fr.check({**CUSTOM, "mfg_docgen": True})), "")
+
+    def test_the_manufacturing_templates_ship_with_what_they_name(self):
+        """The activation script names every template of the bundle; each mapper is here or in post_docgen."""
+        bundle, shared = REPO / "unpackaged/post_manufacturing_docgen", REPO / "unpackaged/post_docgen"
+        metas = [path.read_text(encoding="utf-8") for path in (bundle / "documentTemplates").glob("*.dt-meta.xml")]
+        script = (REPO / "scripts/apex/activateMfgDocgenTemplates.apex").read_text(encoding="utf-8")
+        listed = re.search(r"new Set<String>\{([^}]*)\}", script).group(1)
+        self.assertEqual(sorted(re.findall(r"<name>(.*?)</name>", "".join(metas))), sorted(re.findall(r"'(\w+)'", listed)))
+
+        def mappers(folder):
+            return {path.name.rsplit("_", 1)[0] for path in (folder / "omniDataTransforms").glob("*.rpt-meta.xml")}
+        self.assertFalse(mappers(bundle) & mappers(shared), "a copy here would replace the shared mapper")
+        used = set(re.findall(r"<(?:extract|mapper)OmniDataTransformName>(.*?)<", "".join(metas)))
+        self.assertLessEqual(used, mappers(bundle) | mappers(shared))
+
     def test_data_pipelines_follow_the_analytics_flag_alone(self):
         """Every brand gets the setting. An earlier build with analytics off was refused it."""
         task = "deploy_post_analytics_settings"
@@ -379,6 +419,7 @@ NOT_SCANNED = {
     "billing-needs-tax": "deploy_billing_id_settings looks up records the tax data creates",
     "billing-needs-data": "deploy_billing_id_settings looks up records the billing data creates",
     "sample-data-needs-data": "the sample accounts' currencies are records of the pricing data",
+    "mfg-docgen-needs-docgen": "the library is made by a task, and the scan does not read document templates",
     "mfg-needs-mfg-core": "the plan names the flows in its CSV files, which the scan does not read",
     "q3-needs-qb": "a decision about what q3 means; nothing fails",
     "badger-without-quantumbit": "a choice of one brand; both bundles deploy, and the second one's logos do not show",

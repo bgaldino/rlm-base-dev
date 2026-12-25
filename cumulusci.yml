@@ -156,6 +156,7 @@ project:
     qb: true                  # QuantumBit data
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
     mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
+    mfg_docgen: false         # Manufacturing document templates (post_manufacturing_docgen): a sales proposal for a quote and a price contract, both with the Badger logo. Needs docgen, whose data mappers and template library they use. The names print from the records, so it does not need mfg
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
@@ -2504,6 +2505,20 @@ tasks:
     options:
       path: unpackaged/post_manufacturing/flows_and_actions
 
+  deploy_post_manufacturing_docgen:
+    group: Revenue Lifecycle Management
+    description: Deploy the manufacturing document templates and the price contract's data mappers (unpackaged/post_manufacturing_docgen) after deploy_post_docgen, whose data mappers the proposal uses. The templates arrive in Draft; run activate_mfg_docgen_templates after it
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_docgen
+
+  activate_mfg_docgen_templates:
+    group: Revenue Lifecycle Management
+    description: Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, Price_Contract). Fails when either is missing. activate_docgen_templates covers only names that start with RLM_
+    class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
+    options:
+      path: scripts/apex/activateMfgDocgenTemplates.apex
+
   deactivate_changed_post_prm_pricing_decision_tables:
     group: Revenue Lifecycle Management
     description: "deactivate_changed_decision_tables for unpackaged/post_prm_pricing/decisionTables (run before deploy_post_prm_pricing_decision_tables)"
@@ -4560,7 +4575,8 @@ flows:
       Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then
       flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on
       too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which
-      names two of those flows. The other manufacturing data loads beside qb's. Nothing goes on a page.
+      names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, last,
+      deploy and activate the manufacturing document templates. Nothing goes on a page.
     steps:
       # On its own first, as in prepare_large_stx: the Sales Agreement objects that step 2 adds
       # fields to exist only once these settings are on.
@@ -4603,6 +4619,19 @@ flows:
         # As after the qb and q3 loads (prepare_dro step 5). A first load works without it.
         task: update_product_fulfillment_decomp_rules
         when: project_config.project__custom__dro and project_config.project__custom__mfg
+      9:
+        # After prepare_docgen (step 10 of prepare_rlm_org), whose data mappers the proposal uses.
+        task: deploy_post_manufacturing_docgen
+        when: project_config.project__custom__mfg_docgen
+      10:
+        # Before the activation, so a wrong file is replaced while its template is still in Draft.
+        task: fix_document_template_binaries
+        when: project_config.project__custom__mfg_docgen
+        options:
+          templates_dir: unpackaged/post_manufacturing_docgen/documentTemplates
+      11:
+        task: activate_mfg_docgen_templates
+        when: project_config.project__custom__mfg_docgen
 
   prepare_mcp:
     group: Revenue Lifecycle Management

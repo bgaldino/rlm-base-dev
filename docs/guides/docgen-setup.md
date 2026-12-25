@@ -22,6 +22,8 @@ Document Generation allows Quote and Invoice PDFs to be generated from Word `.do
 
 The repository also ships a fourth template, `RLM_Sales_Proposal_Document` (OmniDataTransform pair `RLMQuoteProposalExtract` / `RLMQuoteProposalTransform`, usage type `Revenue_Lifecycle_Management`; `unpackaged/post_docgen/documentTemplates/RLM_Sales_Proposal_Document_1.dt-meta.xml`). It has no seller tokens and is not described further here.
 
+With the `mfg_docgen` flag on, `prepare_manufacturing` adds two templates for the manufacturing demo, `RLM_MFG_Sales_Proposal_Document` and `Price_Contract`: see [their README](../../unpackaged/post_manufacturing_docgen/README.md).
+
 Both Quote templates above use the same Quick Action (`Quote.RLM_Create_Proposal`) and flow (`RLM_Quote_Doc_Gen_wAttachments`). The user picks the desired template from the flow's template selector.
 
 ---

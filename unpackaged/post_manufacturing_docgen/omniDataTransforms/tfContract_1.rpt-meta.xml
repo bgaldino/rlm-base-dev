@@ -13,12 +13,12 @@
   &quot;Items&quot; : [ {
     &quot;StartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
-    &quot;DiscountValue&quot; : 20,
+    &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   }, {
     &quot;StartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
-    &quot;DiscountValue&quot; : 20,
+    &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
@@ -35,12 +35,12 @@
   &quot;Items&quot; : [ {
     &quot;StartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
-    &quot;DiscountValue&quot; : 20,
+    &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   }, {
     &quot;StartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
-    &quot;DiscountValue&quot; : 20,
+    &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
@@ -143,12 +143,26 @@
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
         <globalKey>1edfa321-4fa5-4cc5-a44d-5408e10ed2dd</globalKey>
-        <inputFieldName>Items:DiscountValue</inputFieldName>
+        <inputFieldName>Items:PercentDiscount:Value</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>tfContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>Items:DiscountValue</outputFieldName>
+        <outputFieldName>Items:PercentDiscount:Value</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>409da709-abde-405d-b92e-f22c522911c5</globalKey>
+        <inputFieldName>Items:AmountDiscount:Value</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>tfContract</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Items:AmountDiscount:Value</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <upsertKey>false</upsertKey>
@@ -265,12 +279,12 @@
   &quot;Items&quot; : [ {
     &quot;StartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
-    &quot;DiscountValue&quot; : 20,
+    &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   }, {
     &quot;StartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
-    &quot;DiscountValue&quot; : 20,
+    &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,

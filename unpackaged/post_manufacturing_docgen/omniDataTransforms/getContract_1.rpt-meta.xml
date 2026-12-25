@@ -105,13 +105,29 @@
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
         <globalKey>2cfd6921-bd8f-4874-81ee-6756cb8754f6</globalKey>
-        <inputFieldName>Contract:Items:DiscountValue</inputFieldName>
+        <inputFieldName>Contract:Items:PercentRow:DiscountValue</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>getContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldFormat>Number</outputFieldFormat>
-        <outputFieldName>Items:DiscountValue</outputFieldName>
+        <outputFieldName>Items:PercentDiscount:Value</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <transformValuesMappings>{ }</transformValuesMappings>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>50179f97-88d3-43b9-800e-2cce3cbe6e97</globalKey>
+        <inputFieldName>Contract:Items:AmountRow:DiscountValue</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>getContract</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldFormat>Currency</outputFieldFormat>
+        <outputFieldName>Items:AmountDiscount:Value</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <transformValuesMappings>{ }</transformValuesMappings>
@@ -302,6 +318,74 @@
         <name>getContract</name>
         <outputCreationSequence>0.0</outputCreationSequence>
         <outputFieldName>Contract:Items:Item</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <filterOperator>=</filterOperator>
+        <filterValue>Contract:Items:Id</filterValue>
+        <globalKey>9c103ddc-e15f-48fc-af29-4c7d9707cc6e</globalKey>
+        <inputFieldName>Id</inputFieldName>
+        <inputObjectName>ContractItemPrice</inputObjectName>
+        <inputObjectQuerySequence>5.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>getContract</name>
+        <outputCreationSequence>0.0</outputCreationSequence>
+        <outputFieldName>Contract:Items:PercentRow</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <filterOperator>=</filterOperator>
+        <filterValue>&apos;AdjustmentPercentage&apos;</filterValue>
+        <globalKey>87283342-6ff9-4f9f-9160-33d6cca11196</globalKey>
+        <inputFieldName>DiscountType</inputFieldName>
+        <inputObjectName>ContractItemPrice</inputObjectName>
+        <inputObjectQuerySequence>5.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>getContract</name>
+        <outputCreationSequence>0.0</outputCreationSequence>
+        <outputFieldName>Contract:Items:PercentRow</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <filterOperator>=</filterOperator>
+        <filterValue>Contract:Items:Id</filterValue>
+        <globalKey>373022b9-e397-48d5-ae98-7495fdc2c15d</globalKey>
+        <inputFieldName>Id</inputFieldName>
+        <inputObjectName>ContractItemPrice</inputObjectName>
+        <inputObjectQuerySequence>6.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>getContract</name>
+        <outputCreationSequence>0.0</outputCreationSequence>
+        <outputFieldName>Contract:Items:AmountRow</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <filterOperator>=</filterOperator>
+        <filterValue>&apos;AdjustmentAmount&apos;</filterValue>
+        <globalKey>81a5e474-03ac-4c71-9f5a-bd65e683045b</globalKey>
+        <inputFieldName>DiscountType</inputFieldName>
+        <inputObjectName>ContractItemPrice</inputObjectName>
+        <inputObjectQuerySequence>6.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>getContract</name>
+        <outputCreationSequence>0.0</outputCreationSequence>
+        <outputFieldName>Contract:Items:AmountRow</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <upsertKey>false</upsertKey>
