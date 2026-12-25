@@ -151,7 +151,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.2.0"
+      version: "2.3.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
@@ -162,6 +162,7 @@ foundations:
         - skills/usage-consumption/references/usage-setup.md
         - skills/usage-consumption/references/usage-operations.md
         - skills/usage-consumption/references/orchestration-and-reset.md
+        - skills/usage-consumption/references/binding-targets.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup

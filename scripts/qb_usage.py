@@ -425,27 +425,38 @@ def cmd_report(args):
         else:
             print(f"\n  buckets{scope}: none")
 
-        where_rated = ("WHERE Asset.Product2.StockKeepingUnit IN "
-                       f"({', '.join(repr(s) for s in QB_USAGE_SKUS)})")
+        # A summary rated for an account, contract or custom-object binding has no AssetId,
+        # so those are found through the target their assets are bound to.
+        sku_list = ', '.join(repr(s) for s in QB_USAGE_SKUS)
+        bound = sf_query(org,
+            "SELECT BindingInstanceTargetId FROM Asset WHERE BindingInstanceTargetId != null "
+            f"AND Product2.StockKeepingUnit IN ({sku_list})"
+            + (" AND Account.Name = " + soql_str(acct) if acct else ""))
+        targets = sorted({r["BindingInstanceTargetId"] for r in bound})
+        where_rated = f"WHERE (Asset.Product2.StockKeepingUnit IN ({sku_list})"
+        if targets:
+            where_rated += f" OR GrantBindingTargetId IN ({', '.join(repr(t) for t in targets)})"
+        where_rated += ")"
         if acct:
             where_rated += " AND Account.Name = " + soql_str(acct)
         rated = [r for r in sf_query(org,
             "SELECT Account.Name, UsageResource.Code, StartDateTime, TierQuantity, "
-            "OverageQuantity, NetUnitRate, TotalAmount, Status "
+            "OverageQuantity, NetUnitRate, TotalAmount, Status, GrantBindingTarget.Type "
             f"FROM UsageRatableSummary {where_rated}")
             if (r["TierQuantity"] or 0) > 0 or (r["TotalAmount"] or 0) > 0]
 
         print("\n  rated summaries")
         if rated:
             print(f"    {'account':<32} {'resource':<20} {'period':<10} {'quantity':>12} "
-                  f"{'rate':>9} {'amount':>13}  status")
+                  f"{'rate':>9} {'amount':>13}  {'bound to':<22} status")
             for r in sorted(rated, key=lambda r: (nested(r, "Account", "Name") or "",
                                                   r["StartDateTime"] or "")):
                 print(f"    {(nested(r, 'Account', 'Name') or '?'):<32} "
                       f"{(nested(r, 'UsageResource', 'Code') or '?'):<20} "
                       f"{(r['StartDateTime'] or '')[:10]:<10} "
                       f"{str(r['TierQuantity']):>12} {str(r['NetUnitRate']):>9} "
-                      f"{str(r['TotalAmount']):>13}  {r['Status']}")
+                      f"{str(r['TotalAmount']):>13}  "
+                      f"{(nested(r, 'GrantBindingTarget', 'Type') or '?'):<22} {r['Status']}")
         else:
             print("    (none — orchestration may still be running, or the journals stranded)")
 

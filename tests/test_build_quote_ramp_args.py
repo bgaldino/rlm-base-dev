@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/build_quote_to_asset.py's ramp argument rules (todo 306).
+"""Offline tests for scripts/build_quote_to_asset.py's ramp and binding-target arguments.
 
 The ramp options are refused before any org call, so a wrong combination can't leave an
 Opportunity or Quote behind: the N-year span, single-line quotes, positive values, and a
 group ramp's first year without 29 February.
 
+--binding-target is refused early for the same reason: a grant binding can't be changed once
+the asset exists. A bound asset has no AssetRateCardEntry rows (measured on 264), so its usage
+check must count the target's BindingObjectRateCardEntry rows instead.
+
 Run:  python tests/test_build_quote_ramp_args.py   (no org, stdlib only)
 """
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 
@@ -75,5 +81,186 @@ expect("the opportunity Apex takes the name as an escaped literal",
        bq.opportunity_name_apex("O'Brien"), "'" + bq.esc("O'Brien Opportunity") + "'")
 expect("the default opportunity Apex is unchanged",
        bq.opportunity_name_apex(""), "'New Opportunity for ' + acct.Name")
+
+# --binding-target
+CONTRACT = "800000000000001AAA"
+
+
+def parsed(*argv):
+    """The args main() hands to build_one, or None if it refused them."""
+    seen = []
+    sys.argv = ["build_quote_to_asset.py", "--org", "x", "--accounts", "A", "--sku", "S", *argv]
+    real, bq.build_one = bq.build_one, lambda org, account, args: seen.append(args)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            bq.main()
+    except SystemExit:
+        return None
+    finally:
+        bq.build_one = real
+    return seen[0]
+
+
+expect("no option means no target", parsed().binding_target, None)
+expect("an empty value is refused", parsed("--binding-target", ""), None)
+expect("'account' is accepted", parsed("--binding-target", "account").binding_target, "account")
+expect("'account' works for several accounts",
+       parsed("--binding-target", "account", "--accounts", "A,B") is not None, True)
+expect("a record id is accepted", parsed("--binding-target", CONTRACT).binding_target, CONTRACT)
+expect("a record id with several accounts is refused",
+       parsed("--binding-target", CONTRACT, "--accounts", "A,B"), None)
+expect("a name is refused", parsed("--binding-target", "My Contract"), None)
+expect("an asset id is refused (that is --anchor-sku)",
+       parsed("--binding-target", "02i000000000001AAA"), None)
+expect("a 15-character id is accepted",
+       [parsed("--binding-target", p + CONTRACT[3:15]) is not None for p in ("001", "800", "1TG")], [True] * 3)
+expect("an id with anything after it, or of another length, is refused",
+       [parsed("--binding-target", v) for v in (CONTRACT + "x", CONTRACT + " ", CONTRACT[:16], CONTRACT[:14])],
+       [None] * 4)
+expect("a quote or quote line id is refused",
+       [parsed("--binding-target", p + CONTRACT[3:]) for p in ("0Q0", "0QL")], [None] * 2)
+expect("with --link-commitment is refused",
+       parsed("--binding-target", "account", "--link-commitment", "QB-DB"), None)
+expect("with --anchor-sku is refused",
+       parsed("--binding-target", "account", "--anchor-sku", "QB-DB"), None)
+expect("with --with-sku is refused, since the extra line would be sold unbound",
+       parsed("--binding-target", "account", "--with-sku", "QB-DB-TOKEN"), None)
+expect("with --ramp-years is refused, since the later segments' target wasn't measured",
+       parsed("--binding-target", "account", "--start", "2026-11-01", "--end", "2028-10-31",
+              "--ramp-years", "2", "--ramp-quantities", "1,2"), None)
+expect("the same ramp without --binding-target is accepted",
+       parsed("--start", "2026-11-01", "--end", "2028-10-31", "--ramp-years", "2",
+              "--ramp-quantities", "1,2").ramp_years, 2)
+expect("--with-sku alone is still accepted", parsed("--with-sku", "QB-DB-TOKEN").with_sku, ["QB-DB-TOKEN"])
+
+
+def placed_lines(**extra):
+    """The quote line records place_quote would send."""
+    ids = {"ACCOUNT_ID": "001A", "OPP_ID": "006A", "PRICEBOOK_ID": "01sA", "CURRENCY": "USD",
+           "TREATMENT_ID": "T", **extra}
+    for i in (0, 1):
+        ids.update({f"SKU{i}_PRODUCT_ID": "01t", f"SKU{i}_PBE_ID": "01u", f"SKU{i}_UNIT_PRICE": "1"})
+    sent = []
+
+    class Sent(Exception):
+        pass
+
+    def capture(*args, **kwargs):
+        sent.append(kwargs.get("body") or next(a for a in args if isinstance(a, dict)))
+        raise Sent
+
+    real, bq.sf_rest = bq.sf_rest, capture
+    try:
+        bq.place_quote("x", ids, "A", "2026-11-01", "2027-10-31", 1, "Anniversary", "Monthly")
+    except Sent:
+        pass
+    finally:
+        bq.sf_rest = real
+    records = sent[0]["graph"]["records"]
+    return [r["record"] for r in records if r["record"]["attributes"]["type"] == "QuoteLineItem"]
+
+
+lines = placed_lines(BINDING_TARGET_ID="001A")
+expect("only the first line is bound to the target",
+       [l.get("BindingInstanceTargetId") for l in lines], ["001A", None])
+expect("no target leaves the lines unbound",
+       [l.get("BindingInstanceTargetId") for l in placed_lines()], [None, None])
+expect("--anchor-sku still binds the first line to the asset",
+       placed_lines(ANCHOR_ASSET_ID="02iA")[0]["BindingInstanceTargetId"], "02iA")
+
+
+def verified(target):
+    """The object names verify_usage_buckets counts, and the queries it sends."""
+    queries = []
+    real, bq.sf_query = bq.sf_query, lambda org, soql: queries.append(soql) or [{"n": 1}]
+    try:
+        return bq.verify_usage_buckets("x", ["02iA"], target), queries
+    finally:
+        bq.sf_query = real
+
+
+counts, _ = verified("")
+expect("a Self-bound asset is checked for its own rates",
+       ("AssetRateCardEntry" in counts, "BindingObjectRateCardEntry" in counts), (True, False))
+counts, queries = verified("001A")
+expect("a bound asset is checked for the target's rates",
+       ("AssetRateCardEntry" in counts, "BindingObjectRateCardEntry" in counts), (False, True))
+expect("scoped to this target and this asset",
+       any("BindingObjectId = '001A'" in q and "SourceAssetId IN ('02iA')" in q for q in queries), True)
+
+
+ACCOUNT_ID, CUSTOM_ID, OTHER_ID = "001" + CONTRACT[3:], "1TG" + CONTRACT[3:], "001000000000002AAA"
+
+
+def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,), account="A", literal="'A'"):
+    """(target sent with the quote, target the usage check is given) for one build_one run, or
+    None if build_one refused it before creating the opportunity. `named` holds the ids of the
+    accounts called `account`, whose SOQL literal is `literal`; `owner` is the account the target
+    contract belongs to (None: no such target)."""
+    seen = {}
+
+    def query(org, soql):
+        # Whole queries, so a changed filter or a dropped field fails here. Ids come back in
+        # their 18-character form, as the org returns them.
+        full = (target + "AAA")[:18]
+        return {
+            "SELECT UsageModelType FROM Product2 WHERE StockKeepingUnit = 'S'": [{"UsageModelType": model}],
+            f"SELECT Id FROM Account WHERE Name = {literal}": [{"Id": i} for i in named],
+            f"SELECT Id FROM Account WHERE Id = '{target}'": [{"Id": full}] if owner else [],
+            f"SELECT Id, AccountId FROM Contract WHERE Id = '{target}'":
+                [{"Id": full, "AccountId": owner}] if owner else [],
+            f"SELECT Id FROM BindingObjectCustomExt WHERE Id = '{target}'": [{"Id": full}] if owner else [],
+        }.get(soql, [])
+
+    stubs = {
+        "sf_query": query,
+        "create_opportunity": lambda *a, **k: seen.update(created=True) or {
+            "ACCOUNT_ID": ACCOUNT_ID, "OPP_ID": "006A", "CURRENCY": "USD", "SKU0_SELLING_MODEL": "TermDefined"},
+        "place_quote": lambda org, ids, *a, **k: seen.update(sent=ids.get("BINDING_TARGET_ID", "")) or "0Q0",
+        "wait_for_quote": lambda *a: "Completed", "create_order": lambda *a: "801A",
+        "wait_for_calculation": lambda *a: ("Completed", None), "activate_order": lambda *a: {},
+        "wait_for_assets": lambda *a, **k: [{"Id": "02iA", "Name": "N", "CurrencyIsoCode": "USD",
+                                             "LifecycleStartDate": "2026-11-01", "LifecycleEndDate": "2027-10-31"}],
+        "verify_usage_buckets": lambda org, ids, binding="": seen.update(checked=binding) or {"x": 1},
+    }
+    args = parsed("--start", "2026-11-01", "--end", "2027-10-31", *(("--binding-target", target) if target else ()))
+    real = {name: getattr(bq, name) for name in stubs}
+    try:
+        for name, stub in stubs.items():
+            setattr(bq, name, stub)
+        with contextlib.redirect_stdout(io.StringIO()):
+            bq.build_one("x", account, args)
+    except bq.StepError:
+        return "refused late" if seen.get("created") else None
+    finally:
+        for name, fn in real.items():
+            setattr(bq, name, fn)
+    return seen["sent"], seen["checked"]
+
+
+expect("'account' becomes the quote's own account id, sold and checked", built_with("account"),
+       (ACCOUNT_ID, ACCOUNT_ID))
+expect("an account name with an apostrophe is escaped",
+       built_with("account", account="O'Brien", literal=r"'O\'Brien'"), (ACCOUNT_ID, ACCOUNT_ID))
+expect("a record id is sold and checked as given", built_with(CONTRACT), (CONTRACT, CONTRACT))
+expect("an account id and a custom object id are sold and checked as given",
+       [built_with(i) for i in (ACCOUNT_ID, CUSTOM_ID)], [(ACCOUNT_ID,) * 2, (CUSTOM_ID,) * 2])
+expect("15-character ids of the sale's own account and contract are sold",
+       [built_with(i[:15]) for i in (ACCOUNT_ID, CONTRACT)], [(ACCOUNT_ID[:15],) * 2, (CONTRACT[:15],) * 2])
+expect("another account's id or contract is refused before the opportunity exists",
+       [built_with(OTHER_ID), built_with(CONTRACT, owner=OTHER_ID)], [None] * 2)
+expect("two accounts of that name, or none, are refused before the opportunity exists",
+       [built_with(t, named=n) for t in ("account", ACCOUNT_ID, CONTRACT, CUSTOM_ID)
+        for n in ((ACCOUNT_ID, OTHER_ID), (OTHER_ID, ACCOUNT_ID), ())], [None] * 12)
+expect("two accounts of that name still sell an unbound asset",
+       built_with("", named=(ACCOUNT_ID, OTHER_ID)), ("", ""))
+expect("an id that isn't in the org is refused before the opportunity exists",
+       [built_with(i, owner=None) for i in (ACCOUNT_ID, CONTRACT, CUSTOM_ID)], [None] * 3)
+expect("no option sells and checks an unbound asset", built_with(""), ("", ""))
+expect("a commitment product is refused before the opportunity exists",
+       [built_with("account", m) for m in ("Commit", "CommitmentQuantity", "CommitmentSpend")], [None] * 3)
+expect("a pack can be bound to the account", built_with("account", "Pack"),
+       (ACCOUNT_ID, ACCOUNT_ID))
+expect("a commitment without the option still sells", built_with("", "Commit"), ("", ""))
 
 sys.exit(harness.finish())

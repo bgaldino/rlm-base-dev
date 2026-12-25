@@ -5,7 +5,7 @@ record, and the exact number that must come out. **Scenarios 1–8 were verified
 live** on a 262 scratch org — the arithmetic is what the platform actually
 produced, not what the design intends. **Scenario 9 is not supported**: the
 platform doesn't process quantity or spend commitments, so there is no arithmetic
-to demo.
+to demo. **Scenario 10 was verified live** on 2026-12-24, on a fresh 264 Enterprise scratch org.
 
 ⚠ Scenario 6's drawdown figure predates the current pack grant sizes and is flagged
 inline for re-verification. Everything else reflects the shipped data.
@@ -103,9 +103,9 @@ blow through the commitment.
 
 ---
 
-## The nine scenarios
+## The ten scenarios
 
-1–8 verified live (see the caveat on 6); 9 is not supported by the platform. Currencies differ per
+1–8 and 10 verified live (see the caveat on 6); 9 is not supported by the platform. Currencies differ per
 scenario deliberately — it costs nothing and proves multicurrency at the same time.
 
 ### 1 — Direct-currency tiered rating (the baseline)
@@ -239,6 +239,33 @@ that token, and to put its Commit grant on the Token resource. A Commit grant on
 resource is accepted only under the two unsupported types. **For a commitment demo, use
 a token commitment** (`QB-CMT-TKN-*`, scenarios 3–5, 7 and 8).
 
+### 10 — One wallet shared across an account
+
+**Sell** `QB-DB` twice to the same account, both bound to **the account** · **Currency** USD ·
+standard profile on **each** asset.
+
+| | |
+|---|---|
+| Consumed | 100 TB and 10,000 min, over two assets |
+| Drawdown | Both 10 TB grants, from one shared wallet |
+| Storage | 100 − 20 = **80 TB** @ 15 (tier 25–100) = **1,200.00** |
+| CPU | **10,000 min** @ 0.006 (tier 6000+) = **60.00** |
+
+One rated row per resource, for the account, not one per asset. The CPU line is the teaching
+moment: each asset alone rates 5,000 min @ 0.005 = 25.00, so two separate wallets would bill 50.00.
+Sharing the wallet pools the volume too, and here the higher tier costs **10.00 more**.
+
+```bash
+python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" --sku QB-DB \
+    --start <first day of a closed month> --end <day before the first anniversary> --binding-target account
+```
+
+Run it a second time with `--allow-existing-asset`, then record usage on both assets **before**
+orchestrating. The same flag takes a contract or `BindingObjectCustomExt` record id. No product
+data changes: `QB-DB` keeps its `Self` policy. Use a throwaway account, because the target can't
+be changed once the asset exists [Help: ind.qocal_grant_binding]. How it works:
+[binding targets](../../skills/usage-consumption/references/binding-targets.md).
+
 ---
 
 ## Selling a commitment is THREE steps
@@ -288,7 +315,7 @@ Systems, Rheintech Solutions, Sakura Systems, Global Media) all have both.
 
 ---
 
-## Coverage beyond the nine scenarios
+## Coverage beyond the ten scenarios
 
 **"No scenario written" is not the same as "not built."** Several of these are configured
 and shipping today — you can demo them now; what they lack is a walkthrough above, an
@@ -298,21 +325,21 @@ at a glance which is which.
 **Already covered, listed only because it reads like a gap:** *binding to a target other
 than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and verified.
 `QB-TOKENS-PACK` and `QB-DAT-THPT` both use `GrantBindingType = Target` with
-`GrantBindingTargetType = Product` (`qb-rating/UsagePrdGrantBindingPolicy.csv`). Only the
-**`Account` / `Contract` / `Custom`** target *types* are unbuilt, and those are in the
-"not built" table below.
+`GrantBindingTargetType = Product` (`qb-rating/UsagePrdGrantBindingPolicy.csv`). Binding to an
+**account** is scenario 10; a **contract** or **custom object** target is listed below.
 
 ### Built and demoable today — no scenario written
 
 | Permutation | Where the setup already is |
 |---|---|
 | **Multicurrency commitments** | All 6 commit SKUs (`QB-CMT-TKN-FLAT/EACH/TIER/BND`, `QB-QTY-CMT`, `QB-MTY-CMT`) carry `PricebookEntry` rows in **7/7** currencies. Build is complete; only USD/GBP/AUD have been exercised at runtime. Only the 4 token SKUs can demo consumption: `QB-QTY-CMT` and `QB-MTY-CMT` sell but never rate (scenario 9) |
+| **Binding target types `Contract` / `Custom`** (a wallet per contract, or per tenant) | Scenario 10 with a `Contract` or `BindingObjectCustomExt` record id as the `--binding-target`. One `QB-DB` on each rated 625.00 USD on the standard profile (600.00 storage + 25.00 CPU), 264, 2026-12-24; two assets sharing one was run only on an account. No design-time row is needed, a product can carry only one, and the platform writes the target's rates itself. A fresh org has no `BindingObjectCustomExt`, so create one named after the tenant first |
 
 ### Built and silently active — never isolated or asserted
 
 | Permutation | State |
 |---|---|
-| **Rollover and renewal policies** | Not merely present — **wired to all 12 `ProductUsageGrant` rows**, in the data and in the org (`QB-DB-ROLLOVER`: rollover allowed, no max count; `QB-DB-REFRESH`: renewal every 1 month). They were attached during **every one of the nine scenarios**. Nothing asserts them, so whether rollover or renewal actually *fired* is unknown |
+| **Rollover and renewal policies** | Not merely present — **wired to all 12 `ProductUsageGrant` rows**, in the data and in the org (`QB-DB-ROLLOVER`: rollover allowed, no max count; `QB-DB-REFRESH`: renewal every 1 month). They were attached during **every one of these scenarios**. Nothing asserts them, so whether rollover or renewal actually *fired* is unknown |
 
 ### Exercised end-to-end, with a known-wrong result
 
@@ -324,7 +351,6 @@ than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and 
 
 | Permutation | Note |
 |---|---|
-| Binding target types `Account` / `Contract` / `Custom` | No **QuantumBit** `UsagePrdGrantBindingPolicy` row uses them. The `q3` plan does ship one `Custom` example (`API Access Premium` / `CLOUD001-2`), so there is a shape to copy — but it is not a QB capability, and `Custom` additionally needs `BindingObjectCustomExt` records, which **no plan in this repo seeds**. The quote-line UI offers all four target types regardless of the product's design-time policy, so this is a trap as well as a gap — under investigation |
 | One commitment → multiple anchors | The object model allows it — `UsageCmtAssetRelatedObj` has no uniqueness on either FK — but **the shipped CLI cannot produce it**: every `build_quote_to_asset.py` run sells and assetizes a *new* commitment before `link_commitment()` binds it, so running it twice yields two commitments with one anchor each. Needs either a second `UsageCmtAssetRelatedObj` row inserted directly or a `--link-existing-commitment` mode. How the platform pools across anchors is the real unknown |
 | Proration | Mid-period amendment cutting a bucket's validity |
 | Amend / renew / cancel | Lifecycle against a live commitment |

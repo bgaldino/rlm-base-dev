@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.2.0"
+  version: "2.3.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -20,10 +20,8 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
-Use this skill when work involves **metered/consumption products**: building assets
-that carry usage entitlements, recording usage, driving rating and drawdown,
-verifying the result, or resetting it, for the QuantumBit consumption demo and
-the general usage model behind it.
+Covers **metered/consumption products**: the QuantumBit consumption demo and the usage
+model behind it.
 
 The defining hazard of this domain: **almost every mistake is silent.** A wrong
 ordering does not error — it produces a rated summary of zero, or a plausible price
@@ -100,6 +98,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 | Add or change a commitment / pack / grant product | Yes | Check the PURP shape rule first. |
 | Verify a consumption build, add an invariant | Yes | See [verification.md](references/verification.md). |
 | Set up usage resources, units, policies, grants (Help-grounded) | Yes | See [usage-setup.md](references/usage-setup.md). |
+| Share a grant across assets, or bind to an account, contract or tenant | Yes | See [binding-targets.md](references/binding-targets.md). |
 | Choose or configure rate cards, tiers, rating procedures | No | Use [`rate-management`](../rate-management/SKILL.md). |
 | Reset an org or account holding usage data | Yes | Convergent teardown, below. |
 | Understand a usage object's fields/relationships | Partly | Object reference is `revenue-cloud-data-model/references/domains/usage.md`. |
@@ -123,10 +122,8 @@ verify              → amount = qty × rate, commitment before grant
 
 Usage needs an asset carrying entitlements, and the interesting cases are
 **backdated** so a period has closed. `scripts/build_quote_to_asset.py` produces that
-state reproducibly. Read the sub-file before touching quote creation — it records
-which v67.0 endpoints are gone and the billing-frequency rule for TermDefined lines
-([billing-setup](../billing-setup/SKILL.md) item 3). Use Place, as the script
-does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
+state reproducibly. Read the sub-file before touching quote creation. Use Place, as
+the script does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
 
 ### 2. Record usage
 
@@ -289,8 +286,8 @@ write below, as `N0`.
 - **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
   itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
   and run `python scripts/qb_usage.py report --org <sf_alias_or_username>` (it lists the entitlement buckets).
-  Expect exactly one anchor asset per requested account and SKU (a second means a leftover
-  asset) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
+  Expect exactly one anchor asset per requested account and SKU (a second is a leftover unless
+  `--allow-existing-asset` made it) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
   in [verification.md](references/verification.md).
 - **Record usage** (`consumeUsageProfile.apex`). Wait for: none (synchronous). Read the script's
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
@@ -302,7 +299,7 @@ write below, as `N0`.
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
   ([verification.md](references/verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
   to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
-  and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
+  and every row with overage has `TotalAmount` = `OverageQuantity x NetUnitRate`. Read its `NOT CHECKED` lines too. It is scoped to the binding targets of QuantumBit assets and
   that window; rows outside both are not checked.
 - **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run while the log shows `STOPPED EARLY` (the DML row budget was spent), at most about 5 times. Read
   the `CLEAR: remaining` debug line, or `SELECT COUNT()` on `TransactionJournal`, `UsageSummary` and
