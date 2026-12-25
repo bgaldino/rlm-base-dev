@@ -38,6 +38,7 @@ check = harness.check
 spec = importlib.util.spec_from_file_location("qb_usage", REPO / "scripts/qb_usage.py")
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
+real_sf_rows = qb.sf_rows     # run() puts a fake in its place
 
 TERMINAL = ("Completed", "Failed", "Canceled", "CompletedWithFailures")
 
@@ -735,5 +736,25 @@ code, out, err, fake, sf = run_with_real_check([], ACTIVE)
 check("a class the read does not find: exit 3, its sentence, no Apex",
       code == 3 and fake.apex_runs == 0 and "no Apex class RLM_UsageOrchestrationController" in out
       and "Nothing was started." in out, f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
+print("the read behind the stall report: a refused query is a failure, not an empty answer")
+
+
+def read_rows(payload, returncode):
+    """The real sf_rows, with only the sf CLI (subprocess.run) faked."""
+    real_run = subprocess.run
+    subprocess.run = lambda *a, **k: types.SimpleNamespace(
+        stdout=json.dumps(payload), stderr="", returncode=returncode)
+    try:
+        return real_sf_rows("an-org", "SELECT Id FROM FlowInterview")
+    finally:
+        subprocess.run = real_run
+
+
+rows, why = read_rows({"status": 1, "message": "sObject type 'FlowInterview' is not supported."}, 1)
+check("a refused query returns its message", rows == [] and "is not supported" in (why or ""),
+      f"rows={rows} why={why}")
+rows, why = read_rows({"status": 0, "result": {"records": [], "totalSize": 0}}, 0)
+check("an empty answer returns no message", rows == [] and why is None, f"rows={rows} why={why}")
 
 sys.exit(harness.finish())

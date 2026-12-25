@@ -182,8 +182,10 @@ re-running it every interval would keep the chain busy and never let it settle.
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
 > So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
-> failed run — it means *come back and check*, which is why it is not `0`. The contract is
-> stated at the top of `scripts/qb_usage.py`.
+> failed run — it means *come back and check*, which is why it is not `0`. One exception: a
+> traceback that names `ApexRunError` also exits `1`. A read or an Apex run failed (a lost
+> connection, an expired login), so read that error first. The contract is stated at the top
+> of `scripts/qb_usage.py`.
 >
 > The jobs it waits on are `Create_Liable_Summary_v4`, `Create_Usage_Summary_v4`, and
 > `Create Ratable Summary For …`. **Those names are `_v4` on 264 — the `_v3` names are not

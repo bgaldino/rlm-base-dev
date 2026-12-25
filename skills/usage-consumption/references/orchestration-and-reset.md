@@ -2,7 +2,7 @@
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged, except the text on exits `2` and `3` and the wait.
+usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 

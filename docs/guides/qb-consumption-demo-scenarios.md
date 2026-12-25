@@ -48,8 +48,8 @@ and is not a result you can trust.
 
 ### 3. Orchestration needs several passes
 
-Pass 1 seeds the empty summaries; a later pass aggregates the journals and rates
-them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
+Rating is asynchronous: the first pass starts a chain of jobs and returns long before they
+have summarised the journals and rated them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
 repeatedly. `python scripts/qb_usage.py orchestrate --org <alias>` does the loop. In a loop of
 your own, a pending count that does not fall is not the end: the journals clear only when a job
 that takes minutes is nearly done, so also check that no `BatchJob` is running

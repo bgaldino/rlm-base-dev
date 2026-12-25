@@ -50,7 +50,9 @@ Exit codes (orchestrate):
        started. Checked by two reads before any Apex is sent
        (scripts/usage_tools_check.py). A read that fails, or a flow with no active
        version, is reported and does not stop the command
-A failed Apex run raises ApexRunError rather than being reported as success.
+A failed Apex run, or a failed count of the journals or the jobs, raises ApexRunError
+rather than being reported as success. Python then exits 1 too, with a traceback and no
+"not ready" line: read the error before you run the command again.
 """
 import argparse
 import datetime
@@ -468,8 +470,8 @@ def cmd_report(args):
         else:
             print("    (none — orchestration may still be running, or the journals stranded)")
 
-    # A stranded journal is the signature of a period that closed before the usage
-    # was recorded. It never recovers, so surface it prominently.
+    # A journal still pending after orchestration usually means a period that closed
+    # before the usage was recorded, and that never recovers, so surface it prominently.
     # Scoped to UsageManagement: the other UsageType is Billing, and a pending
     # billing journal has nothing to do with usage rating -- counting it here
     # reports a healthy usage run as stranded.
@@ -722,10 +724,11 @@ def cmd_orchestrate(args):
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
         # One pass is not enough: it returns long before the jobs it starts are done. (On
-        # the seven runs measured on 2026-12-24 and 25, pass 1's own chain aggregated the
-        # journals; the later passes only repeated Create Empty Summaries. That is two orgs
-        # and 2 to 11 journals, not proof that a later pass is never needed. By the time a
-        # stall is reported three passes have run and their jobs have ended.)
+        # the seven runs whose job times were compared, 2026-12-24 and 25, pass 1's own
+        # chain aggregated the journals; the later passes only repeated Create Empty
+        # Summaries. That is two orgs and 2 to 11 journals, not proof that a later pass is
+        # never needed. By the time a stall is reported three passes have run and their
+        # jobs have ended.)
         #
         # Once a pass has left no journal pending, STOP re-running orchestration
         # and only poll the rating jobs. Each startOrchestration call starts the DPE
