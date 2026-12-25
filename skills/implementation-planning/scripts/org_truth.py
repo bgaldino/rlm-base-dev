@@ -167,7 +167,7 @@ def _key(value, what):
 
 
 def sec_org(org):
-    row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
+    row = query(org, "SELECT Id, Name, IsSandbox, CreatedDate FROM Organization")[0]
     try:
         row["latestApiVersion"] = latest_api_version(org)
     except RuntimeError as exc:
@@ -253,10 +253,9 @@ def sec_search_index(org):
                 raise RuntimeError(f"index log is not an object: {str(index_logs)[:200]}")
             # A build can finish on a snapshot that is not active yet, so completed builds are read
             # from every snapshot that is not expired (as check_search_index_readiness does).
-            if snap["activationStatus"] != "EXPIRED":
-                returned += len(index_logs)
-                capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
-                logs.extend(index_logs)
+            returned += len(index_logs)
+            capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
+            logs.extend(index_logs)
     done = []
     for log in logs:
         if not isinstance(log.get("indexBuildStatus"), str):
