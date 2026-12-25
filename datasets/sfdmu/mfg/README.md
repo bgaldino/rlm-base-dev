@@ -86,7 +86,9 @@ posting rules Inactive again. The exceptions:
 - **Tax and billing setup:** the legal entity, tax engine, tax and billing policies, treatments, treatment items and payment terms are
   created once. Later loads update only policies, treatments and treatment items that are still Draft.
 - **Units of measure** are created once, so a reload never changes one.
-- **Records of your own:** none is deleted. `mfg-pricing` matches entries of the standard price book only, so prices in your own price
+- **Pricing teardown:** `delete_quantumbit_pricing_data` and `delete_q3_pricing_data` delete the prices of every data set, these too. Run
+  `insert_mfg_pricing_data` after the other pricing loads.
+- **Records of your own:** a load deletes none. `mfg-pricing` matches entries of the standard price book only, so prices in your own price
   books stay as they are.
 - **Fallout and jeopardy rules:** `mfg-dro` matches them on `Name`, an auto-number, as `qb-dro` does. In an org that already had such
   rules, or had numbered some and deleted them, a load can overwrite one of yours or add its own again. That case has not been run.
