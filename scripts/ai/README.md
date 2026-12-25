@@ -125,7 +125,8 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   (right after `path`, copied from the SKILL.md `metadata:` map; removed when the skill has
   none), and its `sub_skills` (every other `.md` in the folder that git tracks or would add,
   minus `auto_generated_subfiles`). Listed files keep their order, new files follow in path
-  order, and a listed file inside the folder is dropped only when it is gone. A new
+  order, and a listed file inside the folder is dropped only when it is gone (a declaring
+  skill's `references/org-needs.md` is listed before the run writes it). A new
   skill's entry takes its `purpose` from the SKILL.md `description`. `related_skills`
   lists, sorted, the other skills its SKILL.md or sub-files link to: a Markdown link
   outside code and comments (read as `analyze_agent_tooling.py`'s link check reads
@@ -156,20 +157,26 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   double-quoted value may escape only `"` and `\` (as `\"` and `\\`), with nothing after the
   closing quote. Missing or unknown metadata, an
   undecodable value, or a missing or repeated marker is reported and nothing is written.
-  Bytes outside the markers are kept.
+  Bytes outside the markers are kept. In a `SKILL.md` a marker quoted inside a code fence is
+  an example; in `AGENTS.md` and the router every line counts, so a quoted copy is refused
+  as a repeated marker.
 
 - **Org needs:** a skill's optional `org_needs` metadata key names what an org must hold
   before the skill's commands and scripts run: ids from `config/org_needs.json`,
   comma-separated with no spaces, or `"none"`. The generator copies the key into the manifest
-  entry and writes a block right after the skill's Needs region, between
-  `<!-- BEGIN GENERATED: org needs -->` and `<!-- END GENERATED: org needs -->`: each need's
-  title, its queries, what they return when the need is met and where it comes from, then what
-  to do when one is not met. `"none"`, or no key, means no block. Reported, with nothing
+  entry, writes the skill's `references/org-needs.md` whole (each need's title, its queries,
+  what they return when the need is met and where it comes from, then what to do when one is
+  not met) and lists it under the entry's `sub_skills`, and ends the skill's Needs region
+  with one **Org needs** line that points to the file. `"none"`, or no key, means no file and
+  no line. Reported, with nothing
   written: a malformed value (empty, `none` beside an id, a repeated id, a space), an id the
   registry does not define, a registry need no skill names, a registry file that is not
   `{"version": 1, "needs": {...}}`, writes a key twice or holds text that is not valid UTF-8
-  (an unpaired surrogate escape), a malformed entry, a skill with
-  only one org needs marker, a repeated one or the two out of order, a `from` folder that
+  (an unpaired surrogate escape), a malformed entry, a `references/org-needs.md` the
+  generator did not write (one that does not open with a `# ` heading, a blank line and an
+  org needs BEGIN marker; nothing below the third line is read) or one in a skill that declares
+  no need, a `SKILL.md` that still
+  holds an org needs marker, a `from` folder that
   does not hold the file the item's type maps to (for a record, a row of `<sobject>.csv` with
   those values), and a `scratch_feature` that no org definition under `orgs/` lists. The
   registry names no build flag. The rules for what is a need are in

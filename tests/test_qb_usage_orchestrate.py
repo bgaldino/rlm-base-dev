@@ -242,8 +242,8 @@ check("and sends no Apex and reads no journal",
 print("the check itself: scripts/usage_tools_check.py")
 from scripts import usage_tools_check as needs  # noqa: E402
 
-# The queries a skill's Org needs block prints for the `usage-tools` need, built by the
-# generator from the registry, so the check and the block cannot drift apart unnoticed.
+# The queries a skill's `references/org-needs.md` lists for the `usage-tools` need, built by the
+# generator from the registry, so the check and the file cannot drift apart unnoticed.
 gen_spec = importlib.util.spec_from_file_location(
     "generate_skill_manifest", REPO / "scripts/ai/generate_skill_manifest.py")
 gen = importlib.util.module_from_spec(gen_spec)
@@ -303,7 +303,7 @@ check("two reads, each a plain `sf data query` against the org given, as JSON",
       [c[:4] for c in sf.commands] == [["sf", "data", "query", "-q"]] * 2
       and all(c[5:] == ["--target-org", "an-org", "--json"] for c in sf.commands),
       str(sf.commands))
-check("the queries are the ones the Org needs block prints",
+check("the queries are the ones the org needs file lists",
       len(PRINTED) == 2 and [c[4] for c in sf.commands] == PRINTED,
       f"{[c[4] for c in sf.commands]}\n{PRINTED}")
 check("the caller's environment reaches both reads", sf.envs == [{"A": "b"}] * 2, str(sf.envs))

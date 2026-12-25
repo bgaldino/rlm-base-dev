@@ -14,7 +14,7 @@ follows: every SKILL.md needs `## Validation Checks`, and an `### Org read-back`
 inside it exactly when its metadata sets `writes_org: "true"`. The door metadata and the
 Needs line come next. The last groups pin org needs: the `org_needs` key, the registry in
 config/org_needs.json (its shape, and that each thing it names comes from where it says),
-and the generated block.
+and the generated file with the line that points to it.
 
 Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no network)
 """
@@ -1789,66 +1789,255 @@ def block_tree(root, declared='"lic,tools,data"', body=None):
         index_write(root, "skills/s/SKILL.md", head + body + CHECKS)
 
 
-def test_org_needs_block():
+ORG_FILE = "skills/s/references/org-needs.md"
+POINTED = (f"{gen.NEEDS_BEGIN}\n{NEEDS_WS}\n\n**Org needs:** run the queries in "
+           f"[org-needs.md](references/org-needs.md) before the first command.\n{gen.NEEDS_END}\n")
+
+
+def test_org_needs_file():
     with TemporaryDirectory() as root:
         block_tree(root, body="# S\n\nIntro.\n")
         without = skill_text(root)
         code, out = index_run("--root", root)
         text = skill_text(root)
-        region = text[text.index(gen.ORG_NEEDS_BEGIN):text.index(gen.ORG_NEEDS_END)].split("\n")
-        check("the run succeeds and says which file changed",
-              code == 0 and "skills/s/SKILL.md: Needs line or org needs block updated" in out, out)
-        check("the block sits right after the Needs region, one blank line on each side",
-              f"{gen.NEEDS_END}\n\n{gen.ORG_NEEDS_BEGIN}\n**Org needs.** " in text
-              and f"{gen.ORG_NEEDS_END}\n\nIntro.\n" in text, text)
+        lines = index_read(root, ORG_FILE).split("\n")
+        check("the run succeeds and says which files changed",
+              code == 0 and "skills/s/SKILL.md: Needs region updated" in out
+              and f"{ORG_FILE}: org needs file updated" in out, out)
+        check("the body gets one pointer line, inside the Needs region after a blank line, and "
+              "nothing else",
+              text == without.replace("# S\n", f"# S\n\n{POINTED}"), text)
+        check("the pointer is a link a client can follow from the skill's folder",
+              "](references/org-needs.md)" in text and Path(root, ORG_FILE).is_file())
+        check("the file is a heading, then the block between its markers, and ends with a newline",
+              lines[:3] == ["# Org needs", "", gen.ORG_NEEDS_BEGIN]
+              and lines[-2:] == [gen.ORG_NEEDS_END, ""]
+              and lines[3].startswith("This skill's commands and scripts read, call or depend"),
+              "\n".join(lines))
         check("one row per need in the order declared; one query per named type, in the order "
               "first seen; several names share an IN list",
-              region[3:-3] == ["| Need | Query | When present | Where it comes from |",
-                               "|---|---|---|---|", *BLOCK_ROWS], "\n".join(region))
+              lines[5:-4] == ["| Need | Query | When present | Where it comes from |",
+                              "|---|---|---|---|", *BLOCK_ROWS], "\n".join(lines))
         check("it ends with what to do when a need is not met, and what a met need proves",
-              region[-2].startswith("Fewer rows than shown, or `IsActive` false: the need is not met.")
-              and "A query that fails: could not tell" in region[-2]
-              and region[-2].endswith("not that the skill will work."), region[-2])
+              lines[-3].startswith("Fewer rows than shown, or `IsActive` false: the need is not met.")
+              and "A query that fails: could not tell" in lines[-3]
+              and lines[-3].endswith("not that the skill will work."), lines[-3])
         check("it stays clear of the phrases a Needs line uses for doors",
-              not any(word in "\n".join(region) for word in ("To run every step",
-                                                             "To read and plan")), region)
+              not any(word in "\n".join(lines) for word in ("To run every step",
+                                                            "To read and plan")), lines)
         check("only the row of a derived need says it was not measured",
-              [row.split(" | ")[2].endswith("; not measured on an org") for row in region[5:8]]
-              == [False, False, True], region[5:8])
+              [row.split(" | ")[2].endswith("; not measured on an org") for row in lines[7:10]]
+              == [False, False, True], lines[7:10])
+        manifest = index_read(root, ".claude/skill-manifest.yml")
         check("the manifest entry carries the key after the doors",
-              '      full_doors: "workstation"\n      org_needs: "lic,tools,data"\n'
-              in index_read(root, ".claude/skill-manifest.yml"),
-              index_read(root, ".claude/skill-manifest.yml"))
+              '      full_doors: "workstation"\n      org_needs: "lic,tools,data"\n' in manifest,
+              manifest)
+        check("and lists the file as a sub-file in the run that writes it",
+              f"      sub_skills:\n        - {ORG_FILE}\n" in manifest, manifest)
         check("a second run changes nothing", index_run("--root", root)[0] == 0
-              and skill_text(root) == text and index_run("--check", "--root", root)[0] == 0)
+              and skill_text(root) == text and index_read(root, ORG_FILE) == "\n".join(lines)
+              and index_read(root, ".claude/skill-manifest.yml") == manifest
+              and index_run("--check", "--root", root)[0] == 0)
 
-        index_write(root, "skills/s/SKILL.md", text.replace("'RLM_A','RLM_B'", "'RLM_OLD'"))
+        index_write(root, ORG_FILE, "\n".join(lines).replace("'RLM_A','RLM_B'", "'RLM_OLD'"))
         code, out = index_run("--check", "--root", root)
-        check("--check reports a block that was edited by hand", code == 1
-              and "org needs block is out of date" in out and "+| the usage helpers" in out, out)
+        check("--check reports a file that was edited by hand", code == 1
+              and f"{ORG_FILE}: org needs file is out of date" in out
+              and "+| the usage helpers" in out, out)
         check("and a run puts it back", index_run("--root", root)[0] == 0
-              and skill_text(root) == text)
+              and index_read(root, ORG_FILE) == "\n".join(lines))
+        index_write(root, "skills/s/SKILL.md", text.replace("**Org needs:** run", "**Org needs:** skip"))
+        code, out = index_run("--check", "--root", root)
+        check("--check reports a pointer that was edited by hand, and a run puts it back",
+              code == 1 and "skills/s/SKILL.md: Needs region is out of date" in out
+              and index_run("--root", root)[0] == 0 and skill_text(root) == text, out)
+
+        os.remove(Path(root, ORG_FILE))
+        code, out = index_run("--check", "--root", root)
+        check("--check reports a file that is gone, and the manifest still lists it where it was",
+              code == 1 and f"{ORG_FILE}: org needs file is out of date" in out
+              and "skill list is out of date" not in out, out)
+        check("and a run writes it again", index_run("--root", root)[0] == 0
+              and index_read(root, ORG_FILE) == "\n".join(lines)
+              and index_read(root, ".claude/skill-manifest.yml") == manifest)
 
         index_write(root, "skills/s/SKILL.md", text.replace('"lic,tools,data"', '"none"'))
         code, out = index_run("--root", root)
         check("a skill that stops naming its needs leaves them unnamed, which is refused",
-              code == 1 and "named by no skill" in out and gen.ORG_NEEDS_BEGIN in skill_text(root),
+              code == 1 and "named by no skill" in out and skill_text(root).count(POINTED) == 1,
               out)
         index_write(root, gen.ORG_NEEDS, '{"version": 1, "needs": {}}')
+        before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
         code, out = index_run("--root", root)
-        check('"none" removes the block and the blank line before it, and reaches the manifest',
+        check('with "none" the file it left behind is refused by path, and nothing is written: '
+              "the generator deletes nothing",
+              code == 1 and f"[ERROR] {ORG_FILE}: this skill declares no org need" in out
+              and "delete it" in out and Path(root, ORG_FILE).is_file()
+              and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
+              out)
+        os.remove(Path(root, ORG_FILE))
+        code, out = index_run("--root", root)
+        manifest = index_read(root, ".claude/skill-manifest.yml")
+        check('once it is deleted, "none" takes the pointer out of the Needs region and the file '
+              "out of the manifest, and reaches the manifest",
               code == 0 and skill_text(root)
               == without.replace('"lic,tools,data"', '"none"').replace(
                   "# S\n", f"# S\n\n{gen.NEEDS_BEGIN}\n{NEEDS_WS}\n{gen.NEEDS_END}\n")
-              and '      org_needs: "none"\n' in index_read(root, ".claude/skill-manifest.yml"),
-              skill_text(root))
+              and '      org_needs: "none"\n' in manifest and "org-needs.md" not in manifest,
+              skill_text(root) + manifest)
         index_write(root, "skills/s/SKILL.md", "\n".join(
             line for line in text.split("\n") if not line.startswith("  org_needs:")))
         os.remove(Path(root, gen.ORG_NEEDS))
         code, out = index_run("--root", root)
-        check("dropping the key removes the block and the manifest field",
-              code == 0 and gen.ORG_NEEDS_BEGIN not in skill_text(root)
+        check("dropping the key removes the pointer and the manifest field",
+              code == 0 and "**Org needs:**" not in skill_text(root)
+              and not Path(root, ORG_FILE).exists()
               and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        index_write(root, "skills/s/references/other.md", "other\n")
+        index_write(root, "skills/s/references/zebra.md", "[zed](../../zed/SKILL.md)\n")
+        index_skill(root, "zed", ['area: "knowledge"', 'title: "Z"', 'router: "R"'])
+        code, out = index_run("--root", root)
+        manifest = index_read(root, ".claude/skill-manifest.yml")
+        check("the file is listed in path order among the skill's other sub-files, and the links "
+              "of those still count",
+              code == 0 and "        - skills/s/references/org-needs.md\n"
+              "        - skills/s/references/other.md\n        - skills/s/references/zebra.md\n"
+              "      related_skills:\n        - zed\n" in manifest, out + manifest)
+        os.remove(Path(root, ORG_FILE))
+        code, out = index_run("--check", "--root", root)
+        check("with the file gone the manifest still lists it first, where it was: only the "
+              "file is out of date",
+              code == 1 and f"{ORG_FILE}: org needs file is out of date" in out
+              and "skill list is out of date" not in out, out)
+        check("and a run writes the file and leaves the manifest as it was",
+              index_run("--root", root)[0] == 0 and Path(root, ORG_FILE).is_file()
+              and index_read(root, ".claude/skill-manifest.yml") == manifest)
+        listed = "      sub_skills:\n        - skills/s/references/org-needs.md\n"
+        index_write(root, ".claude/skill-manifest.yml", manifest.replace(
+            listed, listed.replace("sub_skills", "auto_generated_subfiles") + "      sub_skills:\n"))
+        code, out = index_run("--root", root)
+        manifest = index_read(root, ".claude/skill-manifest.yml")
+        check("an entry that lists the file as generated keeps it out of its sub-files",
+              code == 0 and "      auto_generated_subfiles:\n"
+              "        - skills/s/references/org-needs.md\n      sub_skills:\n"
+              "        - skills/s/references/other.md\n" in manifest
+              and manifest.count("org-needs.md") == 1
+              and index_run("--check", "--root", root)[0] == 0, out + manifest)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        notes = ("# My own notes on org needs\n\nThe generated file has a `<!-- BEGIN GENERATED: "
+                 "org needs -->` line.\n<!-- BEGIN GENERATED: org needs-summary -->\n")
+        index_write(root, ORG_FILE, notes)
+        before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        code, out = index_run("--root", root)
+        check("a file of that name the generator did not write is refused, not written over, "
+              "even when it names the marker inside a line or starts another marker with it",
+              code == 1 and f"[ERROR] {ORG_FILE}: is not a generated org needs file" in out
+              and "rename it" in out and index_read(root, ORG_FILE) == notes
+              and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
+              out)
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared=None)
+        index_write(root, ORG_FILE, "# My own notes on org needs\n")
+        code, out = index_run("--root", root)
+        check("and so is one in a skill with no org_needs key",
+              code == 1 and f"[ERROR] {ORG_FILE}: this skill declares no org need" in out, out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        index_write(root, ORG_FILE, "# Org needs\n\n<!-- BEGIN GENERATED: org needs (older "
+                                    "words) -->\nOLD\n<!-- END GENERATED: org needs -->\n")
+        code, out = index_run("--root", root)
+        check("a file whose BEGIN marker has other words is still the generator's, and is "
+              "rewritten",
+              code == 0 and "OLD" not in index_read(root, ORG_FILE)
+              and gen.ORG_NEEDS_BEGIN in index_read(root, ORG_FILE), out)
+    bare = "<!-- BEGIN GENERATED: org needs -->"
+    for label, notes in {
+            "in a backtick fence": f"# Mine\n\n```\n{bare}\nexample\n{gen.ORG_NEEDS_END}\n```\n",
+            "in a tilde fence": f"# Mine\n\n~~~text\n{gen.ORG_NEEDS_BEGIN}\n~~~\n\nMy notes.\n",
+            "in a longer fence that holds a shorter one":
+                f"# Mine\n\n````\n```\n{bare}\n```\n````\n",
+            "in a fence under a list item": f"# Mine\n\n- Like this:\n\n  ```\n{bare}\n  ```\n",
+            "in a fence whose closer a looser reader would see early":
+                f"# Mine\n\n```\n \t```\n{bare}\n```\n",
+            "in a fenced block that looks like front matter":
+                f"---\n\n```yaml\n---\nname: x\n---\n{bare}\n```\n",
+            "in a fence after a byte-order mark": f"\ufeff```\n{bare}\n```\n",
+            "in a fence after a lone carriage return": f"# Mine\n\ntext\r```\n{bare}\n```\n",
+            "in an HTML comment": f"# Mine\n\n<!--\n{bare}\n-->\n",
+            "on a line of its own, lower down": f"# Mine\n\nMy notes.\n\n{bare}\nx\n",
+            "on the third line with no heading above": f"Mine\n\n{bare}\n",
+            "on the second line": f"# Mine\n{bare}\n",
+            "on the third line with my own words after it": f"# Mine\n\n{bare} and my notes\n",
+            "on the third line with a comment of my own after it":
+                "# Mine\n\n<!-- BEGIN GENERATED: org needs (old) --> <!-- hand-kept (do not "
+                "regenerate) -->\nMy notes.\n",
+            "on the third line with a carriage return inside its brackets":
+                "# Mine\n\n<!-- BEGIN GENERATED: org needs (\r```\rx) -->\n```\n",
+            "on the third line under a second-level heading": f"## Mine\n\n{bare}\n",
+            "on the third line in a fence a lone carriage return opened on the first":
+                f"# Mine\r```\n\n{bare}\n```\n",
+            "after two line-separator characters, which are not line ends here":
+                f"# Mine\u2028\u2028{bare}\n",
+            "on the third line with text, not a blank line, above it": f"# Mine\nx\n{bare}\n",
+            }.items():
+        with TemporaryDirectory() as root:
+            block_tree(root, declared='"data"')
+            index_write(root, ORG_FILE, notes)
+            before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+            code, out = index_run("--root", root)
+            check(f"a person's file with the marker {label} is refused and left byte for byte",
+                  code == 1 and f"[ERROR] {ORG_FILE}: is not a generated org needs file" in out
+                  and index_read(root, ORG_FILE) == notes
+                  and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
+                  out)
+    for label, opening in {"the generator's own heading": "# Org needs\n\n",
+                           "another heading, in a CRLF copy": "# Was renamed\r\n\r\n"}.items():
+        with TemporaryDirectory() as root:
+            block_tree(root, declared='"data"')
+            eol = "\r\n" if "\r" in opening else "\n"
+            index_write(root, ORG_FILE, f"{opening}{bare}{eol}OLD and hand notes{eol}")
+            code, out = index_run("--root", root)
+            check(f"a file that opens as a generated one does is the generator's, whatever "
+                  f"follows, and is rewritten whole: {label}",
+                  code == 0 and index_read(root, ORG_FILE).split("\n")[:3]
+                  == ["# Org needs", "", gen.ORG_NEEDS_BEGIN]
+                  and "OLD" not in index_read(root, ORG_FILE)
+                  and index_run("--check", "--root", root)[0] == 0, out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        index_run("--root", root)
+        router = index_read(root, "skills/README.md")
+        index_write(root, "skills/README.md", f"```\n{gen.BEGIN}\n{gen.END}\n```\n\n" + router)
+        before = index_read(root, "skills/README.md")
+        code, out = index_run("--root", root)
+        check("in an index file every line counts: a fenced copy of the markers is refused as "
+              "a repeat, and nothing is written",
+              code == 1 and "skills/README.md: needs exactly one" in out
+              and "(found 2 and 2)" in out and index_read(root, "skills/README.md") == before,
+              out)
+    with TemporaryDirectory() as root:
+        block_tree(root, declared='"data"')
+        Path(root, ORG_FILE).mkdir(parents=True)
+        before = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
+        code, out = index_run("--root", root)
+        check("a path of that name that cannot be read as a file is reported, not taken as "
+              "missing, and nothing is written",
+              code == 1 and f"[ERROR] {ORG_FILE}: cannot be read" in out
+              and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
+              out)
+    with TemporaryDirectory() as root:
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", root], check=True, env=env)
+        block_tree(root, declared='"data"')
+        code, out = index_run("--root", root)
+        check("inside a git work tree one run writes the file and lists it, and a check is clean",
+              code == 0 and Path(root, ORG_FILE).is_file()
+              and f"        - {ORG_FILE}\n" in index_read(root, ".claude/skill-manifest.yml")
+              and index_run("--check", "--root", root)[0] == 0, out)
 
 
 def test_org_needs_text_that_no_file_can_hold():
@@ -1913,9 +2102,10 @@ def test_writes_are_all_or_nothing():
         check("a file that cannot be staged stops the run, which says nothing was written",
               code == 1 and "[ERROR] Nothing written: no space left on device" in out
               and "updated" not in out and len(calls) == 2, out)
-        check("and the skill file and the manifest are as they were, with no temporary file left",
+        check("and the skill file and the manifest are as they were, with no temporary file and "
+              "no org needs file left",
               (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before
-              and leftovers(root) == [], leftovers(root))
+              and leftovers(root) == [] and not Path(root, ORG_FILE).exists(), leftovers(root))
         code, out = index_run("--root", root)
         after = skill_text(root), index_read(root, ".claude/skill-manifest.yml")
         check("the same run without the failure writes both, so the failed one had both to write",
@@ -1941,7 +2131,7 @@ def test_writes_are_all_or_nothing():
               "what was not, and does not say nothing was written",
               code == 1 and "Nothing written" not in out and "updated" not in out
               and "[ERROR] operation not permitted. Replaced: .claude/skill-manifest.yml. "
-                  "Not replaced: AGENTS.md, skills/README.md, skills/s/SKILL.md. " in out
+                  f"Not replaced: AGENTS.md, skills/README.md, skills/s/SKILL.md, {ORG_FILE}. " in out
               and "may be out of step until the next run" in out and len(moved) == 2, out)
         check("the first file is replaced, the second is as it was, neither is empty and no "
               "temporary file is left",
@@ -1949,69 +2139,86 @@ def test_writes_are_all_or_nothing():
               and leftovers(root) == [], leftovers(root))
         code, out = index_run("--root", root)
         check("the next run finishes it, and a check then finds every file current",
-              code == 0 and skill_text(root) == after[0]
+              code == 0 and skill_text(root) == after[0] and Path(root, ORG_FILE).is_file()
               and index_read(root, ".claude/skill-manifest.yml") == after[1]
               and index_run("--check", "--root", root)[0] == 0, out)
 
 
-def test_org_needs_region_edge_cases():
+def test_org_needs_edge_cases():
     markup = {**PLATFORM_NEED,
               "title": "a `tick`, <!-- a comment --> and <script>x</script>",
               "source": f"{gen.ORG_NEEDS_END} then {gen.NEEDS_BEGIN}"}
     with TemporaryDirectory() as root:
         org_tree(root, {"use": markup})
         code, _ = index_run("--root", root)
-        text = skill_text(root)
-        region = text[text.index(f"{gen.ORG_NEEDS_BEGIN}\n"):].split("\n")
+        lines = index_read(root, ORG_FILE).split("\n")
         check("markup and marker text in a title or source stay inside the need's one row",
-              code == 0 and region[5].startswith(f"| {markup['title']} | `SELECT ")
-              and region[5].endswith(f"| {markup['source']} |") and region[6] == ""
-              and region[8] == gen.ORG_NEEDS_END, "\n".join(region[:10]))
-        check("and a second run reads that block back and changes nothing",
-              index_run("--root", root)[0] == 0 and skill_text(root) == text)
+              code == 0 and lines[7].startswith(f"| {markup['title']} | `SELECT ")
+              and lines[7].endswith(f"| {markup['source']} |") and lines[8] == ""
+              and lines[10] == gen.ORG_NEEDS_END, "\n".join(lines))
+        check("and a second run reads that file back and changes nothing",
+              index_run("--root", root)[0] == 0
+              and index_read(root, ORG_FILE) == "\n".join(lines)
+              and index_run("--check", "--root", root)[0] == 0)
     with TemporaryDirectory() as root:
         block_tree(root, declared='"data"', body="# S\r\n\r\nIntro.\r\n")
         index_run("--root", root)
         text = skill_text(root)
-        check("a CRLF file gets a CRLF block",
-              f"{gen.NEEDS_END}\r\n\r\n{gen.ORG_NEEDS_BEGIN}\r\n**Org needs.**" in text
-              and f"work.\r\n{gen.ORG_NEEDS_END}\r\n\r\nIntro." in text
+        check("a CRLF file gets a CRLF pointer",
+              f"{gen.NEEDS_BEGIN}\r\n{NEEDS_WS}\r\n\r\n**Org needs:** run" in text
+              and f"first command.\r\n{gen.NEEDS_END}\r\n\r\nIntro." in text
               and "\n" not in text[text.index("# S"):text.index("Intro.")].replace("\r\n", ""),
               repr(text))
         check("and a second run changes nothing", index_run("--root", root)[0] == 0
               and skill_text(root) == text)
-    stale = f"{gen.ORG_NEEDS_BEGIN}\nSTALE-OLD\n{gen.ORG_NEEDS_END}\n"
     with TemporaryDirectory() as root:
-        block_tree(root, declared='"data"', body=f"# S\n\nIntro.\n\n{stale}\nMore.\n")
-        index_run("--root", root)
-        text = skill_text(root)
-        check("a region away from the Needs line is rewritten where it is",
-              "STALE-OLD" not in text and text.count(gen.ORG_NEEDS_BEGIN) == 1
-              and text.index("Intro.") < text.index(gen.ORG_NEEDS_BEGIN) < text.index("More."),
-              text)
+        index_tree(root, skills={})
+        index_skill(root, "s", ['area: "knowledge"', 'title: "S"', 'router: "R"', *DOORS_META,
+                                'org_needs: "use"'])
+        index_write(root, "unpackaged/post_x/classes/RLM_A.cls", "class RLM_A {}\n")
+        index_write(root, gen.ORG_NEEDS, json.dumps({"version": 1, "needs": {"use": GOOD_NEED}}))
+        check("a skill with no references folder is the test's starting point",
+              not Path(root, "skills/s/references").exists())
+        code, out = index_run("--root", root)
+        check("the run makes the folder its first reference file needs",
+              code == 0 and Path(root, ORG_FILE).is_file()
+              and index_run("--check", "--root", root)[0] == 0, out)
+    old_begin = "<!-- BEGIN GENERATED: org needs -->"
+    stale = f"{old_begin}\nSTALE-OLD\n{gen.ORG_NEEDS_END}\n"
     with TemporaryDirectory() as root:
-        example = f"```\n{gen.ORG_NEEDS_BEGIN}\nSTALE-EXAMPLE\n{gen.ORG_NEEDS_END}\n```\n"
+        example = f"```\n{stale}```\n"
         block_tree(root, declared='"data"', body=f"# S\n\nIntro.\n\n{example}")
-        index_run("--root", root)
-        text = skill_text(root)
-        check("markers inside a code fence are an example, not the region",
-              example in text and text.count(gen.ORG_NEEDS_BEGIN) == 2
-              and text.index("**Org needs.**") < text.index("Intro."), text)
+        code, out = index_run("--root", root)
+        check("org needs markers inside a code fence are an example, and the run goes ahead",
+              code == 0 and example in skill_text(root) and Path(root, ORG_FILE).is_file(), out)
+    for label, quoted in {
+            "in an indented code block": f"    {old_begin}\n    {gen.ORG_NEEDS_END}\n",
+            "in a code span": f"The old `{old_begin}` line.\n",
+            "as the start of another marker's name": "<!-- BEGIN GENERATED: org needs-summary -->\n"
+            }.items():
+        with TemporaryDirectory() as root:
+            block_tree(root, declared='"data"', body=f"# S\n\nIntro.\n\n{quoted}")
+            code, out = index_run("--root", root)
+            check(f"a marker that is not a whole line from the first column is text: {label}",
+                  code == 0 and quoted in skill_text(root), out)
     for label, body in {
-            "a begin marker with no end": f"# S\n\n{gen.ORG_NEEDS_BEGIN}\n",
-            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n",
-            "a repeated region": f"# S\n\n{stale}{stale}",
-            "markers out of order": f"# S\n\n{gen.ORG_NEEDS_END}\n{gen.ORG_NEEDS_BEGIN}\n"}.items():
+            "the block the body used to hold": f"# S\n\n{stale}",
+            "today's begin marker": f"# S\n\n{gen.ORG_NEEDS_BEGIN}\nx\n{gen.ORG_NEEDS_END}\n",
+            "a begin marker with no end": f"# S\n\n{old_begin}\n",
+            "an end marker with no begin": f"# S\n\n{gen.ORG_NEEDS_END}\n"}.items():
         for declared in ('"data"', '"none"'):
             with TemporaryDirectory() as root:
                 block_tree(root, declared=declared, body=body)
                 before = skill_text(root)
                 code, out = index_run("--root", root)
-                check(f"refused, and nothing written: {label}, declaring {declared}",
-                      code == 1 and "org needs -->" in out and skill_text(root) == before, out)
+                check(f"a SKILL.md with an org needs marker is refused, and nothing written: "
+                      f"{label}, declaring {declared}",
+                      code == 1 and "skills/s/SKILL.md: holds an org needs marker" in out
+                      and "delete the lines" in out and skill_text(root) == before
+                      and not Path(root, ORG_FILE).exists(), out)
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=431)
+    harness = Harness("generate_skill_manifest", expected=473)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

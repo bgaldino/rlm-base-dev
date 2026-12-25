@@ -205,10 +205,10 @@ Python.
    step" with the missing parts named, not under out of reach. Other `partly` doors
    (`build`) count as closed for this sorting.
    A door is the setup a skill asks for, not what the org holds, and the router does not show
-   the second. Where a skill the person asks about has an **Org needs** block under its Needs
-   line, add, whichever way the skill sorts, that the steps that use what the block lists
-   need it to be in the org. This skill does not run the block's queries; `setup`'s closing
-   step says when to.
+   the second. Where a skill the person asks about has an **Org needs** line under its Needs
+   line, add, whichever way the skill sorts, that the steps that use what that skill's
+   `references/org-needs.md` lists need it to be in the org. This skill does not run its
+   queries; `setup`'s closing step says when to.
 3. Keep the answer short: doors, what they unlock, and the one next step per closed door.
    For a `partly` `workstation`, say which parts are present and which are missing.
 

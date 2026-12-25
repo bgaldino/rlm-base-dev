@@ -20,7 +20,9 @@ This script owns the first part and never touches the second:
     - `sub_skills`: every other `.md` file in the folder, at any depth, except the ones
       the entry lists under `auto_generated_subfiles`. Files already listed keep their
       place; new ones are added in path order; a listed file inside the folder is dropped
-      only when it no longer exists or is listed as generated.
+      only when it no longer exists or is listed as generated. The `references/org-needs.md`
+      of a skill that declares org needs is listed whether or not it is on disk yet,
+      because the same run writes it.
     - `related_skills`: the sorted ids of the other skills that the SKILL.md or one of
       those sub-files links to. A link is a Markdown `[text](target)` or `[x]: target`
       outside code (fenced, indented, code spans) and HTML comments, read as
@@ -79,9 +81,10 @@ The router's Needs column shows `min_door \u2192 full_doors` (one door when they
 into the skill's manifest entry. A generated `**Needs:**` line sits between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` markers on the lines
 after the SKILL.md's first `# ` heading (inserted when absent, rewritten when it differs).
-A heading-less SKILL.md, or one with only one marker, is refused. The heading, the markers
-and the section headings below are all read through `_content_lines`, so a code fence or an
-HTML comment hides them alike.
+A heading-less SKILL.md, or one with only one marker, is refused. In a SKILL.md the heading,
+the section headings below and the markers are all read through `_content_lines`, so a code
+fence hides them alike, and an HTML comment hides a heading (a marker line ends in `-->`, so
+it closes a comment rather than sitting inside one).
 Values are read by the rules analyze_agent_tooling.py reads front matter with: double
 quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
 after the closing quote), single quotes double their quotes, and a plain value YAML would
@@ -122,13 +125,22 @@ provides, and then the need's basis must be `measured`. The registry names no bu
 which flags deploy a path is in `cumulusci.yml`. An unknown id, a need no skill names, a
 malformed entry and text that is not valid UTF-8 (an unpaired surrogate escape) are
 reported, and then nothing is written. A declaring skill gets a
-generated block right after its Needs region, between `<!-- BEGIN GENERATED: org needs -->`
-and `<!-- END GENERATED: org needs -->`: a table of each need's title, queries, what they
-return when the need is met and where it comes from, then what to do when one is not met.
-The row of a need whose basis is `derived` says its queries were not measured on an org.
-The block is complete without the registry. A skill that declares `"none"`, or drops the
-key, has no block (an existing one is removed). A skill with only one org needs marker, a
-repeated one or the two out of order is refused. The key is copied into the manifest entry.
+generated file, `references/org-needs.md` in its folder, written whole: a table of each
+need's title, queries, what they return when the need is met and where it comes from, then
+what to do when one is not met, between an org needs BEGIN marker and
+`<!-- END GENERATED: org needs -->`. The row of a need whose basis is `derived` says its
+queries were not measured on an org. The file is complete without the registry. The skill's
+body gets one line that points to it, inside the Needs region after the Needs line and a
+blank line, so the body pays for the pointer and not for the table. A skill that declares
+`"none"`, or has no key, gets neither. The file name is the generator's, and it writes the
+whole file, the heading included. A file there that does not open as its own files do (a
+`# ` heading, a blank line, then an org needs BEGIN marker as the third line) is refused
+(rename it): only those three lines decide, so nothing a person's notes quote further down,
+in a code fence or out of one, hands the file over. So is one in a skill that declares no
+need (delete it; the generator deletes nothing). A SKILL.md that still holds an org needs
+marker of its own, from when the table sat in the body, is refused: delete those lines.
+(There a marker counts when it is the whole line, from the first column, outside a code
+fence.) The key is copied into the manifest entry.
 
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
@@ -424,13 +436,14 @@ def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root:
                       ) -> list[str]:
     """The regenerated field. `head` is the existing field's (value, comment), else None.
 
-    A listed item inside the folder is dropped only when it is gone or is declared as
+    A listed item inside the folder is dropped only when it is gone (and is not one of
+    `on_disk`, which can hold a file this run is about to write) or is declared as
     generated; anything else listed (a .json, a directory, a path outside the folder) is
     kept, because the scan of `.md` files cannot prove it should not be there.
     """
     kept = [(value, line) for value, line in declared
             if not value.startswith(folder_prefix)
-            or ((root / value).exists() and value not in excluded)]
+            or (((root / value).exists() or value in on_disk) and value not in excluded)]
     seen = {value for value, _ in kept}
     new = [value for value in on_disk if value not in seen]
     unsafe = [value for value in new if not _SAFE_PLAIN.fullmatch(value)]
@@ -535,6 +548,15 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
     if "auto_generated_subfiles" in by_key:
         excluded = {v for v, _ in _list_values(entry, *by_key["auto_generated_subfiles"])}
     on_disk = _folder_files(root, skill_id, excluded, listed)
+    # A skill that declares org needs has a generated file the same run writes
+    # (render_indexes), so it is listed before it is on disk. It links to no skill, and
+    # may not be there to read.
+    generated = f"{SKILLS_DIR}/{skill_id}/{ORG_NEEDS_FILE}"
+    if (any(key == "org_needs" and value != "none" for key, value in wanted)
+            and generated not in excluded):
+        on_disk = sorted({*on_disk, generated})
+    else:
+        generated = None
     declared, head = [], None
     if "sub_skills" in by_key:
         declared = _list_values(entry, *by_key["sub_skills"])
@@ -547,7 +569,8 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
     elif new:
         anchor = next(by_key[key][1] for key in (*_SUB_SKILLS_AFTER, "id") if key in by_key)
         out[anchor:anchor] = new
-    return _place_related(out, related_skills(root, skill_id, on_disk, listed))
+    return _place_related(out, related_skills(
+        root, skill_id, [rel for rel in on_disk if rel != generated], listed))
 
 
 def _link_targets(text: str) -> list[str]:
@@ -938,7 +961,7 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
     Only the keys the indexes, the manifest's `version`, the section check
-    (`writes_org`, whose only value is "true") and the org needs block (`org_needs`) use are
+    (`writes_org`, whose only value is "true") and the org needs file (`org_needs`) use are
     decoded; others must
     still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
     line, for anything else.
@@ -993,8 +1016,20 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
 
 ORG_NEEDS = "config/org_needs.json"
 ORG_DEFINITIONS = "orgs"
-ORG_NEEDS_BEGIN = "<!-- BEGIN GENERATED: org needs -->"
+#: Where a declaring skill's generated file goes, inside its folder.
+ORG_NEEDS_FILE = "references/org-needs.md"
+ORG_NEEDS_BEGIN = ("<!-- BEGIN GENERATED: org needs (the whole file, by "
+                   "scripts/ai/generate_skill_manifest.py; edit the skill's org_needs key or "
+                   "config/org_needs.json) -->")
 ORG_NEEDS_END = "<!-- END GENERATED: org needs -->"
+#: A line that is an org needs BEGIN marker and nothing else: the one above however the
+#: words in its brackets change, and the bare one a SKILL.md body used to hold. The words
+#: hold no `>`, so the line is one comment with nothing after it, and no carriage return.
+#: `_is_org_needs_file` says what makes a file the generator's.
+_ORG_NEEDS_MARKER = re.compile(r"<!-- BEGIN GENERATED: org needs(?: \([^>\r]*\))? -->")
+#: The line a declaring skill's Needs region ends with.
+ORG_NEEDS_POINTER = (f"**Org needs:** run the queries in [org-needs.md]({ORG_NEEDS_FILE}) before "
+                     "the first command.")
 #: What the block calls this repository, before a need's `source` phrase and its paths.
 _PROJECT = "Revenue Cloud Base Foundations"
 _NEED_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -1011,9 +1046,9 @@ _NAMED = {
     "license": ("PermissionSetLicense", "DeveloperName", "DeveloperName", None),
 }
 LOOK_FOR_TYPES = (*_NAMED, "field", "record")
-_ORG_NEEDS_LEAD = ("**Org needs.** This skill's commands and scripts read, call or depend on each "
-                   "thing below, so check them before the first one runs. Each query is a read "
-                   "and runs with plain `sf data query` (no Tooling API flag).")
+_ORG_NEEDS_LEAD = ("This skill's commands and scripts read, call or depend on each thing below, "
+                   "so check them before the first one runs. Each query is a read and runs with "
+                   "plain `sf data query` (no Tooling API flag).")
 _ORG_NEEDS_CLOSE = ("Fewer rows than shown, or `IsActive` false: the need is not met. Say which "
                     "need and where it comes from, and do not run the steps that use it until "
                     "the person chooses. A query that fails: could not tell; say so, and do not "
@@ -1320,7 +1355,7 @@ def _need_queries(need: dict) -> list[tuple[str, str]]:
 
 
 def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
-    """The lines between a skill's org needs markers: one table row per declared need, then
+    """The lines between the org needs markers: one table row per declared need, then
     what to do when a need is not met. It names paths and scratch features, never a flag,
     and says so in the row of a need whose queries were not measured (basis `derived`)."""
     rows = []
@@ -1343,6 +1378,25 @@ def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
             + (_NOT_MEASURED if need["basis"] == "derived" else ""), origin)) + " |")
     return [_ORG_NEEDS_LEAD, "", "| Need | Query | When present | Where it comes from |",
             "|---|---|---|---|", *rows, "", _ORG_NEEDS_CLOSE]
+
+
+def _is_org_needs_file(text: str) -> bool:
+    """Whether `text` is a file the generator wrote, and so may write over: it opens as
+    `org_needs_file` writes one, with a `# ` heading, a blank line and an org needs BEGIN
+    marker as its third line. Nothing below the third line is read, and no Markdown is
+    parsed, so a marker a person's own notes quote (in a code fence, a comment, or plainly
+    further down) does not hand their file to the generator. A line ends at a line feed,
+    with or without a carriage return before it; a carriage return anywhere else in the
+    heading line is refused, since some readers would start a new line there."""
+    head = [line.removesuffix("\r") for line in text.split("\n")[:3]]
+    return (len(head) == 3 and head[0].startswith("# ") and "\r" not in head[0]
+            and head[1] == "" and _ORG_NEEDS_MARKER.fullmatch(head[2]) is not None)
+
+
+def org_needs_file(ids: tuple[str, ...], needs: dict[str, dict]) -> str:
+    """The whole text of a declaring skill's `references/org-needs.md`."""
+    return "\n".join(["# Org needs", "", ORG_NEEDS_BEGIN, *org_needs_block(ids, needs),
+                      ORG_NEEDS_END, ""])
 
 
 # A fence may sit in a list item: indented, or on the item's marker line.
@@ -1564,6 +1618,9 @@ def render_agents_index(skills: list[Skill]) -> list[str]:
 def _replace_region(text: str, content: list[str]) -> str:
     """text with the lines between its BEGIN and END markers replaced by content, framed by
     one blank line on each side. Raises ValueError unless each marker appears once, in order.
+    Every line counts, a fenced one too: a quoted copy of a marker is refused as a repeat,
+    and nothing is written. (These are AGENTS.md and the router, not skill bodies; reading
+    them through `_content_lines` would let an unclosed fence above the region hide it.)
     """
     lines = text.split("\n")
     begins = [i for i, line in enumerate(lines) if line.rstrip("\r") == BEGIN]
@@ -1581,58 +1638,34 @@ def _first_heading(lines: list[str]) -> int | None:
                  if line.atx and line.level == 1), None)
 
 
-def _replace_needs(text: str, line: str) -> str:
-    """text with the Needs region holding `line`: replaced between its markers, or inserted
-    right after the first `# ` heading. Raises ValueError unless it has one of each marker
-    (or neither) and, with neither, a heading."""
+def _replace_needs(text: str, region_lines: list[str]) -> str:
+    """text with the Needs region holding `region_lines`: replaced between its markers, or
+    inserted right after the first `# ` heading. Raises ValueError unless it has one of each
+    marker (or neither) and, with neither, a heading; and when it holds an org needs marker,
+    which the body no longer carries."""
     lines = text.split("\n")
     eol = "\r" if "\r\n" in text else ""
+    held = [line + eol for line in region_lines]
     if _first_heading(lines) is None:  # a skill with no title is refused with or without a region
         raise ValueError("has no `# ` heading to put its Needs line after")
-    # A marker in a code fence or an HTML comment is an example, not the region.
+    # A marker in a code fence is an example, not the region.
     content = [item.index for item in _content_lines(lines)]
+    if any(_ORG_NEEDS_MARKER.fullmatch(lines[i].rstrip("\r"))
+           or lines[i].rstrip("\r") == ORG_NEEDS_END for i in content):
+        raise ValueError(f"holds an org needs marker; the table is in {ORG_NEEDS_FILE} now, so "
+                         f"delete the lines from the BEGIN marker to `{ORG_NEEDS_END}`")
     begins = [i for i in content if lines[i].rstrip("\r") == NEEDS_BEGIN]
     ends = [i for i in content if lines[i].rstrip("\r") == NEEDS_END]
     if begins or ends:
         if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
             raise ValueError(f"needs exactly one `{NEEDS_BEGIN}` line followed by one "
                              f"`{NEEDS_END}` line (found {len(begins)} and {len(ends)})")
-        return "\n".join(lines[:begins[0] + 1] + [line + eol] + lines[ends[0]:])
+        return "\n".join(lines[:begins[0] + 1] + held + lines[ends[0]:])
     heading = _first_heading(lines)
-    region = ["" + eol, NEEDS_BEGIN + eol, line + eol, NEEDS_END + eol]
+    region = ["" + eol, NEEDS_BEGIN + eol, *held, NEEDS_END + eol]
     if heading + 1 < len(lines) and lines[heading + 1].rstrip("\r"):
         region.append("" + eol)
     return "\n".join(lines[:heading + 1] + region + lines[heading + 1:])
-
-
-def _replace_org_needs(text: str, block: list[str] | None) -> str:
-    """text with the org needs region holding `block`: replaced between its markers, or
-    inserted right after the Needs region. With None, text without the region and the blank
-    line before it. Raises ValueError unless it has one of each marker, in order, or neither.
-    Call it on text that already holds its Needs region."""
-    lines = text.split("\n")
-    eol = "\r" if "\r\n" in text else ""
-    # A marker in a code fence or an HTML comment is an example, not the region.
-    content = [item.index for item in _content_lines(lines)]
-    begins = [i for i in content if lines[i].rstrip("\r") == ORG_NEEDS_BEGIN]
-    ends = [i for i in content if lines[i].rstrip("\r") == ORG_NEEDS_END]
-    if begins or ends:
-        if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
-            raise ValueError(f"needs exactly one `{ORG_NEEDS_BEGIN}` line followed by one "
-                             f"`{ORG_NEEDS_END}` line (found {len(begins)} and {len(ends)})")
-        if block is None:
-            start = begins[0] - (1 if begins[0] and not lines[begins[0] - 1].rstrip("\r") else 0)
-            return "\n".join(lines[:start] + lines[ends[0] + 1:])
-        return "\n".join(lines[:begins[0] + 1] + [line + eol for line in block]
-                         + lines[ends[0]:])
-    if block is None:
-        return text
-    after = next(i for i in content if lines[i].rstrip("\r") == NEEDS_END)
-    region = ["" + eol, ORG_NEEDS_BEGIN + eol, *(line + eol for line in block),
-              ORG_NEEDS_END + eol]
-    if after + 1 < len(lines) and lines[after + 1].rstrip("\r"):
-        region.append("" + eol)
-    return "\n".join(lines[:after + 1] + region + lines[after + 1:])
 
 
 def _foundations_repo_url(text: str) -> str:
@@ -1690,13 +1723,35 @@ def render_indexes(root: Path) -> IndexResult:
         try:
             with open(root / rel, encoding="utf-8", newline="") as handle:
                 current = handle.read()
-            block = None
-            if skill.org_needs and not needs_problems:
-                block = org_needs_block(skill.org_needs, needs)
-            result.files[rel] = (current, _replace_org_needs(_replace_needs(current, needs_line(
-                skill.min_door, skill.full_doors, repo_url=repo_url, skill_id=skill.id)), block))
+            region = [needs_line(skill.min_door, skill.full_doors, repo_url=repo_url,
+                                 skill_id=skill.id)]
+            if skill.org_needs:
+                region += ["", ORG_NEEDS_POINTER]
+            result.files[rel] = (current, _replace_needs(current, region))
         except (OSError, ValueError) as exc:
             result.problems.append(f"{rel}: {exc}")
+        # The file the pointer leads to. Its name is the generator's in every skill.
+        rel = f"{SKILLS_DIR}/{skill.id}/{ORG_NEEDS_FILE}"
+        try:
+            with open(root / rel, encoding="utf-8", newline="") as handle:
+                current = handle.read()
+        except FileNotFoundError:
+            current = None
+        except (OSError, UnicodeError) as exc:
+            result.problems.append(f"{rel}: cannot be read ({exc})")
+            continue
+        if not skill.org_needs:
+            if current is not None:
+                result.problems.append(
+                    f"{rel}: this skill declares no org need, and the generator writes that "
+                    f"file only for a skill that does; delete it, or rename it if it is yours")
+        elif current is not None and not _is_org_needs_file(current):
+            result.problems.append(
+                f"{rel}: is not a generated org needs file (it does not open with a `# ` "
+                f"heading, a blank line and an org needs BEGIN marker), and the generator "
+                f"would write over it; rename it")
+        elif not needs_problems:
+            result.files[rel] = (current or "", org_needs_file(skill.org_needs, needs))
     if result.problems:
         result.files = {rel: (old, old) for rel, (old, _) in result.files.items()}
     return result
@@ -1727,7 +1782,8 @@ def write_all(root: Path, outputs: list[tuple[str, str]]) -> None:
     the files before it are replaced and the rest are not, so the generated files can be
     out of step until the next run, which finishes the job. Several files cannot be
     replaced as one, so there is no undo. (Opening a target for writing would empty it
-    first, and a failure after that would leave it empty.)
+    first, and a failure after that would leave it empty.) A folder made for a new file
+    stays when the run fails; an empty folder is nothing to git.
     """
     encoded = [(Path(os.path.realpath(root / rel)), text.encode("utf-8"))
                for rel, text in outputs]
@@ -1736,6 +1792,8 @@ def write_all(root: Path, outputs: list[tuple[str, str]]) -> None:
         for target, data in encoded:
             temp = target.with_name(f".{target.name}.generated-tmp")
             staged.append((temp, target))
+            # A skill's first generated reference file may be its first file in references/.
+            target.parent.mkdir(parents=True, exist_ok=True)
             _stage(temp, target, data)
         for done, (temp, target) in enumerate(staged):
             try:
@@ -1798,7 +1856,9 @@ def main(argv: list[str] | None = None) -> int:
                   f"{', '.join(result.changed_ids) or 'none'}; "
                   f"added: {', '.join(result.added_ids) or 'none'})")
         elif rel.endswith("/SKILL.md"):
-            print(f"{rel}: Needs line or org needs block {verb}")
+            print(f"{rel}: Needs region {verb}")
+        elif rel.endswith(f"/{ORG_NEEDS_FILE}"):
+            print(f"{rel}: org needs file {verb}")
         else:
             print(f"{rel}: skill index {verb}")
     if args.check:
