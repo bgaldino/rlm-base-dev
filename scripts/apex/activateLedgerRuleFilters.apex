@@ -1,6 +1,6 @@
 // Give the filtered ledger rules their filter rows, then activate them.
 //
-// The qb billing plan loads six filtered GeneralLedgerAcctAsgntRule records Inactive. Their filter rows
+// The qb and mfg billing plans load six filtered GeneralLedgerAcctAsgntRule records Inactive. Their filter rows
 // (BillingBatchFilterCriteria) can't come from SFDMU: the object can be created but not updated or deleted
 // through the API, so SFDMU turns Upsert into Insert and adds the rows again on every load. This script adds
 // only the rows that are missing. It deletes nothing and changes no row, so it is safe to run again.
@@ -88,7 +88,7 @@ for (String name : CLASS_BY_RULE.keySet()) {
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
     if (found == null) {
         blocked++;
-        report.add('MISSING   ' + name + ': run insert_billing_data first, or on an org with edited billing data or a closed '
+        report.add('MISSING   ' + name + ': load the billing plan first (insert_billing_data for qb), or on an org with edited billing data or a closed '
             + 'period create the rule by hand, as in the plan CSV.');
         continue;
     }
@@ -180,7 +180,7 @@ if (!checkOnly) {
 }
 if (checkOnly && pending + blocked > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
-        + 'Run activate_ledger_rule_filters after every load of the billing plan.';
+        + 'Run activate_ledger_rule_filters after every load of a billing plan.';
     if (modes.contains('strict')) {
         throw new LedgerRuleFilterException((pending + blocked) + ' ledger rule(s) not ready. ' + advice);
     }

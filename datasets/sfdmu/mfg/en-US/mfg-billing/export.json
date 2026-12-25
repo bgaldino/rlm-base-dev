@@ -68,7 +68,7 @@
         {
           "query": "SELECT AccountingCode, AccountingName, AccountingType, CurrencyIsoCode, Description, FinancialStatement, LegalEntityId, LegalEntity.Name, Name, Type FROM GeneralLedgerAccount",
           "operation": "Upsert",
-          "externalId": "Name",
+          "externalId": "AccountingCode",
           "excluded": false
         },
         {

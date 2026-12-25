@@ -396,7 +396,7 @@ SHARED_CASES = [
         "q3/en-US/b": ([[dict(PRS, sourceRecordsFilter="SegmentType = 'Yearly'")]], {
             "ProductRampSegment.csv": "$$Product.StockKeepingUnit$SegmentType,Product.StockKeepingUnit,"
                                       "SegmentType,Label\nX;Yearly,X,Yearly,Two\n"})}, "Label")),
-    # mfg keys selling models on Name alone, so its load overwrites qb's SellingModelType too.
+    # Here mfg keys selling models on Name alone, so its load overwrites qb's SellingModelType too.
     ("a narrower key's load overwrites the wider key's extra key field", True, conflicts({
         "qb/en-US/a": ([[SM]], {"ProductSellingModel.csv":
                                 "$$Name$SellingModelType,Name,SellingModelType\nA;Evergreen,A,Evergreen\n"}),
