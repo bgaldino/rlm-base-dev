@@ -19,9 +19,11 @@ so a scheduled run can close an eligible period on its own. A backdated asset's
 past periods are eligible as soon as it exists, so record their usage before the next
 daily run; otherwise that run closes them empty, as a first manual pass
 would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
-org's time zone, not UTC: on three builds whose org time zone is Los Angeles the next run was at 08:00 UTC
-[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. The users' time zone was the same
-there, so which of the two sets it is not known. To read it:
+org's default time zone, not UTC. This repo's flow sets it: a Daily schedule with `<startTime>00:00:00.000Z</startTime>` and no
+time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flow's start time follows the org's default time zone
+[Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
+On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
+[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
