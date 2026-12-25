@@ -153,6 +153,8 @@ class SFDMUValidator:
         "ProductDecompEnrichmentRule",
         "ProductComponentGrpOverride",
         "ProductRelComponentOverride",
+        "OmniProcessAsmtQuestionVer",   # mfg-guidedselling: its $comment says why
+        "UnitOfMeasureClass",           # mfg-pcm: none of its units has a class
     }
 
     # Plan-root CSVs SFDMU reads by fixed name rather than per object (its `VALUE_MAPPING_CSV_FILENAME`,
@@ -178,33 +180,12 @@ class SFDMUValidator:
         "ProductRampSegment",
     }
 
-    # Frozen snapshot of the header-only CSVs currently shipping under the deprioritized
-    # `mfg` plan family (todo pack 162). These are DEFERRED — not real placeholders — until
-    # the mfg re-seed: they are never-populated stubs. The q3 entries left this list in todo
-    # 210, when q3-billing and q3-dro were cut down to their product mappings. The priority
-    # datasets are the `qb` series (verified clean of this shape, 0 findings).
-    #
-    # Enumerated by EXACT plan-relative path (relative to datasets/sfdmu), deliberately NOT
-    # by family prefix: a family-wide skip would also silently swallow a NEWLY added mfg
-    # object, or one of these plans' currently-POPULATED CSVs later truncated to its header
-    # (e.g. mfg-guidedselling/AssessmentQuestion.csv) — exactly the data-loss shape this
-    # check exists to catch. Only these specific files are exempt; anything else still
-    # produces the gating HIGH. Regenerate the set from the live tree (validator findings
-    # with this deferral disabled), and delete entries as each plan is re-seeded.
-    _DEFERRED_EMPTY_CSV_PATHS = frozenset({
-        "mfg/en-US/mfg-guidedselling/AssessmentQuestionAssignment.csv",
-        "mfg/en-US/mfg-guidedselling/AssessmentQuestionSet.csv",
-        "mfg/en-US/mfg-guidedselling/AssessmentQuestionSetConfig.csv",
-        "mfg/en-US/mfg-pcm/UnitOfMeasureClass.csv",
-    })
-
     def _report_empty_csv_no_header(self, result, obj_name: str, csv_path: Path,
                                     pass_prefix: str) -> None:
         """Report a CSV with no usable header row — a 0-byte file (StopIteration) or a
         whitespace/newline-only file (csv.reader yields an empty/all-blank first record).
-        HIGH for an allowlisted object, CRITICAL otherwise. NOT subject to the family
-        deferral: a no-header file is a stronger defect than a header-only one, and the
-        deferral covers only the header-only finding."""
+        HIGH for an allowlisted object, CRITICAL otherwise: a no-header file is a stronger
+        defect than a header-only one, which `_validate_csv_file` reports."""
         if obj_name in self.KNOWN_EMPTY_CSV_OBJECTS:
             result.add_issue(Issue(
                 severity=Severity.HIGH,
@@ -219,22 +200,6 @@ class SFDMUValidator:
                 message=f"{pass_prefix}CSV file is completely empty (no header row)",
                 file_path=self._make_relative_path(csv_path)
             ))
-
-    def _is_deferred_empty_csv_plan(self, csv_path: Path) -> bool:
-        """True if csv_path is one of the enumerated known-empty mfg CSVs deferred
-        pending the mfg re-seed (pack 162 / _DEFERRED_EMPTY_CSV_PATHS). Matched by
-        EXACT path relative to datasets/sfdmu, so only those specific files are exempt —
-        a new object, or a currently-populated sibling in the same plan later truncated to
-        its header, still produces the gating HIGH.
-
-        Scope note: this defers ONLY the header-only-CSV finding. A deferred plan's CSV that
-        is a completely empty (no-header) file, or one missing a `$$` composite-key column,
-        still fires — those checks are not part of this deferral."""
-        try:
-            rel = csv_path.resolve().relative_to(self.sfdmu_base.resolve()).as_posix()
-        except (ValueError, AttributeError):
-            return False
-        return rel in self._DEFERRED_EMPTY_CSV_PATHS
 
     # Frozen snapshot of the single-field-externalId CSVs whose key values are NOT unique in the
     # tree TODAY (todo pack 116, the guard that found them). The single-field uniqueness check is
@@ -2084,9 +2049,7 @@ class SFDMUValidator:
                 # A whitespace/newline-only file does NOT raise StopIteration — csv.reader
                 # yields an empty (or all-blank) first record, so `headers` normalizes to
                 # all-empty here. That is still a no-header file: report it exactly like the
-                # StopIteration case above, and BEFORE the family deferral, so the no-header
-                # guarantee holds for mfg too (the deferral covers only the header-only
-                # finding, a strictly weaker signal).
+                # StopIteration case above.
                 if not any(h for h in headers):
                     self._report_empty_csv_no_header(result, obj_name, csv_path, pass_prefix)
                     return
@@ -2112,17 +2075,11 @@ class SFDMUValidator:
                 # lost its data rows (bad export, or a file truncated to just its header) passed
                 # validation cleanly. Mirror the severity split:
                 #   - allowlisted object → benign (this IS the expected placeholder state), DEBUG only.
-                #   - enumerated deferred mfg file → this finding only is skipped (see
-                #     _DEFERRED_EMPTY_CSV_PATHS; other empty/key checks still fire, and a new
-                #     or newly-truncated file in the same plan is NOT exempt).
                 #   - any other object   → HIGH. Not CRITICAL: a present header is a weaker failure
                 #     signal than the completely-empty (no-header) file, which stays CRITICAL.
                 if data_row_count == 0:
                     if obj_name in self.KNOWN_EMPTY_CSV_OBJECTS:
                         self.log(f"  Object {obj_name} has 0 data rows (known placeholder)", level="DEBUG")
-                    elif self._is_deferred_empty_csv_plan(csv_path):
-                        self.log(f"  {obj_name} has 0 data rows in a deferred plan tree "
-                                 "(pending the mfg re-seed) — not flagged", level="DEBUG")
                     else:
                         result.add_issue(Issue(
                             severity=Severity.HIGH,
@@ -2156,6 +2113,9 @@ class SFDMUValidator:
                         ))
                     else:
                         self.log(f"  Composite key column '{expected_composite_col}' found", level="DEBUG")
+                        self._validate_match_key_parts(
+                            expected_composite_col, obj_config, headers, rows, obj_name, csv_path,
+                            result, pass_prefix)
 
                 # The single-field mirror of the composite-key column check above (pack 116). A
                 # *composite* key matches on the tuple, so per-field duplicates are fine there; a
@@ -2180,6 +2140,42 @@ class SFDMUValidator:
                 message=f"{pass_prefix}Error reading CSV: {type(e).__name__}: {e}",
                 file_path=self._make_relative_path(csv_path)
             ))
+
+    def _validate_match_key_parts(self, key_column: str, obj_config: dict, headers: List[str],
+                                  rows: List[list], obj_name: str, csv_path: Path,
+                                  result: ValidationResult, pass_prefix: str):
+        """Report HIGH if a `$$` match key holds an empty or null-token part.
+
+        SFDMU 5.8.0 leaves an empty part out when it builds a record's key from the org
+        (`MigrationJobTask._getRecordFieldValue`), so `A;;C`, `;A` or `A;#N/A` never matches the
+        record it created: an Upsert inserts it again on every reload, and an Update skips it. The
+        part has to be left out of the value (`A;C`), which is what `--fix-composite-keys` writes. A
+        wholly blank cell is a different thing (no key at all) and is not reported here. Only the
+        writes that match by key are checked."""
+        if self._resolve_operation(obj_config.get("operation")) not in ("upsert", "update"):
+            return
+        idx = headers.index(key_column)
+        bad = []
+        for row in rows:
+            value = row[idx] if idx < len(row) else ""
+            if not value.strip():
+                continue
+            parts = [p.strip().lower() for p in value.split(";")]
+            if any(not p or p in self._SFDMU_CSV_NULL_TOKENS for p in parts):
+                bad.append(value)
+        if not bad:
+            return
+        shown = ", ".join(f"'{v}'" for v in bad[:3])
+        more = "" if len(bad) <= 3 else f" (+{len(bad) - 3} more)"
+        result.add_issue(Issue(
+            severity=Severity.HIGH,
+            object_name=obj_name,
+            message=(f"{pass_prefix}match key column '{key_column}' has {len(bad)} row(s) with an "
+                     f"empty or null part: {shown}{more}. SFDMU leaves an empty part out of the key it "
+                     f"builds from the org, so these rows never match: an Upsert inserts them "
+                     f"again on every reload, an Update skips them. Leave the part out of the value ('A;C', not 'A;;C')."),
+            file_path=self._make_relative_path(csv_path)
+        ))
 
     def _validate_single_field_key_uniqueness(self, external_id: str, obj_config: dict,
                                               headers: List[str], rows: List[list], obj_name: str,
@@ -2465,11 +2461,13 @@ class SFDMUValidator:
             fields: List of field names to concatenate
 
         Returns:
-            Composite key value with semicolon separators. Empty parts are dropped, as SFDMU
-            drops them when it builds the target-side value; a kept empty part never matches.
+            Composite key value with semicolon separators. Empty parts and null tokens (`#N/A`)
+            are dropped, as SFDMU drops an empty field when it builds the target-side value; a kept
+            one never matches.
         """
         values = [str(row.get(field) or "") for field in fields]
-        return ";".join(v for v in values if v != "")
+        return ";".join(v for v in values
+                        if v.strip() and v.strip().lower() not in self._SFDMU_CSV_NULL_TOKENS)
 
     def _fix_missing_composite_key(self, csv_path: Path, fields: List[str], obj_name: str) -> bool:
         """Add composite key column to a CSV file.

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Offline tests for scripts/ai/check_sfdmu_layering.py (todo 325).
 
-Each case builds a throwaway datasets/sfdmu tree and asserts what the two checks report.
+Each case builds a throwaway datasets/sfdmu tree and asserts what the three checks report.
 
 - Lookups: a `$$` lookup matching the parent's externalId in the same pass passes, including
   against a Readonly parent declared in pass 2. A self-referential one, a mis-keyed one, one
   whose parent is only in another pass, and one with an excluded parent fail. An empty column
   is skipped. The allowlist suppresses a finding and is recorded as used only while it does.
+- Parent keys: a composite key of relationship fields only fails when the child lacks one of
+  them (upstream #1218, mfg-pcm's old shape). A direct field in the key, a single-field key, a child that has them
+  all, a Readonly child, an excluded parent and a parent in another pass pass.
 - Shared records: two shapes with different final values conflict, matched on the loading
   plan's key, `$$` lookups and key parts held only in the `$$` column included. The same
   values, a plan's own Draft-then-Active staging, qb/ja against qb/en-US, records an extra key
@@ -141,6 +144,76 @@ LOOKUP_CASES = [
         "qb/en-US/p": ([[dict(SM, excluded=True), PBE]], {
             "PricebookEntry.csv": "Product2.StockKeepingUnit,ProductSellingModel.$$Name$SellingModelType\n"
                                   "X,A;T\n"})}, "declares no ProductSellingModel")),
+]
+
+_CLASS_ATTR = "ProductClassification.Code;AttributeDefinition.Code;AttributeCategory.Code"
+_CLASS_ATTR_CSV = ("$$ProductClassification.Code$AttributeDefinition.Code$AttributeCategory.Code,Name,"
+                   "ProductClassification.Code,AttributeDefinition.Code,AttributeCategory.Code\n"
+                   "PC;AD;AC,N,PC,AD,AC\n")
+
+
+def class_attr_plan(key, op="Upsert", **extra):
+    """mfg-pcm's shape: attribute definitions looking up a classification attribute, which is
+    keyed on `key`. ProductAttributeDefinition has no ProductClassification relationship."""
+    return {"mfg/en-US/p": ([[
+        decl("ProductClassificationAttr", key, **extra),
+        {"query": "SELECT Name, ProductClassificationAttributeId, AttributeDefinition.Code, "
+                  "Product2.StockKeepingUnit FROM ProductAttributeDefinition",
+         "operation": op, "externalId": "AttributeDefinition.Code;Product2.StockKeepingUnit"}]], {
+        "ProductClassificationAttr.csv": _CLASS_ATTR_CSV,
+        "ProductAttributeDefinition.csv":
+            "$$AttributeDefinition.Code$Product2.StockKeepingUnit,AttributeDefinition.Code,"
+            "Product2.StockKeepingUnit,ProductClassificationAttribute.Name\nAD;S,AD,S,N\n"})}
+
+
+def parent_keys(plans, reason=""):
+    return [f for f in L.parent_key_findings(tree(plans)) if reason in f]
+
+
+def parent_key_finding_fails_the_run():
+    """main() exits 1 on the old mfg-pcm shape alone: every other finding is allowlisted away."""
+    root = tree(class_attr_plan(_CLASS_ATTR))
+    names = [n for n in vars(L) if n.startswith("KNOWN_")]
+    saved = {n: getattr(L, n) for n in names}
+    try:
+        for n in names:
+            setattr(L, n, set())
+        bad = L.main(["--root", str(root)])
+        good = L.main(["--root", str(tree(class_attr_plan("Name")))])
+    finally:
+        for n, v in saved.items():
+            setattr(L, n, v)
+    return bad == 1 and good == 0
+
+
+PARENT_KEY_CASES = [
+    ("a composite relationship-only parent key whose child lacks one of the relationships fails (mfg-pcm "
+     "before it matched on Name)", True,
+     parent_keys(class_attr_plan(_CLASS_ATTR), "no ProductClassification relationship")),
+    ("the same parent keyed on a direct field passes", False, parent_keys(class_attr_plan("Name"))),
+    ("a parent keyed on one relationship field passes: SFDMU keeps its prefix", False,
+     parent_keys(class_attr_plan("ProductClassification.Code"))),
+    ("two relationship fields fail like three", True,
+     parent_keys(class_attr_plan("ProductClassification.Code;AttributeDefinition.Code"))),
+    ("a direct field beside the relationships in the parent's key passes", False,
+     parent_keys(class_attr_plan(_CLASS_ATTR + ";Name"))),
+    ("an excluded parent isn't matched through", False,
+     parent_keys(class_attr_plan(_CLASS_ATTR, excluded=True))),
+    ("a Readonly child isn't checked", False, parent_keys(class_attr_plan(_CLASS_ATTR, op="Readonly"))),
+    # RateAdjustmentByTier has its own RateCard, which qb-rates never names: only the schema
+    # file knows, and that plan loads.
+    ("a child that has every relationship of the parent's key passes, known from the ERD data",
+     False, parent_keys({"qb/en-US/p": ([[
+         decl("RateCardEntry", "Product.StockKeepingUnit;RateCard.Name"),
+         {"query": "SELECT RateCardEntryId, Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
+          "operation": "Upsert", "externalId": "Product.StockKeepingUnit;LowerBound"}]], {
+         "RateCardEntry.csv": "$$Product.StockKeepingUnit$RateCard.Name\nS;R\n",
+         "RateAdjustmentByTier.csv": "$$Product.StockKeepingUnit$LowerBound\nS;1\n"})})),
+    ("a parent in another pass isn't matched through", False, parent_keys({"mfg/en-US/p": (
+        [[class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][0][0][0]],
+         [class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][0][0][1]]],
+        class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][1])})),
+    ("the finding alone fails the run", True, parent_key_finding_fails_the_run()),
 ]
 
 _SELF_REF = {"qb/en-US/p": ([[decl("ProductComponentGroup", "Code;ParentProduct.StockKeepingUnit")]], {
@@ -323,7 +396,7 @@ SHARED_CASES = [
         "q3/en-US/b": ([[dict(PRS, sourceRecordsFilter="SegmentType = 'Yearly'")]], {
             "ProductRampSegment.csv": "$$Product.StockKeepingUnit$SegmentType,Product.StockKeepingUnit,"
                                       "SegmentType,Label\nX;Yearly,X,Yearly,Two\n"})}, "Label")),
-    # mfg keys selling models on Name alone, so its load overwrites qb's SellingModelType too.
+    # Here mfg keys selling models on Name alone, so its load overwrites qb's SellingModelType too.
     ("a narrower key's load overwrites the wider key's extra key field", True, conflicts({
         "qb/en-US/a": ([[SM]], {"ProductSellingModel.csv":
                                 "$$Name$SellingModelType,Name,SellingModelType\nA;Evergreen,A,Evergreen\n"}),
@@ -954,7 +1027,7 @@ def typed_plain_header_follows_excludedFields():
     return "AssignedToId$User" in L.written_columns(decl, ["Name", "AssignedToId$User"])
 
 
-CASES = LOOKUP_CASES + SHARED_CASES + INTRA_CASES + [
+CASES = LOOKUP_CASES + PARENT_KEY_CASES + SHARED_CASES + INTRA_CASES + [
     ("a polymorphic `Field$Type` lookup's column is written", True, polymorphic_lookup_column_written()),
     ("a typed traversal select keeps its tail", True, polymorphic_select_traversal_written()),
     ("a typed header is written through the selected lookup", True, polymorphic_header_written_via_lookup()),

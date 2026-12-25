@@ -5,15 +5,15 @@ Eleven SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger E
 
 > **Not wired into `cumulusci.yml` yet.** No CCI task, flow or feature flag loads these plans. They have to be
 > loaded by hand, in the order below, after what each one needs. Plans 1 to 5 were loaded this way into 264 scratch
-> orgs without qb data on 2026-12-24, and the loaded fields were read back. Plans 6 to 10 have not been loaded.
+> orgs without qb data on 2026-12-24, and the loaded fields were read back. Plans 6 and 8 to 10 have not been loaded, and plan 7 loads nothing.
 >
 > To load one, give a qb load task this plan's folder, for example
 > `cci task run insert_quantumbit_pcm_data -o pathtoexportjson datasets/sfdmu/mfg/en-US/mfg-pcm --org <cci_alias>`.
 
 **Do not load these plans into an org that holds the qb or q3 data yet.** One org is meant to be able to hold both, but
 the shared records are not reconciled. Both sides write some of the same records with
-different values (currency rates, tax and accounting records, fulfillment steps), so the later load changes the
-earlier one's data, or fails: the platform rejects a second ledger account with the same code.
+different values (currency rates, tax records, fulfillment steps), so the later load changes the
+earlier one's data. The ledger accounts and posting rules are reconciled: both sets write the same values.
 `python scripts/ai/check_sfdmu_layering.py --list` prints every conflict.
 
 ## Plans and load order
@@ -25,10 +25,10 @@ Objects, operations, keys and record counts are in each plan's README.
 | 1 | [`mfg-pcm`](en-US/mfg-pcm/README.md) | Products, classifications, attributes, selling models, bundles, catalogs and categories | The static resources its README names, or product images do not resolve. The platform already has a `Default Proration Policy`, so expect that one row to be rejected as a duplicate; `LoadSFDMUData` then reports a failure unless `ignore_row_errors_for` lists it, as the qb and q3 tasks do |
 | 2 | [`mfg-pricing`](en-US/mfg-pricing/README.md) | Currencies, standard price book, prices, volume and attribute adjustments, costs | `mfg-pcm` |
 | 3 | [`mfg-tax`](en-US/mfg-tax/README.md) | US legal entity, tax policy and treatment; products' tax policy | `mfg-pcm`, and the tax engine from `create_tax_engine`: this plan sends only the engine's name and status, not the provider and credential a new one requires. That task needs the named credential `RLM_MockTax` (`unpackaged/post_integrations/`) and the Apex class `RLM_MockTaxAdapter` (`unpackaged/pre/4_tax/`) |
-| 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`, and `mfg-tax` for the legal entity, which this plan only looks up. The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
+| 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`, and `mfg-tax` for the legal entity, which this plan only looks up. After every load, [run the ledger step](en-US/mfg-billing/README.md#ledger-rules). The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
 | 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only `LoadSFDMUData` with `dynamic_assigned_to_user: true` replaces, so a plain `sf sfdmu run` leaves those steps without a user. No task has to run after the load; [the plan README](en-US/mfg-dro/README.md#after-a-load) names the one case that needs `update_product_fulfillment_decomp_rules` |
 | 6 | [`mfg-constraints-p`](en-US/mfg-constraints-p/README.md), [`mfg-constraints-prc`](en-US/mfg-constraints-prc/README.md) | Which products and bundle components the `GeneratorSet` constraint model covers | **Use the model import instead** ([`datasets/constraints/`](../../constraints/README.md), `mfg/genSet`), which finds components by product and position. `mfg-constraints-prc` names them by the source org's auto-numbers, which another org does not share |
-| 7 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Assessment questions and the guided selling OmniScript's records | The five OmniScripts it refers to. This repository ships only `ProductGuidedSelection_Integration_English_1` (`unpackaged/post_guidedselling/`). Three of its lookups are known not to resolve (`KNOWN_UNRESOLVED_LOOKUPS` in `scripts/ai/check_sfdmu_layering.py`), so some links stay empty |
+| 7 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and scripts are metadata, which this repository does not ship yet. [The plan README](en-US/mfg-guidedselling/README.md) says why the links are kept |
 | 8 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible). It also looks up the calculation job `Aggregate_by_Member_Rebates`, which this repository does not ship |
 | 9 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg-rebates` (the `Acme` account), and Advanced Account Forecasting turned on. It only looks up its four accounts, and `Acme` is the only one an mfg plan creates. It also needs the forecast set `CategoryForecastSet` and three custom fields on the forecast fact, which this repository does not ship |
 | 10 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
@@ -41,6 +41,7 @@ and accounts 1100, 4600, 4610, 8500 and 8510. Billing treatments load as Draft, 
 `activate_billing_records` first. A missing or inactive record fails that deploy, so don't rename them.
 Payment terms load as Draft too. This deploy does not read them, but a build runs `activate_default_payment_term` just
 before `activate_billing_records`, so do the same.
+[The billing plan's README](en-US/mfg-billing/README.md#what-an-org-needs) says what else the billing data needs.
 `tests/test_mfg_billing_names.py` checks every looked-up record against these plans.
 
 `mfg-billing/SequencePolicies.json` holds the US invoice and credit memo numbering policies, in the format
@@ -60,7 +61,8 @@ Loading a plan twice is safe only where every object matches existing records an
 org, run `update_product_fulfillment_decomp_rules` once ([why](en-US/mfg-dro/README.md#after-a-load)).
 
 A reload sends each plan's values again, so a field you changed goes back to the plan's value where the platform allows it. That
-includes prices, costs, ledger accounts, posting rules and the accounting periods' `Open` status. The exceptions:
+includes prices, costs, ledger accounts, posting rules and the accounting periods' `Open` status, and it sets the six filtered
+posting rules Inactive again. The exceptions:
 
 - **Changed key:** if you changed a field of a record's key, such as a volume tier's discount, lower bound or start date, the record no
   longer matches, and the plan sends its own again.

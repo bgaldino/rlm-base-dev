@@ -26,7 +26,7 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 ## Quick Rules
 
 1. externalId delimiter is `;` — NOT `$$` (that's v4).
-2. Relationship-traversal externalId matches under `Upsert` on the 5.6.4+ floor (Bugs 2/3/5 fixed) — the old `Insert` + `deleteOldData: true` workaround is pre-5.6.4. Only Bug 4 (a `$$` lookup reference that's self-referential, or doesn't match the parent's `externalId`) is still live.
+2. Relationship-traversal externalId matches under `Upsert` on the 5.6.4+ floor (Bugs 2/3/5 fixed) — the old `Insert` + `deleteOldData: true` workaround is pre-5.6.4. Still live: Bug 4 (a `$$` lookup that's self-referential or doesn't match the parent's `externalId`) and upstream #1218 (a composite parent key of relationships only).
 3. Never change Upsert → Insert+deleteOldData without explicit user approval.
 4. Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV remedy*](references/csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not interchangeable.
 5. Parent → child order in `objects` array (deletion runs reverse).
@@ -100,9 +100,9 @@ key the parent on exactly the `$$` parts.
 Read [`v5-bugs.md`](references/v5-bugs.md) when a lookup loads blank or MissingParentRecordsReport shows hashes: a broken and a
 working `ProductComponentGroup` example, and the shapes verified on built orgs.
 
-## v5 Bugs — one live on the 5.6.4 floor, four fixed upstream
+## v5 Bugs
 
-On the required **v5.6.4+ floor**, only Bug 4 (above) is still live. Fixed: Bug 1 (all-multi-hop externalId fails
+On the required **v5.6.4+ floor**, Bug 4 and upstream #1218 are live. Fixed: Bug 1 (all-multi-hop externalId fails
 validation) in 5.3.1, Bug 2 (malformed SOQL from 2-hop traversal columns) in 5.6.3, and Bugs 3 and 5 (Upsert never matches on
 relationship-traversal externalIds) in 5.6.4. Author traversal externalId plans as `Upsert`; do not add `Insert` +
 `deleteOldData: true` citing them. Read [`v5-bugs.md`](references/v5-bugs.md#v5-bugs) for each bug's error, its old
@@ -167,7 +167,7 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 - [ ] Objects ordered parent → child
 - [ ] `$$` composite key CSV headers match externalId fields exactly
 - [ ] `deleteOldData: true` only where a concrete *current* reason applies + user approval (Bugs 1/2/3/5 are fixed on 5.6.4+ — not justifications)
-- [ ] No `$$` lookup reference column that is self-referential or doesn't match the parent's `externalId` (Bug 4; `check_sfdmu_layering.py`)
+- [ ] No self-referential `$$` lookup or one unlike its parent's key (Bug 4), or relationships-only composite parent key (#1218)
 - [ ] A field another plan of the same shape also writes carries the same value in both plans, or a reload of one alone changes it (`check_sfdmu_layering.py` → `intra:`; todo 337)
 - [ ] Self-referential lookups use simple field references (e.g., `ParentGroup.Code` not `ParentGroup.$$Code$...`)
 - [ ] All-traversal externalIds use `Upsert` on the 5.6.4+ floor (Bugs 3/5 fixed); any residual `Insert` + `deleteOldData: true` is a pre-5.6.4 plan awaiting the gated `sfdmu-v5-optimization` migration
@@ -236,7 +236,7 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
   *Which empty-CSV remedy* a plan needs; the gitignored *Developer scratch area*; composite key values and variant plans
 - [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the *Self-Lookup Edge Case*: how a self-referencing lookup loads; *Multi-Pass
   Architecture*: one effective pass per object declaration
-- [`v5-bugs.md`](references/v5-bugs.md): Bug 4 with examples, and the four fixed bugs
+- [`v5-bugs.md`](references/v5-bugs.md): Bug 4, #1218 and the four fixed bugs
 - [`validation-tools.md`](references/validation-tools.md): validator and checker commands
 - [Plan dependency graph](references/plan-dependency-graph.md)
 - [Object-to-plan mapping](references/object-plan-mapping.md)

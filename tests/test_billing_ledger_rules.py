@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The filtered ledger rules agree across the five places that must match: the qb-billing rows, the class
-formula on both line objects, the filters in activateLedgerRuleFilters.apex, the CCI task, and the flow.
+"""The filtered ledger rules agree across the places that must match: the qb-billing and mfg-billing rows,
+the class formula on both line objects, the filters in activateLedgerRuleFilters.apex, the CCI task, and the flow.
 
 A mismatch fails in no visible way in an org: the line posts to 4100 instead.
 
@@ -17,7 +17,9 @@ from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from _harness import Harness  # noqa: E402
+from repo_paths import tracked_paths  # noqa: E402
 from tasks import rlm_ledger_rules as task_module  # noqa: E402
 from tasks.rlm_apex_file import ApexException  # noqa: E402
 
@@ -26,6 +28,7 @@ harness = Harness("billing ledger rules")
 check = harness.equal
 
 PLAN = REPO / "datasets/sfdmu/qb/en-US/qb-billing"
+MFG_PLAN = REPO / "datasets/sfdmu/mfg/en-US/mfg-billing"
 APEX = (REPO / "scripts/apex/activateLedgerRuleFilters.apex").read_text(encoding="utf-8")
 FIELD = "RLM_Ledger_Class__c"
 # class -> the account its lines credit on an invoice and debit on a credit memo
@@ -34,9 +37,10 @@ GENERAL = {"InvoiceLine": "USD Revenue Rule", "CreditMemoLine": "USD CML Charges
 DATES = {"InvoiceLine": ("InvoiceLineStartDate", "InvoiceLineEndDate"), "CreditMemoLine": ("StartDate", "EndDate")}
 
 
-def rows(name):
-    with open(PLAN / name, encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+def rows(name, plan=PLAN):
+    """The CSV's rows. A blank and `#N/A` load the same, so both read as ""."""
+    with open(plan / name, encoding="utf-8-sig", newline="") as f:
+        return [{k: "" if v == "#N/A" else v for k, v in r.items()} for r in csv.DictReader(f)]
 
 
 def apex_map(name):
@@ -90,6 +94,36 @@ def test_accounts_ship():
     for code in ("1100", "4100", *ACCOUNT.values()):
         check(f"account {code} is in the plan, on the rules' legal entity",
               accounts.get(code, {}).get("LegalEntity.Name"), "Default Legal Entity - US")
+
+
+def posts_twice(sets):
+    """[(entity, type, priority)] two rules without a filter share once every set is in one org. A rule of the
+    same name is one record there, so it counts once."""
+    merged = {r["Name"]: (r["LegalEntity.Name"], r["TransactionType"], r["Priority"])
+              for rules in sets for r in rules if r["Name"] not in FILTERS and r["Status"] == "Active"}
+    return sorted(k for k, n in Counter(merged.values()).items() if n > 1)
+
+
+def test_both_data_sets():
+    """qb-billing and mfg-billing each ship the rules, and one org may hold both. A record they share must
+    say the same in both, or the last load changes the other's postings."""
+    # Tracked files only: a local extraction (gitignored, datasets/sfdmu/extractions/) holds a copy.
+    found = [str(p) for p in (REPO / "datasets/sfdmu").rglob("GeneralLedgerAcctAsgntRule.csv")]
+    plans = sorted(map(Path, tracked_paths(found, str(REPO))))
+    check("the two billing plans, and no other, ship ledger rules", {p.parent for p in plans}, {PLAN, MFG_PLAN})
+    mfg_rules = {r["Name"]: r for r in rows("GeneralLedgerAcctAsgntRule.csv", MFG_PLAN)}
+    check("mfg ships the general rules and all six filtered ones",
+          sorted((set(FILTERS) | set(GENERAL.values())) - set(mfg_rules)), [])
+    check("every mfg rule is qb's, word for word", [n for n, r in mfg_rules.items() if r != RULES.get(n)], [])
+    accounts = {r["AccountingCode"]: r for r in rows("GeneralLedgerAccount.csv")}
+    mfg_accounts = {r["AccountingCode"]: r for r in rows("GeneralLedgerAccount.csv", MFG_PLAN)}
+    check("every mfg account is qb's, word for word",
+          [c for c, r in mfg_accounts.items() if r != accounts.get(c)], [])
+    check("no two sets post a rule without a filter for one entity, type and priority",
+          posts_twice([rows(p.name, p.parent) for p in plans]), [])
+    old = dict(RULES["USD Revenue Rule"], Name="USD Revenue Rule - Equipment")
+    check("...and the old mfg rule beside qb's would be caught", posts_twice([RULES.values(), [old]]),
+          [("Default Legal Entity - US", "InvoiceLine", "1")])
 
 
 # Spelled out, so that a class on the wrong branch, or an arrears test turned round, fails here. In an
@@ -236,7 +270,7 @@ for (String oldName : REPLACED_BY.keySet()) {
     "strict fails on a rule to fix and on one that needs attention": """
 if (checkOnly && pending + blocked > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
-        + 'Run activate_ledger_rule_filters after every load of the billing plan.';
+        + 'Run activate_ledger_rule_filters after every load of a billing plan.';
     if (modes.contains('strict')) {
         throw new LedgerRuleFilterException((pending + blocked) + ' ledger rule(s) not ready. ' + advice);""",
 }

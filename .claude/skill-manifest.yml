@@ -248,7 +248,7 @@ foundations:
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
-        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide; its runners, Update Index Configuration, Apply Refund and Refund Credit Memo (through a mock gateway) passed on a fresh 264 Enterprise build on 2026-12-24, while Update Index Setting, Get Eligible Promotions, the OAuth token refresh, userinfo and some others are not confirmed (postman/README.md lists them, and which requests only an earlier org was sent); cite docs/api/ Markdown, not collection payloads"
+        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide; its runners, Update Index Configuration, Update Index Setting, Get Eligible Promotions (with a default promotions library set up), Apply Refund and Refund Credit Memo (through a mock gateway) passed on a fresh 264 Enterprise build on 2026-12-24, while the OAuth token refresh, userinfo and some others are not confirmed (postman/README.md lists them, and which requests only an earlier org was sent); cite docs/api/ Markdown, not collection payloads"
         - "The docs/api/index.html viewer (155 endpoints) is hand-maintained; the docs/api/ Markdown wins on any disagreement"
 
     - id: advanced-approvals
@@ -1328,7 +1328,7 @@ foundations:
 
     - id: pricing-debug
       path: skills/pricing-debug/SKILL.md
-      version: "1.0.3"
+      version: "1.0.4"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"

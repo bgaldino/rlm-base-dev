@@ -6,64 +6,11 @@
       "name": "First Pass - Insert/Upsert with Draft Status",
       "objects": [
         {
-          "query": "SELECT DeveloperName, Language, MasterLabel FROM AssessmentQuestionConfig",
-          "operation": "Upsert",
-          "externalId": "DeveloperName",
-          "excluded": false
-        },
-        {
-          "query": "SELECT DeveloperName, Language, MasterLabel FROM AssessmentQuestionSetConfig",
-          "operation": "Upsert",
-          "externalId": "DeveloperName",
-          "excluded": false
-        },
-        {
-          "query": "SELECT ActiveVersionId, CurrencyIsoCode, DataType, Description, DeveloperName, Name, QuestionCategory, QuestionText, RelatedQuestionId, ShouldExcludeFromMetadata, ShouldHideInDesigner, UniqueIndex FROM AssessmentQuestion",
-          "operation": "Upsert",
-          "externalId": "UniqueIndex",
-          "excluded": false
-        },
-        {
-          "query": "SELECT DeveloperName, Name, UniqueIndex FROM AssessmentQuestionSet",
-          "operation": "Upsert",
-          "externalId": "UniqueIndex",
-          "excluded": false
-        },
-        {
-          "query": "SELECT AssessmentQuestionId, AssessmentQuestionSetId, AssessmentQuestion.UniqueIndex, AssessmentQuestionSet.UniqueIndex FROM AssessmentQuestionAssignment",
-          "operation": "Upsert",
-          "externalId": "AssessmentQuestion.UniqueIndex;AssessmentQuestionSet.UniqueIndex",
-          "excluded": false
-        },
-        {
-          "query": "SELECT AdditionalInformation, AssessmentQuestionId, CurrencyIsoCode, DataType, DeactivationDateTime, Description, ExternalAsmtContentVersion, GuidanceInformation, HelpText, IsActive, IsOptionSourceResponseValue, Name, QuestionText, ResponseValues, Status, VersionNumber FROM AssessmentQuestionVersion WHERE Status = 'Active'",
-          "operation": "Upsert",
-          "externalId": "Name",
-          "excluded": false
-        },
-        {
-          "query": "SELECT IsMetadataCacheDisabled, IsTestProcedure, Description, OverrideKey, Name, OmniProcessKey, Language, PropertySetConfig, LastPreviewPage, OmniProcessType, ElementTypeComponentMapping, SubType, ResponseCacheType, IsOmniScriptEmbeddable, CustomJavaScript, IsIntegrationProcedure, VersionNumber, DesignerCustomizationType, Namespace, Type, RequiredPermission, WebComponentKey, IsWebCompEnabled, UniqueName FROM OmniProcess WHERE OmniProcessType='Omniscript'",
-          "operation": "Upsert",
-          "externalId": "UniqueName",
-          "excluded": false
-        },
-        {
-          "query": "SELECT Description, DesignerCustomizationType, DiscoveryFrameworkUsageType, EmbeddedOmniScriptKey, IsActive, IsOmniScriptEmbeddable, Level, Name, OmniProcessId, OmniProcessVersionNumber, ParentElementId, ParentElementName, ParentElementType, PropertySetConfig, SequenceNumber, Type, OmniProcess.UniqueName FROM OmniProcessElement",
-          "operation": "Upsert",
-          "externalId": "OmniProcess.UniqueName;Name",
-          "excluded": false
-        },
-        {
-          "query": "SELECT DeveloperName, Language, MasterLabel FROM OmniScriptConfig",
-          "operation": "Upsert",
-          "externalId": "DeveloperName",
-          "excluded": false
-        },
-        {
+          "$comment": "Excluded: these eight links between a question and a script step cannot load as they stand. The lookup to the question version, which is required, is blank in every row (the key column still names the question), and three name the script GuidedSelling_Chemcials_English_1, which the metadata to come spells Chemicals. The questions and scripts are metadata, not data. The rows stay until both scripts have been run as a user, which shows whether the links are needed at all.",
           "query": "SELECT AssessmentQuestionVersionId, IsPrefill, OmniProcessElementId, OmniProcessId, AssessmentQuestionVersion.Name, OmniProcessElement.Name FROM OmniProcessAsmtQuestionVer",
           "operation": "Upsert",
           "externalId": "AssessmentQuestionVersion.Name;OmniProcessElement.Name",
-          "excluded": false
+          "excluded": true
         }
       ]
     }

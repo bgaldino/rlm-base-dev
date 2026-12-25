@@ -112,17 +112,6 @@ KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
                                                      "RebateProgram", "RebateProgramMember",
                                                      "RebateProgramPayoutPeriod")))
        for obj in objs},
-    # mfg is rebuilt in the mfg-264-series; these go to its rebase list (todo 332).
-    ("mfg/en-US/mfg-guidedselling", "AssessmentQuestion", "unknown-field", "ShouldExcludeFromMetadata"):
-        "not on a 264 org (absent from the 262 and 264 ERD snapshots too); mfg rebase (todo 332)",
-    ("mfg/en-US/mfg-guidedselling", "AssessmentQuestion", "unknown-field", "ShouldHideInDesigner"):
-        "not on a 264 org (absent from the 262 and 264 ERD snapshots too); mfg rebase (todo 332)",
-    ("mfg/en-US/mfg-guidedselling", "AssessmentQuestionVersion", "unknown-field", "ExternalAsmtContentVersion"):
-        "not on a 264 org (absent from the 262 and 264 ERD snapshots too); mfg rebase (todo 332)",
-    ("mfg/en-US/mfg-guidedselling", "OmniProcessElement", "required", "OmniProcessId"):
-        "4 rows have #N/A for OmniProcess.UniqueName (an extraction gap); mfg rebase (todo 332)",
-    ("mfg/en-US/mfg-guidedselling", "OmniProcessAsmtQuestionVer", "required", "AssessmentQuestionVersionId"):
-        "all 8 rows have an empty AssessmentQuestionVersion composite lookup (an extraction gap); mfg rebase (todo 332)",
 }
 
 

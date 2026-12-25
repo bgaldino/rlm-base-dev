@@ -1265,7 +1265,9 @@ CHECKS = [
         cmd=["python", "scripts/ai/check_sfdmu_layering.py"],
         # Cross-plan, so any plan's data can change what it finds: a `$$` lookup that can't
         # resolve, or a record two shapes write with different values (todo 325).
-        triggers=["datasets/sfdmu/", "scripts/ai/check_sfdmu_layering.py", "scripts/sfdmu_export.py"],
+        # docs/erds/erd-data.json tells it which relationships an object has.
+        triggers=["datasets/sfdmu/", "scripts/ai/check_sfdmu_layering.py", "scripts/sfdmu_export.py",
+                  "docs/erds/erd-data.json"],
         deps=[], gating=True,
     ),
     dict(

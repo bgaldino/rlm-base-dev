@@ -37,12 +37,12 @@ sent to an Active record:
     which order to retire and activate; an RABT edit under an Inactive entry.]
 - **`qb-rating` + `qb-rating-entitlements`**: same pattern (see *Reload-Safe Status
   Objects and Child Lookups* below).
-- **`UnitOfMeasureClass` in every pcm plan** (qb en-US and ja, q3, mfg): `Upsert` +
+- **`UnitOfMeasureClass` in every pcm plan** (qb en-US and ja, q3; mfg excludes it): `Upsert` +
   `skipExistingRecords: true`, so a pcm reload never sends `Status=Draft` to a class that
   `activate_rating_records` has activated. The class is created Draft because the
   platform allows nothing else; a correction to an existing class's other fields lands only
-  through qb-rating's or q3-rating's pass 2, for the classes those plans carry. ja and mfg have
-  no such pass: mfg has no rating plan (`datasets/sfdmu/mfg/en-US/` lists none) and no classes.
+  through qb-rating's or q3-rating's pass 2, for the classes those plans carry. ja has no such
+  pass. mfg has no classes and no rating plan, so mfg-pcm declares the object `excluded`.
 
 **An object that can't be updated through the API can't be upserted.** SFDMU 5.8.0 changes `Upsert` to `Insert` for it, reads no target rows and exits 0, so every load adds the rows again:
 two loads of one `BillingBatchFilterCriteria` row left two [Measured: 2026-12-24, 264, scratch]. Create such rows in a step that adds only what is missing, as `activate_ledger_rule_filters` does.

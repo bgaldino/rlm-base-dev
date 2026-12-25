@@ -7,6 +7,7 @@ from threading import Event
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
+import pytest
 import yaml
 
 from scripts.build_harness.harness.execution import PreflightFailure
@@ -459,6 +460,22 @@ def test_run_build_stops_before_the_org_when_flags_contradict(tmp_path, monkeypa
     assert (code, commands) == (20, [])
     failed = [e for e in events if e.kind.name == "RUN_FAILED"]
     assert len(failed) == 1 and "tso-needs-billing" in failed[0].payload["message"]
+
+
+@pytest.mark.parametrize("key, value", [("options", {"a": 1}), ("ignore_failure", True), ("ui_options", {"a": {}})])
+def test_run_build_refuses_a_step_setting_it_would_drop(tmp_path, monkeypatch, key, value) -> None:
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    base_cci = {"project": {"custom": {}}, "flows": {"prepare_rlm_org": {"steps": {1: {"task": "one", key: value}}}}, "orgs": {"scratch": {"ent": {"config_file": "orgs/ent.json", "days": 30}}}}
+    monkeypatch.setattr(runner, "load_cci", lambda _: base_cci)
+    monkeypatch.setattr(runner, "_run_command", lambda *_args, **_kwargs: pytest.fail("ran a command"))
+
+    events: List[RunEvent] = []
+    code = runner.run_build(config=_build_config(overrides={}), stop_event=Event(), emit=_emit_collector(events))
+    assert code == 20
+    assert [e.kind.name for e in events] == ["RUN_FAILED"]
+    assert events[0].payload["message"].startswith(f"Configuration error: prepare_rlm_org step 1 (one) sets {key}.")
+    # No workspace either.
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_run_build_shows_flag_warnings_and_goes_on(tmp_path, monkeypatch) -> None:

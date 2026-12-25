@@ -251,7 +251,7 @@ The PCM APIs provide direct catalog access with standard REST semantics (GET/POS
 - **HTTP Method:** GET
 - **URI Path:** `/connect/pcm/index/setting`
 - **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/connect/pcm/index/setting`
-- **Description:** Retrieve global index settings, including supported languages, default language, and product grouping behavior.
+- **Description:** Retrieve global index settings, including supported languages, default language, and product grouping behavior. The setting's `id` is in the response only once the setting has been saved (see Update Index Setting) [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
 - **Available Version:** 63.0
 
 ---
@@ -263,12 +263,12 @@ The PCM APIs provide direct catalog access with standard REST semantics (GET/POS
 - **Description:** Update global product index settings.
 - **Available Version:** 63.0
 - **Query Parameters:**
-  - `settingId` (String, Required): ID of the setting to update. Passed as a request parameter — the resource path `/connect/pcm/index/setting` has no path placeholder. No source for the value is known: the GET on the same path returns no id, and an empty `settingId` returned 500 `PCM_INDEX_AND_SEARCH_5001` with the setting unchanged [Measured: 2026-12-24, 264, Enterprise scratch build].
+  - `settingId` (String, Required by the dev guide; leave it out only to create the setting): ID of the setting to update. Passed as a request parameter — the resource path `/connect/pcm/index/setting` has no path placeholder. On an org where the setting was never saved, the GET returns the defaults and no id: send this PATCH once without `settingId`, with the three values the GET returned (the create saves whatever you send), to create the setting; it returns the id, and the GET returns it from then on. Once the setting exists, leaving the parameter out returns 500 `PCM_INDEX_SETTING_50061` and an empty value 500 `PCM_INDEX_AND_SEARCH_5001`, both with the setting unchanged [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
 - **Request Body Fields:**
   - `setting` (Object, Required): Object containing the setting details:
     - `defaultLanguage` (String, Required): Default language for the API.
     - `supportedLanguages` (String[], Required): List of supported language locales for indexing.
-    - `productsGrouping` (String, Optional): Product grouping behavior — the dev-guide example sends `GROUPING_VARIATION`, while the Postman collection lists `BestMatch`, `VariationParent` and `NoGrouping` and sends `VariationParent` [Repo]; not itemized in the formal Setting Input schema and none of these values confirmed live.
+    - `productsGrouping` (String, Optional): Product grouping behavior — one of `BestMatch`, `VariationParent` and `NoGrouping`, the values the GET lists. `BestMatch` and `VariationParent` were saved and read back; `NoGrouping` was not saved in that run. The dev-guide example's `GROUPING_VARIATION` was refused with 400 `JSON_PARSER_ERROR` [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]. Not itemized in the formal Setting Input schema.
 
 ---
 

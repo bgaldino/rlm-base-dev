@@ -37,7 +37,7 @@ The fix was to **stop deleting**: match existing rows on a stable key and update
 In a converted plan, each writable object is `Upsert` (or `Update`) on an externalId that identifies the record
 across orgs. A reload finds the existing row and updates it, or inserts it if it's missing.
 The SFDMU v5.6.4 floor makes this possible for relationship-traversal keys (the historical
-Upsert-matching bugs are fixed upstream; only Bug 4, a `$$` lookup column that doesn't match its parent's key, is still live).
+Upsert-matching bugs are fixed upstream; of the five numbered bugs only Bug 4, a `$$` lookup column that doesn't match its parent's key, is still live).
 
 The key must be **unique within what the object's query selects**. Where a natural key
 collides, the key gains the part that disambiguates it:
@@ -123,7 +123,7 @@ the shapes differ:
 | Standard price book | qb, q3, mfg and qb/ja pricing | its `CostBook`: 'Standard Cost Book' in qb and q3, 'CostBook' in qb/ja, none in mfg |
 | Selling models, relationship types, proration policy | qb, q3, mfg and qb/ja pcm (each shape's pricing plan also updates the proration policy) | none (for the proration policy, see below). Only exact names match: mfg's and q3's 9 selling models are qb's (q3 renamed five to qb's names, todo 325), and qb/ja's Japanese-named ones are new records |
 | Legal entity US, tax engine, Default Tax Policy, billing policies and treatments, payment terms, accounting periods, fulfillment step definitions | qb and mfg tax, billing and dro | the US legal entity's `CompanyName`; the fulfillment steps' and step group's `UsageType`, which qb sets to Fulfillment and mfg leaves null; the fallout rule's `RetriesAllowed` (3 in qb, 1 in mfg); and the `ProductCode` of the tax treatment 'Default Tax Policy' ('Test123' in qb, 'MFG-TAX-US' in mfg). mfg still ships its own copies; it moves onto qb's design with the mfg series |
-| GL accounts and GL assignment rules | qb-billing (accounts on `AccountingCode`), mfg-billing (on `Name`); both write five rules of the same names, and `USD Revenue Rule - Services` is a filtered rule in qb only (priority 0, loaded Inactive) | not shared but colliding: five codes (4100, 4200, 4300, 4400, 5300) have different names in each shape. mfg after qb sends a second account for each. The platform rejects it ("AccountingCode duplicates value on record"), so the load fails, and it also refuses to change the accounts of an active assignment rule, such as 'USD CML Charges' [Measured: 2026-12-24, 264, manufacturing scratch org without qb data, `mfg-billing` reloaded with account names that did not match]. qb after mfg matches mfg's accounts on code and renames them. Of the 29 accounts with the same name, 5000 and 5600 differ in description, and the last load's wins |
+| GL accounts and GL assignment rules | qb-billing and mfg-billing, accounts on `AccountingCode`, rules on `Name` | none: mfg ships 36 of qb's 51 accounts and 11 of its 12 rules, with qb's values, and `tests/test_billing_ledger_rules.py` fails if one drifts. Either load sets the six filtered rules Inactive, whichever shape loaded them, so run `activate_ledger_rule_filters` after it |
 
 **Keys that differ only in case:** SFDMU matches keys case-sensitively, so a key one shape
 writes as `EACH` and another as `Each` is two records to the load, and the second load either
@@ -176,11 +176,8 @@ that remain*, and [the mfg README](../../datasets/sfdmu/mfg/README.md#reloading)
 shapes differ on a shared record, the second load changes the first shape's data. For example:
 
 - mfg after qb renames the US legal entity's company, clears the fulfillment steps' usage
-  type and the price book's cost book, and moves `EACH` out of its class. Its billing load
-  fails: it sends a second GL account for five codes, because mfg keys accounts on `Name` and qb on
-  `AccountingCode`, and the platform rejects a duplicate code [Measured: 2026-12-24, 264, on a
-  reload of `mfg-billing` alone; the load on top of qb has not been run]. mfg-dro no longer deletes
-  the fulfillment workspace items it does not own, qb's included (todo 111).
+  type and the price book's cost book, and moves `EACH` out of its class. The load on top of qb
+  has not been run. mfg-dro no longer deletes the fulfillment workspace items it does not own, qb's included (todo 111).
 - mfg or qb/ja against the others changes currency rates (q3 and qb share them since todo 328). mfg against qb or q3 also changes schedule dates
   (todo 327), and qb/ja against the others changes both (todo 212).
 
@@ -244,8 +241,8 @@ alignment doesn't drop the extra key part.
    reloaded twice with 0 diff, every idempotency task passing, and one correction per
    object that lands. Make that correction to a field the platform doesn't lock on an
    Active record (see section 2).
-6. **Keep the validator's empty-CSV deferral list shrinking.** A new shape adds no
-   header-only CSVs; an object with no data is left out of the plan.
+6. **Ship no header-only CSV.** An object with no data is left out of the plan. The validator exempts
+   none by path; one marked `excluded` or known to be empty is not reported.
 
 ## Destructive operations that remain
 

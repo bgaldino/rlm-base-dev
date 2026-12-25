@@ -26,6 +26,10 @@ DEFAULT_OUTPUT_ROOT = ROOT / ".harness" / "runs"
 # created from a scratch org snapshot (`run --snapshot`).
 BUILD_FLOW = "prepare_rlm_org"
 SNAPSHOT_FLOW = "prepare_snapshot_org"
+# Step settings the runners cannot pass on: both start each step as its own
+# `cci flow|task run <name>` command, so these would be dropped silently. (`checks`, the one
+# other step setting, only feeds MetaDeploy plans and does nothing in a flow run.)
+UNSUPPORTED_STEP_KEYS = ("options", "ignore_failure", "ui_options")
 # Written into the workspace root; the scenario's org shape points at it.
 SNAPSHOT_DEFINITION_FILENAME = "snapshot-scratch-def.json"
 
@@ -73,6 +77,19 @@ def load_prepare_steps(cci: Dict[str, Any], flow_name: str = BUILD_FLOW) -> List
         target_type = "flow" if "flow" in raw_step else "task" if "task" in raw_step else None
         if target_type is None:
             raise ValueError(f"Step {raw_number} missing flow/task target")
+
+        unsupported = [key for key in UNSUPPORTED_STEP_KEYS if key in raw_step]
+        if unsupported:
+            advice = "Wrap the step in a flow that sets it, and run that flow here instead."
+            if target_type == "flow" and "ignore_failure" in unsupported:
+                # In a wrapper it would pass this loader and still not work.
+                ignored = "CumulusCI ignores ignore_failure on a flow step: set it on the task steps inside that flow."
+                advice = ignored if unsupported == ["ignore_failure"] else f"{advice} {ignored}"
+            raise ValueError(
+                f"{flow_name} step {raw_number} ({raw_step[target_type]}) sets {', '.join(unsupported)}. The build "
+                "harness and the TUI run each step as its own command and cannot apply that. "
+                f"{advice}"
+            )
 
         parsed.append(
             Step(

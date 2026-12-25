@@ -18,14 +18,12 @@ The results below rest on two orgs this repository built on release 264, and the
   - Billing: Standalone Credit Memo, Create and Apply Credit Memo, Unapply Credit, Unapply Credit Memo Line, Ingest Invoice, Unapply Payment, Apply Refund, Refund Credit Memo, Create and Update Invoice Scheduler, Create and Update Payment Scheduler, Create and Update Sequence Policy, Assign Sequence Values
   - Context: Create Context Definition, Create Context Nodes, Create Context Mappings
 
-All of these but Update Index Setting and Get Eligible Promotions succeeded, and each write was read back. Some needed setup that a default build does not have, which their descriptions name; Refund Credit Memo went through a mock gateway that approves every refund, so no real gateway has been tried.
+All of these succeeded, and each write was read back. Some needed setup that a default build does not have, which their descriptions name: Get Eligible Promotions needed an org default promotions library on the sales transaction context, and Update Index Setting is sent once without `settingId` to create the setting and get its ID. Refund Credit Memo went through a mock gateway that approves every refund, so no real gateway has been tried.
 
 **An earlier org (2026-12-07, while it was on release 264)** was sent the other 136. The bodies of 21 of them have been edited since. Any of those sent again went to that org after it had been upgraded, so their current bodies are not proven on an org that has only been on 264. Billing: Apply Payment is one of the 21, and was sent on its own only with an empty payment ID; the Billing Runner sent its route with real records on the fresh org, and passed.
 
 **Not confirmed:**
 
-- PCM: Update Index Setting needs a `settingId`, and no source for one was found. Its description says "Not confirmed live".
-- Transaction: Get Eligible Promotions returned a server error with promotions set up; the cause is unknown. Its description says "Not confirmed live".
 - The client credentials token refresh in the pre-request script, and Get Endpoint from User Info, were not run: both need an OAuth app, and the run used the Salesforce CLI's session.
 - Billing: Composite Collection Plan returned 201 on release 264 with no record IDs set, so no plan was confirmed there. The Billing Checkout body returned 201, but its result was not read; its description also cites an earlier check of a different body on a separate org. Generate and Retry Invoice Batch Documents reached the route only.
 - Not every other request could succeed. One whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, Canonical Catalog access, product variants), or that needs records or runtime state those orgs lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why.
