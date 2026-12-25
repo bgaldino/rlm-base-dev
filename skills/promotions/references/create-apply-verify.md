@@ -158,6 +158,9 @@ promotion; the name lives in the per-line row. [Measured: 2026-09-08, 264, demo 
   `prepare_promotions` does not set up; without it the call returned 500 for all six inputs tried:
   [the default library](promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library).
   [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]
+  Read [what that default does to pricing](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)
+  before you set it: with this repo's default procedure, the next save of that procedure was refused and left the
+  org with none, so pricing failed. [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]
   To see promotions on lines that are not saved, price them with `runSalesforceHeadlessPricing` and a procedure
   that has a Promotion Execution step: product and category promotions applied with `persistContext` false.
   [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] [Open: a promotion with a quantity threshold on
