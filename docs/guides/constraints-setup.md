@@ -195,5 +195,7 @@ checked in. Their names are listed for migration context, not as available paths
 - `qb-constraints-component`
 - `qb-constraints-consolidated`
 - `qb-constraints-prc-aisummit`
+- `mfg-constraints-p`
+- `mfg-constraints-prc`
 
-These were early attempts at loading constraint data via SFDMU that could not handle the polymorphic `ReferenceObjectId` field on `ExpressionSetConstraintObj`. They have been replaced by the [CML utility and current plans](../../datasets/constraints/README.md).
+The qb plans were early attempts at loading constraint data via SFDMU that could not handle the polymorphic `ReferenceObjectId` field on `ExpressionSetConstraintObj`. The two manufacturing plans held part of the `GeneratorSet` model, and no build loaded them. All have been replaced by the [CML utility and current plans](../../datasets/constraints/README.md); the build imports the manufacturing models from `datasets/constraints/mfg/`.
