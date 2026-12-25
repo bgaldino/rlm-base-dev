@@ -132,23 +132,20 @@ def test_what_is_written():
         check("the check is clean", code == 0 and "8 copies match" in out, out)
 
 
-def test_a_whole_tool_that_is_also_imported():
-    with toy(sync=False) as root:
-        write(root, {"skills/beta/scripts/uses_token.py": "from toy_token import token\n"})
-        whole = {"scripts/toy_token.py": ("beta",)}
-        code, out, _ = run(root, whole=whole)
-        scripts = root / "skills/beta/scripts"
-        check("a tool copied to scripts/ is not copied to _shared/ too, and brings its helper", code == 0
-              and (scripts / "toy_token.py").exists() and not (scripts / "_shared/toy_token.py").exists()
-              and (scripts / "_shared/toy_errors.py").exists() and run(root, "--check", whole=whole)[0] == 0, out)
-
-
 def test_a_file_can_be_a_whole_copy_in_one_skill_and_a_helper_in_another():
     with toy(sync=False) as root:
-        run(root, whole={**WHOLE, "scripts/toy_quote.py": ("beta",)})
+        run(root, whole={**WHOLE, "scripts/toy_quote.py": ("alpha",)})
         check("each skill gets it where that skill asked for it",
-              (root / "skills/beta/scripts/toy_quote.py").exists() and (root / "skills/gamma/scripts/_shared/toy_quote.py").exists()
+              (root / "skills/alpha/scripts/toy_quote.py").exists() and (root / "skills/gamma/scripts/_shared/toy_quote.py").exists()
               and not (root / "skills/gamma/scripts/toy_quote.py").exists())
+
+
+def test_a_listed_tool_directly_under_scripts_brings_its_helpers():
+    with toy(sync=False) as root:
+        code, _, err = run(root, whole={"scripts/toy_token.py": ("gamma",)})
+        scripts = root / "skills/gamma/scripts"
+        check("the files beside it are the helpers", code == 0 and (scripts / "toy_token.py").exists()
+              and (scripts / "_shared/toy_errors.py").exists(), err)
 
 
 def test_the_check_finds():
@@ -186,7 +183,7 @@ def test_the_check_finds():
             change(root)
             before = tree(root)
             code, out, _ = run(root, "--check")
-            found = {l for l in out.splitlines() if l.startswith(("MISSING", "DIFFERS", "NOT NEEDED"))}
+            found = {l.split(" (")[0] for l in out.splitlines() if l.startswith(("MISSING", "DIFFERS", "NOT NEEDED"))}
             check(f"{label}: exit 1, and only it is named", code == 1 and found == want, (code, out))
             check(f"{label}: the check changes nothing", tree(root) == before)
             check(f"{label}: a run repairs it", run(root)[0] == 0 and run(root, "--check")[0] == 0)
@@ -194,10 +191,12 @@ def test_the_check_finds():
         whole = {k: v for k, v in WHOLE.items() if not k.endswith((".apex", "toy_lookup.py"))}
         code, out, _ = run(root, "--check", whole=whole)
         check("whole files taken off the list are not needed, nor is the helper one of them imported",
-              code == 1 and [l for l in out.splitlines() if l.startswith("NOT NEEDED")]
+              code == 1 and [l.split(" (")[0] for l in out.splitlines() if l.startswith("NOT NEEDED")]
               == ["NOT NEEDED skills/beta/scripts/toyReset.apex", "NOT NEEDED skills/gamma/scripts/_shared/toy_quote.py",
                   "NOT NEEDED skills/gamma/scripts/toy_lookup.py"], out)
-        run(root, whole=whole)
+        check("the check says where to read how to keep one of them", out.count("README.md says how to keep it") == 3, out)
+        out = run(root, whole=whole)[1]
+        check("a run, which has deleted them, does not say it", "how to keep" not in out, out)
         check("one run removes them", run(root, "--check", whole=whole)[0] == 0
               and not (root / "skills/beta/scripts/toyReset.apex").exists())
 
@@ -209,6 +208,18 @@ def test_nothing_of_a_persons_is_lost():
         check("a file somebody put in _shared fails the check", run(root, "--check")[0] == 1)
         code, out, _ = run(root)
         check("a run leaves it, says so and exits 1", code == 1 and stray.exists() and "remove it yourself" in out, out)
+    line = "# GENERATED COPY of scripts/toy_errors.py. Do not edit.\n"
+    with toy() as root:
+        stray = root / "skills/alpha/scripts/_shared/mine.csv"
+        stray.write_text(line + "a,b\n", encoding="utf-8")
+        code, out, _ = run(root)
+        check("a data file somebody put in _shared is not needed, and a run leaves it", code == 1 and stray.exists()
+              and "NOT NEEDED skills/alpha/scripts/_shared/mine.csv" in out and "remove it yourself" in out, out)
+    with toy() as root:
+        mine = root / "skills/beta/scripts/quotes_it.py"
+        mine.write_text("x = 1\n" + line, encoding="utf-8")
+        code, out, _ = run(root)
+        check("a script that has the generated line below its first line is somebody's own", code == 0 and mine.exists(), out)
     with toy() as root:
         copy = root / ALPHA_ERRORS
         copy.write_text("# my own work\n", encoding="utf-8")
@@ -227,15 +238,12 @@ def test_nothing_of_a_persons_is_lost():
         copy, source = root / ALPHA_ERRORS, root / "scripts/toy_errors.py"
         copy.unlink()
         copy.symlink_to(source)
-        check("a copy that is a symbolic link fails the check", run(root, "--check")[0] == 1)
-        code, _, _ = run(root)
-        check("a run replaces the link and leaves the source alone", code == 0 and not copy.is_symlink()
-              and source.read_text(encoding="utf-8") == FILES["scripts/toy_errors.py"])
-    with toy() as root:
-        copy = root / ALPHA_ERRORS
-        copy.unlink()
-        copy.symlink_to(root / "skills/beta/scripts/_shared/toy_errors.py")
-        check("so does a link to another skill's identical copy", run(root, "--check")[0] == 1)
+        before = tree(root)
+        check("a copy that is a symbolic link: the check is exit 2 and writes nothing",
+              run(root, "--check")[0] == 2 and tree(root) == before and copy.is_symlink())
+        code, _, err = run(root)
+        check("a copy that is a symbolic link is refused, and its source is not touched", code == 2 and copy.is_symlink()
+              and "toy_errors.py is a symbolic link" in err and source.read_text(encoding="utf-8") == FILES["scripts/toy_errors.py"], err)
     for folder in ("skills/alpha", "skills/alpha/scripts"):
         with toy() as root:
             real = root.parent / "real"
@@ -244,7 +252,7 @@ def test_nothing_of_a_persons_is_lost():
             check(f"a linked {folder} is refused", run(root)[0] == 2)
     with toy() as root:
         (root / "skills/alpha/scripts/_shared/more").symlink_to(root / "docs", target_is_directory=True)
-        check("a stray link to a folder in _shared does not pass", run(root, "--check")[0] != 0)
+        check("a link to a folder inside _shared is refused", run(root, "--check")[0] == 2)
     with toy() as root:
         shared = root / "skills/alpha/scripts/_shared"
         shutil.rmtree(shared)
@@ -261,10 +269,22 @@ def test_cannot_run():
         ("a source that does not exist", {}, {"scripts/apex/none.apex": ("beta",)}, "none.apex"),
         ("a skill that does not exist", {}, {"docs/toy-data.txt": ("delta",)}, "delta"),
         ("a skill's own module with a helper's name", {"skills/beta/scripts/toy_quote.py": "x = 1\n"}, WHOLE, "toy_quote"),
+        ("a listed tool with a helper's name", {"scripts/ai/toy_quote.py": ""},
+         {**WHOLE, "scripts/ai/toy_quote.py": ("beta",)}, "has the name of scripts/toy_quote.py"),
+        ("a listed file that a skill's script imports", {"skills/beta/scripts/uses_token.py": "from toy_token import token\n"},
+         {**WHOLE, "scripts/toy_token.py": ("beta",)}, "uses_token.py imports toy_token, but scripts/toy_token.py is in WHOLE_FILES"),
+        ("a listed file that a helper imports", {"scripts/ai/extra.py": "", "scripts/toy_quote.py": "import extra\n"},
+         {**WHOLE, "scripts/ai/extra.py": ("beta",)}, "toy_quote.py imports extra, but scripts/ai/extra.py is in WHOLE_FILES"),
+        ("a listed tool that imports a helper with the name of a file beside it", {"scripts/ai/toy_quote.py": ""},
+         WHOLE, "toy_lookup.py imports toy_quote, and scripts/ai/toy_quote.py is beside it"),
+        ("a listed tool that imports a standard library name of a file beside it",
+         {"scripts/ai/toy_lookup.py": "from queue import Queue\n", "scripts/ai/queue.py": ""}, WHOLE, "scripts/ai/queue.py is beside it"),
+        ("a listed tool that imports a folder beside it",
+         {"scripts/ai/toy_lookup.py": "import kit\n", "scripts/ai/kit/__init__.py": ""}, WHOLE, "scripts/ai/kit is beside it"),
         ("two sources with one name", {"docs/b/toy-data.txt": ""},
          {"docs/toy-data.txt": ("gamma",), "docs/b/toy-data.txt": ("gamma",)}, "toy-data.txt"),
         ("a whole tool that imports a module beside it", {"scripts/ai/toy_lookup.py": "import beside\n", "scripts/ai/beside.py": ""},
-         WHOLE, "toy_lookup.py imports beside"),
+         WHOLE, "toy_lookup.py imports beside, and scripts/ai/beside.py is beside it"),
         ("a whole tool taken off the list while a script still imports it",
          {"skills/gamma/scripts/mine.py": "import toy_lookup\n"}, {}, "mine.py imports toy_lookup"),
         ("a helper that imports a package under scripts/", {"scripts/toy_quote.py": "from scripts.ai.toy_lookup import x\n"},
@@ -278,6 +298,7 @@ def test_cannot_run():
             before = tree(root)
             code, _, err = run(root, "--check", whole=whole)
             check(f"{label}: exit 2 and it is named", code == 2 and words in err and "Traceback" not in err, (code, err))
+            check(f"{label}: the check writes nothing", tree(root) == before)
             check(f"{label}: a run writes nothing", run(root, whole=whole)[0] == 2 and tree(root) == before)
     with toy() as root:
         (root / "scripts/toy_token.py").rename(root / "scripts/toy_token2.py")
@@ -287,6 +308,58 @@ def test_cannot_run():
               code == 2 and "core.py imports toy_token" in err and tree(root) == before, err)
     with tempfile.TemporaryDirectory() as tmp:
         check("a folder with no skills/ is exit 2, not a pass", run(Path(tmp), "--check")[0] == 2)
+
+
+def test_a_copy_can_be_taken_over():
+    """The steps in scripts/ai/README.md, for each kind of copy: a new name, the list, a run, a deletion."""
+    for kind, copy, mine, listed in [
+        ("a helper", "beta/scripts/_shared/toy_quote.py", "beta/scripts/beta_quote.py", None),
+        ("a listed tool", "gamma/scripts/toy_lookup.py", "gamma/scripts/gamma_lookup.py", "scripts/ai/toy_lookup.py"),
+        ("a listed Apex file", "beta/scripts/toyReset.apex", "beta/scripts/betaReset.apex", "scripts/apex/toyReset.apex"),
+        ("a listed data file", "gamma/scripts/_shared/toy-data.txt", "gamma/assets/data.txt", "docs/toy-data.txt"),
+    ]:
+        with toy() as root:
+            text = (root / "skills" / copy).read_text(encoding="utf-8")
+            write(root, {f"skills/{mine}": "".join(l for l in text.splitlines(True) if ssc.MARK not in l)})
+            tool = root / "skills/beta/scripts/beta_tool.py"
+            tool.write_text(tool.read_text(encoding="utf-8").replace("from toy_quote", "from beta_quote")
+                            if kind == "a helper" else tool.read_text(encoding="utf-8"), encoding="utf-8")
+            whole = {source: skills for source, skills in WHOLE.items() if source != listed}
+            _, out, err = run(root, whole=whole)
+            for line in out.splitlines():
+                if "remove it yourself" in line:
+                    (root / line.split()[2]).unlink()
+            check(f"{kind} can be taken over", run(root, "--check", whole=whole)[0] == 0 and (root / "skills" / mine).exists()
+                  and not (root / "skills" / copy).exists(), out + err)
+
+
+def test_below_the_floor():
+    floor = ssc.FLOOR
+    with toy(sync=False) as root:
+        before = tree(root)
+        ssc.FLOOR = max(floor, (99, 0))
+        try:
+            code, _, err = run(root)
+        finally:
+            ssc.FLOOR = floor
+        check("a Python below the floor is exit 2 with a message, and nothing is written",
+              code == 2 and "needs Python" in err and tree(root) == before, err)
+
+
+def test_imports_that_are_easy_to_misread():
+    with toy(sync=False) as root:
+        write(root, {"scripts/toy_errors.py": "import toy_token\n"})
+        code, out, _ = run(root)
+        check("two helpers that import each other are both copied, once", code == 0
+              and COPIES <= set(tree(root)) and "9 copies" in out, out)
+    with toy() as root:
+        write(root, {"skills/alpha/scripts/dotted.py": "import alpha_kit.core\nimport os.path\n"})
+        code, _, err = run(root, "--check")
+        check("a dotted import means its first part", code == 0, err)
+    with toy(sync=False) as root:
+        write(root, {"scripts/ai/core.py": "x = 1\n"})
+        code, _, err = run(root, whole={**WHOLE, "scripts/ai/core.py": ("alpha",)})
+        check("a listed tool may have the name of a module that is only imported through its package", code == 0, err)
 
 
 def test_left_alone():
@@ -337,6 +410,11 @@ def test_the_copies_work():
 
 
 if __name__ == "__main__":
-    harness = Harness("sync skill copies", expected=90)
+    old = sys.version_info < ssc.FLOOR
+    harness = Harness("sync skill copies", expected=1 if old else 129)
     check = harness.check
+    if old:  # the generator refuses to run here, so that is all there is to check
+        print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))
+        test_below_the_floor()
+        sys.exit(harness.finish())
     sys.exit(harness.run_groups(globals()))

@@ -17,7 +17,7 @@ cannot import a module from `scripts/`. It gets a copy instead:
   `_shared/`.
 
 A `.py` or `.apex` copy starts with a line that names its source (after a `#!` line, if there is one).
-Data has no room for a comment and is copied as it is. Every file in `_shared/` is a copy; hidden files are
+Data has no room for a comment and is copied as it is. Only copies belong in `_shared/`; hidden files are
 not looked at. A copy does not keep the source's executable bit: run it with `python3`.
 
 A script directly in `scripts/` finds its helpers with these two lines before its other imports:
@@ -26,22 +26,31 @@ A script directly in `scripts/` finds its helpers with these two lines before it
     sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 
 Every import in a skill's scripts, and in what is copied, must be one the skill has when it is installed
-alone: the standard library, the skill's own module, a copy, or a package named in PACKAGES. Anything else
-stops the run, such as a helper that was renamed, a module beside a listed tool that is not listed too,
-or `scripts.<folder>`.
+alone: the standard library, the skill's own module, a helper, or a package named in PACKAGES. Anything
+else stops the run, such as a helper that was renamed, or `scripts.<folder>`. So do three shapes that no
+skill needs yet:
+
+- a listed `.py` file that something imports: a listed file is a tool, not a module;
+- a listed tool that imports a name which a file or folder beside it also has, unless the tool is
+  directly under `scripts/`, where the files beside it are the helpers;
+- a symbolic link anywhere under a skill's `scripts/` folder, or in place of the skill or that folder.
 
 Reported, one line each: MISSING, DIFFERS (the copy or its source was edited) and NOT NEEDED (nothing
 asks for it any more). Without `--check` the first two are written and a NOT NEEDED file is deleted if it
-starts with the generated line. One that does not may be somebody's own work, so it stays and the run
-exits 1. For the same reason a `.py` or `.apex` file without that line is never replaced. A data copy
-cannot be told from other work, so a data file in `_shared/` with the name of a copy is replaced.
+starts with the generated line, even if somebody edited it. One that does not may be somebody's own work,
+so it stays and the run exits 1. For the same reason a `.py` or `.apex` file without that line is never
+replaced. In a data file the line does not count: one in `_shared/` with the name of a copy the skill
+needs is replaced, and any other is NOT NEEDED and stays, also when it is a copy that was taken off the
+list.
 
 Not seen: an import by a name built at run time or named in a string
 (`importlib.import_module("sf_errors")`), and a relative import (`from .x import y`).
 
 Exit 0 when the copies match or were written, 1 when `--check` finds a difference or a file is left for a
 person to remove, 2 when it cannot run: a script that does not parse, a skill or source that is not
-there, an import the skill would not have, a copy that would replace a script somebody wrote.
+there, an import the skill would not have or that could mean two files, a listed `.py` file with the name
+of another helper, one of the three shapes above, a copy that would replace a script somebody wrote, a
+Python older than 3.10.
 """
 from __future__ import annotations
 
@@ -58,6 +67,7 @@ WHOLE_FILES: dict[str, tuple[str, ...]] = {}
 PACKAGES = frozenset({"requests"})
 COMMENT = {".py": "#", ".apex": "//"}
 MARK = "GENERATED COPY of "
+FLOOR = (3, 10)  # sys.stdlib_module_names
 
 
 class CopyError(Exception):
@@ -103,7 +113,7 @@ def imported(path):
 
 def files_in(folder):
     """Every file below `folder`, without Python's caches and hidden files such as .DS_Store."""
-    return sorted(p for p in folder.rglob("*") if (p.is_file() or p.is_symlink())
+    return sorted(p for p in folder.rglob("*") if p.is_file()
                   and not any(part == "__pycache__" or part.startswith(".")
                               for part in p.relative_to(folder).parts))
 
@@ -113,9 +123,9 @@ def skill_script_folders(root):
     folders = {}
     for skill in sorted(p for p in (root / "skills").iterdir() if p.is_dir()):
         scripts = skill / "scripts"
-        for folder in (skill, scripts, scripts / SHARED):
-            if folder.is_symlink():  # writing through one could change the source itself
-                raise CopyError(f"{folder.relative_to(root)} is a symbolic link; use a real folder")
+        for path in (skill, scripts, *sorted(scripts.rglob("*"))):
+            if path.is_symlink():  # writing through one could change the source itself
+                raise CopyError(f"{path.relative_to(root)} is a symbolic link; use a real file or folder")
         folders[skill.name] = scripts
     return folders
 
@@ -132,18 +142,29 @@ def expected(root, whole_files):
     for skill, scripts in folders.items():
         sources = [source for source, skills in whole_files.items() if skill in skills]
         whole = [root / source for source in sources if source.endswith(".py")]
-        copied = {path.stem for path in whole}
+        listed = {path.stem: path.relative_to(root) for path in whole}
         own = {p for p in files_in(scripts) if p.relative_to(scripts).parts[0] != SHARED and not is_marked(p)}
         own_modules = own | {folder for p in own for folder in p.parents}
+        for path in whole:
+            if path.stem in helpers and path != root / "scripts" / path.name:
+                raise CopyError(f"{path.relative_to(root)} is in WHOLE_FILES for {skill} and has the name of "
+                                f"scripts/{path.name}; an import could mean either, so rename one")
         todo = whole + sorted(p for p in own if p.suffix == ".py")
         needed = set()
         while todo:
             path = todo.pop()
             for name in imported(path):
+                if name in listed:
+                    raise CopyError(f"{path.relative_to(root)} imports {name}, but {listed[name]} is in WHOLE_FILES for "
+                                    f"{skill}: a listed file is a tool, not a module. A module that a script imports is "
+                                    "a helper directly under scripts/ (take it off the list) or the skill's own")
+                for beside in (path.parent / f"{name}.py", path.parent / name):
+                    if path in whole and path.parent != root / "scripts" and beside.exists():
+                        raise CopyError(f"{path.relative_to(root)} imports {name}, and {beside.relative_to(root)} is "
+                                        "beside it. A listed tool cannot bring a module from its own folder: make it a "
+                                        "helper directly under scripts/, or rename it if the import means another module")
                 # A script finds modules in scripts/, and in its own folder when it is run by path.
                 places = [folder / tail for folder in (scripts, path.parent) for tail in (f"{name}.py", name)]
-                if name in copied:
-                    continue
                 if any(place in own_modules for place in places):
                     if name in helpers:
                         raise CopyError(f"{path.relative_to(root)} imports {name}, which is both scripts/{name}.py "
@@ -154,8 +175,8 @@ def expected(root, whole_files):
                         todo.append(root / "scripts" / f"{name}.py")
                 elif name not in sys.stdlib_module_names and name not in PACKAGES:
                     raise CopyError(f"{path.relative_to(root)} imports {name}, which the skill {skill} would not have "
-                                    "when installed alone. Add its file to WHOLE_FILES, or an installed package to "
-                                    "PACKAGES")
+                                    "when installed alone. Make it a helper directly under scripts/ or the skill's own "
+                                    "module, or add an installed package to PACKAGES")
         sources += [f"scripts/{name}.py" for name in sorted(needed)]
         for source in sources:
             name = Path(source).name
@@ -163,7 +184,7 @@ def expected(root, whole_files):
             target = scripts / name if script and skill in whole_files.get(source, ()) else scripts / SHARED / name
             if target in want:
                 raise CopyError(f"two sources of {skill} are named {name}")
-            if script and target.exists() and not target.is_symlink() and not is_marked(target):
+            if script and target.exists() and not is_marked(target):
                 raise CopyError(f"{target.relative_to(root)} has no generated line, so the copy of {source} "
                                 "does not replace it; move or remove it")
             want[target] = rendered(root, source)
@@ -184,20 +205,21 @@ def sync(root, check, whole_files):
     want = expected(root, whole_files)
     lines, left = [], 0
     for path, data in sorted(want.items()):
-        exists = path.exists() and not path.is_symlink()
+        exists = path.exists()
         if exists and path.read_bytes() == data:
             continue
         lines.append(f"{'DIFFERS' if exists else 'MISSING'} {path.relative_to(root)}")
         if check:
             left += 1
             continue
-        path.unlink(missing_ok=True)  # a symbolic link would carry the write to another file
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     for path in sorted(set(present(root)) - set(want)):
         line, marked = f"NOT NEEDED {path.relative_to(root)}", is_marked(path)
         if not marked:
             line += " (it has no generated line, so a run does not delete it; remove it yourself)"
+        elif check:
+            line += " (a run deletes it, even if somebody edited it; scripts/ai/README.md says how to keep it)"
         lines.append(line)
         if check or not marked:
             left += 1
@@ -210,6 +232,9 @@ def main(argv=None, root=REPO, whole_files=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="change nothing; exit 1 when a copy is out of date")
     args = parser.parse_args(argv)
+    if sys.version_info < FLOOR:
+        print(f"sync_skill_copies: needs Python {FLOOR[0]}.{FLOOR[1]} or later", file=sys.stderr)
+        return 2
     try:
         count, lines, left = sync(Path(root).resolve(), args.check,
                                   WHOLE_FILES if whole_files is None else whole_files)

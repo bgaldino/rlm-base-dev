@@ -733,7 +733,18 @@ python scripts/ai/sync_skill_copies.py --check    # compare only; exit 1 on a di
 
 Each copy that is missing, differs or is no longer needed is one line of output. Exit 0 when the copies
 match or were written, 1 when `--check` finds a difference or a file is left for you to remove, 2 when it
-cannot run. It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+cannot run, as on a Python older than 3.10. The script's docstring says which imports it does not see,
+such as relative ones, and which three shapes stop the run because no skill needs them yet.
+
+A file that still has the generated line at its top is replaced or deleted even if somebody edited it, and
+so is an edited data copy that the skill still needs. To take a copy over as the skill's own file:
+
+1. Save your version under a new name, outside `_shared/` and without the generated line.
+2. Use the new name in the scripts that import or read it.
+3. If the original is listed in `WHOLE_FILES`, take this skill off its line.
+4. Run the script, and delete what it still names.
+
+It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
 `tests/test_sync_skill_copies.py`.
 
 ### `check_mirror_safety.py`
