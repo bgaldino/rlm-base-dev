@@ -5,7 +5,7 @@ A forecast by product category and product for Manufacturing accounts, with two 
 The flow deploys the four folders one at a time, in this order:
 
 1. `fields` (`deploy_post_manufacturing_aaf_fields`): three custom fields on `AdvAccountForecastFact` (`Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
-2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. The flow then assigns it to the running user.
+2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing; `RLM_MFG_scratch` does grant it. The flow then assigns it to the running user.
 3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `Category` dimension, read from `ProductCategory`.
 4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
 

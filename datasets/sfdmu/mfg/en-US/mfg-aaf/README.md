@@ -41,8 +41,8 @@ the twelve quarters `FQ1 FY 2025` to `FQ4 FY 2027`.
 [metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`.
 
 **The figures for 2027** come from the same product and quarter of 2026. Account manager, opportunity and sales agreement
-are the 2026 value plus 5%, rounded half up to a whole number. The previous year's
-orders are 2026's orders. Orders are empty.
+are the 2026 value plus 5%, rounded half up to a whole number. The previous year's orders are 2026's orders. Orders are
+empty.
 
 **The dates are fixed.** The facts run out at the end of fiscal 2027.
 
@@ -52,8 +52,8 @@ task looks the periods up on the target org.
 
 **The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
 A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
-The [workshop quotes](../../../../df_workshop/workshop_quotes.json) data set also creates an account named `Acme`. On an
-org that has them, the forecast attaches to that account.
+The [workshop quotes](../../../../df_workshop/workshop_quotes.json) also bring an account named `Acme`. On an org that has
+them, the forecast attaches to that account.
 
 **Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
 that the plan names. SFDMU alone would load those facts with a blank lookup.
@@ -68,7 +68,8 @@ The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the 
 - Nine quarters, `FQ1 FY 2025` to `FQ1 FY 2027`, got the average of the account manager, opportunity and sales agreement
   figures. `FQ2` to `FQ4 FY 2027` got 0.
 - The formula's `endPeriod` sets that limit. It is 8 in the
-  [shipped set](../../../../../unpackaged/post_manufacturing_aaf/README.md#how-far-ahead-it-calculates). A trial set with 11 calculated all four quarters of 2027.
+  [shipped set](../../../../../unpackaged/post_manufacturing_aaf/README.md#how-far-ahead-it-calculates). A trial set with 11
+  calculated all four quarters of 2027.
 - The forecast page shows all four quarters of 2027, with editable cells.
 
 **Inferred, not measured:** the org calculates up to one quarter after the current one, and that limit moves with the date.
@@ -82,8 +83,9 @@ A reload matches the partner on its name and each fact on its five-part key. It 
 org, it kept every record and Id, left a partner and a fact made by hand untouched, and put an amount changed by hand back to
 the plan's value. Loaded again with nothing changed, it updated no record in any quarter (264, 2026-12-25).
 
-A partner of your own named `Acme Forecast` would be taken as the plan's. If two have that
-name, the task stops before it loads anything.
+A partner of your own named `Acme Forecast` would be taken as the plan's. If two have that name, the task
+stops before it loads anything: SFDMU alone moved every fact of the plan to the second one, and deleting that partner deleted
+the facts (264, 2026-12-25).
 
 ## Extracting
 
@@ -91,7 +93,7 @@ name, the task stops before it loads anything.
 `datasets/sfdmu/extractions/mfg-aaf/<timestamp>/`. Keep only the plan's rows before copying any into the plan.
 `excludeIdsFromCSVFiles` is "true" so that those files carry no Ids of the org they came from.
 
-It stops when it finds no facts, and when any fact comes back without its category code, because the code is part of the fact's key. A forecast of your
-own that uses no categories stops it too: extract with a copy of the plan whose fact query leaves that forecast out. An earlier report said
-an extraction always leaves that code empty. That could not be reproduced: with SFDMU 5.8.0 the code was filled on every fact
+It stops when it finds no facts, and when any fact comes back without its category code, because the code is part of the
+fact's key. A forecast of your own that uses no categories stops it too: extract with a copy of the plan whose fact query
+leaves that forecast out. An earlier report said an extraction always leaves that code empty. That could not be reproduced: with SFDMU 5.8.0 the code was filled on every fact
 (264, 2026-12-25).
