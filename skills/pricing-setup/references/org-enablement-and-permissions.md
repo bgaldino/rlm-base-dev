@@ -143,13 +143,21 @@ was read on a build of this repo, nothing saved [Measured: 2026-12-24, 264, used
 | All pricing objects | Organization-wide default Public Read Only, per your security needs [Help]; only objects with a row on the form can be set there |
 | Price Book | At least View Only [Help]. The form offers No Access, View Only and Use; the build had Use |
 | Expression Set (pricing procedures) | Public Read Only [Help]; Private on the build until you change it |
-| Price Adjustment Schedule | Public Read Only [Help]; already so on the build |
+| Price Adjustment Schedule | Public Read Only [Help]; already so on the build (who set it: below) |
 
 **Don't narrow Price Book from Use to View Only without sharing the books people sell from.** Under View
 Only a user without admin access can't use a price book until it is shared with them at Use
 ([Trailhead](https://trailhead.salesforce.com/content/learn/projects/manage-products-prices-quotes-orders/control-access-price-books-products)),
-so users who add products from it need Use, by default or through a share [inferred]. An admin can still
-add products, so test as a runtime user. [Open: add a quote line as a runtime user under View Only]
+so users who add products from it need Use, by default or through a share [inferred]. The same page says
+an admin can still add products, so test as a runtime user. [Open: on a disposable org, set View Only and
+add a quote line as a runtime user]
+
+**Which of these values this repo sets.** `set_personas_org_wide_defaults`, run by `prepare_personas`, sets
+Price Adjustment Schedule, Attribute Based Adjustment Rule and Derived Price to Public Read Only for
+internal and external users [Repo: cumulusci.yml]. The build's audit trail shows it changed only their
+external default, from Private; the internal one was already Public Read Only. Price Book at Use,
+Expression Set at Private, Cost Book and Index Rate show no change in that trail, and the repo sets none
+of them, so those are the values the org came with [Measured: 2026-12-24, 264, used Enterprise scratch build].
 
 Not every pricing object has a row. The build's form listed Price Book, Price Adjustment Schedule,
 Attribute Based Adjustment Rule, Cost Book, Derived Price, Expression Set and Index Rate, but not
@@ -192,10 +200,10 @@ analyst persona.
 - What it does: on a pricing element, suggests variable-to-context-tag mappings with confidence
   scores; you review and approve before they are deployed into the context definition.
   Wrong tags corrupt downstream elements that read earlier outputs, which is the motivation.
-- Set up: needs Customize Application. Setup > Einstein Setup > **Turn on Einstein**. [Help] The page
-  has no pricing setting: that one org-wide toggle, then agent, Prompt Builder and skill settings. It
-  was already on in a build of this repo [Measured: 2026-12-24, 264, used Enterprise scratch build], which sets
-  `enableEinsteinGptPlatform` [Repo: orgs/ent.json, unpackaged/pre/2_settings/EinsteinGpt.settings-meta.xml].
+- Set up: needs Customize Application. Setup > Einstein Setup > **Turn on Einstein**. [Help]
+- On a build of this repo that org-wide toggle was already on, and the page showed no pricing setting, only
+  agent, Prompt Builder and skill settings [Measured: 2026-12-24, 264, used Enterprise scratch build]. The
+  repo turns the toggle on with `enableEinsteinGptPlatform` [Repo: orgs/ent.json, unpackaged/pre/2_settings/EinsteinGpt.settings-meta.xml].
 - Users: Help's setup steps ask for "required permissions" without naming them; its tag-mapping article
   asks for Prompt Template User. [Help] `ind.pricing_add_context_tags_automatically_to_your_pricing_elements.htm`
   [Open: use Auto Populate Context Tags as a user with only that permission set and the design-time one]
@@ -249,7 +257,7 @@ Simulate or a quote reprice (see [operations-and-troubleshooting](../../pricing-
 | Salesforce Pricing Settings page missing | Edition/license lacks Revenue Cloud Growth or Advanced; not System Admin | Check license; use a System Admin |
 | Cannot edit procedures or decision tables | No Design Time permission set; for procedures, no Expression Set admin access [Platform behaviour, traced] | Assign Design Time User; for procedure saves also check `InteractionCalcAdminPerm`, Customize Application or Modify All Data |
 | Runtime user: no price book rows in UI | Org-wide default too narrow: No Access for Price Book, Private for Expression Set or Price Adjustment Schedule | Set sharing as above |
-| Runtime user sees the price book but can't add products from it | Default is View Only and the book isn't shared with them at Use [inferred] | Share the book at Use, or set the default to Use |
+| Runtime user sees the price book but can't add products from it | Default is View Only and the book isn't shared with them at Use [inferred] | Share the book at Use (set the default to Use only if every user should sell from every book) |
 | API prices but UI shows nothing | Sharing is optional for API, required for UI | Add sharing |
 | Product lookup fails on Opportunity/Work Order | Customized layout or URL button lost context | Add parent field, use custom action |
 | Cannot change selling model on an entry | Field is immutable after create | Deactivate entry, create new |
