@@ -95,11 +95,11 @@ Verify this list with `python scripts/ai/query_erd.py domain Usage`.
 
 | Object | Purpose | Key Fields |
 |--------|---------|-----------|
-| `UsageSummary` | Aggregated usage per resource | UsageResourceId (self-ref for hierarchy), AssetId, `GrantBindingTargetId`, `Status` |
+| `UsageSummary` | Aggregated usage per resource | UsageResourceId, ParentUsageSummaryId (self-ref for hierarchy), AssetId, `GrantBindingTargetId`, `Status` |
 | `TransactionJournal` | Individual usage event/transaction | UsageResourceId, `Status` (`Pending` until a summary absorbs it) |
 | `UsageEntitlementBucket` | Entitlement balance tracking | BucketBalanceUomId, ParentId (→ `UsageEntitlementAccount` or another bucket; see [Entitlement bucket tree](#entitlement-bucket-tree)) |
 | `UsageEntitlementEntry` | Individual entries against buckets | ParentEntitlementBucketId, TransactionUsageEntitlementId, TransactionalBucketId |
-| `UsageEntitlementAccount` | The wallet record of one grant binding target (one per asset when unbound); balances are on its buckets. Quantity and spend commitments get none | AccountId, `GrantBindingTargetId` |
+| `UsageEntitlementAccount` | The wallet record of one grant binding target; balances are on its buckets. An unbound Anchor asset has its own [Measured: 2026-12-24, 264, fresh Enterprise scratch] | AccountId, `GrantBindingTargetId` |
 | `TransactionUsageEntitlement` (TUE) | Entitlement context for transactions. **Transactional** — the platform writes it during order activation / assetization, and `ProductId` is `createable: false` | AssetId, `GrantBindingTargetId`, ProductId, UsageResourceId, OrderItemId, EntitlementUomId, UsageGrantRefreshPolicyId, UsageGrantRolloverPolicyId, EffectiveStartDateTime / EffectiveEndDateTime, `EntitlementProcessingStatus` (**no `Status` field** — values `PENDING` / `PROCESSED`). **TUE carries no commitment or overage policy lookup** — see the note below |
 | `UsageBillingPeriodItem` | Usage billing period tracking | AssetId, `GrantBindingTargetId`, UsageEntitlementAccountId |
 | `UsageRatableSummary` | Ratable usage summary | `GrantBindingTargetId`, AssetId (**empty** when the asset is bound to an account, contract or custom object), `TierQuantity`, `OverageQuantity` — see caveat below |
@@ -112,7 +112,7 @@ Verify this list with `python scripts/ai/query_erd.py domain Usage`.
 A grant feeds the wallet of its **binding target**: an account, a contract, a
 `BindingObjectCustomExt` record or an asset. The sale names it in `BindingInstanceTargetId` on
 `QuoteLineItem`, and `OrderItem`, `Asset` and `AssetStatePeriod` carry the same field (empty when
-unbound). The usage objects carry the result in `GrantBindingTargetId`, which is **never empty in
+unbound). On a quote or order line it can also point at another line of the same object. The usage objects carry the result in `GrantBindingTargetId`, which is **never empty in
 the rows measured**: it holds the target's id, or the asset's own id when the asset is unbound.
 
 | Object | `AssetId` when bound to an account, contract or custom object |
@@ -288,11 +288,16 @@ The corresponding *rules* (stated positively, with worked arithmetic) are in
 
 ### Entitlement bucket tree
 
-The bucket tree is **3 levels deep, counting the `UsageEntitlementAccount`, and NO bucket has a null
-`ParentId`**: a top bucket's `ParentId` is that account record (`1Gv` prefix), and a child bucket's is a top bucket.
-No bucket points at the binding target; the `UsageEntitlementAccount`'s `GrantBindingTargetId`
-names it [Measured: 2026-12-24, 264, fresh Enterprise scratch]. Identify children by
-**set membership**, never by `ParentId == null`.
+**NO bucket has a null `ParentId`**: the field is required
+[Dev guide: sforce-api-objects-usageentitlementbucket]. A top bucket's `ParentId` is a
+`UsageEntitlementAccount` (`1Gv` prefix), and any other bucket's is another bucket. No bucket
+points at the binding target; the `UsageEntitlementAccount`'s `GrantBindingTargetId` names it.
+Identify children by **set membership**, never by `ParentId == null`.
+
+Activating an order created **two bucket levels**: one top bucket per usage resource, and a child
+bucket under it for each asset's grant [Measured: 2026-12-24, 264, fresh Enterprise scratch, an
+Anchor and a Pack]. Don't hardcode that depth: a third level can be inserted
+[Repo: unpackaged/post_utils/classes/RLM_AccountUtilitiesTest.cls], so walk down until a level is empty.
 
 ### ⛔ The usage graph has CIRCULAR delete constraints
 
