@@ -347,13 +347,15 @@ def parse_sf_datetime(value):
 
 
 def bucket_shape(bucket, bucket_ids):
-    """MONTHLY, TERM or OPEN for one bucket, given the Ids of all the asset's buckets.
+    """MONTHLY, TERM or OPEN for one bucket, given the Ids of every bucket the report read.
 
-    Each usage entitlement carries a term-length wallet (consumed null, balance 0) and
-    one child under it: a MONTHLY bucket holding the period's consumption and balance,
-    or an OPEN bucket (null end) carrying zeros (todo 051, measured on 264). Only MONTHLY
-    is a per-period figure. NO bucket has a null ParentId -- the wallet's parent is a
-    grant-binding target -- so a child is told by set membership, not a null check.
+    On an asset that shares no grant, each usage entitlement has a term-length top bucket
+    (consumed null, balance 0) and one child under it: a MONTHLY bucket holding the period's
+    consumption and balance, or an OPEN bucket (null end) carrying zeros (todo 051, measured
+    on 264). Assets bound to one account share the top buckets (not run on a contract or
+    custom object). Only MONTHLY is a per-period figure. NO bucket has a null ParentId -- a
+    top bucket's parent is a UsageEntitlementAccount -- so a child is told by set membership,
+    not a null check.
     """
     if not bucket.get("EffectiveEndDateTime"):
         return "OPEN"
@@ -395,8 +397,8 @@ def cmd_report(args):
             "TransactionUsageEntitlement.EntitlementQuantity "
             f"FROM UsageEntitlementBucket {where_bucket}")
 
-        # Shapes read against every bucket of the account (the wallet/child test needs
-        # the wallet), then --as-of keeps the rows whose period overlaps that day.
+        # Shapes read against every bucket of the account (the top/child test needs the
+        # top bucket), then --as-of keeps the rows whose period overlaps that day.
         ids = {b["Id"] for b in buckets}
         for b in buckets:
             b["shape"] = bucket_shape(b, ids)

@@ -3,10 +3,11 @@
 
     python tests/test_qb_usage_report.py   (no org, stdlib only)
 
-Each usage entitlement on a 264 asset carries a term-length wallet and one child under it: a
-MONTHLY bucket holding the period's consumption and balance, or an OPEN bucket (null end) carrying
-zeros (todo 051). A backdated asset gets a monthly bucket for its first period only. The rows
-below are the shapes measured on a 264 qb asset started 2026-10-01; sf_query is stubbed.
+On a 264 asset that shares no grant, each usage entitlement has a term-length top bucket and one
+child under it: a MONTHLY bucket holding the period's consumption and balance, or an OPEN bucket
+(null end) carrying zeros (todo 051). A backdated asset gets a monthly bucket for its first period
+only. The rows below are the shapes measured on a 264 qb asset started 2026-10-01; sf_query is
+stubbed.
 """
 import contextlib
 import datetime
@@ -46,7 +47,7 @@ def bucket(bid, parent, code, start, end, balance, consumed):
     }
 
 
-BINDING = "1GvBINDING"  # a grant-binding target, not a bucket
+BINDING = "1GvBINDING"  # a UsageEntitlementAccount, not a bucket
 BUCKETS = [
     bucket("TERM1", BINDING, "QB-TOKEN", "2026-10-01", "2027-09-30", 0, None),
     bucket("MON1", "TERM1", "QB-TOKEN", "2026-10-01", "2026-10-31", 10000, 0),
@@ -57,7 +58,7 @@ IDS = {b["Id"] for b in BUCKETS}
 
 print("bucket_shape")
 shapes = {b["Id"]: qb.bucket_shape(b, IDS) for b in BUCKETS}
-check("the wallet is TERM", shapes["TERM1"] == "TERM" and shapes["TERM2"] == "TERM", str(shapes))
+check("the top bucket is TERM", shapes["TERM1"] == "TERM" and shapes["TERM2"] == "TERM", str(shapes))
 check("the child with an end is MONTHLY", shapes["MON1"] == "MONTHLY", str(shapes))
 check("the child with no end is OPEN", shapes["OPEN2"] == "OPEN", str(shapes))
 
