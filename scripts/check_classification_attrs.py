@@ -38,8 +38,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.soql_literal import soql_quote  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from soql_literal import soql_quote  # noqa: E402
 
 FIELDS = [
     "AttributeNameOverride", "DefaultValue", "Description", "DisplayType", "HelpText",

@@ -129,6 +129,18 @@ except ImportError:
     BaseProjectKeychain = object
 ```
 
+A task that uses a module directly under `scripts/` (`sf_errors`, `sfdmu_export` and the like) puts
+that folder on the path and imports the module by its plain name:
+
+```python
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
+```
+
+Never import one as `scripts.<name>`. Python then loads a second copy, and CumulusCI runs every task
+in one process, so `except SfTokenError` in one task misses the error the other copy of `sf_token`
+raises. `scripts/ai/check_helper_imports.py` fails the gate on it.
+
 ---
 
 ## Task Options

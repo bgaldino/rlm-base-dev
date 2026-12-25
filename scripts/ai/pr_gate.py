@@ -430,6 +430,16 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="helper_imports",
+        cmd=["python", "scripts/ai/check_helper_imports.py"],
+        # The modules directly under scripts/ are imported by plain name, never as
+        # `scripts.<name>`: one process that loads both forms holds two copies, and an `except`
+        # misses the other copy's error. Any .py file can bring the package form back, so like
+        # private_refs it always runs; parsing every one takes about three seconds.
+        triggers=["scripts/ai/check_helper_imports.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
         name="post_ux_generated",
         cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
         # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
@@ -1192,12 +1202,14 @@ CHECKS = [
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
         # scripts/usage_tools_check.py: `cli rate` calls it before it sends any Apex.
+        # scripts/_output_root.py places the run manifests; a test compares with soql_literal.py.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
                   "scripts/usage_tools_check.py", "scripts/build_pde_dev_r1.sh",
+                  "scripts/_output_root.py", "scripts/soql_literal.py",
                   "cumulusci.yml", "force-app/", "unpackaged/",
                   # The harness and the TUI check a build's flags through this module before an org exists.
                   "tasks/flag_rules.py", "config/flag_rules.yml"],
@@ -1344,6 +1356,7 @@ STDLIB_SUITES = [
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
     "tests/test_check_docs_entry_paths.py",
+    "tests/test_check_helper_imports.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_coverage.py",
     "tests/test_check_skill_packaging.py",

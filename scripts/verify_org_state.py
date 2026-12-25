@@ -88,10 +88,10 @@ from decimal import Decimal
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO))
-from scripts._output_root import PluginCacheOutputError, output_root  # noqa: E402
-from scripts.soql_literal import soql_quote  # noqa: E402
-from scripts.sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _output_root import PluginCacheOutputError, output_root  # noqa: E402
+from soql_literal import soql_quote  # noqa: E402
+from sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
 UNVERIFIED = "unverified: human must read back"
 _MAX_EXACT = 2 ** 53

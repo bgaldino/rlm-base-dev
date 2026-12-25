@@ -678,6 +678,28 @@ python scripts/ai/check_do_not_rules.py --post-ux   # item 1 (runs the assembler
 
 Exit 0 clean, 1 findings, 2 tool error. Tests: `tests/test_pr_gate.py`.
 
+### `check_helper_imports.py`
+
+The modules directly under `scripts/` (`sf_errors`, `soql_literal`, `sf_token`, `_output_root` and
+the rest) are imported by their plain name, with `scripts/` on `sys.path`, everywhere: scripts, CCI
+tasks, the harnesses and tests. Python treats `scripts.sf_token` and `sf_token` as two modules,
+each with its own `SfTokenError`, so in a process that loads both (CumulusCI runs every task in
+one) an `except` misses the error the other copy raises.
+
+It fails on these package forms in any `.py` file Git tracks or would add: `import scripts.<name>`,
+`from scripts import <name>`, `from scripts.<name> import ...`, the relative import that means the
+same module, and a string that is exactly such a name (a `mock.patch` target). There is no
+exception list, and the names come from the tree, so a new module is covered from the start.
+Packages in a folder (`scripts.txn_data_harness`) are not affected.
+
+```bash
+python scripts/ai/check_helper_imports.py
+```
+
+Output is `path:line: what to import instead` (no line for a file it cannot read); exit 0 clean,
+1 findings, 2 tool error. It is the `helper_imports` pr_gate check, which always runs. Tests:
+`tests/test_check_helper_imports.py`.
+
 ### `check_mirror_safety.py`
 
 Every tracked file is published to a public mirror, so none may cite an internal source: the
@@ -1032,14 +1054,15 @@ file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five check
 one ran, because no optional dependency was missing; a machine blocked on one (`docgen_suite` or
 `harness_suites`) reports it rather than counting it, and its total is lower.
 
-The six always-run checks added since: `private_refs` (one `git grep` of the private-tree
+The seven always-run checks added since: `private_refs` (one `git grep` of the private-tree
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24),
 `do_not_rules` under a second (measured 2026-11-29), `mirror_safety` (one pass over every
-tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
-`docs_entry_paths` about one (measured 2026-12-19).
+tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
+`docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
+`.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (983 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (989 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
