@@ -172,7 +172,7 @@ once a task loads it.
 loads the qb plans, then the q3 plans on top (todo 621). q3 writes qb's own values into the records
 they share (todo 325), currency rates included (todo 328), so qb's data shouldn't change. That is
 checked offline by `check_sfdmu_layering.py`, and live with q3's plans loaded by hand: five onto a finished
-qb org, and all eight onto a qb org that also held mfg (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
+qb org, and all eight onto a qb org that also held mfg; and in one full build with mfg (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
 rather than reload it.
 
 qb and q3 are reload-safe; qb/ja and part of mfg are not yet (see *Destructive operations

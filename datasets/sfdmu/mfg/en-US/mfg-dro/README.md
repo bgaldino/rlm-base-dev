@@ -56,7 +56,8 @@ FulfillmentTaskAssignmentRule.csv        # 0 records
 
 Every step and step group has `UsageType` `Fulfillment`, the platform's default and what `qb-dro` sends. Keep it on new ones: the
 platform refuses a dependency between two steps of different usage types, and the load then stops with only `An unexpected error
-occurred` (264, 2026-12-25).
+occurred` (264, 2026-12-25). Loading over the older plan's steps, not all of one usage type, was run only on an org where that load
+had stopped before the dependencies; on an org that has the steps and their dependencies, the change of usage type was not run.
 
 ## After a load
 

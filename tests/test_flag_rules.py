@@ -94,6 +94,10 @@ class Check(unittest.TestCase):
         self.assertEqual(ids(fr.check({**mfg, "mfg_core": False}).errors), ["mfg-needs-mfg-core"])
         self.assertEqual(fr.report(fr.check({**mfg, "mfg_core": False, "dro": False})), "")
 
+    def test_product_search_without_product_data_gives_a_warning(self):
+        flags = {**CUSTOM, "qb": False, "mfg": False, "index_and_search": True}
+        self.assertIn("search-needs-data", ids(fr.check(flags).warnings))
+
 
 class Allow(unittest.TestCase):
     FLAGS = {**CUSTOM, "billing": True, "tax": False, "qb": False, "sample_data": False}
