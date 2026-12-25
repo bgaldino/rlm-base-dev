@@ -823,7 +823,7 @@ in front of it (step 1 below).
 ### Reading a result
 
 For every answer set, check Place, then look for rule messages in two places, `configure`
-and the error log, a few seconds after Place:
+and the error log, a few seconds after Place. Place Quote with `RunAndAllowErrors` writes no log row; see below the table.
 
 | Where | Seen for a rejected configuration | Require for a valid one |
 |---|---|---|
@@ -831,11 +831,13 @@ and the error log, a few seconds after Place:
 | `configure` | Usually `success: true`, `solverStatus: "error"`, `errors: []`, the rule's message in `messages` `[Measured: M29]` | `success: true`, `solverStatus: "success"`, `errors: []` `[Repo: skills/constraint-models/SKILL.md]` |
 | `RevenueTransactionErrorLog` on the quote | A row with the rule's message in `ConfiguratorErrorMessage` `[Measured: M29]` | No row with a constraint's failure message |
 
-With `Force` or `System` (or the quote-placement "run and allow errors" choice), Place never
+With `Force` or `System` on Place Sales Transaction, Place never
 fails on a rule message, Error or Warning: the messages become error log rows
 and a warning on the line. The rows are written after a successful save, the old ones for
 that source are purged and recreated on every Place, and a bare `configure` neither writes
 nor clears them, so a later `configure` can report success `[Platform behaviour, traced]`.
+Place Quote with `RunAndAllowErrors` also saves the Error but writes no log row; only the line's
+`ValidationResult` shows it, as `Warning` even for an Error rule, so read that too `[Measured: 2026-12-14, 264.15.3, ent-r1 harness build]`.
 `Info` messages aren't logged. When a line save is refused, the refusal comes back and the
 call writes no error logs, so the rule's message is not logged `[Platform behaviour, traced]`.
 

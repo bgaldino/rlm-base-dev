@@ -232,9 +232,13 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   marks `ApprovalChainName` and the Smart Approval fields updatable
   [Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`]. A user or Apex update of
   the standard fields (status, assignee, reviewer, comments, chain name, Smart Approval fields
-  and the rest) is refused with an insufficient-access or read-only error; custom fields you
-  add to the object can be updated. Approve, reject and reassign through the approval actions
-  instead [Platform behaviour, traced]. Not run live.
+  and the rest) is refused with an insufficient-access or read-only error [Platform behaviour, traced].
+  Run live: an API update of `Comments` was refused and one of a custom field worked; a before-save
+  trigger's write to `Comments` was accepted and overwrote the reviewer's comment; an after-insert trigger
+  that ran `update` on the work item, custom field included, failed the submission
+  [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]. So in a trigger or flow, fill custom fields before save only
+  ([approval-operations.md](approval-operations.md)), and approve, reject and reassign through the approval
+  actions. [Open: an API update of the other standard fields.]
 - How to tell a round's bulk line discount from an individual line override. No documented
   field or flag records which edit set a line's discount, and the repo ships none. A mapped line
   field written with the discount by an API applier survived a deep clone, and a header custom

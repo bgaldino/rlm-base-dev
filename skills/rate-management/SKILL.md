@@ -13,7 +13,7 @@ metadata:
   area: transactions
   title: "Rate Management"
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -64,10 +64,9 @@ is ground truth over the docs.
 
 ## DO NOT
 
-- **DO NOT** treat an activated rate as editable. An Active entry takes limited changes
-  (status) [Help: ind.rm_create_a_base_rate_card_entry], and a tier under it is locked on
-  this repo's 264 loads [Repo: datasets/sfdmu/qb/en-US/qb-rates/README.md].
-  Correct a Draft, or deactivate first.
+- **DO NOT** treat an activated rate as editable. Active or Inactive, an entry takes only
+  status changes, and a tier under an Active one is locked. Correct a Draft, or create a new
+  one ([measured](../sfdmu-data-plans/references/reload-and-status-objects.md)).
 - **DO NOT** let tier ranges overlap. Bounds are inclusive and tiers cannot overlap
   [Help: ind.rm_create_a_tier_rate_card_entry].
 - **DO NOT** mismatch a currency unit of measure code and the org currency ISO code. The

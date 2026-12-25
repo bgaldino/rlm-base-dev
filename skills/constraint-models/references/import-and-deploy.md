@@ -199,7 +199,8 @@ example a `message(true, "<marker>", "warning")` rule) and look for it in the re
 `solverStatus: "success"`, `errors: []`, and no `RevenueTransactionErrorLog` row on the
 quote carries a constraint's failure message; an invalid model returns `Model '…' is invalid`. A
 configuration the rules reject can still return `success: true`, with its message only
-in the error log: read both, as in
+in the error log: read both. After Place Quote with `RunAndAllowErrors` there is no log row, and only the
+line's `ValidationResult` shows it, as `Warning` [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. See
 [quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
 Full recipe: [Runtime verification](../../../datasets/constraints/README.md#runtime-verification).
 

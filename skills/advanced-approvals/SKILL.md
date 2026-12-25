@@ -63,9 +63,9 @@ scratch org built by this repo.
     - The repo uses the invocable Apex `RLM_AA_Submit_Approval`.
     - Review, override, reassign, recall and cancel have standard actions
       ([actions-and-objects.md](references/actions-and-objects.md)).
-    - A direct update of the standard fields on approval objects is refused; custom fields you add can be updated
-      [Platform behaviour, traced, not run live]. Use the actions. Sources:
-      [limitations.md](references/limitations.md) → Open questions.
+    - Don't write the standard fields on approval objects; use the actions. In automation, fill custom fields **before save**
+      [Measured: 2026-12-11, 264.15.2, ent-r0 harness build]
+      ([how](references/approval-operations.md)).
 6. **Extend the shipped workflow rather than adding a second one.** Follow the nine-step
    recipe in `docs/features/composable-quote-approvals.md` → Adding A New Approval Dimension;
    it is the one list to keep current. The two steps most often missed:

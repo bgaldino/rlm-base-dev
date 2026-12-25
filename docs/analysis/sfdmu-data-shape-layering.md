@@ -66,8 +66,9 @@ The platform still locks some fields on Active records, and a correction there f
 load. An Active `RateCardEntry` accepts only a Status change, and a `RateAdjustmentByTier`
 under one can't be edited. `UsageResource` fields tied to active rate card entries or grants
 are locked, and so is `ProductUsageResource.EffectiveEndDate` while its grant is Active.
-Correcting one of those needs a new Draft record, or a deactivate, edit and reactivate cycle
-(see the qb-rates README; the qb-rating README lists its locks).
+Correcting a rate needs a new Draft entry, because a deactivated one stays locked
+[Measured: 2026-12-14, 264.15.3, ent-r1 harness build] (see the qb-rates README). The
+qb-rating README lists the locks on the others; how to correct one of those is not measured.
 
 Activation is a separate step that acts only on non-Active records: Apex for rating
 (`activate_rating_records`), and the REST Composite API for rate card entries
