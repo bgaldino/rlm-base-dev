@@ -97,7 +97,8 @@ Paths below start after `/services/data/v68.0`.
    check-only deploy passed even for a library that does not exist, so it does not check the value.
    [Measured: 2026-12-25, 264, one fresh Enterprise scratch build] The 264 guide page for
    `ProductDiscoverySettings` does not list the field. Read it back with a new retrieve and compare it with the
-   `ApiName` you meant.
+   `ApiName` you meant. To correct a wrong value, deploy the field again: setting it to another library worked
+   [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
 5. Create a promotion in this library and activate it ([create-apply-verify.md](create-apply-verify.md)). With
    the API, name this library in `ruleLibrary`. With `manage_promotions`, set `ruleLibraryName` in the definition
    to this library's `Name` (not the `ApiName`); without it the task takes `GlobalPromotionsManagement` when that
@@ -134,7 +135,11 @@ If one is set, the retrieved `ProductDiscovery.settings` file holds `promoRuleLi
 
 These steps recovered the org, which prices with this repo's default procedure; no other procedure was tried. They
 switch promotions off for the whole org, so do not follow them on an org that prices through a Promotion Execution
-step on that library.
+step on that library. Do not run `configure_revenue_settings` with its default option there either: it clears the
+org's procedure to select this repo's, and that save is then refused. If the default procedure is blank there, select
+your own procedure again on the Revenue Settings page. [Repo: cumulusci.yml]
+[Repo: robot/rlm-base/tests/setup/configure_revenue_settings.robot] (read from the task and its suite, not run on such
+an org)
 
 1. On the Revenue Settings page, switch **Promotions for Transactions** off and reload to check that it stayed off.
    This cleared the default library: retrieve the settings again and check that the field is gone. It also took the
@@ -143,11 +148,15 @@ step on that library.
    [Measured: 2026-12-24, 264, one fresh Enterprise scratch build], and the page's Rule Library list has no empty
    choice.
 2. Set this repo's default procedure again: `cci task run configure_revenue_settings --org <cci_alias>`, which also
-   sets this repo's other Revenue Settings values. Check the page after a reload, and reprice the quote that failed.
+   sets this repo's other Revenue Settings values. If your org has its own values there, select only the pricing
+   procedure on the page instead; that save was accepted with no default library set. Check the page after a reload,
+   and reprice the quote that failed.
 3. To have promotions on again, deploy the settings: `cci task run deploy_promotions_settings --org <cci_alias>` (the
    run deployed the same switches from the org's own settings file). The page did not save the switch without a rule
-   library. The permission set came back with its assignment, the default library stayed empty, and Get Eligible
-   Promotions returned 500 again.
+   library; with one it was not tried. Then check that, after a reload, the switch is on and the default pricing
+   procedure is still set, that a new retrieve still has no `promoRuleLibraryNameOrgValue`, and that
+   `RevPromotionsManagement` is assigned again. In the run the retrieved settings showed the switch on, the other
+   three held, and Get Eligible Promotions returned 500 again.
 
 Afterwards every settings file matched the one from before the default was set, and the rule libraries, the
 promotions and the quote's prices were unchanged.
