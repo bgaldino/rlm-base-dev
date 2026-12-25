@@ -139,7 +139,7 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 ## CSV Conventions
 
 - Match CSV filename case exactly to the query's FROM object, including pass
-  overrides. A case-insensitive local filesystem can hide a mismatch that fails
+  overrides. A case-insensitive filesystem can hide a mismatch that fails
   on Linux; `Account.csv` and `account.csv` are not interchangeable.
 - With `excludeIdsFromCSVFiles: true`, omit `Id` from portable CSV headers even
   when SELECT includes it for internal matching. Validate the exported projection,
