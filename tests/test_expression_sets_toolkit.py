@@ -3260,6 +3260,19 @@ def test_headless_response_failures():
         {"lineItemId": "L1", "success": True, "error": {"errorCode": None, "message": None}})}]) == [])
     check("an empty errors list on an entry is not a failure",
           one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "errors": [{}], "value": ok_wf}]) == [])
+    check("an entry with isSuccess false alone fails",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "isSuccess": False, "errors": [],
+                "value": ok_wf}]) == ["price waterfall: line HEADLESS_LINE_2: failed"])
+    check("an entry with errors alone fails",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "isSuccess": True,
+                "errors": [{"errorCode": "E"}], "value": None}])
+          == ["price waterfall: line CTX_QuoteLineItem_1: E"])
+    check("statusCode names the error when errorCode is absent",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": False,
+                                     "error": {"statusCode": "S"}})}]) == ["price waterfall: line L1: S"])
+    check("entries naming no line at all warn that none are covered", "0 of 1" in " ".join(
+        hp.waterfall_warnings([{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": json.dumps({"success": True})}])}}])))
     check("a list-valued lineItemId is a name, not a crash", hp.waterfall_warnings(
         [{"isSuccess": True, "outputValues": {"pricingResult": dict(line, PriceWaterFall=[
             {"value": json.dumps({"lineItemId": ["a"], "success": True})}])}}]) == [])

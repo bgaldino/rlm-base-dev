@@ -275,7 +275,7 @@ def waterfall_warnings(response: Any) -> List[str]:
         return ["no readable price waterfall in the response, so a line that failed only "
                 "inside it cannot be seen; check PricingTermCount on Term Defined lines"]
     ids = {_waterfall_line(e, v) for e, v in pairs} - {None}
-    covered = len(ids) if ids else len(pairs)
+    covered = len(ids)
     priced = len(line_results(response))
     if covered < priced:
         return [f"the price waterfall names {covered} of {priced} priced lines; a line "
