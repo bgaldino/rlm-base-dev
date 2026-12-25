@@ -23,7 +23,7 @@ python scripts/constraint_models/cml_tool.py scaffold --spec scripts/constraint_
 
 `example-spec.json` shows the shape: a `prefix` (names, codes and the model ApiName
 `CM_<prefix>` derive from it, so reruns in one org need a new prefix), `attrs` (each with
-a developer name and picklist `values`) and `products` (a name and a tag, plus optional `components`: `{"child": "<other product name>", "relation": "<relation in the CML>"}`, each of which creates a `ProductRelatedComponent` and its `Port` row; the `Port` path is covered offline only, run it on an org before relying on it). Product
+a developer name and picklist `values`) and `products` (a name and a tag, plus optional `components`: `{"child": "<other product name>", "relation": "<relation in the CML>"}`, each of which creates a `ProductComponentGroup` (one per parent), a `ProductRelatedComponent` and its `Port` row). Product
 `Code`, the attribute `Name`, `DeveloperName` and `Code`, and picklist value codes are
 unique per org, which is why they carry the prefix (attribute `<prefix>_<dev>`, product
 `<prefix>_<name>`; in `DeveloperName` and the ApiName, characters other than letters and
@@ -92,3 +92,14 @@ Run against a full 264 build `[Measured: 2026-11-26, 264 (USA796), ent-sb0 harne
 Expression Set with its association; and `push` of a one-product model with `type LineItem;`
 declared, cycled once from inactive and once from active, with the read-back identical and
 the version active.
+
+### Port rows, verified on a 264 org
+
+`scaffold` with a `components` entry creates, in order, the `ProductComponentGroup` (a group is mandatory for a
+configurable parent: "Group is mandatory for configurable parent product."), the `ProductRelatedComponent`
+(`Name` is not writable) and the `ExpressionSetConstraintObj` `Port` row. Read back with
+`SELECT ConstraintModelTagType, ConstraintModelTag, ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<id>'`:
+two `Type` rows (the product tags) and one `Port` row tagged with the relation name whose `ReferenceObjectId` equals
+the `ProductRelatedComponent` id. `push` of a model declaring that relation then activated. The same model on a scaffold
+without `components` failed to activate with `Missing association for product(s) [...] of relation parts and parent type ...`
+`[Measured: 2026-12-24, 264.15.6]`.

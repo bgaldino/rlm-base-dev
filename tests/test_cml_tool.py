@@ -124,6 +124,8 @@ def test_cml_tool():
     prc = [b for o, b in rec.calls if o == "ProductRelatedComponent"]
     assert len(prc) == 1 and prc[0]["ParentProductId"] == "X", prc
     assert list(ids["ports"]) == ["Kit.parts"], ids["ports"]
+    assert "Name" not in prc[0] and prc[0]["ProductComponentGroupId"] == "X", prc[0]  # Name is not writable; a group is mandatory
+    assert len([o for o, b in rec.calls if o == "ProductComponentGroup"]) == 1
     plain = Recording()
     cml_tool._build(plain, {"prefix": "P", "attrs": [{"dev": "A", "values": ["S"]}],
                             "products": [{"name": "K", "tag": "K"}]},

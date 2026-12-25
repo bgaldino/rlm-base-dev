@@ -274,12 +274,18 @@ def _build(t, spec, ids, pb, ctx, psm):
     # relation name written in the CML, or the model refuses to activate.
     rel = None
     for p in spec["products"]:
+        grp = None  # a configurable parent needs a component group on each component
         for c in p.get("components", []):
+            grp = grp or _create(t, "ProductComponentGroup", {
+                "Name": f"{pre} {p['name']} Group", "Code": f"{pre}_{p['name']}_Group",
+                "ParentProductId": ids["products"][p["name"]], "Sequence": 1,
+                "MinBundleComponents": 0, "MaxBundleComponents": len(p["components"])})
             rel = rel or _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
                                  "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
             prc = _create(t, "ProductRelatedComponent", {
-                "Name": c["relation"], "ParentProductId": ids["products"][p["name"]],
+                "ParentProductId": ids["products"][p["name"]],
                 "ChildProductId": ids["products"][c["child"]], "ProductRelationshipTypeId": rel,
+                "ProductComponentGroupId": grp,
                 "Quantity": 1, "IsComponentRequired": False, "IsDefaultComponent": False,
                 "IsQuantityEditable": True, "DoesBundlePriceIncludeChild": False})
             ids["ports"][f"{p['name']}.{c['relation']}"] = _create(t, "ExpressionSetConstraintObj", {
