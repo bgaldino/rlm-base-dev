@@ -139,8 +139,8 @@ category `Warranty` and the component group `Accessories` (q3 `WARRANTY`, `ACCES
   the seeded record, so nothing is duplicated.
 - **q3 adds two of its own:** 'Standard Tier Based Adjustment' and 'Standard Volume Based
   Adjustment'.
-- **mfg-pricing** updates the three seeded schedules on `Name`. An `Update` never inserts, so a schedule
-  the org lacks would not load.
+- **mfg-pricing** upserts the same three on `Name`, declared before the tiers that hang off them, so
+  a schedule the org lacks is created in time for its tiers (todo 111).
 - **qb/ja** upserts the same three on `Name`, as qb does (todo 212). A JPY-corporate org seeds them in
   JPY (checked on a scratch org with `country` JP), so qb/ja's rows carry JPY. Its tiers hang off
   'Standard Price Adjustment Tier', the Volume schedule the pricing procedure reads; they used to sit
@@ -170,16 +170,16 @@ checked offline by `check_sfdmu_layering.py`, and live only for five q3 plans lo
 finished qb org (see *Verification record*). There is no q3-only build. A q3 org built before todo 325 has the old selling models and units, so rebuild it
 rather than reload it.
 
-qb and q3 are reload-safe; mfg and qb/ja are not yet (see *Destructive operations
-that remain*). Loading either of those into an org with another shape is not safe either. Where the
+qb and q3 are reload-safe; qb/ja and part of mfg are not yet (see *Destructive operations
+that remain*, and [the mfg README](../../datasets/sfdmu/mfg/README.md#reloading) for which mfg plans are). Loading any mfg plan, or qb/ja, into an org with another shape is not safe either. Where the
 shapes differ on a shared record, the second load changes the first shape's data. For example:
 
 - mfg after qb renames the US legal entity's company, clears the fulfillment steps' usage
   type and the price book's cost book, and moves `EACH` out of its class. Its billing load
   fails: it sends a second GL account for five codes, because mfg keys accounts on `Name` and qb on
   `AccountingCode`, and the platform rejects a duplicate code [Measured: 2026-12-24, 264, on a
-  reload of `mfg-billing` alone; the load on top of qb has not been run]. And mfg-dro deletes
-  every fulfillment workspace item, qb's included.
+  reload of `mfg-billing` alone; the load on top of qb has not been run]. mfg-dro no longer deletes
+  the fulfillment workspace items it does not own, qb's included (todo 111).
 - mfg or qb/ja against the others changes currency rates (q3 and qb share them since todo 328). mfg against qb or q3 also changes schedule dates
   (todo 327), and qb/ja against the others changes both (todo 212).
 
@@ -252,7 +252,7 @@ alignment doesn't drop the extra key part.
 |---|---|---|
 | `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` on, reload both shapes afterwards |
 | `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
-| mfg plans | 11 `Insert` or `deleteOldData` declarations across mfg-aaf, mfg-configflow, mfg-dro and mfg-pricing. mfg-dro's `FulfillmentWorkspaceItem` delete is unscoped, so each load deletes every item in the org, qb's included (`check_sfdmu_layering.py` lists it) | converted with the mfg series (todo 111). qb-dro dropped its own copy of that delete (todo 326); todo 331 found that none of them needs to stay (see below) |
+| mfg plans | 3 `Insert` declarations: two in mfg-aaf, which also set `deleteOldData`, and one in mfg-configflow | converted with the mfg series (todo 327 for mfg-aaf). mfg-pricing's seven `Insert` declarations moved to `Upsert`, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete (todo 111), as qb-dro had (todo 326) |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
 
 The rules for anything that stays destructive:
@@ -264,8 +264,7 @@ The rules for anything that stays destructive:
   can traverse to a parent, so a shape can delete only its own children: on a qb org, a
   `deleteQuery` on mfg's three fulfillment workspaces selected none of qb's 4 items,
   where the unscoped delete selected all 4 (SFDMU `--simulation`, todo 331).
-- **None of the three deletes left needs to stay** (todo 331; a fourth moved to Upsert in todo 334). mfg-dro's `FulfillmentWorkspaceItem`
-  can drop it as qb-dro did (todo 111). mfg-aaf's `AdvAcctForecastSetPartner` can move to Upsert
+- **Neither of the two deletes left needs to stay** (todo 331). mfg-aaf's `AdvAcctForecastSetPartner` can move to Upsert
   now, and `AdvAccountForecastFact` once its CSV drops the source-org Id columns (`PeriodId`,
   `ProductId`, `Category__c`, `CategoryId`) beside its relationship keys (todo 327). Each change still needs owner approval
   per object.

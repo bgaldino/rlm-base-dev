@@ -1,9 +1,11 @@
 """CumulusCI wrapper for scripts/recycle_bin/empty_recycle_bin.py.
 
-Permanently purges deleted records from the org's Recycle Bin. All logic lives in
-the script, which also runs ad hoc; this class only hands it the org's session.
+Previews what the org's Recycle Bin holds; with execute=true, permanently purges it.
+All logic lives in the script, which also runs ad hoc and previews by default too; this
+class only hands it the org's session.
 
-    cci task run empty_recycle_bin --org beta
+    cci task run empty_recycle_bin --org beta                    # preview
+    cci task run empty_recycle_bin --org beta -o execute true    # purge
 """
 import sys
 from pathlib import Path
@@ -24,15 +26,15 @@ import empty_recycle_bin as erb  # noqa: E402
 
 
 class EmptyRecycleBin(BaseTask):
-    """Purge deleted records from the Recycle Bin (dry run unless execute=true)."""
+    """Preview the Recycle Bin; purge its deleted records only when execute=true."""
 
     salesforce_task = True
 
     task_options = {
-        "objects": {"description": "sObjects to purge, a list or comma-separated; default (also when blank) is every object with a Recycle Bin", "required": False},
+        "objects": {"description": "sObjects to preview or purge, a list or comma-separated; default (also when blank) is every object with a Recycle Bin", "required": False},
         "exclude": {"description": "sObjects to leave alone, a list or comma-separated", "required": False},
-        "execute": {"description": "Actually purge; false is a dry run. Default true, also when blank; a list or an unparseable value is refused", "required": False},
-        "fatal": {"description": "Fail the task if records could not be purged. Default false (also when blank): log a warning so a finished flow is never broken", "required": False},
+        "execute": {"description": "true permanently purges. Default false (also when blank): a dry run that only counts the deleted records per object. A list or an unparseable value is refused", "required": False},
+        "fatal": {"description": "Fail the task if the preview or purge fails, or if some records could not be purged. Default false (also when blank): log a warning so a finished flow is never broken", "required": False},
     }
 
     def _run_task(self):
@@ -41,16 +43,22 @@ class EmptyRecycleBin(BaseTask):
         # that is not a string, a list for a boolean, or an unparseable boolean is a TaskOptionsError.
         objects = requested_names(self.options.get("objects"), "objects", TaskOptionsError)
         exclude = requested_names(self.options.get("exclude"), "exclude", TaskOptionsError)
-        execute = option_flag(self.options.get("execute"), "execute", TaskOptionsError, default=True)
+        execute = option_flag(self.options.get("execute"), "execute", TaskOptionsError)
         fatal = option_flag(self.options.get("fatal"), "fatal", TaskOptionsError)
+        if not execute:
+            self.logger.info("Preview only: nothing will be purged.")
+        action = "purge" if execute else "preview"
         try:
             org = erb.Org(self.org_config.instance_url, self.org_config.access_token)
             rc = erb.run(org, objects, exclude, execute, self.logger.info)
         except Exception as exc:  # non-fatal unless fatal=true
             if fatal:
-                raise CommandException(f"Recycle Bin purge failed: {exc}") from exc
-            self.logger.warning(f"Recycle Bin purge failed (non-fatal): {exc}")
+                raise CommandException(f"Recycle Bin {action} failed: {exc}") from exc
+            self.logger.warning(f"Recycle Bin {action} failed (non-fatal): {exc}")
             return
+        if not execute:
+            # The script's last line names its own flag (--execute); say what the task takes.
+            self.logger.info("Preview only: nothing was purged. To purge with this task, pass -o execute true.")
         if rc and fatal:
             raise CommandException("Some Recycle Bin records could not be purged.")
         if rc:
