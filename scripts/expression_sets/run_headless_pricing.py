@@ -29,7 +29,7 @@ Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
         --procedure <PricingProcedureApiName> --request lines.json \
         --pricebook <Pricebook2 Id> --currency USD --start-date 2026-11-26
 
-Exit codes: 0 every line priced; 1 the sign-in or call failed, the action reported
+Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 the sign-in or call failed, the action reported
 a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
 stderr say which); 2 a bad request file or arguments. ``WARNING:`` lines on stderr
 (exit unchanged) mean the waterfall was missing or named fewer lines than were
@@ -210,8 +210,28 @@ def _error_text(err: Any) -> str:
         err = err[0] if err else None
     if isinstance(err, dict):
         code = err.get("errorCode") or err.get("statusCode") or "failed"
-        return code + (f": {err['message']}" if err.get("message") else "")
+        return f"{code}" + (f": {err['message']}" if err.get("message") else "")
     return str(err) if err else "failed"
+
+
+def _has_error(err: Any) -> bool:
+    """True for an error with content; an empty object or list, as a null sample
+    may carry (``{"errorCode": null, "message": null}``), is not one."""
+    if isinstance(err, list):
+        return any(_has_error(x) for x in err)
+    if isinstance(err, dict):
+        return bool(err.get("errorCode") or err.get("statusCode") or err.get("message"))
+    return bool(err)
+
+
+def _waterfall_line(entry: Any, value: Dict[str, Any]) -> Optional[str]:
+    """The line a waterfall entry belongs to: the value's ``lineItemId`` (or ``id``),
+    else the last element of the entry's ``dataPath``; None when it names neither."""
+    line = value.get("lineItemId") or value.get("id")
+    if not line and isinstance(entry, dict):
+        path = entry.get("dataPath")
+        line = path[-1] if isinstance(path, list) and path else path
+    return str(line) if line else None
 
 
 def waterfall_failures(response: Any) -> List[str]:
@@ -223,22 +243,19 @@ def waterfall_failures(response: Any) -> List[str]:
     an ``error`` with a code and message (``END_DATE_MISSING`` on a Term Defined line
     with no end date and no term). The line's result tags are still there, so a
     price built from them looks priced. A value that carries an ``error`` fails
-    whatever its ``success`` says, and so does an entry with ``isSuccess`` false or
-    ``errors``. The line is named by the value's ``lineItemId``, which echoes the
-    request's ``SalesTransactionItemSource`` (``HEADLESS_LINE_<n>`` unless set).
+    whatever its ``success`` says (an empty error object is not an error), and so does
+    an entry with ``isSuccess`` false or ``errors``. The line is named by the value's
+    ``lineItemId``, which echoes the request's ``SalesTransactionItemSource``
+    (``HEADLESS_LINE_<n>`` unless set).
     """
     messages: List[str] = []
     for e, value in _waterfall_values(response):
         v = value if isinstance(value, dict) else {}
-        line = v.get("lineItemId") or v.get("id")
-        if not line and isinstance(e, dict):
-            path = e.get("dataPath")
-            line = path[-1] if isinstance(path, list) and path else path
-        line = line or "?"
+        line = _waterfall_line(e, v) or "?"
         success = v.get("success")
-        if success is False or str(success).lower() == "false" or v.get("error"):
+        if success is False or str(success).lower() == "false" or _has_error(v.get("error")):
             message = f"line {line}: {_error_text(v.get('error'))}"
-        elif isinstance(e, dict) and (e.get("isSuccess") is False or e.get("errors")):
+        elif isinstance(e, dict) and (e.get("isSuccess") is False or _has_error(e.get("errors"))):
             message = f"line {line}: {_error_text(e.get('errors'))}"
         else:
             continue
@@ -253,12 +270,12 @@ def waterfall_warnings(response: Any) -> List[str]:
     The action can return no waterfall, or one that names fewer lines than were
     priced; a line that failed only inside the missing part cannot be detected.
     """
-    values = [v for _, v in _waterfall_values(response) if isinstance(v, dict)]
-    if not values:
+    pairs = [(e, v) for e, v in _waterfall_values(response) if isinstance(v, dict)]
+    if not pairs:
         return ["no readable price waterfall in the response, so a line that failed only "
                 "inside it cannot be seen; check PricingTermCount on Term Defined lines"]
-    ids = {v.get("lineItemId") or v.get("id") for v in values} - {None, ""}
-    covered = len(ids) if ids else len(values)
+    ids = {_waterfall_line(e, v) for e, v in pairs} - {None}
+    covered = len(ids) if ids else len(pairs)
     priced = len(line_results(response))
     if covered < priced:
         return [f"the price waterfall names {covered} of {priced} priced lines; a line "
@@ -340,8 +357,9 @@ def main(argv=None) -> int:
         print(json.dumps(response, indent=2))
     for msg in problems:
         eprint(f"FAILED: {msg}")
-    for msg in waterfall_warnings(response) if isinstance(response, list) and response else []:
-        eprint(f"WARNING: {msg}")
+    if not problems:
+        for msg in waterfall_warnings(response):
+            eprint(f"WARNING: {msg}")
     if not args.json:
         for n, r in enumerate(line_results(response), start=1):
             cells = "  ".join(f"{k}={r.get(k)}" for k in RESULT_TAGS)

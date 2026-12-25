@@ -3252,6 +3252,24 @@ def test_headless_response_failures():
           one([{"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"], "isSuccess": False,
                 "errors": [{"errorCode": "E", "message": "m"}], "value": None}])
           == ["price waterfall: line CTX_QuoteLineItem_1: E: m"])
+    check("a numeric errorCode is read, not a crash",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": False,
+                                     "error": {"errorCode": 500, "message": "m"}})}])
+          == ["price waterfall: line L1: 500: m"])
+    check("an empty error object on a success value is not a failure", one([{"value": json.dumps(
+        {"lineItemId": "L1", "success": True, "error": {"errorCode": None, "message": None}})}]) == [])
+    check("an empty errors list on an entry is not a failure",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "errors": [{}], "value": ok_wf}]) == [])
+    check("a list-valued lineItemId is a name, not a crash", hp.waterfall_warnings(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(line, PriceWaterFall=[
+            {"value": json.dumps({"lineItemId": ["a"], "success": True})}])}}]) == [])
+    two_entries = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+        dict(line, ListPrice=[{"value": 1, "dataPath": ["Q", "CTX_QuoteLineItem_2"]}]),
+        PriceWaterFall=[
+            {"dataPath": ["Q", "CTX_QuoteLineItem_1"], "value": json.dumps({"success": True})},
+            {"dataPath": ["Q", "CTX_QuoteLineItem_1"], "value": json.dumps({"success": True})}])}}]
+    check("two entries for one line (no ids) cover one line, not two",
+          "1 of 2" in " ".join(hp.waterfall_warnings(two_entries)))
     check("a waterfall section sent as a JSON string is read",
           bool(one(json.dumps([{"value": failed}]))))
     check("a pricingResult that is not JSON is no line results, not a crash",
@@ -3304,8 +3322,16 @@ def test_headless_response_failures():
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
             check("plain: the failure goes to stderr, the line results to stdout",
-                  "FAILED: price waterfall" in err.getvalue()
+                  rc == 1 and "FAILED: price waterfall" in err.getvalue()
                   and "FAILED" not in out.getvalue() and "line 1:" in out.getvalue())
+            full = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+                line, PriceWaterFall=[{"value": ok_wf.replace("LINE_2", "LINE_1")}])}}]
+            RESPONSE[0] = full
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("a good response with a full waterfall exits 0 and prints no FAILED or WARNING",
+                  rc == 0 and err.getvalue() == "" and "line 1:" in out.getvalue(), err.getvalue())
             RESPONSE[0] = resp()
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -3315,6 +3341,13 @@ def test_headless_response_failures():
             check("a clean run with no waterfall warns on stderr only",
                   "WARNING: no readable price waterfall" in err.getvalue()
                   and "FAILED" not in err.getvalue() and "WARNING" not in out.getvalue())
+            RESPONSE[0] = [{"isSuccess": False, "outputValues": {"pricingResult": line}}]
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("a failed run prints no WARNING", "WARNING" not in err.getvalue()
+                  and "FAILED" in err.getvalue(), err.getvalue())
+            RESPONSE[0] = resp()
         finally:
             undo()
 
