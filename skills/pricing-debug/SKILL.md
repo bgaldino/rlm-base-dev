@@ -15,7 +15,7 @@ metadata:
   area: configuration
   title: "Pricing Debug"
   router: "Find out why a price is wrong, missing or stale: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, runtime limits"
-  version: "1.0.2"
+  version: "1.0.3"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -152,7 +152,7 @@ procedure also runs, unless "Exclude Default and Sales Transaction Type Pricing 
 the plan version's `IsActive`; the fix is in `pricing-procedures`.
 
 **A changed procedure gives a different total.** Send one request file through both procedures
-with `run_headless_pricing.py`, once per `--procedure`, and compare `NetUnitPrice` line by line.
+with `run_headless_pricing.py`, once per `--procedure`, and compare `NetUnitPrice` and `PricingTermCount` line by line.
 Both need an active version, but neither has to be the default.
 
 **One line fails and the rest price.** Failure is per line. Open the run in the Operations

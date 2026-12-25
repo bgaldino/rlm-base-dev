@@ -631,7 +631,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.1.0"
+      version: "3.1.1"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
@@ -1324,7 +1324,7 @@ foundations:
 
     - id: pricing-debug
       path: skills/pricing-debug/SKILL.md
-      version: "1.0.2"
+      version: "1.0.3"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"

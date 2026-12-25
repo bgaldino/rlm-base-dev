@@ -118,7 +118,7 @@ An order whose custom Order plan is active can fail every Place with a generic c
 | Advanced price logs | Salesforce Pricing Setup > Advanced Price Log Settings | Per-element input values and exceptions (Attribute-Based, Derived, Price Propagation, Pricing Promotion). Needs Salesforce Pricing Admin. Turn off after debugging (performance). Read via Pricing Waterfall API; `ind.pricing_advanced_price_log_settings.htm` |
 | Decision explainer | Setup > Decision Explainer: Expression Set Message Token, Explainability Message Template (Step Type Business Element, Usage Type Pricing) | Then in the Builder: deactivate, refresh, element gear > Show decision explainer, pick success/failure templates, map tokens (`${TokenName}`) to tags; `ind.pricing_configure_decision_explainer_for_price_waterfall.htm` |
 | API execution logs | App Launcher > Revenue Cloud Operations Console | Every headless/pricing API run (discovery and pricing) incl. failures; Details and Debug Details tabs. Deleting a log removes it from PricingApiExecution / PricingProcessExecution but the waterfall still shows it; `ind.pricing_view_pricing_api_execution_logs.htm` |
-| Price history tracking | Salesforce Pricing Setup > min/max price tracking, duration | Max 30 days, default 7. Changing it resets the daily history jobs; avoid; `ind.pricing_set_price_history_tracking.htm`. The page warns that once enabled it can't be disabled [Measured: 2026-12-24, 264, used Enterprise scratch build]. Once it is on, `runSalesforceHeadlessPricing` can fail when the request sends neither `discoveryProcedure` nor `skipDiscovery`: see [price-tracking → Measured](../../pricing-procedures/references/elements/price-tracking.md#measured) |
+| Price history tracking | Salesforce Pricing Setup > min/max price tracking, duration | Max 30 days, default 7 [Help]; the page showed 30 when tracking was turned on [Measured: 2026-12-24, 264, second used Enterprise scratch build]. Changing it resets the daily history jobs; avoid; `ind.pricing_set_price_history_tracking.htm`. The page warns that once enabled it can't be disabled [Measured: 2026-12-24, 264, used Enterprise scratch build], but deploying `IndustriesPricing` settings with the two compliance values false did turn it off, and history stopped with no error [Measured: 2026-12-24, 264, second used Enterprise scratch build]. Don't use that as a way back: that was measured on one scratch org, and whether stored history comes back is unknown, so don't rely on it on a real org: try tracking on a disposable org first ([caution](../../pricing-procedures/references/elements/price-tracking.md#before-you-turn-tracking-on-or-off)). `runSalesforceHeadlessPricing` can fail, with tracking on or off, when the request sends neither `discoveryProcedure` nor `skipDiscovery`; pass the discovery procedure that is active: see [price-tracking → Measured](../../pricing-procedures/references/elements/price-tracking.md#measured) |
 
 ### Pricing adjustment batch jobs
 
@@ -383,10 +383,15 @@ in scientific notation; stored trailing zeros are returned at full precision.
 - Date-times, not bare dates; `PeriodBoundary` Anniversary; a per-line `SalesTransactionItemSource`; a root `SalesTransaction` with a `SalesTransactionItem` array and no `id` keys.
 
 `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
-fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`
-and `NetTotalPrice` [Repo: `scripts/expression_sets/run_headless_pricing.py`]. `--print-request` shows the body.
+fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`,
+`NetTotalPrice` and `PricingTermCount` [Repo: `scripts/expression_sets/run_headless_pricing.py`]. `--print-request` shows the body.
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
+**Exit code 0 doesn't prove the line was prorated.** A Term Defined line, quantity 2 at 15,000, with no end date and no term printed
+`NetTotalPrice=30000.0` and `PricingTermCount=` with nothing after it, and the script exited 0, with `END_DATE_MISSING` only in the
+waterfall. On a Term Defined line, treat an empty or `None` `PricingTermCount` as a failure
+[Measured: 2026-12-24, 264, second used Enterprise scratch build].
+
 Run live against the shipped default procedure (a 2-year Term Annual line, list 15,000, headless):
 `ListPrice` 15,000, `NetTotalPrice` 30,000, `PricingTermCount` 2. Without the pricebook:
 `ListPrice` empty and `NetUnitPrice` 0. With a full-year end date (start + 2 years, not minus a
@@ -398,7 +403,8 @@ harness build]. The response carries each result's `dataPath` as a list, for exa
 
 To see what a changed procedure would do before making it the default, send the same request twice and change only
 `pricingProcedureId`. Both procedures must use the same context definition and mapping; keep `persistContext` false so
-neither run is saved. Both versions must be active, but neither has to be the default. Compare `NetUnitPrice` line by
+neither run is saved. Both versions must be active, but neither has to be the default. Compare `NetUnitPrice` and
+`PricingTermCount` line by
 line, and include a line that should not change as the control. With the helper, run it once per `--procedure` on one
 `--request` file.
 
