@@ -95,15 +95,17 @@ class UpdateToolchainCci(unittest.TestCase):
         return executable(self.tmp / "tools" / "pipx", f'''
 [ "$1" = environment ] && echo "{self.venvs}" && exit 0
 [ "$1" = reinstall ] && [ "$2" = --help ] && echo "{help_text}" && exit 0
+[ "$1" = runpip ] && [ "$3" = list ] && {{ echo "$*" >> "{self.tmp}/list.args"; [ "$4" = --uptodate ] && [ "$5" = --format=json ] || exit 1; cat "{self.tmp}/uptodate.json" 2>/dev/null; exit $?; }}
 echo "pipx $*" >> "{self.calls}"
 for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
+[ "$1" = runpip ] && [ "$3" = install ] && {{ cat "{self.tmp}/install.out" 2>/dev/null; [ -f "{self.tmp}/install.err" ] && cat "{self.tmp}/install.err" >&2; [ -f "{self.tmp}/install.rc" ] && exit "$(cat "{self.tmp}/install.rc")"; }}
 [ "$1" = uninstall ] && rm -rf "{self.venv}"
 {{ [ "$1" = install ] || [ "$1" = reinstall ]; }} && mkdir -p "{self.venv}/bin" && rm -f "{self.venv}/bin/python" && printf '#!/bin/sh\necho {PY_TARGET}\n' > "{self.venv}/bin/python" \
   && chmod +x "{self.venv}/bin/python"
 exit 0
 ''')
 
-    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0, home=None):
+    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0, home=None, path_prefix=""):
         prelude = (
             "set -euo pipefail\n"
             f'REPO_ROOT="{REPO}"\nPY_TARGET_BIN="{sys.executable}"\nPY_TARGET={PY_TARGET}\n'
@@ -114,7 +116,7 @@ exit 0
             'notice_later() { printf "NOTICE %s\\n" "$*"; }\n'
             f'PIPX=( "{pipx}" )\n'
         )
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home or self.tmp)}
+        env = {"PATH": path_prefix + "/usr/bin:/bin", "HOME": str(home or self.tmp)}
         proc = subprocess.run([BASH, "-c", prelude + step5() + '\necho "FAILED=${#STEP_FAILED[@]}"'],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
@@ -334,6 +336,209 @@ exit 0
         self.record([])
         _, calls = self.run_step(self.pipx(assume_flag=False), py_upgraded=1)
         self.assertIn(f"pipx reinstall cumulusci --python {sys.executable}", calls)
+
+    PIP_CONFLICT = (
+        "Installing collected packages: selenium\n\n"
+        "ERROR: pip's dependency resolver does not currently take into account all the packages "
+        "that are installed. This behaviour is the source of the following dependency conflicts.\n"
+        "cumulusci 4.11.0 requires robotframework-seleniumlibrary<6, but you have "
+        "robotframework-seleniumlibrary 6.9.0 which is incompatible.\n"
+        "cumulusci 4.11.0 requires selenium<4, but you have selenium 4.55.0 which is incompatible.\n"
+        "Successfully installed selenium-4.55.0\n")
+
+    def test_a_current_cci_is_not_upgraded_so_the_robot_packages_stay_put(self):
+        # `pipx upgrade` re-resolves CCI's pins and downgrades selenium even as a no-op.
+        self.record([])
+        (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}, {"name": "CumulusCI", "version": "4.11.0"}]\n')
+        (self.tmp / "install.out").write_text("Requirement already satisfied: setuptools>=75.4 in venv\n")
+        out, calls = self.run_step(self.pipx())
+        self.assertEqual(calls, [f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt"])
+        self.assertIn("skipping pipx upgrade", out)
+        self.assertNotIn("ERROR", out)
+        self.assertIn("FAILED=0", out)
+
+    def test_a_current_cci_is_still_upgraded_after_an_uninject_this_run(self):
+        # Pipx older than 1.21 removes PyYAML with the uninject; only the upgrade restores it.
+        self.record(["PyYAML"])
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        _, calls = self.run_step(self.pipx())
+        self.assertTrue(calls[0].startswith("pipx uninject cumulusci"), calls)
+        self.assertEqual(calls[1], "pipx upgrade cumulusci")
+
+    def test_the_currency_check_asks_pip_for_the_uptodate_json_list(self):
+        # The stub refuses any other list form, so a changed flag turns the skip into an upgrade.
+        self.record([])
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        self.run_step(self.pipx())
+        self.assertEqual((self.tmp / "list.args").read_text().strip(),
+                         "runpip cumulusci list --uptodate --format=json")
+
+    def test_a_current_cci_from_another_source_is_still_upgraded(self):
+        # pip compares versions only: a Git branch at the latest release's version reads as
+        # current while the branch has newer commits, and pip arguments can name another index.
+        for spec, pip_args in (("git+https://github.com/example/CumulusCI@main", ()),
+                               ("cumulusci", ("--index-url", "https://mirror.example/simple"))):
+            with self.subTest(spec=spec, pip_args=pip_args):
+                self.calls.write_text("")
+                self.record([], main_spec=spec, pip_args=pip_args)
+                (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+                out, calls = self.run_step(self.pipx())
+                self.assertEqual(calls[0], "pipx upgrade cumulusci")
+                self.assertNotIn("skipping pipx upgrade", out)
+
+    def test_a_current_cci_with_no_readable_record_is_still_upgraded(self):
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        for record in (None, "{not json", '{"injected_packages": {}}'):
+            with self.subTest(record=record):
+                self.calls.write_text("")
+                meta = self.venv / "pipx_metadata.json"
+                if record is None:
+                    meta.unlink(missing_ok=True)
+                else:
+                    meta.write_text(record)
+                _, calls = self.run_step(self.pipx())
+                self.assertEqual(calls[0], "pipx upgrade cumulusci")
+
+    def test_a_current_cci_pinned_on_pypi_is_not_upgraded(self):
+        self.record([], main_spec="cumulusci==4.11.0")
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        out, calls = self.run_step(self.pipx())
+        self.assertNotIn("pipx upgrade cumulusci", calls)
+        self.assertIn("skipping pipx upgrade", out)
+
+    def test_an_outdated_cci_is_upgraded(self):
+        self.record([])
+        (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}]\n')
+        _, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx upgrade cumulusci")
+
+    def test_an_empty_uptodate_list_upgrades_not_skips(self):
+        # pip exits 0 with [] when the index is unreachable: that must not read as current.
+        self.record([])
+        (self.tmp / "uptodate.json").write_text("[]\n")
+        _, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx upgrade cumulusci")
+
+    def test_an_unreadable_outdated_list_upgrades_as_before(self):
+        self.record([])
+        (self.tmp / "uptodate.json").write_text("not json\n")
+        _, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx upgrade cumulusci")
+
+    def test_pips_expected_conflict_error_becomes_one_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT)
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertNotIn("cumulusci 4.11.0 requires", out)
+        self.assertEqual(out.count("(expected: CCI declares selenium<4"), 1)
+        self.assertIn("Successfully installed selenium-4.55.0", out)
+
+    def test_pips_conflict_error_on_stderr_also_becomes_the_note(self):
+        # pip writes the resolver ERROR to stderr: the filter must read stderr too.
+        self.record([])
+        (self.tmp / "install.err").write_text(self.PIP_CONFLICT)
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertEqual(out.count("(expected: CCI declares selenium<4"), 1)
+
+    def test_an_unexpected_conflict_line_keeps_the_whole_original_block(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace(
+            "Successfully", "foo 1.0 requires bar<2, but you have bar 3 which is incompatible.\nSuccessfully"))
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("foo 1.0 requires bar<2", out)
+        self.assertIn("cumulusci 4.11.0 requires selenium<4", out)
+        self.assertNotIn("(expected:", out)
+
+    def test_a_not_installed_conflict_line_keeps_the_original_block(self):
+        self.record([])
+        for extra_first in (False, True):
+            lines = self.PIP_CONFLICT.splitlines(True)
+            extra = "foo 1.0 requires bar, which is not installed.\n"
+            lines.insert(3 if extra_first else 4, extra)
+            (self.tmp / "install.out").write_text("".join(lines))
+            out, _ = self.run_step(self.pipx())
+            self.assertIn("ERROR: pip's dependency resolver", out)
+            self.assertIn("foo 1.0 requires bar, which is not installed.", out)
+            self.assertIn("cumulusci 4.11.0 requires selenium<4", out)
+            self.assertNotIn("(expected:", out)
+
+    def test_a_header_with_no_conflict_lines_is_not_the_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(
+            "ERROR: pip's dependency resolver does not currently take into account all the packages "
+            "that are installed.\nSuccessfully installed selenium-4.55.0\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertNotIn("(expected:", out)
+
+    def test_a_conflict_block_at_the_end_of_the_output_is_still_printed(self):
+        # No trailing line follows the block: only the end-of-input flush prints it.
+        self.record([])
+        (self.tmp / "install.out").write_text(
+            "ERROR: pip's dependency resolver does not currently take into account all the packages "
+            "that are installed.\nfoo 1.0 requires bar<2, but you have bar 3.0 which is incompatible.\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("foo 1.0 requires bar<2", out)
+
+    def test_a_single_expected_pin_still_becomes_the_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(
+            "ERROR: pip's dependency resolver does not currently take into account all the packages "
+            "that are installed.\ncumulusci 4.11.0 requires selenium<4, but you have selenium 4.55.0 "
+            "which is incompatible.\nSuccessfully installed selenium-4.55.0\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertEqual(out.count("(expected:"), 1)
+
+    def test_a_changed_pin_bound_keeps_the_original_block(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace("selenium<4", "selenium<5"))
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("requires selenium<5", out)
+        self.assertNotIn("(expected:", out)
+
+    def test_blank_lines_between_expected_pins_still_become_one_note(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace(
+            "cumulusci 4.11.0 requires selenium<4", "\ncumulusci 4.11.0 requires selenium<4"))
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("ERROR", out)
+        self.assertEqual(out.count("(expected:"), 1)
+
+    def test_blank_lines_before_an_unexpected_line_keep_the_original_block(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT.replace(
+            "Successfully", "\nfoo 1.0 requires bar, which is not installed.\nSuccessfully"))
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: pip's dependency resolver", out)
+        self.assertIn("foo 1.0 requires bar", out)
+
+    def test_a_pip_failure_after_the_error_block_is_still_a_failure(self):
+        self.record([])
+        (self.tmp / "install.out").write_text(self.PIP_CONFLICT)
+        (self.tmp / "install.rc").write_text("1")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("FAILED=1", out)
+        self.assertIn("WARN couldn't install the repo's packages", out)
+
+    def test_a_failing_output_filter_is_reported(self):
+        self.record([])
+        fake = self.tmp / "fakebin"
+        executable(fake / "awk", "cat >/dev/null\nexit 3\n")
+        out, _ = self.run_step(self.pipx(), path_prefix=f"{fake}:")
+        self.assertIn("FAILED=1", out)
+        self.assertIn("output filter for pip's install exited 3", out)
+
+    def test_another_pip_error_still_shows(self):
+        self.record([])
+        (self.tmp / "install.out").write_text("ERROR: Could not find a version that satisfies the requirement x\n")
+        out, _ = self.run_step(self.pipx())
+        self.assertIn("ERROR: Could not find a version", out)
 
     def test_a_failed_upgrade_falls_back_to_a_reinstall(self):
         self.record([])
