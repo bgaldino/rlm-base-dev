@@ -4,7 +4,7 @@
 > `ind.pricing_understand_price_revisions.htm`, `ind.pricing_apply_policy_driven_price_revisions.htm`,
 > `ind.pricing_use_the_price_revision_element_in_a_pricing_procedure.htm`,
 > `ind.qocal_consumer_price_index_and_price_uplifts.htm`, `ind.qocal_considerations_ramp_deals.htm`; repo: `../../pricing-wiring/references/price-revision-cpi.md`.
-> Mostly not live-verified; renewal rows measured in
+> Mostly not live-verified; New forms read on a used 264 Enterprise scratch build on 2026-12-24; renewal rows measured in
 > [`../../asset-lifecycle-changes/references/change-policy-mapping.md`](../../asset-lifecycle-changes/references/change-policy-mapping.md).
 
 A Price Revision Policy holds the uplift formula and validity; an Index Rate holds a benchmark
@@ -21,10 +21,10 @@ Repo CPI data load, expected results, verification: [`../../pricing-wiring/refer
 
 Permission: users renewing with CPI uplifts need the **Renew Assets** user permission. [Help: ind.qocal_consumer_price_index_and_price_uplifts.htm]
 
-1. **Region values.** Setup > Object Manager > Index Rate > Fields & Relationships > Region > Region Picklist Values > New; add each region (country). Do this before policies and rates. [Help]
-2. **Price Revision Policy.** App Launcher > Price Revision Policies > New. Name, Type, Effective From/To, Region, Formula. Build the formula with the function/resource pickers: pick `MAX`, replace the contents with `10,`, add resource `PriceIndex`, operator `+`, then `5`. Result `MAX(10, PriceIndex + 5)` = CPI plus 5%, floor 10%. All numbers are percentages. [Help]
+1. **Region values.** Setup > Object Manager > Index Rate > Fields & Relationships > Region > Region Picklist Values > New; add each region (country). Do this before policies and rates. [Help] With no values defined, Region is disabled on the New Index Rate form, even where loaded rows carry one [Measured: 2026-12-24, 264, used Enterprise scratch build].
+2. **Price Revision Policy.** App Launcher > Price Revision Policies > New. If the form shows only Owner (it did on a build of this repo [Measured: 2026-12-24, 264, used Enterprise scratch build]), the page layout lacks the fields you need: first add Name, Policy Type, Effective From and Formula, which the object requires [Dev guide: sforce-api-objects-pricerevisionpolicy], plus Effective To and Region, in Object Manager > Price Revision Policy > Page Layouts [inferred]. Name, Type, Effective From/To, Region, Formula. Build the formula with the function/resource pickers: pick `MAX`, replace the contents with `10,`, add resource `PriceIndex`, operator `+`, then `5`. Result `MAX(10, PriceIndex + 5)` = CPI plus 5%, floor 10%. All numbers are percentages. [Help]
 3. **Index Rates.** App Launcher > Index Rates > New: Name, Rate (e.g. 8), Valid Start/End Date, Region, Usage Type = Pricing. One record per period. [Help]
-4. **Activate the Index Rate decision table.** Orgs updated to Winter '26 with Price Tracking may have it deactivated: Setup > Decision Tables > Index Rate > activate. Refresh it after rate changes. [Help]
+4. **Activate the Index Rate decision table.** Orgs updated to Winter '26 with Price Tracking may have it deactivated: Setup > Quick Find > `Decision Tables` > Index Rate > activate (already Active on the one build checked [Measured: 2026-12-24, 264, used Enterprise scratch build]). Refresh it after rate changes. [Help]
 5. **Procedure.** Add the Price Revision element bound to the Index Rate table (element file).
 6. **Expose on lines.** Add Price Revision Policy to the Pricing Information section of the Quote Line Item, Order Product and Asset State Period layouts, and Unit Price Uplift to Quote Line Item and Order Product; add Unit Price Uplift to the Transaction Line Editor display columns on the Quote record page (Lightning App Builder) and Details/Fields on the Order page. [Help: ind.qocal_consumer_price_index_and_price_uplifts.htm]
 

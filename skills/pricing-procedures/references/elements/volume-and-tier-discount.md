@@ -6,7 +6,8 @@
 > `ind.qocal_use_tiered_volume_and_pricing_in_contract_pricing.htm`,
 > `ind.pricing_perform_pricing_adjustment_batch_job.htm`,
 > `meta_expressionsetdefinition.htm` (actionType enum); shipped XML: Volume
-> Discount only; traced platform behaviour only.
+> Discount only; traced platform behaviour; Tier and Volume priced side by side, and a Tier step
+> saved in the Builder and exported, on a used 264 Enterprise scratch build on 2026-12-24.
 
 Both elements look up quantity-banded price adjustment tiers (a decision table over
 Price Adjustment Tier records) and reduce the unit price. Volume gives one rate to
@@ -34,7 +35,9 @@ rate. [Help] The volume row above is derived arithmetic, not a Help figure.
 
 ## Configuration
 Builder fields map to the parameters below (Volume names are from shipped XML;
-Tier names are from the platform's element registration, no Tier step ships in this repo).
+Tier names are from a step saved in the Builder and exported, no Tier step ships in this repo
+[Measured: 2026-12-24, 264, used Enterprise scratch build]). [Tier Discount in the Builder](#tier-discount-in-the-builder) lists every parameter
+of that export.
 
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
@@ -42,8 +45,8 @@ Tier names are from the platform's element registration, no Tier step ships in t
 | Price Adjustment Schedule (rule var) | `PriceAdjustmentScheduleId` | Parameter | Non-contract step | Constant resource holding the schedule id (`VolumePASIdConstant`, placeholder `__VOLUMEPasID__`). [Repo] |
 | Product | `Product2Id` (non-contract) / `ItemId` (contract) | Parameter | Yes | `Product`. Shipped non-contract steps use `Product2Id`, contract steps `ItemId`. [Repo] |
 | Product Selling Model | `ProductSellingModelId` | Parameter | Yes | |
-| Lower Bound / Upper Bound | `LowerBound`, `UpperBound` | Parameter | Yes | Both mapped to `LineItemQuantity` (Help maps both to quantity; with Use Cumulative Pricing map both to `AggregatedQuantity_std`). [Repo][Help] |
-| Effective From / To | `EffectiveFrom`, `EffectiveTo` (non-contract); `StartDate`, `EndDate` (contract) | Parameter | Yes | `EffectiveDate` / `PricingDate`. [Repo] |
+| Lower Bound / Upper Bound | `LowerBound`, `UpperBound` | Parameter | Yes (Volume only) | Both mapped to `LineItemQuantity` (Help maps both to quantity; with Use Cumulative Pricing map both to `AggregatedQuantity_std`). [Repo][Help] |
+| Effective From / To | `EffectiveFrom`, `EffectiveTo` (non-contract); `StartDate`, `EndDate` (contract) | Parameter | Yes; the Builder doesn't mark `EffectiveTo` required on Tier (below) | `EffectiveDate` / `PricingDate`. [Repo] |
 | Currency | `CurrencyIsoCode` | Parameter | Multi-currency | Shipped in the default procedure only. [Repo] |
 | Tier type / value column | `TierTypeField`, `TierValueField` | Parameter | Both steps | Constants naming the table's type/value columns (`Constant_TierType_<table>_VD`, `Constant_TierValue_<table>_VD`). [Repo] |
 | Tier type / value (output) | `TierType`, `TierValue` | Parameter, `input=false`, `output=true` | No | Outputs, shipped only in the Recalc procedure, written to `AdjustmentType`, `AdjustmentValue`. [Repo] |
@@ -51,12 +54,12 @@ Tier names are from the platform's element registration, no Tier step ships in t
 | Input Unit Price | `InputUnitPrice` | Parameter | Yes | Previous `NetUnitPrice`. [Repo] |
 | Contract id | `Id` | Parameter | Contract step | `ItemPricingContract` (default procedure) or `ItemContract` (PRM, Recalc). [Repo] |
 | Contract enabled | `IsContractEnabled` | Literal | Yes | `true` on the contract step, `false` otherwise. [Repo] |
-| Output: net unit price, subtotal | `NetUnitPrice`, `Subtotal` | Parameter (output) | Yes | |
+| Output: net unit price, subtotal | `NetUnitPrice`, `Subtotal` | Parameter (output) | Yes; the Builder marks neither required on Tier (below) | |
 | Output: contracted flag | `IsContracted` | Parameter (output) | Contract step | [Repo] |
 | Cumulative Tier Quantity (Tier) | `CumulativeTierQuantity` | Parameter | Only when Use Cumulative Pricing is on | Numeric input, mapped to the aggregated-quantity tag. Present only when cumulative pricing is enabled for the step. [Platform behaviour, traced][Help] |
 | Hide in waterfall | `HideWaterfall` | Literal | Yes | `false` = shown. Not Include in Output (that is the step field `resultIncluded`). [Repo] |
-| Tier Discount: result columns | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField` | Parameter | Optional (defaults to column names `LowerBound`/`UpperBound` when the bound constants are absent) | Registered as text parameters; constants naming the lookup's type/value/lower/upper columns (Volume registers only the first two). [Platform behaviour, traced] |
-| Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table adds `LowerBound`/`UpperBound` as inputs. [inferred]; only the table name is [Repo: cumulusci.yml] |
+| Tier Discount: result columns | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField` | Parameter | Type and value: send them. Bounds: optional (default to the column names `LowerBound`/`UpperBound` when absent) | Constants naming the lookup's type/value/lower/upper columns (Volume registers only the first two) [Platform behaviour, traced]. The Builder creates and binds all four when you pick the lookup table; a step without the two bound constants priced correctly [Measured: 2026-12-24, 264, used Enterprise scratch build] |
+| Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table has `LowerBound`/`UpperBound` as inputs instead. Neither table has an Adjustment Method column. On the multicurrency org read, the tables themselves mark every input required except `EffectiveTo` and Volume's bounds, `CurrencyIsoCode` included; still map the dates on both elements, and the bounds on Volume. Read from the tables' parameters [Measured: 2026-12-24, 264, used Enterprise scratch build] |
 | Tier Discount: fixed inputs | `Quantity`, `InputUnitPrice` | Parameter | Yes | Plus one input per decision-table input column (dynamic, from the lookup). [Platform behaviour, traced] |
 | Tier Discount actionType | `VolumeTierDiscount` | | | Builder "Tier Discount" element. Tier Discount supports lookup, cumulative pricing, contract pricing, hide-waterfall and profile filter. [Dev guide][Platform behaviour, traced] |
 | Boilerplate | `sectionCount=0`, `selectedFunction=Get`, `IsRealTime=false` | Literal | Yes | [Repo] |
@@ -113,7 +116,7 @@ Tier names are from the platform's element registration, no Tier step ships in t
 - Tiers must belong to a price adjustment schedule of type Volume; you cannot create
   standalone tiers. Help: deactivate the schedule before adding records, reactivate after. [Help]
   On 264 adding or removing a tier, or changing its bounds, fails while the schedule is active (the guard refuses nothing else it names; an update that leaves the bounds alone is not refused by it, though updates to other tier fields were not traced separately [Platform behaviour, traced in part]) and tiers on an inactive schedule
-  still price, so this repo leaves "Standard Price Adjustment Tier" inactive; don't activate it. [Repo, measured]
+  still price (the dev guide agrees that status isn't considered [Dev guide: deployment-salesforce-pricing-additional-info]), so this repo leaves "Standard Price Adjustment Tier" inactive; don't activate it. [Repo, measured]
   The block is an explicit validation: adding or removing a tier and bound edits are refused while the parent
   schedule is active [Platform behaviour, traced]. Bundle-Based Adjustment rows have no such check
   ([`bundle-based-price.md`](./bundle-based-price.md)).
@@ -122,7 +125,12 @@ Tier names are from the platform's element registration, no Tier step ships in t
   from the unit price, per [Platform behaviour, traced] below. Percentage is entered as a whole number (10 for
   10%). [Help, matrix article]
 - Adjustment Method on the schedule: Range (same discount for all) or Slab (different
-  discounts by condition, for example 10% for the first 10 items, 15% for 11-20). Schedule
+  discounts by condition, for example 10% for the first 10 items, 15% for 11-20). The dev guide
+  disagrees with itself: its object page says Range gives all items the discount of the highest tier the quantity falls in
+  and Slab gives each item its own tier's discount [Dev guide: sforce-api-objects-priceadjustmentschedule]; its deployment
+  page says a schedule's adjustment method and status aren't considered for resolution
+  [Dev guide: deployment-salesforce-pricing-additional-info]. The org matched the second: the element decided, not the
+  method (see Adjustment Method below). Schedule
   Type: Volume, Attribute or Bundle. No Effective To means indefinite. Editing price
   details creates another record. [Help: ind.pricing_create_price_adjustment_schedules.htm]
 - Contract tiers (Contract Pricing Volume Tiers table; refresh it): set each new tier's
@@ -151,7 +159,18 @@ Tier names are from the platform's element registration, no Tier step ships in t
   consecutive tiers; the platform does not enforce it.
 - [Platform behaviour, traced] Tier with quantity 0: no price change, empty waterfall entry. Cumulative
   enabled but no `CumulativeTierQuantity` value: no price change, empty waterfall entry.
-- [Platform behaviour, traced] The Tier calculation does not branch on the schedule's Adjustment Method (Range or Slab). The Tier lookup carries no quantity conditions and returns all bands; the model reads only each row's type, value and bounds and always prices band by band. No Slab/Range handling was found in the lookup or Tier layers; it appears only in a separate contract-pricing path.
+- **On schedule tiers, Adjustment Method (Range or Slab) changed neither element** (percentage tiers, one product). The element decides: Volume prices the whole
+  quantity at one row, Tier prices band by band. The same three tiers (1-9 5%, 10-19 10%, 20 and up 15%) on a
+  1,599 product gave the same net totals with the schedule on Range and then on Slab [Measured: 2026-12-24, 264, used Enterprise scratch build]:
+
+  | Quantity | Volume Discount | Tier Discount |
+  |---|---|---|
+  | 5 | 7,595.25 | 7,595.25 |
+  | 10 | 14,391.00 (unit 1,439.10) | 15,110.55 (unit 1,511.055) |
+  | 25 | 33,978.75 (unit 1,359.15) | 36,217.35 (unit 1,448.694) |
+
+  No Slab/Range handling was found in the lookup or Tier layers; it appears only in a separate contract-pricing path
+  [Platform behaviour, traced], which this run did not cover.
 - [Platform behaviour, traced] Volume (`VolumeDiscount`) uses the generic single-outcome path: exactly one
   matching row (zero rows: no change, `IsContracted` false; two or more: error).
   Override replaces unit price, Amount subtracts from the input unit price, Percentage
@@ -171,11 +190,36 @@ Tier names are from the platform's element registration, no Tier step ships in t
 |---|---|
 | Cumulative quantity across quotes or orders? | Supported only through a pricing contract with aggregation strategy Cumulative (asset-based aggregate), or Simulate input. No cross-quote sum otherwise. [Help] |
 | Two Volume rows matching one line? | Not supported: `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. The Builder does not offer Output Resolution here. [Platform behaviour, traced] |
-| Choose Range vs Slab to change Tier math? | No effect found in the Tier element: it always prices band by band. Verify live before relying on Range behaviour. [Platform behaviour, traced][inferred] |
+| Choose Range vs Slab to change Tier math? | No effect on Tier or on Volume with percentage tiers on one product; pick the element instead. Contract tiers were not measured. [Measured: 2026-12-24, 264, used Enterprise scratch build] |
 | Slab-style (graduated) pricing with Volume? | No: Volume prices the whole quantity at one row. Use Tier Discount. [Platform behaviour, traced] |
 | Different rate per band with Tier? | Yes, each band has its own type and value (mixing Percentage, Amount and Override across bands works). [Platform behaviour, traced] |
 | Open-ended top band? | Yes: leave Upper Bound empty on the Tier table. [Platform behaviour, traced] |
 | Key a tier lookup on a line custom field? | Add the field as a lookup input column mapped to a context tag; inputs are dynamic from the decision table. [Platform behaviour, traced][inferred] |
+
+## Tier Discount in the Builder
+Read from the live Builder, then saved and exported [Measured: 2026-12-24, 264, used Enterprise scratch build]. Picking the lookup
+**Tiered Adjustment Entries** draws these sections (`*` = the Builder marks the field required), plus Additional Waterfall Variables and Profile Access,
+which exported nothing when left empty:
+
+| Section | Builder label | Parameter |
+|---|---|---|
+| Checkboxes | Use contract-based pricing; Exclude Price Waterfall; Use cumulative pricing | `IsContractEnabled`; `HideWaterfall`; the third adds `CumulativeTierQuantity` [Platform behaviour, traced] and exports nothing when off |
+| Input Rule Variables | Price Adjustment Schedule*, Product*, Product Selling Model*, Effective From*, Effective To, Currency ISO Code | `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` |
+| Output Rule Variables | Lower Bound, Tier Type, Tier Value, Upper Bound | Optional; left empty, they are not exported |
+| Input Variables | Quantity*, Input Unit Price* | `Quantity`, `InputUnitPrice` |
+| Input Variables, filled by the Builder | Tier Type Field, Tier Value Field, Lower Bound Field, Upper Bound Field | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField`, bound to constants `Constant_<column>_Tiered_Adjustment_Tier_Decision_Table_TD` |
+| Output Variables | Net Unit Price, Subtotal | `NetUnitPrice`, `Subtotal` |
+
+In a multicurrency org the table requires Currency ISO Code (Tier Discount: lookup, above) although the Builder doesn't mark
+it: map it ([multicurrency](../../../pricing-setup/references/multicurrency.md)).
+
+The export also carries the literals `LookUpName`, `LookUpId`, `LookUpApiName`, `sectionCount` 0,
+`selectedFunction` Get and `IsRealTime` false. Unlike Volume there is **no** `LowerBound` or `UpperBound` input.
+
+The tag picker lists every tag that contains what you type, and Return takes the first one, which is often an
+asset or contract tag. Pick by the path shown under the name (`SalesTransaction > SalesTransactionItem > ...`).
+With tags from another node Save is refused: "Make sure that the [tags] tags for the [variables] variables in the
+TierDiscount element is in the same parent hierarchy as the Line Item tag in the context definition, and try again."
 
 ## Metadata shape
 ```xml
@@ -292,4 +336,5 @@ Snapshot only. Discover live: `python scripts/expression_sets/describe_expressio
 | Cumulative ignored | Contract aggregation not Cumulative | Set strategy; check `AggregatedQuantity_std` mapping [Help] |
 
 ## Open questions
-Tier parameter names match the platform's registration but no live Builder export exists; confirm on a live org before hand-authoring a Tier step. Whether `TierTypeField`/`LowerBoundField` are Constant resources (as with Volume) is inferred.
+- Whether Adjustment Method matters on contract tiers: a separate contract-pricing path handles it [Platform
+  behaviour, traced] and was not measured. [Open: price a contract tier across a boundary under each method]

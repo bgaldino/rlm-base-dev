@@ -3,7 +3,8 @@
 > Sub-file of `skills/pricing-setup/SKILL.md`. Release 264 / API v68.0. Sources:
 > `ind.pricing_price_books_and_cost_books.htm`, `ind.pricing_define_prices_in_price_books.htm`,
 > `ind.pricing_add_products_as_price_book_entries.htm`, `ind.pricing_create_or_use_predefined_lookup_tables.htm`;
-> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified.
+> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except
+> where tagged [Measured].
 
 A price book lists products with selling prices; a price book entry (PBE) is one product's list price in
 one book, optionally per selling model and currency. The List Price element reads PBEs through the Price
@@ -19,7 +20,7 @@ Book Entries decision table, so a PBE only prices a line after that table is ref
 
 Permission: Salesforce Pricing Design Time User. [Help]
 
-1. Optional, to link a cost book: Object Manager > Price Book > Page Layouts > Price Book Layout, drag the Cost Book field onto the layout, save. [Help]
+1. Optional, to link a cost book: Object Manager > Price Book > Page Layouts > Price Book Layout, drag the Cost Book field onto the layout, save. [Help] The New form had neither Cost Book nor the validity date fields [Measured: 2026-12-24, 264, used Enterprise scratch build]; to set validity dates, add those fields to the layout too [inferred].
 2. App Launcher > Price Management > Price Books > New. Name; optional description, validity date range, Active, cost book. Save. [Help]
 3. Open the book > Price Book Entries tab > New: product, price book, list price, product selling model (if the product has one). Save. [Help]
 4. Refresh the Price Book Entries decision table (see below).
@@ -75,10 +76,11 @@ Then confirm the decision table is Fresh ([decision-tables](../../decision-table
 ## Open questions
 
 - Standard vs custom book behavior in the Price Management app (Help is vague on "create your own standard price book").
-- Whether the price book validity range is enforced at pricing time or only at quote selection; Help
-  only says it determines validity. The list-price step itself does not test validity dates; it
-  uses whatever single row the lookup returns. Don't promise date-based exclusion at pricing time
-  without checking the lookup [Platform behaviour, traced].
+- Whether the price book validity range is enforced at quote selection; Help only says it determines validity. For pricing,
+  the dev guide says neither a price book's Active status nor its validity dates are considered
+  [Dev guide: deployment-salesforce-pricing-additional-info]. That fits the trace: the list-price step doesn't test
+  validity dates and uses whatever single row the lookup returns [Platform behaviour, traced]. Not measured, so don't rely
+  on a book's dates to exclude a price. [Open: price a line, and add one in the UI, from a book whose range has ended]
 
 ## Entries under an inactive product
 

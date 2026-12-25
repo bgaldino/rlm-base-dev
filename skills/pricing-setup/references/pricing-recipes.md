@@ -4,10 +4,12 @@
 > `ind.pricing_pricing_recipes.htm`, `ind.pricing_create_new_pricing_recipe.htm`,
 > `ind.pricing_view_pricing_recipes.htm`, `ind.pricing_sync_decision_tables_in_a_pricing_recipe.htm`,
 > `ind.pricing_automate_pricing_data_sync.htm`; repo: `../../pricing-wiring/SKILL.md` section A,
-> `datasets/tooling/PricingRecipeTableMappings/README.md`. Not live-verified.
+> `datasets/tooling/PricingRecipeTableMappings/README.md`. Page paths read on a used 264 Enterprise scratch
+> build on 2026-12-24; the rest not live-verified
+> except where marked measured.
 
 A pricing recipe groups the decision tables a pricing procedure may read, and is the single place that
-says how those tables are used. The org has one active recipe, selected in Salesforce Pricing Setup;
+says how those tables are used. Each subtype has one default recipe (set it on the Pricing Recipes page, below);
 Builder element lookups list only tables mapped to the **default recipe of the procedure's subtype**. [Help]
 
 ## When you need it
@@ -15,21 +17,24 @@ Builder element lookups list only tables mapped to the **default recipe of the p
 - A procedure element (List Price, Price Adjustment Matrix, Price Revision, ...) cannot find or reject a decision table.
 - You added a custom decision table and want it selectable in the Builder.
 - You run more than one cloud (Revenue Cloud, Life Sciences Cloud) and need a default recipe per subtype.
-- You need to know which recipe is active, or to re-sync a recipe's tables.
+- You need to know which recipe is the default, or to re-sync a recipe's tables.
 
 ## Set it up
 
 Permission for all steps: Salesforce Pricing Design Time. [Help]
 
-**View / select the active recipe**
-1. Setup > Quick Find > `Salesforce Pricing` > Salesforce Pricing Setup.
-2. In **Select a Pricing Recipe**, choose the recipe. Only one is active at a time. [Help: ind.pricing_view_pricing_recipes.htm]
+**View / select the default recipe**
+1. Setup > Quick Find > `Pricing Recipes`.
+2. On the recipe's row menu choose **Mark as Default** (the menu also has Clone, Delete and Sync; Mark as Default and Delete are disabled on the recipe that is already the default) [Measured: 2026-12-24, 264, used Enterprise scratch build].
+   Help instead sends you to **Select a Pricing Recipe** in Salesforce Pricing Setup [Help: ind.pricing_view_pricing_recipes.htm]; that page had no such setting [Measured: 2026-12-24, 264, used Enterprise scratch build].
+   Help also says an org has only one active recipe, while its create article gives each subtype its own default [Help: ind.pricing_create_new_pricing_recipe.htm]; the page itself speaks only of a default [Measured: 2026-12-24, 264, used Enterprise scratch build].
+   The `PricingRecipe` record has an `IsActive` field and no field that marks a recipe as the default [Dev guide: sforce-api-objects-pricingrecipe]. Where these skills say "active recipe", they probably mean that field [inferred]; how it relates to Mark as Default wasn't tested. [Open: mark a second recipe as default and read `IsActive` on both]
 3. Activating Salesforce Pricing creates the predefined recipe `NGPDefaultRecipe`, mapped to all predefined decision tables. [Help]
 
 **Create a recipe** (when the predefined one is not enough; decision tables must already exist) [Help: ind.pricing_create_new_pricing_recipe.htm]
 1. Setup > Quick Find > `Pricing Recipes`.
-2. New: enter a name and pick a **Subtype**. The list shows only clouds matching your active licenses. Each subtype may have several recipes, one of them the default (changeable).
-3. Save, open the recipe, go to the **Price Adjustment Matrix** tab, click **Modify**, select the decision tables to map, save.
+2. Click **Add** (Help names no button): enter a Recipe Name and pick a **Subtype** (required) [Measured: 2026-12-24, 264, used Enterprise scratch build]. The list shows only clouds matching your active licenses. Each subtype may have several recipes, one of them the default (changeable).
+3. Save, open the recipe, go to the **Price Adjustment Matrix** tab, click **Modify** (that tab lists the tables you mapped; the predefined ones are on **Standard Price Adjustment Matrix**, which has no Modify [Measured: 2026-12-24, 264, used Enterprise scratch build]), select the decision tables to map, save.
 4. New procedures with usage type Pricing then offer the predefined tables plus the ones you mapped.
 
 **Sync a recipe's decision tables**: Setup > Pricing Recipes > row action **Sync**. [Help: ind.pricing_sync_decision_tables_in_a_pricing_recipe.htm]
@@ -38,9 +43,9 @@ Permission for all steps: Salesforce Pricing Design Time. [Help]
 
 | UI label | API name | Rules |
 |---|---|---|
-| Pricing Recipe | `PricingRecipe` (Tooling API) [Repo] | One active per org. `NGPDefaultRecipe` is the shipped developer name [Help, Repo]. Not in the offline ERD; confirm by describe. |
+| Pricing Recipe | `PricingRecipe` (Tooling API) [Repo] | One default per subtype. `NGPDefaultRecipe` is the shipped developer name [Help, Repo]. Not in the offline ERD; confirm by describe. |
 | Subtype | not confirmed | Settable on create and clone, not on edit. Procedures created before Winter '27 default to the Revenue Cloud subtype. [Help] |
-| Recipe-table mapping | `PricingRecipeTableMapping` (Tooling API) [Repo] | Links a recipe to a `DecisionTable` with a `PricingComponentType` (for example `ListPrice`) (see [pricing-wiring](../../pricing-wiring/SKILL.md), section A) [Repo]. UI path is the Price Adjustment Matrix tab. |
+| Recipe-table mapping | `PricingRecipeTableMapping` (Tooling API) [Repo] | Links a recipe to a `DecisionTable` with a `PricingComponentType` (for example `ListPrice`) (see [pricing-wiring](../../pricing-wiring/SKILL.md), section A) [Repo]. UI path is the recipe's tabs: Standard Price Adjustment Matrix for predefined tables, Price Adjustment Matrix for the ones you mapped. |
 
 Element lookups show only tables linked to the **default recipe of the procedure's subtype**. [Help]
 
@@ -71,7 +76,7 @@ Element lookups show only tables linked to the **default recipe of the procedure
 sf data query --use-tooling-api --target-org <sf_alias> -q "SELECT Id, DeveloperName FROM PricingRecipe"
 sf data query --use-tooling-api --target-org <sf_alias> -q "SELECT PricingComponentType, LookupTableId FROM PricingRecipeTableMapping WHERE PricingRecipeId = '<id>'"
 ```
-(Object and field names are taken from the repo's validation playbook; describe first if a query errors.) In the UI: Salesforce Pricing Setup shows the selected recipe; the Builder lookup picker lists the mapped tables; Decision Tables shows Last Refreshed.
+(Object and field names are taken from the repo's validation playbook; describe first if a query errors.) In the UI: the Pricing Recipes page shows the default recipe; the Builder lookup picker lists the mapped tables; Decision Tables shows Last Refreshed.
 
 ## Troubleshooting
 
@@ -85,6 +90,5 @@ sf data query --use-tooling-api --target-org <sf_alias> -q "SELECT PricingCompon
 
 ## Open questions
 
-- Help does not state how to set the subtype default (the "default recipe that you can change" control) or its API field name.
-- Help's Price Adjustment Matrix tab holds all mapped tables, not only matrices; the label looks historical (inferred).
+- The API field behind Mark as Default is not confirmed here.
 - Help does not say whether Sync activates tables. Traced: it refreshes only active mapped tables and never activates one ([scope](import-export-and-bulk-data.md#sync-pricing-data)).

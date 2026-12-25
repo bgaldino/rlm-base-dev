@@ -20,7 +20,7 @@ Adjustment Matrix with Stack or Sequence resolution applies every matched row
 every currency's row may apply, which usually gives a visibly wrong
 price [inferred, not traced]. A Volume Discount lookup has no output resolution, so several currency rows give the
 duplicate-value error [Platform behaviour, traced]; a Tier Discount lookup returns the overlapping bands and logs
-`OVERLAPPING_ADJUSTMENT_TIERS` [Platform behaviour, traced]. The table shape behind that Tier result is inferred. If the only row is in another
+`OVERLAPPING_ADJUSTMENT_TIERS` [Platform behaviour, traced]. The Tier table's columns were read on an org ([Tier Discount: lookup](../../pricing-procedures/references/elements/volume-and-tier-discount.md#configuration)); that result with several currency rows was not run. If the only row is in another
 currency, the line prices from it [inferred]. In the resolution-pick and lone-row cases the
 symptom is a *plausible* price, not an error.
 

@@ -15,7 +15,7 @@ metadata:
   area: configuration
   title: "Pricing Debug"
   router: "Find out why a price is wrong, missing or stale: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, runtime limits"
-  version: "1.0.0"
+  version: "1.0.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"

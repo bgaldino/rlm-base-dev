@@ -626,7 +626,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.0.1"
+      version: "3.1.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
@@ -678,6 +678,7 @@ foundations:
         - promotions
         - ramped-quotes
         - rate-management
+        - rlm-business-apis
         - transaction-line-editor
         - usage-consumption
       caveats:
@@ -1313,7 +1314,7 @@ foundations:
 
     - id: pricing-debug
       path: skills/pricing-debug/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Why a price is wrong, missing or stale, and what pricing did at runtime: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, delta pricing, hooks and limits"

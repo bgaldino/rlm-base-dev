@@ -167,7 +167,7 @@ offer, and a CPI renewal uplift: [`worked-examples.md`](references/worked-exampl
 Before calling a setup change done:
 
 - [ ] Salesforce Pricing is on and the right users hold Design Time / Run Time.
-- [ ] The records you created are active and within their validity dates.
+- [ ] The records you created are active and within their validity dates (a volume tier schedule stays inactive: [price-adjustment-schedules](references/price-adjustment-schedules.md)).
 - [ ] Every decision table that reads them was refreshed after the change.
 - [ ] The tables the procedure needs are mapped in the default recipe of its subtype.
 - [ ] Simulate returns the expected values, and a real quote re-prices to them.
@@ -232,7 +232,7 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
 - [`org-enablement-and-permissions.md`](references/org-enablement-and-permissions.md) also holds page layouts,
   personas, Einstein tag suggestions and a pre-build checklist.
 - [`price-books.md`](references/price-books.md) also covers how List Price reads the entries.
-- [`pricing-recipes.md`](references/pricing-recipes.md) also covers the active recipe, sync paths and scheduled
+- [`pricing-recipes.md`](references/pricing-recipes.md) also covers the default recipe per subtype, sync paths and scheduled
   refresh flows.
 - [`proration-and-selling-models.md`](references/proration-and-selling-models.md) also holds term settings and
   worked period examples.
