@@ -191,6 +191,13 @@
                 <elementReference>get_Running_User.DefaultCurrencyIsoCode</elementReference>
             </value>
         </filters>
+        <filters>
+            <field>IsActive</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>PricebookEntry</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
