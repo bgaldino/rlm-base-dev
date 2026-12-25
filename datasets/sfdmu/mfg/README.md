@@ -13,6 +13,8 @@ its cost book, price adjustment schedules, the US legal entity, tax and billing 
 qb's own values or only create what is missing. Loaded twice into an org with qb data, they changed none of qb's values except the
 six filtered ledger rules (264, 2026-12-25). `mfg-billing` sets those Inactive for both sets, so run the ledger step after it.
 q3 was then loaded into the same org, and these plans twice more: no value of q3's or qb's changed, except the same six rules.
+In one build of a new org with all three sets (264, 2026-12-25), the values of these plans and of qb's five matching plans
+were the same as after adding these plans to a finished qb org. A build runs the ledger step itself.
 
 **Load qb first.** The other order was run once, with manufacturing's billing records already Active (264, 2026-12-25). The shared
 values and the record Ids came out as planned, but qb's billing load left 12 of its billing treatments with no billing policy: Advance
