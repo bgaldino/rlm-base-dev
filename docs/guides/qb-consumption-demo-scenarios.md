@@ -231,10 +231,21 @@ but their `TransactionUsageEntitlement` rows stay `PENDING`. There is no commitm
 `UsageEntitlementAccount` and no buckets, and usage rates at **exactly the undiscounted
 anchor tier**, the same as scenario 1. Nothing errors, and neither
 `retriggerEntlCreaProc` nor `refreshUsageEntitlementBucket` changes anything.
-Re-measured on a fresh 264 org on 2026-12-07: the anchor reached `PROCESSED` within
-minutes, and the `CommitmentQuantity` rows were still `PENDING` with 0 buckets 11
-minutes later. `CommitmentSpend` was last measured on 264 on 2026-08-14, with the same
-result.
+
+All of that was measured on 2026-07-24, on an org from before 264. On 264, only this was
+read again:
+
+- Both products, 2026-08-14: their entitlements stayed `PENDING` while `Anchor` and `Commit`
+  assets reached `PROCESSED`. Nothing else was recorded, so `QB-MTY-CMT` has no 264 reading
+  of its buckets.
+- `QB-QTY-CMT`, 2026-12-07: it linked to the anchor, whose entitlements reached `PROCESSED`
+  within minutes. Its own were still `PENDING` after 11 minutes, with 0 buckets and no
+  failed batch record.
+
+For neither product is there a 264 reading of the commitment `UsageEntitlementAccount`, the
+rate or the two actions. [Open: on a 264 org, with each product on its own account and linked
+to a `QB-DB` anchor, read the commitment's entitlement status, `UsageEntitlementAccount` and
+buckets, run both actions and read them again, then rate usage on the anchor]
 
 A token `Commit` product can't stand in for a quantity commitment either. The platform
 requires a `Commit` product to carry a Token resource, to back each Usage resource with

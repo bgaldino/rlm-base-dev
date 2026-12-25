@@ -4,7 +4,7 @@
 Purpose
 -------
 Usage rating can only be exercised against assets that already carry usage
-entitlements ("wallets"), and the interesting cases are *backdated* — an asset
+entitlements and buckets, and the interesting cases are *backdated* — an asset
 purchased earlier so a billing period has actually closed. Producing that state
 by hand through the UI takes several minutes per account and is easy to get
 subtly wrong (a line that starts today, a quote in the user's currency instead
@@ -955,7 +955,7 @@ def wait_for_assets(org, account_id, sku, timeout, interval, exclude_ids=frozens
 
 
 def verify_usage_buckets(org, asset_ids, binding_target=""):
-    """Confirm the wallets exist: entitlements, account rollup, buckets, rates.
+    """Count the assets' entitlements, rates and buckets, and their accounts' UsageEntitlementAccounts.
 
     An asset bound to an account, contract or custom object gets no AssetRateCardEntry:
     its rates are BindingObjectRateCardEntry rows on the target, naming it as the source.
