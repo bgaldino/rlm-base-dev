@@ -1,17 +1,51 @@
 # Orchestration Timing, Exit Codes and the Convergent Reset
 
-Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
+A period **settles** when its summary is final and drawdown and final rating are done. Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
 usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 
 **Book usage into a PAST period.** Drawdown and final rating settle only when a
-period *completes*. A period is picked up for summarising once its end is less than one
-day after the run time (and it has started); run the orchestration after that. Running it
-earlier in the same period (more than about a day before the end) creates nothing, so a demo
-cannot settle the current period early. No other completion trigger was found
-[Platform behaviour, traced in part]. The platform's own orchestration and scheduled
+period *completes*. Orchestrate once the period has started and its end is less than one day after the run time.
+That one-day condition and the wait below are two separate statements about two steps:
+
+- **The one-day condition: zero-usage summaries and the next period.** Once it is met, a run creates
+  zero-usage summaries (their usage amount is zero) and moves the usage entitlement account to its next billing period
+  once the current one has expired [Platform behaviour, traced].
+- **The wait: when a usage summary is complete.** Help says the process adds a waiting period after the ratable period's
+  end, 3 days by default, which can be changed in the flows. After it the usage summary becomes `UsageSummaryComplete`,
+  then drawdown and the net unit rate follow, and usage added later is ignored for that period
+  [Help, "Orchestrate Usage Management Flow Stages": `ind.um_usage_orchestration_flow_stages`]. So a period that has just
+  ended can stay `InProgress`: run the orchestration again after the wait.
+  - **In this repo.** `RLM_OrchestrateUsageManagement` passes no input to the platform subflows it calls, so it sets no
+    wait of its own [Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]. Those subflows are
+    not in the repo. [Open: read in an org what wait the subflow that creates usage summaries uses, and whether the
+    one-day condition is a separate input]
+  - **Measured.** One resource rated daily, with a rating delay of 0 on its policy: a run on 11 December left the days up
+    to 7 December `RatingComplete` and 8 to 11 December `InProgress`
+    [Measured: 2026-12-11, 264, one scratch org, one resource]. Why it still lagged
+    three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
+    A monthly period was not read through its wait.
+- **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
+  monthly resource's December summary `InProgress`, with an amount for the usage so far, while November's was
+  `RatingComplete` [Measured: 2026-12-11, 264, one scratch org]. No such run has been seen to settle its period, so do
+  not plan a demo on settling the current one early.
+
+That settling also needs the move to the next billing period is inferred [Open: read a monthly period's summaries on
+each of the first four days after it ends].
+
+**Usage recorded late.** Follow the runbook's rule, and do not rely on the wait to take late usage: record a period's usage
+before you orchestrate it. The rule was measured
+on June periods read on 24 July, more than three weeks after they ended: usage recorded after a pass had closed June stayed `Pending`
+[Repo: datasets/sfdmu/qb/en-US/qb-rating/README.md]. Help's page says usage is ignored only once the wait is over and the
+summary is complete. Recording usage inside the wait, after an orchestration pass, was not tried.
+
+A later run rates an open period again: with more usage recorded, the ratable summary was rated on the new total, tiers
+included, while the liable summary kept its first amount, because its job did not run that time
+[Measured: 2026-12-13, 264, one scratch org] [Open: rerun until `Create_Liable_Summary_v4` runs, then compare the liable summary with the ratable one].
+
+The platform's own orchestration and scheduled
 flow templates are Draft with a one-time schedule, so nothing runs them automatically.
 This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,

@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.4.0"
+  version: "2.4.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -35,15 +35,15 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
    Getting this wrong is unrecoverable for that period.
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
-   period *completes*. Run the orchestration once the period has started and its end is less than one day after the run time; run
-   earlier, it creates nothing, so a demo cannot settle the current period early
-   [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is Active on a
-   Daily schedule, which can close an eligible period on its own. A backdated asset's
-   past periods are eligible as soon as it exists, so record their usage before the next
-   daily run (midnight in the org's time zone); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
+   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. Once the
+   period has started and its end is less than one day after the run time, a run creates zero-usage summaries and
+   moves the entitlement account to the next period [Platform behaviour, traced]; that settling needs this move is `[inferred]`.
+   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch], so do not plan to settle the
+   current period early. A backdated asset's past periods are eligible at once: record their usage before the next daily
+   `RLM_OrchestrateUsageManagement` run (midnight in the org's time zone), or it closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
-4. **Orchestrate several times.** One pass does not settle the pipeline —
+4. **Orchestrate several times.** One pass does not finish the pipeline —
    `python scripts/qb_usage.py orchestrate` loops for you.
 5. **A commitment sale is three steps** — anchor, then commitment, then a
    `UsageCmtAssetRelatedObj` link. Without the link the commitment is inert.
@@ -72,8 +72,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 - **DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
   commitment as "nothing to bill" when its rated summary is non-zero: the platform's liable-summary job bills that
   overage as 0. `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
-  built earlier needs that task run by hand, then the row reset to `LiableSummaryComplete`
-  and orchestrated again ([detail](references/orchestration-and-reset.md#a-zero-overage-amount))
+  built earlier needs a repair by hand ([steps](references/orchestration-and-reset.md#a-zero-overage-amount))
 - **DO NOT** read a non-zero `UsageRatableSummary.OverageQuantity` as commitment
   exhaustion — on ordinary rows it mirrors `TierQuantity` and means "beyond the
   included allowance"
@@ -159,8 +158,7 @@ the previous one escapes the exit code, so confirm before verifying:
 sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 ```
 
-Key any wait on **status, not job name**: a wait keyed to a name absent from the org matches nothing and reads as "rating
-finished" at once. How the command decides, and measured timings:
+Key any wait on **status, not job name**. Why, how the command decides, and measured timings:
 [orchestration-and-reset.md](references/orchestration-and-reset.md#how-orchestrate-decides-it-is-done).
 
 Watch for batch failures; do not assume success —
@@ -293,14 +291,14 @@ write below, as `N0`.
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
   `Pending`. Per-journal quantities and `USAGE_DATE` are not read back here; the rated results below check the arithmetic.
 - **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
-  returning no rows (rows still running after about 30 minutes, a limit
+  returning no rows (rows still running after about 30 minutes with the default options, a limit
   and not a measured duration, are a failure). Also query
   `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
   ([verification.md](references/verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
   to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
-  and every row with overage has `TotalAmount` = `OverageQuantity x NetUnitRate`. Read its `NOT CHECKED` lines too. It is scoped to the binding targets of QuantumBit assets and
-  that window; rows outside both are not checked.
+  and every row with overage has `TotalAmount` = `OverageQuantity x NetUnitRate`. Read its `NOT CHECKED` lines too. It reads rated rows only for binding targets with QuantumBit
+  usage recorded in that window; other rows are not checked.
 - **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run while the log shows `STOPPED EARLY` (the DML row budget was spent), at most about 5 times. Read
   the `CLEAR: remaining` debug line, or `SELECT COUNT()` on `TransactionJournal`, `UsageSummary` and
   `UsageRatableSummary` (scope to the account when the reset was per-account). Expect 0 for each;
