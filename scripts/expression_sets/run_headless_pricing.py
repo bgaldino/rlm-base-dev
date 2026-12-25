@@ -67,8 +67,10 @@ def _datetime(value: Any) -> str:
 def _whole(term: Any) -> int:
     """A term as a whole number; 1.5 is refused, not cut to 1."""
     number = float(term)
-    if number != int(number):
+    if number != number or number in (float("inf"), float("-inf")) or number != int(number):
         raise ValueError(f"{term!r} is not a whole number")
+    if number < 1:
+        raise ValueError(f"{term!r} is not a positive term")
     return int(number)
 
 
@@ -127,7 +129,7 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
             try:
                 end = end_date_for_term(line["StartDate"], line["SubscriptionTerm"],
                                         line["SubscriptionTermUnit"])
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, ArithmeticError) as exc:
                 raise ExpressionSetClientError(
                     f"Line {n}: cannot derive EndDate from StartDate {line['StartDate']!r} and "
                     f"SubscriptionTerm {line['SubscriptionTerm']!r} ({exc}); use a numeric term "

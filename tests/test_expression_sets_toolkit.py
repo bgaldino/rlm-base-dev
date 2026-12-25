@@ -3392,6 +3392,15 @@ def test_headless_bad_request_shapes():
                     {"SubscriptionTerm": 1.5, "SubscriptionTermUnit": "Annual"}]},
                 "a term that runs past year 9999": {"lines": [
                     {"SubscriptionTerm": 200000, "SubscriptionTermUnit": "Months"}]},
+                "an infinite term": {"lines": [
+                    {"SubscriptionTerm": 1e999, "SubscriptionTermUnit": "Months"}]},
+                "a term too large for a float": {"lines": [
+                    {"SubscriptionTerm": 10 ** 400, "SubscriptionTermUnit": "Months"}]},
+                "a negative term": {"lines": [
+                    {"SubscriptionTerm": -12, "SubscriptionTermUnit": "Months"}]},
+                "a start in year 1 with a negative term": {"lines": [
+                    {"StartDate": "0002-01-01", "SubscriptionTerm": -12,
+                     "SubscriptionTermUnit": "Months"}]},
                 "a list as the term": {"lines": [
                     {"SubscriptionTerm": [1], "SubscriptionTermUnit": "Annual"}]},
             }
