@@ -350,11 +350,20 @@ exit 0
         # `pipx upgrade` re-resolves CCI's pins and downgrades selenium even as a no-op.
         self.record([])
         (self.tmp / "uptodate.json").write_text('[{"name": "pip", "version": "1"}, {"name": "CumulusCI", "version": "4.11.0"}]\n')
+        (self.tmp / "install.out").write_text("Requirement already satisfied: setuptools>=75.4 in venv\n")
         out, calls = self.run_step(self.pipx())
         self.assertEqual(calls, [f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt"])
         self.assertIn("skipping pipx upgrade", out)
         self.assertNotIn("ERROR", out)
         self.assertIn("FAILED=0", out)
+
+    def test_a_current_cci_is_still_upgraded_after_an_uninject_this_run(self):
+        # Pipx older than 1.21 removes PyYAML with the uninject; only the upgrade restores it.
+        self.record(["PyYAML"])
+        (self.tmp / "uptodate.json").write_text('[{"name": "CumulusCI", "version": "4.11.0"}]\n')
+        _, calls = self.run_step(self.pipx())
+        self.assertTrue(calls[0].startswith("pipx uninject cumulusci"), calls)
+        self.assertEqual(calls[1], "pipx upgrade cumulusci")
 
     def test_an_outdated_cci_is_upgraded(self):
         self.record([])

@@ -622,7 +622,9 @@ else
   # SeleniumLibrary<6) and forces the install below to redo them with pip's
   # resolver ERROR on every run. So skip the upgrade only when pip positively
   # lists CCI as up to date; if it can't say (offline, index error), upgrade as before.
-  if cci_is_current; then
+  # Not after an uninject this run: pipx older than 1.21 removed PyYAML with it, and
+  # only the upgrade restores CCI's own requirements.
+  if [ -z "$REPO_INJECTED" ] && cci_is_current; then
     log "CCI: already at the latest release — skipping pipx upgrade (it would reset the repo's Robot packages to CCI's own pins)"
   else
     log "CCI: upgrade in place"
