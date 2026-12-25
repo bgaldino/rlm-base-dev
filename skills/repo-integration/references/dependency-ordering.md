@@ -119,7 +119,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 4 | prepare_payments | Payments webhook + metadata |
 | 5 | deploy_full | `force-app/` bundle |
 | 6 | prepare_price_adjustment_schedules | PAS metadata |
-| 7 | prepare_quantumbit | Build support bundle (every build; steps 31, 37 and 38 need it), tools (`utils`), the brand (`quantumbit` or `badger`) or, with neither on, the placeholder logos steps 10 and 31 name |
+| 7 | prepare_quantumbit | Build support bundle (every build; steps 31, 37 and 38 need it), tools (`utils`), the brand (`quantumbit` or `badger`) or, with neither on, the placeholder logos steps 10 and 31 name; Data Pipelines setting (`analytics`) |
 | 8 | prepare_product_data | qb product images, PCM (with their URLs), Q3; sets the org-wide default configurator flow |
 | 9 | prepare_pricing_data | Pricing |
 | 10 | prepare_docgen | DocGen |

@@ -62,14 +62,16 @@ class Check(unittest.TestCase):
     def test_the_default_flags_break_no_rule(self):
         self.assertEqual(fr.report(fr.check(CUSTOM)), "")
 
-    def test_every_shipped_scenario_and_profile_breaks_no_rule(self):
+    def test_every_shipped_scenario_and_profile_breaks_only_the_expected_rule(self):
         self.assertGreaterEqual({s["scenario_id"] for s in SCENARIOS},
                                 {"dev-lightweight", "ent-lightweight", "ent-no-brand", "ent-baseline", "cdo-template",
                                  "pde", "pde-dev-r1", "ent-badger"})
         for scenario in SCENARIOS:
             with self.subTest(scenario["scenario_id"]):
                 self.assertLessEqual(set(scenario["flag_overrides"]), set(CUSTOM))
-                self.assertEqual(fr.report(fr.check({**CUSTOM, **scenario["flag_overrides"]})), "")
+                found = fr.check({**CUSTOM, **scenario["flag_overrides"]})
+                light = scenario["scenario_id"] in {"dev-lightweight", "ent-lightweight"}  # rating without analytics
+                self.assertEqual((ids(found.errors), ids(found.warnings)), ([], ["rating-needs-analytics"] * light))
 
     def test_a_flag_reads_as_a_step_condition_reads_it(self):
         """By truth value, and a flag that is not set is off."""
@@ -310,16 +312,47 @@ class Wiring(unittest.TestCase):
         self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
                          ["$project_config.project__custom__index_and_search"])
 
-    def test_the_analytics_setting_deploys_only_with_analytics(self):
-        """The platform refused it with analytics off, which failed the bundle it shipped in."""
+    def test_data_pipelines_follow_the_analytics_flag_alone(self):
+        """Every brand gets the setting. An earlier build with analytics off was refused it."""
+        task = "deploy_post_analytics_settings"
+        folder = "unpackaged/post_analytics_settings"
         folders = {str(p.parent.parent.relative_to(REPO)) for root in ("unpackaged", "force-app")
                    for p in (REPO / root).rglob("Analytics.settings-meta.xml")}
-        self.assertEqual(folders, {"unpackaged/post_quantumbit_analytics"})
-        whens = [when for _, when, options in steps() if options.get("path") in folders]
-        self.assertEqual(len(whens), 1)
-        self.assertFalse(runs(whens[0], {**CUSTOM, "analytics": False}))
-        self.assertTrue(runs(whens[0], CUSTOM))
-        self.assertFalse(runs(whens[0], {**CUSTOM, "quantumbit": False}))
+        self.assertEqual(folders, {folder})
+        self.assertEqual({name for name, t in CCI["tasks"].items()
+                          if (t.get("options") or {}).get("path") == folder}, {task})
+        setting = REPO / folder / "settings/Analytics.settings-meta.xml"
+        self.assertIn("<sonicEnabled>true</sonicEnabled>", setting.read_text())
+        for name in [None, *(f for f in FLAGS if f != "analytics")]:
+            flags = {**CUSTOM, **({name: not CUSTOM[name]} if name else {})}
+            with self.subTest(flipped=name):
+                for on in (True, False):
+                    ran = [t for t, when, _ in steps() if runs(when, {**flags, "analytics": on})]
+                    self.assertEqual(ran.count(task), int(on))
+
+    def test_data_pipelines_keep_their_place_in_the_build(self):
+        """With billing on, prepare_billing can recalculate RLM_RCB, which holds the Data Pipelines user's permissions."""
+        task = "deploy_post_analytics_settings"
+        root = CCI["flows"]["prepare_rlm_org"]["steps"][7]
+        step = CCI["flows"]["prepare_quantumbit"]["steps"][19]
+        self.assertEqual(root["flow"], "prepare_quantumbit")
+        self.assertEqual(step["task"], task)
+        self.assertFalse(root.get("ignore_failure") or step.get("ignore_failure"), "a refused setting stops the build")
+        self.assertIsNone(root.get("when"), "every brand's build runs the flow")
+        ran = [t for t, when, _ in steps() if runs(when, CUSTOM)]
+        at = ran.index(task)
+        self.assertEqual(ran[at - 2:at + 2],
+                         ["deploy_post_integrations", "assign_permission_sets", task, "deploy_post_qb_images"])
+        self.assertLess(at, ran.index("recalculate_billing_psg_after_settings"))
+        self.assertLess(at, ran.index("enable_analytics_replication"))
+
+    def test_rating_without_analytics_warns(self):
+        rule = "rating-needs-analytics"
+        self.assertNotIn(rule, ids(fr.check(CUSTOM).warnings))
+        off = fr.check({**CUSTOM, "analytics": False})
+        self.assertIn(rule, ids(off.warnings))
+        self.assertNotIn(rule, ids(off.errors))
+        self.assertNotIn(rule, ids(fr.check({**CUSTOM, "analytics": False, "rating": False}).warnings))
 
 
 # -- the scan ---------------------------------------------------------------------------------

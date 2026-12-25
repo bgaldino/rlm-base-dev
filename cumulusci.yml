@@ -136,7 +136,7 @@ project:
     # ── AI & Analytics ─────────────────────────────────────────────────────────
     einstein: true            # Einstein AI
     agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py omits an on-disk bundle that cannot compile from publish, activation and deactivation. RLM_Quoting_Assistant and RLM_Revenue_Quote_Management are excluded for now (todo 538, a platform publish defect).
-    analytics: true           # Enable CRM Analytics, and the QuantumBit brand's Analytics setting. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
+    analytics: true           # Enable CRM Analytics and turn on Data Pipelines, which the usage summary jobs need. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
 
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
@@ -1064,8 +1064,7 @@ tasks:
       brand images, and the QuantumBit flow and permission sets. Not for an
       org that has the Badger brand (deploy_post_badger) or the placeholder logos
       (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps
-      its first image. The brand's CRM Analytics setting
-      (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers
+      its first image. The credentials and DRO integration providers
       (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
@@ -1082,15 +1081,14 @@ tasks:
     options:
       path: unpackaged/post_badger
 
-  deploy_quantumbit_analytics_settings:
+  deploy_post_analytics_settings:
     group: Revenue Lifecycle Management
     description: >
-      Deploy the CRM Analytics setting the QuantumBit brand turns on
-      (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with
-      the analytics flag off leaves it out.
+      Turn on Data Pipelines (sonicEnabled in unpackaged/post_analytics_settings). Without it the
+      org refuses the usage summary jobs.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
-      path: unpackaged/post_quantumbit_analytics
+      path: unpackaged/post_analytics_settings
 
   deploy_post_brand_placeholders:
     group: Revenue Lifecycle Management
@@ -4496,10 +4494,13 @@ flows:
         task: deploy_post_brand_placeholders
         when: not project_config.project__custom__quantumbit and not project_config.project__custom__badger
       19:
-        # Apart from step 3, so that analytics off leaves this setting out: an org built that
-        # way refused it, which failed the whole bundle.
-        task: deploy_quantumbit_analytics_settings
-        when: project_config.project__custom__quantumbit and project_config.project__custom__analytics
+        # For every brand, not only QuantumBit's. It stays in this flow, and not in prepare_analytics
+        # (step 15 of prepare_rlm_org), for the order: with billing on, step 13 (prepare_billing)
+        # recalculates the permission set group RLM_RCB if it lacks the dispute fields. That group
+        # holds the Data Pipelines and Data Processing Engine users' permissions, and nothing
+        # recalculates it later. Whether the later place would also work on a new org was not tried.
+        task: deploy_post_analytics_settings
+        when: project_config.project__custom__analytics
       20:
         # The other brand, in place of step 3: check_flag_rules stops a build with both on.
         task: deploy_post_badger

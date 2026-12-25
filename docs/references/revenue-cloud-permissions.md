@@ -54,7 +54,7 @@ Assigned at `assign_feature_psls` step 3 → `assign_org_access` — build step 
 `UseTemplatedApp` permission to both groups, no member set's own license allows it, and without
 this license the org refuses both assignments. The core group step only logs that as a warning, and
 the build failed later, at `deploy_post_billing`. The `analytics` flag does not turn this license
-off; it gates `prepare_analytics` and the QuantumBit brand's Analytics setting.
+off; it gates turning on Data Pipelines and CRM Analytics.
 
 ### CLM PSLs (set `clm_licenses`) -- `clm: true`
 

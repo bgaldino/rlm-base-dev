@@ -170,6 +170,7 @@ foundations:
         - billing-setup
         - rate-management
         - revenue-cloud-data-model
+        - troubleshooting
       tooling:
         - scripts/qb_usage.py
         - scripts/build_quote_to_asset.py
