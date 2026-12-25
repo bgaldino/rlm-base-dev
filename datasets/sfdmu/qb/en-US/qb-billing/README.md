@@ -25,6 +25,7 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | 13   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
 | 14   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
 | 15   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
+| 16   | `activate_ledger_rule_filters`          | billing            | Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows and activates them; see [General Ledger](#general-ledger-objects-10-11) |
 | 17   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
 | 18   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
 | 19   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
@@ -66,7 +67,7 @@ to Product2
 | 8  | BillingTreatmentItem         | Upsert    | `Name;BillingTreatment.Name`               | 18      |
 | 9  | Product2                     | Update    | `StockKeepingUnit`                         | 316     |
 | 10 | GeneralLedgerAccount         | Upsert    | `AccountingCode`                           | 51      |
-| 11 | GeneralLedgerAcctAsgntRule   | Upsert    | `Name`                                     | 8       |
+| 11 | GeneralLedgerAcctAsgntRule   | Upsert    | `Name`                                     | 12      |
 | 12 | PaymentRetryRuleSet          | Upsert    | `Name`                                     | 1       |
 | 13 | PaymentRetryRule             | Upsert    | `PaymentGatewayErrorCategory;PaymentRetryRuleSet.Name;RetryIntervalType` | 6 |
 
@@ -247,19 +248,24 @@ Three-level hierarchy: BillingPolicy -> BillingTreatment -> BillingTreatmentItem
 
 ### General Ledger (Objects 10-11)
 
-Chart of accounts (51 GL accounts) with 8 assignment rules mapping transaction types to debit/credit accounts per legal entity.
+Chart of accounts (51 GL accounts) with 12 assignment rules mapping transaction types to debit/credit accounts per legal entity.
 
-One rule posts invoice line charges: `USD Revenue Rule` (priority 1, debit 1100, credit 4100). Three more `InvoiceLine` rules load but post nothing:
+Six of the rules split US invoice and credit memo lines by what the line sells. Each has one filter row on the formula field `RLM_Ledger_Class__c` (`unpackaged/post_billing`):
 
-| Rule | Priority | Status | Debit / credit | Why it posts nothing |
-|------|----------|--------|----------------|----------------------|
-| `USD Invoice Line Hardware` | 1 | Inactive | 1100 / 4100 | Loaded Inactive |
-| `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` | 1 | Inactive | 1100 / 2200 | Loaded Inactive |
-| `USD Intercompany Revenue Rule` | 2 | Active | 1240 / 4240 | `USD Revenue Rule` matches every US invoice line at a higher precedence |
+| Class | Invoice line rule | Debit / credit | Credit memo line rule (accounts swapped) | Priority |
+|-------|-------------------|----------------|------------------------------------------|----------|
+| `Subscription` | `USD Revenue Rule - Subscriptions` | 1100 / 2200 | `USD CML Charges - Subscriptions` | 0 |
+| `Deferred Service` | `USD Revenue Rule - Deferred Services` | 1100 / 2210 | `USD CML Charges - Deferred Services` | 0 |
+| `Service` | `USD Revenue Rule - Services` | 1100 / 4200 | `USD CML Charges - Services` | 0 |
+| `Product` | `USD Revenue Rule` (no filter) | 1100 / 4100 | `USD CML Charges` (no filter) | 1 |
 
-**Do not set the two Inactive rules back to Active as they are.** Rules of the same priority all post, and this plan loads no `BillingBatchFilterCriteria` rows, so nothing tells the three apart: with all three Active, every invoice line got three debit and credit pairs. The cost: until a split with filter criteria is designed, every US invoice line, hardware and subscriptions included, credits 4100 revenue, and nothing credits 2200 deferred revenue. This is intended.
+The lowest matching priority number posts, so each line gets one debit and one credit. `USD Intercompany Revenue Rule` (priority 2, no filter) matches the same lines and posts nothing.
 
-`Status` loads through the plan's Upsert on `Name`, so a reload also sets the two rules Inactive on an org that holds them Active. A reload writes the plan's other values too (see [Idempotency](#idempotency)), so on an org with edited billing data or closed periods, change the two rules by hand instead. Journals already posted stay as they were.
+**The plan loads the six rules Inactive, and `prepare_billing` step 16 finishes them.** SFDMU can't load the filter rows (`BillingBatchFilterCriteria`): the object is not updateable, so SFDMU turns Upsert into Insert and adds the rows again on every load. `activate_ledger_rule_filters` adds only what is missing, then activates. **Don't activate one by hand without its filter row**: it would match every line.
+
+What the classes mean, what the example does not show (it is not revenue recognition) and how to put it on an org built earlier: [accounting.md](../../../../../skills/billing-payments/references/accounting.md#the-filtered-rules).
+
+`USD Invoice Line Hardware` and `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` are no longer in the plan. An org that has them keeps them; the step sets them Inactive where they are Active with no filter rows beside an Active `USD Revenue Rule`, because each would post every line again.
 
 ### Sequence Policies (Connect-API task, not SFDMU)
 
@@ -335,7 +341,7 @@ qb-billing/
 ├── BillingTreatmentItem.csv             # 18 records (one per treatment)
 ├── Product2.csv                         # 316 records (Update only)
 ├── GeneralLedgerAccount.csv             # 51 records
-├── GeneralLedgerAcctAsgntRule.csv       # 8 records
+├── GeneralLedgerAcctAsgntRule.csv       # 12 records (6 filtered rules, loaded Inactive)
 ├── PaymentRetryRuleSet.csv
 ├── PaymentRetryRule.csv
 ├── SequencePolicies.json                # 15 policies (7 regions × Invoice/CreditMemo, plus an inactive field-token example) with inline selection conditions
@@ -363,6 +369,8 @@ qb-billing/
 Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values, where the platform allows it. On a ledger rule it refuses to change the accounts while the rule is Active [Measured: 2026-12-24, 264, manufacturing scratch org, `mfg-billing` reload], and `LegalEntityId` and `TransactionType` are not updateable [Repo: scripts/erd/schema_diff/264-schema.json]. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
 
 The Apex activation scripts filter on `Status != 'Active'`, making them idempotent.
+
+**Every load sets the six filtered ledger rules Inactive**, `test_qb_billing_idempotency` included, and leaves their filter rows in place. Run `cci task run activate_ledger_rule_filters --org <cci_alias>` afterwards; until then their lines post to 4100. After a reload it added no rows and activated the same six rules [Measured: 2026-12-24, 264, scratch].
 
 **Validated** — `test_qb_billing_idempotency` passes on Release 260. Pass 1 has 13 objects (12 idempotent; LegalEntity is Readonly).
 

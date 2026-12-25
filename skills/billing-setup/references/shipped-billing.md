@@ -20,6 +20,7 @@ on; the data load also needs `qb`, and skips on `refresh` builds
 | 5 | `activate_flow` | Activates `RLM_Order_to_Billing_Schedule_Flow` |
 | 6, 7 | `activate_default_payment_term`, `activate_billing_records` | Activate the payment terms, then treatment items, treatments and policies |
 | 9 | `deploy_billing_id_settings` | Sets the org's default billing treatment (*Billing Treatment - USA - Advance*), default legal entity, tax treatment and GL accounts |
+| 16 | `activate_ledger_rule_filters` | Gives the six filtered ledger rules their filter rows and activates them ([accounting.md](../../billing-payments/references/accounting.md#the-filtered-rules)) |
 
 The plan's README has every step and its flag conditions
 [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].

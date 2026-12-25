@@ -145,13 +145,14 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
   when SELECT includes it for internal matching. Validate the exported projection,
   not a literal copy of the SOQL field list.
 - Verify that single-field key values are unique, non-null and not made equivalent
-  by the target field's numeric coercion. A convenient Name is not inherently unique.
+  by the target field's numeric coercion.
 - `$$` composite key columns: header format `$$Field1$Parent.Field2` — values must match exactly
 - **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank `UpperBound`, and `QB-API;PCG`, not
   `;QB-API;;PCG`. A source value that keeps one never matches, so `Upsert` inserts a duplicate on every reload.
   `post_process_extraction.py` and the validator's `--fix-composite-keys` write it this way.
+- Use LF in the whole file: SFDMU 5.8.0 skipped odd-ending rows, exit 0 [Measured: 2026-12-24, 264, scratch]
+  ([details](references/v5-bugs.md#rows-skipped-in-a-csv-with-mixed-line-endings)).
 - Empty CSVs: must have `excluded: true` in export.json to prevent destructive delete
-- After extraction, run `scripts/post_process_extraction.py` to add the `$$` columns SFDMU v5 doesn't write
 - A variant plan (q3, mfg, qb/ja) that keys an object, or a parent it references, differently from its qb/en-US sibling lists the
   object in the plan's top-level `"$ownSchemaObjects": [...]` (with a `$comment_ownSchemaObjects` saying why), or distinct
   rows collapse on reload after an extraction ([why, and the `$$` value's form](references/csv-locations-and-remedies.md#composite-key-values-and-variant-plans)).

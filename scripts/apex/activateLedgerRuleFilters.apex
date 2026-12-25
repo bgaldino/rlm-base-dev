@@ -1,0 +1,172 @@
+// Give the filtered ledger rules their filter rows, then activate them.
+//
+// The billing plans load six filtered GeneralLedgerAcctAsgntRule records Inactive. Their filter rows
+// (BillingBatchFilterCriteria) can't come from SFDMU: the object can be created but not updated or deleted
+// through the API, so SFDMU turns Upsert into Insert and adds the rows again on every load. This script adds
+// only the rows that are missing. It deletes nothing and changes no row, so it is safe to run again.
+//
+// Run it through the CCI task activate_ledger_rule_filters, which first checks that the field the rows read is
+// in the org. Apex can't make that check: its describe leaves out a field the running user has no access to.
+//
+// param1 (optional): "check" reports and writes nothing; "check,strict" also fails when a rule is not ready.
+
+public class LedgerRuleFilterException extends Exception {}
+
+Set<String> modes = new Set<String>();
+for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
+    modes.add(mode.trim());
+}
+// Not passing param1 leaves the token unsubstituted rather than empty.
+modes.removeAll(new Set<String>{ '', '%%%' + 'param_1' + '%%%' });
+Set<String> unknownModes = modes.clone();
+unknownModes.removeAll(new Set<String>{ 'check', 'strict' });
+if (!unknownModes.isEmpty() || (modes.contains('strict') && !modes.contains('check'))) {
+    throw new LedgerRuleFilterException('param1 must be "check" or "check,strict" (or left out), not: ' + String.join(new List<String>(modes), ','));
+}
+Boolean checkOnly = modes.contains('check');
+
+// Rule name -> the class its one row compares with. The credit memo rules mirror the invoice line rules,
+// because a credit or a void posts through the CreditMemoLine rules.
+final String FIELD_NAME = 'RLM_Ledger_Class__c';
+final Map<String, String> CLASS_BY_RULE = new Map<String, String>{
+    'USD Revenue Rule - Subscriptions' => 'Subscription',
+    'USD Revenue Rule - Deferred Services' => 'Deferred Service',
+    'USD Revenue Rule - Services' => 'Service',
+    'USD CML Charges - Subscriptions' => 'Subscription',
+    'USD CML Charges - Deferred Services' => 'Deferred Service',
+    'USD CML Charges - Services' => 'Service'
+};
+// Rule an earlier build may have left Active -> the general rule that posts its lines now. None of the three
+// had filter rows, so with both Active the same line posts twice.
+final Map<String, String> REPLACED_BY = new Map<String, String>{
+    'USD Revenue Rule - Equipment' => 'USD Revenue Rule',
+    'USD Invoice Line Hardware' => 'USD Revenue Rule',
+    'USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)' => 'USD Revenue Rule'
+};
+
+Set<String> allNames = new Set<String>(CLASS_BY_RULE.keySet());
+allNames.addAll(REPLACED_BY.keySet());
+allNames.addAll(REPLACED_BY.values());
+Map<String, List<GeneralLedgerAcctAsgntRule>> rulesByName = new Map<String, List<GeneralLedgerAcctAsgntRule>>();
+Set<Id> ruleIds = new Set<Id>();
+for (GeneralLedgerAcctAsgntRule rule : [
+    SELECT Id, Name, Status, Priority, LegalEntityId, TransactionType
+    FROM GeneralLedgerAcctAsgntRule
+    WHERE Name IN :allNames
+]) {
+    if (!rulesByName.containsKey(rule.Name)) {
+        rulesByName.put(rule.Name, new List<GeneralLedgerAcctAsgntRule>());
+    }
+    rulesByName.get(rule.Name).add(rule);
+    ruleIds.add(rule.Id);
+}
+Map<Id, List<BillingBatchFilterCriteria>> rowsByRule = new Map<Id, List<BillingBatchFilterCriteria>>();
+for (BillingBatchFilterCriteria row : [
+    SELECT BatchCriteriaId, ObjectName, ColumnEnum, CustomCriteriaFieldName, Operation, Value, CriteriaSequence
+    FROM BillingBatchFilterCriteria
+    WHERE BatchCriteriaId IN :ruleIds
+]) {
+    if (!rowsByRule.containsKey(row.BatchCriteriaId)) {
+        rowsByRule.put(row.BatchCriteriaId, new List<BillingBatchFilterCriteria>());
+    }
+    rowsByRule.get(row.BatchCriteriaId).add(row);
+}
+
+List<String> report = new List<String>();
+Integer ready = 0;
+Integer pending = 0;
+Integer blocked = 0;
+List<BillingBatchFilterCriteria> newRows = new List<BillingBatchFilterCriteria>();
+List<GeneralLedgerAcctAsgntRule> toDeactivate = new List<GeneralLedgerAcctAsgntRule>();
+List<GeneralLedgerAcctAsgntRule> toActivate = new List<GeneralLedgerAcctAsgntRule>();
+
+for (String name : CLASS_BY_RULE.keySet()) {
+    List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
+    if (found == null) {
+        blocked++;
+        report.add('MISSING   ' + name + ': load the billing plan first.');
+        continue;
+    }
+    for (GeneralLedgerAcctAsgntRule rule : found) {
+        List<BillingBatchFilterCriteria> rows = rowsByRule.containsKey(rule.Id)
+            ? rowsByRule.get(rule.Id) : new List<BillingBatchFilterCriteria>();
+        Boolean rowIsRight = rows.size() == 1
+            && rows[0].ObjectName == rule.TransactionType
+            && rows[0].ColumnEnum == 'TransactionJournalingCustomField'
+            && rows[0].CustomCriteriaFieldName == FIELD_NAME
+            && rows[0].Operation == 'Equals'
+            && rows[0].Value == CLASS_BY_RULE.get(name);
+        if (!rows.isEmpty() && !rowIsRight) {
+            blocked++;
+            report.add('LEFT      ' + name + ' (' + rule.Status + '): it has other or repeated filter rows. '
+                + 'The API can not remove a row; use Define Criteria on the rule, then run this again.');
+        } else if (rule.Priority != 0) {
+            blocked++;
+            report.add('LEFT      ' + name + ' (' + rule.Status + '): its priority is ' + rule.Priority
+                + ', and behind the general rule it never posts. Reload the billing plan, then run this again.');
+        } else if (rowIsRight && rule.Status == 'Active') {
+            ready++;
+            report.add('READY     ' + name);
+        } else {
+            pending++;
+            report.add((checkOnly ? 'NOT READY ' : 'ACTIVATED ') + name + ' (was ' + rule.Status
+                + (rows.isEmpty() ? ', filter row missing)' : ')'));
+            if (rows.isEmpty()) {
+                // The platform refuses a new row on an Active rule.
+                if (rule.Status == 'Active') {
+                    toDeactivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Inactive'));
+                }
+                newRows.add(new BillingBatchFilterCriteria(
+                    BatchCriteriaId = rule.Id,
+                    ObjectName = rule.TransactionType,
+                    ColumnEnum = 'TransactionJournalingCustomField',
+                    CustomCriteriaFieldName = FIELD_NAME,
+                    CriteriaFieldType = 'Text',
+                    Operation = 'Equals',
+                    Value = CLASS_BY_RULE.get(name),
+                    CriteriaSequence = 1
+                ));
+            }
+            toActivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Active'));
+        }
+    }
+}
+
+for (String oldName : REPLACED_BY.keySet()) {
+    String newName = REPLACED_BY.get(oldName);
+    if (!rulesByName.containsKey(oldName) || !rulesByName.containsKey(newName)) {
+        continue;
+    }
+    Set<Id> coveredEntities = new Set<Id>();
+    for (GeneralLedgerAcctAsgntRule rule : rulesByName.get(newName)) {
+        if (rule.Status == 'Active') {
+            coveredEntities.add(rule.LegalEntityId);
+        }
+    }
+    for (GeneralLedgerAcctAsgntRule rule : rulesByName.get(oldName)) {
+        // A rule someone has given filter rows is their own split: leave it.
+        if (rule.Status == 'Active' && coveredEntities.contains(rule.LegalEntityId) && !rowsByRule.containsKey(rule.Id)) {
+            pending++;
+            report.add((checkOnly ? 'NOT READY ' : 'RETIRED   ') + oldName + ': replaced by '
+                + newName + '; both Active post the same lines twice.');
+            toDeactivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Inactive'));
+        }
+    }
+}
+
+if (!checkOnly) {
+    update toDeactivate;
+    insert newRows;
+    update toActivate;
+}
+System.debug(LoggingLevel.ERROR, '=== Filtered ledger rules' + (checkOnly ? ' (check only, nothing written)' : '')
+    + ': ' + ready + ' ready, ' + pending + (checkOnly ? ' to fix' : ' changed (' + newRows.size() + ' filter rows added)')
+    + ', ' + blocked + ' need attention.\n' + String.join(report, '\n'));
+if (checkOnly && pending + blocked > 0) {
+    String advice = 'Lines of a rule that is not ready post to the general account. '
+        + 'Run activate_ledger_rule_filters after every load of the billing plan.';
+    if (modes.contains('strict')) {
+        throw new LedgerRuleFilterException((pending + blocked) + ' ledger rule(s) not ready. ' + advice);
+    }
+    System.debug(LoggingLevel.ERROR, advice);
+}

@@ -24,7 +24,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 12 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
-| `billing` | `True` | 27 flow step(s) |
+| `billing` | `True` | 29 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
 | `billing_portal_deploy` | `True` | 4 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
@@ -130,6 +130,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 11 → `create_default_invoice_email_template`
 - `prepare_billing` step 12 → `deploy_billing_email_template_settings`
 - `prepare_billing` step 15 → `apply_context_billing_order`
+- `prepare_billing` step 16 → `activate_ledger_rule_filters`
 - `prepare_billing` step 17 → `recalculate_billing_psg_after_settings`
 - `prepare_billing` step 18 → `create_invoice_schedulers`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
@@ -139,6 +140,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_org_access`
 - `prepare_billing_portal` step 8 → `assign_org_access`
+- `check_org_readiness` step 3 → `activate_ledger_rule_filters`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_idempotency_tests` step 12 → `test_qb_billing_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`

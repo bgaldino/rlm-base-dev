@@ -189,6 +189,13 @@ KNOWN_SHARED_CONFLICTS = {
     ('GeneralLedgerAcctAsgntRule', 'USD Invoice Line Taxes', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
     ('GeneralLedgerAcctAsgntRule', 'USD PMT', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
     ('GeneralLedgerAcctAsgntRule', 'USD PMT', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
+    # qb's is a filtered rule (priority 0, loaded Inactive); mfg's still has no filter and moves onto
+    # qb's design with the mfg series.
+    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'CreditGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
+    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'DebitGeneralLedgerAccount (different parent keys)', 'mfg|qb'),
+    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'FilterCriteria', 'mfg|qb'),
+    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'Priority', 'mfg|qb'),
+    ('GeneralLedgerAcctAsgntRule', 'USD Revenue Rule - Services', 'Status', 'mfg|qb'),
     ('LegalEntity', 'Default Legal Entity - US', 'CompanyName', 'mfg|qb'),
     ('PriceAdjustmentSchedule', 'Standard Attribute Based Adjustment', 'EffectiveFrom', 'mfg|qb'),
     ('PriceAdjustmentSchedule', 'Standard Bundle Based Adjustment', 'EffectiveFrom', 'mfg|qb'),

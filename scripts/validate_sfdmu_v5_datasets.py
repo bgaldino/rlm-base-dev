@@ -593,6 +593,9 @@ class SFDMUValidator:
         # A tracked CSV at the plan root that no pass declares (todo 386).
         self._check_unreferenced_root_csvs(dataset_path, object_configs, result)
 
+        # Line endings, over every CSV SFDMU can read here, whether or not a pass declares it.
+        self._check_line_endings(dataset_path, result)
+
         self.log(f"\nValidation complete for {dataset_name}")
         self.log(f"Objects validated: {result.objects_validated}")
         self.log(f"Issues found: {len(result.issues)}")
@@ -2637,6 +2640,47 @@ class SFDMUValidator:
                                 columns_written.add(composite_col_name)
 
         return headers_fixed, composite_keys_fixed
+
+    @staticmethod
+    def _record_endings(raw: bytes) -> Dict[str, int]:
+        """How often each line ending ends a record. Line breaks inside quoted fields don't count."""
+        # Outside quotes are the even pieces: a doubled quote only adds an empty piece between two.
+        outside = b'"'.join(raw.split(b'"')[::2])
+        crlf = outside.count(b"\r\n")
+        counts = {"CRLF": crlf, "LF": outside.count(b"\n") - crlf, "CR": outside.count(b"\r") - crlf}
+        return {name: n for name, n in counts.items() if n}
+
+    def _check_line_endings(self, dataset_path: Path, result: ValidationResult) -> None:
+        """Flag a CSV with mixed line endings (High) or no line ending after its last line (Info).
+
+        SFDMU 5.8.0 read 12 of 14 rows from a CSV whose last two rows ended in LF and the others in
+        CRLF. It exited 0 with no warning; the only traces were the source row count in its log and
+        the rows missing from its `source/` copy [Measured: 2026-12-24, 264, scratch].
+
+        A last line without an ending is Info: two plans ship such a file and its last row loaded.
+
+        Reads the files on disk, tracked or not. Git stores these files with LF (`.gitattributes`), so
+        a mixed file is a working copy a tool or a hand edit changed, and that copy is what loads.
+        """
+        for csv_path in sorted([*dataset_path.glob("*.csv"), *dataset_path.glob("objectset_source/*/*.csv")]):
+            raw = csv_path.read_bytes()
+            endings = self._record_endings(raw)
+            if len(endings) > 1:
+                found = ", ".join(f"{n} {name}" for name, n in endings.items())
+                result.add_issue(Issue(
+                    severity=Severity.HIGH,
+                    object_name=csv_path.stem,
+                    message=(f"Mixed line endings ({found}): SFDMU can skip rows of such a file and still "
+                             "exit 0. Save the whole file with LF"),
+                    file_path=self._make_relative_path(csv_path)
+                ))
+            if raw and not raw.endswith((b"\n", b"\r")):
+                result.add_issue(Issue(
+                    severity=Severity.INFO,
+                    object_name=csv_path.stem,
+                    message="The last line has no line ending: a row appended by a tool would join it",
+                    file_path=self._make_relative_path(csv_path)
+                ))
 
     def generate_report(self, results: List[ValidationResult]) -> str:
         """Generate a markdown validation report.

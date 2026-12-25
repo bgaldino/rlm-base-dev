@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**293 tasks** across **8 groups**.
+**294 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -593,7 +593,7 @@
 
 ### `test_qb_billing_idempotency`
 
-**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import.
+**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*206 task(s)*
+*207 task(s)*
 
 ### `activate_agents`
 
@@ -938,6 +938,18 @@
 
 - `operation`: `activate_versions`
 - `metadata_path`: `force-app/main/default/expressionSetDefinition`
+
+---
+
+### `activate_ledger_rule_filters`
+
+**Description:** Give the six filtered ledger rules of the billing plan their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every insert_billing_data: the plan loads these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where they would post a line twice. Safe to run again. Refuses when RLM_Ledger_Class__c is not in the org. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+
+**Class:** `tasks.rlm_ledger_rules.ActivateLedgerRuleFilters`
+
+**Options:**
+
+- `path`: `scripts/apex/activateLedgerRuleFilters.apex`
 
 ---
 
@@ -2564,7 +2576,7 @@
 
 ### `insert_billing_data`
 
-**Description:** Insert QuantumBit Billing Data
+**Description:** Insert QuantumBit Billing Data. Run activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive.
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 
