@@ -115,6 +115,8 @@ def test_what_passes():
         ("--dry-run in place of --execute", {TOOL: changed('"--execute"', '"--dry-run"')}),
         ("--preview in place of --execute", {TOOL: changed('"--execute"', '"--preview"')}),
         ("--confirm in place of --execute", {TOOL: changed('"--execute"', '"--confirm"')}),
+        # The lint goes by the end of the name, and does not look at what the subclass does with the docstring.
+        ("a subclass of ArgumentParser that gets the docstring", {TOOL: changed("argparse.ArgumentParser(", "ToyArgumentParser(")}),
         ("the docstring in the epilog", {TOOL: changed("description=__doc__", "epilog=__doc__")}),
         ("a module with another if at the top", {KIT: "def run():\n    pass\n\n\nif x:\n    y = 1\n"}),
         ("a script that imports only the standard library and an installed package, without the path lines", {
@@ -130,7 +132,8 @@ def test_what_passes():
             TOOL: changed("access: deletes.", "access: writes.\nReads back what it wrote.")}),
         ("a script named under a smaller heading in the DO NOT section", {
             "skills/toy/SKILL.md": changed("## DO NOT\n", "## DO NOT\n\n### Purge\n", SKILL)}),
-        *((f"{name} beside --target-org", {TOOL: changed('"toy"', f'"{name}"')}) for name in ("--source-org", "--target-orgs")),
+        ("--source-org beside --target-org", {TOOL: changed('"toy"', '"--source-org"')}),
+        ("a repeatable --target-org", {TOOL: changed("required=True", 'action="append"', READS)}),
         *((f"the dest {dest}", {TOOL: changed('"toy"', f'"--toy", dest="{dest}"')}) for dest in ("source_org", "target_org")),
         ("the exit codes in a list right below the line", {
             TOOL: changed("Exit 0 when done, 1 when a toy stays,\n2 for", "Exit codes:\n  0  done\n  2  for")}),
@@ -158,6 +161,10 @@ def test_what_is_found():
             "--organization", "--orgname", "--org-alias")),
         *((f"{label}, {name}", "org-option", {TOOL: changed('"toy"', f'"{name}"')}) for label, name in (
             ("a single dash", "-org"), ("capital letters", "--ORG"), ("a positional argument", "org"))),
+        # argparse takes `--target-org x` as short for each of these.
+        *((f"an {name} option", "org-option", {TOOL: changed('"toy"', f'"{name}"')}) for name in (
+            "--target-orgs", "--target-org-alias")),
+        ("the dest target_orgs", "org-option", {TOOL: changed('"toy"', '"--toy", dest="target_orgs"')}),
         ("a dest in capital letters", "org-option", {TOOL: changed('"toy"', '"-o", dest="ORG"')}),
         ("-o with the dest org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org"')}),
         ("a dest that begins with org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org_alias"')}),
@@ -214,6 +221,7 @@ def test_what_is_found():
         ("a second access line in another form", "org-access", {TOOL: changed("access: deletes.", "access: deletes.\nOrg access: some.")}),
         ("access none with --target-org", "org-access", {TOOL: changed("access: reads", "access: none", READS)}),
         ("access reads without --target-org", "org-access", {TOOL: changed("--target-org", "--target", READS)}),
+        ("access reads with --source-org and no --target-org", "org-access", {TOOL: changed("--target-org", "--source-org", READS)}),
         ("a writer in a skill without writes_org", "org-access", {
             TOOL: changed("access: deletes", "access: writes"), meta: "---\nname: toy\n---\n"}),
         ("a writer without a preview", "preview", {
@@ -241,6 +249,10 @@ def test_what_is_found():
         with toy({f"skills/toy/scripts/kit/{name}": text}) as root:
             check(f"{name} in a package folder has to meet the rules for scripts", run(root)[1] == {
                 (f"skills/toy/scripts/kit/{name}", rule) for rule in ("help", "exit-codes", "org-access")})
+    with toy({TOOL: changed("--target-org", "--target-orgs", READS)}) as root:
+        _, found, out = run(root)
+        check("the finding for --target-orgs says to make --target-org repeatable",
+              (TOOL, "org-option") in found and '--target-org, and for several orgs it is repeatable (action="append")' in out, out)
     with toy({"skills/toy/scripts/test_tool.py": ""}) as root:
         check("the finding for a test file says where a skill's tests go", "tests/ folder" in run(root)[2], run(root)[2])
     unsafe = changed("Org access: deletes.", "").replace('"--execute"', '"--now"')
@@ -254,6 +266,8 @@ def test_what_is_found():
 
 
 def test_no_rule_can_be_switched_off():
+    """Looks for a parameter, a list and a rule that passes over a real script. A switch of another kind, such as
+    an environment variable, a comment in the script or a file beside it, is for the review to find."""
     check("the lint takes the arguments and the folder, and nothing else",
           [list(inspect.signature(f).parameters) for f in (lint.main, lint.findings)] == [["argv", "root"], ["root"]])
     check("it holds no list of exceptions", not [name for name in vars(lint) if "exception" in name.lower()])
@@ -262,14 +276,16 @@ def test_no_rule_can_be_switched_off():
         text = path.read_text(encoding="utf-8")
         tree = ast.parse(text)
         rest = text.splitlines(keepends=True)[tree.body[0].end_lineno if ast.get_docstring(tree) else 0:]
-        text = '"""Nothing."""\n' + "".join(rest).replace("__doc__", "None")
+        text = '"""Nothing."""\nimport toy_errors\n' + "".join(rest).replace("__doc__", "None") + (
+            '\nArgumentParser().add_argument("--target-org")\nparser.add_argument("--org", dest="token")\nparser.add_argument(NAME)\n')
+        for name in lint.PREVIEW:
+            text = text.replace(name, "--now")
         skill = f"skills/{rel.split('/')[1]}/SKILL.md"
-        with toy({rel: text + '\nparser.add_argument("--org", dest="token")\nparser.add_argument(NAME)\n'
-                  'if __name__ == "__main__":\n    pass\n',
-                  skill: (REPO / skill).read_text(encoding="utf-8")}) as root:
+        with toy({rel: text.replace("__main__", "main"), skill: "---\nname: broken\n---\n"}) as root:
             _, found, out = run(root)
-            check(f"broken on purpose, {path.name} has a finding for each rule", {(rel, rule) for rule in (
-                "help", "exit-codes", "org-access", "org-option", "token-option", "option-names")} <= found, out)
+            check(f"broken on purpose, {path.name} has a finding for each of the ten rules", {(rel, rule) for rule in (
+                "org-option", "token-option", "option-names", "path-lines", "main", "help", "org-access", "exit-codes",
+                "preview", "destructive")} <= found, out)
 
 
 def test_where_findings_go():
@@ -303,6 +319,6 @@ def test_cannot_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=131)
+    harness = Harness("script contract", expected=137)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

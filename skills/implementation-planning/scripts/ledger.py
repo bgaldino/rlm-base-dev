@@ -50,9 +50,9 @@ Org access: none.
 
 Exit 0 when done; 2 for bad input: a wrong argument or id, no ledger yet, a plan without its
 tables, judgments in the wrong form, or a file that is missing, unreadable or not JSON where
-it has to be. These end in a traceback and exit 1: a file that cannot be written, a ledger
-in a folder that may not be entered, and a file this script wrote that was edited into
-something it cannot use (JSON of another shape, a regen-scores.md it cannot read).
+it has to be. These end in a traceback and exit 1: a file that cannot be written, and a file
+this script wrote that was edited into something it cannot use (JSON of another shape, a
+regen-scores.md it cannot read).
 """
 import argparse
 import json

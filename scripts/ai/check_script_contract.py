@@ -8,9 +8,10 @@ reads the source of every `.py` file under each skill's `scripts/` folder and ru
 in `_shared/` and hidden files are left out.
 
 Every file:
-  org-option     has no argument's name or dest that begins with org, whatever its dashes or case; the org option
-                 is `--target-org`. `--organization` is refused too, because argparse would take `--org` as short
-                 for it. `--source-org` is allowed
+  org-option     has no argument's name or dest that begins with org, whatever its dashes or case, or with
+                 target-org and goes on, such as `--target-orgs`. argparse would take `--org` or `--target-org` as
+                 short for these. The org option is `--target-org`, repeatable for several orgs. `--source-org` is
+                 allowed
   token-option   has no option whose last word is token, session, session id or sid
   option-names   calls `add_argument` directly, with the option's names and its `dest` as plain text, so that
                  the two rules above can read them. A `dest` is refused as an option's name is
@@ -22,7 +23,8 @@ A file directly in `scripts/`:
                  `scripts/`. An `__init__.py` needs neither
 
 A script, which is a file with an `if __name__ == "__main__":` block or an `ArgumentParser`, or a `__main__.py`:
-  help           prints its docstring: `ArgumentParser(description=__doc__, ...)`, or `epilog=__doc__`
+  help           prints its docstring: `ArgumentParser(description=__doc__, ...)`, or `epilog=__doc__`. A subclass
+                 counts when its name ends in `ArgumentParser`
   org-access     has `Org access: none.`, `reads.`, `writes.` or `deletes.` once in its docstring, on a line of
                  its own; what else there is to say goes on the next line. Anything else is refused, two such
                  lines too, and then a script with `--target-org` has to meet the two rules for one that deletes.
@@ -71,6 +73,7 @@ from sync_skill_copies import SHARED, CopyError, files_in, imported, parsed, scr
 REPO = Path(__file__).resolve().parents[2]
 PATH_LINES = [ast.dump(line) for line in ast.parse(
     'HERE = Path(__file__).resolve().parent\nsys.path[:0] = [str(HERE), str(HERE / "_shared")]\n').body]
+ORG_NAME = re.compile(r"org|target-org.")
 TOKEN_OPTION = re.compile(r"-+(.*[-_])?(\w*token|session[-_]?(id)?|sid)", re.I)
 PREVIEW = {"--dry-run", "--preview", "--confirm", "--execute"}
 ACCESS = re.compile(r"^[ \t]*Org access: (none|reads|writes|deletes)\.?[ \t]*$", re.M)
@@ -147,8 +150,9 @@ def file_findings(path, tree, skill, own, helpers, imports):
     options = [text(arg) for n in defined for arg in n.args]
     dests = [text(k.value) for n in defined for k in n.keywords if k.arg == "dest"]
     names = options + [dest and "--" + dest for dest in dests]
-    if any((name or "").lstrip("-").lower().startswith("org") for name in names):
-        yield "org-option", ("it has an argument or a dest that begins with org; the org option is --target-org. "
+    if any(ORG_NAME.match((name or "").lstrip("-").lower().replace("_", "-")) for name in names):
+        yield "org-option", ("it has an argument or a dest that begins with org, or with target-org and goes on; the org "
+                             'option is --target-org, and for several orgs it is repeatable (action="append"). '
                              "Rename it and change every caller")
     if any(TOKEN_OPTION.fullmatch(name or "") for name in names):
         yield "token-option", "it takes an access token or session id; use --target-org"

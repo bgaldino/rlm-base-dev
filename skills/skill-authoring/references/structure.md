@@ -122,8 +122,9 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 
 | Rule | How it is checked |
 |---|---|
-| takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
-| if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org`. A script that takes several orgs names the option `--target-orgs` | Lint: the name. Reviewer: which org is which |
+| takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
+| if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which |
+| if it works on several orgs: takes `--target-org` more than once, `add_argument("--target-org", action="append")` | Lint: the name |
 | says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
 | has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
 | if it deletes: the skill has `destructive: "true"` in its metadata, and its DO NOT section names the script, outside a code block | Lint |
@@ -145,12 +146,21 @@ the commands that were run, says where every file landed, and says that nothing 
 folder, except to a path given on the command line. The reviewer checks this, and the PR does not merge
 without it. A script that says it needs a clone is run in one instead, started from an empty folder outside it.
 
-**Known gaps.** Two scripts in `implementation-planning` do not meet three of the reviewer's rows yet. The
-changes are tracked.
+**Known gaps.** The three scripts that were in skills before this contract do not meet every row, and the lint
+has two limits to know about when a script moves. The changes to `ledger.py` and `org_truth.py` are tracked.
 
 - `ledger.py` writes under the folder it is started from, not under `skill_output_root`.
-- `ledger.py` ends with 1, not 2, when its own ledger was edited by hand into another shape.
+- `ledger.py` ends with 1, not 2, when one of its own files was edited by hand into something it cannot use: a
+  ledger of another shape, or a `regen-scores.md` it cannot read.
 - `org_truth.py --only <sections>` does not name the org it read, unless `org` is one of the sections.
+- `detect_doors.py` exits 0 when `sf` is missing or nobody is signed in, where the table says 2. To report that
+  is its purpose, so this stays.
+- `detect_doors.py` says `Org access: none`. It names no org, but it runs `sf org list`, which may ask a dev hub
+  about its scratch orgs. The line below the access line says so.
+- When a script's `--target-org` is defined in another module of its package, the lint accepts no access line but
+  `Org access: none`, a word that skips the preview and destructive rules. The PR that moves such a script
+  settles it.
+- The lint accepts a positional argument named `token`.
 
 The two path lines:
 
