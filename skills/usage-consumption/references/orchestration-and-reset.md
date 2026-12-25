@@ -48,8 +48,8 @@ limit this wait), then exits `1` and
 names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
 what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
 running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
-`BatchJobStatusChangedEvent`). Paused runs were seen on one org; the cause is not known, and a
-closed period stays possible [Measured: 2026-12-25, 264, scratch, one org]. A paused run is
+`BatchJobStatusChangedEvent`). Such runs were seen on two Enterprise orgs; the cause is not known, and a
+closed period stays possible [Measured: 2026-12-25, 264, scratch, two orgs]. A paused run is
 normal while its job runs, and the subscriber has no row when nothing is paused.
 
 The `BatchJob` query keys on **status, not job name** — deliberately, and so does the script. The

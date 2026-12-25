@@ -231,7 +231,7 @@ large load. The limit does not cover the rating jobs that follow; `--passes` and
 
 | The output says | What it means |
 |---|---|
-| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on one org, where they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, one scratch org]. Check when they started: an old paused run does not explain today's journals, and a closed period is still possible. Find out before you reset the account |
+| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on two Enterprise orgs; on one they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, two scratch orgs]. Check when they started: an old paused run does not explain today's journals, and a closed period is still possible. Find out before you reset the account |
 | A job did not complete | Read that job's error in **Setup → Data Processing Engine** first |
 | Neither | Usually the journals' period closed before the usage was recorded (see the ⛔ below). Also check that the usage was recorded on the anchor asset: journals on the commitment asset stay `Pending` too |
 

@@ -524,7 +524,7 @@ def print_stall(org, count):
 
     Two causes look the same from the journals alone. Their period may have closed before the
     usage was recorded, which nothing undoes. Or the orchestration runs are paused, waiting to
-    be told that a job finished, and the journals were never looked at (seen on one 264 org on
+    be told that a job finished, and the journals were never looked at (seen on two 264 orgs on
     2026-12-25). So read the paused runs, and the subscriber that resumes them, before naming
     a cause. Neither cause is ruled out by the other: a paused run can be an old one. A read
     that fails or finds nothing says only that: the rows may be hidden from the running user.
