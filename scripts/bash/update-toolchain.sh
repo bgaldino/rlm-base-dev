@@ -508,6 +508,18 @@ for name in sorted(injected):
 PY
 }
 
+# Succeeds only when the venv's pip positively reports CCI as not outdated: a
+# failed or unreadable query counts as "not known to be current".
+cci_is_current() {
+  local outdated
+  outdated="$("${PIPX[@]}" runpip cumulusci list --outdated --format=json 2>/dev/null)" || return 1
+  printf '%s' "$outdated" | "$PY_TARGET_BIN" -c '
+import json, re, sys
+data = json.loads(sys.stdin.read().strip().splitlines()[-1])
+sys.exit(1 if any(re.sub(r"[-_.]+", "-", d["name"]).lower() == "cumulusci" for d in data) else 0)
+' 2>/dev/null
+}
+
 cci_reinstall() {
   log "CCI: reinstalling under Python $PY_TARGET"
   # `pipx reinstall` rebuilds the venv on the new interpreter and keeps injected
@@ -602,10 +614,19 @@ if [ "$PY_UPGRADED" -eq 1 ] || [ "$(cci_python)" != "$PY_TARGET" ]; then
       || fail_later "pipx couldn't upgrade CCI after reinstalling it: it works on Python $PY_TARGET at its old version — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
   fi
 else
-  log "CCI: upgrade in place"
-  if ! "${PIPX[@]}" upgrade cumulusci; then
-    warn "pipx upgrade failed — reinstalling"
-    cci_reinstall
+  # `pipx upgrade` re-resolves CCI's requirements even when CCI is current, which
+  # walks selenium and SeleniumLibrary back to CCI's own pins (selenium<4,
+  # SeleniumLibrary<6) and forces the install below to redo them with pip's
+  # resolver ERROR on every run. So upgrade only when pip says CCI is outdated;
+  # if it can't say (offline, index error), upgrade as before.
+  if cci_is_current; then
+    log "CCI: already at the latest release — skipping pipx upgrade (it would reset the repo's Robot packages to CCI's own pins)"
+  else
+    log "CCI: upgrade in place"
+    if ! "${PIPX[@]}" upgrade cumulusci; then
+      warn "pipx upgrade failed — reinstalling"
+      cci_reinstall
+    fi
   fi
 fi
 
@@ -627,8 +648,20 @@ fi
 # validate_setup floor-checks only selenium, so a SeleniumLibrary left on 5.x
 # would pass it silently. pip installs them and prints "ERROR: pip's dependency
 # resolver ... incompatible" for the two pins: expected, and it exits 0.
-log "CCI: installing setuptools>=75.4 and robot/requirements.txt (pip's warning that CCI requires selenium<4 and SeleniumLibrary<6 is expected)"
-"${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" \
+# pip prints that ERROR only when it installs something, so a venv already at the
+# repo's versions prints none. When it does install, the two expected conflict
+# lines are replaced by one note; any other pip ERROR still shows.
+log "CCI: installing setuptools>=75.4 and robot/requirements.txt"
+PIP_RC=0
+PIP_OUT="$("${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" 2>&1)" || PIP_RC=$?
+printf '%s\n' "$PIP_OUT" | awk '
+  /^ERROR: pip.s dependency resolver does not currently take into account/ { held = 1; next }
+  held && /^cumulusci [^ ]+ requires (selenium|robotframework-seleniumlibrary)</ { next }
+  held && /^$/ { next }
+  { if (held) { held = 0; print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)" } print }
+  END { if (held) print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)" }
+'
+[ "$PIP_RC" -eq 0 ] \
   || fail_later "couldn't install the repo's packages into CCI's venv — run: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\" (validate_setup only flags selenium below 4.10)"
 
 

@@ -555,9 +555,13 @@ The script handles:
 6. `pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt`,
    with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject
    that breaks CCI's requirements, and pins every injection it has recorded while
-   it upgrades, so the script records none. pip installs them, prints
-   `ERROR: pip's dependency resolver … incompatible` for the two Robot pins below,
-   and exits 0. `setuptools>=75.4`: snowfakery 4.x
+   it upgrades, so the script records none. A run that changes nothing in CumulusCI
+   skips `pipx upgrade` when pip reports CumulusCI as current (that upgrade re-resolves
+   CCI's own pins and downgrades the Robot packages even as a no-op), finds the Robot
+   packages already at the repo's versions and prints no pip `ERROR`. When pip does have
+   to install them it prints `ERROR: pip's dependency resolver … incompatible` for the
+   two Robot pins below, which the script replaces with one "expected" note; it exits 0.
+   `setuptools>=75.4`: snowfakery 4.x
    requires modern setuptools. The historical `<71` pin (older docs)
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI
    (`.github/workflows/prepare-rlm-org.yml`) installs the same
