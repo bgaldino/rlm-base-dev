@@ -15,10 +15,11 @@ metadata:
   area: configuration
   title: "Pricing Debug"
   router: "Find out why a price is wrong, missing or stale: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, runtime limits"
-  version: "1.0.1"
+  version: "1.0.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Pricing Debug — Why a Price Is Wrong, and What Pricing Did
@@ -128,6 +129,9 @@ pricing API execution log.
 4. **The symptom.** Look it up in [`symptoms.md`](references/symptoms.md).
 5. **The procedure alone.** Price the same lines headless. If the headless price is right and
    the stored one is not, look at the transaction: its preference, plan, hooks and inputs.
+   `run_headless_pricing.py` looks up the context definition `RLM_SalesTransactionContext`
+   and its quote mapping; where an org names them otherwise, pass `--context-definition-id`
+   and `--context-mapping-id`.
 
    ```bash
    python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>

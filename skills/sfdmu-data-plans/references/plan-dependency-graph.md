@@ -43,15 +43,18 @@ scratch_data (Account, Contact, BillingAccount)
             │       separate step (insert_clm_clause_sets)
             │
             ├──→ qb-guidedselling-products (1 object)
-            │       Product2 guided selling field updates; requires guided selling field metadata
+            │       Product2 guided selling field updates; requires the guided selling fields
+            │       that unpackaged/post_guidedselling deploys
             │       Decorator plan loaded by prepare_guidedselling in org builds
             │
             ├──→ qb-prm (5 objects, 2 passes)
             │       Account (partner), ChannelProgram, ChannelProgramLevel, ChannelProgramMember
+            │       Requires the partner custom fields that unpackaged/post_prm deploys
             │
             ├──→ qb-prm-pricing (6 object entries, 3 passes)
             │       Overlay that runs after qb-prm (prepare_prm_pricing); Account, ChannelProgram,
             │       ChannelProgramLevel, ChannelProgramMember
+            │       Requires the custom fields of unpackaged/post_prm and unpackaged/post_prm_pricing
             │
             ├──→ qb-approvals (2 objects)
             │       ApprovalAlertContentDef (requires EmailTemplate metadata)
