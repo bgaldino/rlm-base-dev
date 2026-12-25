@@ -218,6 +218,7 @@
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>getContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>EndDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
@@ -233,6 +234,7 @@
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>getContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>StartDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>

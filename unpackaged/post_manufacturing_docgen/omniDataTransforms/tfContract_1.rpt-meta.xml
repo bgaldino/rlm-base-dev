@@ -5,7 +5,7 @@
     <deletedOnSuccess>false</deletedOnSuccess>
     <errorIgnored>false</errorIgnored>
     <expectedInputJson>{
-  &quot;StartDate&quot; : &quot;2025-10-29&quot;,
+  &quot;StartDate&quot; : &quot;10/29/2025&quot;,
   &quot;State&quot; : &quot;NY&quot;,
   &quot;ZipCode&quot; : &quot;31349&quot;,
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
@@ -22,12 +22,12 @@
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
-  &quot;EndDate&quot; : &quot;2026-10-28&quot;,
+  &quot;EndDate&quot; : &quot;10/28/2026&quot;,
   &quot;AccountName&quot; : &quot;Acme&quot;,
   &quot;SalesRep&quot; : &quot;Sample User&quot;
 }</expectedInputJson>
     <expectedOutputJson>{
-  &quot;StartDate&quot; : &quot;2025-10-29&quot;,
+  &quot;StartDate&quot; : &quot;10/29/2025&quot;,
   &quot;State&quot; : &quot;NY&quot;,
   &quot;ZipCode&quot; : &quot;31349&quot;,
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
@@ -44,7 +44,7 @@
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
-  &quot;EndDate&quot; : &quot;2026-10-28&quot;,
+  &quot;EndDate&quot; : &quot;10/28/2026&quot;,
   &quot;AccountName&quot; : &quot;Acme&quot;,
   &quot;SalesRep&quot; : &quot;Sample User&quot;
 }</expectedOutputJson>
@@ -132,7 +132,6 @@
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>tfContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>EndDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
@@ -204,7 +203,6 @@
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>tfContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldFormat>Date(MM/dd/yyyy)</outputFieldFormat>
         <outputFieldName>StartDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
@@ -271,7 +269,7 @@
     </omniDataTransformItem>
     <outputType>JSON</outputType>
     <previewJsonData>{
-  &quot;StartDate&quot; : &quot;2025-10-29&quot;,
+  &quot;StartDate&quot; : &quot;10/29/2025&quot;,
   &quot;State&quot; : &quot;NY&quot;,
   &quot;ZipCode&quot; : &quot;31349&quot;,
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
@@ -288,7 +286,7 @@
     &quot;EndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
-  &quot;EndDate&quot; : &quot;2026-10-28&quot;,
+  &quot;EndDate&quot; : &quot;10/28/2026&quot;,
   &quot;AccountName&quot; : &quot;Acme&quot;,
   &quot;SalesRep&quot; : &quot;Sample User&quot;
 }</previewJsonData>
