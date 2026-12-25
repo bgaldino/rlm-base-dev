@@ -94,6 +94,17 @@ class Check(unittest.TestCase):
         self.assertEqual(ids(fr.check({**mfg, "mfg_core": False}).errors), ["mfg-needs-mfg-core"])
         self.assertEqual(fr.report(fr.check({**mfg, "mfg_core": False, "dro": False})), "")
 
+    def test_constraint_models_without_the_bundle_give_one_warning_and_no_models_give_none(self):
+        for qb, mfg, wanted in ((True, False, ["constraint-models-without-engine"]),
+                                (True, True, ["constraint-models-without-engine"]),
+                                (False, True, ["mfg-constraint-models-without-engine"]),
+                                (False, False, [])):
+            for data in (True, False):
+                with self.subTest(qb=qb, mfg=mfg, constraints_data=data):
+                    flags = {**CUSTOM, "constraints": False, "constraints_data": data, "qb": qb, "mfg": mfg}
+                    found = [name for name in ids(fr.check(flags).warnings) if "constraint-models" in name]
+                    self.assertEqual(found, wanted if data else [])
+
     def test_product_search_without_product_data_gives_a_warning(self):
         flags = {**CUSTOM, "qb": False, "mfg": False, "index_and_search": True}
         self.assertIn("search-needs-data", ids(fr.check(flags).warnings))

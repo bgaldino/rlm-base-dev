@@ -54,12 +54,10 @@ models are Expression Sets with `UsageType=Constraint`).
 7. **Do not activate overlapping models.** The shipped QB build uses Bundle for
    software and Server2 for hardware. Discover the org's active models before
    changing versions; unrelated model families can be active together.
-8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold
-   solver (every template-spun org, since the cache is keyed by org; also any org whose models were activated by an
-   `IsActive` update), the first configuration-rules run redeploys the models as the running user, who needs Read on those rows; the
-   sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints` gives it to all internal users.
-   Without it, every non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. [Detail](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
+8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold solver, as in every
+   template-spun org, the first rules run redeploys the models as the running user. Without the sharing rule in
+   `post_constraints`, every non-admin fails with "Something went wrong while running configuration rules" until
+   an admin runs the rules once. [Which orgs, and the rule](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
 
 ## DO NOT
 

@@ -1,12 +1,25 @@
 #!/usr/bin/env python3
-"""Every picklist value a manufacturing constraint model names is a Value in the catalog plan.
+"""The manufacturing constraint models and the catalog plan agree on every picklist value, both ways.
 
 The configurator engine compares an attribute's stored `AttributePicklistValue.Value`, not its Name or Code. The fuel
 cell's CSA certificate once had the Name `CSA_C22.2`, which the model lists, and another Value, so choosing it
-failed with "not in domain" and none of its rules ran.
+failed with "not in domain" and none of its rules ran. So:
 
-A model field belongs to a catalog attribute when it has the attribute's DeveloperName. For those with a
-picklist, this checks the values the field can take, its default, and those that rules, filters and tables compare it with.
+- every value a model gives such an attribute, or compares it with, is a Value of the attribute's picklist;
+- every Value of the picklist is in each list a model declares for the attribute.
+
+A model field belongs to a catalog attribute when it has the attribute's DeveloperName, letter for letter.
+
+Comments are dropped first. These forms are read, over one line or several, F being such a field:
+
+- `define NAME ["a", "b"]`, and `string F = NAME;`, `string F = ["a", "b"];`, `string F = "a";`
+- `@(defaultValue = "a")` among the annotations right before a `string F`
+- `F == "a"`, `F != "a"`, and the same with single quotes inside a `filterExpression`
+- `table(F, G, {"a", "b"}, ...)`
+
+Any other string or list in a statement that names F fails the test ("cannot read"), unless it is known not to be a value: a
+message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`, the replacement of a `regexpreplace`, or
+`domainComputation`. So does an F that is not a `string`. When a model needs a new form, add it here.
 
 Run from the repo root: python tests/test_mfg_model_values.py (no org, no dependencies).
 """
@@ -24,14 +37,99 @@ REPO = Path(__file__).resolve().parents[1]
 CATALOG = REPO / "datasets/sfdmu/mfg/en-US/mfg-pcm"
 MODELS = REPO / "datasets/constraints/mfg"
 
-STRING = r'"((?:[^"\\]|\\.)*)"'
-DEFINE = re.compile(r"^\s*define\s+(\w+)\s+\[(.*)\]\s*$", re.M)
-FIELD = re.compile(r"^\s*string\s+(\w+)\s*=\s*(.+?);\s*(?://.*)?$", re.M)
-# An annotation line right above the field it is for.
-DEFAULT = re.compile(rf"^\s*@\([^\n]*\bdefaultValue\s*=\s*{STRING}[^\n]*\)\s*\n\s*string\s+(\w+)", re.M)
-# A filterExpression is itself a quoted string, so its values have single quotes.
-COMPARED = re.compile(rf"\b(\w+)\s*[!=]=\s*(?:{STRING}|'([^']*)')")
+# Each string becomes #<its number># before anything else is matched, so no pattern below meets a quote, or a comma,
+# bracket or `//` that is inside a string.
+TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|//[^\n]*|/\*.*?\*/', re.S)
+S = r"#(\d+)#"
+ITEMS = r"\[((?:\s*#\d+#\s*,?)*)\]"
+DEFINE = re.compile(rf"\bdefine\s+(\w+)\s+(?:{ITEMS}|{S})")
+FIELD = re.compile(rf"((?:@\([^()]*\)\s*)*)\b(\w+(?:\(\d+\))?)\s+(\w+)\s*=(?!=)\s*([^;]*);")
+COMPARED = re.compile(rf"\b(\w+)\s*[!=]=\s*{S}")
 TABLE = re.compile(r"\btable\(([\w\s,]+?),\s*((?:\{[^}]*\}[\s,]*)+)\)")
+FILTER = re.compile(rf"\bfilterExpression\s*=\s*{S}")
+NOT_VALUES = [re.compile(p) for p in (
+    rf"\bdomainComputation\s*=\s*{S}",
+    rf"\bregexpreplace\(\s*\w+\s*,\s*\w+\s*,\s*{S}\s*\)",
+    rf"\b(?:constraint|require)\(.*,\s*{S}\s*\)\s*$",
+    rf"\bmessage\(.*,\s*{S}\s*,\s*{S}\s*\)\s*$")]
+RULE = re.compile(rf"\brule\(.*,\s*{S}\s*,\s*{S}\s*,\s*{S}\s*\)\s*$", re.S)
+
+
+def numbers(text):
+    return [int(n) for n in re.findall(S, text)]
+
+
+def compare(source, picklists):
+    """Every disagreement of a model's text with {attribute: its picklist's Values}, and every form not read."""
+    strings, problems = [], []
+
+    def token(match):
+        if match[1] is None:
+            return " "
+        strings.append(match[1])
+        return f"#{len(strings) - 1}#"
+
+    text = TOKEN.sub(token, source)
+    read = set()  # the numbers of the strings accounted for
+    lists = {}
+
+    def value(field, number):
+        read.add(number)
+        if field in picklists and strings[number] not in picklists[field]:
+            problems.append((field, "not in the catalog", strings[number]))
+
+    for name, items, single in DEFINE.findall(text):
+        read.update(numbers(items) or [int(single or -1)])
+        if not single:
+            lists[name] = numbers(items)
+
+    for annotations, kind, field, right in FIELD.findall(text):
+        if field not in picklists:
+            continue
+        right = right.strip()
+        single, listed = re.fullmatch(S, right), re.fullmatch(ITEMS, right)
+        domain = lists.get(right, numbers(right) if listed else None)
+        if kind != "string" or (domain is None and not single):
+            problems.append((field, "cannot read", f"{kind} {field} = {right}"))
+            continue
+        for number in domain if domain is not None else [int(single[1])]:
+            value(field, number)
+        for number in re.findall(rf"\bdefaultValue\s*=\s*{S}", annotations):
+            value(field, int(number))
+        if domain is not None:
+            missing = picklists[field] - {strings[n] for n in domain}
+            problems += [(field, "not in the model's list", v) for v in sorted(missing)]
+
+    for field, number in COMPARED.findall(text):
+        value(field, int(number))
+    for fields, body in TABLE.findall(text):
+        for row in re.findall(r"\{([^}]*)\}", body):
+            for field, cell in zip(re.findall(r"\w+", fields), row.split(",")):
+                if re.fullmatch(S, cell.strip()):
+                    value(field, numbers(cell)[0])
+    for number in map(int, FILTER.findall(text)):
+        inside = strings[number]
+        for field, single in re.findall(r"\b(\w+)\s*[!=]=\s*'([^']*)'", inside):
+            if field in picklists and single not in picklists[field]:
+                problems.append((field, "not in the catalog", single))
+        rest = re.sub(r"\b\w+\s*[!=]=\s*'[^']*'", "", inside)
+        if "'" not in rest and '"' not in rest:
+            read.add(number)
+
+    for statement in text.split(";"):
+        for pattern in NOT_VALUES:
+            for found in re.finditer(pattern.pattern, statement, re.S):
+                read.update(map(int, found.groups()))
+        rule = RULE.search(statement)
+        if rule and strings[int(rule[1])] in ("disable", "hide") and strings[int(rule[2])] == "attribute":
+            read.update(map(int, rule.groups()))
+        words = set(re.findall(r"\w+", re.sub(S, lambda m: strings[int(m[1])], statement)))
+        unread = [strings[n] for n in numbers(statement) if n not in read]
+        # A list by its name, other than in the define itself or a field's declaration.
+        rest = FIELD.sub("", DEFINE.sub("", statement + ";"))
+        unread += [name for name in lists if re.search(rf"\b{name}\b", rest)]
+        problems += [(field, "cannot read", what) for field in sorted(words & set(picklists)) for what in unread]
+    return sorted(set(problems))
 
 
 def rows(name):
@@ -39,61 +137,69 @@ def rows(name):
         return list(csv.DictReader(f))
 
 
-def named(text):
-    """{field: every string value the model text gives it or compares it with}"""
-    lists = {name: re.findall(STRING, body) for name, body in DEFINE.findall(text)}
-    found = {}
-    for field, right in FIELD.findall(text):
-        # A list, one string, or a define's name. Anything else is computed, and names no value.
-        if right[0] in '["':
-            found.setdefault(field, set()).update(re.findall(STRING, right))
-        elif right in lists:
-            found.setdefault(field, set()).update(lists[right])
-    for value, field in DEFAULT.findall(text):
-        found.setdefault(field, set()).add(value)
-    for field, double, single in COMPARED.findall(text):
-        found.setdefault(field, set()).add(double or single)
-    for fields, body in TABLE.findall(text):
-        for row in re.findall(r"\{([^}]*)\}", body):
-            for field, value in zip(re.findall(r"\w+", fields), re.findall(STRING, row)):
-                found.setdefault(field, set()).add(value)
-    return found
-
-
-def unknown(text, picklists):
-    """[(field, value)] the model names and the attribute's picklist does not hold as a Value."""
-    return sorted((field, value) for field, values in named(text).items() if field in picklists
-                  for value in values - picklists[field])
-
-
 values = {}
 for row in rows("AttributePicklistValue.csv"):
     values.setdefault(row["Picklist.Name"], set()).add(row["Value"])
 PICKLISTS = {row["DeveloperName"]: values[row["Picklist.Name"]] for row in rows("AttributeDefinition.csv")
              if row["Picklist.Name"] in values}
+# The picklist attributes each model declares. A renamed attribute or field would otherwise go unread.
+DECLARED = {"fuelCell": {"Fuel_Type", "gc_certificate"},
+            "genSet": {"Voltage", "DutyRating", "standardsAndCompliance", "seismicCertification", "specialApplication",
+                       "applicationEmissionCertification", "controlPlacement", "controlLanguage"}}
+# Not read, because the case differs. `powerKW` holds whole numbers where the picklist of `powerkW` has texts, and
+# `voltage` is the heaters' own, not the generators' `Voltage`.
+OTHER_CASE = {"fuelCell": set(), "genSet": {"powerKW", "voltage"}}
 
-models = sorted(MODELS.glob("*/blobs/*.ffxblob"))
-check("both manufacturing models are read", [m.parent.parent.name for m in models], ["fuelCell", "genSet"])
-for path in models:
-    text = path.read_text(encoding="utf-8")
-    check(f"{path.parent.parent.name}: every value is one the catalog stores", unknown(text, PICKLISTS), [])
-    # A model whose fields no longer match an attribute by name would pass the line above unread.
-    read = {field for field in named(text) if field in PICKLISTS}
-    want = {"fuelCell": {"Fuel_Type", "gc_certificate"},
-            "genSet": {"Voltage", "DutyRating", "standardsAndCompliance", "seismicCertification",
-                       "specialApplication", "applicationEmissionCertification", "controlPlacement",
-                       "controlLanguage"}}[path.parent.parent.name]
-    check(f"{path.parent.parent.name}: the attributes its rules use are read", want - read, set())
+models = {path.parent.parent.name: path.read_text(encoding="utf-8") for path in sorted(MODELS.glob("*/blobs/*.ffxblob"))}
+check("both manufacturing models are read", sorted(models), sorted(DECLARED))
+for name, source in models.items():
+    check(f"{name}: model and catalog agree, and every form is read", compare(source, PICKLISTS), [])
+    fields = {field for _, _, field, _ in FIELD.findall(source)}
+    check(f"{name}: the picklist attributes it declares", fields & set(PICKLISTS), DECLARED[name])
+    lower = {attribute.lower() for attribute in PICKLISTS}
+    check(f"{name}: fields that match an attribute but for upper and lower case",
+          {field for field in fields - set(PICKLISTS) if field.lower() in lower}, OTHER_CASE[name])
 
-# The check itself: the defect it was written for, in each form these models use to name a value.
-known = {"Cert": {"NONE", "UL2200 & CSA C22.2"}}
-for label, text in (("a list", 'string Cert = ["NONE", "CSA_C22.2"];'),
-                    ("a define", 'define CERTS ["NONE", "CSA_C22.2"]\n    string Cert = CERTS;'),
-                    ("a default", '@(defaultValue = "CSA_C22.2")\n    string Cert = CERTS;'),
-                    ("a rule", 'require(Cert == "CSA_C22.2", battery[Battery] == 2);'),
-                    ("a filter", """@(filterExpression = "(parent.Cert=='CSA_C22.2')?A==true:B==true")"""),
-                    ("a table", 'constraint(table(Fuel,Cert,{"H2","NONE"},{"H2","CSA_C22.2"}), "text")')):
-    check(f"a value the catalog does not store is caught in {label}", unknown(text, known), [("Cert", "CSA_C22.2")])
-check("a field that is no attribute is left alone", unknown('string Bay = ["load"];', known), [])
+# The check itself.
+known = {"Cert": {"NONE", "CSA"}}
+GOOD = 'string Cert = ["NONE", "CSA"];'
+for label, source in {
+    "a list": GOOD,
+    "a list over several lines": 'string Cert = [\n  "NONE", // none\n  "CSA"\n];',
+    "a list before a comment": GOOD + ' /* "OLD" */',
+    "a define with a comment": 'define CERTS [ "NONE",\n "CSA"] // "OLD"\nstring Cert = CERTS;',
+    "a single value, in a type for one of them": 'string Cert = "CSA";',
+    "a rule that is commented out": GOOD + '\n// require(Cert == "OLD", a[A] == 1);\n/* Cert == "OLD"\n */',
+    "a message": 'require(Cert == "CSA", a[A] == 1, "Cert is a word; // and this, too");',
+    "a field that is no attribute": 'string Bay = ["load"]; int Size2 = [1, 2];',
+}.items():
+    check(f"accepted: {label}", compare(source, known), [])
+for label, source in {
+    "a list": 'string Cert = ["NONE", "CSA", "OLD"];',
+    "a list over several lines": 'string Cert = [\n  "NONE", "CSA",\n  "OLD"\n];',
+    "a define": 'define CERTS ["NONE", "CSA", "OLD"] // all\nstring Cert = CERTS;',
+    "a single value": 'string Cert = "OLD";',
+    "a default": '@(defaultValue = "OLD")\n@(other = 1)\n' + GOOD,
+    "a default on the field's line": '@(defaultValue = "OLD") ' + GOOD,
+    "a rule": 'require(Cert == "OLD", a[A] == 2);',
+    "a filter": '@(filterExpression = "(parent.Cert==\'OLD\')?A==true:B==true") relation x : X;',
+    "a table": 'constraint(table(Fuel, Cert, {"H2", "NONE"}, {"H2", "OLD"}), "text");',
+}.items():
+    check(f"caught, a value the catalog lacks: {label}", compare(source, known), [("Cert", "not in the catalog", "OLD")])
+for label, source in {"a list": 'string Cert = ["NONE"];', "a define": 'define CERTS ["NONE"]\nstring Cert = CERTS;'}.items():
+    check(f"caught, an option the model lacks: {label}", compare(source, known), [("Cert", "not in the model's list", "CSA")])
+for label, source in {
+    "a comparison the other way round": 'require("CSA" == Cert, a[A] == 1);',
+    "a rule that sets a value": 'rule(x, "hide", "attribute", "Cert", "value", ["CSA"]);',
+    "a rule with another action": 'rule(x, "set", "attribute", "Cert");',
+    "a list by name in a rule": 'define CERTS ["NONE", "CSA"]\n' + GOOD + ' constraint(Cert in CERTS);',
+    "a list in a rule": 'constraint(Cert in ["NONE", "CSA"]);',
+    "a function": 'constraint(strcontain(Cert, "CSA"));',
+    "a computed value": 'string Cert = parent(Cert);',
+    "a number": 'int Cert = [1, 2];',
+    "a filter with another form": '@(filterExpression = "\'CSA\'==parent.Cert") relation x : X;',
+}.items():
+    check(f"refused, a form that is not read: {label}",
+          {problem[:2] for problem in compare(source, known)}, {("Cert", "cannot read")})
 
 sys.exit(harness.finish())

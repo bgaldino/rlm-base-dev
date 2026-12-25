@@ -16,8 +16,10 @@ blob in the model's dataset directory; a `.cml` example does not deploy to an or
 All four also need `constraints_data`. Bundle provides the software bundle and
 virtual-quote cart rules; Server2 provides hardware configuration for QB-QRack-750.
 GeneratorSet configures `FESBA-FRD` and the switchgear, and has a cart rule: more than one
-generator set on a quote needs a switchgear. Fuel_Cell configures `FUCEL`. With `qb` and `mfg` both on, all four are
-active together. There are no import, export, activation, deactivation, or compatibility
+generator set on a quote needs a switchgear. Fuel_Cell configures `FUCEL`. With `qb` and
+`mfg` both on, all four are active together, and QB-QRack-750 and QB-COMPLETE, configured
+again after the manufacturing import, gave the same lines and attributes as before it
+[Measured: 2026-12-25, 264, scratch]. There are no import, export, activation, deactivation, or compatibility
 steps for retired models, and no task of their own for the manufacturing ones: the generic
 tasks below take their directories.
 
@@ -86,15 +88,22 @@ cci task run validate_cml \
 ExpressionSetDefinitionVersion.csv against that directory's own ESC rows. Missing,
 extra, or misnamed blobs and missing/empty required CSVs are errors. Each data
 set's models are validated before the first of them is imported. Require zero
-errors; annotation warnings can be compared with the retained-model baseline.
+errors, and compare the warnings with the shipped models' [Measured: 2026-12-25, offline]:
+
+| Warnings | qb: 294 | mfg: 402 |
+|---|---:|---:|
+| Unsupported annotation, on an attribute, relation or rule | 292 | 382 |
+| Annotation expects true/false, on a relation | 0 | 16 |
+| Missing association for the cart-level type (`Quote`, `System`) or its relations | 2 | 4 |
 
 For standalone `.cml` files, explicitly pass `-o cml_dir <directory>` and optionally
 `-o data_dir <model-dataset>` for association checks. There is no default reference
 directory. These options do not replace shipped-blob validation.
 
 `validate_cml` does not read the catalog, so it can't see a value the model names and no
-picklist option stores. The engine compares an option's **Value**, not its Name or Code. For
-the manufacturing models, `python tests/test_mfg_model_values.py` checks the plan's file.
+picklist option stores, or an option its list lacks. The engine compares an option's
+**Value**, not its Name or Code. For the manufacturing models, `python tests/test_mfg_model_values.py`
+checks both against the plan's file.
 
 ## Import and activate
 

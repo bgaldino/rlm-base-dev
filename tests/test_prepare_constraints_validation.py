@@ -73,7 +73,13 @@ def shipped(shape):
     return found
 
 
+def folders(shape):
+    return {p.name for p in (REPO / ROOT / shape).iterdir() if p.is_dir()}
+
+
 qb_models, mfg_models = shipped("qb"), shipped("mfg")
+check("no other model folder is shipped for qb", folders("qb") == {"Server2", "QuantumBitBundle"}, repr(folders("qb")))
+check("no other model folder is shipped for mfg", folders("mfg") == {"genSet", "fuelCell"}, repr(folders("mfg")))
 check("only the two retained qb models are shipped",
       set(qb_models.values()) == {"Server2_V1", "QuantumBitBundle_V1"}, repr(qb_models))
 check("the two manufacturing models are shipped",
@@ -86,6 +92,10 @@ check("the manufacturing steps come last", mfg_steps == [n for n, _ in ordered][
 model_tasks = {"validate_cml", "import_cml", "manage_expression_sets"}
 check("no model step has another condition",
       [n for n, s in ordered if s.get("task") in model_tasks] == qb_steps + mfg_steps)
+dry = [n for n, s in ordered if "dry_run" in (s.get("options") or {})]
+check("no step is a dry run, which would write no model and still pass", dry == [], repr(dry))
+dry = [t for t in model_tasks if "dry_run" in (config["tasks"][t].get("options") or {})]
+check("no task these steps run is a dry run by default", dry == [], repr(dry))
 named = [n for n, s in ordered if "mfg" in str(s.get("when")) or "mfg" in str(s.get("options"))]
 check("with mfg off, no step names manufacturing data", named == mfg_steps, repr(named))
 
