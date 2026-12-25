@@ -34,12 +34,19 @@ AdvAccountForecastFact.csv               # 120 records
 
 ## What it loads
 
-One account forecast, `Acme Forecast`, on the forecast set `CategoryForecastSet`: 80 facts, for ten products in each of
-the eight quarters `FQ1 FY 2025` to `FQ4 FY 2026`.
+One account forecast, `Acme Forecast`, on the forecast set `CategoryForecastSet`: 120 facts, for ten products in each of
+the twelve quarters `FQ1 FY 2025` to `FQ4 FY 2027`.
 
 `insert_mfg_aaf_data` loads it. A build with the `mfg_aaf` flag runs that task after the
-[metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`, and the
-org needs fiscal periods with those eight labels.
+[metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`.
+
+**The figures for 2027** come from the same product and quarter of 2026. Account manager, opportunity and sales agreement
+are the 2026 value plus 5%, rounded to a whole number. The previous year's orders are 2026's orders. Orders are empty.
+
+**The dates are fixed.** The facts run out at the end of fiscal 2027.
+
+**The periods come with the org,** as its standard fiscal years; nothing in the build creates them. The one org checked had
+fiscal 2024 to 2030.
 
 **The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
 A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
@@ -47,14 +54,27 @@ A load changes no other field of it. If two accounts are named `Acme`, the task 
 **Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
 that the plan names. SFDMU alone would load those facts with a blank lookup.
 
-**Calculated amounts.** The org calculates `ForecastedRevenue` and `ForecastedQuantity` from the forecast set's formula on
-every save, whatever is sent, so the CSV carries the calculated values. `tests/test_aaf_tasks.py` checks them.
+## The forecasted revenue and quantity
+
+The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the org sets both itself.
+
+**Measured** on a finished scratch org (264, 2026-12-25):
+
+- The org sets both fields whenever a fact is saved, whatever value is sent.
+- Facts up to and including `FQ1 FY 2027` got the average of the account manager, opportunity and sales agreement figures.
+  Facts in the three later quarters got 0.
+- The forecast page shows all four quarters of 2027, with editable cells.
+
+**Inferred, not measured:** the org calculates up to one quarter after the current one, and that limit moves with the date.
+
+If so, a fact beyond the limit shows a forecast of 0 until someone saves it after the limit has reached its quarter.
+Reloading the plan does not do that: the load finds nothing to update, so it does not save the fact.
 
 ## Reloading
 
-A reload matches the partner on its name and each fact on its five-part key. It deletes nothing. Loaded four times into one
+A reload matches the partner on its name and each fact on its five-part key. It deletes nothing. Loaded repeatedly into one
 org, it kept every record and Id, left a partner and a fact made by hand untouched, and put an amount changed by hand back to
-the plan's value (264, 2026-12-25). The last load had nothing to update.
+the plan's value. Loaded again with nothing changed, it updated no record in any quarter (264, 2026-12-25).
 
 A partner of your own named `Acme Forecast` would be taken as the plan's.
 

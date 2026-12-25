@@ -9,7 +9,7 @@ The flow deploys the four folders one at a time, in this order:
 3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `Category` dimension, read from `ProductCategory`.
 4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
 
-`CategoryForecastSet` calculates the forecasted revenue and quantity of each fact as the average of the account manager, opportunity and sales agreement figures. The org applies that whenever a fact is saved, whatever value is sent [Measured: 2026-12-25, 264, ent-mfg harness build].
+`CategoryForecastSet` calculates the forecasted revenue and quantity of each fact as the average of the account manager, opportunity and sales agreement figures, for a limited range of quarters: facts further ahead get 0. [What was measured](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#the-forecasted-revenue-and-quantity).
 
 To see a forecast, open the Advanced Forecasts list (`/lightning/o/AdvAcctForecastSetPartner/list`), then a record.
 
