@@ -12,6 +12,8 @@ Rules, most of them broken before, none of which gives an error at deploy time:
   classes. Some losses are silent when the grant is missing: an order saved at a unit price of 0,
   a discounted quote's agreement saved at list price, entitlements saved without their
   contract. So the list is kept whole, at the level measured on an org.
+- A flow that creates a record or looks up a price takes the currency from the record it starts from,
+  as CURRENCY gives it. Without it the default currency of the user applies, with no error.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
   screen to go back to either, so that one has no footer.
@@ -137,13 +139,22 @@ AFTER_ROUTES = {
         "else: Open_new_Sales_Agreement)",
 }
 EDIT = {
-    "Contract": ("SalesAgreementId",),
+    "Contract": ("ContractTerm", "SalesAgreementId"),
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
     "Entitlement": ("EndDate", "ServiceContractId", "StartDate"),
     "Order": ("BillingAddress", "SalesAgreementId", "ShippingAddress"),
     "SalesAgreementProduct": ("IsActualsCalculationProduct", "SalesPrice"),
     "ServiceContract": ("AccountId", "BillingAddress", "ContactId", "Description", "EndDate",
                         "ShippingAddress", "StartDate"),
+}
+# Where each flow takes the currency of what it creates or looks up, once for each place.
+CURRENCY = {
+    "Create_Sales_Agreement_From_Quote": ["Get_Quote.CurrencyIsoCode"] * 2,
+    "Create_Work_Order_DRO": ["planSourceIdentifierId.CurrencyIsoCode"],
+    "Quote_to_ServiceContract": ["get_Quote_Details.CurrencyIsoCode"],
+    "RCA_Create_Quote_From_Contract": ["get_Contract_Details.CurrencyIsoCode"],
+    "Sales_Agreement_Order_Execution": ["get_Sales_Agreement_details.CurrencyIsoCode"],
+    "Service_Contract_Quoting": ["get_Running_User.DefaultCurrencyIsoCode"],
 }
 READ = {"Contract": ("SourceQuoteId",), "SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
 
@@ -245,6 +256,12 @@ def test_seller_field_access():
     for fields, level in ((EDIT, ("true", "true")), (READ, ("true", "false"))):
         for name in (f"{obj}.{f}" for obj, fs in fields.items() for f in fs):
             check(f"RLM_MFG_RCA grants {name} (readable, editable)", granted.get(name), level)
+
+
+def test_currency_is_carried():
+    for flow, root in load_flows().items():
+        used = [e.text for e in root.iter(NS + "elementReference") if (e.text or "").endswith("CurrencyIsoCode")]
+        check(f"{flow} takes the currency from the record it starts from", used, CURRENCY.get(flow, []))
 
 
 def test_step_error_screen():

@@ -220,10 +220,15 @@ private class RLM_MFG_QuoteLineGraphTest {
     @isTest
     static void quoteWithoutPriceBook_takesTheOneOfItsOpportunity() {
         Product2 product = productsOn(sellingModel('Graph Opportunity', 'OneTime', null, null), 1, true)[0];
+        Pricebook2 custom = new Pricebook2(Name = 'Graph Test Price Book', IsActive = true);
+        insert custom;
+        insert new PricebookEntry(Pricebook2Id = custom.Id, Product2Id = product.Id, UnitPrice = 90, IsActive = true,
+            ProductSellingModelId = [SELECT ProductSellingModelId FROM ProductSellingModelOption WHERE Product2Id = :product.Id].ProductSellingModelId);
         Quote quote = newQuote(null);
         update new Quote(Id = quote.Id, Pricebook2Id = null);
+        update new Opportunity(Id = quote.OpportunityId, Pricebook2Id = custom.Id);
         RLM_MFG_QuoteLineGraph.Result result = build(request(quote.Id, new List<Product2>{ product }));
-        Assert.areEqual(String.valueOf(Test.getStandardPricebookId()),
+        Assert.areEqual(String.valueOf(custom.Id),
             fieldsOf(result.graph.records[0]).get('Pricebook2Id'));
     }
 
