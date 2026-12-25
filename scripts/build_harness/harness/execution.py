@@ -24,30 +24,43 @@ def make_run_id() -> str:
     return f"run-{stamp}"
 
 
-# How long an interrupted command gets to clean up after itself before it is killed.
+# How long an interrupted command gets to clean up after itself before the next, harder signal.
 INTERRUPT_GRACE_SECONDS = 30.0
 
 
 @contextmanager
 def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[None]:
-    """Never leave the command running: let it finish its own cleanup, then re-raise.
+    """Wait for the command to finish its own cleanup, then re-raise.
 
     Leaving at once would remove the workspace, and tell the caller the build is over, while
     a step is still restoring files in the checkout (an SFDMU load puts back the export.json
-    that holds the org's token). Ctrl-C reaches the command as well as the harness; any other
-    error, such as a failed print to a closed terminal, does not, so the command is told.
+    that holds the org's token).
+
+    A terminal's Ctrl-C reaches the command as well as the harness, and a second signal could cut
+    its cleanup short, so on an interrupt the command first gets a grace period undisturbed. An
+    interrupt sent to the harness alone (``kill -INT <pid>``) looks the same from here, so the
+    command hears of that one only after the grace period; it then gets a second one before it is
+    killed. Any other error, such as a failed print to a closed terminal, never reached the
+    command, so it is told at once.
+
+    Only the command itself is signalled and waited for. A process it started can outlive it.
     """
     try:
         yield
     except BaseException as error:
-        if not isinstance(error, KeyboardInterrupt) and process.poll() is None:
+        told = not isinstance(error, KeyboardInterrupt)
+        if told:
             process.send_signal(signal.SIGINT)
         deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
         while process.poll() is None:
             try:
                 process.wait(timeout=max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                process.kill()
+                if told:
+                    process.kill()
+                else:
+                    process.send_signal(signal.SIGINT)
+                    told = True
                 deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
             except KeyboardInterrupt:
                 pass  # Already stopping: a second Ctrl-C does not cut the wait short.

@@ -2,6 +2,11 @@
 #
 # build_pde_dev_r1.sh — Build a Partner Development Environment (PDE) org.
 #
+# READ FIRST: on 264 the default shape, tfid-pde, stops at step 3
+# (prepare_expression_sets), and again on resume. SHAPE=dev-r1 builds to the end,
+# with a different license baseline (a standard Developer Edition, not a Partner
+# Developer Edition). See skills/pde-org-build/SKILL.md.
+#
 # Runs a PDE profile (scripts/build_harness/scenarios.json) through the build
 # harness: a new 30-day scratch org from the `tfid-pde` or `dev-r1` shape, built by
 # prepare_rlm_org with pde=true and billing_ui=false. The harness applies those

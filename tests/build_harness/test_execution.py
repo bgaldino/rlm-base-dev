@@ -14,6 +14,7 @@ from threading import Event, Timer
 import pytest
 
 from scripts.build_harness.harness.execution import (
+    INTERRUPT_GRACE_SECONDS,
     ORG_PROBE_TIMEOUT_SECONDS,
     make_run_id,
     probe_org,
@@ -130,16 +131,53 @@ def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path) -
     assert marker.exists()
 
 
+def test_an_interrupt_that_reached_only_the_harness_is_passed_on(tmp_path) -> None:
+    """``kill -INT <harness pid>``: nothing told the command, which holds a token it must take out."""
+    plan = tmp_path / "export.json"
+    plan.write_text("clean", encoding="utf-8")
+    command = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        f"open({str(plan)!r}, 'w').write('token')\n"
+        "print('ready', flush=True)\n"
+        f"try:\n    time.sleep(60)\nfinally:\n    time.sleep(0.3); open({str(plan)!r}, 'w').write('clean')\n"
+    )
+    harness = (
+        "import signal, sys\nfrom pathlib import Path\n"
+        "from scripts.build_harness.harness import execution\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        "execution.INTERRUPT_GRACE_SECONDS = 2.0\n"
+        f"execution.run_command_stream([sys.executable, '-c', {command!r}], cwd=Path('.'),\n"
+        "                             on_line=lambda line: print(line, flush=True))\n"
+    )
+    process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert process.stdout is not None
+    assert process.stdout.readline() == "ready\n"
+    assert plan.read_text(encoding="utf-8") == "token"
+    process.send_signal(signal.SIGINT)
+    _, errors = process.communicate(timeout=30)
+    assert "KeyboardInterrupt" in errors
+    assert plan.read_text(encoding="utf-8") == "clean"
+
+
 def test_an_interrupted_command_that_does_not_stop_is_killed(tmp_path, monkeypatch) -> None:
+    """Killed, not terminated: a command that ignores every signal it can must not outlast the harness."""
     monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.2)
-    started = time.monotonic()
+    marker = tmp_path / "outlasted"
+    script = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_IGN); signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"print('ready', flush=True); time.sleep(5); open({str(marker)!r}, 'w').close()\n"
+    )
     with pytest.raises(KeyboardInterrupt):
-        run_command_stream(
-            [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(60)"],
-            cwd=tmp_path,
-            on_line=_interrupt_once_ready,
-        )
-    assert time.monotonic() - started < 30
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
+    assert not marker.exists()
+
+
+def test_the_grace_period_is_the_documented_one() -> None:
+    """Long enough for a data load to restore its plan, short enough to wait for. The guide says 30."""
+    assert INTERRUPT_GRACE_SECONDS == 30
 
 
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:

@@ -156,7 +156,7 @@ toolchain (`build`). If you work in an org somebody else built, start from
 | Change an org you already have | Run single flows and tasks, and choose feature flags | [CCI orchestration](../../skills/cci-orchestration/SKILL.md) |
 | Layer a customer-specific pack on a base build | Define or run a private overlay pack: manifest, loader behavior, resume and rerun checks | [Overlay pack](../../skills/overlay-pack/SKILL.md) |
 | Operate a built org from a runner with no checkout | Produce paste-ready anonymous Apex (refresh decision tables, set the default app, enable Einstein and Agentforce settings) | [Headless org operations](../../skills/headless-org-operations/SKILL.md) |
-| Build a partner development org | Build it through the harness with its build-only flags, resume it if it stops, and check the checkout is left clean | [PDE org build](../../skills/pde-org-build/SKILL.md) |
+| Build a partner development org | Choose the shape first: on 264 the default one stops at step 3. Then build it through the harness with its build-only flags, resume it if it stops, and check the checkout is left clean | [PDE org build](../../skills/pde-org-build/SKILL.md) |
 | Connect an agent to an org through MCP | Stand up and inspect the MCP servers and client login | [MCP integration](../../skills/mcp-integration/SKILL.md) |
 | Add a feature or metadata | Place it in the right directory and order | [Repository integration](../../skills/repo-integration/SKILL.md) |
 | Pull UX changes made in an org back into source | Capture, review and apply drift | [UX assembly and retrieve](../../skills/repo-integration/references/ux-assembly-retrieve.md) |

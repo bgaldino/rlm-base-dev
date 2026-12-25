@@ -110,7 +110,7 @@
         "billing_ui": false
       },
       "tested": null,
-      "notes": "Partner Development Environment, without the custom billing components. Build it with scripts/build_pde_dev_r1.sh, which keeps the org and reverts the files the build regenerates. Needs a dev hub that can create orgs from the shape's template."
+      "notes": "On 264 a build stops at step 3 (prepare_expression_sets); pde-dev-r1 builds to the end, with a different license baseline. Partner Development Environment, without the custom billing components. Build it with scripts/build_pde_dev_r1.sh, which keeps the org and reverts the files the build regenerates. Needs a dev hub that can create orgs from the shape's template."
     },
     {
       "scenario_id": "pde-dev-r1",
