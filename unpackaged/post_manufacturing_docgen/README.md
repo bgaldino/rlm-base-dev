@@ -19,11 +19,12 @@ After you change a `.dt` file, deploy and activate again: the deploy makes a new
 ## What the price contract prints
 
 - **Dates.** The contract's start date is the "Effective Date" and its end date the "Expiration Date".
+- **Row dates.** "Start Date" and "End Date" in the price table come from each `ContractItemPrice` row, so a product with one row per year shows which price holds when. The platform fills an empty row end date with the contract's end date; only on a contract with no end date does a row have none, and the cell is then blank. The row fields hold a time too, and the table prints the day in GMT: an end of 11:59 PM in Los Angeles prints as the next day [Measured: 2026-12-25, 264, scratch org].
 - **Discounts.** A percent discount prints as `15%` and an amount discount as `$25.50`. `getContract` reads each price row again, once per `DiscountType`, so that each kind gets its own format. The platform refuses a discount value without a `DiscountType` [Measured: 2026-12-25, 264, scratch org].
 - **Unit price.** "Contracted Unit Price ($)" is blank on a discount row, because such a row [carries no `Price`](../../docs/guides/contract-pricing.md#what-a-contract-can-carry). The template computes no price.
 - **Currency.** Amounts print with a dollar sign whatever the contract's currency, as in the shared quote templates.
 - **Product name.** It is looked up on `Product2`. A price row for a product category prints a blank name. Pricing in this repo [does not use such rows](../../docs/guides/contract-pricing.md#known-limits).
-- **Not printed.** A row's own start and end dates, its selling model and its volume tiers. A contract with one row per year, or per selling model, therefore shows the same product several times with nothing to tell the rows apart, and a row priced only by tiers shows a name and no value.
+- **Not printed.** A row's selling model and its volume tiers. A product priced for two selling models therefore shows two rows with nothing to tell them apart, and a row priced only by tiers shows a name and dates and no value.
 
 The contract text is sample text, including the twelve-month warranty (8.1) and Delaware as the governing state (11.1). Replace it before real use.
 

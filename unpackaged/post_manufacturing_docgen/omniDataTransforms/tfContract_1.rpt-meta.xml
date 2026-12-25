@@ -11,15 +11,15 @@
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
   &quot;Country&quot; : &quot;USA&quot;,
   &quot;Items&quot; : [ {
-    &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
     &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
-    &quot;EndDate&quot; : &quot;10/28/2026&quot;
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
   }, {
-    &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
     &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
-    &quot;EndDate&quot; : &quot;10/28/2026&quot;
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
   &quot;EndDate&quot; : &quot;10/28/2026&quot;,
@@ -32,15 +32,15 @@
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
   &quot;Country&quot; : &quot;USA&quot;,
   &quot;Items&quot; : [ {
-    &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
     &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
-    &quot;EndDate&quot; : &quot;10/28/2026&quot;
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
   }, {
-    &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
     &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
-    &quot;EndDate&quot; : &quot;10/28/2026&quot;
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
   &quot;EndDate&quot; : &quot;10/28/2026&quot;,
@@ -69,12 +69,12 @@
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
         <globalKey>8028f33b-271c-405a-8dd4-81251ead1896</globalKey>
-        <inputFieldName>Items:EndDate</inputFieldName>
+        <inputFieldName>Items:ItemEndDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>tfContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>Items:EndDate</outputFieldName>
+        <outputFieldName>Items:ItemEndDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <upsertKey>false</upsertKey>
@@ -211,12 +211,12 @@
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
         <globalKey>8c562bb4-e86e-4787-b05a-071eb423364f</globalKey>
-        <inputFieldName>Items:StartDate</inputFieldName>
+        <inputFieldName>Items:ItemStartDate</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
         <linkedObjectSequence>0.0</linkedObjectSequence>
         <name>tfContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>Items:StartDate</outputFieldName>
+        <outputFieldName>Items:ItemStartDate</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <upsertKey>false</upsertKey>
@@ -259,15 +259,15 @@
   &quot;Street&quot; : &quot;10 Main Rd.&quot;,
   &quot;Country&quot; : &quot;USA&quot;,
   &quot;Items&quot; : [ {
-    &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
     &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
-    &quot;EndDate&quot; : &quot;10/28/2026&quot;
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
   }, {
-    &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
     &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
     &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
-    &quot;EndDate&quot; : &quot;10/28/2026&quot;
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
   } ],
   &quot;City&quot; : &quot;New York&quot;,
   &quot;EndDate&quot; : &quot;10/28/2026&quot;,
