@@ -8,17 +8,18 @@ reads the source of every `.py` file under each skill's `scripts/` folder and ru
 in `_shared/` and hidden files are left out.
 
 Every file:
-  org-option     has no option that begins with `--org`; the org option is `--target-org`. `--organization` is
-                 refused too, because argparse would take `--org` as short for it. No exception is allowed
+  org-option     has no argument's name or dest that begins with org, whatever its dashes or case; the org option
+                 is `--target-org`. `--organization` is refused too, because argparse would take `--org` as short
+                 for it. `--source-org` is allowed
   token-option   has no option whose last word is token, session, session id or sid
   option-names   calls `add_argument` directly, with the option's names and its `dest` as plain text, so that
-                 the two rules above can read them. They read a `dest` as if it were an option's name
+                 the two rules above can read them. A `dest` is refused as an option's name is
 
 A file directly in `scripts/`:
   path-lines     has the two path lines before it imports a helper, and also when a script imports a module of
                  its own skill, because that module may import a helper
-  main           has an `if __name__ == "__main__":` block, or is imported by another file of its skill. An
-                 `__init__.py` needs neither
+  main           has an `if __name__ == "__main__":` block, or is imported by another file in its skill's
+                 `scripts/`. An `__init__.py` needs neither
 
 A script, which is a file with an `if __name__ == "__main__":` block or an `ArgumentParser`, or a `__main__.py`:
   help           prints its docstring: `ArgumentParser(description=__doc__, ...)`, or `epilog=__doc__`
@@ -30,10 +31,11 @@ A script, which is a file with an `if __name__ == "__main__":` block or an `Argu
   exit-codes     has a line in its docstring that starts with "Exit" or "Exits". The first such line and the
                  lines below it, up to the first blank line, name at least 0 and 2, as numbers
   preview        has `--dry-run`, `--preview`, `--confirm` or `--execute`, if it writes or deletes
-  destructive    if it deletes: the skill has `destructive: "true"`, and its DO NOT section names the script
+  destructive    if it deletes: the skill has `destructive: "true"`, and its DO NOT section names the script,
+                 outside a code block
 
-A file that breaks a rule on purpose, or did when it came into the skill, has a line in EXCEPTIONS with the
-reason. A line that is no longer needed is a finding too.
+The rules read the options that the file itself defines. When a script's `--target-org` is in another module of
+its package, org-access refuses every access line but `none`; the PR that moves such a script settles it.
 
 What this does not check, and a reviewer has to:
 
@@ -45,14 +47,16 @@ What this does not check, and a reviewer has to:
 - An option defined by anything but a direct `add_argument` call: one that a helper adds,
   `getattr(p, "add_argument")("--org")`, `add_option("--org")` of `optparse`, a `dest` inside `**settings`, or
   `--org` read from `sys.argv` by hand.
+- A positional argument named `token` or `session_id`.
 - Whether a package that `python -m` starts finds its helpers; scripts that are not Python.
 
 What a script may import is the job of `sync_skill_copies.py`, and `scripts.<helper>` that of
 `check_helper_imports.py`.
 
-Exit 0 when clean, 1 on any finding, 2 when it cannot run: a script that does not parse, a symbolic link, or,
-for a script that writes, deletes or may delete, a SKILL.md whose metadata cannot be read. A script may delete
-when it has `--target-org` and no valid access line.
+Exit 0 when clean, 1 on any finding, 2 when it cannot run: an argument, no `skills/` folder, a `scripts` that is
+not a folder, a script that does not parse, a symbolic link, or, for a script that writes, deletes or may
+delete, a SKILL.md whose metadata cannot be read. A script may delete when it has `--target-org` and no valid
+access line.
 """
 from __future__ import annotations
 
@@ -65,23 +69,6 @@ from generate_skill_manifest import _content_lines, skill_metadata
 from sync_skill_copies import SHARED, CopyError, files_in, imported, parsed, script_folders
 
 REPO = Path(__file__).resolve().parents[2]
-#: (file, rule): why the file may break it, and what takes the line out. The scripts below were in their skills
-#: before the contract. A follow-up change that brings them up to it removes every line; each says how.
-EXCEPTIONS = {
-    ("skills/implementation-planning/scripts/ledger.py", "exit-codes"):
-        "ends with 1 for bad input too; that becomes 2, and the docstring lists the codes",
-    ("skills/implementation-planning/scripts/ledger.py", "org-access"): "no line yet; the docstring gets it",
-    ("skills/implementation-planning/scripts/org_truth.py", "help"):
-        "--help prints the first line only; it will print the whole docstring",
-    ("skills/implementation-planning/scripts/org_truth.py", "org-access"): "no line yet; the docstring gets it",
-    ("skills/implementation-planning/scripts/org_truth.py", "preview"): "only reads; the access line will say so",
-    ("skills/implementation-planning/scripts/org_truth.py", "destructive"): "only reads; the access line will say so",
-    ("skills/setup-tiers/scripts/detect_doors.py", "help"): "has no parser; it gets one that takes no arguments",
-    ("skills/setup-tiers/scripts/detect_doors.py", "exit-codes"):
-        "exits 0 for an unknown argument too; the parser makes that 2, and the docstring lists the codes",
-    ("skills/setup-tiers/scripts/detect_doors.py", "org-access"): "no line yet; the docstring gets it",
-}
-NO_EXCEPTION = {"org-option"}
 PATH_LINES = [ast.dump(line) for line in ast.parse(
     'HERE = Path(__file__).resolve().parent\nsys.path[:0] = [str(HERE), str(HERE / "_shared")]\n').body]
 TOKEN_OPTION = re.compile(r"-+(.*[-_])?(\w*token|session[-_]?(id)?|sid)", re.I)
@@ -130,7 +117,7 @@ def script_findings(path, tree, options, skill_md):
     else:
         access = access[0]
     if (access == "none") == ("--target-org" in options):
-        yield "org-access", (f"the docstring says `Org access: {access}`, and the script has "
+        yield "org-access", (f"the docstring says `Org access: {access}`, and this file defines "
                              f"{'a' if access == 'none' else 'no'} --target-org option")
     if access in ("none", "reads"):
         return
@@ -150,7 +137,7 @@ def script_findings(path, tree, options, skill_md):
             named |= section == "DO NOT" and bool(re.search(rf"(?<![\w.-]){re.escape(path.name)}(?!\w)", line.text))
         if "destructive" not in meta or not named:
             yield "destructive", (f'it {access}, so its SKILL.md needs destructive: "true" in the metadata and the '
-                                  f"name {path.name} in the DO NOT section")
+                                  f"name {path.name} in the DO NOT section, outside a code block")
 
 
 def file_findings(path, tree, skill, own, helpers, imports):
@@ -160,8 +147,8 @@ def file_findings(path, tree, skill, own, helpers, imports):
     options = [text(arg) for n in defined for arg in n.args]
     dests = [text(k.value) for n in defined for k in n.keywords if k.arg == "dest"]
     names = options + [dest and "--" + dest for dest in dests]
-    if any((name or "").startswith("--org") for name in names):
-        yield "org-option", ("it has an option or a dest that begins with org; the org option is --target-org. "
+    if any((name or "").lstrip("-").lower().startswith("org") for name in names):
+        yield "org-option", ("it has an argument or a dest that begins with org; the org option is --target-org. "
                              "Rename it and change every caller")
     if any(TOKEN_OPTION.fullmatch(name or "") for name in names):
         yield "token-option", "it takes an access token or session id; use --target-org"
@@ -175,16 +162,16 @@ def file_findings(path, tree, skill, own, helpers, imports):
             yield "path-lines", "it imports a helper or a module of its skill without the two path lines before it"
         if not main and path.name != "__init__.py" and not any(
                 path.stem in modules for file, modules in imports.items() if file != path):
-            yield "main", ('it has no `if __name__ == "__main__":` block, and no other file of its skill imports it; '
+            yield "main", ('it has no `if __name__ == "__main__":` block, and no other file in its skill\'s scripts/ imports it; '
                            "a skill's tests go in its tests/ folder")
     if main or path.name == "__main__.py" or any(called(n).endswith("ArgumentParser") for n in calls):
         yield from script_findings(path, tree, options, skill / "SKILL.md")
 
 
-def findings(root, exceptions):
+def findings(root):
     """(number of files, one line of text per finding)."""
     helpers = {p.stem for p in (root / "scripts").glob("*.py")}
-    count, used, out = 0, set(), []
+    count, out = 0, []
     for scripts in script_folders(root):
         own = [p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED]
         trees = {p: parsed(p) for p in own}
@@ -192,22 +179,17 @@ def findings(root, exceptions):
         count += len(own)
         for path, tree in trees.items():
             rel = path.relative_to(root).as_posix()
-            for rule, message in file_findings(path, tree, scripts.parent, own, helpers, imports):
-                if (rel, rule) in exceptions and rule not in NO_EXCEPTION:
-                    used.add((rel, rule))
-                else:
-                    out.append(f"{rel}: {rule}: {message}")
-    out += [f"{rel}: {rule}: its line in EXCEPTIONS is not needed or not allowed; remove it"
-            for rel, rule in sorted(set(exceptions) - used)]
+            out += [f"{rel}: {rule}: {message}"
+                    for rule, message in file_findings(path, tree, scripts.parent, own, helpers, imports)]
     return count, out
 
 
-def main(argv, root=REPO, exceptions=None):
+def main(argv, root=REPO):
     if argv:
         print("usage: check_script_contract.py", file=sys.stderr)
         return 2
     try:
-        count, problems = findings(Path(root).resolve(), EXCEPTIONS if exceptions is None else exceptions)
+        count, problems = findings(Path(root).resolve())
     except (CopyError, OSError) as exc:
         print(f"check_script_contract: {exc}", file=sys.stderr)
         return 2

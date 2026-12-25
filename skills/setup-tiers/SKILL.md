@@ -47,7 +47,7 @@ anything.
    open. The tool names can change in a later release; the current ones are in
    `mcp-integration/references/salesforce-mcp-server.md`.
 3. **The script runs only `sf org list --json --skip-connection-status` and `cci version`**,
-   takes no arguments and always exits 0.
+   takes no arguments and exits 0 whatever it finds (2 for a wrong argument).
 4. **Report doors, then skills.** Name the open doors, then say which skills are fully
    usable, usable in part, or out of reach.
 5. **Read a skill's need from the Needs line under its title** in that skill's own
@@ -237,7 +237,7 @@ tools and never starts a real process: no tools, `sf` with an empty list (unconf
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
 search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (workstation still open, build `partly`), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
-clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
+clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and that an argument runs nothing. It also checks that the script imports only the standard library
 and has no install or login argument.
 
 Review checks before you answer: you ran only the hand checks or the script, you took no

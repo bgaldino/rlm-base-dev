@@ -2,9 +2,9 @@
 """Verification ledger: how a build affirms or refutes its plan's predictions.
 
 Part of the implementation-planning skill (SKILL.md step 9). Standard library only.
-Run from the folder that holds the plan, by the script's full path in the Foundations clone
-(skills/implementation-planning/scripts/ledger.py). The ledger defaults to
-verification/ledger.json under that folder; --ledger PATH (before the command) moves it:
+Run from the folder that holds the plan, by the script's full path. The ledger goes to
+verification/ledger.json under the folder the script is started from, with its reports beside
+it; --ledger PATH (before the command) names another place:
 
     python3 ledger.py [--ledger PATH] init --plan plan-as-approved.md [--blind <blind plan>] [--intake D1-D6] [--owner D7,D8] [--rebuild]
     python3 ledger.py record <ID> <outcome> "<evidence>" [--path "<what was built>"] [--skill "<file: claim>"]
@@ -45,6 +45,14 @@ judgments.json: {"<truth key>": {"label": "...", "where": "<plan section or ID>"
 score writes regen-scores.md next to the ledger, one section per label, with the
 measured plan's own baseline (affirmed = hit, modified or refuted = miss,
 inconclusive = hedged) beside the regeneration.
+
+Org access: none.
+
+Exit 0 when done; 2 for bad input: a wrong argument or id, no ledger yet, a plan without its
+tables, judgments in the wrong form, or a file that is missing, unreadable or not JSON where
+it has to be. These end in a traceback and exit 1: a file that cannot be written, a ledger
+in a folder that may not be entered, and a file this script wrote that was edited into
+something it cannot use (JSON of another shape, a regen-scores.md it cannot read).
 """
 import argparse
 import json
@@ -58,11 +66,17 @@ KINDS = ("rule", "decision", "spike")
 LABELS = ("Repo (inferred)", "Build (custom)", "Repo", "Snapshot", "Live")
 
 
+def refuse(message):
+    """Bad input: say what is wrong and exit 2."""
+    print(message, file=sys.stderr)
+    sys.exit(2)
+
+
 def read_text(path):
     try:
         return Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
-        sys.exit(f"{path}: cannot read ({e})")
+        refuse(f"{path}: cannot read ({e})")
 
 
 def cells(line):
@@ -172,7 +186,7 @@ def items(text, name):
             if kind == "spike":
                 print(f"warning: {msg}", file=sys.stderr)
             else:
-                sys.exit(f"error: {msg}")
+                refuse(f"error: {msg}")
     return found
 
 
@@ -184,7 +198,7 @@ def id_set(spec):
         if m:
             prefix, lo, hi = m.group(1), int(m.group(2)), int(m.group(3))
             if lo > hi:
-                sys.exit(f"reversed range {part!r}; write the lower id first")
+                refuse(f"reversed range {part!r}; write the lower id first")
             width = len(m.group(2)) if m.group(2).startswith("0") else 0
             out |= {f"{prefix}{n:0{width}d}" for n in range(lo, hi + 1)}
         else:
@@ -202,7 +216,7 @@ def read_json(path):
     try:
         return json.loads(read_text(path))
     except ValueError as e:
-        sys.exit(f"{path}: not valid JSON ({e}); restore it from a backup or version control")
+        refuse(f"{path}: not valid JSON ({e}); restore it from a backup or version control")
 
 
 def write_text(path, text):
@@ -214,7 +228,7 @@ def write_text(path, text):
 
 def load(path):
     if not path.exists():
-        sys.exit(f"no ledger at {path}; run init first")
+        refuse(f"no ledger at {path}; run init first")
     return read_json(path)
 
 
@@ -242,7 +256,7 @@ def init(args):
     meta = old.get("meta", {})
     intake, owner = id_set(args.intake), id_set(args.owner)
     if intake & owner:
-        sys.exit(f"error: in both --intake and --owner: {', '.join(sorted(intake & owner))}")
+        refuse(f"error: in both --intake and --owner: {', '.join(sorted(intake & owner))}")
     ledger_dir = ledger_path.resolve().parent
     if args.blind:
         blind_file = Path(args.blind).resolve()
@@ -251,7 +265,7 @@ def init(args):
         blind_path = meta.get("blind")
         blind_file = ledger_dir / blind_path if blind_path else None
         if blind_file and not blind_file.exists():
-            sys.exit(f"remembered blind plan {blind_file} not found; pass --blind")
+            refuse(f"remembered blind plan {blind_file} not found; pass --blind")
     plan = items(read_text(args.plan), args.plan)
     blind = items(read_text(blind_file), str(blind_file)) if blind_file else None
     known = set(plan["decision"]) | {v["id"] for v in old["items"].values() if v["kind"] == "decision"
@@ -329,8 +343,8 @@ def find(ledger, iid):
     if len(keys) == 1:
         return keys[0]
     if keys:
-        sys.exit(f"{iid} is ambiguous: use one of {keys}")
-    sys.exit(f"unknown id {iid}")
+        refuse(f"{iid} is ambiguous: use one of {keys}")
+    refuse(f"unknown id {iid}")
 
 
 def record(args):
@@ -429,17 +443,17 @@ def score(args):
     ledger_path = Path(args.ledger)
     truth_path = ledger_path.with_name("truth.json")
     if not truth_path.exists():
-        sys.exit(f"no truth file at {truth_path}; run truth first")
+        refuse(f"no truth file at {truth_path}; run truth first")
     tr = read_json(truth_path)
     judged = read_json(args.judgments)
     if not isinstance(judged, dict):
-        sys.exit(f"{args.judgments}: expected a JSON object of {{truth key: {{label, where, why}}}}")
+        refuse(f"{args.judgments}: expected a JSON object of {{truth key: {{label, where, why}}}}")
     missing, extra = sorted(set(tr) - set(judged)), sorted(set(judged) - set(tr))
     if missing or extra:
-        sys.exit(f"judgments must cover exactly the measured items; missing {missing}, extra {extra}")
+        refuse(f"judgments must cover exactly the measured items; missing {missing}, extra {extra}")
     bad = sorted(k for k, j in judged.items() if not isinstance(j, dict) or j.get("label") not in JUDGE_LABELS)
     if bad:
-        sys.exit(f"bad labels for {bad}; use one of {JUDGE_LABELS}")
+        refuse(f"bad labels for {bad}; use one of {JUDGE_LABELS}")
 
     def tally(label_of):
         return {lab: sum(1 for k in tr if label_of(k) == lab) for lab in JUDGE_LABELS}

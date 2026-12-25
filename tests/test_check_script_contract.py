@@ -4,7 +4,9 @@ Each case builds a small repository with one skill in a temporary folder, change
 
 Run: python tests/test_check_script_contract.py   (stdlib only; no org, no network)
 """
+import ast
 import contextlib
+import inspect
 import io
 import re
 import subprocess
@@ -82,11 +84,11 @@ def toy(files=()):
         yield Path(tmp)
 
 
-def run(root, *args, exceptions=()):
+def run(root, *args):
     """(exit code, {(file, rule)} found, everything printed) for the repository at `root`."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-        code = lint.main(list(args), root=root, exceptions=dict(exceptions))
+        code = lint.main(list(args), root=root)
     return code, {tuple(l.split(": ")[:2]) for l in out.getvalue().splitlines() if l.startswith("skills/")}, out.getvalue()
 
 
@@ -117,6 +119,8 @@ def test_what_passes():
         ("a module with another if at the top", {KIT: "def run():\n    pass\n\n\nif x:\n    y = 1\n"}),
         ("a script that imports only the standard library and an installed package, without the path lines", {
             TOOL: READS.replace(LINES, "").replace("from kit.core import run\nfrom toy_errors import ToyError\n", "import requests\n")}),
+        ("a module beside the script that only a module of a package imports", {
+            "skills/toy/scripts/beside.py": "x = 1\n", KIT: "import beside\n\n\ndef run():\n    pass\n"}),
         ("a module beside the script that the script imports", {
             "skills/toy/scripts/beside.py": "x = 1\n", TOOL: changed("from kit.core", "import beside\nfrom kit.core")}),
         ("other words in an option that hold token or org", {TOOL: changed('"toy"', '"--tokens", "--my-org", "--tokenizer"')}),
@@ -126,7 +130,8 @@ def test_what_passes():
             TOOL: changed("access: deletes.", "access: writes.\nReads back what it wrote.")}),
         ("a script named under a smaller heading in the DO NOT section", {
             "skills/toy/SKILL.md": changed("## DO NOT\n", "## DO NOT\n\n### Purge\n", SKILL)}),
-        ("a dest that names nothing the rules refuse", {TOOL: changed('"toy"', '"--toy", dest="target_org"')}),
+        *((f"{name} beside --target-org", {TOOL: changed('"toy"', f'"{name}"')}) for name in ("--source-org", "--target-orgs")),
+        *((f"the dest {dest}", {TOOL: changed('"toy"', f'"--toy", dest="{dest}"')}) for dest in ("source_org", "target_org")),
         ("the exit codes in a list right below the line", {
             TOOL: changed("Exit 0 when done, 1 when a toy stays,\n2 for", "Exit codes:\n  0  done\n  2  for")}),
         ("an __init__.py that nothing imports", {"skills/toy/scripts/__init__.py": ""}),
@@ -151,6 +156,9 @@ def test_what_is_found():
         # argparse takes `--org x` as short for each of these three, so the old name would go on working.
         *((f"an {name} option", "org-option", {TOOL: changed('"toy"', f'"{name}"')}) for name in (
             "--organization", "--orgname", "--org-alias")),
+        *((f"{label}, {name}", "org-option", {TOOL: changed('"toy"', f'"{name}"')}) for label, name in (
+            ("a single dash", "-org"), ("capital letters", "--ORG"), ("a positional argument", "org"))),
+        ("a dest in capital letters", "org-option", {TOOL: changed('"toy"', '"-o", dest="ORG"')}),
         ("-o with the dest org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org"')}),
         ("a dest that begins with org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org_alias"')}),
         ("a dest that names a token", "token-option", {TOOL: changed('"toy"', '"--key", dest="access_token"')}),
@@ -224,12 +232,12 @@ def test_what_is_found():
             code, found, out = run(root)
             where = next(path for path in files if path != meta) if set(files) - {meta} else TOOL
             check(f"found: {label}", code == 1 and found == {(where, rule)}, out)
-    for text, words in ((changed("access: reads", "access: none", READS), "none`, and the script has a --target-org"),
-                        (changed("--target-org", "--target", READS), "reads`, and the script has no --target-org")):
+    for text, words in ((changed("access: reads", "access: none", READS), "none`, and this file defines a --target-org"),
+                        (changed("--target-org", "--target", READS), "reads`, and this file defines no --target-org")):
         with toy({TOOL: text}) as root:
             check(f"the finding says: {words}", words in run(root)[2], run(root)[2])
     for name, text in (("cli.py", 'if __name__ == "__main__":\n    pass\n'), ("__main__.py", "run()\n"),
-                       ("purge.py", "p = ArgumentParser()\n")):
+                       ("purge.py", "p = ArgumentParser()\n"), ("own.py", "p = OwnArgumentParser()\n")):
         with toy({f"skills/toy/scripts/kit/{name}": text}) as root:
             check(f"{name} in a package folder has to meet the rules for scripts", run(root)[1] == {
                 (f"skills/toy/scripts/kit/{name}", rule) for rule in ("help", "exit-codes", "org-access")})
@@ -240,30 +248,34 @@ def test_what_is_found():
         _, _, out = run(root)
         check("a script without an access line gets one finding for it, with the four forms", out.count("org-access") == 1
               and all(f"`Org access: {word}.`" in out for word in ("none", "reads", "writes", "deletes")), out)
-        code, found, out = run(root, exceptions={(TOOL, "org-access"): "why"})
-        check("without an access line, an exception for it leaves the rules for a script that deletes",
-              code == 1 and found == {(TOOL, "preview"), (TOOL, "destructive")} and "may delete" in out, out)
+        code, found, out = run(root)
+        check("a script without an access line also has to meet the rules for a script that deletes", code == 1 and found == {
+            (TOOL, "org-access"), (TOOL, "preview"), (TOOL, "destructive")} and "may delete" in out, out)
 
 
-def test_exceptions():
-    org = {TOOL: changed('"-t", "--target-org"', '"--org", "--target-org"')}
-    with toy({TOOL: changed("Exit 0", "Ends 0")}) as root:
-        code, _, out = run(root, exceptions={(TOOL, "exit-codes"): "why"})
-        check("an exception lets its rule pass for its file", code == 0, out)
-        check("an exception for another rule does not", run(root, exceptions={(TOOL, "help"): "why"})[1] == {
-            (TOOL, "exit-codes"), (TOOL, "help")})
-        check("an exception for another file does not", run(root, exceptions={(KIT, "exit-codes"): "why"})[1] == {
-            (TOOL, "exit-codes"), (KIT, "exit-codes")})
-    with toy() as root:
-        code, _, out = run(root, exceptions={(TOOL, "exit-codes"): "why"})
-        check("an exception that is not needed is a finding", code == 1 and "remove it" in out, out)
-        code, _, out = run(root, exceptions={("skills/toy/scripts/gone.py", "help"): "why"})
-        check("an exception for a file that is gone is a finding", code == 1 and "gone.py: help" in out, out)
-    with toy(org) as root:
-        code, _, out = run(root, exceptions={(TOOL, "org-option"): "why"})
-        check("no exception is allowed for --org", code == 1 and out.count(f"{TOOL}: org-option") == 2, out)
-    check("every exception gives a reason", all(isinstance(why, str) and why for why in lint.EXCEPTIONS.values()))
-    check("this repository has no exception for --org", not any(rule == "org-option" for _, rule in lint.EXCEPTIONS))
+def test_no_rule_can_be_switched_off():
+    check("the lint takes the arguments and the folder, and nothing else",
+          [list(inspect.signature(f).parameters) for f in (lint.main, lint.findings)] == [["argv", "root"], ["root"]])
+    check("it holds no list of exceptions", not [name for name in vars(lint) if "exception" in name.lower()])
+    for path in sorted(REPO.glob("skills/*/scripts/*.py")):
+        rel = path.relative_to(REPO).as_posix()
+        text = path.read_text(encoding="utf-8")
+        tree = ast.parse(text)
+        rest = text.splitlines(keepends=True)[tree.body[0].end_lineno if ast.get_docstring(tree) else 0:]
+        text = '"""Nothing."""\n' + "".join(rest).replace("__doc__", "None")
+        skill = f"skills/{rel.split('/')[1]}/SKILL.md"
+        with toy({rel: text + '\nparser.add_argument("--org", dest="token")\nparser.add_argument(NAME)\n'
+                  'if __name__ == "__main__":\n    pass\n',
+                  skill: (REPO / skill).read_text(encoding="utf-8")}) as root:
+            _, found, out = run(root)
+            check(f"broken on purpose, {path.name} has a finding for each rule", {(rel, rule) for rule in (
+                "help", "exit-codes", "org-access", "org-option", "token-option", "option-names")} <= found, out)
+
+
+def test_where_findings_go():
+    with toy({TOOL: changed("Exit 0", "Ends 0")}) as root, contextlib.redirect_stdout(io.StringIO()) as out:
+        lint.main([], root=root)
+    check("findings are printed to standard output", f"{TOOL}: exit-codes" in out.getvalue(), out.getvalue())
 
 
 def test_the_count():
@@ -291,6 +303,6 @@ def test_cannot_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=124)
+    harness = Harness("script contract", expected=131)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

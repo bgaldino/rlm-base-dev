@@ -5,6 +5,7 @@
 Builds a synthetic plan and blind plan shaped like the template, then checks every
 origin, recording, re-init and the scorecard, and that each refusal can happen.
 """
+import ast
 import importlib.util
 import json
 import shutil
@@ -181,7 +182,7 @@ class LedgerTest(unittest.TestCase):
         self.assertIn("At the end", items["decision:D3"]["blind_prediction"])
         (moved / "blind.md").unlink()
         p = run_moved()
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("pass --blind", p.stderr)
 
     def test_rebuild_drops_only_unrecorded_rows_gone_from_the_plan(self):
@@ -202,7 +203,7 @@ class LedgerTest(unittest.TestCase):
         items = self.ledger()
         self.assertEqual((items["rule:R-01"]["origin"], items["rule:R-02"]["origin"]), ("blind", "blind"))
         p = self.run_ledger("init", "--plan", "missing.md")
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("cannot read", p.stderr)
 
     def test_fenced_tables_are_not_read_as_rows(self):
@@ -247,7 +248,7 @@ class LedgerTest(unittest.TestCase):
     def test_missing_table_error_names_the_cause(self):
         (self.dir / "plan.md").write_text(PLAN.replace("| Rule | Decided by |", "| ID | Decided by |"), encoding="utf-8")
         p = self.run_ledger("init", "--plan", "plan.md")
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("starts with 'Rule'", p.stderr)
 
     def test_parser_edge_cases(self):
@@ -348,7 +349,7 @@ class LedgerTest(unittest.TestCase):
         origin = {k: v["origin"] for k, v in self.ledger().items()}
         self.assertEqual((origin["decision:D1"], origin["decision:D2"], origin["decision:D4"]),
                          ("intake", "intake", "owner"))
-        self.assertEqual(self.run_ledger("init", "--plan", "plan.md", "--intake", "D2-D1").returncode, 1)
+        self.assertEqual(self.run_ledger("init", "--plan", "plan.md", "--intake", "D2-D1").returncode, 2)
 
     def test_zero_padded_range(self):
         spec = importlib.util.spec_from_file_location("ledger", SCRIPT)
@@ -396,25 +397,25 @@ class LedgerTest(unittest.TestCase):
     def test_refusals(self):
         self.init()
         p = self.run_ledger("record", "R-99", "affirmed", "x")
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("unknown id R-99", p.stderr)
         p = self.run_ledger("init", "--plan", "plan.md", "--intake", "D1-D2", "--owner", "D2")
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("in both --intake and --owner: D2", p.stderr)
-        self.assertNotEqual(self.run_ledger("record", "R-01", "pending", "x").returncode, 0)
+        self.assertEqual(self.run_ledger("record", "R-01", "pending", "x").returncode, 2)
         path = self.dir / "verification/ledger.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["items"]["spike:D2"] = dict(data["items"]["decision:D2"], kind="spike")
         path.write_text(json.dumps(data), encoding="utf-8")
         p = self.run_ledger("record", "D2", "affirmed", "x")
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("ambiguous", p.stderr)
         self.assertEqual(self.run_ledger("record", "decision:D2", "affirmed", "x").returncode, 0)
         empty = self.dir / "empty"
         empty.mkdir()
         p = subprocess.run([sys.executable, "-I", str(SCRIPT), "report"], cwd=empty,
                            capture_output=True, text=True)
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("run init first", p.stderr)
         (self.dir / "verification/ledger.json").write_text("{", encoding="utf-8")
         p = self.run_ledger("report")
@@ -500,6 +501,79 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(out.count("## r2"), 1)
         self.assertIn("| r2 | 1 | 1 | 1 | 1 | 2/4 |", out)
 
+    def test_help_prints_the_whole_docstring(self):
+        p = self.run_ledger("--help")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(ast.get_docstring(ast.parse(SCRIPT.read_text(encoding="utf-8"))), p.stdout)
+
+    def test_a_plan_that_cannot_be_read_exits_2(self):
+        (self.dir / "bytes.md").write_bytes(b"\xff")
+        (self.dir / "folder.md").mkdir()
+        for plan in ("bytes.md", "folder.md", "gone.md"):
+            p = self.run_ledger("init", "--plan", plan)
+            self.assertEqual((p.returncode, p.stdout), (2, ""), plan)
+            self.assertIn("cannot read", p.stderr)
+
+    def test_what_the_docstring_says_ends_with_1(self):
+        p = self.run_ledger("--ledger", "plan.md/ledger.json", "init", "--plan", "plan.md")
+        self.assertEqual((p.returncode, p.stdout), (1, ""), "a ledger that cannot be written")
+        self.init()
+        for text in ("[]", "{}"):
+            (self.dir / "verification/ledger.json").write_text(text, encoding="utf-8")
+            p = self.run_ledger("report")
+            self.assertEqual((p.returncode, p.stdout), (1, ""), f"a ledger edited into {text}")
+        self.fresh_init()
+        self.run_ledger("record", "R-01", "affirmed", "ok")
+        self.run_ledger("truth")
+        (self.dir / "j.json").write_text('{"rule:R-01": {"label": "hit"}}', encoding="utf-8")
+        (self.dir / "verification/regen-scores.md").write_bytes(b"\xff")
+        p = self.run_ledger("score", "j.json", "r2")
+        self.assertEqual((p.returncode, p.stdout), (1, ""), "a regen-scores.md that is not UTF-8")
+
+    def test_every_refusal_exits_2(self):
+        """One case for each place that calls refuse(); a new place without a case fails the last check."""
+        init = ("init", "--plan", "plan.md")
+        score = ("score", "j.json", "r2")
+        book, truth = "verification/ledger.json", "verification/truth.json"
+
+        def two_kinds():
+            data = json.loads((self.dir / book).read_text(encoding="utf-8"))
+            data["items"]["spike:D2"] = dict(data["items"]["decision:D2"], kind="spike")
+            return json.dumps(data)
+        cases = [  # (words of the message, files to write first (None deletes), the command)
+            ("cannot read", {}, ("init", "--plan", "missing.md")),
+            ("no rule rows", {"plan.md": PLAN.replace("| Rule |", "| Item |")}, init),
+            ("reversed range", {}, (*init, "--intake", "D2-D1")),
+            ("in both --intake and --owner", {}, (*init, "--intake", "D2", "--owner", "D2")),
+            ("remembered blind plan", {"blind.md": None}, init),
+            ("not valid JSON", {book: "{"}, ("report",)),
+            ("run init first", {book: None}, ("report",)),
+            ("is ambiguous", {book: two_kinds}, ("record", "D2", "affirmed", "x")),
+            ("unknown id", {}, ("record", "R-99", "affirmed", "x")),
+            ("run truth first", {truth: None}, score),
+            ("expected a JSON object", {"j.json": "[]"}, score),
+            ("must cover exactly", {"j.json": "{}"}, score),
+            ("bad labels", {"j.json": '{"rule:R-01": {"label": "close"}}'}, score),
+        ]
+        for words, files, command in cases:
+            with self.subTest(words):
+                (self.dir / "plan.md").write_text(PLAN, encoding="utf-8")
+                (self.dir / "blind.md").write_text(BLIND, encoding="utf-8")
+                self.fresh_init()
+                self.run_ledger("record", "R-01", "affirmed", "ok")
+                self.run_ledger("truth")
+                for name, text in files.items():
+                    if text is None:
+                        (self.dir / name).unlink()
+                    else:
+                        (self.dir / name).write_text(text() if callable(text) else text, encoding="utf-8")
+                p = self.run_ledger(*command)
+                self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
+                self.assertIn(words, p.stderr)
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(source.count(" refuse("), len(cases) + 1, "each refuse() call has a case above; the 1 is its def")
+        self.assertEqual(source.count("sys.exit("), 1, "refuse() is the only place that exits")
+
     def test_score_refuses_incomplete_or_bad_judgments(self):
         self.init()
         self.run_ledger("record", "R-01", "affirmed", "ok")
@@ -508,7 +582,7 @@ class LedgerTest(unittest.TestCase):
         self.run_ledger("truth")
         (self.dir / "j.json").write_text(json.dumps({"rule:R-02": {"label": "hit"}}), encoding="utf-8")
         p = self.run_ledger("score", "j.json", "r2")
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("missing ['rule:R-01']", p.stderr)
         (self.dir / "j.json").write_text(json.dumps({"rule:R-01": {"label": "hit"}, "rule:R-09": {"label": "hit"}}),
                                          encoding="utf-8")

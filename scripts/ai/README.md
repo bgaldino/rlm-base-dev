@@ -772,9 +772,7 @@ python scripts/ai/check_script_contract.py
 ```
 
 Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any finding, 2 when it cannot
-run. A file that breaks a rule on purpose, or did when it moved into the skill, has a line with the reason in
-`EXCEPTIONS`. A line that is not needed any more is a finding, and none is allowed for an option that begins
-with `--org`.
+run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
 `tests/test_check_script_contract.py`.

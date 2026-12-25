@@ -261,6 +261,15 @@ class Unreadable(unittest.TestCase):
             self.assertEqual(cm.exception.code, 2, value)
             run.assert_not_called()
 
+    def test_help_prints_the_whole_docstring_and_runs_nothing(self):
+        out = io.StringIO()
+        with unittest.mock.patch.object(mod.subprocess, "run") as run:
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as cm:
+                mod.main(["--help"])
+        self.assertEqual(cm.exception.code, 0)
+        self.assertIn(mod.__doc__.strip(), out.getvalue())
+        run.assert_not_called()
+
     def test_any_exception_in_a_section_is_unreadable(self):
         def boom(args):
             raise AttributeError("'list' object has no attribute 'get'")

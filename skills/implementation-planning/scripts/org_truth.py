@@ -18,6 +18,8 @@ read or printed. A section that cannot be read is reported as ``unreadable`` wit
 reason, never as zero, because an absent object or a permission gap would otherwise read as
 "the org has none".
 
+Org access: reads.
+
 Exit codes: 0 = report printed (unreadable sections are in the report), 2 = usage error or
 the org itself could not be reached, 3 = the read-only guard refused a call the script built
 (a bug in this script; no write was sent).
@@ -317,7 +319,7 @@ def render(report):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target-org", required=True, help="sf alias or username")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--only", help="comma-separated sections: " + ", ".join(SECTIONS))
