@@ -394,8 +394,11 @@ prices to `NetTotalPrice=15000.0` and an empty `PricingTermCount`; the action re
 Parse `outputValues.pricingResult` and each `PriceWaterFall[].value` (both come back as JSON strings): `success` is false for that line. The script
 exits 1 on such an entry, naming the line by the waterfall's `lineItemId` (the line's `SalesTransactionItemSource`) and the error code, with or without `--json`; the same line with a
 2-year term returned `success` true and exit 0 [Repo: `scripts/expression_sets/run_headless_pricing.py`; Measured: 2026-12-24, 264, Enterprise scratch build].
-The check reads the waterfall the action returns even though the request sends `isSkipWaterfall: true`; a response without it passes the check, so
-an empty `PricingTermCount` on a Term Defined line stays the sign to look for.
+It also fails a value that carries an `error` whatever its `success` says, and an entry with `isSuccess` false or `errors`; neither shape was seen live, and the
+developer guide's success sample has `error: null` [Repo]. The request sends `isSkipWaterfall: true`, which generates the waterfall for this action (above).
+When a response has no readable waterfall, or one that names fewer lines than were priced, the script prints a `WARNING:` line on stderr and keeps its exit code:
+a failure inside the missing part can't be seen, so check `PricingTermCount` on Term Defined lines yourself. Failures only under a nested child or step entry
+whose own `success` is true are not read.
 
 Run live against the shipped default procedure (a 2-year Term Annual line, list 15,000, headless):
 `ListPrice` 15,000, `NetTotalPrice` 30,000, `PricingTermCount` 2. Without the pricebook:

@@ -1324,7 +1324,7 @@ foundations:
 
     - id: pricing-debug
       path: skills/pricing-debug/SKILL.md
-      version: "1.0.3"
+      version: "1.0.4"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"
