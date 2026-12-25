@@ -150,7 +150,10 @@ def test_field_check():
     check("asks by the name without __c", "DeveloperName = 'RLM_Ledger_Class'" in " ".join(run.calls[0]), True)
     check("field on one object", task_module.objects_without_field("me", run=sf(BOTH[:1])), ["CreditMemoLine"])
     check("field on neither", task_module.objects_without_field("me", run=sf([])), ["InvoiceLine", "CreditMemoLine"])
-    for label, run in (("a failed query", sf(BOTH, code=1)), ("no JSON", sf(stdout="oops")), ("no rows key", sf(None))):
+    def no_cli(*_, **__):
+        raise FileNotFoundError("sf")
+    for label, run in (("a failed query", sf(BOTH, code=1)), ("no JSON", sf(stdout="oops")), ("no rows key", sf(None)),
+                       ("no sf command", no_cli)):
         try:
             task_module.objects_without_field("me", run=run)
             outcome = "passed"

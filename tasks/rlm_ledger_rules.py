@@ -27,8 +27,11 @@ def objects_without_field(org: str, field: str = LEDGER_FIELD, *,
     names = "', '".join(LEDGER_OBJECTS)
     soql = ("SELECT TableEnumOrId FROM CustomField "
             f"WHERE DeveloperName = '{field[:-len('__c')]}' AND TableEnumOrId IN ('{names}')")
-    proc = run(["sf", "data", "query", "--use-tooling-api", "-q", soql, "--target-org", org,
-                "--json"], capture_output=True, text=True)
+    try:
+        proc = run(["sf", "data", "query", "--use-tooling-api", "-q", soql, "--target-org", org,
+                    "--json"], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"could not check for {field}: {exc}") from exc
     payload = parse_sf_json(proc.stdout)
     result = payload.get("result") if isinstance(payload, dict) else None
     rows = result.get("records") if isinstance(result, dict) else None

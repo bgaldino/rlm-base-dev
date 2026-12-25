@@ -84,7 +84,8 @@ for (String name : CLASS_BY_RULE.keySet()) {
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
     if (found == null) {
         blocked++;
-        report.add('MISSING   ' + name + ': run insert_billing_data first.');
+        report.add('MISSING   ' + name + ': run insert_billing_data first, or on an org with edited billing data or a closed '
+            + 'period create the rule by hand, as in the plan CSV.');
         continue;
     }
     for (GeneralLedgerAcctAsgntRule rule : found) {

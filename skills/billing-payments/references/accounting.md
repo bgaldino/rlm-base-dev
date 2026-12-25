@@ -268,7 +268,7 @@ What it does and does not show:
   release to.
 - **A credit or a void reverses its whole amount on 2200 or 2210**, even where the customer's accounting system has already released part of it.
 - **Billed in arrears counts as earned when billed.** Strictly it was earned during the period, before the invoice; the example does not model unbilled revenue. In the
-  sample data that is the products named on usage charges, such as `QB-DATA-STORAGE-BLNG`; they credit 4100. The products that sell usage, such as `QB-DB`, are billed in advance.
+  sample data that is mostly the products named on usage charges, such as `QB-DATA-STORAGE-BLNG`; they credit 4100. The products that sell usage, such as `QB-DB`, are billed in advance.
 - **A one-time service credits 4200 on the assumption that the work is done when it is billed.** That holds for a milestone billed on completion, not for a prepaid service.
   Nothing on the line says which it is.
 - **The other entities have no charge rule at all.** Only the US entity posts invoice and credit memo lines.
@@ -324,6 +324,7 @@ each transaction type per entity has an Active assignment rule, and no two Activ
 balanced pair of journals for each rule that applies, or for each of that rule's journal entry rules when it has them; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
 (the balances were not compared in the measured close). For the six filtered rules and the three older ones, `cci task run activate_ledger_rule_filters --org <cci_alias>
--o param1 check,strict` fails when one is not ready; it does not check the general, tax or payment rules. A draft posted after its period closed lands in the next open one
+-o param1 check,strict` fails when one is not ready; it does not check their accounts,
+or the general, tax or payment rules. A draft posted after its period closed lands in the next open one
 ([What a close checks](#what-a-close-checks)); for quote and order creation see
 [Closed periods and quotes or orders](#closed-periods-and-quotes-or-orders).
