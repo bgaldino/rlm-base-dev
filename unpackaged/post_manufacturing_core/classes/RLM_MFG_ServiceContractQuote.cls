@@ -49,12 +49,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
         String productRelationshipTypeId = svcContractRequests[0].productRelationshipTypeId;
 
         // Required bundle components for the selected service contract product
-        List<ProductRelatedComponent> options = [
-            SELECT Id, Quantity, ChildProductId, ChildProduct.Name, ChildSellingModelId, ChildSellingModel.Name
-            FROM ProductRelatedComponent
-            WHERE ParentProductId = :productId AND IsComponentRequired = TRUE
-            WITH USER_MODE
-        ];
+        List<ProductRelatedComponent> options = requiredComponents(productId);
         List<Id> optionIds = new List<Id>();
         for (ProductRelatedComponent prc : options) {
             optionIds.add(prc.ChildProductId);
@@ -158,8 +153,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
                 String componentQty = (prc.Quantity != null) ? String.valueOf(prc.Quantity) : '1.0';
                 optionFields.put('Quantity',                componentQty);
                 optionFields.putAll(componentPeriod(
-                    prc.ChildSellingModelId == null ? defaultOptions.get(prc.ChildProductId) : null,
-                    startDateStr, endDateStr));
+                    componentModel(prc, defaultOptions, optionPBEs), startDateStr, endDateStr));
                 optionFields.put('QuoteId',                 '@{refQuote.id}');
                 optionFields.put('RLM_MFG_Covered_Asset__c', (String) myAsset.Id);
                 optionRecord.fieldValues = optionFields;
@@ -172,7 +166,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
                 qlrFields.put('ProductRelatedComponentId',  prc.Id);
                 qlrFields.put('MainQuoteLineId',            '@{' + parentRef + '.id}');
                 qlrFields.put('AssociatedQuoteLineId',      '@{' + childRef + '.id}');
-                qlrFields.put('AssociatedQuoteLinePricing', 'IncludedInBundlePrice');
+                qlrFields.put('AssociatedQuoteLinePricing', componentPricing(prc));
                 qlrRecord.fieldValues = qlrFields;
                 listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest(
                     'QuoteLineRelationship_' + assetCounter + '_' + optionCounter, qlrRecord));
@@ -233,6 +227,25 @@ public with sharing class RLM_MFG_ServiceContractQuote {
         return String.valueOf(productId) + ';' + String.valueOf(sellingModelId);
     }
 
+    @TestVisible
+    private static List<ProductRelatedComponent> requiredComponents(Id productId) {
+        return [
+            SELECT Id, Quantity, DoesBundlePriceIncludeChild,
+                   ChildProductId, ChildProduct.Name, ChildSellingModelId, ChildSellingModel.Name,
+                   ChildSellingModel.SellingModelType, ChildSellingModel.PricingTermUnit
+            FROM ProductRelatedComponent
+            WHERE ParentProductId = :productId AND IsComponentRequired = TRUE
+            WITH USER_MODE
+        ];
+    }
+
+    // Whether the bundle price covers the component, as its bundle row says. A line that is not
+    // included is charged at its own price.
+    @TestVisible
+    private static String componentPricing(ProductRelatedComponent component) {
+        return component.DoesBundlePriceIncludeChild ? 'IncludedInBundlePrice' : 'NotIncludedInBundlePrice';
+    }
+
     // Default selling model option of each component product whose bundle row names no selling model.
     @TestVisible
     private static Map<Id, ProductSellingModelOption> defaultSellingModels(List<ProductRelatedComponent> components) {
@@ -291,18 +304,30 @@ public with sharing class RLM_MFG_ServiceContractQuote {
         return entryId;
     }
 
+    // Selling model of the entry that componentEntryId picks; null when that entry has none.
+    @TestVisible
+    private static ProductSellingModel componentModel(
+            ProductRelatedComponent component, Map<Id, ProductSellingModelOption> defaultOptions,
+            Map<String, String> entries) {
+        if (component.ChildSellingModelId != null) {
+            return component.ChildSellingModel;
+        }
+        return entries.containsKey(pbeKey(component.ChildProductId, null))
+            ? null : defaultOptions.get(component.ChildProductId)?.ProductSellingModel;
+    }
+
     // Dates and billing frequency of a component line. The platform refuses a billing frequency on a
     // one-time line, and one that differs from the pricing term unit needs a billing treatment. A component
-    // whose row names its selling model (`option` is null) keeps the annual terms of the contract line.
+    // priced without a selling model gets the annual terms of the contract line.
     @TestVisible
     private static Map<String, Object> componentPeriod(
-            ProductSellingModelOption option, String startDate, String endDate) {
+            ProductSellingModel model, String startDate, String endDate) {
         Map<String, Object> fields = new Map<String, Object>();
-        String type = option?.ProductSellingModel?.SellingModelType;
+        String type = model?.SellingModelType;
         if (type == 'OneTime') {
             return fields;
         }
-        String unit = option?.ProductSellingModel?.PricingTermUnit ?? 'Annual';
+        String unit = model?.PricingTermUnit ?? 'Annual';
         fields.put('StartDate', startDate);
         fields.put('PeriodBoundary', 'Anniversary');
         fields.put('BillingFrequency', unit == 'Months' ? 'Monthly' : unit);

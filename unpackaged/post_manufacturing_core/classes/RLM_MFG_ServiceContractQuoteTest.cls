@@ -154,6 +154,31 @@ private class RLM_MFG_ServiceContractQuoteTest {
             'A product without selling models takes its plain entry');
     }
 
+    // The terms of a line must come from the selling model of the entry that prices it.
+    @isTest
+    static void componentModel_isTheOneOfThePickedEntry() {
+        ProductSellingModel annual = model('SCQ Annual', 'TermDefined', 1, 'Annual');
+        ProductSellingModel oneTime = model('SCQ One Time', 'OneTime', null, null);
+        Product2 part = component('Part', new Map<ProductSellingModel, Boolean>{ oneTime => false, annual => true });
+        ProductRelatedComponent unnamed = bundleRow(part, null);
+        ProductRelatedComponent named = bundleRow(part, oneTime);
+        Map<Id, ProductSellingModelOption> defaults = RLM_MFG_ServiceContractQuote.defaultSellingModels(
+            new List<ProductRelatedComponent>{ unnamed, named });
+        Map<String, String> entries = new Map<String, String>{
+            RLM_MFG_ServiceContractQuote.pbeKey(part.Id, annual.Id) => 'annual entry',
+            RLM_MFG_ServiceContractQuote.pbeKey(part.Id, oneTime.Id) => 'one-time entry'
+        };
+
+        Assert.areEqual(annual.Id, RLM_MFG_ServiceContractQuote.componentModel(unnamed, defaults, entries).Id,
+            'The default selling model');
+        Assert.areEqual(oneTime.Id, RLM_MFG_ServiceContractQuote.componentModel(named, defaults, entries).Id,
+            'The selling model that the row names');
+        entries.put(RLM_MFG_ServiceContractQuote.pbeKey(part.Id, null), 'plain entry');
+        Assert.areEqual('plain entry', RLM_MFG_ServiceContractQuote.componentEntryId(unnamed, defaults, entries));
+        Assert.isNull(RLM_MFG_ServiceContractQuote.componentModel(unnamed, defaults, entries),
+            'An entry without a selling model wins over the default, so the terms ignore the default too');
+    }
+
     @isTest
     static void componentEntry_missing_isAClearError() {
         ProductSellingModel annual = model('SCQ Annual', 'TermDefined', 1, 'Annual');
@@ -178,11 +203,11 @@ private class RLM_MFG_ServiceContractQuoteTest {
     }
 
     @isTest
-    static void componentPeriod_followsTheDefaultSellingModel() {
+    static void componentPeriod_followsTheSellingModel() {
         Map<String, Object> asContract = new Map<String, Object>{
             'StartDate' => 's', 'EndDate' => 'e', 'PeriodBoundary' => 'Anniversary', 'BillingFrequency' => 'Annual' };
         Assert.areEqual(asContract, RLM_MFG_ServiceContractQuote.componentPeriod(null, 's', 'e'),
-            'A named selling model keeps the terms of the contract line');
+            'Without a selling model the line keeps the terms of the contract line');
         Assert.areEqual(asContract, period('TermDefined', 'Annual'));
         Assert.areEqual(new Map<String, Object>(), period('OneTime', null), 'A one-time line has no terms');
         Assert.areEqual(new Map<String, Object>{
@@ -190,9 +215,49 @@ private class RLM_MFG_ServiceContractQuoteTest {
             period('Evergreen', 'Months'), 'An evergreen line has no end date');
     }
 
+    // Bundle rows saved and read back through the class's own query, by component name.
+    private static Map<String, String> pricingByComponent(Map<String, Boolean> includedByName) {
+        Product2 bundle = new Product2(Name = 'Bundle', IsActive = true, Type = 'Bundle', ConfigureDuringSale = 'Allowed');
+        insert bundle;
+        ProductComponentGroup componentGroup = new ProductComponentGroup(
+            Name = 'Group', Code = 'SCQ-GROUP', ParentProductId = bundle.Id);
+        insert componentGroup;
+        ProductRelationshipType bundleType = new ProductRelationshipType(
+            Name = 'SCQ Bundle', MainProductRoleCat = 'Bundle', AssociatedProductRoleCat = 'BundleComponent');
+        insert bundleType;
+        List<ProductRelatedComponent> rows = new List<ProductRelatedComponent>();
+        for (String name : includedByName.keySet()) {
+            rows.add(new ProductRelatedComponent(
+                ParentProductId = bundle.Id, ChildProductId = component(name, new Map<ProductSellingModel, Boolean>()).Id,
+                ProductComponentGroupId = componentGroup.Id, ProductRelationshipTypeId = bundleType.Id, Quantity = 1,
+                IsComponentRequired = true, IsDefaultComponent = true,
+                DoesBundlePriceIncludeChild = includedByName.get(name)));
+        }
+        insert rows;
+        Map<String, String> pricing = new Map<String, String>();
+        for (ProductRelatedComponent row : RLM_MFG_ServiceContractQuote.requiredComponents(bundle.Id)) {
+            pricing.put(row.ChildProduct.Name, RLM_MFG_ServiceContractQuote.componentPricing(row));
+        }
+        return pricing;
+    }
+
+    @isTest
+    static void componentPricing_allIncluded() {
+        Assert.areEqual(
+            new Map<String, String>{ 'One' => 'IncludedInBundlePrice', 'Two' => 'IncludedInBundlePrice' },
+            pricingByComponent(new Map<String, Boolean>{ 'One' => true, 'Two' => true }));
+    }
+
+    @isTest
+    static void componentPricing_followsEachBundleRow() {
+        Assert.areEqual(
+            new Map<String, String>{ 'One' => 'IncludedInBundlePrice', 'Two' => 'NotIncludedInBundlePrice' },
+            pricingByComponent(new Map<String, Boolean>{ 'One' => true, 'Two' => false }));
+    }
+
     private static Map<String, Object> period(String type, String unit) {
-        return RLM_MFG_ServiceContractQuote.componentPeriod(new ProductSellingModelOption(
-            ProductSellingModel = new ProductSellingModel(SellingModelType = type, PricingTermUnit = unit)), 's', 'e');
+        return RLM_MFG_ServiceContractQuote.componentPeriod(
+            new ProductSellingModel(SellingModelType = type, PricingTermUnit = unit), 's', 'e');
     }
 
     // One request, so this also shows that a single call passes the request-count check.
