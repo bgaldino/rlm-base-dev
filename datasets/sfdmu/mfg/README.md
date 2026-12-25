@@ -6,8 +6,9 @@ Nine SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equ
 **The `mfg` flag loads plans 1 to 5** (off by default; [what it adds, step by step](../../../docs/guides/prepare-rlm-org-build-guide.md#manufacturing-data)).
 With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../../../docs/guides/build-harness.md#profiles), builds it without the qb data. To load one plan into an org, run its task:
 `insert_mfg_pcm_data`, `insert_mfg_pricing_data`, `insert_mfg_tax_data`, `insert_mfg_billing_data` or `insert_mfg_dro_data`, in that order, after what each one needs.
-The `mfg_aaf` flag, also off by default, loads plan 9 (`insert_mfg_aaf_data`); it needs `mfg` and `mfg_core`.
-No task loads the others: plans 6, 8 and 10 have not been loaded, and plan 7 loads nothing.
+The `mfg_aaf` flag, also off by default, loads plan 8 (`insert_mfg_aaf_data`); it needs `mfg` and `mfg_core`.
+No task loads the others: plans 7 and 9 have not been loaded, and plan 6 loads nothing. The constraint models are not data plans:
+a build with `mfg` and `constraints_data` imports them from [`datasets/constraints/mfg/`](../../constraints/README.md) (step 24).
 
 **Beside the qb data.** One org can hold both sets. They write some of the same records: currencies, the standard price book and
 its cost book, price adjustment schedules, the US legal entity, tax and billing setup, ledger accounts. On those, plans 1 to 5 send
@@ -47,11 +48,10 @@ Objects, operations, keys and record counts are in each plan's README.
 | 3 | [`mfg-tax`](en-US/mfg-tax/README.md) | US legal entity, tax policy and treatment; products' tax policy | `mfg-pcm`, and the tax engine from `create_tax_engine`: this plan sends only the engine's name and status, not the provider and credential a new one requires. That task needs the named credential `RLM_MockTax` (`unpackaged/post_integrations/`) and the Apex class `RLM_MockTaxAdapter` (`unpackaged/pre/4_tax/`) |
 | 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`, and `mfg-tax` for the legal entity, which this plan only looks up. After every load, [run the ledger step](en-US/mfg-billing/README.md#ledger-rules). The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
 | 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only the load task replaces, so a plain `sf sfdmu run` leaves those steps without a user. After a load by hand, run `refresh_dt_dro` ([why, and one more case](en-US/mfg-dro/README.md#after-a-load)) |
-| 6 | [`mfg-constraints-p`](en-US/mfg-constraints-p/README.md), [`mfg-constraints-prc`](en-US/mfg-constraints-prc/README.md) | Part of which products and bundle components the `GeneratorSet` constraint model covers | **Not used by the build, which imports the whole model instead** ([`datasets/constraints/`](../../constraints/README.md), `mfg/genSet`, step 24 with `mfg`). Each plan's README says what is missing from it |
-| 7 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and scripts are metadata, which this repository does not ship yet. [The plan README](en-US/mfg-guidedselling/README.md) says why the links are kept |
-| 8 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible). It also looks up the calculation job `Aggregate_by_Member_Rebates`, which this repository does not ship |
-| 9 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029` |
-| 10 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
+| 6 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and scripts are metadata, which this repository does not ship yet. [The plan README](en-US/mfg-guidedselling/README.md) says why the links are kept |
+| 7 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible). It also looks up the calculation job `Aggregate_by_Member_Rebates`, which this repository does not ship |
+| 8 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029` |
+| 9 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
 
 ## Names the billing setup looks up
 
@@ -117,5 +117,3 @@ posting rules Inactive again. The exceptions:
 The others are not safe to reload, or have not been tried:
 
 - `mfg-configflow` inserts its `ProductConfigurationFlow` without matching, so a second load adds a duplicate or is rejected.
-- `mfg-constraints-p` and `mfg-constraints-prc` match on a key that many of their rows share (135 keys for 231 rows, 36 for
-  230), so a reload cannot match each row to its own record. The model import can be repeated: it replaces the model's rows.
