@@ -31,8 +31,9 @@ Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
 
 Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 the sign-in or call failed, the action reported
 a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
-stderr say which); 2 a bad request file or arguments. ``WARNING:`` lines on stderr
-(exit unchanged) mean the waterfall was missing or named fewer lines than were
+stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and
+a ``lines`` list of objects, a numeric ``SubscriptionTerm``), or bad arguments. ``WARNING:``
+lines on stderr (printed whether or not a line failed; exit unchanged) mean the waterfall was missing or named fewer lines than were
 priced, so a failure inside it could not be checked for those lines.
 """
 
@@ -88,13 +89,22 @@ def end_date_for_term(start: str, term: int, unit: str) -> Optional[str]:
 def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
                        currency: str, start_date: str) -> Dict[str, Any]:
     """The ``pricingData`` object: a root SalesTransaction with a line array."""
-    header = dict(request.get("header") or {})
+    if not isinstance(request, dict):
+        raise ExpressionSetClientError(
+            'The request file must be a JSON object: {"header": {...}, "lines": [{...}]}.')
+    header = request.get("header") or {}
+    lines_in = request.get("lines") or []
+    if not isinstance(header, dict):
+        raise ExpressionSetClientError('"header" must be a JSON object.')
+    if not isinstance(lines_in, list) or not all(isinstance(x, dict) for x in lines_in):
+        raise ExpressionSetClientError('"lines" must be a list of JSON objects.')
+    header = dict(header)
     header.setdefault("CurrencyIsoCode", currency)
     if pricebook:
         header.setdefault("Pricebook", pricebook)
     header["businessObjectType"] = "Quote"
     lines: List[Dict[str, Any]] = []
-    for n, raw in enumerate(request.get("lines") or [], start=1):
+    for n, raw in enumerate(lines_in, start=1):
         line = dict(raw)
         line.setdefault("CurrencyIsoCode", currency)
         if pricebook:
@@ -102,8 +112,14 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         line.setdefault("StartDate", start_date)
         if (not line.get("EndDate") and line.get("SubscriptionTerm")
                 and line.get("SubscriptionTermUnit")):
-            end = end_date_for_term(line["StartDate"], line["SubscriptionTerm"],
-                                    line["SubscriptionTermUnit"])
+            try:
+                end = end_date_for_term(line["StartDate"], line["SubscriptionTerm"],
+                                        line["SubscriptionTermUnit"])
+            except (TypeError, ValueError) as exc:
+                raise ExpressionSetClientError(
+                    f"Line {n}: cannot derive EndDate from StartDate {line['StartDate']!r} and "
+                    f"SubscriptionTerm {line['SubscriptionTerm']!r} ({exc}); use a numeric term "
+                    "and a YYYY-MM-DD start date, or set EndDate on the line explicitly.") from exc
             if not end:
                 raise ExpressionSetClientError(
                     f"Line {n}: cannot derive EndDate for SubscriptionTermUnit "
@@ -357,9 +373,8 @@ def main(argv=None) -> int:
         print(json.dumps(response, indent=2))
     for msg in problems:
         eprint(f"FAILED: {msg}")
-    if not problems:
-        for msg in waterfall_warnings(response):
-            eprint(f"WARNING: {msg}")
+    for msg in waterfall_warnings(response):
+        eprint(f"WARNING: {msg}")
     if not args.json:
         for n, r in enumerate(line_results(response), start=1):
             cells = "  ".join(f"{k}={r.get(k)}" for k in RESULT_TAGS)

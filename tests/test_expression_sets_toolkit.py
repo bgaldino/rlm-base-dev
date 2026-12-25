@@ -3358,11 +3358,54 @@ def test_headless_response_failures():
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
-            check("a failed run prints no WARNING", "WARNING" not in err.getvalue()
-                  and "FAILED" in err.getvalue(), err.getvalue())
+            check("a failed run still prints the WARNING for an uncovered waterfall",
+                  "WARNING" in err.getvalue() and "FAILED" in err.getvalue(), err.getvalue())
             RESPONSE[0] = resp()
         finally:
             undo()
+
+
+def test_headless_bad_request_shapes():
+    """A request file of the wrong shape exits 2 with one Error line, not a traceback."""
+    print("test_headless_bad_request_shapes")
+    import io
+    import contextlib
+    import scripts.expression_sets.run_headless_pricing as hp
+
+    class _T:
+        def __init__(self, *a, **k):
+            raise AssertionError("no org call for a bad request")
+    undo = _patch_cli(hp, Transport=_T)
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            req = Path(td) / "r.json"
+            cases = {
+                "a list": [1], "null": None, "lines not a list": {"lines": 5},
+                "a line that is not an object": {"lines": [1]}, "header not an object": {"header": 5},
+                "a non-numeric term with Months": {"lines": [
+                    {"SubscriptionTerm": "abc", "SubscriptionTermUnit": "Months"}]},
+                "a list as the term": {"lines": [
+                    {"SubscriptionTerm": [1], "SubscriptionTermUnit": "Annual"}]},
+            }
+            for name, body in cases.items():
+                req.write_text(json.dumps(body))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                msg = err.getvalue().strip().splitlines()
+                check(f"{name}: exit 2 with one Error line", rc == 2 and len(msg) == 1
+                      and msg[0].startswith("Error:"), (rc, msg))
+            req.write_text(json.dumps({"lines": [
+                {"SubscriptionTerm": 1, "SubscriptionTermUnit": "Annual"}]}))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req),
+                              "--start-date", "not-a-date"])
+            msg = err.getvalue().strip().splitlines()
+            check("a bad --start-date with a term: exit 2 with one Error line",
+                  rc == 2 and len(msg) == 1 and msg[0].startswith("Error:"), (rc, msg))
+    finally:
+        undo()
 
 
 def test_headless_context_id_overrides():
@@ -3659,6 +3702,7 @@ def main():
                test_import_guards, test_set_step_formula, test_null_rank_guard,
                test_overlay_multi_version, test_row_lock_retry,
                test_headless_pricing_inputs, test_headless_response_failures,
+               test_headless_bad_request_shapes,
                test_headless_context_id_overrides,
                test_overlay_group_emptied_precheck,
                test_preview_log_prefix, test_import_labels_block,
