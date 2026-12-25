@@ -723,6 +723,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(list(walk("prepare_pricing_discovery"))[-1][0], "rebuild_search_index")
         started = names.index("rebuild_search_index")
         for task in ("insert_quantumbit_pcm_data", "insert_quantumbit_pricing_data",
+                     "insert_mfg_pcm_data", "insert_mfg_pricing_data",
                      "insert_qb_guidedselling_products_data", "configure_search_index",
                      "configure_product_discovery_settings"):
             self.assertNotIn(task, names[started:])
@@ -738,6 +739,9 @@ class Polling(unittest.TestCase):
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
             "deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "recalculate_permission_set_groups",
             "assign_org_access", "deploy_post_manufacturing_flows",
+            # insert_mfg_dro_data changes only the products' decomposition fields, which the index
+            # does not hold; the names it sends are mfg-pcm's (check_sfdmu_layering.py compares them).
+            "apply_context_mfg", "insert_mfg_dro_data", "update_product_fulfillment_decomp_rules",
             "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
             "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
             "stamp_git_commit", "wait_for_org_readiness"])
