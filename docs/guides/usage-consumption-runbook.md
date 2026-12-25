@@ -164,8 +164,8 @@ The standard profile is 5,000 CPU minutes + 50 TB storage = 25,500 tokens per mo
 python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
-Rating is asynchronous and multi-stage, so this loops until the journals stop moving.
-A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+Rating is asynchronous and multi-stage, so this loops until no journal is pending and
+the rating jobs have settled. A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
 rating jobs: each orchestration run starts the Data Processing Engine chain over, so
 re-running it every interval would keep the chain busy and never let it settle.
 
@@ -177,13 +177,16 @@ re-running it every interval would keep the chain busy and never let it settle.
 > | Exit | Meaning |
 > |------|---------|
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
-> | `1` | **Not ready.** Either journals are still pending, or aggregation finished while rating jobs are still running |
-> | `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded (see the ⛔ below) |
+> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, or new journals arrived while they ran |
+> | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
 > So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
-> failed run — it means *come back and check*, which is why it is not `0`. The contract is
-> stated at the top of `scripts/qb_usage.py`.
+> failed run — it means *come back and check*, which is why it is not `0`. One exception: a
+> traceback, usually naming `ApexRunError`, also exits `1`. A count of the journals or the
+> jobs, or an Apex run, failed (a lost connection, an expired login), so read that error first.
+> Other reads that fail print "could not read" or, before the first pass, "could not check".
+> They do not change the exit code. The contract is stated at the top of `scripts/qb_usage.py`.
 >
 > The jobs it waits on are `Create_Liable_Summary_v4`, `Create_Usage_Summary_v4`, and
 > `Create Ratable Summary For …`. **Those names are `_v4` on 264 — the `_v3` names are not
@@ -200,17 +203,69 @@ re-running it every interval would keep the chain busy and never let it settle.
 > only if no job is running at either look and none was created in between.
 >
 > The residual gap: a step that starts more than `--quiet-window` seconds after the one
-> before it. Raise the window if your org queues Data Processing Engine work, and it costs
+> before it. It can give a false exit `0`, or a false exit `2` while journals are pending. Raise the window if your org queues Data Processing Engine work, and it costs
 > nothing to confirm before validating — **Setup → Data Processing Engine → job runs**, or:
 >
 > ```bash
-> sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>
+> sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 > ```
 >
 > Validating too early shows summaries at `New`/`InProgress` and reads a healthy run as a
 > failure.
 
-> ⛔ **Do not run this before step 2 for the period you care about.** The first
+### How long it waits
+
+The journals stay `Pending` until the summary job (`Create_Usage_Summary_v4`) is nearly done, so
+"no journal moved" is not a stall by itself. From the third pass on, a pass that moves no journal
+makes the command look at the jobs:
+
+- **A job is running:** it waits, and starts no more orchestration. The limit is `--max-wait`
+  seconds from the first orchestration call, 900 (15 minutes) by default; the last look can add one
+  quiet window. It is first checked after the third pass, so a limit shorter than three passes runs over. At the limit it exits
+  `1` and names the jobs still running, if any. Check them. When none is running, run the command again if journals are still `Pending`.
+- **No job is running, and none started across `--quiet-window`:** it exits `2`. For journals behind a
+  closed period that took about 10 and a half minutes, because the run's own jobs have to finish first
+  [Measured: 2026-12-25, 264, two runs on one Developer shape scratch org].
+
+How long the summary job takes varies, and one org can be fast on one run and slow on the next:
+
+| Scratch org | Runs of `orchestrate` | Summary job | Same job in the daily run |
+|---|---|---|---|
+| Developer shape | 5 | 3 min 59 s to 4 min 32 s | 8 min 39 s |
+| A second, Developer shape | 1 | 8 min 37 s | 7 min 5 s, with no usage on the org |
+| Enterprise | 4 | at most 5 min 32 s to 6 min 9 s | not read |
+
+[Measured: 2026-12-24 and 2026-12-25, 264, three scratch orgs, 2 to 11 journals recorded.] How the time grows with more usage
+is not measured, so raise `--max-wait` for a large load. The limit does not cover the rating jobs that follow; `--passes`
+and `--interval` do.
+
+**When the jobs are slow, a real stall can end as exit `1` instead of exit `2`,** because they are still running when the
+15 minute limit is reached. The defaults are then only just enough for a healthy run too: in the run with the 8 min 37 s
+job, all its jobs took 14 minutes 54 seconds from the first call, and it exited `0` on its last pass, after 16 minutes
+26 seconds [Measured: 2026-12-25, 264, one Developer shape scratch org]. To leave more room, start with `--passes 12`.
+
+If a run has exited `1`, read its last lines before you run it again, because every run starts the jobs over:
+
+- **"rating still in flight":** the journals are done. Do not run it again. Wait until the `BatchJob` query above
+  returns no rows on two looks a minute apart, then go to step 4.
+- **"gave up waiting" or "still ... pending after ... passes":** wait for the same two looks, then run
+  `python scripts/qb_usage.py report --org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4. If some are, run
+  `orchestrate` again with `--passes 12 --max-wait 1800`: with the longer limit a real stall can exit `2`.
+- **"arrived while they ran":** run it again. Those journals came too late for that run.
+- **A traceback:** read the error first (see the exit codes above).
+
+### When orchestrate reports a stall
+
+| The output says | What it means |
+|---|---|
+| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on two Enterprise orgs; on one they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, two scratch orgs]. Check when they started: an old paused run does not explain today's journals, and a closed period is still possible. Find out before you reset the account |
+| A job did not complete | Read that job's error in **Setup → Data Processing Engine** first |
+| Neither | Usually the journals' period closed before the usage was recorded (see the ⛔ below). Also check that the usage was recorded on the anchor asset: journals on the commitment asset stay `Pending` too |
+
+"Could not read" and "visible to this user" mean what they say: the running user may not be able to
+see these rows. The reads were run as an administrator only.
+
+> ⛔ **Do not run `orchestrate` before step 2 for the period you care about.** The first
 > orchestration pass on an account closes every past period **empty**, and a closed
 > summary never reopens. Usage recorded afterwards is stranded permanently.
 
@@ -304,9 +359,11 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 > are stranded exactly as if you had orchestrated before recording them —
 >
 > ```
-> no progress for a full pass and 2 journal(s) still pending — either rating is
-> complete for every open period, or these journals are stranded behind a period
-> that already closed
+> stalled: 2 journal(s) still pending, no job running, and none started in the last look.
+> no paused orchestration run is visible to this user.
+> Either rating is complete for every open period, or these journals are stranded behind
+> a period that already closed (unrecoverable: record usage BEFORE orchestrating that
+> period). Also check that it was recorded on the anchor asset, not on a commitment.
 > ```
 >
 > and the graph reads `UsageSummary 0 / UsageRatableSummary 0 / UsageBillingPeriodItem 0`
@@ -334,7 +391,7 @@ teardown is expected on a large graph and is real progress, not a failure.
 |---------|-------------------|
 | Rated usage is **zero**, no error | Ordering. Usage recorded after orchestrating that period, or booked into the current (still open) period |
 | Zero on a brand-new account | The first orchestration pass closed all past periods empty |
-| Journals stuck at `Pending` | Uploaded to the commitment asset instead of the anchor |
+| Journals stuck at `Pending` | Uploaded to the commitment asset instead of the anchor, or one of the causes under [When orchestrate reports a stall](#when-orchestrate-reports-a-stall) |
 | Commitment discount not applied | Missing `UsageCmtAssetRelatedObj` link between commitment and anchor — **or** a stale `Commitment_based_Rate_Adjustment`: check its `LastSyncDate` is later than the newest `AssetRateAdjustment.SystemModstamp` for that commitment (**not** `LastModifiedDate` — an internal process advances only the former, so a `LastModifiedDate` comparison can read fresh while the table is stale) (only bites on orgs built before 2026-07-26, when it joined the `CreateAssetOrderEvent` refresh chain) |
 | Discount applied where you expected full price (or vice versa) past the commitment | `Lowest Commitment Rate` vs `Bounded Object Rate` on the commitment policy — design-time only, not visible in runtime data |
 | `OverageQuantity` non-zero, commitment not exhausted | Expected. It means "beyond the included allowance", not "beyond the commitment" |

@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.3.0"
+  version: "2.4.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -37,10 +37,10 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
    period *completes*. Run the orchestration once the period has started and its end is less than one day after the run time; run
    earlier, it creates nothing, so a demo cannot settle the current period early
-   [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is deployed Active with a
-   Daily schedule, so a scheduled run can close an eligible period on its own. A backdated asset's
+   [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is Active on a
+   Daily schedule, which can close an eligible period on its own. A backdated asset's
    past periods are eligible as soon as it exists, so record their usage before the next
-   daily run (00:00 UTC); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
+   daily run (midnight in the org's time zone); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Orchestrate several times.** One pass does not settle the pipeline —
@@ -138,7 +138,7 @@ sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ### 3. Orchestrate
 
 ```bash
-python scripts/qb_usage.py orchestrate --org <alias> [--passes N] [--interval SECS] [--quiet-window SECS]
+python scripts/qb_usage.py orchestrate --org <alias>   # --help lists the options
 ```
 
 Rating is asynchronous and multi-stage, and zero pending journals means
@@ -149,14 +149,14 @@ jobs. **Branch on the exit code, not on the last line of output:**
 |---|---|
 | `0` | Journals aggregated **and** rating jobs settled — safe to verify |
 | `1` | Not ready: journals pending, or rating jobs still running |
-| `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded |
+| `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded |
 | `3` | Nothing started: the class or flow it calls was not found; the output names which |
 
-Treat exit `1` as "check again", not as a failed run. A rating step that starts more than `--quiet-window` (default 60 seconds) after
+Treat exit `1` as "check again", not as a failed run, unless a traceback comes with it. A rating step that starts more than `--quiet-window` (default 60 seconds) after
 the previous one escapes the exit code, so confirm before verifying:
 
 ```bash
-sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
+sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 ```
 
 Key any wait on **status, not job name**: a wait keyed to a name absent from the org matches nothing and reads as "rating
@@ -293,7 +293,7 @@ write below, as `N0`.
   `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
   `Pending`. Per-journal quantities and `USAGE_DATE` are not read back here; the rated results below check the arithmetic.
 - **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
-  returning no rows (rows still running after about 15 minutes, a limit
+  returning no rows (rows still running after about 30 minutes, a limit
   and not a measured duration, are a failure). Also query
   `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate

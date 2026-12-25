@@ -2,7 +2,7 @@
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged, except the text on exit `3`.
+usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 
@@ -17,14 +17,24 @@ This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
 so a scheduled run can close an eligible period on its own. A backdated asset's
 past periods are eligible as soon as it exists, so record their usage before the next
-daily run (00:00 UTC); otherwise that run closes them empty, as a first manual pass
-would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
+daily run; otherwise that run closes them empty, as a first manual pass
+would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
+org's default time zone, not UTC. This repo's flow sets it: a Daily schedule with `<startTime>00:00:00.000Z</startTime>` and no
+time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flow's start time follows the org's default time zone
+[Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
+On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
+[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
+fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand
+[Measured: 2026-12-25, 264, four scratch orgs]. None of them shows whether it closes a period empty. To read it on an org:
+`SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
 ## How `orchestrate` decides it is done
 
 The command polls the rating jobs itself, so exit `0` already covers them; treat exit
-`1` as "check again", not as a failed run. Contract is stated at the top of
+`1` as "check again", not as a failed run, unless it comes with a traceback, usually naming
+`ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed. (A read that only
+describes what the org shows prints "could not read" and does not change the exit code.) Contract is stated at the top of
 `scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
 (`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
 so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a
@@ -36,10 +46,25 @@ Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) w
 running and none created between them. Once no journal is pending, later passes stop re-running
 orchestration and only poll: each run restarts the chain, so re-running it every pass kept
 the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
-previous one is the case the exit code cannot cover, so confirm before verifying
+previous one is the case the exit code cannot cover (a false `0`, or a false `2` while journals are
+pending), so confirm before verifying
 (the `BatchJob` query in [SKILL.md](../SKILL.md#3-orchestrate)).
 
-That query keys on **status, not job name** — deliberately, and so does the script. The
+**Before it calls a stall** (exit `2`) it asks whether a job is running. Journals stay `Pending`
+until the summary job is nearly done, and that job can outlast three passes: about 4 to 9 minutes in
+ten runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
+more orchestration, up to `--max-wait` seconds from the first call (default 900; `--passes` and `--interval` do not
+limit this wait), then exits `1` and
+names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
+what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
+running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
+`BatchJobStatusChangedEvent`). Such runs were seen on two Enterprise orgs; the cause is not known, and a
+closed period stays possible [Measured: 2026-12-25, 264, scratch, two orgs]. A paused run is
+normal while its job runs, and the subscriber has no row when nothing is paused. Nothing in this
+repo describes the fields read on `FlowInterview` and `EventBusSubscriber`; live reads showed which
+ones to use [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape].
+
+The `BatchJob` query keys on **status, not job name** — deliberately, and so does the script. The
 `_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a
 hand-written wait keyed to a name matches nothing and reads as "rating finished" the
 moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the
