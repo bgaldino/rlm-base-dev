@@ -3900,11 +3900,12 @@ tasks:
   empty_recycle_bin:
     group: Data Maintenance
     description: >
-      Permanently purges deleted records from the org's Recycle Bin across every
-      object that has one (SOAP emptyRecycleBin via scripts/recycle_bin). Pass
-      -o execute false for a dry run, -o objects/-o exclude to scope it. Non-fatal
-      by default so a finished flow is never broken. The prepare_rlm_org step runs
-      on scratch orgs only; run this task directly on any other org.
+      Previews the org's Recycle Bin: counts the deleted records of every object that
+      has one, and purges nothing. Pass -o execute true to purge them permanently
+      (SOAP emptyRecycleBin via scripts/recycle_bin), -o objects/-o exclude to scope
+      it. Non-fatal by default so a finished flow is never broken. The prepare_rlm_org
+      step (flow purge_recycle_bin) passes execute and runs on scratch orgs only; on
+      any other org run this task directly, preview first.
     class_path: tasks.rlm_empty_recycle_bin.EmptyRecycleBin
 
   stamp_git_commit:
@@ -4007,10 +4008,10 @@ flows:
       # There is no step 34: rebuild_search_index ran here and is now the last step of
       # prepare_pricing_discovery (27.4), so the index builds while steps 28 to 33 run.
       35:
-        # Scratch orgs only: the purge is org-wide, so never run it unprompted on a
-        # sandbox or other persistent org. Run the task ad hoc there.
-        task: empty_recycle_bin
-        when: org_config.scratch
+        # A flow, not the task with options: the build harness and its TUI run each step here
+        # by name and drop step options, so the task would only preview. The scratch-org guard is
+        # on that flow's own step: CumulusCI ignores `when` on a flow step such as this one.
+        flow: purge_recycle_bin
       36:
         flow: prepare_mcp
       37:
@@ -5595,6 +5596,26 @@ flows:
       8:
         task: test_q3_billing_idempotency
         when: project_config.project__custom__billing and project_config.project__custom__tax and project_config.project__custom__q3
+
+  purge_recycle_bin:
+    group: Data Maintenance
+    description: >
+      Permanently purges the whole Recycle Bin, every object, without a preview, on scratch
+      orgs only. On any other org this flow skips its step and purges nothing, although
+      CumulusCI still reports the flow as completed. It exists for the build (prepare_rlm_org
+      step 35). To look first, or to purge any other org, run the empty_recycle_bin task: it
+      previews, and purges with -o execute true. The scratch-org guard is on this flow's own
+      step, because CumulusCI ignores a condition on a flow step.
+    steps:
+      1:
+        # Scratch orgs only: the purge is org-wide, so never run it unprompted on a
+        # sandbox or other persistent org. There, run the task by hand: it previews by
+        # default, and purges only with `-o execute true`. This `when` is all that protects a
+        # persistent org here: CumulusCI ignores one on the prepare_rlm_org step, a flow step.
+        task: empty_recycle_bin
+        options:
+          execute: true
+        when: org_config.scratch
 
   stamp_git_commit:
     group: RLM Administration

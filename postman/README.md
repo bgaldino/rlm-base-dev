@@ -1,6 +1,34 @@
 # Revenue Cloud Postman Collections
 
-API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. Every request was run against a live org this repository built on release 264, where four write calls could not be confirmed, and the bodies carry the fixes those runs needed; the per-request results are in the private tracker. Not every request could succeed there: one whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, promotion templates, Canonical Catalog access, product variants), or that needs records or runtime state the org lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why. Each of the four unconfirmed calls carries a "Not confirmed live" note: Billing: Apply Refund and Refund Credit Memo, and PCM: Update Index Configuration and Update Index Setting. Billing: Unapply Payment was confirmed on the same org after its upgrade from 264. Treat a live org as ground truth.
+API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. [What was run live](#what-was-run-live) says which requests were sent to a live org, and what is not confirmed. Treat a live org as ground truth.
+
+---
+
+## What was run live
+
+The results below rest on two orgs this repository built on release 264, and the bodies carry the fixes those runs needed. Per-request results are in the private tracker. Sent does not mean confirmed.
+
+**A fresh Enterprise org, never upgraded (2026-12-24)** was sent:
+
+- The four runners, in order. They passed. The Setup Runner's Get Endpoint from User Info was left out.
+- 25 of the 161 standalone requests:
+  - PCM: Update Index Configuration, Update Index Setting
+  - Pricing: Create Procedure Plan Definition
+  - Transaction: Create Promotions (GET, POST and PUT), Get Eligible Promotions
+  - Billing: Standalone Credit Memo, Create and Apply Credit Memo, Unapply Credit, Unapply Credit Memo Line, Ingest Invoice, Unapply Payment, Apply Refund, Refund Credit Memo, Create and Update Invoice Scheduler, Create and Update Payment Scheduler, Create and Update Sequence Policy, Assign Sequence Values
+  - Context: Create Context Definition, Create Context Nodes, Create Context Mappings
+
+All of these but Update Index Setting and Get Eligible Promotions succeeded, and each write was read back. Some needed setup that a default build does not have, which their descriptions name; Refund Credit Memo went through a mock gateway that approves every refund, so no real gateway has been tried.
+
+**An earlier org (2026-12-07, while it was on release 264)** was sent the other 136. The bodies of 21 of them have been edited since. Any of those sent again went to that org after it had been upgraded, so their current bodies are not proven on an org that has only been on 264. Billing: Apply Payment is one of the 21, and was sent on its own only with an empty payment ID; the Billing Runner sent its route with real records on the fresh org, and passed.
+
+**Not confirmed:**
+
+- PCM: Update Index Setting needs a `settingId`, and no source for one was found. Its description says "Not confirmed live".
+- Transaction: Get Eligible Promotions returned a server error with promotions set up; the cause is unknown. Its description says "Not confirmed live".
+- The client credentials token refresh in the pre-request script, and Get Endpoint from User Info, were not run: both need an OAuth app, and the run used the Salesforce CLI's session.
+- Billing: Composite Collection Plan returned 201 on release 264 with no record IDs set, so no plan was confirmed there. The Billing Checkout body returned 201, but its result was not read; its description also cites an earlier check of a different body on a separate org. Generate and Retry Invoice Batch Documents reached the route only.
+- Not every other request could succeed. One whose feature this repository does not build (a payment gateway for the Commerce Payments requests, a tax engine, Canonical Catalog access, product variants), or that needs records or runtime state those orgs lacked (a billing arrangement, rating executions, a request-scoped context, an asynchronous failure to read back), returns the org's own error, and its description says why.
 
 ---
 
@@ -12,7 +40,7 @@ API collections for Salesforce Revenue Cloud. The downloadable Postman collectio
 
 ## Environment
 
-**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 300 variables covering all API domains. Configure `url` (and `site` for an Experience Cloud site login) and a way to get a token (see [Authentication](#authentication)), check the Setup Runner's name variables (see [Names the Setup Runner looks up](#names-the-setup-runner-looks-up)), then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
+**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 301 variables covering all API domains. Configure `url` (and `site` for an Experience Cloud site login) and a way to get a token (see [Authentication](#authentication)), check the Setup Runner's name variables (see [Names the Setup Runner looks up](#names-the-setup-runner-looks-up)), then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
 
 ---
 
@@ -144,7 +172,7 @@ The Setup Runner queries your org and sets these variables:
 | Qualification | `qualificationProcedureId`, `qualificationProcedureName` |
 | Existing records (newest) | `quoteId`, `orderId`, `assetId` |
 
-The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `billingOrderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the eCommerce Runner records the discovered product's selling model (`ecomSellingModelType`, `ecomPricingTermUnit`) and the Quote-to-Cash Runner its quote start date (`quoteStartDate`). Some standalone requests save an ID for the next: Context: Create Context Definition saves `newContextDefinitionId`, which Create Context Nodes and Create Context Mappings use (`contextDefinitionId` stays the Setup Runner's default definition); Config: Load Instance and Config: Set Instance save `configContextId`, which the other Config: actions send; Transaction: Instant Pricing and the ramp deal requests save `contextId`; Billing: Create Invoice Scheduler saves `invoiceSchedulerId`, which Update Invoice Scheduler uses, and Billing: Create Sequence Policy saves `sequencePolicyId`. Pricing: Price Context takes `pricingContextId`, a SESSION-scoped context you create and set by hand. A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
+The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `billingOrderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the eCommerce Runner records the discovered product's selling model (`ecomSellingModelType`, `ecomPricingTermUnit`) and the Quote-to-Cash Runner its quote start date (`quoteStartDate`). Some standalone requests save an ID for the next: Context: Create Context Definition saves `newContextDefinitionId`, which Create Context Nodes and Create Context Mappings use (`contextDefinitionId` stays the Setup Runner's default definition); Config: Load Instance and Config: Set Instance save `configContextId`, which the other Config: actions send; Transaction: Instant Pricing and the ramp deal requests save `contextId`; Billing: Create Invoice Scheduler saves `invoiceSchedulerId`, which Update Invoice Scheduler uses, and Billing: Create Sequence Policy saves `sequencePolicyId`; Transaction: Create Promotions (POST) saves `promotionId`, which its GET and PUT use. Pricing: Price Context takes `pricingContextId`, a SESSION-scoped context you create and set by hand. A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
 
 ---
 
@@ -249,4 +277,4 @@ The lookups retry an empty result; any lookup that finds nothing, or a payment c
 
 ---
 
-*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide; every request run against a live org built on 264, where four write calls could not be confirmed. Reference guides: Release 264 (Winter '27, API v68.0).*
+*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide; with live results from two orgs built on 264 (see [What was run live](#what-was-run-live)). Reference guides: Release 264 (Winter '27, API v68.0).*

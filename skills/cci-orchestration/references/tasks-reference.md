@@ -124,7 +124,7 @@
 
 ### `empty_recycle_bin`
 
-**Description:** Permanently purges deleted records from the org's Recycle Bin across every object that has one (SOAP emptyRecycleBin via scripts/recycle_bin). Pass -o execute false for a dry run, -o objects/-o exclude to scope it. Non-fatal by default so a finished flow is never broken. The prepare_rlm_org step runs on scratch orgs only; run this task directly on any other org.
+**Description:** Previews the org's Recycle Bin: counts the deleted records of every object that has one, and purges nothing. Pass -o execute true to purge them permanently (SOAP emptyRecycleBin via scripts/recycle_bin), -o objects/-o exclude to scope it. Non-fatal by default so a finished flow is never broken. The prepare_rlm_org step (flow purge_recycle_bin) passes execute and runs on scratch orgs only; on any other org run this task directly, preview first.
 
 **Class:** `tasks.rlm_empty_recycle_bin.EmptyRecycleBin`
 
