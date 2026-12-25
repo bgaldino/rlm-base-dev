@@ -218,6 +218,7 @@ def test_cml_tool():
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "overrides": ["A"]}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "overrides": {"A": 1}}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "overrides": {"Z": {}}}]},
+                {"prefix": "p", "attrs": [{"dev": "Size", "values": ["v"]}, {"dev": "size", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
                 {}):
         try:
             cml_tool.validate_spec(bad)
@@ -249,6 +250,15 @@ def _diamonds(n, cycle=False):
     for c in "AB":
         prods.append(prod(f"{c}{n}", ["Top"] if cycle and c == "A" else []))
     return {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": prods}
+
+
+def test_validate_spec_accepts_realistic_specs():
+    import json
+    cml_tool.validate_spec(json.loads((Path(cml_tool.__file__).parent / "example-spec.json").read_text()))
+    cml_tool.validate_spec({"prefix": "P 1", "attrs": [{"dev": "Size", "values": ["S"]}],
+                            "products": [{"name": "Kit", "tag": "Kit"}]})
+    cml_tool.validate_spec({"prefix": "p", "attrs": [{"dev": "Color2", "values": ["S"]}],
+                            "products": [{"name": "Kit", "tag": "Kit"}]})
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

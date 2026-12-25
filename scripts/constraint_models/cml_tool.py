@@ -185,8 +185,8 @@ def validate_spec(spec):
                 f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
                 "(letters, digits and single '_'; start with a letter; no trailing '_'); "
                 "the prefix must also contain a letter or digit")
-    if len({a["dev"] for a in spec["attrs"]}) != len(spec["attrs"]):
-        raise ExpressionSetClientError("attr 'dev' values must be unique")
+    if len({a["dev"].lower() for a in spec["attrs"]}) != len(spec["attrs"]):
+        raise ExpressionSetClientError("attr 'dev' values must be unique (case-insensitive)")
     for p in spec["products"]:
         if not isinstance(p.get("name"), str) or not p["name"] or not p.get("tag"):
             raise ExpressionSetClientError("each product needs a string 'name' and a 'tag'")
