@@ -242,12 +242,12 @@ Before calling a constraint-model change done:
 
 Checks 1 and 2 are offline; checks 3 to 7 read the org. Together they are the read-back for these writes:
 
-- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8). Wait for:
+- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8, 12-13). Wait for:
   none (synchronous). Run the `ConstraintModel` read
   [above](#read-the-deployed-model-back-out-of-an-org), save the output (`curl ... > $TMPDIR/deployed.cml`, without the
   `grep`, which only finds a marker) and `diff` it against the shipped
   `.ffxblob`. Equal text shows stored only, not that the model is running (check 7).
-- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10). Wait for:
+- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10, 14-15). Wait for:
   none documented. Query
   `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId IN (SELECT Id FROM ExpressionSet WHERE ApiName = '<Model>')`
   with `--use-tooling-api` if refused, and expect the version you changed to be the one with

@@ -149,9 +149,9 @@ def describe_esc_import_failure(
             inline = ", ".join(unique)
         return (
             f"{len(unique)} ESC association(s) could not be resolved: {inline}. "
-            f"This usually means the product catalog (qb-pcm) has not been loaded or "
-            f"contains product names that don't match the constraint data plan. "
-            f"Reload qb-pcm data and retry.",
+            f"This usually means the product catalog the model configures (qb-pcm or "
+            f"mfg-pcm) has not been loaded or contains product names that don't match "
+            f"the constraint data plan. Reload that catalog and retry.",
             overflow,
         )
 

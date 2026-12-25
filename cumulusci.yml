@@ -155,7 +155,7 @@ project:
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
-    mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
+    mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
@@ -521,6 +521,8 @@ project:
     quantumbit_rates_dataset: &quantumbit_rates_dataset "datasets/sfdmu/qb/en-US/qb-rates"                           # QuantumBit rates data
     server2_constraints_data_dir: &server2_constraints_data_dir "datasets/constraints/qb/Server2"  # Server2 CML constraint model data (CSVs + blob)
     quantumbit_bundle_constraints_data_dir: &quantumbit_bundle_constraints_data_dir "datasets/constraints/qb/QuantumBitBundle"  # QuantumBitBundle combined CML constraint model (LineItem-primary)
+    generator_set_constraints_data_dir: &generator_set_constraints_data_dir "datasets/constraints/mfg/genSet"  # Manufacturing generator set and switchgear constraint model
+    fuel_cell_constraints_data_dir: &fuel_cell_constraints_data_dir "datasets/constraints/mfg/fuelCell"  # Manufacturing fuel cell constraint model
     quantumbit_price_revision_dataset: &quantumbit_price_revision_dataset "datasets/sfdmu/qb/en-US/qb-price-revision"   # QuantumBit CPI index rates + price revision policies
     quantumbit_transactionprocessingtypes_dataset: &quantumbit_transactionprocessingtypes_dataset "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes" # QuantumBit transaction processing types
     quantumbit_guidedselling_products_dataset: &quantumbit_guidedselling_products_dataset "datasets/sfdmu/qb/en-US/qb-guidedselling-products"   # QuantumBit guided selling Product2 field values
@@ -5303,6 +5305,39 @@ flows:
           # QuantumBitBundle_V1 is the QuantumBit model; Server2_V1 is the server model.
           # See datasets/constraints/README.md.
           version_full_names: "Server2_V1,QuantumBitBundle_V1"
+      11:
+        # The manufacturing models, in qb's order: validate, import, deactivate, activate. The import
+        # finds their products and components in the org, so insert_mfg_pcm_data must have run
+        # (prepare_product_data step 6). They need nothing from prepare_manufacturing, which runs later.
+        task: validate_cml
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          # The directories steps 12-13 import.
+          data_dirs: "datasets/constraints/mfg/genSet,datasets/constraints/mfg/fuelCell"
+      12:
+        # No dataset_dirs: each model's own files already name every product it needs.
+        task: import_cml
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          data_dir: *generator_set_constraints_data_dir
+      13:
+        task: import_cml
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          data_dir: *fuel_cell_constraints_data_dir
+      14:
+        # Every version step 15 activates, for the reason step 9 gives.
+        task: manage_expression_sets
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          operation: deactivate_versions
+          version_full_names: "GeneratorSet_V1,Fuel_Cell_V1"
+      15:
+        task: manage_expression_sets
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          operation: activate_versions
+          version_full_names: "GeneratorSet_V1,Fuel_Cell_V1"
 
   prepare_approvals:
     group: Revenue Lifecycle Management

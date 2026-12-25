@@ -224,6 +224,11 @@ class Wiring(unittest.TestCase):
         self.assertIs(CCI["tasks"]["insert_mfg_dro_data"]["options"]["dynamic_assigned_to_user"], True)
         catalog, policies, decomposition = ("configure_product_discovery_settings", "create_sequence_policies",
                                             "update_product_fulfillment_decomp_rules")
+        # The constraint model steps run tasks that other steps run too, so their options tell them apart.
+        models = ["validate_cml", "import_cml", "import_cml", "manage_expression_sets", "manage_expression_sets"]
+
+        def for_mfg_models(options):
+            return any(name in str(options) for name in ("datasets/constraints/mfg/", "GeneratorSet_V1", "Fuel_Cell_V1"))
 
         def build(**flags):
             return [(task, options) for task, when, options in steps()
@@ -237,6 +242,7 @@ class Wiring(unittest.TestCase):
                 brand = {"qb": qb, "q3": qb, "badger": badger, "quantumbit": not badger}
                 with self.subTest(**brand):
                     ran = build(mfg=True, **brand)
+                    self.assertEqual([task for task, options in ran if for_mfg_models(options)], models)
                     order = names(ran)
                     self.assertEqual(sorted(t for t in order if t in own), sorted(own), "each once")
                     for load, (before, after) in slots.items():
@@ -252,7 +258,8 @@ class Wiring(unittest.TestCase):
                     if qb:
                         added = own | {catalog, policies, decomposition}
                         without = names(build(mfg=False, **brand))
-                        self.assertEqual([t for t in order if t not in added], [t for t in without if t not in added])
+                        self.assertEqual([t for t, options in ran if t not in added and not for_mfg_models(options)],
+                                         [t for t in without if t not in added])
                         for task in (policies, decomposition):
                             self.assertEqual(order.count(task), without.count(task) + 1, task)
         # With mfg off, no other flag turns a manufacturing data step on.
@@ -261,6 +268,8 @@ class Wiring(unittest.TestCase):
             ran = build(mfg=False, **{"mfg_core": True, **flags})
             self.assertFalse(own & set(names(ran)), name)
             self.assertNotIn("Badger Equipment", [options.get("default_catalog") for _, options in ran])
+            self.assertFalse([task for task, options in ran if for_mfg_models(options)], name)
+        self.assertFalse([task for task, options in build(mfg=True, constraints_data=False) if for_mfg_models(options)])
         ran = set(names(build(mfg=True, refresh=True)))
         self.assertFalse({"insert_mfg_tax_data", "insert_mfg_billing_data", policies} & ran, "not on a refresh")
         self.assertIn("activate_ledger_rule_filters", names(build(mfg=True, qb=False, refresh=True)))

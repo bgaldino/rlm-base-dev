@@ -397,7 +397,7 @@ cci flow run prepare_rlm_org --org <cci-alias>
 cci flow run prepare_constraints --org <org>
 ```
 
-This will validate CML files, import both constraint models (Server2 and QuantumBitBundle), then deactivate and reactivate both versions (`Server2_V1` and `QuantumBitBundle_V1`) so the rebuilt models take effect. See [Constraints Setup](../../docs/guides/constraints-setup.md) for flow details.
+This will validate CML files, import the constraint models (Server2 and QuantumBitBundle with `qb`, GeneratorSet and Fuel_Cell with `mfg`), then deactivate and reactivate their versions so the rebuilt models take effect. See [Constraints Setup](../../docs/guides/constraints-setup.md) for flow details.
 
 ### Export a Constraint Model
 

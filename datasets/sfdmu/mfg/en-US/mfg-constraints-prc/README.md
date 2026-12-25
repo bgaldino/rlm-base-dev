@@ -18,3 +18,16 @@
 ExpressionSetConstraintObj.csv           # 230 records
 ```
 <!-- generate_plan_readme:end -->
+
+## Not used: the build imports the model instead
+
+No task or flow loads this plan. With the `mfg` flag on, `prepare_constraints` imports the whole `GeneratorSet` model from
+[`datasets/constraints/mfg/genSet`](../../../../constraints/README.md): its text, its context definition, and all 467 links to
+products and components. Use that, not this plan.
+
+This plan has 230 of the model's 231 `Port` rows. The missing one is `SwitchGearBays`, whose component is a product
+classification, not a product.
+
+It cannot be loaded into another org, or twice. It names each component by its auto-number (`PRC-…`), which another org does not
+share, and its key, tag and expression set, is the same for many rows (36 keys for 230 rows). The model import finds a component
+by parent, child, relationship type and sequence, and replaces the model's rows each time.

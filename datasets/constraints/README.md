@@ -6,18 +6,20 @@ blob in the model's dataset directory; a `.cml` example does not deploy to an or
 
 ## Shipped models
 
-| Model | Directory | Type tags | Port tags | Imported by `prepare_constraints` |
+| Model | Directory | Type tags | Port tags | Imported and activated by `prepare_constraints` with |
 |---|---|---:|---:|---|
-| QuantumBitBundle | `qb/QuantumBitBundle/` | 33 | 28 | Yes, activated |
-| Server2 | `qb/Server2/` | 41 | 40 | Yes, activated |
-| GeneratorSet | `mfg/genSet/` | See CSV | See CSV | No; standalone import |
-| Fuel_Cell | `mfg/fuelCell/` | See CSV | See CSV | No; standalone import |
+| QuantumBitBundle | `qb/QuantumBitBundle/` | 33 | 28 | `qb` |
+| Server2 | `qb/Server2/` | 41 | 40 | `qb` |
+| GeneratorSet | `mfg/genSet/` | 236 | 231 | `mfg` |
+| Fuel_Cell | `mfg/fuelCell/` | 15 | 14 | `mfg` |
 
-The QB build ships two models only. Bundle provides the software bundle and
+All four also need `constraints_data`. Bundle provides the software bundle and
 virtual-quote cart rules; Server2 provides hardware configuration for QB-QRack-750.
-There are no import, export, activation, deactivation, or compatibility steps for
-retired models. Manufacturing datasets remain available through generic CCI tasks;
-there is no `import_mfg_cml` flow or dedicated manufacturing export task.
+GeneratorSet configures `FESBA-FRD` and the switchgear, and has a cart rule: more than one
+generator set on a quote needs a switchgear. Fuel_Cell configures `FUCEL`. With `qb` and `mfg` both on, all four are
+active together. There are no import, export, activation, deactivation, or compatibility
+steps for retired models, and no task of their own for the manufacturing ones: the generic
+tasks below take their directories.
 
 ## Data layout
 
@@ -52,12 +54,18 @@ Use the generated [`prepare_constraints` flow reference](../../skills/cci-orches
 for current ordering, task options, and guards. The `constraints` flag controls
 metadata, permissions, and context setup. The independent `constraints_data` flag
 controls Robot settings, validation, import, and activation; model operations also
-require `qb`. The transaction-processing seed runs when either flag is on.
-Load the catalog and its product relationships before importing the model maps.
+require `qb` (QuantumBitBundle, Server2) or `mfg` (GeneratorSet, Fuel_Cell). The
+transaction-processing seed runs when either constraint flag is on.
+
+Load the catalog and its product relationships before importing the model maps: `qb-pcm`
+for qb's models, `mfg-pcm` for the manufacturing ones. A build loads both at step 8 of
+`prepare_rlm_org`, before this flow. The import needs nothing from the manufacturing core
+(`mfg_core`, step 30): the two manufacturing models imported and activated in an org
+without it [Measured: 2026-12-25, 264, scratch].
 
 Uploading into an active version stores the blob without rebuilding its runtime.
-The deactivate/reactivate pair therefore includes **both** Bundle and Server2 on
-every rerun. `manage_expression_sets` runs that pair through the constraint-version
+The deactivate/reactivate pair therefore includes **every** model of its data set on
+every rerun: Bundle and Server2 in one pair, the manufacturing two in another. `manage_expression_sets` runs that pair through the constraint-version
 resource, which deploys to the solver; a plain `ExpressionSetVersion.IsActive` update
 does not. A standalone `import_cml` does not cycle the version.
 
@@ -70,6 +78,8 @@ steps retain their separate guards.
 ```bash
 cci task run validate_cml \
     -o data_dirs "datasets/constraints/qb/Server2,datasets/constraints/qb/QuantumBitBundle"
+cci task run validate_cml \
+    -o data_dirs "datasets/constraints/mfg/genSet,datasets/constraints/mfg/fuelCell"
 ```
 
 `data_dirs` validates the exact blob named by each directory's
@@ -81,6 +91,10 @@ with the retained-model baseline.
 For standalone `.cml` files, explicitly pass `-o cml_dir <directory>` and optionally
 `-o data_dir <model-dataset>` for association checks. There is no default reference
 directory. These options do not replace shipped-blob validation.
+
+`validate_cml` does not read the catalog, so it can't see a value the model names and no
+picklist option stores. The engine compares an option's **Value**, not its Name or Code. For
+the manufacturing models, `python tests/test_mfg_model_values.py` checks the plan's file.
 
 ## Import and activate
 
@@ -116,7 +130,10 @@ cci task run manage_expression_sets --org <cci_alias> -o operation activate_vers
     -o version_full_names "QuantumBitBundle_V1"
 ```
 
-Use the same sequence for Server2 with its directory and version name.
+Use the same sequence for the other models with their directory and version name
+(`Server2_V1`, `GeneratorSet_V1`, `Fuel_Cell_V1`). The manufacturing two need no
+`dataset_dirs`: their own files name every product and component. To run the build's own
+steps, set the flags in `cumulusci.yml` and run `cci flow run prepare_constraints --org <cci_alias>`.
 
 ## Export
 
@@ -124,11 +141,18 @@ Use the same sequence for Server2 with its directory and version name.
 cci task run export_cml --org <cci_alias> \
     -o developer_name QuantumBitBundle -o version 1 \
     -o output_dir datasets/constraints/qb/QuantumBitBundle
+
+# The two manufacturing models
+cci task run export_cml --org <cci_alias> \
+    -o developer_name GeneratorSet -o version 1 \
+    -o output_dir datasets/constraints/mfg/genSet
+cci task run export_cml --org <cci_alias> \
+    -o developer_name Fuel_Cell -o version 1 \
+    -o output_dir datasets/constraints/mfg/fuelCell
 ```
 
-Export writes model metadata, polymorphic reference CSVs, and the blob. For
-manufacturing, use `developer_name GeneratorSet` or `Fuel_Cell` and the respective
-`mfg/genSet` or `mfg/fuelCell` output directory. Check the source org's actual
+Export writes model metadata, polymorphic reference CSVs, and the blob over the files in
+`output_dir`; review the diff before committing. Check the source org's actual
 DeveloperName before exporting.
 
 ## Runtime verification
