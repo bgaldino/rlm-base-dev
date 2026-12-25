@@ -4,8 +4,10 @@ import argparse
 import importlib.util
 from pathlib import Path
 
+import pytest
 import yaml
 
+from scripts.build_harness.harness.config import load_prepare_steps
 from scripts.build_harness.harness.io import load_json, write_json
 
 
@@ -204,6 +206,55 @@ def test_cmd_resume_blocks_when_prepare_steps_signature_drifted(tmp_path, monkey
 
     exit_code = harness.cmd_resume(_resume_args("run-step-drift"))
     assert exit_code == harness.EXIT_RESUME_BLOCKED
+
+
+@pytest.mark.parametrize("command", ["run", "resume"])
+@pytest.mark.parametrize("key, value", [("options", {"a": 1}), ("ignore_failure", True), ("ui_options", {"a": {}})])
+def test_a_step_setting_the_runners_would_drop_stops_before_any_org(tmp_path, monkeypatch, capsys, command, key, value) -> None:
+    output_root = tmp_path / "runs"
+    if command == "resume":
+        # No checkpoint: a resume that got past the step loader would report that instead.
+        (output_root / "run-x").mkdir(parents=True)
+    cci = {"project": {"custom": {}}, "flows": {"prepare_rlm_org": {"steps": {1: {"task": "one", key: value}}}}}
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: cci)
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_kwargs: pytest.fail("reached the scenario"))
+
+    assert harness.main([command, "--run-id", "run-x", "--scenario", "ent-default"]) == harness.EXIT_CONFIG_ERROR
+    assert f"Configuration error: prepare_rlm_org step 1 (one) sets {key}." in capsys.readouterr().err
+
+
+def test_a_run_started_before_the_step_check_still_resumes(tmp_path, monkeypatch) -> None:
+    # The signature as older harness versions wrote it: these four keys, for the real build flow.
+    steps = load_prepare_steps(harness.load_cci(harness.CCI_FILE))
+    signature = [
+        {"step_number": s.step_number, "target_type": s.target_type, "target_name": s.target_name, "when": s.when}
+        for s in steps
+    ]
+    run_dir = tmp_path / "runs" / "run-old"
+    (run_dir / "scenarios" / "ent-default").mkdir(parents=True)
+    write_json(run_dir / "run_manifest.json", {"prepare_steps_signature": signature})
+    write_json(
+        run_dir / "scenarios" / "ent-default" / "checkpoint.json",
+        {"failed_step": 7, "last_successful_step": 6, "org_alias": "old-org"},
+    )
+    calls = []
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(
+        harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "flag_overrides": {}}]
+    )
+    monkeypatch.setattr(
+        harness,
+        "run_single_scenario",
+        lambda **kwargs: calls.append(kwargs) or {"status": "success", "scenario_id": "ent-default"},
+    )
+    monkeypatch.setattr(harness, "write_analysis_artifacts", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(harness, "write_agent_summary", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(harness, "render_report", lambda *_args, **_kwargs: "ok")
+
+    assert harness.cmd_resume(_resume_args("run-old")) == harness.EXIT_SUCCESS
+    assert [(c["resume_from_step"], c["prepare_steps"]) for c in calls] == [(7, steps)]
 
 
 def test_cmd_report_rewrites_human_readable_artifacts(tmp_path, monkeypatch) -> None:
