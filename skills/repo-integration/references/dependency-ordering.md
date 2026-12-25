@@ -105,7 +105,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | Expression set versions | `activate_and_deploy_expression_sets` | Must set Rank before activation |
 | Billing treatments | No explicit activation | Active records can never be deleted |
 | Flows | `manage_flows` (activate) | Version management |
-| DocGen templates | `activate_docgen_templates` | Binary content fix runs after |
+| DocGen templates | `activate_docgen_templates` | Binary content fix needs the deploy, not the activation |
 
 ---
 

@@ -22,9 +22,9 @@ Document Generation allows Quote and Invoice PDFs to be generated from Word `.do
 
 The repository also ships a fourth template, `RLM_Sales_Proposal_Document` (OmniDataTransform pair `RLMQuoteProposalExtract` / `RLMQuoteProposalTransform`, usage type `Revenue_Lifecycle_Management`; `unpackaged/post_docgen/documentTemplates/RLM_Sales_Proposal_Document_1.dt-meta.xml`). It has no seller tokens and is not described further here.
 
-With the `mfg_docgen` flag on, `prepare_manufacturing` adds two templates for the manufacturing demo, `RLM_MFG_Sales_Proposal_Document` and `Price_Contract`: see [their README](../../unpackaged/post_manufacturing_docgen/README.md).
-
 Both Quote templates above use the same Quick Action (`Quote.RLM_Create_Proposal`) and flow (`RLM_Quote_Doc_Gen_wAttachments`). The user picks the desired template from the flow's template selector.
+
+With the `mfg_docgen` flag on, `prepare_manufacturing` adds two templates for the manufacturing demo, `RLM_MFG_Sales_Proposal_Document` and `Price_Contract`: see [their README](../../unpackaged/post_manufacturing_docgen/README.md).
 
 ---
 
@@ -204,10 +204,10 @@ The earlier bug's platform cause was never isolated: the repo's own `RLM_QuotePr
 **Task:** `fix_document_template_binaries`
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 
-After `activate_docgen_templates`, this task:
+In `prepare_docgen` it runs after `activate_docgen_templates`. `prepare_manufacturing` runs it for its own templates before their activation; the order does not matter. This task:
 
 1. Finds the `DocgenDocumentTemplateLibrary` ContentWorkspace
-2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`). If that folder is missing, or holds no `.dt` file, the task fails with `TaskOptionsError` naming the path, before it queries the org, because nothing would be checked:
+2. For each `.dt` file in `templates_dir`, by default `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`). If that folder is missing, or holds no `.dt` file, the task fails with `TaskOptionsError` naming the path, before it queries the org, because nothing would be checked:
    - Reads the template `<name>` from the corresponding `.dt-meta.xml`
    - Queries the most recently created ContentDocument in the library with that title
    - Queries the ContentDocument's latest `ContentVersion` and compares its `Checksum` with the MD5 of the `.dt` file

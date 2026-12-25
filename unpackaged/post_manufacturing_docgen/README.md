@@ -14,7 +14,7 @@ Two server-side document templates for the manufacturing (Badger) demo, deployed
 3. **`fix_document_template_binaries`** with `templates_dir` pointed at `documentTemplates` here. On a clean deploy it uploads nothing.
 4. **`activate_mfg_docgen_templates`.** The shared `activate_docgen_templates` only looks at names that start with `RLM_`, so it misses `Price_Contract`. This one fails when either template is missing.
 
-After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. A deploy with unchanged `.dt` files adds no version.
+After you change a `.dt` file, deploy and activate again: the deploy makes a new version in Draft, the old one stays Active until the activation, which archives it. In the runs on a 264 org, a deploy with unchanged `.dt` files added no version.
 
 ## What the price contract prints
 
@@ -23,12 +23,13 @@ After you change a `.dt` file, deploy and activate again: the deploy makes a new
 - **Unit price.** "Contracted Unit Price ($)" is blank on a discount row, because such a row [carries no `Price`](../../docs/guides/contract-pricing.md#what-a-contract-can-carry). The template computes no price.
 - **Currency.** Amounts print with a dollar sign whatever the contract's currency, as in the shared quote templates.
 - **Product name.** It is looked up on `Product2`. A price row for a product category prints a blank name. Pricing in this repo [does not use such rows](../../docs/guides/contract-pricing.md#known-limits).
+- **Not printed.** A row's own start and end dates, its selling model and its volume tiers. A contract with one row per year, or per selling model, therefore shows the same product several times with nothing to tell the rows apart, and a row priced only by tiers shows a name and no value.
 
 The contract text is sample text, including the twelve-month warranty (8.1) and Delaware as the governing state (11.1). Replace it before real use.
 
 ## What the proposal prints
 
-The buyer's name comes from the quote's `AccountId`, which is empty on a quote with no opportunity: the name is then blank, on `RLM_Sales_Proposal_Document` too, because both use the same mapper. The expiry date is the quote's `ExpirationDate`.
+The buyer's name comes from the quote's `AccountId`, which is empty on a quote with no opportunity: the name is then blank, on `RLM_Sales_Proposal_Document` too, because both use the same mapper. The expiry date is the quote's `ExpirationDate`. The terms and conditions are sample text too, written for subscriptions. Replace them before real use.
 
 ## Logo
 

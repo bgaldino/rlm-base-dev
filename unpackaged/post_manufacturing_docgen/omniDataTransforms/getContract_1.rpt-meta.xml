@@ -12,22 +12,6 @@
     <omniDataTransformItem>
         <disabled>false</disabled>
         <filterGroup>0.0</filterGroup>
-        <globalKey>4650fa27-e5e8-4550-9451-bf7d96368aee</globalKey>
-        <inputFieldName>Contract:Items:ListPrice</inputFieldName>
-        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
-        <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
-        <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldFormat>Currency</outputFieldFormat>
-        <outputFieldName>Items:ListPrice</outputFieldName>
-        <outputObjectName>json</outputObjectName>
-        <requiredForUpsert>false</requiredForUpsert>
-        <transformValuesMappings>{ }</transformValuesMappings>
-        <upsertKey>false</upsertKey>
-    </omniDataTransformItem>
-    <omniDataTransformItem>
-        <disabled>false</disabled>
-        <filterGroup>0.0</filterGroup>
         <globalKey>b98adb82-ca18-4338-b58e-dfedd115f606</globalKey>
         <inputFieldName>Contract:Account:ShippingCountry</inputFieldName>
         <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
@@ -35,21 +19,6 @@
         <name>getContract</name>
         <outputCreationSequence>1.0</outputCreationSequence>
         <outputFieldName>Country</outputFieldName>
-        <outputObjectName>json</outputObjectName>
-        <requiredForUpsert>false</requiredForUpsert>
-        <transformValuesMappings>{ }</transformValuesMappings>
-        <upsertKey>false</upsertKey>
-    </omniDataTransformItem>
-    <omniDataTransformItem>
-        <disabled>false</disabled>
-        <filterGroup>0.0</filterGroup>
-        <globalKey>1ba1e79b-4dc5-4861-bff6-d7f470b99710</globalKey>
-        <inputFieldName>Contract:CreatedBy:Name</inputFieldName>
-        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
-        <linkedObjectSequence>0.0</linkedObjectSequence>
-        <name>getContract</name>
-        <outputCreationSequence>1.0</outputCreationSequence>
-        <outputFieldName>SalesRep</outputFieldName>
         <outputObjectName>json</outputObjectName>
         <requiredForUpsert>false</requiredForUpsert>
         <transformValuesMappings>{ }</transformValuesMappings>
