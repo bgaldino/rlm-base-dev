@@ -3569,7 +3569,7 @@ tasks:
     description: >
       wait_for_org_readiness for an org created from a snapshot: waits on every table
       prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own,
-      because the build harness runs each step by name and would drop options set on the step.
+      because the build harness runs each step by name and refuses options set on the step.
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
     options:
       refresh_flow: prepare_snapshot_org
@@ -4063,7 +4063,7 @@ flows:
       # prepare_pricing_discovery (27.4), so the index builds while steps 28 to 33 run.
       35:
         # A flow, not the task with options: the build harness and its TUI run each step here
-        # by name and drop step options, so the task would only preview. The scratch-org guard is
+        # by name and refuse a step that sets options. The scratch-org guard is
         # on that flow's own step: CumulusCI ignores `when` on a flow step such as this one.
         flow: purge_recycle_bin
       36:

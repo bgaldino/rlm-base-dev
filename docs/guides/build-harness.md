@@ -326,6 +326,13 @@ Python 3.11+ is required for harness/TUI tests and runtime (`StrEnum` is used by
 The harness executes top-level `prepare_rlm_org` steps in order by reading `flows.prepare_rlm_org.steps` from `cumulusci.yml`.
 A `--snapshot` run, and its resume, use `prepare_snapshot_org` the same way.
 
+Each top-level step runs as its own `cci flow run <name>` or `cci task run <name>` command, which carries
+none of the step's other settings. A top-level step that sets `options`, `ignore_failure` or `ui_options` is
+therefore refused before any org is created or contacted: `run` and `resume` exit with `20`, and the TUI shows
+a failed run with the same message. Put the step in a flow of its own that sets them, and run that flow from
+the top level, as `purge_recycle_bin` does. CumulusCI ignores `ignore_failure` on a flow step, so set that one
+on task steps only.
+
 On each successful step, it writes `checkpoint.json`:
 
 - `last_successful_step`
@@ -412,7 +419,7 @@ Each run writes:
 
 - `0` - success
 - `10` - scenario/build failure
-- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check or a broken flag rule; the TUI app ignores the return value)
+- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
 - `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
 
 ## Agent Policy

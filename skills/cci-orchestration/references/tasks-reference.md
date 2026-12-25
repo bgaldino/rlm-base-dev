@@ -3558,7 +3558,7 @@
 
 ### `wait_for_snapshot_org_readiness`
 
-**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and would drop options set on the step.
+**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and refuses options set on the step.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
 
