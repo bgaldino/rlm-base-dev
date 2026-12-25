@@ -81,7 +81,8 @@ for path in models:
     read = {field for field in named(text) if field in PICKLISTS}
     want = {"fuelCell": {"Fuel_Type", "gc_certificate"},
             "genSet": {"Voltage", "DutyRating", "standardsAndCompliance", "seismicCertification",
-                       "specialApplication", "applicationEmissionCertification"}}[path.parent.parent.name]
+                       "specialApplication", "applicationEmissionCertification", "controlPlacement",
+                       "controlLanguage"}}[path.parent.parent.name]
     check(f"{path.parent.parent.name}: the attributes its rules use are read", want - read, set())
 
 # The check itself: the defect it was written for, in each form these models use to name a value.
