@@ -447,7 +447,8 @@ CHECKS = [
         # listed in the script's WHOLE_FILES from another folder needs a trigger here too;
         # tests/test_pr_gate.py fails without it.
         triggers=["scripts/", "skills/"],
-        deps=[], gating=True,
+        # sys.stdlib_module_names needs 3.10.
+        deps=[], min_python=(3, 10), gating=True,
     ),
     dict(
         name="post_ux_generated",

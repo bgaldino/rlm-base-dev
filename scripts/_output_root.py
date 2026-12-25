@@ -64,8 +64,8 @@ def output_root(repo_root: Path) -> Path:
 def skill_output_root(skill_dir: Path) -> Path:
     """Return the folder a script inside the skill at `skill_dir` should write under.
 
-    `skill_dir` is the folder that holds SKILL.md. In a clone or a plugin install of this repository
-    (`cumulusci.yml` beside `skills/`) this follows output_root of that repository. Anywhere else the
+    `skill_dir` is the folder that holds SKILL.md. In a clone or a plugin install of this repository,
+    known by the `cumulusci.yml` beside `skills/`, this follows output_root of that repository. Anywhere else the
     skill was installed alone, or by a plugin that does not carry this repository, and the folder is
     RLM_OUTPUT_ROOT if set, else the current folder.
 

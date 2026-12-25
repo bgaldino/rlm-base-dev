@@ -17,9 +17,10 @@ cannot import a module from `scripts/`. It gets a copy instead:
   `_shared/`.
 
 A `.py` or `.apex` copy starts with a line that names its source (after a `#!` line, if there is one).
-Data has no room for a comment and is copied as it is. Every file in `_shared/` is a copy.
+Data has no room for a comment and is copied as it is. Every file in `_shared/` is a copy; hidden files are
+not looked at. A copy does not keep the source's executable bit: run it with `python3`.
 
-The script finds its helpers with these two lines before its other imports:
+A script directly in `scripts/` finds its helpers with these two lines before its other imports:
 
     HERE = Path(__file__).resolve().parent
     sys.path[:0] = [str(HERE), str(HERE / "_shared")]
