@@ -16,7 +16,7 @@
 | 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
 | 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | — |
 | 6 | AdvAcctForecastSetPartner | 1 | Upsert | Name | 1 |
-| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 120 |
+| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 200 |
 
 ## Required source CSVs
 
@@ -28,23 +28,23 @@
 ```
 Account.csv                              # 1 record
 AdvAcctForecastSetPartner.csv            # 1 record
-AdvAccountForecastFact.csv               # 120 records
+AdvAccountForecastFact.csv               # 200 records
 ```
 <!-- generate_plan_readme:end -->
 
 ## What it loads
 
-One account forecast, `Acme Forecast`, on the forecast set `CategoryForecastSet`: 120 facts, for ten products in each of
-the twelve quarters `FQ1 FY 2025` to `FQ4 FY 2027`.
+One account forecast, `Acme Forecast`, on the forecast set `CategoryForecastSet`: 200 facts, for ten products in each of
+the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029`.
 
 `insert_mfg_aaf_data` loads it. A build with the `mfg_aaf` flag runs that task after the
 [metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`.
 
-**The figures for 2027** come from the same product and quarter of 2026. Account manager, opportunity and sales agreement
-are the 2026 value plus 5%, rounded half up to a whole number. The previous year's orders are 2026's orders. Orders are
-empty.
+**The figures for 2027 to 2029** come from the same product and quarter of the year before. Account manager, opportunity and
+sales agreement are that value plus 5%, rounded half up to a whole number. The previous year's orders are that year's orders,
+so they are filled for 2027 and empty after it. Orders are empty from 2027 on.
 
-**The dates are fixed.** The facts run out at the end of fiscal 2027.
+**The dates are fixed.** The facts run out at the end of fiscal 2029.
 
 **The periods come with the org,** as its standard fiscal years; nothing in the build creates them. The one org checked had
 fiscal 2024 to 2030. `Period.csv` lists fiscal 2021 to 2030, from the org the plan was extracted from. It is not loaded: the
@@ -65,17 +65,14 @@ The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the 
 **Measured** on a finished scratch org (264, 2026-12-25):
 
 - The org sets both fields whenever a fact is saved, whatever value is sent.
-- Nine quarters, `FQ1 FY 2025` to `FQ1 FY 2027`, got the average of the account manager, opportunity and sales agreement
-  figures. `FQ2` to `FQ4 FY 2027` got 0.
-- The formula's `endPeriod` sets that limit. It is 8 in the
-  [shipped set](../../../../../unpackaged/post_manufacturing_aaf/README.md#how-far-ahead-it-calculates). A trial set with 11
-  calculated all four quarters of 2027.
-- The forecast page shows all four quarters of 2027, with editable cells.
+- All 200 facts got the average of the account manager, opportunity and sales agreement figures.
+- A fact beyond the forecast set's range gets 0. The shipped set reaches the plan's last quarter:
+  [how far ahead it calculates](../../../../../unpackaged/post_manufacturing_aaf/README.md#how-far-ahead-it-calculates).
+- The forecast page opened with the grid in about two seconds. It showed the current quarter and the next six, and all twenty
+  with Show All Periods, scrolling sideways.
 
-**Inferred, not measured:** the org calculates up to one quarter after the current one, and that limit moves with the date.
-
-If so, a fact beyond the limit shows a forecast of 0 until someone saves it after the limit has reached its quarter.
-Reloading the plan does not do that: the load finds nothing to update, so it does not save the fact.
+A fact that holds 0 keeps it until it is saved again. Reloading the plan does not do that: the load finds nothing to update, so
+it does not save the fact.
 
 ## Reloading
 

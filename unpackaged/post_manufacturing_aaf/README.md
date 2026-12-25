@@ -13,13 +13,39 @@ The flow deploys the four folders one at a time, in this order:
 
 ## How far ahead it calculates
 
-The set's two formulas run from `startPeriod` 1 to `endPeriod` 8. Counted from six quarters before the current one (the platform's period group has `startPeriod` -6), period 1 was `FQ2 FY 2025` and period 8 was `FQ1 FY 2027` on 2026-12-25. What was measured that day on a scratch org (264) fits this:
+The set's two formulas run from `startPeriod` 1 to `endPeriod` 19. Counted from six quarters before the current one (the platform's period group has `startPeriod` -6), period 1 was `FQ2 FY 2025` and period 19 was `FQ4 FY 2029` on 2026-12-25. The set came from its source org with 8, which ended at `FQ1 FY 2027`. It is 19 here so that it reaches the last fact of the [plan](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md).
 
-- Facts in period 8 and earlier got the average, and facts after it got 0. The start did not cut anything off: `FQ1 FY 2025`, one quarter before period 1, got the average too. That makes nine quarters with values in the [plan's data](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#the-forecasted-revenue-and-quantity).
-- A trial copy of the set with `endPeriod` 11 calculated all four quarters of fiscal 2027. The shipped set keeps 8.
-- The platform refuses to change or delete a set while it is Active. The trial set could be deployed as Inactive, which left its facts as they were, then deployed again with another range and Active.
+Measured that day on a scratch org (264):
 
-The counting, and so that the range moves on with the current quarter, is inferred, not measured.
+- Facts up to the end of the range got the average, and the quarter after it got 0: `FQ2 FY 2027` with 8, `FQ1 FY 2030` with 19.
+- The start did not cut anything off: `FQ1 FY 2025`, one quarter before period 1, got the average too.
+
+That the range moves on with the current quarter is inferred, not measured. If it does, it soon ends after the plan's last fact.
+
+## An org that already has the set with another range
+
+The platform refuses to change or delete a set while it is Active. On an org that has the set with another range, `prepare_manufacturing` fails at step 13, `deploy_post_manufacturing_aaf_forecast_set`, with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. By hand (measured 2026-12-25; the facts kept their Ids and values through steps 1 to 3):
+
+1. Copy the folder `forecast_set` to a place outside the repository. In the copy, change the set's `<status>Active</status>` to `Inactive`.
+2. Deploy the copy, which sets the new range and makes the set Inactive:
+
+   ```bash
+   cci task run deploy_post_manufacturing_aaf_forecast_set --org <org> -o path <copy of forecast_set>
+   ```
+
+3. Deploy the shipped set, which makes it Active again:
+
+   ```bash
+   cci task run deploy_post_manufacturing_aaf_forecast_set --org <org>
+   ```
+
+4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`.
+5. Facts saved under the old range still hold 0. Save them once, unchanged, and the org calculates them:
+
+   ```bash
+   sf data query --target-org <sf alias> --result-format csv -q "SELECT Id, Status FROM AdvAccountForecastFact WHERE AdvAcctForecastSetPartner.Name = 'Acme Forecast' AND ForecastedRevenue = 0" > facts.csv
+   sf data update bulk --target-org <sf alias> --sobject AdvAccountForecastFact --file facts.csv --wait 10
+   ```
 
 ## Seeing a forecast
 
